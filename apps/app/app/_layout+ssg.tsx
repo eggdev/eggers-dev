@@ -5,7 +5,7 @@ import { Notice } from '@repo/design-system/ui/notice';
 import { Screen } from '@repo/design-system/ui/screen';
 import { Text } from '@repo/design-system/ui/text';
 import { SyncProvider } from '@repo/sync/ui/sync-provider';
-import { Link, Slot, Stack } from 'one';
+import { Link, Slot, Stack, usePathname } from 'one';
 import type { ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
@@ -55,6 +55,8 @@ function rootHtml(children: ReactNode) {
  */
 export default function Layout() {
   const { loaded: pool, failure, reports } = useBoot();
+  // A design proposal draws its own shell, so it renders without the bar.
+  const proposal = usePathname().startsWith('/proposals/');
   if (failure) {
     // A start that failed says why, and gives the person a way to try again.
     return rootHtml(
@@ -81,15 +83,17 @@ export default function Layout() {
       ) : null}
       {Platform.OS === 'web' ? (
         <>
-          <AppBar>
-            {/* kickoff: the name of the product. It is the way home from each page. */}
-            <Link
-              href="/"
-              className="-mx-2 rounded-control px-2 py-3 font-sans text-label font-semibold text-fg outline-none focus-visible:shadow-focus"
-            >
-              Clutch
-            </Link>
-          </AppBar>
+          {proposal ? null : (
+            <AppBar>
+              {/* kickoff: the name of the product. It is the way home from each page. */}
+              <Link
+                href="/"
+                className="-mx-2 rounded-control px-2 py-3 font-sans text-label font-semibold text-fg outline-none focus-visible:shadow-focus"
+              >
+                Clutch
+              </Link>
+            </AppBar>
+          )}
           <Slot />
         </>
       ) : (
