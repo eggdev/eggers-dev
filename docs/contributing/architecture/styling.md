@@ -62,7 +62,51 @@ storage and sets the `dark` class on `<html>` before the first paint. See
 each role under `:root` and again under `.dark`. Native follows the scheme of
 the device.
 
-<!-- kickoff: The theme: the value of each role in each scheme, the font files, the shadow policy, the scheme for a first visit, and any axis beyond the scheme. -->
+### The project theme
+
+The theme follows the Linear design system. The dark scheme takes the Linear
+tokens. Linear has no light palette, so the light scheme keeps the Linear hue
+on light surfaces. The token file holds each value. This table copies it, and
+the token file wins when the two differ.
+
+| Role             | Light     | Dark      |
+| ---------------- | --------- | --------- |
+| `bg`             | `#f9fafb` | `#08090a` |
+| `surface`        | `#fff`    | `#0d0e11` |
+| `surface-raised` | `#fff`    | `#16171b` |
+| `hover`          | `#eff0f3` | `#1d1e22` |
+| `press`          | `#e5e6ea` | `#24262b` |
+| `selected`       | `#e9ebef` | `#16171b` |
+| `fg`             | `#14161b` | `#f7f8f8` |
+| `fg-muted`       | `#5a5d66` | `#9b9eab` |
+| `fg-subtle`      | `#656875` | `#868798` |
+| `on-accent`      | `#fff`    | `#fff`    |
+| `line`           | `#dddee1` | `#24262b` |
+| `line-strong`    | `#828690` | `#656972` |
+| `focus`          | `#505ac8` | `#5e6ad2` |
+| `accent`         | `#505ac8` | `#5e6ad2` |
+| `accent-hover`   | `#444ab8` | `#525dbd` |
+| `danger`         | `#c92324` | `#f3625d` |
+
+In each scheme, `fg`, `fg-muted` and `fg-subtle` reach 4.5:1 on `bg` and on
+`surface`. The label on `accent` and on `accent-hover` reaches 4.5:1 too.
+`line-strong` reaches 3:1 on `surface`. In the dark scheme, `accent-hover` is
+darker than `accent`, because a lighter fill drops the label under 4.5:1.
+
+`radius-control` is 6 px and `radius-surface` is 8 px. The speeds are 120 ms,
+160 ms and 220 ms, on the curve `cubic-bezier(0.25, 0.46, 0.45, 0.94)`.
+
+- **Font.** The theme uses the system font of each platform. Linear uses
+  Inter, which needs a font file that the project serves. No font file is
+  chosen yet.
+- **Shadows.** A fill or a `line` edge separates two surfaces. `shadow-raised`
+  is a faint shadow under a list, on the web only. `shadow-focus` draws the
+  focus ring. Native has no shadow, because iOS draws a small shadow wrong.
+- **First visit.** A first visit on the web is dark, whatever the scheme of
+  the system. A scheme in device storage wins. Native follows the scheme of
+  the device, because its style build reads `.dark` as the dark color scheme.
+  The app has no control that changes the scheme.
+- **Other axes.** The theme has no axis beyond the scheme.
 
 ## One set of classes for web and native
 

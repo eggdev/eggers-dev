@@ -4,7 +4,7 @@ import { createContext, useContext } from 'react';
 import { Text as NativeText } from 'react-native';
 
 type Variant = 'body' | 'label' | 'caption' | 'title' | 'heading';
-type Tone = 'default' | 'muted' | 'danger';
+type Tone = 'default' | 'muted' | 'subtle' | 'danger';
 
 const variants: Record<Variant, string> = {
   body: 'text-body',
@@ -17,6 +17,7 @@ const variants: Record<Variant, string> = {
 const tones: Record<Tone, string> = {
   default: 'text-fg',
   muted: 'text-fg-muted',
+  subtle: 'text-fg-subtle',
   danger: 'text-danger',
 };
 

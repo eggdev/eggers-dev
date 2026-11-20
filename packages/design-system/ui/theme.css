@@ -28,8 +28,10 @@
   --color-surface-raised: var(--surface-raised);
   --color-hover: var(--hover);
   --color-press: var(--press);
+  --color-selected: var(--selected);
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
   --color-on-accent: var(--on-accent);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
@@ -73,12 +75,12 @@
   --tracking-tight: -0.02em;
 
   /* A button or a field. */
-  --radius-control: 0.5rem;
+  --radius-control: 0.375rem;
   /* A card or a list. */
-  --radius-surface: 0.75rem;
+  --radius-surface: 0.5rem;
   --radius-pill: 9999px;
 
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --default-transition-duration: var(--speed-quick);
   --default-transition-timing-function: var(--ease-out);
 
@@ -97,72 +99,90 @@
   --speed-quick: 120ms;
   /* A dismissed thing fades out over 150 ms. See docs/principles/compositor-only-motion.md. */
   --speed-fade-out: 150ms;
-  --speed-regular: 200ms;
-  --speed-slow: 300ms;
+  --speed-regular: 160ms;
+  --speed-slow: 220ms;
 
-  /* oklch(0.985 0 0) */
-  --bg: #fafafa;
+  /*
+   * The light scheme. The Linear design system has no light palette, so these
+   * values keep its hue, 270 to 275, on light surfaces.
+   */
+  /* oklch(0.985 0.002 270) */
+  --bg: #f9fafb;
+  /* oklch(1 0 0) */
   --surface: #fff;
+  /* oklch(1 0 0) */
   --surface-raised: #fff;
-  /* oklch(0.96 0 0) */
-  --hover: #f2f2f2;
-  /* oklch(0.93 0 0) */
-  --press: #e8e8e8;
-  /* oklch(0.22 0 0) */
-  --fg: #1b1b1b;
-  /* oklch(0.48 0 0) */
-  --fg-muted: #5d5d5d;
-  /* oklch(0.99 0 0) */
-  --on-accent: #fcfcfc;
-  /* oklch(0.9 0 0) */
-  --line: #dedede;
-  /* The edge of a field: 3:1 on the surface. oklch(0.62 0 0) */
-  --line-strong: #868686;
-  /* oklch(0.55 0.18 255) */
-  --focus: #026fd7;
-  /* oklch(0.52 0.19 255), inside the sRGB gamut */
-  --accent: #0065d2;
-  /* oklch(0.47 0.19 255), inside the sRGB gamut */
-  --accent-hover: #0055c1;
+  /* oklch(0.955 0.004 270) */
+  --hover: #eff0f3;
+  /* oklch(0.925 0.005 270) */
+  --press: #e5e6ea;
+  /* The fill of the chosen item of a menu. oklch(0.94 0.006 270) */
+  --selected: #e9ebef;
+  /* oklch(0.2 0.01 270) */
+  --fg: #14161b;
+  /* oklch(0.48 0.015 270) */
+  --fg-muted: #5a5d66;
+  /* A time or a section label: 4.5:1 on the selected fill. oklch(0.52 0.02 275) */
+  --fg-subtle: #656875;
+  /* oklch(1 0 0) */
+  --on-accent: #fff;
+  /* oklch(0.9 0.005 270) */
+  --line: #dddee1;
+  /* The edge of a field: 3:1 on the surface. oklch(0.62 0.015 270) */
+  --line-strong: #828690;
+  /* oklch(0.52 0.17 275.2) */
+  --focus: #505ac8;
+  /* oklch(0.52 0.17 275.2) */
+  --accent: #505ac8;
+  /* oklch(0.47 0.17 275.2) */
+  --accent-hover: #444ab8;
   /* oklch(0.54 0.2 27) */
   --danger: #c92324;
 
   --elevation-raised: 0 0.0625rem 0.125rem 0 rgb(0 0 0 / 5%);
-  --elevation-focus: 0 0 0 0.1875rem rgb(2 111 215 / 30%);
+  --elevation-focus: 0 0 0 0.1875rem rgb(80 90 200 / 30%);
 }
 
+/* The dark scheme: the tokens of the Linear design system. */
 .dark {
-  /* oklch(0.17 0 0) */
-  --bg: #0f0f0f;
-  /* oklch(0.21 0 0) */
-  --surface: #181818;
-  /* oklch(0.25 0 0) */
-  --surface-raised: #222;
-  /* oklch(0.27 0 0) */
-  --hover: #262626;
-  /* oklch(0.31 0 0) */
-  --press: #303030;
-  /* oklch(0.95 0 0) */
-  --fg: #eee;
-  /* oklch(0.72 0 0) */
-  --fg-muted: #a4a4a4;
-  /* The accent is light in this scheme, so its label is dark. oklch(0.17 0 0) */
-  --on-accent: #0f0f0f;
-  /* oklch(0.32 0 0) */
-  --line: #333;
-  /* oklch(0.53 0 0) */
-  --line-strong: #6b6b6b;
-  /* oklch(0.7 0.15 255) */
-  --focus: #59a0f9;
-  /* oklch(0.64 0.17 255) */
-  --accent: #388cf0;
-  /* oklch(0.69 0.17 255), inside the sRGB gamut */
-  --accent-hover: #499cff;
-  /* oklch(0.68 0.18 27) */
-  --danger: #f36358;
+  /* Linear background. oklch(0.139 0.003 246.3) */
+  --bg: #08090a;
+  /* Linear card. oklch(0.166 0.006 270) */
+  --surface: #0d0e11;
+  /* Linear secondary. oklch(0.205 0.008 270) */
+  --surface-raised: #16171b;
+  /* Linear accent, the fill under the pointer. oklch(0.237 0.008 270) */
+  --hover: #1d1e22;
+  /* One step lighter than the hover fill. oklch(0.27 0.01 270) */
+  --press: #24262b;
+  /* Linear secondary. oklch(0.205 0.008 270) */
+  --selected: #16171b;
+  /* Linear foreground. oklch(0.978 0.001 197.1) */
+  --fg: #f7f8f8;
+  /* Linear muted foreground. oklch(0.701 0.0199 275.78) */
+  --fg-muted: #9b9eab;
+  /* Linear secondary foreground. oklch(0.6275 0.0255 283.24) */
+  --fg-subtle: #868798;
+  /* Linear primary foreground. oklch(1 0 0) */
+  --on-accent: #fff;
+  /* Linear border. oklch(0.27 0.01 270) */
+  --line: #24262b;
+  /* The edge of a field: 3:1 on the surface. oklch(0.52 0.015 270) */
+  --line-strong: #656972;
+  /* Linear ring. oklch(0.567 0.159 275.2) */
+  --focus: #5e6ad2;
+  /* Linear primary. oklch(0.567 0.159 275.2) */
+  --accent: #5e6ad2;
+  /*
+   * Darker than the accent, because a lighter fill drops the white label
+   * under 4.5:1. oklch(0.52 0.15 275.2)
+   */
+  --accent-hover: #525dbd;
+  /* oklch(0.68 0.18 25) */
+  --danger: #f3625d;
 
   --elevation-raised: 0 0.0625rem 0.125rem 0 rgb(0 0 0 / 30%);
-  --elevation-focus: 0 0 0 0.1875rem rgb(89 160 249 / 35%);
+  --elevation-focus: 0 0 0 0.1875rem rgb(94 106 210 / 35%);
 }
 
 /* Every duration is zero under reduced motion. */
