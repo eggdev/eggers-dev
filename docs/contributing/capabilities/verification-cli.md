@@ -8,7 +8,7 @@ Rank 42 of the researched practices. About half of the leading repositories use 
 
 ## Detection
 
-`clutch doctor` reports this capability as present when two rules pass. Git tracks `.agents/skills/verify/verification.json` or `tools/verification/verify.py`. Git also tracks a Markdown file in `.agents/skills/verify/features/`. It is partial when only one rule passes. See the `verification_cli` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when two rules pass. Git tracks `.agents/skills/verify/verification.json` or `tools/verification/verify.py`. Git also tracks a Markdown file in `.agents/skills/verify/features/`. It is partial when only one rule passes. See the `verification_cli` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

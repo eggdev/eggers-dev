@@ -8,7 +8,7 @@ Rank 3 of the researched practices. More than three quarters of the leading repo
 
 ## Detection
 
-`clutch doctor` reports this capability as present when two rules pass. A Markdown file in `docs/` mentions worktrees. `clutch.yaml` has a `worktree.root` key. It is partial when only one rule passes. See the `worktree_parallel` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when two rules pass. A Markdown file in `docs/` mentions worktrees. `clutch.yaml` has a `worktree.root` key. It is partial when only one rule passes. See the `worktree_parallel` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

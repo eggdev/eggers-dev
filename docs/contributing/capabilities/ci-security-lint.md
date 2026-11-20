@@ -8,7 +8,7 @@ Rank 34 of the researched practices. About three in five of the leading reposito
 
 ## Detection
 
-`clutch doctor` reports this capability as present when two rules pass. First, a `package.json` or `project.json` defines the Nx target `check-workflows`, or a workflow runs actionlint or zizmor. Second, a workflow pins each action it uses to a full commit SHA. It is partial when only one rule passes. See the `ci_security_lint` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when two rules pass. First, a `package.json` or `project.json` defines the Nx target `check-workflows`, or a workflow runs actionlint or zizmor. Second, a workflow pins each action it uses to a full commit SHA. It is partial when only one rule passes. See the `ci_security_lint` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

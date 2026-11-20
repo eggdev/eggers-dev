@@ -8,7 +8,7 @@ Rank 55 of the researched practices. Almost two thirds of the leading repositori
 
 ## Detection
 
-`clutch doctor` reports this capability as present when two rules pass. Git tracks a `.mjs` file in `tools/lint/`. Git also tracks a test file in `tools/lint/` or below it. It is partial when only one rule passes. See the `custom_lint_plugin` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when two rules pass. Git tracks a `.mjs` file in `tools/lint/`. Git also tracks a test file in `tools/lint/` or below it. It is partial when only one rule passes. See the `custom_lint_plugin` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

@@ -8,7 +8,7 @@ Rank 46 of the researched practices. About half of the leading repositories use 
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks `flaky-tests.json` in `tools/`, or `.clutch/flaky.json`. See the `flaky_quarantine` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks `flaky-tests.json` in `tools/`, or `.clutch/flaky.json`. See the `flaky_quarantine` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

@@ -8,7 +8,7 @@ Rank 31 of the researched practices. About two in five of the leading repositori
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks `.mcp.json` or `.cursor/mcp.json`. It is partial when git tracks only `.mcp.example.json`. See the `mcp_config` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks `.mcp.json` or `.cursor/mcp.json`. It is partial when git tracks only `.mcp.example.json`. See the `mcp_config` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

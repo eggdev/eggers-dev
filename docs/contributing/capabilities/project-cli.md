@@ -8,13 +8,13 @@ Rank 39 of the researched practices. About half of the leading repositories use 
 
 ## Detection
 
-`clutch doctor` reports this capability as present when an `apps/*/package.json` file declares `bin`, or git tracks a `justfile` or a `Makefile` at the root. See the `project_cli` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when an `apps/*/package.json` file declares `bin`, or git tracks a `justfile` or a `Makefile` at the root. See the `project_cli` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 
 1. Pick a runner: a CLI app with a `bin` entry, a `justfile` or a `Makefile`.
-2. This repository ships the Clutch CLI in `apps/cli/`. Its [`package.json`](../../../apps/cli/package.json) declares the `bin` entry.
-3. Run the CLI with `mise exec -- bun run clutch <command>`. Read the [CLI README](../../../apps/cli/README.md) for its commands.
+2. This repository runs the `clutch` binary of the latest Clutch release. `mise.toml` installs it, and `tools/clutch.ts` starts it.
+3. Run the CLI with `mise exec -- bun run clutch <command>`. Read the [CLI README](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md) for its commands.
 4. Set `project_cli` to `adopted` in `clutch.yaml`.
 
 ## Waive

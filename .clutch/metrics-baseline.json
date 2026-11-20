@@ -1,60 +1,149 @@
 {
   "schemaVersion": 1,
-  "repo": "eggdev/clutch",
-  "since": "2026-10-16T18:56:51.469Z",
-  "until": "2026-10-30T18:56:51.469Z",
+  "repo": "eggdev/eggers-dev",
+  "since": "2026-11-06T22:55:15.667Z",
+  "until": "2026-11-20T22:55:15.667Z",
   "days": 14,
+  "factory": {
+    "definitions": "warp-2026-11-04",
+    "merged": 3,
+    "autonomy": { "autonomous": 2, "merged": 3, "share": 0.667, "humanPushed": [44] },
+    "cycleTimeHours": {
+      "toPr": { "p50": 0, "p90": 94.4, "count": 3 },
+      "toFirstReview": { "p50": null, "p90": null, "count": 0 },
+      "toMerge": { "p50": 0.2, "p90": 114.2, "count": 3 }
+    },
+    "reverts": {
+      "reverted": 0,
+      "merged": 3,
+      "rate": 0,
+      "brake": 0.02,
+      "overBrake": false,
+      "pulls": []
+    },
+    "pulls": [
+      {
+        "number": 44,
+        "laneStart": "2026-11-20T16:22:04Z",
+        "openedAt": "2026-11-20T16:22:37Z",
+        "firstReviewAt": null,
+        "mergedAt": "2026-11-20T16:27:09Z",
+        "humanPush": true,
+        "reverted": false
+      },
+      {
+        "number": 43,
+        "laneStart": "2026-11-20T12:34:10Z",
+        "openedAt": "2026-11-20T12:35:56Z",
+        "firstReviewAt": null,
+        "mergedAt": "2026-11-20T12:45:44Z",
+        "humanPush": false,
+        "reverted": false
+      },
+      {
+        "number": 42,
+        "laneStart": "2026-11-13T19:34:51Z",
+        "openedAt": "2026-11-18T17:31:33Z",
+        "firstReviewAt": null,
+        "mergedAt": "2026-11-19T18:16:11Z",
+        "humanPush": false,
+        "reverted": false
+      }
+    ]
+  },
   "pulls": {
-    "merged": 51,
-    "mergedPerDay": 3.64,
+    "merged": 3,
+    "mergedPerDay": 0.21,
     "noHumanAction": {
       "count": 0,
-      "share": 0
+      "share": 0,
+      "byStep": { "bots": 0, "low": 0, "medium": 0, "unattributed": 0, "marked": 0 }
     },
-    "openToMergeHours": {
-      "p50": 0.3,
-      "p90": 10.7,
-      "count": 51
-    },
-    "greenToMergeHours": {
-      "p50": 0.2,
-      "p90": 10.7,
-      "count": 51
-    },
+    "openToMergeHours": { "p50": 0.2, "p90": 19.8, "count": 3 },
+    "greenToMergeHours": { "p50": 0.1, "p90": 17.8, "count": 3 },
     "agents": {
-      "commits": 158,
-      "agentCommits": 110,
-      "commitShare": 0.696,
-      "pullShare": 0.824,
-      "byAgent": {
-        "claude": 110
+      "commits": 36,
+      "agentCommits": 35,
+      "commitShare": 0.972,
+      "pullShare": 0.667,
+      "byAgent": { "claude": 35 },
+      "branch": { "prefix": "clutch/cl-", "pulls": 0, "share": 0 }
+    }
+  },
+  "reverts": { "pulls": 0, "commits": 0, "rate": 0, "drills": 0 },
+  "mainRed": null,
+  "ci": {
+    "runs": 9,
+    "failureRate": 0.111,
+    "durationMinutes": { "p50": 4.3, "p90": 6.7, "count": 9 }
+  },
+  "issuesDone": 0,
+  "prSize": {
+    "lines": { "p50": 7086, "p90": 37911.6, "count": 3 },
+    "labels": { "size/S": 0, "size/M": 0, "size/L": 0, "size/XL": 3 }
+  },
+  "dryRunAgreement": {
+    "verdicts": 0,
+    "wouldMerge": 0,
+    "agreed": 0,
+    "disagreed": 0,
+    "unanswered": 0,
+    "streak": 0,
+    "disagreedPulls": []
+  },
+  "loop": {
+    "workflow": "ci.yml",
+    "job": "validate",
+    "step": "validate",
+    "riseLimit": 0.2,
+    "pullRequest": {
+      "validateSeconds": {
+        "p50": null,
+        "count": 0,
+        "previousP50": null,
+        "previousCount": 0,
+        "change": null,
+        "rise": false
+      },
+      "runSeconds": {
+        "p50": 174,
+        "count": 4,
+        "previousP50": null,
+        "previousCount": 0,
+        "change": null,
+        "rise": false
+      }
+    },
+    "push": {
+      "validateSeconds": {
+        "p50": null,
+        "count": 0,
+        "previousP50": null,
+        "previousCount": 0,
+        "change": null,
+        "rise": false
+      },
+      "runSeconds": {
+        "p50": 389.5,
+        "count": 4,
+        "previousP50": null,
+        "previousCount": 0,
+        "change": null,
+        "rise": false
       }
     }
   },
-  "reverts": {
-    "pulls": 0,
-    "commits": 0,
-    "rate": 0
+  "watch": {
+    "noHumanShare": 0,
+    "noHumanBelowTarget": true,
+    "revertRate": 0,
+    "revertsOverLimit": false,
+    "mainRedMinutes": null,
+    "tighten": [],
+    "loopRises": []
   },
-  "mainRed": {
-    "branch": "main",
-    "requiredChecks": ["validate", "journeys", "secrets", "commits"],
-    "minutes": 72
-  },
-  "ci": {
-    "runs": 312,
-    "failureRate": 0.087,
-    "durationMinutes": {
-      "p50": 1,
-      "p90": 1.5,
-      "count": 312
-    }
-  },
-  "issuesDone": 18,
-  "prSize": null,
-  "dryRunAgreement": null,
   "unavailable": {
-    "prSize": "Lands in CL-503b.",
-    "dryRunAgreement": "Lands in CL-503b."
+    "agentReview": "gh api repos/eggdev/eggers-dev/actions/workflows/agent-review.yml/runs?created=%3E%3D2026-11-18&per_page=100&page=1: gh: Not Found (HTTP 404)",
+    "mainRed": "main requires no status checks."
   }
 }

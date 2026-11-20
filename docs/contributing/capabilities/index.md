@@ -1,8 +1,8 @@
 # Capabilities
 
-A capability is a practice that `clutch doctor` detects in a repository. [The registry](./registry.yaml) lists each capability and the rules that detect it. Each capability has one page here. The page says why the practice matters, how doctor detects it, how to adopt it and when to waive it.
+A capability is a practice that `clutch doctor` detects in a repository. [The registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml) lists each capability and the rules that detect it. Each capability has one page here. The page says why the practice matters, how doctor detects it, how to adopt it and when to waive it.
 
-The [CLI README](../../../apps/cli/README.md) documents the commands, the rule kinds and the format of `clutch.yaml`.
+The [CLI README](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md) documents the commands, the rule kinds and the format of `clutch.yaml`.
 
 ## Decisions
 

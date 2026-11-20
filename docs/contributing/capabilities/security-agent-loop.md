@@ -32,7 +32,7 @@ The agent runs on the cheapest model, `claude-haiku-5-5`, because it runs every 
 
 ## Detection
 
-`clutch doctor` reports this capability as present when a workflow runs the agent on `references/security-agent.md`. With `--remote`, it also checks for the Anthropic secret. See the `security_agent_loop` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when a workflow runs the agent on `references/security-agent.md`. With `--remote`, it also checks for the Anthropic secret. See the `security_agent_loop` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

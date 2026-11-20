@@ -8,7 +8,7 @@ Rank 8 of the researched practices. About four in five of the leading repositori
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks a file that matches `.agents/skills/*/SKILL.md` or `.claude/skills/*/SKILL.md`. See the `skills_dir` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks a file that matches `.agents/skills/*/SKILL.md` or `.claude/skills/*/SKILL.md`. See the `skills_dir` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

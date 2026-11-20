@@ -8,7 +8,7 @@ Rank 2 of the researched practices. More than nine in ten of the leading reposit
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks `.github/pull_request_template.md`, or a Markdown file in `.github/PULL_REQUEST_TEMPLATE/`. See the `pr_template` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks `.github/pull_request_template.md`, or a Markdown file in `.github/PULL_REQUEST_TEMPLATE/`. See the `pr_template` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

@@ -8,7 +8,7 @@ Rank 38 of the researched practices. More than three quarters of the leading rep
 
 ## Detection
 
-`clutch doctor` reports this capability as present when a workflow file contains `role-to-assume`, `workload_identity_provider` or `azure/login`. These are the inputs of the AWS, Google Cloud and Azure login actions. See the `oidc_ci` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when a workflow file contains `role-to-assume`, `workload_identity_provider` or `azure/login`. These are the inputs of the AWS, Google Cloud and Azure login actions. See the `oidc_ci` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

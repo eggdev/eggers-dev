@@ -8,7 +8,7 @@ Rank 63 of the researched practices. More than one third of the leading reposito
 
 ## Detection
 
-`clutch doctor` reports this capability as present when two rules pass. `tools/github/failures.ts` exists, and the babysit-pr skill runs `pr failures`. It is partial when only one rule passes. See the `ci_failure_explainer` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when two rules pass. `tools/github/failures.ts` exists, and the babysit-pr skill runs `pr failures`. It is partial when only one rule passes. See the `ci_failure_explainer` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

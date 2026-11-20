@@ -70,16 +70,6 @@ primitives:
       - docs/contributing/setup/checks.md
       - docs/contributing/import-boundaries.md
 
-  - id: clutch-cli
-    group: repository
-    name: Clutch CLI
-    kind: app
-    summary: Installs, syncs and checks Clutch in a project, and runs the kickoff stages with an agent.
-    code:
-      - apps/cli/
-    docs:
-      - apps/cli/README.md
-
   - id: local-ci
     group: repository
     name: Local CI

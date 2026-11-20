@@ -8,7 +8,7 @@ Rank 47 of the researched practices. More than one third of the leading reposito
 
 ## Detection
 
-`clutch doctor` reports this capability as present when a `package.json` or `project.json` defines the Nx target `check-file-size`, or git tracks `tools/file-size-budgets.json`. See the `file_size_caps` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when a `package.json` or `project.json` defines the Nx target `check-file-size`, or git tracks `tools/file-size-budgets.json`. See the `file_size_caps` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

@@ -8,7 +8,7 @@ Rank 13 of the researched practices. About two thirds of the leading repositorie
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks a file in `.githooks/` or `.husky/`, or a `lefthook.yml` or `lefthook.yaml` file at the root. See the `git_hooks` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks a file in `.githooks/` or `.husky/`, or a `lefthook.yml` or `lefthook.yaml` file at the root. See the `git_hooks` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

@@ -8,7 +8,7 @@ Rank 19 of the researched practices. Almost two thirds of the leading repositori
 
 ## Detection
 
-`clutch doctor` reports this capability as present when a `package.json` or `project.json` defines the Nx target `check-suppressions`. A `check-lint-suppressions` script in `.github/scripts/` also counts. See the `suppression_discipline` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when a `package.json` or `project.json` defines the Nx target `check-suppressions`. A `check-lint-suppressions` script in `.github/scripts/` also counts. See the `suppression_discipline` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

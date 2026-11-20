@@ -8,7 +8,7 @@ Rank 1 of the researched practices. About nine in ten of the leading repositorie
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks an `AGENTS.md` file at the repository root. See the `root_agents_md` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks an `AGENTS.md` file at the repository root. See the `root_agents_md` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

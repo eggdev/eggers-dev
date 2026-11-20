@@ -3,7 +3,7 @@
 Run several tasks in one repository at once, each in its own checkout. Each
 checkout has its own branch, dependencies, ports, data and test output, so the
 tasks do not share state. `clutch worktree` makes and removes the checkouts.
-See [the CLI](../../../apps/cli/README.md#worktree).
+See [the CLI](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md#worktree).
 
 ```sh
 mise exec -- bun run clutch worktree new cart-total --issue CL-201

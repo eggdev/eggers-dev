@@ -13,7 +13,7 @@ Without the tree, each agent's prompt, model and machine live in a person's head
 - `factory: agents`: git tracks a file that matches `agents/*/agent.md` in the tree root. The tree root is `factory.root` in `clutch.yaml`, or `factory/`.
 - `factory: check`: the tree passes `clutch factory --check`. The check reads the working tree.
 
-A tree that fails the check is partial, and the evidence says how many problems the check found. See the `factory_as_code` entry in [the registry](./registry.yaml).
+A tree that fails the check is partial, and the evidence says how many problems the check found. See the `factory_as_code` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

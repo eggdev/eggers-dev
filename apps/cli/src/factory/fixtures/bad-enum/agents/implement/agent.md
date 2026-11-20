@@ -1,9 +1,0 @@
----
-role: builder
-description: Builds one issue and opens its pull request.
-harness: claude
-model: claude-opus-5-5
-runner: spark
----
-
-Follow the deliver skill for the issue you get.

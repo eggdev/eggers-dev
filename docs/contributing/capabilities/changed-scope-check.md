@@ -8,7 +8,7 @@ Rank 17 of the researched practices. More than four in five of the leading repos
 
 ## Detection
 
-`clutch doctor` reports this capability as present when two rules pass. A workflow runs `nx affected`, `affected -t`, `nx-set-shas` or `validate --changed`. `tools/check-base.ts`, the base helper that the hooks and `validate --changed` share, mentions `CHECK_BASE` or `merge-base`. It is partial when only one rule passes. See the `changed_scope_check` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when two rules pass. A workflow runs `nx affected`, `affected -t`, `nx-set-shas` or `validate --changed`. `tools/check-base.ts`, the base helper that the hooks and `validate --changed` share, mentions `CHECK_BASE` or `merge-base`. It is partial when only one rule passes. See the `changed_scope_check` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

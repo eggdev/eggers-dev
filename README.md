@@ -72,7 +72,7 @@ bun <clutch clone>/apps/cli/src/main.ts sync --only review
 Then ask the agent to use setup-verification to author the project's committed
 `.agents/skills/verify/SKILL.md`. Updates use the same command. A shared file
 that the project edited needs the owner's keep-or-take decision. A review sync
-does not switch branches or replace product configuration. See [the CLI](./apps/cli/README.md) and
+does not switch branches or replace product configuration. See [the CLI](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md) and
 [review architecture](./docs/contributing/architecture/review-runtime.md).
 
 ## What is universal and what is per project

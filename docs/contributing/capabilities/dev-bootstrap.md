@@ -8,7 +8,7 @@ Rank 14 of the researched practices. Almost all of the leading repositories use 
 
 ## Detection
 
-`clutch doctor` reports this capability as present when two rules pass. The root `package.json` has a `dev` script. Git tracks `mise.toml` or `.tool-versions`. It is partial when only one rule passes. See the `dev_bootstrap` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when two rules pass. The root `package.json` has a `dev` script. Git tracks `mise.toml` or `.tool-versions`. It is partial when only one rule passes. See the `dev_bootstrap` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

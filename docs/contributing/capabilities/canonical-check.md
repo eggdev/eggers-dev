@@ -8,7 +8,7 @@ Rank 20 of the researched practices. About nine in ten of the leading repositori
 
 ## Detection
 
-`clutch doctor` reports this capability as present when the root `package.json` has a `validate` script. See the `canonical_check` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when the root `package.json` has a `validate` script. See the `canonical_check` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

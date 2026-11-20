@@ -34,15 +34,15 @@ the information there, and the studio uses the same information to rate jobs and
 
 ## The features
 
-| Feature | What it produces | Document |
-| --- | --- | --- |
-| Profile | The owner's name, headline, contact details, pitch and voice, shown on the public page. | [features/profile.md](features/profile.md) |
-| Knowledge bank | The owner's work as roles, projects in four parts, and facts. | [features/knowledge-bank.md](features/knowledge-bank.md) |
-| Public page | Answers to a visitor's questions, from the bank, in the owner's voice. | [features/public-page.md](features/public-page.md) |
-| Home | A chat and a few canned actions that add to the information. | [features/home.md](features/home.md) |
-| Jobs | A list of jobs pulled from company job boards, best fit first. | [features/jobs.md](features/jobs.md) |
-| Fit | A score, a recommendation, strengths and gaps for one job. | [features/fit.md](features/fit.md) |
-| Resume | A resume written for one job. | [features/resume.md](features/resume.md) |
+| Feature        | What it produces                                                                        | Document                                                 |
+| -------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Profile        | The owner's name, headline, contact details, pitch and voice, shown on the public page. | [features/profile.md](features/profile.md)               |
+| Knowledge bank | The owner's work as roles, projects in four parts, and facts.                           | [features/knowledge-bank.md](features/knowledge-bank.md) |
+| Public page    | Answers to a visitor's questions, from the bank, in the owner's voice.                  | [features/public-page.md](features/public-page.md)       |
+| Home           | A chat and a few canned actions that add to the information.                            | [features/home.md](features/home.md)                     |
+| Jobs           | A list of jobs pulled from company job boards, best fit first.                          | [features/jobs.md](features/jobs.md)                     |
+| Fit            | A score, a recommendation, strengths and gaps for one job.                              | [features/fit.md](features/fit.md)                       |
+| Resume         | A resume written for one job.                                                           | [features/resume.md](features/resume.md)                 |
 
 [glossary.md](glossary.md) fixes one word for each thing.
 

@@ -133,7 +133,7 @@ machine needs a different check yet.
 from the runner file. It refuses a runner whose `workspace` is
 `main_checkout`. It runs the runner's `setup`, then `worktree.setup`, then
 `worktree.check`, and prints the result as one JSON line. See
-[the CLI](../../../apps/cli/README.md#worktree).
+[the CLI](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md#worktree).
 
 ## scorer.md
 
@@ -283,9 +283,9 @@ and
 [models](https://github.com/eggdev/clutch/blob/main/apps/cli/schemas/factory/models.schema.json).
 A Markdown kind's schema checks the YAML between the `---` lines.
 
-The schemas in code are the source.
-`apps/cli/src/factory/schema-files.test.ts` fails when a JSON Schema file
-differs from them.
+The schemas in code are the source. They live in the Clutch repository, and
+Clutch tests that each JSON Schema file matches them. No check in this
+repository covers that rule.
 
 ## Add a key or a kind
 

@@ -8,7 +8,7 @@ Rank 9 of the researched practices. About one in four of the leading repositorie
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks `.clutch/friction.jsonl` or a file named `learnings.md` in any folder. See the `friction_log` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks `.clutch/friction.jsonl` or a file named `learnings.md` in any folder. See the `friction_log` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

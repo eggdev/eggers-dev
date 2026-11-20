@@ -8,7 +8,7 @@ Rank 69 of the researched practices. About one in five of the leading repositori
 
 ## Detection
 
-`clutch doctor` reports this capability as present when a workflow file mentions `pr-size` or `size/XL`, or `clutch.yaml` has a `pr_size` key. See the `pr_size_limits` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when a workflow file mentions `pr-size` or `size/XL`, or `clutch.yaml` has a `pr_size` key. See the `pr_size_limits` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

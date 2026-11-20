@@ -78,25 +78,6 @@
         ]
       ]
     },
-    "installer": {
-      "platform": "cli",
-      "role": "agent installing tooling into disposable repositories",
-      "paths": [
-        "apps/cli/**",
-        "clutch.files.yaml"
-      ],
-      "ownsStack": true,
-      "commands": [
-        [
-          "mise",
-          "exec",
-          "--",
-          "bun",
-          "test",
-          "apps/cli"
-        ]
-      ]
-    },
     "notes-sync": {
       "platform": "web",
       "role": "the dev actor on two browser contexts, against dev servers that the runner reuses or starts and stops",

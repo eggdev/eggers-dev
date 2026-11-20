@@ -8,7 +8,7 @@ Rank 62 of the researched practices. About one in seven of the leading repositor
 
 ## Detection
 
-`clutch doctor` reports this capability as present when one rule passes: a workflow file with `review` in its name reads the `.blocking` result of the review. See the `ai_review_blocking` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when one rule passes: a workflow file with `review` in its name reads the `.blocking` result of the review. See the `ai_review_blocking` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

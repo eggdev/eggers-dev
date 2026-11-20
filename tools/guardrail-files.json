@@ -72,6 +72,7 @@
     "apps/cli/src/labels/**",
     "docs/contributing/capabilities/registry.yaml",
     ".clutch/doctor-baseline.json",
+    ".clutch/lineage.json",
     "clutch.files.yaml",
     "tools/release/**",
     "tools/clutch.ts",

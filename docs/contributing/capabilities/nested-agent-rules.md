@@ -8,7 +8,7 @@ Rank 12 of the researched practices. More than nine in ten of the leading reposi
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks an `AGENTS.md` file in a subfolder. Files in `.agents/` and `node_modules/` do not count. See the `nested_agent_rules` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks an `AGENTS.md` file in a subfolder. Files in `.agents/` and `node_modules/` do not count. See the `nested_agent_rules` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

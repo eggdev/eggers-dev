@@ -122,7 +122,7 @@ A project with a live deploy can add its deploy job to `autoRevert.watch` in
 `clutch.yaml`, such as `production`. Those checks count as required for
 auto-revert only, so a failed health check reverts the PR that broke it. Neither
 auto-merge nor the red-main metric reads the list. See
-[clutch.yaml](../../../apps/cli/README.md#clutchyaml).
+[clutch.yaml](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md#clutchyaml).
 
 #### After a failed production proof
 

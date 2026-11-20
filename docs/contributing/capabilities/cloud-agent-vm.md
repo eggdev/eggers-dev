@@ -8,7 +8,7 @@ Rank 79 of the researched practices. More than one third of the leading reposito
 
 ## Detection
 
-`clutch doctor` reports this capability as present when git tracks `.cursor/environment.json` or `.devcontainer/devcontainer.json`. It is partial when neither file exists but git tracks `mise.toml`, because pinned tools cover part of the setup. See the `cloud_agent_vm` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when git tracks `.cursor/environment.json` or `.devcontainer/devcontainer.json`. It is partial when neither file exists but git tracks `mise.toml`, because pinned tools cover part of the setup. See the `cloud_agent_vm` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

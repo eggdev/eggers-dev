@@ -8,7 +8,7 @@ Rank 30 of the researched practices. About seven in ten of the leading repositor
 
 ## Detection
 
-`clutch doctor` reports this capability as present when one file sets an age or a cooldown. The table below lists each file and key. See the `dep_min_age` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when one file sets an age or a cooldown. The table below lists each file and key. See the `dep_min_age` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 

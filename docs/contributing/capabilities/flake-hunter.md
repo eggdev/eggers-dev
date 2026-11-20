@@ -8,7 +8,7 @@ Rank 26 of the researched practices. About one third of the leading repositories
 
 ## Detection
 
-`clutch doctor` reports this capability as present when one workflow triggers on `schedule` and runs a command that matches `rerun-each`, `repeat-each` or `flake`. A schedule alone does not count. See the `flake_hunter` entry in [the registry](./registry.yaml).
+`clutch doctor` reports this capability as present when one workflow triggers on `schedule` and runs a command that matches `rerun-each`, `repeat-each` or `flake`. A schedule alone does not count. See the `flake_hunter` entry in [the registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml).
 
 ## Adopt
 
