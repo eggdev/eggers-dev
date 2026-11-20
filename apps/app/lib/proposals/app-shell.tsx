@@ -1,58 +1,97 @@
-import { Nav, NavItem } from '@repo/design-system/ui/nav';
+import { AppBar } from '@repo/design-system/ui/app-bar';
+import { Button } from '@repo/design-system/ui/button';
+import { Screen } from '@repo/design-system/ui/screen';
 import { Text } from '@repo/design-system/ui/text';
 import { useParams } from 'one';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
-import { ChatFirst, DockedChat, Sidebar, Today } from '@/lib/proposals/app-shell-directions';
-import { places } from '@/lib/proposals/app-shell-parts';
-import type { Place } from '@/lib/proposals/app-shell-parts';
+import { Companion } from '@/lib/proposals/app-shell-companion';
+import type { Place } from '@/lib/proposals/app-shell-data';
+import { FrontDoor } from '@/lib/proposals/app-shell-front-door';
+import { placeOrder } from '@/lib/proposals/app-shell-places';
+import { Workbench } from '@/lib/proposals/app-shell-workbench';
+import { ProposalPicker } from '@/lib/proposals/proposal-picker';
 
 /**
  * The prototype of the app shell proposal, docs/design/proposals/app-shell.md.
- * A bar at the top picks today or a direction, by its letter and name. The
- * address can pick one too: `?d=a` opens direction A, and `&place=jobs` opens
- * a place other than Home. Development builds only: the route
+ * It shows one direction at a time, full size, under the picker. The address
+ * keeps the choice: `?v=2` opens the second direction, and `&place=jobs`
+ * opens a place other than Home. `?d=today` shows the template home screen,
+ * the baseline, outside the picker. Development builds only: the route
  * `app/proposals/app-shell.tsx` loads this file.
  */
-const directions = [
-  { id: 'today', label: 'Today', Shell: Today },
-  { id: 'a', label: 'A: Sidebar', Shell: Sidebar },
-  { id: 'b', label: 'B: Chat is the app', Shell: ChatFirst },
-  { id: 'c', label: 'C: Top bar, docked chat', Shell: DockedChat },
+
+const variants = [
+  { name: 'Workbench', Shell: Workbench },
+  { name: 'Front door', Shell: FrontDoor },
+  { name: 'Companion', Shell: Companion },
 ] as const;
 
-type Direction = (typeof directions)[number]['id'];
+// A no-break space keeps a two-word name on one line in the pill at phone width.
+const names = variants.map((variant) => variant.name.replace(' ', '\u00A0'));
+
+/** Today: the home screen of the template, under its app bar. The baseline. */
+function Today() {
+  return (
+    <View className="min-h-0 flex-1 bg-bg">
+      <AppBar>
+        <Text variant="label" className="py-3 font-semibold">
+          Clutch
+        </Text>
+      </AppBar>
+      <Screen>
+        <View className="items-start gap-4 px-4">
+          <View className="gap-2">
+            <Text variant="heading">Clutch</Text>
+            <Text tone="muted">
+              Notes that work offline. Each change shows at once and reaches your other devices in
+              the background.
+            </Text>
+          </View>
+          <Button variant="primary">Open notes</Button>
+        </View>
+      </Screen>
+    </View>
+  );
+}
+
+/** Writes the chosen direction into the address, so a reload keeps it. */
+function remember(index: number) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('v', String(index + 1));
+  window.history.replaceState(null, '', url);
+}
 
 export function AppShellProposal() {
-  const params = useParams<{ d?: string; place?: string }>();
-  const [direction, setDirection] = useState<Direction>(
-    directions.find((item) => item.id === params.d)?.id ?? 'a',
-  );
-  const place: Place = places.find((item) => item.id === params.place)?.id ?? 'home';
-  const { Shell } = directions.find((item) => item.id === direction) ?? directions[1];
+  const params = useParams<{ v?: string; d?: string; place?: string }>();
+  const first = Number(params.v ?? 1) - 1;
+  const [active, setActive] = useState(variants[first] ? first : 0);
+  const [mount, setMount] = useState(0);
+  const place: Place = placeOrder.find((item) => item === params.place) ?? 'home';
+  if (params.d === 'today') {
+    return (
+      <View className="h-dvh bg-bg">
+        <Today />
+      </View>
+    );
+  }
+  const { Shell } = variants[active];
   return (
     <View className="h-dvh bg-bg">
-      <View className="border-b border-line bg-surface-raised">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View className="h-11 flex-row items-center gap-3 px-2">
-            <Text variant="caption" tone="subtle" className="px-2">
-              App shell proposal
-            </Text>
-            <Nav variant="top" aria-label="Directions">
-              {directions.map((item) => (
-                <NavItem
-                  key={item.id}
-                  label={item.label}
-                  selected={item.id === direction}
-                  onPress={() => setDirection(item.id)}
-                />
-              ))}
-            </Nav>
-          </View>
-        </ScrollView>
-      </View>
-      <Shell key={direction} initialPlace={place} />
+      {/* Each direction fills the foot of a phone screen, so the picker sits at the top. This band keeps it off the work. */}
+      <View aria-hidden className="h-21 shrink-0 border-b border-line" />
+      <Shell key={`${active}-${mount}`} initialPlace={place} />
+      <ProposalPicker
+        names={names}
+        active={active}
+        position="top"
+        onSelect={(index) => {
+          setActive(index);
+          remember(index);
+        }}
+        onReplay={() => setMount(mount + 1)}
+      />
     </View>
   );
 }

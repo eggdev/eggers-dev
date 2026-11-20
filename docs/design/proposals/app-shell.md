@@ -6,7 +6,7 @@ issue: ''
 screen: apps/app/app/index.tsx
 prototype: apps/app/lib/proposals/app-shell.tsx
 gallery: /proposals/app-shell
-directions: [today, a, b, c]
+directions: [today, workbench, front-door, companion]
 adopted: ''
 decided: ''
 retired: ''
@@ -19,72 +19,82 @@ retired: ''
 The owner uses the studio to tell Home about their work, then to check the
 knowledge bank, the jobs and the profile. The studio has no shell yet. Today
 is the home screen of the template, with one link to the notes. The shell
-decides how the owner moves between Home and the other three places. The
+decides what Home is, and how the owner reaches the other three places. The
 [owner adds work](../../contributing/architecture/owner-adds-work.md) journey
 leaves this question open.
 
-Each direction shows Home with the same sample chat: two messages, one
-question for you, the three canned actions and the chat input. The people and
-companies are invented. The bank holds a long project title, and Jobs shows
-the empty case of no new jobs.
+The three directions differ in what comes first. Workbench puts the places
+first. Front door puts one empty launcher first. Companion puts the
+information first, and the chat follows the owner.
+
+Each direction uses the same invented sample content. It holds the longest
+role and project names, a job title that takes two lines, 40 jobs and 40
+facts. Jobs has an "Applied" filter with no rows, and the profile has an
+empty phone field.
+
+Each direction fully works. A message gets a canned reply from the studio.
+"Add a project" asks for Context, then Action, Result and Learning.
+"Add a job" asks for a posting. "Show new jobs" lists the new jobs with their
+scores. The two answers to the question for you each get a reply.
 
 ## Directions
 
 ### Today
 
 The template home screen: a bar with the product name, a heading, one line of
-text and an "Open notes" button. It has no place for the studio.
+text and an "Open notes" button. It has no place for the studio. Open it with
+`?d=today`. It is the baseline, so it is not in the picker.
 
-### A: Sidebar
+### Workbench
 
-The bet: the four places are always in view, so the owner moves in one press
-and always knows where they are. The cost is a column of width on a desktop
-and a tab bar on a phone, which leave less room for the chat.
+Axis: places first. The bet: the four places are always in view, so the owner
+moves in one press and always knows where they are. The cost is a column of
+width on a desktop, a tab bar on a phone, and a Home that looks like a chat
+app.
 
-At desktop width a column of 11.5 rem holds the owner's name and the four
-places. The content sits on a raised panel beside it, as in Linear. On a phone
-the places move to a tab bar at the foot of the screen.
+A side column holds the owner's name and the four places, with the fact count
+and the count of new jobs. Home is one place among four. It holds the chat with
+its history, the question for you at its end, the canned actions as small
+pills and the input. On a phone the places move to a tab bar.
 
-### B: Chat is the app
+### Front door
 
-The bet: the chat is the product, so Home is the whole screen and the owner
-talks first. The cost is one more press to reach a place, and no view of
-where the owner is outside Home.
+Axis: a launcher, empty first. The bet: the owner meets one calm question and
+one large input, so the first step is obvious. The cost is one more press to
+reach a place, and no view of where the owner is.
 
-Home is one centered column with no menu. A short row under the chat input
-opens the knowledge bank, Jobs or Profile. Each place opens as a full screen
-with a "Back to Home" button.
+Home shows a greeting, a large input and the three canned actions as full
+choices, each with one line that says what follows. No history shows until
+the owner talks. A "Go to" row opens the knowledge bank, Jobs or Profile, and
+so does a typed word such as "jobs". Each place fills the screen and has a
+way back. Once the owner talks, Home turns into the chat, and "New chat"
+returns to the empty launcher.
 
-### C: Top bar, docked chat
+### Companion
 
-The bet: the owner can talk to the studio from every place, such as asking
-about a job while the job list is open. The cost is a bar at the top and a
-dock at the foot of every place, which leave less room for the place itself.
+Axis: content first, the chat follows. The bet: Home shows what changed, and
+the owner can ask about any place while it is open. The cost is a busy Home
+and a chat that takes width on a desktop and a dock on a phone.
 
-A slim bar at the top holds the owner's name and the four places. The chat
-input stays docked at the foot of every place. The canned actions join the
-dock on Home.
+Home is a digest: the new jobs with their scores, the facts added lately and
+the question for you. A bar at the top holds the four places. On a desktop the
+chat is a panel beside every place. On a phone it is a docked bar that opens
+into a sheet when the owner sends a message.
 
-### New components
+### Components
 
-Each direction uses the same new components in `packages/design-system/ui/`:
-
-- `Nav` and `NavItem`: a group of places as a side column, a tab bar or a top
-  row. The chosen place has a fill, a heavier weight and the full text color.
-- `ChatMessage`: a message from the owner, a reply from the studio, or a
-  question for you.
-- `ChatInput`: the chat field with its send button. Enter sends.
-
-A canned action is a small quiet `Button` with the pill radius. The theme adds
-the roles `selected` and `fg-subtle`, and `Text` adds the `subtle` tone.
+Each direction uses the design system components `Nav`, `NavItem`,
+`ChatMessage`, `ChatInput`, `Button`, `List` and `Text`. A canned action is a
+quiet `Button`: a small pill in Workbench and Companion, and a full row with a
+second line in Front door. No direction needs a new component.
 
 ## Screenshots
 
-The proposal PR holds them, in the dark scheme at 390 px and 1280 px, and
-direction A in the light scheme too. Direction C also has the Jobs place, to
-show the docked chat outside Home. Run the dev servers and open
-`/proposals/app-shell?d=a` to see a direction. Change the letter, or add
-`&place=jobs`, to see another one.
+The folder `test-results/proposals/app-shell/` holds them, in the dark scheme
+at 390 px and 1280 px. Each direction also has one place other than Home. Run
+the dev servers and open `/proposals/app-shell`. Keys 1 to 3 and the arrow
+keys switch the direction, and `?v=2` in the address keeps the choice. Add
+`&place=jobs` to open a place other than Home.
 
 ## Decision
 
