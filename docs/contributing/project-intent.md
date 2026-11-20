@@ -40,7 +40,9 @@ say what is built.
 | Repository access               | Public. No outside contributions.                                                 |
 | Static analysis                 | Auto, as `sast: auto` in `clutch.yaml`. It runs CodeQL on a public repository.    |
 
-<!-- kickoff: Where the API and Postgres run, and which AI vendor the product calls. The owner decides both in phase 3. Link each row to its architecture page. -->
+Cloudflare runs all the code, and Neon is only Postgres. The model is Claude
+Haiku, called through the Cloudflare AI Gateway. See
+[decision 0007](./decisions/0007-one-platform-runs-the-code.md).
 
 ## Owner
 

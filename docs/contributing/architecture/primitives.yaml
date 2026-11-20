@@ -232,6 +232,26 @@ languages:
     files:
       - \.server\.[cm]?[jt]sx?$
 
-invariants: []
+invariants:
+  - id: one-copy
+    summary: The public page and the studio read the same profile and the same bank, with no publish step.
+    docs:
+      - docs/contributing/project-intent.md#hard-invariants
+    journey: not-written
+  - id: private-stays-private
+    summary: Nothing marked Private, and no job, fit rating, resume or Home chat message, appears in a public response.
+    docs:
+      - docs/contributing/project-intent.md#hard-invariants
+    journey: not-written
+  - id: only-the-owner-writes
+    summary: A public request never writes, and a studio request needs a valid Cloudflare Access identity for the owner.
+    docs:
+      - docs/contributing/project-intent.md#hard-invariants
+    journey: not-written
+  - id: nothing-invented
+    summary: Each number in a resume or a fit rating stands in a fact that the line names.
+    docs:
+      - docs/contributing/project-intent.md#hard-invariants
+    journey: not-written
 
 exceptions: []
