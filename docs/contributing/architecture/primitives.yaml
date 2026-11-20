@@ -1,0 +1,247 @@
+# The primitives registry: one list of the parts of this system.
+#
+# Each primitive names the folders it owns (`code`), the pages that explain it
+# (`docs`) and, for a service, the vendors that only it imports (`vendors`).
+# The import policy (tools/lint/import-policy.mjs) reads the vendor owners,
+# the languages and the exceptions from this file. tools/check-primitives.ts
+# checks the file. See docs/contributing/architecture/index.md#modules.
+#
+# This file never records dependencies between primitives. Nx derives them
+# from the imports. Run `mise exec -- bun nx graph` to see them.
+#
+# Fields:
+#   groups:     id, name
+#   primitives: id, group, name, kind (package | feature | app | tool),
+#               summary (one line, at most 120 characters),
+#               code (folder roots; the longest matching root owns a file),
+#               docs (paths), vendors (a package only: vendor, imports)
+#               transactionSafe (a package only: the Context.Service keys that
+#               a server change may use; check-transaction-safe reads it)
+#   languages:  shared languages: imports, where, primitives, packagePaths, files
+#   invariants: id, summary, docs, journey (the id of the journey that
+#               proves it: a file <id>.pw.ts, <id>.maestro.yaml or
+#               <id>.journey.ts in features/<feature>/journeys/. Or
+#               not-written until that journey exists. check-primitives then
+#               asks for the ratchet invariants-without-journey in
+#               .clutch/ratchets.json. It counts the not-written ones, and
+#               the count only goes down.)
+#   exceptions: rule, file, imports, reason. See
+#               docs/contributing/import-boundaries.md#exceptions.
+#
+# Kickoff adds the product primitives, and fills `languages` and `invariants`.
+# Kickoff gives each invariant the journey that proves it.
+#
+# Risk levels. A PR names the highest level that applies. See
+# .agents/skills/pr-recap/SKILL.md.
+#   composes (low):   wires existing primitives together. Their behavior stays.
+#   extends (medium): changes the behavior or the interface of a primitive.
+#   adds (high):      adds, removes or reshapes a primitive. Update this file
+#                     in the same PR.
+
+version: 1
+
+groups:
+  - id: repository
+    name: Repository
+  - id: product
+    name: Product
+
+primitives:
+  - id: review-runtime
+    group: repository
+    name: Review runtime
+    kind: tool
+    summary: Central durable review-session queue, lease fencing and cleanup quarantine.
+    code:
+      - packages/runtime/
+    docs:
+      - packages/runtime/README.md
+      - docs/contributing/architecture/review-runtime.md
+
+  - id: repository-tools
+    group: repository
+    name: Repository tools
+    kind: tool
+    summary: The checks, Git hooks, import policy and test helpers that every project shares.
+    code:
+      - tools/
+      - packages/journeys/
+    docs:
+      - docs/contributing/setup/checks.md
+      - docs/contributing/import-boundaries.md
+
+  - id: clutch-cli
+    group: repository
+    name: Clutch CLI
+    kind: app
+    summary: Installs, syncs and checks Clutch in a project, and runs the kickoff stages with an agent.
+    code:
+      - apps/cli/
+    docs:
+      - apps/cli/README.md
+
+  - id: local-ci
+    group: repository
+    name: Local CI
+    kind: app
+    summary: One service for a machine. It runs the CI jobs of watched repositories in containers and posts statuses.
+    code:
+      - apps/local-ci/
+    docs:
+      - apps/local-ci/README.md
+
+  - id: sync
+    group: product
+    name: Sync engine
+    kind: package
+    summary: The object pool, the local database, the event log and the socket that keep each client in step.
+    code:
+      - packages/sync/
+    docs:
+      - docs/contributing/architecture/local-first-sync.md
+    vendors:
+      - vendor: IndexedDB through idb
+        imports: ^idb(?:/|$)
+      - vendor: SQLite through op-sqlite
+        imports: ^@op-engineering/op-sqlite(?:/|$)
+      - vendor: PGlite
+        imports: ^(?:@electric-sql/pglite|@effect/sql-pglite)(?:/|$)
+      - vendor: Postgres driver
+        imports: ^@effect/sql-pg(?:/|$)
+    transactionSafe:
+      - sync/Outbox
+
+  - id: identity
+    group: product
+    name: Identity
+    kind: package
+    summary: The actor of each connection, and its organization.
+    code:
+      - packages/identity/
+    docs:
+      - docs/contributing/architecture/request-context.md
+
+  - id: notes
+    group: product
+    name: Notes
+    kind: package
+    summary: The example package. It shows each section, from types to a Test Layer.
+    code:
+      - packages/notes/
+    docs:
+      - docs/contributing/architecture/index.md
+
+  - id: design-system
+    group: product
+    name: Design system
+    kind: package
+    summary: The token file and the shared components.
+    code:
+      - packages/design-system/
+    docs:
+      - docs/contributing/architecture/styling.md
+
+  - id: notes-feature
+    group: product
+    name: Notes feature
+    kind: feature
+    summary: The notes screen and its gate.
+    code:
+      - features/notes/
+    docs:
+      - docs/principles/one-gate-per-feature.md
+
+  - id: app
+    group: product
+    name: Universal app
+    kind: app
+    summary: The One app. It runs on the web, iOS and Android, and loads the object pool before the first paint.
+    code:
+      - apps/app/
+    docs:
+      - docs/principles/fast-first-load.md
+
+  - id: app-build
+    group: product
+    name: App build
+    kind: package
+    summary: The Vite plugins of the app. They give native components className and compile its classes.
+    code:
+      - packages/app-build/
+    docs:
+      - docs/contributing/architecture/styling.md
+
+  - id: api
+    group: product
+    name: API
+    kind: app
+    summary: The Bun server. It runs the sync socket and selects the database driver.
+    code:
+      - apps/api/
+    docs:
+      - docs/contributing/architecture/local-first-sync.md
+
+  - id: access
+    group: product
+    name: Access
+    kind: package
+    summary: 'Who may see what: spaces, memberships and the sync groups of each actor.'
+    code:
+      - packages/access/
+    docs:
+      - packages/access/README.md
+
+languages:
+  - imports: ^react(?:-dom)?(?:/|$)
+    where: '`ui/`, features, apps and `@repo/design-system`'
+    primitives:
+      - design-system
+    packagePaths:
+      - ui/
+      - testing/
+    files:
+      - /apps/app/
+      - /features/
+  - imports: ^react-native(?:-web|-css|-safe-area-context|-screens)?(?:/|$)
+    where: '`ui/`, features, `apps/app`, `@repo/design-system` and `@repo/app-build`'
+    primitives:
+      - design-system
+    packagePaths:
+      - ui/
+    files:
+      - /apps/app/
+      - /features/
+      - /packages/app-build/
+  - imports: ^(?:one|expo(?:-[a-z-]+)?|@react-navigation/[a-z-]+)(?:/|$)
+    where: '`apps/app`'
+    files:
+      - /apps/app/
+  - imports: ^effect(?:/|$)
+    where: '`types/`, `config/`, `repo/`, `service/`, `jobs/`, `runtime/`, `testing/`, `.server` files, tests, `packages/sync` and the API'
+    primitives:
+      - sync
+    packagePaths:
+      - types/
+      - config/
+      - repo/
+      - service/
+      - jobs/
+      - runtime/
+      - testing/
+    files:
+      - \.server\.[cm]?[jt]sx?$
+      - \.test\.[cm]?[jt]sx?$
+      - /apps/api/
+  - imports: ^drizzle-orm(?:/|$)
+    where: '`repo/`, `service/`, `.server` files and `packages/sync`'
+    primitives:
+      - sync
+    packagePaths:
+      - repo/
+      - service/
+    files:
+      - \.server\.[cm]?[jt]sx?$
+
+invariants: []
+
+exceptions: []

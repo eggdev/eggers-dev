@@ -1,0 +1,262 @@
+# The files that Clutch puts in a project, and how `clutch sync` treats each one.
+# The longest matching path decides the rule for a file.
+#   managed: sync replaces it. A project edit needs a person's keep-or-take decision.
+#   merge:   sync merges the project's copy with Clutch's copy.
+#   seed:    install writes it once. Sync never touches it again. With add_on_sync: true,
+#            sync also adds a file that the project lacks, once. Use it only on a new entry.
+# See apps/cli/README.md#sync.
+version: 1
+files:
+  # Shared tooling and agent setup.
+  - path: tools/
+    rule: managed
+  # The routes of the project that render on the server, with their reasons. check-structure
+  # reads it, and the project owns it after sync adds it once.
+  - path: tools/server-rendered-routes.yaml
+    rule: seed
+    add_on_sync: true
+  # The accessibility check that each web journey, and the feature journey template, imports.
+  - path: packages/journeys/
+    rule: managed
+    capability: a11y_checks
+  # The contract vocabulary: how a package declares its records, commands, load functions,
+  # jobs and routes. It imports nothing outside its folder, so it runs on the sync engine
+  # that each project owns. The rest of packages/sync belongs to the project.
+  - path: packages/sync/contract/
+    rule: managed
+  # The built-in groups of the project's sync engine. Their prefixes are in each stored
+  # event, so the project owns the file after sync adds it once.
+  - path: packages/sync/contract/engine-groups.ts
+    rule: seed
+    add_on_sync: true
+  # The helper that proves a wrong call does not compile. The tests of the journey kit and
+  # of a project's own engine share it, so it ships as one file of the project's sync package.
+  - path: packages/sync/testing/type-errors.ts
+    rule: managed
+  # The proof of the claims of each contract. check-contract fails on a package whose tests
+  # never call it, so it ships with the check, and a project keeps no weaker copy. It runs
+  # on the project's own object pool: packages/sync/runtime/pool.ts and
+  # packages/sync/testing/pool-state.ts belong to the project.
+  - path: packages/sync/testing/claims.ts
+    rule: managed
+  # The valid and invalid inputs that the proof makes from the declared fields.
+  - path: packages/sync/testing/claim-inputs.ts
+    rule: managed
+  # The seeded generator of the proof, so a failing seed runs the same inputs again.
+  - path: packages/sync/testing/seeded.ts
+    rule: managed
+  # The Vite plugin that lists the modules of each built chunk. The first-screen check in
+  # tools/check-bundle.ts reads its list, so the plugin ships with the check. A project adds
+  # it to the Vite config of each client app. The rest of packages/app-build belongs to the project.
+  - path: packages/app-build/runtime/chunk-modules.ts
+    rule: managed
+  - path: .agents/skills/
+    rule: managed
+    capability: skills_dir
+  - path: .claude/skills/
+    rule: managed
+    capability: skills_dir
+  - path: .agents/hooks/
+    rule: managed
+  - path: .githooks/
+    rule: managed
+    capability: git_hooks
+  - path: .github/workflows/
+    rule: managed
+  # Renovate's config. Managed, so it arrives with renovate.yml and its changeset task.
+  - path: renovate.json
+    rule: managed
+    capability: dep_automation
+  - path: .github/actionlint.yaml
+    rule: managed
+  # The dev container and the Cursor cloud agent setup. Both run tools/cloud-env.sh.
+  - path: .devcontainer/
+    rule: managed
+    capability: cloud_agent_vm
+  - path: .cursor/environment.json
+    rule: managed
+    capability: cloud_agent_vm
+  # The MCP servers for agents. A project adds its own, so it owns them after install.
+  - path: .mcp.json
+    rule: seed
+    capability: mcp_config
+  - path: .cursor/mcp.json
+    rule: seed
+    capability: mcp_config
+  # The main ruleset. Managed, so a new required check reaches each project.
+  # `clutch ruleset --apply` sends it to GitHub. See docs/contributing/capabilities/protected-main.md.
+  - path: .github/rulesets/
+    rule: managed
+    capability: protected_main
+  - path: .github/ISSUE_TEMPLATE/
+    rule: managed
+  - path: .github/pull_request_template.md
+    rule: managed
+    capability: pr_template
+  # Review tooling. `clutch sync --only review` installs only these.
+  - path: .agents/skills/README.md
+    rule: managed
+    group: review
+  - path: .agents/skills/deliver/
+    rule: managed
+    group: review
+  - path: .claude/skills/deliver
+    rule: managed
+    group: review
+  - path: .agents/skills/deliver-linear/
+    rule: managed
+    group: review
+  - path: .claude/skills/deliver-linear
+    rule: managed
+    group: review
+  - path: .agents/skills/setup-verification/
+    rule: managed
+    group: review
+  - path: .claude/skills/setup-verification
+    rule: managed
+    group: review
+  - path: .agents/skills/audit-codebase/
+    rule: managed
+    group: review
+  - path: .claude/skills/audit-codebase
+    rule: managed
+    group: review
+  - path: .agents/skills/pr-recap/
+    rule: managed
+    group: review
+  - path: .claude/skills/pr-recap
+    rule: managed
+    group: review
+  - path: tools/verification/
+    rule: managed
+    group: review
+  - path: tools/run-skill-tests.py
+    rule: managed
+    group: review
+  # Shared configuration. A project that customizes one decides at each sync.
+  - path: .editorconfig
+    rule: managed
+  - path: .oxfmtrc.json
+    rule: managed
+  - path: bunfig.toml
+    rule: managed
+  - path: tsconfig.base.json
+    rule: managed
+  - path: oxlint.config.ts
+    rule: managed
+    capability: custom_lint_plugin
+  - path: stylelint.config.ts
+    rule: managed
+  - path: nx.json
+    rule: managed
+  - path: knip.jsonc
+    rule: managed
+  - path: mise.toml
+    rule: managed
+  - path: .gitleaks.toml
+    rule: managed
+    capability: secret_scanning
+  # Universal docs. Every other docs page belongs to the project.
+  - path: docs/principles/
+    rule: managed
+  - path: docs/contributing/documentation.md
+    rule: managed
+  - path: docs/contributing/harness-engineering.md
+    rule: managed
+  - path: docs/contributing/import-boundaries.md
+    rule: managed
+  # The core journey catalog. check-journeys and doctor read its names.
+  - path: docs/contributing/journeys/core.md
+    rule: managed
+  - path: docs/
+    rule: seed
+  # Files that both sides edit.
+  # The primitives registry: each folder that sync ships joins the primitive that owns it.
+  - path: docs/contributing/architecture/primitives.yaml
+    rule: merge
+  - path: package.json
+    rule: merge
+  - path: .gitignore
+    rule: merge
+  - path: .gitattributes
+    rule: merge
+  - path: .claude/settings.json
+    rule: merge
+  - path: .codex/hooks.json
+    rule: merge
+  # Files that the project owns after install.
+  - path: AGENTS.md
+    rule: seed
+    capability: root_agents_md
+  # Claude Code reads CLAUDE.md. It imports AGENTS.md, so both agents read one file.
+  - path: CLAUDE.md
+    rule: managed
+    capability: root_agents_md
+  - path: KICKOFF.md
+    rule: seed
+  - path: .github/CODEOWNERS
+    rule: seed
+  - path: SECURITY.md
+    rule: seed
+    capability: secret_scanning
+  # The factory tree: the stage agents, the runner and the models. The project tunes each
+  # prompt, so it owns the tree. Sync adds a tree file that the project lacks, once.
+  - path: factory/
+    rule: seed
+    capability: factory_as_code
+    add_on_sync: true
+  # Risk tiers by path. A project tunes the paths to its own layout.
+  - path: .clutch/risk.yaml
+    rule: seed
+  # How a project writes changesets. Clutch's own pending changesets stay here.
+  - path: .changeset/README.md
+    rule: seed
+    capability: codeowners
+retired:
+  - .agents/skills/audit/
+  - .agents/skills/linear-delivery/
+  - .agents/skills/verify-repo/
+  - .agents/skills/visual-recap/
+  - .claude/skills/audit
+  - .claude/skills/linear-delivery
+  - .claude/skills/verify-repo
+  - .claude/skills/visual-recap
+exclude:
+  # Clutch's test of its own reusable doctor workflow.
+  - .github/workflows/clutch-self-test.yml
+  # Clutch's own approved false positives, by commit. A project keeps its own.
+  - .gitleaksignore
+  # Clutch's release history. A project starts its own changelog.
+  - CHANGELOG.md
+  # Each project generates its own verify skill.
+  - .agents/skills/verify/
+  - .claude/skills/verify
+  # The capability registry belongs to Clutch. Projects read the copy in their Clutch checkout.
+  - docs/contributing/capabilities/registry.yaml
+  # Clutch's benchmark suites pin Clutch's own commits, so they cannot run in a project.
+  - factory/benchmarks/
+  # Tests that compile apps/cli, which only Clutch has, so they cannot pass in a project.
+  - tools/github/project.test.ts
+  - tools/release/binaries.test.ts
+  - tools/release/fresh-project.test.ts
+# Hashes of older Clutch copies, by path. A project file that matches one is unchanged, so sync may replace it.
+known:
+  .agents/skills/audit/SKILL.md: e52b63b1e3bf19d187b2a62b528a83461eb69cecbcaaa06bba703a57eeab569c
+  .agents/skills/deliver/SKILL.md: 9df8787c639bf23d1a4a366a94016e57461628f114e01db4b7e95fe984c6311c
+  .agents/skills/deliver/references/skill-selection.md: ea21f2204a6e0da1a469445cd95b143634c9769cfc1895139496e4d4a09f43cd
+  .agents/skills/deliver/references/task-records.md: 56e2509487c74685094980f3765274fd25d4b5ba03817056475c96e137d9cea1
+  .agents/skills/linear-delivery/SKILL.md: ebd1b5ddb9bbf15cc079656da6f8abaf7031a5bd454dadf4aaf87996e564b33d
+  .agents/skills/linear-delivery/references/setup.md: d7a5d47f66dd9989d8dbff8d6067eda2ef44561d44bc72767a4a8602dc7831fb
+  .agents/skills/linear-delivery/scripts/intake.py: f17298516917ba79c7ec7fc563b4fc2f9068091ec1dd270b0690fa1edf77e081
+  .agents/skills/linear-delivery/scripts/test_intake.py: 68b7cba850b8652dd071f228603196c77cb38fb4ad1f559128b2d209b904ab87
+  .agents/skills/verify-repo/SKILL.md: cb39ff2021156b18bd33808abdf4fd139d84d7e5965bd034177f2cad8576ecfd
+  .agents/skills/verify-repo/references/configuration.md: 388898d560c650288810dc8bad9ed0429125dddc8bdba0584e872064e2a83275
+  .agents/skills/verify-repo/scripts/test_verify.py: d74db0817cc69321d1f55cf0969cfd81fe518ff5a89d56d2d3e99a87d7d26d00
+  .agents/skills/verify-repo/scripts/verify.py: 59fefbe791c02a96f2ebe76bfea082ca8bf1b3b2f18e7258eaaef33cb2a1f091
+  .agents/skills/visual-recap/SKILL.md: 934726096f06fd4a9b7187dc0c633152758cb0512adf835d2fa6c52fcd8f061f
+  .agents/skills/visual-recap/references/block-format.md: 05513e6e74a11935ccc10758f715b0e64b1688016dc4c4ff395c40eeab742038
+  .claude/skills/audit: d8b2406e53163f4a8e9f7e38059788b78be3aa88d9b7c1dad03970e0a9949192
+  .claude/skills/deliver: 591440b447e91fbff43107ccb0cbe3b46693dd1edd0e3d11cd8b175a853657ef
+  .claude/skills/linear-delivery: 8fea1c8c141a6d53f1e48a4ccc2bcf470b7bbf29d0a5165410cf27f456e9282b
+  .claude/skills/verify-repo: ac3179c574042fa4b4f05f65640ac6b6185c68f5a3a2a09091892d279197e37f
+  .claude/skills/visual-recap: 4d292cd9ce6f7f1df54368408dd36fd11a6e290e565e8df587023e0790edf747
