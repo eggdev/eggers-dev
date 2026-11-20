@@ -137,7 +137,22 @@ feature folder with other parts. The
 - [Factory tree](./factory-tree.md): the agent, automation, runner, scorer
   and model files, and `check-factory`, which rejects a bad tree
 
-<!-- kickoff: One link for each other system page, with when to open it. Each user journey from kickoff gets a page, and so does each package with real rules (authentication, jobs). -->
+The user journeys walk each user through the screens, one page each:
+
+- [The owner adds their work](./owner-adds-work.md): open it before you change
+  Home, the Home chat, the knowledge bank or the "Private" mark
+- [The owner edits the profile](./owner-edits-profile.md): open it before you
+  change the profile or how the public page reads it
+- [A visitor asks a question](./visitor-asks-a-question.md): open it before
+  you change the public page or the public chat
+- [The owner reviews jobs](./owner-reviews-jobs.md): open it before you change
+  the daily pull, the jobs list or the fit rating
+- [The owner gets a resume](./owner-gets-a-resume.md): open it before you
+  change how the studio writes a resume
+- [A stranger reaches the studio](./stranger-reaches-the-studio.md): open it
+  before you change Cloudflare Access or a studio command
+
+<!-- kickoff: One link for each package with real rules, such as the daily pull of job boards and the model work, with when to open it. -->
 
 ## Page shape
 

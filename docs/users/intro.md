@@ -1,25 +1,52 @@
 ---
 id: intro
-title: About the product
+title: About Eggers.dev
 summary: Load this when a user asks what the product is, who it is for, or where to start.
 type: intro
 ---
 
-# About the product
+# About Eggers.dev
 
-<!-- kickoff: One paragraph: who the product is for and the job it does for them. Rename the title and the H1 to say what the product is. -->
+Eggers.dev holds one true account of its owner's work. The owner tells their
+work once, in plain words. The product keeps it as a profile and a knowledge
+bank. A public page shows the profile and answers a visitor's questions from
+the bank. The owner uses the same information to find jobs, rate fit and get
+resumes.
 
 ## What you can do
 
-<!-- kickoff: The tasks a user can do, one bullet each, in the user's words. -->
+- Tell Home about your work, and see the facts that the studio adds.
+- Add a project in four parts: Context, Action, Result and Learning.
+- Read, search and correct your knowledge bank.
+- Mark a role, a project or a fact "Private" to keep it off the public page.
+- Edit your profile: your name, headline, contact details, pitch and voice.
+- See new jobs from the companies you watch, with the best fit first.
+- Read the fit rating of a job: the score, the recommendation, the strengths
+  and the gaps.
+- Save a job and get a resume for it, with the facts behind each line.
+- As a visitor, ask the public page a question about the owner's work.
 
 ## What it is not
 
-<!-- kickoff: The products or features that users confuse it with, from "Do not optimize for" in project intent. -->
+- **Not a team product.** It has one owner. It has no teams, plans or
+  payments.
+- **Not a job search engine.** The studio pulls jobs only from the companies
+  that the owner watches.
+- **Not a resume store.** You do not upload a resume. The studio writes each
+  resume from the bank, for one job.
+- **Not a second public copy.** The public page reads the same information as
+  the studio. It has no publish step.
 
 ## How it works
 
-<!-- kickoff: The parts that the user sees, and how they connect. -->
+The information has two parts. The profile says who you are. The knowledge
+bank holds your work as roles, projects and facts.
+
+Two surfaces use it. The studio is private, and Cloudflare Access lets only you
+in. Home is its front door. The public page is open to anyone with the link. It
+shows your profile, and its public chat answers from your bank. It leaves out
+everything that you mark "Private". The chat says that it is an AI and can be
+wrong.
 
 ## Start here
 
