@@ -16,6 +16,9 @@
     },
     {
       "path": "../../packages/notes/tsconfig.spec.json"
+    },
+    {
+      "path": "../../packages/jobs/tsconfig.spec.json"
     }
   ]
 }

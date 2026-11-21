@@ -8,7 +8,8 @@ export type SelectOption = { readonly value: string; readonly label: string };
 /**
  * A choice of one value from a short fixed list, on a device: a row of
  * choices that scrolls sideways, with the chosen one filled. Each choice is
- * 44 px high. `id` and `aria-describedby` name nothing on a device.
+ * 44 px high. `id` and `aria-describedby` name nothing on a device, and a
+ * device has one `size`.
  */
 export function Select({
   value,
@@ -25,6 +26,7 @@ export function Select({
   readonly onChange: (value: string) => void;
   readonly invalid?: boolean;
   readonly disabled?: boolean;
+  readonly size?: 'default' | 'compact';
   readonly className?: string;
   readonly 'aria-label'?: string;
   readonly 'aria-describedby'?: string;

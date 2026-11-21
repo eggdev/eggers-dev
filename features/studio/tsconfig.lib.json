@@ -18,13 +18,16 @@
   ],
   "references": [
     {
-      "path": "../../packages/bank/tsconfig.lib.json"
-    },
-    {
       "path": "../../packages/journeys"
     },
     {
       "path": "../../packages/profile/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/jobs/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/bank/tsconfig.lib.json"
     },
     {
       "path": "../../packages/sync/tsconfig.lib.json"

@@ -1,6 +1,7 @@
 import { BunHttpServer } from '@effect/platform-bun';
 import type { Actors } from '@repo/identity/service/actors';
 import { ActorsTest, OwnerTest } from '@repo/identity/testing/actor';
+import { JobBoardsTest } from '@repo/jobs/testing/jobs';
 import { WebhookSignatureTest } from '@repo/notes/testing/webhook';
 import { DatabasePglite } from '@repo/sync/runtime/database.server';
 import { WakePglite } from '@repo/sync/runtime/wake.server';
@@ -13,11 +14,16 @@ import { Socket } from 'effect/socket';
 
 import { api } from '@/server';
 
-/** The whole API on a test HTTP server, over a fresh in-memory database, with these actors. */
-export function testServerWith(actors: Layer.Layer<Actors>) {
+/**
+ * The whole API on a test HTTP server, over a fresh in-memory database, with
+ * these actors. The job boards answer from `boards`, so no test calls the
+ * network.
+ */
+export function testServerWith(actors: Layer.Layer<Actors>, boards = JobBoardsTest()) {
   return api(DatabasePglite()).pipe(
     Layer.provide(actors),
     Layer.provide(WebhookSignatureTest),
+    Layer.provide(boards),
     Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
@@ -45,6 +51,7 @@ export const apiProcess = (wake = WakePglite) =>
   ).pipe(
     Layer.provide(ActorsTest()),
     Layer.provide(WebhookSignatureTest),
+    Layer.provide(JobBoardsTest()),
     Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );

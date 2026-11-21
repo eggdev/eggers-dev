@@ -1,0 +1,79 @@
+import { boardOf, boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
+import { readPostingJob } from '@repo/jobs/contract/jobs';
+import { companiesOf, findJob, findJobByPosting, jobChange, saveJob } from '@repo/jobs/repo/jobs';
+import { JobBoards } from '@repo/jobs/service/job-boards';
+import { BoardUnread } from '@repo/jobs/types/board-unread';
+import { Database } from '@repo/sync/service/database';
+import { defineJob } from '@repo/sync/service/jobs';
+import { Clock, Effect } from 'effect';
+
+/**
+ * Reads the one posting of a job that the owner added from a link, and
+ * writes its title, place and text to the job. A field the owner typed
+ * stays. The company is the one the owner typed, else the watched company
+ * of the same board, else the name of the board. A posting that cannot be
+ * read marks the job `failed` with its problem, and the owner fills the
+ * fields by hand. Reading again gives the same job, so a retry is safe.
+ */
+export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationId, commit }) =>
+  Effect.gen(function* () {
+    if (organizationId === null) {
+      return;
+    }
+    const db = yield* Database;
+    const job = yield* findJob(db, organizationId, jobId);
+    const board = job ? boardOf(job.url) : undefined;
+    if (!job || job.readState !== 'reading') {
+      return;
+    }
+    const notPosting = new BoardUnread({
+      problem: 'unreadable',
+      detail: 'The link names no posting.',
+    });
+    const read = yield* (
+      board && board.postingId !== ''
+        ? (yield* JobBoards).readPosting(board)
+        : Effect.fail(notPosting)
+    ).pipe(Effect.result);
+    const watched = board
+      ? (yield* companiesOf(db, organizationId)).find(
+          (company) => company.boardUrl === boardUrlOf(board),
+        )
+      : undefined;
+    yield* commit((tx) =>
+      Effect.gen(function* () {
+        const current = yield* findJob(tx, organizationId, jobId);
+        if (!current || current.readState !== 'reading') {
+          return [];
+        }
+        const updatedAt = new Date(yield* Clock.currentTimeMillis);
+        if (read._tag === 'Failure' || !board) {
+          const readProblem = read._tag === 'Failure' ? read.failure.problem : 'unreadable';
+          return [
+            jobChange(
+              yield* saveJob(tx, { ...current, readState: 'failed', readProblem, updatedAt }),
+            ),
+          ];
+        }
+        const posting = read.success;
+        const key = postingKeyOf(board, posting.postingId);
+        const holder = yield* findJobByPosting(tx, organizationId, key);
+        const row = {
+          ...current,
+          company: current.company || watched?.name || board.name,
+          title: current.title || posting.title,
+          place: current.place || posting.place,
+          posting: current.posting || posting.posting,
+          url: posting.url || current.url,
+          // Another job may hold the posting already; then this one stays a job of its own.
+          postingKey: holder && holder.id !== current.id ? '' : key,
+          companyId: watched?.id ?? '',
+          readState: 'done',
+          readProblem: '',
+          updatedAt,
+        };
+        return [jobChange(yield* saveJob(tx, row))];
+      }),
+    );
+  }),
+);

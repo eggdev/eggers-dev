@@ -5,6 +5,7 @@
   "dependencies": {
     "@repo/bank": "workspace:*",
     "@repo/design-system": "workspace:*",
+    "@repo/jobs": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",
     "react": "19.2.3",

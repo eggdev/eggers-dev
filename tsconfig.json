@@ -50,6 +50,9 @@
     },
     {
       "path": "./packages/bank"
+    },
+    {
+      "path": "./packages/jobs"
     }
   ]
 }

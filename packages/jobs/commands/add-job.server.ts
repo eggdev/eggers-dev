@@ -1,0 +1,85 @@
+import { boardOf, isWebAddress, postingKeyOf } from '@repo/jobs/contract/boards';
+import { addJob } from '@repo/jobs/contract/jobs';
+import { readPosting } from '@repo/jobs/jobs/read-posting';
+import { findJobByPosting, jobChange, saveJob, undismissPosting } from '@repo/jobs/repo/jobs';
+import { serverChange } from '@repo/sync/commands/server-change.server';
+import { Outbox } from '@repo/sync/service/jobs';
+import { Clock, Effect } from 'effect';
+
+/** The fields the owner typed, trimmed, with '' for each one left out. */
+function typedOf(input: {
+  readonly company?: string | null;
+  readonly title?: string | null;
+  readonly place?: string | null;
+  readonly posting?: string | null;
+}) {
+  return {
+    company: input.company?.trim() ?? '',
+    title: input.title?.trim() ?? '',
+    place: input.place?.trim() ?? '',
+    posting: input.posting?.trim() ?? '',
+  };
+}
+
+/**
+ * Adds a job by hand. A link to one posting on a supported board makes a job
+ * that the server reads after the commit; any other job holds what the owner
+ * typed. The server decides which by the link itself. It refuses a link that
+ * is not a web address, a typed job with no title and no company, and a
+ * posting that is in the list already.
+ */
+export const addJobServer = serverChange(addJob, {
+  run: (input, { db, actor, refuse }) =>
+    Effect.gen(function* () {
+      const { organizationId } = actor;
+      const url = input.url.trim();
+      if (url !== '' && !isWebAddress(url)) {
+        return yield* refuse(
+          'invalid-value',
+          'The link is not a web address. Paste the whole link, with https://.',
+        );
+      }
+      const board = boardOf(url);
+      const read = board !== undefined && board.postingId !== '';
+      const typed = typedOf(input);
+      if (!read && typed.company === '' && typed.title === '') {
+        return yield* refuse('invalid-value', 'Type the title or the company of the job.');
+      }
+      const postingKey = read ? postingKeyOf(board, board.postingId) : '';
+      if (postingKey !== '') {
+        if (yield* findJobByPosting(db, organizationId, postingKey)) {
+          return yield* refuse('invalid-value', 'This job is in your list already.');
+        }
+        yield* undismissPosting(db, organizationId, postingKey);
+      }
+      const now = new Date(yield* Clock.currentTimeMillis);
+      const row = yield* saveJob(db, {
+        id: input.id,
+        organizationId,
+        ...typed,
+        url,
+        source: read ? 'link' : 'typed',
+        postingKey,
+        companyId: '',
+        stage: 'Found',
+        listed: true,
+        readState: read ? 'reading' : 'done',
+        readProblem: '',
+        foundAt: now,
+        updatedAt: now,
+      });
+      if (read) {
+        const outbox = yield* Outbox;
+        yield* outbox.enqueue(
+          db,
+          readPosting,
+          { jobId: input.id },
+          {
+            id: `jobs/read-posting:${organizationId}:${input.id}`,
+            organizationId,
+          },
+        );
+      }
+      return [jobChange(row)];
+    }),
+});

@@ -1,0 +1,23 @@
+import { deleteJob } from '@repo/jobs/contract/jobs';
+import { deleteJobRow, dismissPosting, jobRemoval } from '@repo/jobs/repo/jobs';
+import { serverChange } from '@repo/sync/commands/server-change.server';
+import { Clock, Effect } from 'effect';
+
+/**
+ * Deletes a job, and remembers its posting in the same transaction, so a
+ * later pull does not add it again. A job that is gone already stays gone.
+ */
+export const deleteJobServer = serverChange(deleteJob, {
+  run: (input, { db, actor }) =>
+    Effect.gen(function* () {
+      const { organizationId } = actor;
+      const rows = yield* deleteJobRow(db, organizationId, input.id);
+      const now = new Date(yield* Clock.currentTimeMillis);
+      for (const row of rows) {
+        if (row.postingKey !== '') {
+          yield* dismissPosting(db, organizationId, row.postingKey, now);
+        }
+      }
+      return rows.map(jobRemoval);
+    }),
+});

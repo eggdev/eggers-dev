@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
 
 import {
+  choose,
   advance,
   accessible,
   button,
@@ -64,6 +65,11 @@ test('a builder returns the step as data, with the target it names', () => {
   expect(submit(field('Email'))).toEqual({
     do: 'submit',
     target: { kind: 'field', label: 'Email' },
+  });
+  expect(choose(field('Stage'), 'Saved')).toEqual({
+    do: 'choose',
+    target: { kind: 'field', label: 'Stage' },
+    option: 'Saved',
   });
   expect(button('Add')).toEqual({ kind: 'button', name: 'Add' });
   expect(text('Saved')).toEqual({ kind: 'text', text: 'Saved' });

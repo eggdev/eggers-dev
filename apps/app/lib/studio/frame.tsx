@@ -1,10 +1,10 @@
 import { publicPageHref } from '@features/public-page/gate';
-import { newJobsOf, useStudio } from '@features/studio/components/studio-source';
 import { studioPaths as paths } from '@features/studio/gate';
 import { useFactCount } from '@repo/bank/ui/use-bank';
 import type { IconName } from '@repo/design-system/ui/icon';
 import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Panel, Shell, Sidebar, SidebarLink, SidebarOwner } from '@repo/design-system/ui/shell';
+import { useFoundCount } from '@repo/jobs/ui/use-jobs';
 import { useProfile } from '@repo/profile/ui/use-profile';
 import { Link, useRootNavigationState, useTabs } from 'one';
 import type { Href, OneRouter } from 'one';
@@ -56,15 +56,18 @@ const idOf = (params: object | undefined) =>
 function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   const stack = tabs?.routes.find((route) => route.name === tab)?.state;
   const top = stack?.routes[stack.index ?? stack.routes.length - 1];
+  if (top?.name === 'watching') {
+    return paths.watching;
+  }
+  if (top?.name === 'add') {
+    return paths.addJob;
+  }
   const id = idOf(top?.params);
   if (!top || !id) {
     return undefined;
   }
   if (top.name === '[id]/index') {
     return paths.job(id);
-  }
-  if (top.name === '[id]/resume') {
-    return paths.resume(id);
   }
   if (top.name === 'role/[id]') {
     return paths.role(id);
@@ -86,12 +89,11 @@ function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
 export function StudioFrame() {
   const { screens } = useTabs();
   const tabs = tabsOf(useRootNavigationState());
-  const studio = useStudio();
   const name = useProfile()?.name.trim();
   const facts = useFactCount();
-  const newJobs = newJobsOf(studio).length;
+  const found = useFoundCount();
   const counts: Partial<Record<Tab, { short: string; long: string }>> = {
-    jobs: { short: String(newJobs), long: `${newJobs} new` },
+    jobs: { short: String(found), long: `${found} at Found` },
     bank: { short: String(facts), long: facts === 1 ? '1 fact' : `${facts} facts` },
   };
   const links = places.map((place) => {

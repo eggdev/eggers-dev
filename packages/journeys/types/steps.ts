@@ -59,6 +59,8 @@ export type Step = Common &
     | { readonly do: 'tap'; readonly target: Target }
     | { readonly do: 'fill'; readonly target: Target; readonly text: string }
     | { readonly do: 'submit'; readonly target: Target }
+    /** Picks one choice of a select, by the words the choice shows. */
+    | { readonly do: 'choose'; readonly target: Target; readonly option: string }
     | { readonly do: 'see'; readonly target: Target; readonly within?: number }
     | { readonly do: 'gone'; readonly target: Target }
     | { readonly do: 'offline'; readonly offline: boolean }

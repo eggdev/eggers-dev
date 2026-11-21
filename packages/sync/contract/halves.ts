@@ -23,3 +23,20 @@ export function checkHalves(
     );
   }
 }
+
+/**
+ * Checks the schedules of a package: each one asks for a job that the
+ * contract declares. A schedule of another job throws when the list loads.
+ */
+export function checkScheduled(
+  contractName: string,
+  declared: ReadonlyArray<string>,
+  scheduled: ReadonlyArray<string>,
+): void {
+  const { extra } = unmatched(declared, scheduled);
+  if (extra.length) {
+    throw new Error(
+      `The contract ${contractName} schedules ${extra.join(', ')}, which it does not declare as a job. Declare the job, and add its code to \`jobs\`.`,
+    );
+  }
+}

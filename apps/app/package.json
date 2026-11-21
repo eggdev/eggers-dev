@@ -20,6 +20,7 @@
     "@repo/access": "workspace:*",
     "@repo/bank": "workspace:*",
     "@repo/design-system": "workspace:*",
+    "@repo/jobs": "workspace:*",
     "@repo/notes": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",

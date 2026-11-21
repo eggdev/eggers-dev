@@ -36,6 +36,7 @@
         "@repo/access": "workspace:*",
         "@repo/bank": "workspace:*",
         "@repo/identity": "workspace:*",
+        "@repo/jobs": "workspace:*",
         "@repo/notes": "workspace:*",
         "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
@@ -54,6 +55,7 @@
         "@repo/access": "workspace:*",
         "@repo/bank": "workspace:*",
         "@repo/design-system": "workspace:*",
+        "@repo/jobs": "workspace:*",
         "@repo/notes": "workspace:*",
         "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
@@ -125,6 +127,7 @@
       "dependencies": {
         "@repo/bank": "workspace:*",
         "@repo/design-system": "workspace:*",
+        "@repo/jobs": "workspace:*",
         "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
         "react": "19.2.3",
@@ -188,6 +191,19 @@
       "name": "@repo/identity",
       "dependencies": {
         "effect": "4.0.7",
+      },
+    },
+    "packages/jobs": {
+      "name": "@repo/jobs",
+      "dependencies": {
+        "@repo/access": "workspace:*",
+        "@repo/identity": "workspace:*",
+        "@repo/sync": "workspace:*",
+        "drizzle-orm": "1.0.0-rc.5",
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "drizzle-kit": "1.0.0-rc.5",
       },
     },
     "packages/journeys": {
@@ -1154,6 +1170,8 @@
     "@repo/design-system": ["@repo/design-system@workspace:packages/design-system"],
 
     "@repo/identity": ["@repo/identity@workspace:packages/identity"],
+
+    "@repo/jobs": ["@repo/jobs@workspace:packages/jobs"],
 
     "@repo/journeys": ["@repo/journeys@workspace:packages/journeys"],
 

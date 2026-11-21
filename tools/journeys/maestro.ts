@@ -172,6 +172,10 @@ function commandsOf(step: Step, number: number, options: FlowOptions): Array<unk
   if (step.do === 'submit') {
     return [{ pressKey: 'Enter' }];
   }
+  if (step.do === 'choose') {
+    // A select on a device is a row of choices, so the step taps the choice by its words.
+    return [{ tapOn: selectorOf({ kind: 'text', text: step.option }) }];
+  }
   if (step.do === 'see') {
     return [
       {
@@ -237,7 +241,7 @@ function leftOut(step: Step, number: number, options: FlowOptions): string | nul
     : null;
 }
 
-/** A step that acts: a tap, a fill, a submit or a tool call. */
+/** A step that acts: a tap, a fill, a choice, a submit or a tool call. */
 type Act = { readonly number: number; readonly does: string };
 
 /** The steps that check what an act did. */
@@ -250,7 +254,13 @@ const checkSteps = new Set<Step['do']>(['see', 'gone', 'outcome', 'server-holds'
  * itself, so a tool call needs a check on the device.
  */
 function uncheckedAfter(step: Step, number: number, before: Act | null): Act | null {
-  if (step.do === 'tap' || step.do === 'fill' || step.do === 'submit' || step.do === 'tool') {
+  if (
+    step.do === 'tap' ||
+    step.do === 'fill' ||
+    step.do === 'choose' ||
+    step.do === 'submit' ||
+    step.do === 'tool'
+  ) {
     return { number, does: step.do };
   }
   if (step.do === 'server-holds') {
@@ -286,7 +296,7 @@ export function toMaestro(
     } else {
       commands.push(...commandsOf(step, number, options));
     }
-    if (step.do === 'tap' || step.do === 'submit') {
+    if (step.do === 'tap' || step.do === 'choose' || step.do === 'submit') {
       clicks += 1;
     }
     unchecked = uncheckedAfter(step, number, unchecked);

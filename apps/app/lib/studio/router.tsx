@@ -15,12 +15,26 @@ function StudioLink({ href, replace, children }: ComponentProps<StudioRouter['Li
   );
 }
 
+/** One's link to a web address outside the app, in a new tab that cannot reach this one. */
+function StudioExternalLink({
+  href,
+  className,
+  children,
+}: ComponentProps<StudioRouter['ExternalLink']>) {
+  return (
+    <Link href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {children}
+    </Link>
+  );
+}
+
 /** Gives the studio screens One's link, its navigation and the frame of a screen. */
 export function StudioRouterRoot({ children }: { readonly children: ReactNode }) {
   const router = useRouter();
   const value: StudioRouter = {
     Link: StudioLink,
     navigate: (href) => router.navigate(href),
+    ExternalLink: StudioExternalLink,
     publicPage: publicPageHref,
     PlaceScreen,
   };

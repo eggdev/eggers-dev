@@ -8,7 +8,7 @@ import { parse } from 'yaml';
  * compares each changed journey and `budgets:` of `clutch.yaml` with the merge
  * base of the PR. A journey is weaker when it loses an outcome, changes what an
  * outcome expects, or has fewer assertions. A data journey is weaker when it
- * loses a step other than a `tap`, `fill` or `submit`, or when such a step
+ * loses a step other than a `tap`, `fill`, `choose` or `submit`, or when such a step
  * moves into `webOnly`.
  * A budget is weaker when it rises or goes. A renamed button or a moved field
  * changes none of these, so it passes.
@@ -72,7 +72,7 @@ const shapeOf = (file: string, body: string) =>
  * next `see`, so the check does not compare them. It compares each other step,
  * also a kind that the kit adds later.
  */
-const relabelled = new Set(['tap', 'fill', 'submit']);
+const relabelled = new Set(['tap', 'fill', 'choose', 'submit']);
 
 type DataStep = { key: string; text: string; compared: boolean; native: boolean };
 

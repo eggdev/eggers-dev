@@ -16,6 +16,7 @@ import {
   see,
   shot,
   submit,
+  choose,
   tap,
   text,
   webOnly,
@@ -71,6 +72,14 @@ test('a journey compiles to a Maestro flow with one command per step', () => {
   );
   expect(result.outcomes).toEqual([]);
   expect(result.left).toEqual([]);
+});
+
+test('a choice of a select taps the choice by its words on a device', () => {
+  const result = toMaestro(
+    journey([choose(field('Stage'), 'Saved'), see(text('Saved'))]),
+    'com.example',
+  );
+  expect(result.flow).toContain('- tapOn:\n    text: Saved');
 });
 
 test('each outcome counts the taps and submits since the one before it', () => {

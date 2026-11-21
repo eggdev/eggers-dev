@@ -2,6 +2,18 @@ import type { StudioHref } from '@features/studio/gate';
 import type { ComponentType, ReactElement, ReactNode } from 'react';
 import { createContext, use } from 'react';
 
+/** An address on the web, outside the app. */
+export type WebAddress = `https://${string}` | `http://${string}`;
+
+/** A text as a web address, or undefined when it is not one. */
+export function webAddressOf(text: string): WebAddress | undefined {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('https://')) {
+    return `https://${trimmed.slice('https://'.length)}`;
+  }
+  return trimmed.startsWith('http://') ? `http://${trimmed.slice('http://'.length)}` : undefined;
+}
+
 /** The props of the frame of one studio screen. */
 export type PlaceScreenProps = {
   readonly title: string;
@@ -33,6 +45,17 @@ export type StudioRouter = {
     readonly children: ReactElement;
   }>;
   readonly navigate: (href: StudioHref) => void;
+  /**
+   * A link that leaves the app for a web address, such as a job posting. It
+   * opens a new tab with `rel="noopener noreferrer"`, so the page it opens
+   * cannot reach the studio. It is a plain anchor with the classes given,
+   * since a press control inside it would drop `target` and `rel`.
+   */
+  readonly ExternalLink: ComponentType<{
+    readonly href: WebAddress;
+    readonly className: string;
+    readonly children: ReactNode;
+  }>;
   /** The address of the public page, which leaves the studio. The app owns it. */
   readonly publicPage: '/';
   readonly PlaceScreen: ComponentType<PlaceScreenProps>;

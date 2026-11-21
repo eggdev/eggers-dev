@@ -1,119 +1,207 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
-import { EmptyState, JobRow } from '@features/studio/components/parts';
+import { JobListRow, boardsLabel } from '@features/studio/components/job-parts';
+import {
+  countsOf,
+  filterOf,
+  jobFilters,
+  searchWords,
+  shownJobs,
+} from '@features/studio/components/jobs-list';
+import { EmptyState } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
-import { useStudio } from '@features/studio/components/studio-source';
-import type { Job } from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
 import { List } from '@repo/design-system/ui/list';
 import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Text } from '@repo/design-system/ui/text';
-import { View } from 'react-native';
+import { TextField } from '@repo/design-system/ui/text-field';
+import { useCompanies, useJobs } from '@repo/jobs/ui/use-jobs';
+import { useRef, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 
-const stages = [
-  { id: 'all', label: 'All', keep: () => true },
-  { id: 'new', label: 'New', keep: (job: Job) => job.isNew },
-  { id: 'saved', label: 'Saved', keep: (job: Job) => job.stage === 'Saved' },
-  { id: 'applied', label: 'Applied', keep: (job: Job) => job.stage === 'Applied' },
-] as const;
+/** How long the search waits after the last key before it filters. */
+const searchPause = 200;
 
-type StageId = (typeof stages)[number]['id'];
-
-/** What an empty view says, and why. */
-const empty: Record<StageId, { title: string; body: string }> = {
-  all: {
-    title: 'No jobs yet',
-    body: 'The studio pulls jobs from your watched companies each day, and the best fit shows first. You can also add a job by hand from the Home chat.',
-  },
-  new: {
-    title: 'No new jobs since yesterday',
-    body: 'The studio pulls jobs from your watched companies each day. New ones show here.',
+/** What an empty stage filter says. */
+const emptyFilter: Record<string, { title: string; body: string }> = {
+  found: {
+    title: 'No jobs at Found',
+    body: 'New jobs from the daily pull, and jobs you add by hand, start at Found.',
   },
   saved: {
-    title: 'You have not saved a job yet',
-    body: 'Save a job from its page to keep it here.',
+    title: 'No jobs at Saved',
+    body: 'Set a job to Saved from the list or from its page to keep it here.',
   },
   applied: {
-    title: 'You have not applied to a job yet',
+    title: 'No jobs at Applied',
     body: 'When you apply for a job, set its stage to Applied, and it shows here.',
   },
-};
-
-/** What the list says while the daily pull of job boards is not set up. */
-const notPulled = {
-  title: 'No jobs yet',
-  body: 'Jobs from the job boards of your watched companies show here, best fit first. The daily pull of job boards is not set up, so the list is empty.',
+  interviewing: {
+    title: 'No jobs at Interviewing',
+    body: 'Set a job to Interviewing once a company talks to you about it.',
+  },
+  closed: {
+    title: 'No closed jobs',
+    body: 'A job you close leaves All and stays here. A later pull never adds it again.',
+  },
+  all: {
+    title: 'Every job is closed',
+    body: 'Closed jobs are under Closed. New jobs from the daily pull show here.',
+  },
 };
 
 /**
- * Jobs: every job from the watched companies, best fit first. The stage
- * lives in the address, so a view can be linked to and the Back button
- * keeps it. "Add a job" starts the task in the Home chat, so it shows only
- * while the chat is connected.
+ * Jobs: every job the daily pull found and every job the owner added, the
+ * newest first. The stage filter lives in the address, so a view can be
+ * linked to and the Back button keeps it. The stage of each job changes
+ * from its row. When the last read of a board failed, one quiet line says so
+ * and opens the watching screen.
  */
 export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
-  const studio = useStudio();
-  const { chat } = studio;
-  const { Link, PlaceScreen, navigate } = useStudioRouter();
-  const stage = stages.find((item) => item.id === stageId) ?? stages[0];
-  const shown = studio.jobs.filter(stage.keep);
-  const emptyView = studio.jobs.length === 0 && !chat ? notPulled : empty[stage.id];
+  const jobs = useJobs();
+  const companies = useCompanies();
+  const { Link, PlaceScreen } = useStudioRouter();
+  const filter = filterOf(stageId);
+  const counts = countsOf(jobs);
+  const [query, setQuery] = useState('');
+  const [applied, setApplied] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const search = (text: string) => {
+    setQuery(text);
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => setApplied(text), searchPause);
+  };
+  const words = searchWords(applied);
+  const shown = shownJobs(jobs, filter, words);
+  const failed = companies.filter((company) => company.lastProblem !== '').length;
   return (
     <PlaceScreen
       title="Jobs"
-      scrollKey={`jobs-${stage.id}`}
+      scrollKey={`jobs-${filter.id}`}
       action={
-        chat ? (
-          <Button
-            size="compact"
-            onPress={() => {
-              chat.start('Add a job');
-              navigate(studioPaths.home);
-            }}
-          >
-            <Icon name="plus" className="text-fg-muted" />
-            <Text variant="caption" className="font-medium">
-              Add a job
-            </Text>
-          </Button>
-        ) : undefined
+        <View className="flex-row items-center gap-2">
+          <Link href={studioPaths.watching}>
+            <Button size="compact">Watching</Button>
+          </Link>
+          <Link href={studioPaths.addJob}>
+            <Button size="compact">
+              <Icon name="plus" className="text-fg-muted" />
+              <Text variant="caption" className="font-medium">
+                Add a job
+              </Text>
+            </Button>
+          </Link>
+        </View>
       }
       bar={
-        <View className="min-h-10 shrink-0 flex-row items-center border-b border-line px-2.5 py-1.5 desktop:px-3.5">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="min-h-10 shrink-0 grow-0 border-b border-line"
+          contentContainerClassName="items-center px-2.5 py-1.5 desktop:px-3.5"
+        >
           <Nav variant="top" aria-label="Job stages">
-            {stages.map((item) => (
+            {jobFilters.map((item) => (
               <Link key={item.id} href={studioPaths.jobsAt(item.id)} replace>
                 <NavItem
                   label={item.label}
-                  count={String(studio.jobs.filter(item.keep).length)}
-                  selected={item.id === stage.id}
+                  count={String(counts[item.id] ?? 0)}
+                  selected={item.id === filter.id}
                 />
               </Link>
             ))}
           </Nav>
-        </View>
+        </ScrollView>
       }
       footer={<AgentFooter placeholder="Ask about these jobs…" />}
+      contentClassName="pb-8"
     >
-      {shown.length === 0 ? (
+      {jobs.length === 0 ? (
         <EmptyState
-          title={emptyView.title}
-          body={emptyView.body}
+          title="No jobs yet"
+          body={
+            companies.length === 0
+              ? 'Watch the job board of a company, and the studio pulls its jobs each day. You can also add a job by hand.'
+              : 'None of the jobs on your watched boards suit your preferences yet. The studio pulls the boards each day. You can also add a job by hand.'
+          }
           action={
-            stage.id === 'all' ? undefined : (
-              <Link href={studioPaths.jobs} replace>
-                <Button size="compact">Show all jobs</Button>
+            <View className="flex-row flex-wrap justify-center gap-2">
+              <Link href={studioPaths.watching}>
+                <Button size="small">
+                  {companies.length === 0 ? 'Watch a company' : 'Open watching'}
+                </Button>
               </Link>
-            )
+              <Link href={studioPaths.addJob}>
+                <Button size="small">Add a job</Button>
+              </Link>
+            </View>
           }
         />
       ) : (
-        <List variant="flush" aria-label={`${stage.label} jobs, best fit first`}>
-          {shown.map((job) => (
-            <JobRow key={job.id} job={job} />
-          ))}
-        </List>
+        <>
+          <View className="gap-2 px-4 pt-4 pb-3 desktop:px-5">
+            <TextField
+              label="Search your jobs"
+              placeholder="Company, title or place"
+              value={query}
+              onChangeText={search}
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect={false}
+              className="desktop:max-w-md"
+            />
+            <Text variant="caption" tone="muted" role="status" className="tabular-nums">
+              {words.length > 0
+                ? `${shown.length === 1 ? '1 job' : `${shown.length} jobs`} in ${filter.label} for “${applied.trim()}”`
+                : `${shown.length === 1 ? '1 job' : `${shown.length} jobs`}, newest first`}
+            </Text>
+            {failed > 0 ? (
+              <Link href={studioPaths.watching}>
+                <Button size="compact" className="self-start">
+                  <Text variant="caption" className="font-medium">
+                    {`${boardsLabel(failed)} could not be read in the last pull`}
+                  </Text>
+                  <Icon name="chevron-right" className="text-fg-muted" />
+                </Button>
+              </Link>
+            ) : null}
+          </View>
+          {shown.length === 0 && words.length > 0 ? (
+            <EmptyState
+              title={`No job in ${filter.label} matches “${applied.trim()}”`}
+              body="Search looks at the company, the title and the place. Try another word."
+              action={
+                <Button size="small" onPress={() => search('')}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : null}
+          {shown.length === 0 && words.length === 0 ? (
+            <EmptyState
+              title={emptyFilter[filter.id]?.title ?? 'No jobs here'}
+              body={emptyFilter[filter.id]?.body ?? ''}
+              action={
+                filter.id === 'all' ? undefined : (
+                  <Link href={studioPaths.jobs} replace>
+                    <Button size="small">Show all jobs</Button>
+                  </Link>
+                )
+              }
+            />
+          ) : null}
+          {shown.length > 0 ? (
+            <List variant="flush" aria-label={`${filter.label} jobs, newest first`}>
+              {shown.map((job) => (
+                <JobListRow key={job.id} job={job} />
+              ))}
+            </List>
+          ) : null}
+        </>
       )}
     </PlaceScreen>
   );

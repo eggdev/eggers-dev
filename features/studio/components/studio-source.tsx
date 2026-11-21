@@ -2,61 +2,18 @@ import type { ReactNode } from 'react';
 import { createContext, use } from 'react';
 
 /**
- * The source of the studio: the places that are not real yet, and the Home
- * chat. The app picks the source. A development build uses invented sample
- * jobs, fit ratings, resumes and canned chat replies, and a production build
- * uses an empty source. The profile and the knowledge bank are real in both:
- * their screens and the sidebar read them from the object pool, not from
- * here. So nothing here may claim or link to a part of the bank.
+ * The source of the studio: the Home chat, the one place that is not real
+ * yet. The app picks the source. A development build uses canned chat
+ * replies, and a production build uses an empty source. The profile, the
+ * knowledge bank and the jobs are real in both: their screens and the
+ * sidebar read them from the object pool, not from here. So nothing here
+ * may claim or link to a part of the bank or a job.
  */
-
-export type Recommendation = 'Apply' | 'Maybe' | 'Skip';
-
-export type Job = {
-  readonly id: string;
-  readonly title: string;
-  readonly company: string;
-  readonly place: string;
-  /** The score of the fit rating, from 1 to 10. Null until the studio rates the job. */
-  readonly score: number | null;
-  /** The recommendation of the fit rating. Null until the studio rates the job. */
-  readonly recommendation: Recommendation | null;
-  readonly isNew: boolean;
-  readonly stage: 'Found' | 'Saved' | 'Applied';
-};
-
-/** The fit rating of one job: a summary, the strengths with the sentence behind each, and the gaps. */
-export type FitRating = {
-  readonly summary: string;
-  readonly strengths: ReadonlyArray<{ readonly text: string; readonly fact: string }>;
-  readonly gaps: ReadonlyArray<string>;
-};
-
-/** The resume for one job: one block for each role, with its lines. */
-export type Resume = ReadonlyArray<{
-  readonly employer: string;
-  readonly title: string;
-  readonly dates: string;
-  readonly lines: ReadonlyArray<{ readonly text: string }>;
-}>;
-
-/** The canned actions of Home. Each one starts a task in the Home chat. */
-export type CannedAction = 'Add a project' | 'Add a job' | 'Show new jobs';
 
 export type ChatMessage = {
   readonly id: number;
   readonly from: 'you' | 'app';
   readonly text: string;
-  /** The reply to "Show new jobs", which lists the new jobs under its text. */
-  readonly newJobs?: boolean;
-};
-
-/** A question that the studio asks the owner, with the answers it offers. */
-type StudioQuestion = {
-  readonly text: string;
-  readonly answers: ReadonlyArray<string>;
-  /** Where the question sits: after this many messages. */
-  readonly after: number;
 };
 
 /** The Home chat, when it is connected. */
@@ -66,17 +23,9 @@ export type StudioChat = {
   readonly setDraft: (text: string) => void;
   /** Sends a message from the owner. */
   readonly say: (text: string) => void;
-  readonly actions: ReadonlyArray<CannedAction>;
-  readonly start: (action: CannedAction) => void;
-  /** The open question for the owner, or null. */
-  readonly question: StudioQuestion | null;
-  readonly answer: (choice: string) => void;
 };
 
 export type Studio = {
-  readonly jobs: ReadonlyArray<Job>;
-  readonly fitOf: (job: Job) => FitRating | null;
-  readonly resumeOf: (job: Job) => Resume;
   /** The Home chat, or null while the studio chat is not connected. */
   readonly chat: StudioChat | null;
 };
@@ -102,14 +51,5 @@ export function useStudio(): Studio {
   return studio;
 }
 
-export function newJobsOf(studio: Studio) {
-  return studio.jobs.filter((job) => job.isNew);
-}
-
-/** The studio with nothing in it: the source of a production build until real features read real information. */
-export const emptyStudio: Studio = {
-  jobs: [],
-  fitOf: () => null,
-  resumeOf: () => [],
-  chat: null,
-};
+/** The studio with no chat: the source of a production build until the Home chat is connected. */
+export const emptyStudio: Studio = { chat: null };

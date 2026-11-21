@@ -1,82 +1,133 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
+import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
+import { FormSection } from '@features/studio/components/bank-parts';
+import { StageSelect, dayLabel, jobLine } from '@features/studio/components/job-parts';
 import { EmptyState, SectionTitle, detailColumn } from '@features/studio/components/parts';
-import { useStudioRouter } from '@features/studio/components/studio-router';
-import { useStudio } from '@features/studio/components/studio-source';
-import type { FitRating, Job } from '@features/studio/components/studio-source';
+import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
+import { cn, focusRing } from '@repo/design-system/ui/cn';
+import { FieldLabel } from '@repo/design-system/ui/field-label';
+import { Icon } from '@repo/design-system/ui/icon';
+import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { Text } from '@repo/design-system/ui/text';
-import { View } from 'react-native';
+import { isWebAddress, problemSentences } from '@repo/jobs/contract/boards';
+import { deleteJob, editJob, jobsLimits } from '@repo/jobs/contract/jobs';
+import type { Job } from '@repo/jobs/contract/jobs';
+import { useJobs } from '@repo/jobs/ui/use-jobs';
+import { useCommand } from '@repo/sync/ui/sync-provider';
+import { useId } from 'react';
+import { Platform, View } from 'react-native';
 
-const back = { label: 'Jobs', href: studioPaths.jobs };
+const back = { label: 'Jobs', href: studioPaths.jobs } as const;
 
-/** The score, the recommendation and the summary, then the one primary action. */
-function FitSummary({ job, fit }: { readonly job: Job; readonly fit: FitRating }) {
-  const { Link } = useStudioRouter();
-  const score = job.score ?? 0;
+/** The link that opens a posting: underlined text with its arrow, 44 px high, as a contact link is. */
+const postingLink = cn(
+  'flex h-11 flex-row items-center gap-1.5 rounded-control px-1 font-sans text-label font-medium text-fg underline decoration-line-strong underline-offset-4 active:text-fg-muted',
+  Platform.select({
+    web: 'transition-control duration-(--speed-quick) ease-out hover:decoration-fg',
+  }),
+  focusRing,
+);
+
+/** Why a link cannot be kept, as a sentence, or undefined. */
+const linkProblem = (text: string) =>
+  text.trim() === '' || isWebAddress(text)
+    ? undefined
+    : 'Paste the whole link, starting with https://.';
+
+/** Where a job came from, in words. */
+function sourceLine(job: Job): string {
+  const found = dayLabel(job.foundAt);
+  if (job.source === 'pull') {
+    return `Found by the daily pull on ${found}.`;
+  }
+  return `Added by you on ${found}.`;
+}
+
+/** The fields of a job the owner added. Each one saves itself, as in the bank. */
+function OwnFields({ job, track }: { readonly job: Job; readonly track: (id: string) => void }) {
+  const edit = useCommand(editJob);
+  const save = (change: Partial<Pick<Job, 'company' | 'title' | 'place' | 'url' | 'posting'>>) =>
+    track(edit({ id: job.id, ...change }));
   return (
-    <View className="gap-5 rounded-surface border border-line bg-surface-raised p-4">
-      <View className="flex-row items-start gap-4">
-        <View
-          aria-label={`Score ${score} of 10`}
-          className="h-12 w-14 shrink-0 flex-row items-baseline justify-center rounded-control border border-line bg-surface pt-2"
-        >
-          <Text variant="title" className="tabular-nums">
-            {score}
-          </Text>
-          <Text variant="caption" tone="subtle" className="tabular-nums">
-            /10
-          </Text>
-        </View>
-        <View className="min-w-0 flex-1 gap-1">
-          <Text variant="label">{job.recommendation}</Text>
-          <Text variant="caption" tone="muted" className="text-pretty">
-            {fit.summary}
-          </Text>
-        </View>
-      </View>
-      <Link href={studioPaths.resume(job.id)}>
-        <Button variant="primary" size="small" className="self-start">
-          Write a resume
-        </Button>
-      </Link>
-    </View>
+    <FormSection title="Job">
+      <SavedField
+        label="Title"
+        value={job.title}
+        save={(title) => save({ title })}
+        maxLength={jobsLimits.title}
+        autoFocus={job.title === '' && job.readState === 'failed'}
+      />
+      <SavedField
+        label="Company"
+        value={job.company}
+        save={(company) => save({ company })}
+        maxLength={jobsLimits.company}
+        autoComplete="organization"
+      />
+      <SavedField
+        label="Place"
+        hint="Such as a city, or Remote."
+        value={job.place}
+        save={(place) => save({ place })}
+        maxLength={jobsLimits.place}
+      />
+      <SavedField
+        label="Link to the posting"
+        value={job.url}
+        save={(url) => save({ url })}
+        problemOf={linkProblem}
+        maxLength={jobsLimits.link}
+        inputMode="url"
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      <SavedField
+        label="Posting"
+        hint="The company's own text about the job."
+        multiline
+        value={job.posting}
+        save={(posting) => save({ posting })}
+        maxLength={jobsLimits.posting}
+      />
+    </FormSection>
   );
 }
 
-/** The strengths, each with the sentence behind it. */
-function Strengths({ fit }: { readonly fit: FitRating }) {
-  return (
-    <View className="gap-3">
-      <SectionTitle>Strengths</SectionTitle>
-      <View role="list" className="gap-4">
-        {fit.strengths.map((strength) => (
-          <View key={strength.text} role="listitem" className="gap-2">
-            <Text variant="label" className="font-normal">
-              {strength.text}
-            </Text>
-            <Text
-              variant="caption"
-              tone="muted"
-              className="border-l-2 border-line pl-3 text-pretty"
-            >
-              {strength.fact}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
+/** What the server says while it reads a posting, or why it could not. */
+function ReadNote({ job }: { readonly job: Job }) {
+  if (job.readState === 'reading') {
+    return (
+      <Text variant="caption" tone="muted" role="status">
+        Reading the posting from its job board…
+      </Text>
+    );
+  }
+  if (job.readState === 'failed' && job.readProblem !== '') {
+    return (
+      <Text variant="caption" tone="danger" role="status" className="text-pretty">
+        {`The studio could not read this posting. ${problemSentences[job.readProblem]} Type its title and text below.`}
+      </Text>
+    );
+  }
+  return null;
 }
 
 /**
- * One job: its fit rating, the strengths with the sentence behind each, and the
- * gaps. "Write a resume" is the one primary action.
+ * One job: its title, company and place, its stage, the link to its posting
+ * and the posting as plain text. A job the owner added has fields to edit;
+ * a pulled job takes its fields from its board. No fit rating and no resume
+ * show until those features exist. Delete asks first, and the posting is
+ * remembered so a later pull does not add it again.
  */
 export function JobScreen({ id }: { readonly id: string }) {
-  const studio = useStudio();
-  const { Link, PlaceScreen } = useStudioRouter();
-  const job = studio.jobs.find((item) => item.id === id);
+  const jobs = useJobs();
+  const { Link, ExternalLink, PlaceScreen, navigate } = useStudioRouter();
+  const saving = useSaving();
+  const remove = useCommand(deleteJob);
+  const stageId = useId();
+  const job = jobs.find((item) => item.id === id);
   if (!job) {
     return (
       <PlaceScreen
@@ -87,20 +138,23 @@ export function JobScreen({ id }: { readonly id: string }) {
       >
         <EmptyState
           title="This job is not in your list"
-          body="The link may be old, or the job closed and the studio removed it. Your other jobs are in Jobs."
+          body="The link may be old, or you deleted the job. Your other jobs are in Jobs."
           action={
             <Link href={studioPaths.jobs} replace>
-              <Button size="compact">Open Jobs</Button>
+              <Button size="small">Open Jobs</Button>
             </Link>
           }
         />
       </PlaceScreen>
     );
   }
-  const fit = studio.fitOf(job);
+  const title = job.title.trim();
+  const own = job.source !== 'pull';
+  const posting = job.posting.trim();
+  const link = webAddressOf(job.url);
   return (
     <PlaceScreen
-      title={job.title}
+      title={title || 'New job'}
       back={back}
       scrollKey={`job-${job.id}`}
       contentClassName={detailColumn}
@@ -108,34 +162,60 @@ export function JobScreen({ id }: { readonly id: string }) {
     >
       <View className="gap-2">
         <Text variant="title" className="font-medium text-balance">
-          {job.title}
+          {title || 'Untitled job'}
         </Text>
-        <Text variant="caption" tone="muted">
-          {job.company} · {job.place}
-          {job.stage === 'Found' ? '' : ` · ${job.stage}`}
+        {jobLine(job) ? (
+          <Text variant="label" tone="muted" className="font-normal">
+            {jobLine(job)}
+          </Text>
+        ) : null}
+        <Text variant="caption" tone="muted" className="text-pretty">
+          {sourceLine(job)}
+          {job.listed ? '' : ' Its posting is no longer listed on the job board.'}
         </Text>
+        <ReadNote job={job} />
       </View>
-      {fit ? (
-        <>
-          <FitSummary job={job} fit={fit} />
-          <Strengths fit={fit} />
-          <View className="gap-3">
-            <SectionTitle>Gaps</SectionTitle>
-            <View role="list" className="gap-3">
-              {fit.gaps.map((gap) => (
-                <Text key={gap} role="listitem" variant="label" className="font-normal text-pretty">
-                  {gap}
-                </Text>
-              ))}
-            </View>
+      <View className="gap-2">
+        <View className="flex-row flex-wrap items-end gap-3">
+          <View className="gap-1.5">
+            <FieldLabel htmlFor={stageId}>Stage</FieldLabel>
+            <StageSelect job={job} id={stageId} track={saving.track} />
           </View>
-        </>
-      ) : (
-        <EmptyState
-          title="The studio has not rated this job yet"
-          body="It rates a job once it has read the posting. The score, the strengths and the gaps show here then."
-        />
+          {link ? (
+            <ExternalLink href={link} className={postingLink}>
+              Open the posting
+              <Icon name="arrow-up-right" className="text-fg-muted" />
+            </ExternalLink>
+          ) : null}
+        </View>
+        <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
+      </View>
+      {own ? <OwnFields job={job} track={saving.track} /> : null}
+      {own ? null : (
+        <View className="gap-3">
+          <SectionTitle>Posting</SectionTitle>
+          {posting ? (
+            <Text variant="body" selectable className="text-pretty whitespace-pre-line">
+              {posting}
+            </Text>
+          ) : (
+            <Text variant="caption" tone="muted">
+              The job board sent no text for this posting. Open the posting to read it.
+            </Text>
+          )}
+        </View>
       )}
+      <View className="mt-6 gap-3 border-t border-line pt-6">
+        <InlineConfirm
+          label="Delete job"
+          question="Delete this job? A later pull will not add it again."
+          className="self-start"
+          onConfirm={() => {
+            saving.track(remove({ id: job.id }));
+            navigate(studioPaths.jobs);
+          }}
+        />
+      </View>
     </PlaceScreen>
   );
 }

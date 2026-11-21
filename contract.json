@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "5968455f8917b6f3",
+  "digest": "b42d07f60a1bf3f2",
   "since": null,
   "breaks": [],
   "records": [
@@ -18,6 +18,113 @@
           "max": 500
         },
         "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "Job",
+      "contract": "jobs",
+      "fields": {
+        "company": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "companyId": "string",
+        "foundAt": "string",
+        "id": "string",
+        "listed": "boolean",
+        "place": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
+        },
+        "posting": {
+          "kind": "string",
+          "min": 0,
+          "max": 20000
+        },
+        "postingKey": "string",
+        "readProblem": {
+          "kind": "enum",
+          "values": ["", "gone", "no-answer", "unreadable"]
+        },
+        "readState": {
+          "kind": "enum",
+          "values": ["done", "failed", "reading"]
+        },
+        "source": {
+          "kind": "enum",
+          "values": ["link", "pull", "typed"]
+        },
+        "stage": {
+          "kind": "enum",
+          "values": ["Applied", "Closed", "Found", "Interviewing", "Saved"]
+        },
+        "title": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "updatedAt": "string",
+        "url": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        }
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "JobPreferences",
+      "contract": "jobs",
+      "fields": {
+        "excludedWords": {
+          "kind": "list",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 60
+          }
+        },
+        "id": "string",
+        "leftOut": {
+          "kind": "list",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 60
+          }
+        },
+        "places": {
+          "kind": "list",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 60
+          }
+        },
+        "remote": "boolean",
+        "titleWords": {
+          "kind": "list",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 60
+          }
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "JobPull",
+      "contract": "jobs",
+      "fields": {
+        "finishedAt": "string",
+        "id": "string",
+        "running": "boolean",
+        "startedAt": "string"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -228,6 +335,33 @@
         "updatedAt": "string"
       },
       "groups": ["space:{spaceId}"]
+    },
+    {
+      "name": "WatchedCompany",
+      "contract": "jobs",
+      "fields": {
+        "boardUrl": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "createdAt": "string",
+        "id": "string",
+        "lastKeptCount": "integer",
+        "lastPostingCount": "integer",
+        "lastProblem": {
+          "kind": "enum",
+          "values": ["", "gone", "no-answer", "unreadable"]
+        },
+        "lastReadAt": "string",
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
     }
   ],
   "commands": [
@@ -567,6 +701,272 @@
       "tool": "none"
     },
     {
+      "name": "jobs/add-company",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "boardUrl": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "id": "new-id",
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/add-job",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "company": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "id": "new-id",
+        "place": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
+        "posting": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 20000
+          }
+        },
+        "read": "boolean",
+        "title": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "url": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/delete-job",
+      "contract": "jobs",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/edit-company",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "boardUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "id": "string",
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/edit-job",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "company": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "id": "string",
+        "place": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
+        "posting": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 20000
+          }
+        },
+        "title": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "url": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/edit-preferences",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "excludedWords": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "string",
+              "min": 0,
+              "max": 60
+            }
+          }
+        },
+        "leftOut": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "string",
+              "min": 0,
+              "max": 60
+            }
+          }
+        },
+        "places": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "string",
+              "min": 0,
+              "max": 60
+            }
+          }
+        },
+        "remote": "boolean?",
+        "titleWords": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "string",
+              "min": 0,
+              "max": 60
+            }
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/pull-now",
+      "contract": "jobs",
+      "input": {
+        "at": "now"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/remove-company",
+      "contract": "jobs",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/set-stage",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "id": "string",
+        "stage": {
+          "kind": "enum",
+          "values": ["Applied", "Closed", "Found", "Interviewing", "Saved"]
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
       "name": "notes/create",
       "contract": "notes",
       "input": {
@@ -741,6 +1141,20 @@
     }
   ],
   "jobs": [
+    {
+      "name": "jobs/pull-boards",
+      "contract": "jobs",
+      "payload": {
+        "companyId": "string"
+      }
+    },
+    {
+      "name": "jobs/read-posting",
+      "contract": "jobs",
+      "payload": {
+        "jobId": "string"
+      }
+    },
     {
       "name": "notes/count-notes",
       "contract": "notes",

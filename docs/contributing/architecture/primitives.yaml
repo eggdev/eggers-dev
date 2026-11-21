@@ -223,6 +223,17 @@ primitives:
       - packages/bank/README.md
       - docs/contributing/architecture/owner-keeps-the-bank.md
 
+  - id: jobs
+    group: product
+    name: Jobs
+    kind: package
+    summary: 'Jobs: the watched companies, the preferences, the daily pull of job boards and the jobs it finds.'
+    code:
+      - packages/jobs/
+    docs:
+      - packages/jobs/README.md
+      - docs/contributing/architecture/owner-reviews-jobs.md
+
 languages:
   - imports: ^react(?:-dom)?(?:/|$)
     where: '`ui/`, features, apps and `@repo/design-system`'

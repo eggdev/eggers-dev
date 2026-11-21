@@ -19,7 +19,14 @@ import { RpcSerialization } from 'effect/rpc';
 
 import { packages } from '@/packages';
 
-const { contracts, serverChanges, jobs, routes: packageRoutes, migrations } = serverOf(packages);
+const {
+  contracts,
+  serverChanges,
+  jobs,
+  schedules,
+  routes: packageRoutes,
+  migrations,
+} = serverOf(packages);
 
 /** The HTTP routes of the packages, and the MCP endpoint that serves each command with a `tool` declaration. */
 const routes = [
@@ -49,7 +56,8 @@ const health = Layer.effectDiscard(
  * The API without its HTTP server, database driver, actors or the services of
  * its routes. The composition root in `main.ts` provides them; a test
  * provides test versions. Access names the sync groups that each actor may
- * load. The job runner runs the jobs that the outbox holds. The driver also
+ * load. The job runner runs the jobs that the outbox holds, and asks for the
+ * jobs of each schedule of the sync engine and the packages. The driver also
  * gives the wake, which tells the other processes of the server about each
  * commit and each sign-out.
  */
@@ -64,7 +72,7 @@ export function api<E, R>(database: Layer.Layer<Database | Wake, E, R>) {
     ),
   ).pipe(
     Layer.provide(RpcSerialization.layerJson),
-    Layer.provideMerge(JobRunner(jobs, syncSchedules, contracts)),
+    Layer.provideMerge(JobRunner(jobs, [...syncSchedules, ...schedules], contracts)),
     Layer.provide(eventLog(contracts)),
     Layer.provide(OutboxLive),
     Layer.provide(SyncGroupsFromAccess),

@@ -1,7 +1,7 @@
 import { cn, focusRingInset, pressable, pressOf } from '@repo/design-system/ui/cn';
 import type { LinkableProps } from '@repo/design-system/ui/cn';
 import { Text } from '@repo/design-system/ui/text';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 type ViewProps = ComponentProps<typeof View>;
@@ -88,15 +88,25 @@ export function ListItem({ className, ...props }: ViewProps) {
  * A row that opens a screen. It is 40 px with a mouse and 44 px on a touch
  * screen, or taller when its text wraps. The whole row is the target. Wrap it
  * in the router's link with `asChild` to give it the address and the press.
+ * `trailing` is one control at the end of the row, such as a select, beside
+ * the link and not inside it, so each one is its own target.
  */
 export function ListLink({
   className,
+  trailing,
   onClick,
   onPress,
   ...props
-}: Omit<ComponentProps<typeof Pressable>, 'onPress'> & LinkableProps) {
+}: Omit<ComponentProps<typeof Pressable>, 'onPress'> &
+  LinkableProps & { readonly trailing?: ReactNode }) {
   return (
-    <View role="listitem" className="border-t border-line first:border-t-0">
+    <View
+      role="listitem"
+      className={cn(
+        'border-t border-line first:border-t-0',
+        trailing ? 'flex-row items-center' : undefined,
+      )}
+    >
       <Pressable
         role="link"
         className={cn(
@@ -104,11 +114,13 @@ export function ListLink({
           Platform.select({ web: 'pointer-coarse:min-h-11 hover:bg-hover' }),
           pressable,
           focusRingInset,
+          trailing ? 'min-w-0 flex-1' : undefined,
           className,
         )}
         {...props}
         onPress={pressOf({ onClick, onPress })}
       />
+      {trailing ? <View className="shrink-0 pr-4 desktop:pr-5">{trailing}</View> : null}
     </View>
   );
 }

@@ -51,6 +51,11 @@ export function fill(target: Target, value: string): Step {
   return { do: 'fill', target, text: value };
 }
 
+/** Picks one choice of a select, by the words the choice shows. */
+export function choose(target: Target, option: string): Step {
+  return { do: 'choose', target, option };
+}
+
 /** Presses Enter in a field. */
 export function submit(target: Target): Step {
   return { do: 'submit', target };

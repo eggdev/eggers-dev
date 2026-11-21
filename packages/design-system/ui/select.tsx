@@ -8,11 +8,22 @@ export type SelectOption = { readonly value: string; readonly label: string };
 // does not zoom, the strong edge and the focus shadow. The arrow is the
 // browser's own, so a phone opens its own picker.
 const shape = cn(
-  'h-11 min-w-0 rounded-control border border-line-strong bg-surface px-3 font-sans text-body text-fg',
+  'min-w-0 rounded-control border border-line-strong bg-surface font-sans text-fg',
   'outline-none transition-field duration-(--speed-quick) ease-out',
   'hover:border-fg-subtle focus-visible:border-focus focus-visible:shadow-focus',
   Platform.select({ web: 'cursor-pointer' }),
 );
+
+/**
+ * The sizes of a select. `default` is the box of a field. `compact` sits in a
+ * dense list row: 28 px with a mouse, with a quiet edge, and a 44 px box with
+ * 16 px text on a touch screen.
+ */
+const sizes = {
+  default: 'h-11 px-3 text-body',
+  compact:
+    'h-7 w-32 border-line px-2 text-caption pointer-coarse:h-11 pointer-coarse:w-38 pointer-coarse:px-2.5 pointer-coarse:text-body',
+} as const;
 
 /**
  * A choice of one value from a short fixed list, as the browser's own
@@ -28,6 +39,7 @@ export function Select({
   onChange,
   invalid = false,
   disabled = false,
+  size = 'default',
   className,
   'aria-label': ariaLabel,
   'aria-describedby': describedBy,
@@ -38,6 +50,7 @@ export function Select({
   readonly onChange: (value: string) => void;
   readonly invalid?: boolean;
   readonly disabled?: boolean;
+  readonly size?: keyof typeof sizes;
   readonly className?: string;
   readonly 'aria-label'?: string;
   readonly 'aria-describedby'?: string;
@@ -53,6 +66,7 @@ export function Select({
       onChange={(event) => onChange(event.currentTarget.value)}
       className={cn(
         shape,
+        sizes[size],
         invalid && 'border-danger',
         disabled && 'cursor-not-allowed border-line bg-bg text-fg-muted',
         className,

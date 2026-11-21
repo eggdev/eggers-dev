@@ -201,6 +201,11 @@ count over many rows. `packages/sync/service/jobs.ts` defines the parts.
   `sync/trim-log` trims the event log once an hour, when
   `SYNC_LOG_KEEP_DAYS` is set. Without it, the job does nothing. See
   [the size of the log](./local-first-sync.md#the-size-of-the-log).
+- `jobs/pull-boards` reads the job boards of the watched companies once a
+  day. It calls the public APIs of Greenhouse, Lever and Ashby. See
+  [the owner reviews jobs](./owner-reviews-jobs.md#the-pull).
+- `serverPackage` refuses a schedule of a job that its contract does not
+  declare, when the module loads.
 
 `packages/notes/jobs/count-notes.ts` shows the pattern. `create-note.server.ts`
 asks for it in its transaction, and the job commits the note count of the

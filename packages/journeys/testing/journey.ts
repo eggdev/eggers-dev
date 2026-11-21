@@ -170,6 +170,27 @@ async function serverBody(
   return response.text();
 }
 
+/** A step that acts on one target: a tap, a fill, a choice or a submit. */
+type Act = Extract<Step, { do: 'tap' | 'fill' | 'choose' | 'submit' }>;
+
+const acts = new Set<Step['do']>(['tap', 'fill', 'choose', 'submit']);
+
+const isAct = (step: Step): step is Act => acts.has(step.do);
+
+/** Runs a step that acts on one target. */
+async function act(page: Page, step: Act): Promise<void> {
+  const target = locate(page, step.target);
+  if (step.do === 'tap') {
+    await target.click();
+  } else if (step.do === 'fill') {
+    await target.fill(step.text);
+  } else if (step.do === 'choose') {
+    await target.selectOption({ label: step.option });
+  } else {
+    await target.press('Enter');
+  }
+}
+
 /** Runs one step on its page. */
 async function runStep(
   step: Step,
@@ -179,12 +200,8 @@ async function runStep(
   const page = await pageOf(step.on ?? 'first');
   if (step.do === 'open') {
     await page.goto(step.path);
-  } else if (step.do === 'tap') {
-    await locate(page, step.target).click();
-  } else if (step.do === 'fill') {
-    await locate(page, step.target).fill(step.text);
-  } else if (step.do === 'submit') {
-    await locate(page, step.target).press('Enter');
+  } else if (isAct(step)) {
+    await act(page, step);
   } else if (step.do === 'see') {
     await expect(locate(page, step.target)).toBeVisible(
       step.within === undefined ? undefined : { timeout: step.within },
