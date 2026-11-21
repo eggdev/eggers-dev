@@ -30,16 +30,22 @@
       "path": "../../packages/notes/tsconfig.lib.json"
     },
     {
-      "path": "../../packages/access/tsconfig.lib.json"
+      "path": "../../features/studio/tsconfig.lib.json"
     },
     {
-      "path": "../../packages/design-system/tsconfig.lib.json"
+      "path": "../../features/public-page/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/access/tsconfig.lib.json"
     },
     {
       "path": "../../features/notes/tsconfig.lib.json"
     },
     {
       "path": "../../packages/sync/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/design-system/tsconfig.lib.json"
     }
   ]
 }

@@ -31,13 +31,16 @@ const fields: Record<Size, string> = {
  * The line where a person writes to a chat, with its send button. `label` is
  * the accessible name of the field. Enter sends, as the button does, and the
  * button waits until the line holds text. The text is 16 px, so iOS Safari
- * does not zoom when the field takes the focus.
+ * does not zoom when the field takes the focus. A `disabled` input is read
+ * only, its send button stays disabled, and its frame takes the raised fill.
+ * The screen says why next to it.
  */
 export function ChatInput({
   label,
   size = 'default',
   value,
   onSend,
+  disabled = false,
   className,
   onFocus,
   onBlur,
@@ -46,14 +49,16 @@ export function ChatInput({
   readonly label: string;
   readonly size?: Size;
   readonly onSend: () => void;
+  readonly disabled?: boolean;
   readonly className?: string;
 }) {
   const [focused, setFocused] = useState(false);
-  const empty = !value?.trim();
+  const empty = disabled || !value?.trim();
   return (
     <View
       className={cn(
-        'flex-row items-center rounded-surface border border-line-strong bg-surface',
+        'flex-row items-center rounded-surface border',
+        disabled ? 'border-line bg-surface-raised' : 'border-line-strong bg-surface',
         frames[size],
         Platform.select({ web: 'transition-field duration-(--speed-quick) ease-out' }),
         focused &&
@@ -67,11 +72,6 @@ export function ChatInput({
       <TextInput
         aria-label={label}
         value={value}
-        className={cn(
-          'min-w-0 flex-1 font-sans text-body text-fg placeholder:text-fg-subtle',
-          fields[size],
-          Platform.select({ web: 'outline-none' }),
-        )}
         submitBehavior="submit"
         returnKeyType="send"
         onSubmitEditing={onSend}
@@ -84,6 +84,13 @@ export function ChatInput({
           onBlur?.(event);
         }}
         {...props}
+        editable={!disabled}
+        aria-disabled={disabled}
+        className={cn(
+          'min-w-0 flex-1 font-sans text-body text-fg placeholder:text-fg-subtle',
+          fields[size],
+          Platform.select({ web: cn('outline-none', disabled && 'cursor-not-allowed') }),
+        )}
       />
       {size === 'default' ? (
         <Button variant="primary" size="small" disabled={empty} onPress={onSend}>

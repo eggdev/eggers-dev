@@ -181,6 +181,26 @@ primitives:
     docs:
       - packages/access/README.md
 
+  - id: studio-feature
+    group: product
+    name: Studio feature
+    kind: feature
+    summary: The studio screen and its gate.
+    code:
+      - features/studio/
+    docs:
+      - docs/principles/one-gate-per-feature.md
+
+  - id: public-page-feature
+    group: product
+    name: Public page feature
+    kind: feature
+    summary: The public page screen and its gate.
+    code:
+      - features/public-page/
+    docs:
+      - docs/principles/one-gate-per-feature.md
+
 languages:
   - imports: ^react(?:-dom)?(?:/|$)
     where: '`ui/`, features, apps and `@repo/design-system`'

@@ -1,4 +1,5 @@
 import '@/global.css';
+import { publicPageHref } from '@features/public-page/gate';
 import { AppBar } from '@repo/design-system/ui/app-bar';
 import { Button } from '@repo/design-system/ui/button';
 import { Notice } from '@repo/design-system/ui/notice';
@@ -15,6 +16,12 @@ import { registerNativeStyles } from '@/lib/native-styles';
 
 registerNativeStyles();
 
+/** The name of the product, in the title and the bar of each page outside the studio. */
+const productName = 'Eggers.dev';
+
+const description =
+  'A profile and a knowledge bank of one person’s work. The public page answers questions from it.';
+
 /**
  * The root HTML on the web. One reads `<html>`, `<head>` and `<body>` from
  * what the root layout returns, and only at the top, so the layout calls this
@@ -25,8 +32,11 @@ registerNativeStyles();
  * `<html>` carries the `dark` class, so a page that runs no script shows the
  * dark scheme of a first visit. The boot script then keeps it or removes it
  * from the stored choice, before the first paint.
+ *
+ * `title` is null on the public page, whose route writes its own title from
+ * the owner's profile.
  */
-function rootHtml(children: ReactNode) {
+function rootHtml(children: ReactNode, title: string | null) {
   if (Platform.OS !== 'web') {
     return children;
   }
@@ -41,9 +51,12 @@ function rootHtml(children: ReactNode) {
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
         />
-        {/* kickoff: the name and the description of the product. */}
-        <title>Clutch</title>
-        <meta name="description" content="A local-first app that works offline and syncs." />
+        {title === null ? null : (
+          <>
+            <title>{title}</title>
+            <meta name="description" content={description} />
+          </>
+        )}
       </head>
       <body className="bg-bg">{children}</body>
     </html>
@@ -82,11 +95,20 @@ function ServerStyles() {
  * The routes that a visitor opens. A visitor has no local database and no
  * sync session, so these routes render with no boot gate, no sync provider
  * and no app bar. Their server HTML then holds the page, not an empty body.
+ * Each route matches its path exactly, so `/` is the public page alone.
  */
-const publicRoutes = ['/proposals/public-page'];
+const publicRoutes: ReadonlySet<string> = new Set([publicPageHref]);
 
-const isPublic = (pathname: string) =>
-  publicRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+const isPublic = (pathname: string) => publicRoutes.has(pathname);
+
+/**
+ * The studio draws its own shell, so it renders without the bar of the app.
+ * The prefix is written here, so the root layout does not load the studio gate.
+ */
+const studioPrefix = '/studio';
+
+const isStudio = (pathname: string) =>
+  pathname === studioPrefix || pathname.startsWith(`${studioPrefix}/`);
 
 /**
  * The owner's app. Until it has read the local database, the page shows its
@@ -124,12 +146,12 @@ function StudioRoot({ bar }: { readonly bar: boolean }) {
         <>
           {bar ? (
             <AppBar>
-              {/* kickoff: the name of the product. It is the way home from each page. */}
+              {/* The name of the product. It leads to the public page. */}
               <Link
-                href="/"
+                href={publicPageHref}
                 className="-mx-2 rounded-control px-2 py-3 font-sans text-label font-semibold text-fg outline-none focus-visible:shadow-focus"
               >
-                Clutch
+                {productName}
               </Link>
             </AppBar>
           ) : null}
@@ -154,8 +176,9 @@ export default function Layout() {
         {Platform.OS === 'web' ? <ServerStyles /> : null}
         <Slot />
       </>,
+      null,
     );
   }
-  // A design proposal draws its own shell, so it renders without the bar.
-  return rootHtml(<StudioRoot bar={!pathname.startsWith('/proposals/')} />);
+  const studio = isStudio(pathname);
+  return rootHtml(<StudioRoot bar={!studio} />, studio ? 'Studio' : productName);
 }

@@ -122,8 +122,8 @@ as a length limit, lives in `contract/`. See `maxTitleLength` in
 - One's file routing makes each file under `apps/app/app/` a route. A route
   file default-exports a component that renders a feature's screen, as
   `apps/app/app/notes.tsx` does.
-- A route has no loader. A feature's gate settles its needs, then navigates
-  once. See [one gate into each feature](../../principles/one-gate-per-feature.md).
+- A route has no loader, except a route that renders on the server, such as
+  the public page. A feature's gate settles its needs, then navigates once. See [one gate into each feature](../../principles/one-gate-per-feature.md).
 - The `one-gate` lint rule rejects a navigation to a gated route from any file
   other than its gate.
 
@@ -132,36 +132,73 @@ as a length limit, lives in `contract/`. See `maxTitleLength` in
 The product has two surfaces, and each renders in its own place. See
 [single-page app](../../principles/single-page-app.md).
 
-- **The studio renders in the browser.** The default render mode is `spa`. The
-  studio routes of the app shell proposal sit in
-  `apps/app/app/proposals/app-shell+spa/`, so the folder names the mode too.
-  Their server HTML holds the document and no content.
-- **The public page renders on the server for each request.** Its route is
-  `apps/app/app/proposals/public-page+ssr.tsx`. Its loader reads the profile,
-  so a profile edit shows on the next load. Its HTML holds the profile, the
-  suggested questions and the chat input before any script runs. The public
-  chat works once the script of the page loads. See
+| Surface     | Route                                 | Renders                         | Code                                                 |
+| ----------- | ------------------------------------- | ------------------------------- | ---------------------------------------------------- |
+| Public page | `/`: `apps/app/app/index+ssr.tsx`     | On the server, for each request | `features/public-page/`, `apps/app/lib/public-page/` |
+| Studio      | `/studio`: `apps/app/app/studio+spa/` | In the browser                  | `features/studio/`, `apps/app/lib/studio/`           |
+
+- **The studio renders in the browser.** The default render mode is `spa`,
+  and the `+spa` folder names the mode too. Its server HTML holds the
+  document and no content.
+- **The studio has one tab for each place.** Home, Jobs, Knowledge bank and
+  Profile are tabs, and each tab other than Home holds a stack. Jobs pushes a
+  job, then its resume. The knowledge bank pushes a project.
+- **The studio screens never import the router.** Only the app imports `one`.
+  `apps/app/lib/studio/router.tsx` gives the screens the router's link, its
+  navigation and the frame of a screen, through `StudioRouterProvider`. A
+  route file reads the address and passes each part to its screen as a prop.
+- **The studio addresses live in the gate.** `studioPaths` in
+  `features/studio/gate.ts` holds each address, and `publicPageHref` in
+  `features/public-page/gate.ts` holds `/`. The `one-gate` lint rejects a
+  link to either one from any other file.
+- **The public page renders on the server for each request.** Its loader
+  reads the profile, so a profile edit shows on the next load. Its HTML holds
+  the profile, the suggested questions and the chat input before any script
+  runs. The public chat works once the script of the page loads. See
   [decision 0008](../decisions/0008-render-the-public-page-on-each-request.md).
-- **The loader returns only what a visitor may see.** It leaves out each fact
-  marked "Private" and each empty contact field. The prototype reads the
-  sample data in `readProfile`, and the real loader replaces that function
-  with a read from the API.
+- **The loader returns only what a visitor may see.** `publicPageOf` in
+  `apps/app/lib/public-page/public-page-of.ts` leaves out each fact marked
+  "Private" and each empty contact field. With no name in the profile, it
+  returns null, and the page says that it is not set up.
 - **No shared cache holds the public page.** The loader sets
   `Cache-Control: private, no-cache`, so each request reaches the server.
 - **The public page uses no local database and no sync socket.** The root
-  layout lists it in `publicRoutes`. A public route renders with no boot gate,
-  no `SyncProvider` and no app bar.
+  layout lists `/` in `publicRoutes`, and a route there matches its path
+  exactly. A public route renders with no boot gate, no `SyncProvider` and no
+  app bar. A studio route uses the boot gate and the `SyncProvider`, and
+  draws no app bar.
 - **A route that renders on the server carries the native web styles.** React
   Native for Web writes its style rules only in the browser. `ServerStyles` in
   the root layout writes them into the HTML, in a CSS layer, so the page does
-  not shift when its script loads.
-- **A proposal route renders on the server in development only.** The route
-  loads its code through `devOnly`, and the development server waits for it. A
-  production build leaves the proposal code out. The loader of the public page
-  then returns nothing, and the route renders nothing.
+  not shift when its script loads. One adds this style only to a buffered
+  render. A production server streams by default, so it runs with
+  `ONE_BUFFERED_SSR=1`.
 - **The root HTML is dark before any script runs.** `<html>` carries the
   `dark` class. The boot script removes it for a stored light scheme, before
   the first paint.
+
+## Where the screens read
+
+Each screen of the studio reads one source, `Studio` in
+`features/studio/components/studio-source.tsx`. The public page reads what
+its loader returns, and a chat function that its route passes.
+
+| Build       | Studio source                                         | Public page                                   |
+| ----------- | ----------------------------------------------------- | --------------------------------------------- |
+| Development | The sample source in `apps/app/lib/sample/studio.tsx` | The sample owner and the canned answers       |
+| Production  | `emptyStudio`: no records and no chat                 | No profile, so the page says it is not set up |
+
+- **Only the app picks the source.** `apps/app/lib/studio/source.tsx` and
+  `apps/app/lib/public-page/source.ts` import `apps/app/lib/sample/` behind
+  `import.meta.env.DEV`. A production build reads the flag as false and
+  drops the import, so no invented person, fact or canned reply ships.
+- **An empty place says why it is empty.** Each place shows an empty state
+  that says what it holds and why it holds nothing.
+- **A chat that is not connected says so.** Its input is disabled, with the
+  line "The studio chat is not connected." A canned action and a header
+  action that starts a chat task do not show.
+- **Each real feature replaces its part of the source.** The issues
+  `CL-100` to `CL-106` name each part.
 
 `tools/server-rendered-routes.yaml` names the public page and its reason.
 
@@ -397,6 +434,9 @@ cases.
 ## What to read when changing it
 
 - `apps/app/app/_layout+ssg.tsx`, `apps/app/app/notes.tsx` and `apps/app/lib/boot.ts`
+- `apps/app/app/index+ssr.tsx`, `apps/app/app/studio+spa/` and `apps/app/lib/studio/`
+- [The studio app shell](../../design/proposals/app-shell.md), whose Spec each
+  studio screen follows
 - `tools/server-rendered-routes.yaml`
 - `packages/sync/ui/sync-provider.tsx`
 - [Client performance](./client-performance.md)

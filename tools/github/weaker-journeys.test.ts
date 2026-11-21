@@ -159,9 +159,12 @@ test('a deleted see step of a data journey is weaker, and the reason names the j
 });
 
 test('one of two equal see steps is still a lost step', () => {
-  const head = steps.replace("  see(button('Open notes')),\n", '');
-  expect(weakerJourney(notes, steps, head)).toEqual([
-    `${notes}: it loses the step \`see(button('Open notes'))\`.`,
+  const step = "  see(heading('General', 1)),\n";
+  const doubled = steps.replace(step, `${step}${step}`);
+  const head = doubled.replace(step, '');
+  expect(head).toContain(step);
+  expect(weakerJourney(notes, doubled, head)).toEqual([
+    `${notes}: it loses the step \`see(heading('General', 1))\`.`,
   ]);
 });
 

@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "out-tsc/lib",
+    "tsBuildInfoFile": "out-tsc/lib/tsconfig.lib.tsbuildinfo",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
+    "types": ["react-native-css/types"]
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "testing/**",
+    "journeys/**",
+    "out-tsc/**",
+    "node_modules/**"
+  ],
+  "references": [
+    {
+      "path": "../../packages/design-system/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/journeys"
+    }
+  ]
+}

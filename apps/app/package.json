@@ -13,6 +13,8 @@
   "dependencies": {
     "@bottom-tabs/react-navigation": "1.5.0",
     "@features/notes": "workspace:*",
+    "@features/public-page": "workspace:*",
+    "@features/studio": "workspace:*",
     "@op-engineering/op-sqlite": "19.0.2",
     "@react-navigation/native": "~7.3.16",
     "@repo/access": "workspace:*",

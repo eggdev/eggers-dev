@@ -241,6 +241,9 @@ function isJourney(value: unknown): value is JourneyData {
 test('each data journey of this repository compiles to a native flow', async () => {
   const root = path.resolve(import.meta.dir, '../..');
   const files = [...new Bun.Glob('features/*/journeys/*.journey.ts').scanSync({ cwd: root })];
+  // The native runner opens a path through the URL scheme of the app, as tools/journeys/native.ts reads it.
+  const app = await Bun.file(path.join(root, 'apps/app/app.json')).json();
+  const scheme: string = app.expo.scheme;
   const previous = process.env.JOURNEY_COMPILE;
   process.env.JOURNEY_COMPILE = '1';
   try {
@@ -250,7 +253,7 @@ test('each data journey of this repository compiles to a native flow', async () 
       // One journey to a file, and each step has a native form or the `webOnly` mark.
       expect({ file, journeys: found.length }).toEqual({ file, journeys: 1 });
       for (const data of found) {
-        expect(toMaestro(data, 'com.example', { tools }).flow).toStartWith(
+        expect(toMaestro(data, 'com.example', { tools, scheme }).flow).toStartWith(
           'appId: com.example\n---\n',
         );
       }

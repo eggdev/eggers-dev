@@ -1,0 +1,28 @@
+{
+  "name": "@features/studio",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@repo/design-system": "workspace:*",
+    "react": "19.2.3",
+    "react-native": "0.86.3"
+  },
+  "devDependencies": {
+    "@repo/journeys": "workspace:*",
+    "@types/react": "19.2.18",
+    "react-native-css": "3.1.0-rc.0"
+  },
+  "nx": {
+    "tags": [
+      "type:feature"
+    ],
+    "targets": {
+      "test": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/test-budget.ts 60 -- bun test features/studio --pass-with-no-tests"
+        }
+      }
+    }
+  }
+}

@@ -1,14 +1,14 @@
 ---
 title: Studio app shell
-status: proposed
+status: current
 date: 2026-11-20
 issue: ''
-screen: apps/app/app/index.tsx
+screen: apps/app/app/studio+spa/_layout.tsx
 prototype: apps/app/app/proposals/app-shell+spa/_layout.tsx
-gallery: /proposals/app-shell
+gallery: /studio
 directions: [today, workbench, studio-shell]
-adopted: ''
-decided: ''
+adopted: studio-shell
+decided: 2026-11-21
 retired: ''
 ---
 
@@ -17,97 +17,148 @@ retired: ''
 ## Problem
 
 The owner uses the studio to tell Home about their work, then to check the
-knowledge bank, the jobs and the profile. The studio has no shell yet. Today
-is the home screen of the template, with one link to the notes. The shell
-decides what Home is, and how the owner reaches the other three places. The
+knowledge bank, the jobs and the profile. The studio had no shell. The home
+screen of the template held one link to the notes. The shell decides what
+Home is, and how the owner reaches the other three places. The
 [owner adds work](../../contributing/architecture/owner-adds-work.md) journey
-leaves this question open.
-
-Each direction uses the same invented sample content. It holds the longest
-role and project names, a job title that takes two lines, 40 jobs and 40
-facts. Jobs has an "Applied" view with no rows, and the profile has an empty
-phone field.
+left this question open.
 
 ## Directions
 
 ### Today
 
 The template home screen: a bar with the product name, a heading, one line of
-text and an "Open notes" button. It has no place for the studio. It is the
-baseline, at `/`.
+text and an "Open notes" button. It had no place for the studio.
 
 ### Workbench
 
 Axis: places first. The bet: the four places are always in view, so the owner
 moves in one press. The cost is a shell drawn from one route with no real
-stacks, and a chat that lives on Home only.
-
-A side column holds the owner's name and the four places, with their counts.
-On a phone the places move to a tab bar. It stays as the one comparison for
-the studio shell, at `/proposals/app-shell-workbench`.
+stacks, and a chat that lives on Home only. A side column holds the owner's
+name and the four places, with their counts. On a phone the places move to a
+tab bar.
 
 ### Studio shell
 
 Axis: a native-quality shell with real routes. The bet: the owner can talk to
 the studio from any screen, and each place keeps its position like a native
 app. The cost is the most code, and a chat input that takes a line at the foot
-of each screen.
-
-Linear's app shell is the visual reference. On a desktop the sidebar sits on
-the canvas with no edge. The content is one rounded panel, inset 8 px from
-the window. The panel has a 44 px header, a body that scrolls, and the agent
-chat input at its foot. On a phone the panel fills the screen, and a native
-style tab bar sits under it.
-
-Home is the conversation, with the three canned actions over the input. In
-another place the input is one compact line, and its placeholder names the
-place. A message sent there goes into the Home chat, and the shell opens Home.
-
-Each place is a tab, and each tab holds a stack. Jobs pushes a job, then its
-resume. The knowledge bank pushes a project. A tab keeps its pushed screen
-while the owner opens another.
-
-"View public page", in the sidebar and in the profile, is a plain link. It
-leaves the studio and opens the public page at `/proposals/public-page`. The
-public page has no sidebar, no tab bar and no studio chat. It shows the
-profile, then a public chat with suggested questions and canned answers. An
-answer uses no fact marked "Private". The browser Back button returns to the
-studio.
-
-The studio routes live in `apps/app/app/proposals/app-shell+spa/`, so the
-browser renders them. The public page is
-`apps/app/app/proposals/public-page+ssr.tsx`. The server renders it for each
-request, so a profile edit shows on the next load. Its loader returns the
-public profile and the suggested questions, and the chat works once the
-script loads. The chat speaks as the owner, in the first person. Each answer
-carries the label "Robin, written by AI", and the page says that an AI writes
-the answers and can be wrong. Its code is in
-`apps/app/lib/proposals/public-page/`.
-On the web, One's
-headless `Tabs` and `Stack` keep the state, and the shell draws the frame. A
-native build uses One's `Tabs` and a native `Stack` in each tab. `NativeTabs`
-needs two native modules, so it waits for the owner's approval.
-
-It adds `Icon`, `shell.tsx` and a press helper to the design system. It adds
-a compact size to `ChatInput` and `Button`, and flush rows to `List`. It
-rewrites `NavItem`, so the current place keeps its font weight. It adds the
-`text-micro` role for tab labels.
+of each screen. Linear's app shell is the visual reference.
 
 ### Rejected directions
 
 The owner rejected three directions on 2026-11-20: Workbench, Front door and
-Companion. They differed in arrangement, but none had the quality of shell
-that the owner wants. The owner's words: "we can do better with most of these
-designs." Front door and Companion are deleted. Workbench stays as the one
-comparison, because the record needs two directions besides today.
+Companion. The owner's words: "we can do better with most of these designs."
+Workbench stayed as the one comparison until the owner chose the studio shell.
 
 ## Screenshots
 
-The folder `test-results/proposals/app-shell/` holds them, in the dark scheme
-at 1440 px and 390 px, with one light image. Run the dev servers and open
-`/proposals/app-shell`. A deep link such as `/proposals/app-shell/jobs/job-0`
-opens one screen, and `?stage=applied` on Jobs opens the empty view.
+The journeys `studio-open` and `public-page-open` take the screenshots at
+each journey device, in `features/studio/journeys/__screenshots__/` and
+`features/public-page/journeys/__screenshots__/`. CI renders them, and
+`mise exec -- bun run visual pull <pr>` stores them as the baselines.
 
 ## Decision
 
+The owner chose the studio shell on 2026-11-21, in the session thread of the
+T3 project `eggers-dev`. The question was "Do you want me to adopt them as the
+real app: the public page at `/`, and the studio at `/studio`?" The owner's
+answer: "Yes lets get them configured to be the real application". The shell
+and the public page shipped in the same change, so the record is current.
+
 ## Spec
+
+Each line holds at 1440 px and at 390 px unless it names one width. The
+screens read the studio source. A development build reads invented sample
+information, and a production build reads an empty source.
+
+### Studio frame
+
+- At 1440 px the sidebar sits at the left on the canvas, with no fill and no
+  edge. From the top: the owner's initials and name, then Home, Jobs,
+  Knowledge bank and Profile, then "View public page" at the foot.
+- With no profile, the sidebar names "Studio" in place of the owner.
+- Jobs shows the number of new jobs at its right, and Knowledge bank shows
+  the number of facts.
+- The content is one panel with a rounded edge, inset 8 px from the top, the
+  right and the bottom of the window.
+- At 390 px the panel fills the screen. A tab bar under it holds Home, Jobs,
+  Bank and Profile, each an icon over its label.
+- The current place has the selected fill and the same font weight as the
+  others.
+- Each screen has a 44 px header with its title, and at most one action at
+  its right. A pushed screen shows its trail, such as "Jobs / Staff backend
+  engineer". At 390 px the trail is a chevron and the screen under it.
+- The body scrolls between the header and the footer. The footer holds the
+  chat input.
+- Each tab keeps its pushed screen and its scroll while the owner opens
+  another tab. Back returns a list to the offset where the owner left it.
+
+### Home
+
+- The talk starts at the top of a 576 px column. The owner's messages sit at
+  the right, and the studio's replies sit at the left under "Studio".
+- The question for you follows the first talk, with one button for each
+  answer.
+- Over the input, one row holds the canned actions: "Add a project", "Add a
+  job" and "Show new jobs". At 390 px the row scrolls sideways.
+- "Send" is the one primary action.
+- The reply to "Show new jobs" lists the new jobs as rows.
+- Empty: with no chat, the body says "Your talk with the studio shows here",
+  with one line on what the chat does.
+- Chat not connected: no canned action shows. The line "The studio chat is
+  not connected." sits over the input. The input has the raised fill, takes
+  no text, and "Send" stays disabled.
+
+### Other places
+
+- Each place other than Home has one compact chat input at its foot. Its
+  placeholder names the place, such as "Ask about these jobs…". A message
+  sent there shows in the Home chat, and the shell opens Home.
+- Chat not connected: the footer shows the same line and a disabled input,
+  and the header action that starts a chat task does not show.
+- Jobs: under the header, the stages All, New, Saved and Applied, each with
+  its count. The rows come best fit first. Each row holds the score, the
+  title, the company and the place, a "New" or "Saved" mark, and the
+  recommendation at the right. At 390 px the title takes up to three lines over the company.
+- Jobs empty, with no jobs and no chat: "No jobs yet". A line says that the
+  daily pull of job boards is not set up. An empty stage names the stage,
+  such as "You have not saved a job yet", with "Show all jobs".
+- Job: the title, the company and the place come first. A raised box then
+  holds the score out of 10, the recommendation and the summary. "Write a
+  resume" in the box is the one primary action. Then the strengths, each with its fact and a link
+  to its project, then the gaps.
+- Resume: one line on the job it answers, then the resume on a raised
+  surface, one block for each role. Each line says how many facts are behind
+  it. "Copy text" is the one primary action, and it reads "Copied" for 1.5 s.
+- Knowledge bank: a line with the counts, then each role as a heading that
+  stays in view, with its projects under it. A private project shows the
+  "Private" mark.
+- Knowledge bank empty: "Your knowledge bank is empty", and a line that says
+  the Home chat adds to it once the chat is connected.
+- Project: the title, the role and its dates, then Context, Action, Result
+  and Learning in order, then the facts, each private fact with its mark.
+- Profile: "View public page" sits in the header. A line says that
+  everything here is on the public page. Three groups follow: who you are,
+  the contact details, and the owner's words. An empty field reads "Empty. It stays off
+  your public page."
+- Profile empty: the line says that the profile is empty, so the public page
+  says that it is not set up.
+- A job, a project or a resume that does not exist says so, and offers the
+  list it belongs to.
+
+### Public page
+
+- The page has no sidebar, no tab bar and no studio chat. The server renders
+  it for each request, and its HTML holds the profile before any script runs.
+- One 576 px column holds the owner's name as the heading, then the
+  headline. The contact details follow as underlined links, with the place
+  after them, then the pitch.
+- Under a line: "Ask about <first name>’s work", the note that an AI answers
+  and can be wrong, the suggested questions, then the talk.
+- Each answer carries the label "<first name>, written by AI". A suggested
+  question that the visitor asked is disabled.
+- The chat input stays at the foot of the window.
+- Not set up: with no profile, the page shows "This page is not set up" and
+  one line, with no chat and no contact details.
+- The page title is the owner's name and headline.

@@ -22,10 +22,14 @@ export function Shell({ className, ...props }: ViewProps) {
   return <View className={cn('h-dvh flex-col bg-bg desktop:flex-row', className)} {...props} />;
 }
 
-/** The column at the left of a desktop window. It has no fill or edge of its own. */
+/**
+ * The column at the left of a desktop window. It has no fill or edge of its
+ * own. It is the banner landmark: it holds the owner and the places.
+ */
 export function Sidebar({ className, ...props }: ViewProps) {
   return (
     <View
+      role="banner"
       className={cn('hidden w-60 shrink-0 flex-col gap-3 p-2 desktop:flex', className)}
       {...props}
     />

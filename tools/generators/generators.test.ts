@@ -24,7 +24,9 @@ async function workspace(): Promise<Tree> {
   for (const file of [
     'docs/contributing/architecture/primitives.yaml',
     'oxlint.config.ts',
-    'apps/app/app/index.tsx',
+    'apps/app/app/index+ssr.tsx',
+    'apps/app/app/_layout+ssg.tsx',
+    'tools/server-rendered-routes.yaml',
     'apps/app/package.json',
     'apps/app/vite.config.ts',
     'apps/api/package.json',

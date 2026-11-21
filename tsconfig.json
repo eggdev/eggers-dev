@@ -38,6 +38,12 @@
     },
     {
       "path": "./apps/local-ci"
+    },
+    {
+      "path": "./features/studio"
+    },
+    {
+      "path": "./features/public-page"
     }
   ]
 }
