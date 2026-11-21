@@ -38,7 +38,13 @@ export function ChatMessage({
           {name}
         </Text>
       ) : null}
-      {typeof children === 'string' ? <Text>{children}</Text> : children}
+      {typeof children === 'string' ? (
+        <Text variant="label" className="font-normal">
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
     </View>
   );
 }

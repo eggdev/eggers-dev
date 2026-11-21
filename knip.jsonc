@@ -44,7 +44,7 @@
         "app.config.ts",
         "native-setup.ts",
         // Each platform's file loads by its suffix, which knip does not read.
-        "lib/*.native.{ts,tsx}",
+        "lib/**/*.native.{ts,tsx}",
         "app/**/*.{ts,tsx}",
       ],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],

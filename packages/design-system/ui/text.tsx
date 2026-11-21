@@ -3,13 +3,14 @@ import type { ComponentProps } from 'react';
 import { createContext, useContext } from 'react';
 import { Text as NativeText } from 'react-native';
 
-type Variant = 'body' | 'label' | 'caption' | 'title' | 'heading';
+type Variant = 'body' | 'label' | 'caption' | 'micro' | 'title' | 'heading';
 type Tone = 'default' | 'muted' | 'subtle' | 'danger';
 
 const variants: Record<Variant, string> = {
   body: 'text-body',
   label: 'text-label font-medium',
   caption: 'text-caption',
+  micro: 'text-micro font-medium',
   title: 'text-title font-semibold',
   heading: 'text-heading font-semibold tracking-tight',
 };

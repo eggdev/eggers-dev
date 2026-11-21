@@ -1,5 +1,6 @@
 import { Button } from '@repo/design-system/ui/button';
 import { cn } from '@repo/design-system/ui/cn';
+import { Icon } from '@repo/design-system/ui/icon';
 import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
@@ -10,12 +11,32 @@ type InputProps = Omit<
 >;
 
 /**
+ * Where the input sits. `default` is the input of a chat screen, with a
+ * primary "Send" button. `compact` is one quiet line at the foot of another
+ * screen, with a small send button that names its action to a screen reader.
+ */
+type Size = 'default' | 'compact';
+
+const frames: Record<Size, string> = {
+  default: 'gap-2 py-1 pr-1 pl-3',
+  compact: 'gap-1 py-0.5 pr-0.5 pl-3',
+};
+
+const fields: Record<Size, string> = {
+  default: 'h-11',
+  compact: Platform.select({ web: 'h-9 pointer-coarse:h-11', default: 'h-11' }),
+};
+
+/**
  * The line where a person writes to a chat, with its send button. `label` is
- * the accessible name of the field. Enter sends, as the button does. The text
- * is 16 px, so iOS Safari does not zoom when it takes the focus.
+ * the accessible name of the field. Enter sends, as the button does, and the
+ * button waits until the line holds text. The text is 16 px, so iOS Safari
+ * does not zoom when the field takes the focus.
  */
 export function ChatInput({
   label,
+  size = 'default',
+  value,
   onSend,
   className,
   onFocus,
@@ -23,23 +44,32 @@ export function ChatInput({
   ...props
 }: InputProps & {
   readonly label: string;
+  readonly size?: Size;
   readonly onSend: () => void;
   readonly className?: string;
 }) {
   const [focused, setFocused] = useState(false);
+  const empty = !value?.trim();
   return (
     <View
       className={cn(
-        'flex-row items-center gap-2 rounded-surface border border-line-strong bg-surface py-1 pr-1 pl-3',
+        'flex-row items-center rounded-surface border border-line-strong bg-surface',
+        frames[size],
         Platform.select({ web: 'transition-field duration-(--speed-quick) ease-out' }),
-        focused && cn('border-focus', Platform.select({ web: 'shadow-focus' })),
+        focused &&
+          cn(
+            'border-focus',
+            Platform.select({ web: 'outline-2 outline-offset-2 outline-solid outline-focus' }),
+          ),
         className,
       )}
     >
       <TextInput
         aria-label={label}
+        value={value}
         className={cn(
-          'h-11 min-w-0 flex-1 font-sans text-body text-fg placeholder:text-fg-muted',
+          'min-w-0 flex-1 font-sans text-body text-fg placeholder:text-fg-subtle',
+          fields[size],
           Platform.select({ web: 'outline-none' }),
         )}
         submitBehavior="submit"
@@ -55,9 +85,21 @@ export function ChatInput({
         }}
         {...props}
       />
-      <Button variant="primary" size="small" onPress={onSend}>
-        Send
-      </Button>
+      {size === 'default' ? (
+        <Button variant="primary" size="small" disabled={empty} onPress={onSend}>
+          Send
+        </Button>
+      ) : (
+        <Button
+          size="icon"
+          aria-label="Send message"
+          disabled={empty}
+          className="border-transparent bg-transparent"
+          onPress={onSend}
+        >
+          <Icon name="arrow-up" className="text-fg-muted" />
+        </Button>
+      )}
     </View>
   );
 }

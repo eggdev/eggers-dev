@@ -33,17 +33,17 @@ kickoff profile picks the row. See [client profiles](./client.md#profiles).
 These names are the same in every project. A project sets their values. It
 adds a role only when no role fits, and adds it here in the same change.
 
-| Group   | Roles                                                                                             | Class                      |
-| ------- | ------------------------------------------------------------------------------------------------- | -------------------------- |
-| Surface | `bg`, `surface`, `surface-raised`, `overlay`, `hover`, `press`, `selected`                        | `bg-surface`               |
-| Text    | `fg`, `fg-muted`, `fg-subtle`, `on-accent`                                                        | `text-fg-muted`            |
-| Line    | `line`, `line-subtle`, `line-strong`, `focus`                                                     | `border-line`              |
-| Intent  | `accent`, `accent-hover`, `danger`, `success`, `warning`, and `-subtle` fills                     | `text-danger`              |
-| Type    | `font-sans`, `font-mono`, `text-caption`, `text-label`, `text-body`, `text-title`, `text-heading` | `text-body`                |
-| Shape   | `radius-control`, `radius-surface`, `radius-pill`, `shadow-raised`, `shadow-overlay`              | `rounded-control`          |
-| Space   | `spacing`: one 4 px step                                                                          | `p-4`                      |
-| Layout  | `breakpoint-desktop`, and the container sizes `sm` to `xl`                                        | `@md:flex-row`             |
-| Speed   | `speed-instant`, `speed-quick`, `speed-fade-out`, `speed-regular`, `speed-slow`                   | `duration-(--speed-quick)` |
+| Group   | Roles                                                                                                           | Class                      |
+| ------- | --------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Surface | `bg`, `surface`, `surface-raised`, `overlay`, `hover`, `press`, `selected`                                      | `bg-surface`               |
+| Text    | `fg`, `fg-muted`, `fg-subtle`, `on-accent`                                                                      | `text-fg-muted`            |
+| Line    | `line`, `line-subtle`, `line-strong`, `focus`                                                                   | `border-line`              |
+| Intent  | `accent`, `accent-hover`, `danger`, `success`, `warning`, and `-subtle` fills                                   | `text-danger`              |
+| Type    | `font-sans`, `font-mono`, `text-micro`, `text-caption`, `text-label`, `text-body`, `text-title`, `text-heading` | `text-body`                |
+| Shape   | `radius-control`, `radius-surface`, `radius-pill`, `shadow-raised`, `shadow-overlay`                            | `rounded-control`          |
+| Space   | `spacing`: one 4 px step                                                                                        | `p-4`                      |
+| Layout  | `breakpoint-desktop`, and the container sizes `sm` to `xl`                                                      | `@md:flex-row`             |
+| Speed   | `speed-instant`, `speed-quick`, `speed-fade-out`, `speed-regular`, `speed-slow`                                 | `duration-(--speed-quick)` |
 
 A status color goes on the value or the label. Its `-subtle` fill carries soft
 emphasis. A status color never fills a large area. Each size is in px, because

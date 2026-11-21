@@ -9,10 +9,21 @@ export type Place = 'home' | 'bank' | 'jobs' | 'profile';
 
 export const owner = { first: 'Robin', name: 'Robin Vale' };
 
-type Project = {
+export type Project = {
+  /** The last part of the address of the project screen. */
+  readonly id: string;
   readonly title: string;
+  /** The four parts of the project. */
+  readonly carl: {
+    readonly context: string;
+    readonly action: string;
+    readonly result: string;
+    readonly learning: string;
+  };
   readonly private?: boolean;
   readonly facts: ReadonlyArray<string>;
+  /** The place in `facts` of each fact that the owner marked "Private". */
+  readonly privateFacts?: ReadonlyArray<number>;
 };
 
 export type Role = {
@@ -29,6 +40,18 @@ export const roles: ReadonlyArray<Role> = [
     dates: '2022 to now',
     projects: [
       {
+        id: 'moving-card-payments-onto-a-queue',
+        carl: {
+          context:
+            'Card payments called the card network directly. When the network slowed down, payments timed out and some customers paid twice.',
+          action:
+            'I designed a durable queue between checkout and the card network, and wrote the plan that moved each service over one at a time.',
+          result:
+            'Failed payments fell from 4% to 0.6% in the first quarter, and pages to the on-call engineer fell from 30 a month to 4.',
+          learning:
+            'A fallback path that stays on for weeks costs little, and it lets two teams move at their own pace.',
+        },
+        privateFacts: [4],
         title: 'Moving card payments onto a queue so a slow card network never drops a payment',
         facts: [
           'Led the move of card payments from direct calls onto a durable queue.',
@@ -39,6 +62,17 @@ export const roles: ReadonlyArray<Role> = [
         ],
       },
       {
+        id: 'retry-rules-for-failed-payouts',
+        carl: {
+          context:
+            'Payouts that failed once went to a person, who retried them by hand the next morning.',
+          action:
+            'I designed retry rules that wait longer after each failure, and named each failure reason with the finance team.',
+          result:
+            'Payouts that needed a person fell by 70%, and a daily report shows the few that still fail.',
+          learning:
+            'Most failures are temporary. The work is to tell the temporary ones from the real ones.',
+        },
         title: 'Retry rules for failed payouts',
         facts: [
           'Designed retry rules that wait longer after each failure.',
@@ -48,6 +82,16 @@ export const roles: ReadonlyArray<Role> = [
         ],
       },
       {
+        id: 'on-call-handbook',
+        carl: {
+          context:
+            'New engineers waited three months before their first on-call week, because nobody had written down what each alert meant.',
+          action:
+            'I wrote the first handbook, with one page per alert, and started a monthly review of each incident with no blame.',
+          result: 'New engineers took their first on-call week after one month, not three.',
+          learning: 'A page per alert is easy to keep current. One long document is not.',
+        },
+        privateFacts: [0, 2],
         title: 'On-call handbook for the payments team',
         private: true,
         facts: [
@@ -65,6 +109,16 @@ export const roles: ReadonlyArray<Role> = [
     dates: '2018 to 2022',
     projects: [
       {
+        id: 'a-build-cache',
+        carl: {
+          context:
+            '120 engineers waited about forty minutes after each push before a test ran, so they batched changes and broke the build more often.',
+          action:
+            'I built a shared build cache, and wrote the guide that other teams used to add their projects to it.',
+          result:
+            'The wait fell from 40 minutes to 6, the cache served 92% of builds, and build machines cost a third less.',
+          learning: 'A fast feedback loop changes how people work more than any rule does.',
+        },
         title:
           'A build cache that cut the time from a pushed change to a running test from forty minutes to six',
         facts: [
@@ -76,6 +130,16 @@ export const roles: ReadonlyArray<Role> = [
         ],
       },
       {
+        id: 'self-serve-test-environments',
+        carl: {
+          context:
+            'Each product team asked the platform team for a test server, and waited days for it.',
+          action:
+            'I made a tool that starts a full test environment from one command, and shuts it down after a day with no use.',
+          result:
+            'Forty product teams used it within a year, and requests for test servers fell to almost none.',
+          learning: 'A tool that cleans up after itself is the one people trust with real work.',
+        },
         title: 'Self-serve test environments for forty product teams',
         facts: [
           'Made a tool that starts a full test environment from one command.',
@@ -85,6 +149,16 @@ export const roles: ReadonlyArray<Role> = [
         ],
       },
       {
+        id: 'internal-search-for-support',
+        carl: {
+          context:
+            'Support staff searched tickets, guides and release notes in three places, and often missed the answer.',
+          action:
+            'I ran six interviews with support staff, then built one search across all three sources.',
+          result: 'Support answered a ticket 25% faster after the launch.',
+          learning: 'The interviews changed the plan more than the code did.',
+        },
+        privateFacts: [2],
         title: 'Internal search for the support team',
         facts: [
           'Built a search across tickets, guides and release notes.',
@@ -100,6 +174,16 @@ export const roles: ReadonlyArray<Role> = [
     dates: '2015 to 2018',
     projects: [
       {
+        id: 'route-planner-for-overnight-trucks',
+        carl: {
+          context:
+            'Each depot planned its overnight routes by hand, and the plans used more fuel than they needed to.',
+          action:
+            'I wrote the route planner that drivers used each night, and tested each change with drivers first.',
+          result:
+            'Fuel use fell by 9% across 300 trucks, and each depot got its routes in under a minute.',
+          learning: 'Drivers know the roads. A change goes to them before it goes to everyone.',
+        },
         title: 'Route planner for overnight trucks',
         facts: [
           'Wrote the route planner that drivers used each night.',
@@ -109,6 +193,15 @@ export const roles: ReadonlyArray<Role> = [
         ],
       },
       {
+        id: 'offline-first-depot-forms',
+        carl: {
+          context:
+            'Depot staff filled in delivery forms on tablets that lost records when the signal dropped.',
+          action:
+            'I moved the forms onto tablets that work with no signal, and trained staff at 14 depots in two weeks.',
+          result: 'Lost delivery records fell from about 50 a week to none.',
+          learning: 'Keep the old way working until people stop reaching for it.',
+        },
         title: 'Moving the depot tablets to offline-first forms',
         facts: [
           'Moved the depot forms onto tablets that work with no signal.',
@@ -125,6 +218,16 @@ export const roles: ReadonlyArray<Role> = [
     dates: '',
     projects: [
       {
+        id: 'shipping-label-parser',
+        carl: {
+          context:
+            'Every freight team wrote its own code to read shipping labels, and each version broke on a different carrier.',
+          action:
+            'I wrote an open-source library that reads the labels of the common carriers, and I keep it current.',
+          result:
+            'The library has 1,400 stars and 60 contributors, and most new issues get an answer within two days.',
+          learning: 'A small library with a fast answer to each issue grows its own contributors.',
+        },
         title: 'Open-source library for parsing shipping labels',
         facts: [
           'Wrote and keep an open-source library that reads shipping labels.',
@@ -134,6 +237,16 @@ export const roles: ReadonlyArray<Role> = [
         ],
       },
       {
+        id: 'weekend-database-course',
+        carl: {
+          context:
+            'The community college had no course on databases for people who work during the week.',
+          action:
+            'I wrote twenty lessons and a final project, and taught the course on weekends for four terms.',
+          result: '80 students finished the course over four terms.',
+          learning: 'If I cannot explain an idea without its jargon, I do not understand it yet.',
+        },
+        privateFacts: [3],
         title: 'Teaching a weekend course on databases at the community college',
         facts: [
           'Taught a ten-week weekend course on databases.',
@@ -172,7 +285,8 @@ export type Job = {
   readonly stage: Stage;
 };
 
-const titles = [
+/** The job titles, in the order of the fit ratings in app-shell-fit.ts. */
+export const jobTitles = [
   'Senior staff software engineer, payments reliability and incident response platform',
   'Staff backend engineer',
   'Platform engineer, developer tools',
@@ -203,7 +317,7 @@ const savedJobs = new Set([1, 4, 9]);
 /** Forty jobs from the watched companies, best fit first. No job is Applied yet. */
 export const jobs: ReadonlyArray<Job> = Array.from({ length: 40 }, (_, index) => ({
   id: `job-${index}`,
-  title: titles[index % titles.length],
+  title: jobTitles[index % jobTitles.length],
   company: companies[(index * 7) % companies.length],
   place: places[index % places.length],
   score: Math.max(2, 9 - Math.floor(index / 5)),
@@ -232,3 +346,12 @@ export const profileRows: ReadonlyArray<readonly [label: string, value: string]>
   ],
   ['Voice', 'Short sentences. Plain words. Numbers over adjectives. A dry joke now and then.'],
 ];
+
+/** Each project, with the role it belongs to. */
+export const projects = roles.flatMap((role) =>
+  role.projects.map((project) => ({ project, role })),
+);
+
+export function projectById(id: string) {
+  return projects.find((entry) => entry.project.id === id);
+}

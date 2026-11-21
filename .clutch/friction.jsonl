@@ -1,0 +1,1 @@
+{"at":"2026-11-21T02:43:02.786Z","issue":null,"kind":"docs","text":"One's Link asChild around a React Native Web Pressable loses its onClick, so every press reloads the whole page; design-system parts now route onClick through pressOf in cn.ts","branch":"clutch/kickoff"}

@@ -52,7 +52,10 @@
   --font-sans: system-ui, -apple-system, 'Segoe UI', roboto, 'Helvetica Neue', arial, sans-serif;
   --default-font-family: var(--font-sans);
 
-  /* A count or a meta label. */
+  /* The label under the icon of a tab in a phone tab bar. */
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1.2727;
+  /* A count or a meta label, and the dense text of a desktop list or menu. */
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.3846;
   /* The label of a field or a button, and secondary text. */
