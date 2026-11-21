@@ -36,6 +36,7 @@
         "@repo/access": "workspace:*",
         "@repo/identity": "workspace:*",
         "@repo/notes": "workspace:*",
+        "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
         "effect": "4.0.7",
       },
@@ -52,6 +53,7 @@
         "@repo/access": "workspace:*",
         "@repo/design-system": "workspace:*",
         "@repo/notes": "workspace:*",
+        "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
         "expo": "~57.0.30",
         "expo-crypto": "~57.0.4",
@@ -181,6 +183,17 @@
       "dependencies": {
         "@repo/access": "workspace:*",
         "@repo/identity": "workspace:*",
+        "@repo/sync": "workspace:*",
+        "drizzle-orm": "1.0.0-rc.5",
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "drizzle-kit": "1.0.0-rc.5",
+      },
+    },
+    "packages/profile": {
+      "name": "@repo/profile",
+      "dependencies": {
         "@repo/sync": "workspace:*",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.0.7",
@@ -1125,6 +1138,8 @@
     "@repo/local-ci": ["@repo/local-ci@workspace:apps/local-ci"],
 
     "@repo/notes": ["@repo/notes@workspace:packages/notes"],
+
+    "@repo/profile": ["@repo/profile@workspace:packages/profile"],
 
     "@repo/runtime": ["@repo/runtime@workspace:packages/runtime"],
 

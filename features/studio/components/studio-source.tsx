@@ -5,7 +5,8 @@ import { createContext, use } from 'react';
  * The source of the studio: what each place shows, and the Home chat. The app
  * picks the source. A development build uses invented sample information, and
  * a production build uses an empty source until each feature reads real
- * information. The screens read only this interface.
+ * information. The profile is real in both: the Profile screen and the
+ * sidebar read it from the object pool, not from here.
  */
 
 /** A project of the knowledge bank: its four parts and its facts. */
@@ -68,20 +69,6 @@ export type Resume = ReadonlyArray<{
   readonly lines: ReadonlyArray<{ readonly text: string; readonly facts: number }>;
 }>;
 
-/** The fields of the profile. */
-export type ProfileField =
-  | 'Name'
-  | 'Headline'
-  | 'Email'
-  | 'Phone'
-  | 'Place'
-  | 'Links'
-  | 'Pitch'
-  | 'Voice';
-
-/** The profile, by field. An empty field is '' and stays off the public page. */
-export type Profile = Readonly<Record<ProfileField, string>>;
-
 /** The canned actions of Home. Each one starts a task in the Home chat. */
 export type CannedAction = 'Add a project' | 'Add a job' | 'Show new jobs';
 
@@ -116,9 +103,6 @@ export type StudioChat = {
 };
 
 export type Studio = {
-  /** The owner's name, or null while the profile is empty. */
-  readonly owner: string | null;
-  readonly profile: Profile;
   readonly roles: ReadonlyArray<Role>;
   /** The facts that the Home chat added, newest first. */
   readonly added: ReadonlyArray<{ readonly text: string; readonly project: string }>;
@@ -162,17 +146,6 @@ export function newJobsOf(studio: Studio) {
 
 /** The studio with nothing in it: the source of a production build until real features read real information. */
 export const emptyStudio: Studio = {
-  owner: null,
-  profile: {
-    Name: '',
-    Headline: '',
-    Email: '',
-    Phone: '',
-    Place: '',
-    Links: '',
-    Pitch: '',
-    Voice: '',
-  },
   roles: [],
   added: [],
   factTotal: 0,

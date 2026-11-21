@@ -18,6 +18,7 @@ export type IconName =
   | 'lock'
   | 'copy'
   | 'check'
+  | 'x'
   | 'resume';
 
 export function Icon(_props: {

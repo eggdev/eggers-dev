@@ -3,41 +3,35 @@ import type {
   PublicPage,
   PublicProject,
 } from '@features/public-page/components/public-page-source';
-import type { Profile, Role } from '@features/studio/components/studio-source';
+import type { Role } from '@features/studio/components/studio-source';
+import type { PublicProfile } from '@repo/profile/contract/checks';
 
 /**
- * The one place that turns the owner's profile and knowledge bank into what
- * the public page shows. The loader of the public page calls it on the server
- * for each request, so the page shows the profile as it is at that moment.
+ * The one place that turns the owner's information into what the public page
+ * shows. The loader of the public page calls it on the server for each
+ * request, with the public profile that the API returned, so the page shows
+ * the profile as it is at that moment.
  */
 
-/** The profile and the knowledge bank as the owner keeps them, private parts included. */
-export type OwnerProfile = {
-  readonly first: string;
-  readonly profile: Profile;
+/** The information that the page reads: the public profile, and the bank with its private parts. */
+export type OwnerInformation = {
+  readonly profile: PublicProfile;
   readonly roles: ReadonlyArray<Role>;
-  /** The questions that the page suggests, written from the visitor's side. */
-  readonly questions: ReadonlyArray<string>;
+  /** The questions that the page suggests, written from the visitor's side with the first name. */
+  readonly questions: (first: string) => ReadonlyArray<string>;
 };
 
-/** A field of the profile, trimmed, or undefined when it is empty. */
-function filled(owner: OwnerProfile, field: keyof Profile): string | undefined {
-  return owner.profile[field].trim() || undefined;
+/** The first word of the name, as the page says it in a question. */
+function firstNameOf(name: string): string {
+  return name.trim().split(/\s+/u)[0] ?? '';
 }
 
-function contactOf(profile: OwnerProfile): Contact {
-  const email = filled(profile, 'Email');
-  const phone = filled(profile, 'Phone');
-  const place = filled(profile, 'Place');
-  const links = (filled(profile, 'Links') ?? '')
-    .split(',')
-    .map((link) => link.trim())
-    .filter(Boolean);
+function contactOf(profile: PublicProfile): Contact {
   return {
-    ...(email ? { email } : {}),
-    ...(phone ? { phone } : {}),
-    ...(place ? { place } : {}),
-    ...(links.length > 0 ? { links } : {}),
+    ...(profile.email ? { email: profile.email } : {}),
+    ...(profile.phone ? { phone: profile.phone } : {}),
+    ...(profile.place ? { place: profile.place } : {}),
+    ...(profile.links.length > 0 ? { links: profile.links } : {}),
   };
 }
 
@@ -45,8 +39,8 @@ function contactOf(profile: OwnerProfile): Contact {
  * The bank without what the owner marked "Private": a private project goes
  * whole, and a private fact of a public project goes alone.
  */
-function publicProjectsOf(profile: OwnerProfile): ReadonlyArray<PublicProject> {
-  return profile.roles.flatMap((role) =>
+function publicProjectsOf(roles: ReadonlyArray<Role>): ReadonlyArray<PublicProject> {
+  return roles.flatMap((role) =>
     role.projects
       .filter((project) => !project.private)
       .map((project) => ({
@@ -59,21 +53,23 @@ function publicProjectsOf(profile: OwnerProfile): ReadonlyArray<PublicProject> {
 }
 
 /**
- * The public page of a profile, or null while the profile has no name. This
- * is the one place that drops what is private.
+ * The public page, or null while the profile has no name. This is the one
+ * place that drops what is private from the bank. An empty contact field is
+ * left out.
  */
-export function publicPageOf(owner: OwnerProfile): PublicPage | null {
-  const name = filled(owner, 'Name');
+export function publicPageOf(owner: OwnerInformation): PublicPage | null {
+  const name = owner.profile.name.trim();
   if (!name) {
     return null;
   }
+  const first = firstNameOf(name);
   return {
     name,
-    first: owner.first,
-    headline: filled(owner, 'Headline') ?? '',
-    pitch: filled(owner, 'Pitch') ?? '',
-    contact: contactOf(owner),
-    questions: owner.questions,
-    projects: publicProjectsOf(owner),
+    first,
+    headline: owner.profile.headline,
+    pitch: owner.profile.pitch,
+    contact: contactOf(owner.profile),
+    questions: owner.questions(first),
+    projects: publicProjectsOf(owner.roles),
   };
 }

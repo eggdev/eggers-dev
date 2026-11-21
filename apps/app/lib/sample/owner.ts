@@ -1,15 +1,17 @@
-import type { OwnerProfile } from '@/lib/public-page/public-page-of';
-import { owner, profile, roles } from '@/lib/sample/data';
+import type { OwnerInformation } from '@/lib/public-page/public-page-of';
+import { roles } from '@/lib/sample/data';
 
-/** The sample owner, as the loader of the public page reads it in a development build. */
-export const sampleOwner: OwnerProfile = {
-  first: owner.first,
-  profile,
+/**
+ * The sample bank of a development build, beside the real profile on the
+ * public page, and the questions that the page suggests about it. The
+ * questions use the first name of the real profile.
+ */
+export const sampleBank: Omit<OwnerInformation, 'profile'> = {
   roles,
-  questions: [
-    `What has ${owner.first} done in payments?`,
-    `How did ${owner.first} speed up builds?`,
-    `Has ${owner.first} built apps that work offline?`,
-    `How can I reach ${owner.first}?`,
+  questions: (first) => [
+    `What has ${first} done in payments?`,
+    `How did ${first} speed up builds?`,
+    `Has ${first} built apps that work offline?`,
+    `How can I reach ${first}?`,
   ],
 };

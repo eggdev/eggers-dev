@@ -9,7 +9,8 @@ export type Contact = {
   readonly email?: string;
   readonly phone?: string;
   readonly place?: string;
-  readonly links?: ReadonlyArray<string>;
+  /** Each link: the text that the page shows, and its full web address. */
+  readonly links?: ReadonlyArray<{ readonly label: string; readonly url: string }>;
 };
 
 /** A project that a visitor may read about: its role and its public facts. */

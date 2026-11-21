@@ -1,9 +1,26 @@
 import { expect, test } from 'bun:test';
 
+import type { PublicProfile } from '@repo/profile/contract/checks';
+
 import { publicPageOf } from '@/lib/public-page/public-page-of';
 import { answerTo, unknownAnswer } from '@/lib/sample/answers';
 import { roles } from '@/lib/sample/data';
-import { sampleOwner } from '@/lib/sample/owner';
+import { sampleBank } from '@/lib/sample/owner';
+
+/** An invented public profile, as the public route of the API returns it. */
+const profile: PublicProfile = {
+  name: 'Robin Vale',
+  headline: 'Backend engineer who makes payments boring',
+  pitch: 'I like the parts of a product that nobody notices when they work.',
+  email: 'robin.vale@example.com',
+  phone: '',
+  place: 'Lisbon, open to remote work in Europe',
+  links: [
+    { label: 'example.com/robin', url: 'https://example.com/robin' },
+    { label: 'Code', url: 'https://code.example.com/rvale' },
+  ],
+};
+const sampleOwner = { profile, ...sampleBank };
 
 /** Each fact that the owner marked "Private", and each fact of a private project. */
 const privateFacts = roles
@@ -41,19 +58,20 @@ test('the loader leaves out each contact field that is empty', () => {
   expect(page.contact).toEqual({
     email: 'robin.vale@example.com',
     place: 'Lisbon, open to remote work in Europe',
-    links: ['example.com/robin', 'code.example.com/rvale'],
+    links: profile.links,
   });
-  const bare = publicPageOf({
-    ...sampleOwner,
-    profile: { ...sampleOwner.profile, Email: ' ', Links: '' },
-  });
+  const bare = publicPageOf({ ...sampleOwner, profile: { ...profile, email: '', links: [] } });
   expect(bare?.contact).toEqual({ place: 'Lisbon, open to remote work in Europe' });
 });
 
 test('a profile with no name gives no public page', () => {
-  expect(publicPageOf({ ...sampleOwner, profile: { ...sampleOwner.profile, Name: ' ' } })).toBe(
-    null,
-  );
+  expect(publicPageOf({ ...sampleOwner, profile: { ...profile, name: ' ' } })).toBe(null);
+});
+
+test('the suggested questions use the first name of the real profile', () => {
+  const renamed = publicPageOf({ ...sampleOwner, profile: { ...profile, name: 'Sam Okafor' } });
+  expect(renamed?.first).toBe('Sam');
+  expect(renamed?.questions).toContain('How can I reach Sam?');
 });
 
 test('no answer repeats a fact that the owner marked private', () => {

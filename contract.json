@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "115f72547d0c4430",
+  "digest": "0535cf8c7f9b0e60",
   "since": null,
   "breaks": [],
   "records": [
@@ -30,6 +30,68 @@
         "updatedAt": "string"
       },
       "groups": ["space:{spaceId}"]
+    },
+    {
+      "name": "Profile",
+      "contract": "profile",
+      "fields": {
+        "email": {
+          "kind": "string",
+          "min": 0,
+          "max": 254
+        },
+        "headline": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
+        },
+        "id": "string",
+        "links": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "label": {
+                "kind": "string",
+                "min": 0,
+                "max": 60
+              },
+              "url": {
+                "kind": "string",
+                "min": 0,
+                "max": 500
+              }
+            }
+          }
+        },
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "phone": {
+          "kind": "string",
+          "min": 0,
+          "max": 40
+        },
+        "pitch": {
+          "kind": "string",
+          "min": 0,
+          "max": 2000
+        },
+        "place": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "updatedAt": "string",
+        "voice": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        }
+      },
+      "groups": ["org:{organizationId}"]
     },
     {
       "name": "Space",
@@ -148,6 +210,95 @@
         "closed": true,
         "says": "Change the title of a note. The last title that the server gets stands."
       }
+    },
+    {
+      "name": "profile/edit",
+      "contract": "profile",
+      "input": {
+        "at": "now",
+        "email": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 254
+          }
+        },
+        "headline": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
+        "links": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "label": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 60
+                },
+                "url": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 500
+                }
+              }
+            }
+          }
+        },
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "phone": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 40
+          }
+        },
+        "pitch": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 2000
+          }
+        },
+        "place": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "voice": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
     }
   ],
   "loads": [
@@ -187,6 +338,14 @@
         }
       },
       "says": "An outside system posts one note to import it, signed with the webhook secret."
+    },
+    {
+      "name": "profile/read-public",
+      "contract": "profile",
+      "method": "GET",
+      "path": "/public/profile",
+      "body": "none",
+      "says": "The server of the public page reads the public fields of the profile for each visit."
     }
   ]
 }

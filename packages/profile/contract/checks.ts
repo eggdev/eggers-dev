@@ -1,0 +1,130 @@
+import { profileLimits } from '@repo/profile/contract/profile';
+import type { Profile, ProfileLink, ProfileTextField } from '@repo/profile/contract/profile';
+import { list, shape } from '@repo/sync/contract/fields';
+import type { TypeOf } from '@repo/sync/contract/fields';
+
+/**
+ * The checks of the profile, and its public form. They are plain functions,
+ * so the studio checks a value before it runs the edit, and the server runs
+ * the same check before it writes. An empty field is always valid: it stays
+ * off the public page.
+ */
+
+const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+/** Digits, spaces and the marks of a phone number, with at least 7 digits. */
+const phoneShape = /^\+?[\d\s().-]+$/u;
+const minPhoneDigits = 7;
+
+/** Why a text field does not take a value, as one sentence that says how to fix it, or undefined. */
+export function fieldProblem(field: ProfileTextField, value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return undefined;
+  }
+  if (trimmed.length > profileLimits[field]) {
+    return `Use at most ${profileLimits[field]} characters.`;
+  }
+  if (field === 'email' && !emailShape.test(trimmed)) {
+    return 'Enter an email address such as name@example.com.';
+  }
+  if (
+    field === 'phone' &&
+    (!phoneShape.test(trimmed) || trimmed.replaceAll(/\D/gu, '').length < minPhoneDigits)
+  ) {
+    return 'Enter a phone number with at least 7 digits, such as +1 555 010 0199.';
+  }
+  return undefined;
+}
+
+/**
+ * The web address of a link, as the profile stores it: with `https://` in
+ * front when the owner left the scheme out. Undefined when it is not a web
+ * address.
+ */
+export function webAddress(value: string): string | undefined {
+  const trimmed = value.trim();
+  const withScheme = /^[a-z][a-z\d+.-]*:/iu.test(trimmed) ? trimmed : `https://${trimmed}`;
+  if (!URL.canParse(withScheme)) {
+    return undefined;
+  }
+  const url = new URL(withScheme);
+  const web = url.protocol === 'https:' || url.protocol === 'http:';
+  return web && url.hostname.includes('.') && !/\s/u.test(trimmed) ? withScheme : undefined;
+}
+
+/** Why a link cannot be saved, as one sentence, or undefined. A link with no label and no address is empty, and valid. */
+export function linkProblem(link: ProfileLink): string | undefined {
+  if (link.url.trim() === '') {
+    return link.label.trim() === ''
+      ? undefined
+      : 'Add the web address of this link, such as https://example.com.';
+  }
+  return webAddress(link.url) === undefined
+    ? 'Enter a web address such as https://example.com.'
+    : undefined;
+}
+
+/** The first problem of an edit, for the server, or undefined when each value fits. */
+export function editProblem(edit: Partial<Omit<Profile, 'id' | 'updatedAt'>>): string | undefined {
+  const fields: ReadonlyArray<ProfileTextField> = [
+    'name',
+    'headline',
+    'pitch',
+    'voice',
+    'email',
+    'phone',
+    'place',
+  ];
+  for (const field of fields) {
+    const value = edit[field];
+    const problem = value === undefined ? undefined : fieldProblem(field, value);
+    if (problem) {
+      return problem;
+    }
+  }
+  if (edit.links && edit.links.length > profileLimits.links) {
+    return `Keep at most ${profileLimits.links} links.`;
+  }
+  return edit.links?.map(linkProblem).find(Boolean);
+}
+
+/**
+ * The fields that a visitor may see of the profile, as the public route
+ * sends them. The voice shapes the public chat, but the page does not show
+ * it, so it is not here. An empty field is ''. The public page checks each
+ * answer against these fields before it reads it.
+ */
+export const publicProfileFields = {
+  name: 'string',
+  headline: 'string',
+  pitch: 'string',
+  email: 'string',
+  phone: 'string',
+  place: 'string',
+  links: list(shape({ label: 'string', url: 'string' })),
+} as const;
+export type PublicProfile = TypeOf<typeof publicProfileFields>;
+
+/** The web address without its scheme, as the label of a link with none. */
+const bareAddress = (url: string) => url.replace(/^https?:\/\//u, '').replace(/\/$/u, '');
+
+/**
+ * The public form of a profile: the one place that picks the fields a
+ * visitor may see. Each field is trimmed. A link with no valid address is
+ * left out, and a link with no label shows its address.
+ */
+export function publicProfileOf(profile: Profile): PublicProfile {
+  const links = profile.links.flatMap((link) => {
+    const url = webAddress(link.url);
+    return url ? [{ label: link.label.trim() || bareAddress(url), url }] : [];
+  });
+  return {
+    name: profile.name.trim(),
+    headline: profile.headline.trim(),
+    pitch: profile.pitch.trim(),
+    email: fieldProblem('email', profile.email) ? '' : profile.email.trim(),
+    phone: fieldProblem('phone', profile.phone) ? '' : profile.phone.trim(),
+    place: profile.place.trim(),
+    links,
+  };
+}

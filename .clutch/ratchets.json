@@ -15,7 +15,7 @@
       "command": "bun tools/check-primitives.ts --count",
       "files": "docs/contributing/architecture/primitives.yaml",
       "counts": {
-        "docs/contributing/architecture/primitives.yaml": 4
+        "docs/contributing/architecture/primitives.yaml": 3
       }
     }
   }

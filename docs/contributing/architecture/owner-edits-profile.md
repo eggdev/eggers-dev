@@ -16,32 +16,71 @@ invariant "there is one copy of the information".
 
 ## Screens
 
-1. **The profile.** The owner opens the profile in the studio. It shows the
-   name, the headline, the contact details, the pitch and the voice.
-2. **The owner edits.** The owner changes the pitch and saves it. The studio
-   shows the new pitch at once.
+1. **The profile.** The owner opens the profile in the studio. It is a form
+   with two groups. "About" holds the name, the headline, the pitch and the
+   voice. "Contact" holds the email, the phone, the place and the links.
+2. **The owner edits.** The owner types in a field. The field saves after a
+   pause of 500 ms, and when it loses the focus. It has no Save button. A line
+   at the top says "Saving…", then "All changes saved".
 3. **Contact details.** The owner leaves a field empty to keep it off the
-   public page.
-4. **The voice.** The studio drafts the voice from the owner's own writing. The
-   owner edits the draft.
+   public page. A link has a text and a web address. The owner adds a link and
+   removes one.
+4. **The voice.** The owner writes how the public chat should sound. The
+   public page does not show it. The studio does not draft the voice.
 5. **The public page.** A visitor loads the public page. The top shows the
-   name, the headline, the new pitch and the filled contact details. The
-   server renders the page for each request and reads the profile each time.
-   No build or publish step stands between the save and the visitor.
+   name, the headline, the pitch and the filled contact details. The server
+   renders the page for each request and reads the profile each time. No
+   build or publish step stands between the save and the visitor.
 
 ## States
 
-- **Empty.** A new profile has no fields. An empty contact detail stays off
+- **Empty.** A new profile has no fields. The public page says "This page is
+  not set up" until the profile has a name. An empty contact detail stays off
   the public page.
-- **Error.** The server refuses a value that the profile does not take. The
-  studio drops the local change, and the screen says why.
-- **Offline.** The edit shows in the studio at once and waits in the queue.
-  The public page shows it after the server accepts it.
+- **Error.** A field checks its value when the owner leaves it. A wrong value
+  shows a red edge, a mark and a sentence that says how to fix it. The field
+  does not save that value. The server runs the same checks, and refuses a
+  value that the profile does not take. The status line then says why.
+- **Offline.** The edit shows in the studio at once and waits in the queue on
+  the device. The status line says "Offline. Changes are kept on this
+  device." The public page shows the edit after the server accepts it.
+- **Unavailable.** The public page cannot read the profile within 3 seconds,
+  or the read fails. The server answers 503 with `Retry-After: 30` and a plain
+  page that says so. It never shows an older or invented profile.
 
-<!-- kickoff: What does the public page show before the owner fills any field of the profile? -->
+## How it works
+
+The profile is one record of the organization: `profileRecord` in
+`packages/profile/contract/profile.ts`, with the ID `profile`. It is in the
+organization group, so the studio loads it when it connects. The table is
+`profiles` in `packages/profile/repo/schema.ts`, keyed by the organization and
+the ID.
+
+The studio writes it with one command, `profile/edit`. The input names only
+the fields that change, so two edits of two fields both stand. Any actor of the
+organization may run it. The command offers no agent tool. The checks of each
+field are in `packages/profile/contract/checks.ts`. The studio and the server
+both run them.
+
+The public page reads it from `GET /public/profile` on the API. The route only
+reads. It answers `{ "profile": null }` before the first edit. After it, the
+answer holds the name, the headline, the pitch, the email, the phone, the
+place and the links. It holds no voice, no ID, no time and no sync data.
+`publicProfileOf` in `contract/checks.ts` picks these fields.
+
+The route finds the owner's organization through the `Owner` service of
+`packages/identity`. The development Layer reads the same header and cookie as
+the development actors. Each journey run then reads its own organization.
+
+The loader of `apps/app/app/index+ssr.tsx` calls the route on the server, in
+`apps/app/lib/public-page/read-profile.ts`. It reads the origin of the API from
+`API_ORIGIN`, and the dev command sets `DEV_API_URL` in local development. A
+deploy sets `API_ORIGIN` for the server of the web app.
 
 ## Proves
 
-The journey for `one-copy` saves a new pitch in the studio. It then loads the
-public page as a visitor and finds that pitch. See
+The journey for `one-copy` is
+`features/studio/journeys/one-copy.journey.ts`. The owner types a name and a
+headline in the studio, and waits for "All changes saved". A second browser
+context with no local data then loads the public page and finds both. See
 [project intent](../project-intent.md#end-to-end-journeys).

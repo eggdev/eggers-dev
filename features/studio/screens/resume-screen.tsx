@@ -6,8 +6,13 @@ import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
+import { emptyProfile } from '@repo/profile/contract/profile';
+import { useProfile } from '@repo/profile/ui/use-profile';
 import { useState } from 'react';
 import { View } from 'react-native';
+
+/** The profile before its first edit: each field empty. */
+const blank = emptyProfile('');
 
 /** How long "Copied" shows after a copy, in milliseconds. */
 const copiedFor = 1500;
@@ -18,6 +23,8 @@ const copiedFor = 1500;
  */
 export function ResumeScreen({ id }: { readonly id: string }) {
   const studio = useStudio();
+  // The head of the resume is the real profile, the same one that the public page shows.
+  const profile = useProfile() ?? blank;
   const { PlaceScreen } = useStudioRouter();
   const [copied, setCopied] = useState(false);
   const job = studio.jobs.find((item) => item.id === id);
@@ -36,13 +43,12 @@ export function ResumeScreen({ id }: { readonly id: string }) {
       </PlaceScreen>
     );
   }
-  const { profile } = studio;
   const blocks = studio.resumeOf(job);
-  const contact = [profile.Email, profile.Phone, profile.Place].filter(Boolean).join(' · ');
+  const contact = [profile.email, profile.phone, profile.place].filter(Boolean).join(' · ');
   const text = [
-    profile.Name,
+    profile.name,
     contact,
-    profile.Headline,
+    profile.headline,
     ...blocks.flatMap((block) => [
       '',
       `${block.employer}, ${block.title}, ${block.dates}`,
@@ -75,12 +81,12 @@ export function ResumeScreen({ id }: { readonly id: string }) {
       </Text>
       <View className="gap-6 rounded-surface border border-line bg-surface-raised p-5 desktop:p-8">
         <View className="gap-1">
-          <Text variant="title">{profile.Name}</Text>
+          <Text variant="title">{profile.name}</Text>
           <Text variant="caption" tone="muted">
             {contact}
           </Text>
           <Text variant="label" className="pt-2 font-normal text-pretty">
-            {profile.Headline}
+            {profile.headline}
           </Text>
         </View>
         {blocks.map((block) => (

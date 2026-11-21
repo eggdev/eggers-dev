@@ -1,6 +1,6 @@
 import { BunHttpServer } from '@effect/platform-bun';
 import type { Actors } from '@repo/identity/service/actors';
-import { ActorsTest } from '@repo/identity/testing/actor';
+import { ActorsTest, OwnerTest } from '@repo/identity/testing/actor';
 import { WebhookSignatureTest } from '@repo/notes/testing/webhook';
 import { DatabasePglite } from '@repo/sync/runtime/database.server';
 import { WakePglite } from '@repo/sync/runtime/wake.server';
@@ -18,6 +18,7 @@ export function testServerWith(actors: Layer.Layer<Actors>) {
   return api(DatabasePglite()).pipe(
     Layer.provide(actors),
     Layer.provide(WebhookSignatureTest),
+    Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 }
@@ -44,6 +45,7 @@ export const apiProcess = (wake = WakePglite) =>
   ).pipe(
     Layer.provide(ActorsTest()),
     Layer.provide(WebhookSignatureTest),
+    Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 

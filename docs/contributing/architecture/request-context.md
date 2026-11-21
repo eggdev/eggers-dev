@@ -37,9 +37,10 @@ This page applies [one door for each decision](../../principles/one-door-for-eac
 
 ## Sources
 
-| Source | How the request arrives                           | Actor  |
-| ------ | ------------------------------------------------- | ------ |
-| `sync` | `Push` on the organization's WebSocket at `/sync` | Person |
+| Source   | How the request arrives                            | Actor  |
+| -------- | -------------------------------------------------- | ------ |
+| `sync`   | `Push` on the organization's WebSocket at `/sync`  | Person |
+| `public` | `GET /public/profile`, from the public page server | None   |
 
 The sync server asks the `Actors` service in `packages/identity` for the actor
 of each socket and each call. It passes the request headers of the socket.
@@ -51,6 +52,10 @@ of each socket and each call. It passes the request headers of the socket.
   `DEV_ORGANIZATION_ID`.
 - Any client can claim any actor with the development Layer. A project replaces
   it with a Live Layer for its sign-in vendor.
+
+The public read has no actor. The `Owner` service of `packages/identity` names
+the organization of the one owner instead. Its development Layer, `OwnerDev`,
+reads the header, the cookie and the config that `ActorsDev` reads.
 
 <!-- kickoff: One row for each other entry point from the journeys, and the Live Layer that builds `Actors` from the sign-in vendor. -->
 

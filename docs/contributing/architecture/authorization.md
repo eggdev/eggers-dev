@@ -94,6 +94,9 @@ A command with a `permission` is refused until a project supplies `allows`.
 - An HTTP route from `defineRoute` has no permission field yet, and no check
   covers it. A route checks its caller itself, such as a webhook that checks
   a signature.
+- `GET /public/profile` in `packages/profile` is open to anyone. It only
+  reads, and it answers only the public fields of the profile. Each write of
+  the profile goes through the `profile/edit` command on the sync socket.
 
 Handlers that touch a concrete resource also call the check with that
 resource, so a later grant model narrows them with no new code.

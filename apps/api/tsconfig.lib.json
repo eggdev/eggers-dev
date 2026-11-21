@@ -16,7 +16,7 @@
   ],
   "references": [
     {
-      "path": "../../packages/access/tsconfig.lib.json"
+      "path": "../../packages/profile/tsconfig.lib.json"
     },
     {
       "path": "../../packages/sync/tsconfig.lib.json"
@@ -26,6 +26,9 @@
     },
     {
       "path": "../../packages/identity/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/access/tsconfig.lib.json"
     }
   ]
 }

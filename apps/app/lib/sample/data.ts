@@ -1,4 +1,4 @@
-import type { Job, Profile, Recommendation, Role } from '@features/studio/components/studio-source';
+import type { Job, Recommendation, Role } from '@features/studio/components/studio-source';
 
 /**
  * The sample information of a development build. Every person, employer and
@@ -7,8 +7,6 @@ import type { Job, Profile, Recommendation, Role } from '@features/studio/compon
  * case on purpose: the longest role and project names, a job title that takes
  * two lines, forty jobs, forty facts, and empty cases the owner can reach.
  */
-
-export const owner = { first: 'Robin', name: 'Robin Vale' };
 
 export const roles: ReadonlyArray<Role> = [
   {
@@ -290,19 +288,6 @@ export const jobs: ReadonlyArray<Job> = Array.from({ length: 40 }, (_, index) =>
     stage: savedJobs.has(index) ? 'Saved' : 'Found',
   };
 });
-
-/** The profile. An empty field stays off the public page. */
-export const profile: Profile = {
-  Name: owner.name,
-  Headline: 'Backend engineer who makes payments boring and builds dull, reliable tools',
-  Email: 'robin.vale@example.com',
-  Phone: '',
-  Place: 'Lisbon, open to remote work in Europe',
-  Links: 'example.com/robin, code.example.com/rvale',
-  Pitch:
-    'I like the parts of a product that nobody notices when they work: payments, queues, build tools. I write things down, and I leave a system easier to change than I found it.',
-  Voice: 'Short sentences. Plain words. Numbers over adjectives. A dry joke now and then.',
-};
 
 /** Each project, with the role it belongs to. */
 const projects = roles.flatMap((role) => role.projects.map((project) => ({ project, role })));

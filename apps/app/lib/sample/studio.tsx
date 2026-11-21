@@ -8,7 +8,7 @@ import type {
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
-import { factCount, jobs, owner, profile, roles } from '@/lib/sample/data';
+import { factCount, jobs, roles } from '@/lib/sample/data';
 import { fitOf, resumeOf } from '@/lib/sample/fit';
 
 /**
@@ -162,8 +162,6 @@ function useSampleStudio(): Studio {
   };
 
   return {
-    owner: owner.name,
-    profile,
     roles,
     added,
     factTotal: factCount + added.length,

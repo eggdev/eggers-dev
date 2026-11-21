@@ -1,6 +1,7 @@
 import { devActor } from '@repo/identity/config/dev';
 import { Actors } from '@repo/identity/service/actors';
 import type { RequestHeaders } from '@repo/identity/service/actors';
+import { Owner } from '@repo/identity/service/owner';
 import { Effect, Layer } from 'effect';
 
 /** The value of one cookie of a request, or `undefined` when the request has none by that name. */
@@ -32,6 +33,27 @@ export const ActorsDev = Layer.effect(Actors)(
             cookie(headers, 'dev-organization-id') ??
             fallback.organizationId,
         }),
+    })),
+  ),
+);
+
+/**
+ * The owner in development: the organization that a connection names with
+ * the `x-dev-organization-id` header or the `dev-organization-id` cookie, as
+ * `ActorsDev` reads it, else the organization from config. So the public page
+ * of the development owner shows the profile that the studio edits, and a
+ * journey reads the organization of its own run. Only local development and
+ * tests use this Layer.
+ */
+export const OwnerDev = Layer.effect(Owner)(
+  devActor.pipe(
+    Effect.map((fallback) => ({
+      organizationOf: (headers) =>
+        Effect.succeed(
+          headers['x-dev-organization-id'] ??
+            cookie(headers, 'dev-organization-id') ??
+            fallback.organizationId,
+        ),
     })),
   ),
 );

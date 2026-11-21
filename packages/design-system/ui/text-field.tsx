@@ -1,5 +1,6 @@
 import { cn } from '@repo/design-system/ui/cn';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
+import { Text } from '@repo/design-system/ui/text';
 import type { ComponentProps, RefAttributes } from 'react';
 import { useId, useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
@@ -17,8 +18,14 @@ const text = cn(
 );
 
 const shapes: Record<Variant, string> = {
-  boxed: 'h-11 rounded-control border border-line-strong bg-surface px-3',
+  boxed: 'min-h-11 rounded-control border border-line-strong bg-surface px-3',
   inline: 'h-11 w-full rounded-control',
+};
+
+/** A boxed field of one line is 44 px high. A field of many lines starts at about five lines. */
+const lines = {
+  one: 'h-11',
+  many: cn('min-h-32 py-2.5', Platform.select({ web: 'resize-y' })),
 };
 
 const focusedShapes: Record<Variant, string | undefined> = {
@@ -26,32 +33,100 @@ const focusedShapes: Record<Variant, string | undefined> = {
   inline: Platform.select({ web: 'shadow-focus' }),
 };
 
+/** The edge under the pointer, on the web. A touch screen keeps no hover. */
+const hovered = Platform.select({ web: 'hover:border-fg-subtle' });
+
+/** A field that the person cannot change: a flat fill, muted text and no hover. */
+const disabledShape = cn(
+  'border-line bg-bg text-fg-muted',
+  Platform.select({ web: 'cursor-not-allowed' }),
+);
+
 /**
- * A single-line text input. `boxed` shows its label above a bordered field.
- * `inline` edits text in place, such as a title in a list row: the field has no
- * border, and the label is its accessible name only.
+ * The mark beside an error: an exclamation point in a ring, in the danger
+ * role. It is drawn here, not with `Icon`, so a screen with a field does not
+ * load the icon drawings before its first paint.
+ */
+function ErrorMark() {
+  return (
+    <View
+      aria-hidden
+      className="size-4 items-center justify-center rounded-pill border-2 border-danger"
+    >
+      <Text variant="micro" tone="danger" className="leading-none font-bold">
+        !
+      </Text>
+    </View>
+  );
+}
+
+/** The classes of the input, from its variant and its state. */
+function fieldShape(
+  variant: Variant,
+  state: {
+    readonly multiline?: boolean | null;
+    readonly focused: boolean;
+    readonly error?: string;
+    readonly disabled: boolean;
+  },
+) {
+  const boxed = variant === 'boxed';
+  const resting = !state.focused && !state.error && !state.disabled;
+  return cn(
+    text,
+    shapes[variant],
+    boxed && (state.multiline ? lines.many : lines.one),
+    boxed && resting && hovered,
+    state.focused && focusedShapes[variant],
+    state.error && 'border-danger',
+    state.disabled && disabledShape,
+  );
+}
+
+/**
+ * A text input. `boxed` shows its label above a bordered field, with an
+ * optional `hint` under the label and an `error` under the field. The error
+ * draws a red edge, an icon and its sentence together, so it does not rest on
+ * color alone, and the field names the hint and the error as its description.
+ * `multiline` makes a field of many lines. `editable={false}` disables it.
+ * `inline` edits text in place, such as a title in a list row: the field has
+ * no border, and the label is its accessible name only.
  */
 export function TextField({
   label,
+  hint,
+  error,
   variant = 'boxed',
   className,
+  multiline,
+  editable,
   onFocus,
   onBlur,
   ...props
 }: InputProps & {
   readonly label: string;
+  readonly hint?: string;
+  readonly error?: string;
   readonly variant?: Variant;
 }) {
   const id = useId();
   const [focused, setFocused] = useState(false);
+  const disabled = editable === false;
+  const described = [hint ? `${id}-hint` : '', error ? `${id}-error` : '']
+    .filter(Boolean)
+    .join(' ');
   const input = (
     <TextInput
       id={id}
       aria-label={label}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={described || undefined}
+      aria-disabled={disabled || undefined}
+      multiline={multiline}
+      editable={editable}
+      textAlignVertical={multiline ? 'top' : undefined}
       className={cn(
-        text,
-        shapes[variant],
-        focused && focusedShapes[variant],
+        fieldShape(variant, { multiline, focused, error, disabled }),
         variant === 'inline' && className,
       )}
       onFocus={(event) => {
@@ -71,7 +146,27 @@ export function TextField({
   return (
     <View className={cn('gap-1.5', className)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {hint ? (
+        <Text nativeID={`${id}-hint`} variant="caption" tone="muted" className="-mt-1 text-pretty">
+          {hint}
+        </Text>
+      ) : null}
       {input}
+      {error ? (
+        <View className="flex-row items-start gap-1.5">
+          <View className="h-4.5 justify-center">
+            <ErrorMark />
+          </View>
+          <Text
+            nativeID={`${id}-error`}
+            variant="caption"
+            tone="danger"
+            className="min-w-0 flex-1 text-pretty"
+          >
+            {error}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }

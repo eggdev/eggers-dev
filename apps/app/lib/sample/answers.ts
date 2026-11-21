@@ -26,7 +26,7 @@ function contactAnswer(page: PublicPage): Answer {
   const points = [
     email ? `Email: ${email}` : '',
     phone ? `Phone: ${phone}` : '',
-    links ? `Links: ${links.join(', ')}` : '',
+    links ? `Links: ${links.map((link) => link.url).join(', ')}` : '',
   ].filter(Boolean);
   return points.length > 0 ? { text: 'You can reach me here.', points } : unknownAnswer(page);
 }

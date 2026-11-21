@@ -4,6 +4,7 @@ import { studioPaths as paths } from '@features/studio/gate';
 import type { IconName } from '@repo/design-system/ui/icon';
 import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Panel, Shell, Sidebar, SidebarLink, SidebarOwner } from '@repo/design-system/ui/shell';
+import { useProfile } from '@repo/profile/ui/use-profile';
 import { Link, useRootNavigationState, useTabs } from 'one';
 import type { Href, OneRouter } from 'one';
 import { Suspense } from 'react';
@@ -82,6 +83,7 @@ export function StudioFrame() {
   const { screens } = useTabs();
   const tabs = tabsOf(useRootNavigationState());
   const studio = useStudio();
+  const name = useProfile()?.name.trim();
   const newJobs = newJobsOf(studio).length;
   const counts: Partial<Record<Tab, { short: string; long: string }>> = {
     jobs: { short: String(newJobs), long: `${newJobs} new` },
@@ -103,7 +105,7 @@ export function StudioFrame() {
     <Shell>
       <Sidebar>
         {/* With no profile yet, the sidebar names the place instead of the owner. */}
-        <SidebarOwner name={studio.owner ?? 'Studio'} />
+        <SidebarOwner name={name || 'Studio'} />
         <Nav variant="side" aria-label="Places">
           {links.map((link) => (
             <Link key={link.tab} href={link.href} replace={link.selected} asChild>

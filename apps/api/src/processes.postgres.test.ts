@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { BunHttpServer } from '@effect/platform-bun';
-import { ActorsTest } from '@repo/identity/testing/actor';
+import { ActorsTest, OwnerTest } from '@repo/identity/testing/actor';
 import { WebhookSignatureTest } from '@repo/notes/testing/webhook';
 import { DatabasePostgres } from '@repo/sync/runtime/database.server';
 import { Database } from '@repo/sync/service/database';
@@ -17,6 +17,7 @@ const postgresProcess = (url: string) =>
   api(DatabasePostgres(url)).pipe(
     Layer.provide(ActorsTest()),
     Layer.provide(WebhookSignatureTest),
+    Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 

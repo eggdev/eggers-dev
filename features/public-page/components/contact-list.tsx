@@ -5,7 +5,7 @@ import type { ComponentType } from 'react';
 import { Platform, View } from 'react-native';
 
 /** An address outside the app: an email, a phone number or a web page. */
-type ContactHref = `mailto:${string}` | `tel:${string}` | `https://${string}`;
+type ContactHref = `mailto:${string}` | `tel:${string}` | `https://${string}` | `http://${string}`;
 
 /** The router's link, which the app passes in. Only the app may import the router. */
 export type ContactLink = ComponentType<{
@@ -23,6 +23,14 @@ const contactLink = cn(
   focusRing,
 );
 
+/** A web address as a link target, or undefined when it is not one. The loader sends only web addresses. */
+function webHref(url: string): ContactHref | undefined {
+  if (url.startsWith('https://')) {
+    return `https://${url.slice('https://'.length)}`;
+  }
+  return url.startsWith('http://') ? `http://${url.slice('http://'.length)}` : undefined;
+}
+
 /** The contact details, each a real link. The loader leaves out an empty field. */
 export function ContactList({
   contact,
@@ -34,7 +42,10 @@ export function ContactList({
   const links: Array<{ label: string; href: ContactHref }> = [
     ...(contact.email ? [{ label: contact.email, href: `mailto:${contact.email}` as const }] : []),
     ...(contact.phone ? [{ label: contact.phone, href: `tel:${contact.phone}` as const }] : []),
-    ...(contact.links ?? []).map((link) => ({ label: link, href: `https://${link}` as const })),
+    ...(contact.links ?? []).flatMap((link) => {
+      const href = webHref(link.url);
+      return href ? [{ label: link.label, href }] : [];
+    }),
   ];
   return (
     <View

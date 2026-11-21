@@ -89,6 +89,7 @@
         "apps/api/**",
         "packages/access/**",
         "packages/identity/**",
+        "packages/profile/**",
         "packages/design-system/**",
         "packages/app-build/**",
         "packages/journeys/**",
@@ -136,7 +137,7 @@
     },
     "public-page-open": {
       "platform": "web",
-      "role": "the dev actor in one browser context, against the dev servers",
+      "role": "a visitor with no session in one browser context, against the dev servers",
       "ownsStack": true,
       "timeoutSeconds": 300,
       "artifactPaths": [
@@ -153,6 +154,39 @@
           "journey",
           "public-page-open"
         ]
+      ]
+    },
+    "one-copy": {
+      "platform": "web",
+      "role": "the dev actor in the studio, then a visitor in a second browser context, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "one-copy"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "features/public-page/**",
+        "packages/profile/**",
+        "packages/identity/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
       ]
     }
   }

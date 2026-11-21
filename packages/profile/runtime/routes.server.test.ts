@@ -1,0 +1,58 @@
+import { expect, test } from 'bun:test';
+
+import { testActor } from '@repo/identity/testing/actor';
+import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
+import { readPublicProfileRoute } from '@repo/profile/runtime/routes.server';
+import { ProfileTest } from '@repo/profile/testing/profile';
+import { Database } from '@repo/sync/service/database';
+import { Effect } from 'effect';
+import { HttpServerRequest, HttpServerResponse } from 'effect/http';
+
+const at = '2026-11-21T12:00:00.000Z';
+
+/** Reads the public profile as a visitor, with no cookie, or as another organization. */
+function read(organizationId?: string) {
+  const headers: Record<string, string> = organizationId
+    ? { 'x-dev-organization-id': organizationId }
+    : {};
+  return readPublicProfileRoute
+    .handle(HttpServerRequest.fromWeb(new Request('http://api.test/public/profile', { headers })))
+    .pipe(
+      Effect.map((response) => HttpServerResponse.toWeb(response)),
+      Effect.flatMap((response) =>
+        Effect.promise(async () => ({
+          cache: response.headers.get('cache-control'),
+          body: await response.text(),
+        })),
+      ),
+    );
+}
+
+test('the public read answers null before the first edit, then only the public fields', async () => {
+  const [before, after, other] = await Effect.runPromise(
+    Effect.gen(function* () {
+      const empty = yield* read();
+      yield* editProfileServer.run(
+        { name: 'Robin Vale', headline: 'Engineer', voice: 'Dry and short.', at },
+        { db: yield* Database, actor: testActor },
+      );
+      return [empty, yield* read(), yield* read('org-other')];
+    }).pipe(Effect.provide(ProfileTest())),
+  );
+  expect(JSON.parse(before.body)).toEqual({ profile: null });
+  expect(JSON.parse(after.body)).toEqual({
+    profile: {
+      name: 'Robin Vale',
+      headline: 'Engineer',
+      pitch: '',
+      email: '',
+      phone: '',
+      place: '',
+      links: [],
+    },
+  });
+  expect(after.body).not.toContain('Dry and short');
+  expect(after.body).not.toContain(testActor.organizationId);
+  expect(after.cache).toBe('no-store');
+  expect(JSON.parse(other.body)).toEqual({ profile: null });
+});

@@ -201,6 +201,17 @@ primitives:
     docs:
       - docs/principles/one-gate-per-feature.md
 
+  - id: profile
+    group: product
+    name: Profile
+    kind: package
+    summary: "The owner's profile: one record, edited in the studio and read by the public page."
+    code:
+      - packages/profile/
+    docs:
+      - packages/profile/README.md
+      - docs/contributing/architecture/owner-edits-profile.md
+
 languages:
   - imports: ^react(?:-dom)?(?:/|$)
     where: '`ui/`, features, apps and `@repo/design-system`'
@@ -257,7 +268,7 @@ invariants:
     summary: The public page and the studio read the same profile and the same bank, with no publish step.
     docs:
       - docs/contributing/project-intent.md#hard-invariants
-    journey: not-written
+    journey: one-copy
   - id: private-stays-private
     summary: Nothing marked Private, and no job, fit rating, resume or Home chat message, appears in a public response.
     docs:

@@ -4,6 +4,8 @@
   "type": "module",
   "dependencies": {
     "@repo/design-system": "workspace:*",
+    "@repo/profile": "workspace:*",
+    "@repo/sync": "workspace:*",
     "react": "19.2.3",
     "react-native": "0.86.3"
   },

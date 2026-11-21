@@ -244,6 +244,14 @@ export default defineConfig({
       },
     },
     {
+      // The loader of the public page runs on the server for each request,
+      // and reads the public profile from the API. This one file holds that
+      // read, so the rest of the client app still reaches the network only
+      // through the sync engine. See docs/contributing/architecture/owner-edits-profile.md.
+      files: ['**/apps/app/lib/public-page/read-profile.ts'],
+      rules: { 'no-restricted-globals': 'off' },
+    },
+    {
       // The design system's Button is the one place that renders `<button>`
       // (`repo-components/design-system-only`). It forwards `type` and
       // defaults it to `button`. The rule cannot read a forwarded value, and
