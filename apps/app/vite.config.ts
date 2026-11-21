@@ -35,6 +35,16 @@ process.env.EXPO_PUBLIC_API_ORIGIN ??= api.origin;
 const port = process.env.PORT ? Number(process.env.PORT) : undefined;
 
 /**
+ * The host name of the app on the tailnet. The dev proxy sets
+ * `PORTLESS_TAILSCALE_URL` when `PORTLESS_TAILSCALE=1` shares the app, so a
+ * phone on the tailnet can open it. Vite refuses a host name it does not
+ * know, and the proxy names only `.localhost` to it.
+ */
+const tailnetHost = process.env.PORTLESS_TAILSCALE_URL
+  ? new URL(process.env.PORTLESS_TAILSCALE_URL).hostname
+  : undefined;
+
+/**
  * The universal app on One: one set of routes for the web, iOS and Android.
  * Vite bundles all three. The Tailwind plugin styles the web. The two plugins
  * of `@repo/app-build` give React Native components a `className` prop and
@@ -45,6 +55,7 @@ export default defineConfig({
     host: process.env.HOST,
     port,
     strictPort: port !== undefined,
+    allowedHosts: tailnetHost ? [tailnetHost] : [],
     proxy: {
       '/sync': {
         target: `ws://127.0.0.1:${api.port || '80'}`,

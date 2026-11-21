@@ -1,26 +1,34 @@
-import { Tabs } from 'one';
+import { NativeTabs } from 'one/native-tabs';
 
 import { StudioProvider } from '@/lib/proposals/studio-shell/studio';
 
 /**
  * The studio shell on a device: the tab bar of the platform, with a native
- * stack in each tab other than Home. Each stack draws its own header, so the
- * tab bar hides its header for those tabs.
- *
- * The owner asked for `NativeTabs` from `one/native-tabs`. It needs the
- * native modules `react-native-bottom-tabs` and `@bottom-tabs/react-navigation`,
- * which this project does not install yet, so this file uses One's `Tabs`.
- * Moving to `NativeTabs` changes the import and adds an SF Symbol to each tab.
+ * stack in each tab other than Home. `NativeTabs` renders the system tab bar
+ * through `react-native-bottom-tabs`, so each icon is a system symbol, and
+ * the design-system `Icon` is not used here.
  */
 export function StudioShellTabs() {
   return (
     <StudioProvider>
-      <Tabs>
-        <Tabs.Screen name="index" options={{ title: 'Home' }} />
-        <Tabs.Screen name="jobs" options={{ title: 'Jobs', headerShown: false }} />
-        <Tabs.Screen name="bank" options={{ title: 'Bank', headerShown: false }} />
-        <Tabs.Screen name="profile" options={{ title: 'Profile', headerShown: false }} />
-      </Tabs>
+      <NativeTabs>
+        <NativeTabs.Screen
+          name="index"
+          options={{ title: 'Home', tabBarIcon: () => ({ sfSymbol: 'house' }) }}
+        />
+        <NativeTabs.Screen
+          name="jobs"
+          options={{ title: 'Jobs', tabBarIcon: () => ({ sfSymbol: 'briefcase' }) }}
+        />
+        <NativeTabs.Screen
+          name="bank"
+          options={{ title: 'Bank', tabBarIcon: () => ({ sfSymbol: 'book' }) }}
+        />
+        <NativeTabs.Screen
+          name="profile"
+          options={{ title: 'Profile', tabBarIcon: () => ({ sfSymbol: 'person' }) }}
+        />
+      </NativeTabs>
     </StudioProvider>
   );
 }
