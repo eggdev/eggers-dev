@@ -32,7 +32,7 @@ export function JobRow({ job }: { readonly job: Job }) {
           {job.score ?? ''}
         </Text>
         <View className="min-w-0 flex-1 gap-0.5 desktop:flex-row desktop:items-center desktop:gap-6">
-          <Text variant="caption" numberOfLines={2} className="font-medium desktop:flex-1">
+          <Text variant="caption" numberOfLines={3} className="font-medium desktop:flex-1">
             {job.title}
           </Text>
           <View className="flex-row items-center gap-2 desktop:w-80 desktop:justify-end">

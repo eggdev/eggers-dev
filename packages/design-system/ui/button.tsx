@@ -26,6 +26,15 @@ const variants: Record<Variant, string> = {
 
 const labels: Record<Variant, string> = { primary: 'text-on-accent', quiet: 'text-fg' };
 
+// A disabled primary button takes muted roles. A faded accent reads as a
+// muddy color, and its contrast changes with the surface under it.
+const disabledVariants: Record<Variant, string> = {
+  primary: 'bg-press',
+  quiet: 'opacity-50',
+};
+
+const disabledLabels: Record<Variant, string> = { primary: 'text-fg-subtle', quiet: 'text-fg' };
+
 // Each size reaches 44 px on a touch screen. With a mouse, `small` is 36 px,
 // and `compact` and `icon` are 28 px, the size of an action in a panel bar.
 // On native the smaller sizes reach 44 px through their hit area.
@@ -67,7 +76,7 @@ export function Button({
     readonly children: ReactNode;
   }) {
   return (
-    <TextClassContext.Provider value={labels[variant]}>
+    <TextClassContext.Provider value={disabled ? disabledLabels[variant] : labels[variant]}>
       <Pressable
         role="button"
         aria-disabled={Boolean(disabled)}
@@ -77,7 +86,8 @@ export function Button({
           base,
           variants[variant],
           sizes[size],
-          disabled && cn('opacity-50', Platform.select({ web: 'pointer-events-none' })),
+          disabled &&
+            cn(disabledVariants[variant], Platform.select({ web: 'pointer-events-none' })),
           className,
         )}
         {...props}

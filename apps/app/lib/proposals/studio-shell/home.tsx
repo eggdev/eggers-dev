@@ -60,8 +60,8 @@ function HomeFooter() {
 }
 
 /**
- * Home: the conversation with the studio. The newest message sits at the
- * foot, next to the input, and the history scrolls up from it.
+ * Home: the conversation with the studio. A short talk starts at the top of
+ * the panel. A long talk scrolls, and the view follows its newest message.
  */
 export function HomeScreen() {
   const studio = useStudioShell();
@@ -71,7 +71,7 @@ export function HomeScreen() {
       scrollKey="home"
       stickToEnd
       footer={<HomeFooter />}
-      contentClassName="mx-auto w-full max-w-xl grow justify-end px-4 pt-8 pb-4 desktop:px-0"
+      contentClassName="mx-auto w-full max-w-xl grow px-4 pt-8 pb-4 desktop:px-0"
     >
       <View role="log" aria-label="Home chat" className="gap-6">
         {studio.messages.map((message, index) => (

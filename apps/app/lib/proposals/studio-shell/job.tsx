@@ -93,7 +93,8 @@ export function JobScreen() {
           {job.title}
         </Text>
         <Text variant="caption" tone="muted">
-          {job.company} · {job.place} · {job.stage}
+          {job.company} · {job.place}
+          {job.stage === 'Found' ? '' : ` · ${job.stage}`}
         </Text>
       </View>
       {fit ? (
