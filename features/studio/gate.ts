@@ -14,12 +14,13 @@ export const studioPaths = {
   job: (id: string) => `/studio/jobs/${id}` as const,
   resume: (id: string) => `/studio/jobs/${id}/resume` as const,
   project: (id: string) => `/studio/bank/${id}` as const,
+  role: (id: string) => `/studio/bank/role/${id}` as const,
 } as const;
 
 /** Each address in the studio. */
 export type StudioHref =
   | (typeof studioPaths)['home' | 'jobs' | 'bank' | 'profile']
-  | ReturnType<(typeof studioPaths)['jobsAt' | 'job' | 'resume' | 'project']>;
+  | ReturnType<(typeof studioPaths)['jobsAt' | 'job' | 'resume' | 'project' | 'role']>;
 
 /**
  * The one way into the studio, at Home. The studio needs nothing before its

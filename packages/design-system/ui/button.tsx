@@ -4,7 +4,7 @@ import { Text, TextClassContext } from '@repo/design-system/ui/text';
 import type { ComponentProps, ReactNode } from 'react';
 import { Platform, Pressable } from 'react-native';
 
-type Variant = 'primary' | 'quiet';
+type Variant = 'primary' | 'quiet' | 'danger';
 type Size = 'default' | 'small' | 'compact' | 'icon';
 
 const base = cn(
@@ -22,18 +22,32 @@ const variants: Record<Variant, string> = {
     'border border-line bg-surface active:bg-press',
     Platform.select({ web: 'hover:bg-hover' }),
   ),
+  // The button that confirms a delete: a quiet surface with a danger edge and label, never the accent.
+  danger: cn(
+    'border border-danger bg-surface active:bg-press',
+    Platform.select({ web: 'hover:bg-hover' }),
+  ),
 };
 
-const labels: Record<Variant, string> = { primary: 'text-on-accent', quiet: 'text-fg' };
+const labels: Record<Variant, string> = {
+  primary: 'text-on-accent',
+  quiet: 'text-fg',
+  danger: 'text-danger',
+};
 
 // A disabled primary button takes muted roles. A faded accent reads as a
 // muddy color, and its contrast changes with the surface under it.
 const disabledVariants: Record<Variant, string> = {
   primary: 'bg-press',
   quiet: 'opacity-50',
+  danger: 'opacity-50',
 };
 
-const disabledLabels: Record<Variant, string> = { primary: 'text-fg-subtle', quiet: 'text-fg' };
+const disabledLabels: Record<Variant, string> = {
+  primary: 'text-fg-subtle',
+  quiet: 'text-fg',
+  danger: 'text-danger',
+};
 
 // Each size reaches 44 px on a touch screen. With a mouse, `small` is 36 px,
 // and `compact` and `icon` are 28 px, the size of an action in a panel bar.
@@ -54,7 +68,8 @@ const sizes: Record<Size, string | undefined> = {
 const smallHitSlop = 4;
 
 /**
- * The one button. A screen has one primary action; the others are quiet. A
+ * The one button. A screen has one primary action; the others are quiet.
+ * `danger` confirms a delete, and only `InlineConfirm` uses it. A
  * text child takes the label style of the variant. A `compact` button has the
  * dense text of a desktop bar. An `icon` button holds one icon, so it needs
  * an `aria-label` that names its action.

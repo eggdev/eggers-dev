@@ -14,6 +14,7 @@ import {
   see,
   serverHead,
   serverHolds,
+  serverText,
   submit,
   text,
   tool,
@@ -169,4 +170,19 @@ export const missingField = holds(note, 'nope', []);
   expect(errors[0]).toContain(`fixture.ts(${lineOf('wrongInput')},`);
   expect(errors[0]).toContain("Type 'number' is not assignable to type 'string'");
   expect(errors[1]).toContain(`fixture.ts(${lineOf('missingField')},`);
+});
+
+test('serverText names the path, the texts to hold and to lack, and runs on web only', () => {
+  expect(
+    serverText('/public/bank', { api: true, holds: ['Shipped.'], lacks: ['Kept quiet.'] }),
+  ).toEqual({
+    do: 'server-text',
+    path: '/public/bank',
+    api: true,
+    holds: ['Shipped.'],
+    lacks: ['Kept quiet.'],
+    only: 'web',
+    why: 'a device app has no server response to read',
+  });
+  expect(serverText('/', { lacks: ['Kept quiet.'] })).toMatchObject({ api: false, holds: [] });
 });

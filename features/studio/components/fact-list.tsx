@@ -1,0 +1,108 @@
+import { SavedField } from '@features/studio/components/autosave';
+import { PrivateToggle } from '@features/studio/components/bank-parts';
+import { addFact, bankLimits, deleteFact, editFact } from '@repo/bank/contract/bank';
+import type { Fact } from '@repo/bank/contract/bank';
+import { Button } from '@repo/design-system/ui/button';
+import { Icon } from '@repo/design-system/ui/icon';
+import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
+import { Text } from '@repo/design-system/ui/text';
+import { useCommand, useStampedCommand } from '@repo/sync/ui/sync-provider';
+import { useState } from 'react';
+import { View } from 'react-native';
+
+/**
+ * The facts of one project, as a list that the owner edits in place. Each
+ * fact saves itself as the owner types. Enter in a fact that holds text
+ * saves it and adds the next one, as a list editor does: a fact is one
+ * sentence, so it needs no new line. "Add a fact" adds an empty fact with
+ * the focus in it. Each fact has its own "Private" toggle and a delete that
+ * asks first.
+ */
+export function FactList({
+  projectId,
+  facts,
+  hiddenByParent,
+  track,
+}: {
+  readonly projectId: string;
+  readonly facts: ReadonlyArray<Fact>;
+  /** Why every fact is off the public page already, such as a private project, or undefined. */
+  readonly hiddenByParent?: string;
+  readonly track: (transactionId: string) => void;
+}) {
+  const add = useStampedCommand(addFact);
+  const edit = useCommand(editFact);
+  const remove = useCommand(deleteFact);
+  // The fact that takes the focus when it mounts: the one that the owner just added.
+  const [focused, setFocused] = useState<string | null>(null);
+  const addOne = () => {
+    const input = add({ projectId });
+    if (input) {
+      setFocused(input.id);
+    }
+  };
+  const privateCount = facts.filter((fact) => fact.private).length;
+  return (
+    <View className="gap-3">
+      <Text variant="caption" tone="muted" className="text-pretty">
+        {hiddenByParent ??
+          (privateCount > 0
+            ? `${facts.length} facts, ${privateCount} private. A private fact stays off your public page.`
+            : 'One true sentence each. A number helps. Press Enter to add the next one.')}
+      </Text>
+      {facts.length > 0 ? (
+        <View role="list" aria-label="Facts" className="gap-2">
+          {facts.map((fact, index) => {
+            const number = index + 1;
+            return (
+              <View
+                key={fact.id}
+                role="listitem"
+                className="flex-row flex-wrap items-start gap-2 rounded-surface border border-line bg-surface p-2"
+              >
+                <SavedField
+                  variant="inline"
+                  multiline
+                  label={`Fact ${number}`}
+                  value={fact.text}
+                  save={(text) => track(edit({ id: fact.id, text }))}
+                  maxLength={bankLimits.fact}
+                  placeholder="Write one true sentence"
+                  autoFocus={fact.id === focused}
+                  blurOnSubmit
+                  onSubmitEditing={(event) => {
+                    if (event.nativeEvent.text.trim() !== '') {
+                      addOne();
+                    }
+                  }}
+                  className="field-sizing-content h-auto min-h-10 min-w-0 basis-full px-2 py-2 desktop:flex-1 desktop:basis-0"
+                />
+                <View className="ml-auto flex-row items-center gap-2">
+                  <PrivateToggle
+                    id={fact.id}
+                    stored={fact.private}
+                    name={`Fact ${number} is private`}
+                    track={track}
+                  />
+                  <InlineConfirm
+                    iconOnly
+                    label={`Delete fact ${number}`}
+                    question="Delete this fact?"
+                    askingClassName="py-1"
+                    onConfirm={() => track(remove({ id: fact.id }))}
+                  />
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      <Button size="small" className="self-start" onPress={addOne}>
+        <Icon name="plus" className="text-fg-muted" />
+        <Text variant="label" className="ml-1.5 font-medium">
+          Add a fact
+        </Text>
+      </Button>
+    </View>
+  );
+}

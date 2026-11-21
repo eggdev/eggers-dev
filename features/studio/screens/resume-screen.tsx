@@ -18,8 +18,8 @@ const blank = emptyProfile('');
 const copiedFor = 1500;
 
 /**
- * The resume for one job. Each line says how many facts are behind it, and
- * every line comes from the bank. "Copy text" is the one primary action.
+ * The resume for one job, under the real profile. "Copy text" is the one
+ * primary action.
  */
 export function ResumeScreen({ id }: { readonly id: string }) {
   const studio = useStudio();
@@ -77,7 +77,7 @@ export function ResumeScreen({ id }: { readonly id: string }) {
       footer={<AgentFooter placeholder="Ask the studio to change this resume…" />}
     >
       <Text variant="caption" tone="muted" className="text-pretty">
-        Written for {job.title} at {job.company}. Every line comes from your knowledge bank.
+        Written for {job.title} at {job.company}.
       </Text>
       <View className="gap-6 rounded-surface border border-line bg-surface-raised p-5 desktop:p-8">
         <View className="gap-1">
@@ -103,14 +103,9 @@ export function ResumeScreen({ id }: { readonly id: string }) {
                   <Text variant="label" tone="subtle" aria-hidden>
                     –
                   </Text>
-                  <View className="min-w-0 flex-1 gap-1">
-                    <Text variant="label" className="font-normal text-pretty">
-                      {line.text}
-                    </Text>
-                    <Text variant="caption" tone="subtle" className="tabular-nums">
-                      From {line.facts} facts
-                    </Text>
-                  </View>
+                  <Text variant="label" className="min-w-0 flex-1 font-normal text-pretty">
+                    {line.text}
+                  </Text>
                 </View>
               ))}
             </View>

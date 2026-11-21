@@ -1,0 +1,33 @@
+import { deleteRole } from '@repo/bank/contract/bank';
+import {
+  deleteFactsOf,
+  deleteProjects,
+  deleteRoles,
+  factRemoval,
+  projectIdsOf,
+  projectRemoval,
+  roleRemoval,
+} from '@repo/bank/repo/bank';
+import { serverChange } from '@repo/sync/commands/server-change.server';
+import { Effect } from 'effect';
+
+/**
+ * Deletes a role, each of its projects and each fact of those projects, in
+ * one transaction. Each client gets a delete for each record. A role that
+ * is gone already changes nothing.
+ */
+export const deleteRoleServer = serverChange(deleteRole, {
+  run: (input, { db, actor }) =>
+    Effect.gen(function* () {
+      const { organizationId } = actor;
+      const projectIds = yield* projectIdsOf(db, organizationId, input.id);
+      const facts = yield* deleteFactsOf(db, organizationId, projectIds);
+      const projects = yield* deleteProjects(db, organizationId, projectIds);
+      const roles = yield* deleteRoles(db, organizationId, [input.id]);
+      return [
+        ...facts.map(factRemoval),
+        ...projects.map(projectRemoval),
+        ...roles.map(roleRemoval),
+      ];
+    }),
+});

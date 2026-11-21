@@ -1,0 +1,61 @@
+/**
+ * bank-on-server: The owner adds a role, a project and a fact, and a second browser with no local data shows the same bank.
+ * State: retained
+ * Contract: docs/contributing/architecture/owner-keeps-the-bank.md
+ * Actor and platform: the dev actor in the studio, then the same owner in a second browser context with no local data, web
+ * Entry: a cold deep link to `/studio/bank`
+ * Prerequisites: the dev servers, from `mise exec -- bun run dev`
+ * Isolation and cleanup: each run gets an organization of its own through the development identity. Delete `.data/` to drop them all.
+ * Budget: 60 s
+ *
+ * | User action | Expected observation | Proof |
+ * | --- | --- | --- |
+ * | Open the empty bank | The empty state offers the first role, and axe finds no violation | text assertion, axe check, `bank-empty` screenshots |
+ * | Add a role, a project and a fact | The status line says "All changes saved" | text assertions |
+ * | Open the bank in a second browser context | The role, the project and its fact count show, so the bank came from the server | text assertions, axe check |
+ *
+ * Failure condition: the second browser shows an empty bank after the first one said "All changes saved".
+ * Driver: `mise exec -- bun run journey bank-on-server`
+ * Evidence: the Playwright list output, the screenshots in `test-results/visual/`, and a trace and the axe report in `test-results/journeys/` on failure
+ * Limits: it proves the add and the read of each kind. The unit tests of `packages/bank` prove the edits, the deletes and their cascade. The native run has one device, so it proves only the add.
+ */
+import { journey } from '@repo/journeys/testing/journey';
+import {
+  accessible,
+  button,
+  field,
+  fill,
+  onSecond,
+  open,
+  see,
+  shot,
+  tap,
+  text,
+  webOnly,
+} from '@repo/journeys/testing/steps';
+
+const employer = 'Brambleworks';
+const project = 'A shared build cache';
+const saved = text('All changes saved');
+const axe = 'axe reads a web page';
+const oneDevice = 'a native run has one device';
+
+export const bankOnServer = journey('the knowledge bank is kept on the server', [
+  open('/studio/bank'),
+  see(text('Your knowledge bank is empty')),
+  webOnly(accessible('bank empty'), axe),
+  shot('bank-empty'),
+  tap(button('Add your first role')),
+  fill(field('Employer'), employer),
+  tap(button('Add a project')),
+  fill(field('Name'), project),
+  tap(button('Add a fact')),
+  fill(field('Fact 1'), 'The wait for a test fell from 40 minutes to 6.'),
+  tap(field('Name')),
+  see(saved),
+  webOnly(onSecond(open('/studio/bank')), oneDevice),
+  webOnly(onSecond(see(text(employer))), oneDevice),
+  webOnly(onSecond(see(text(project))), oneDevice),
+  webOnly(onSecond(see(text('1 fact'))), oneDevice),
+  webOnly(onSecond(accessible('bank with a role')), axe),
+]);

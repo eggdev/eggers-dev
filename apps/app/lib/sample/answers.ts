@@ -75,9 +75,9 @@ function projectAnswer(project: PublicProject, words: ReadonlySet<string>): Answ
   const chosen = new Set(
     [...matching, ...project.facts.filter((fact) => !matching.includes(fact))].slice(0, maxPoints),
   );
-  const where = project.employer === 'No employer' ? 'Outside a role' : `At ${project.employer}`;
+  const where = project.employer ? `At ${project.employer}` : 'Outside a role';
   return {
-    text: `${where} I worked on ${lowerFirst(project.title)}.`,
+    text: `${where} I worked on ${lowerFirst(project.name)}.`,
     points: project.facts.filter((fact) => chosen.has(fact)),
   };
 }
@@ -99,8 +99,15 @@ export function answerTo(question: string, page: PublicPage): Answer {
   let best: PublicProject | undefined;
   let bestScore = 0;
   for (const project of page.projects) {
-    // A word in the title says more about the topic than a word in a fact.
-    const score = hits(project.title, words) * 2 + hits(project.facts.join(' '), words);
+    // A word in the name or the employer says more about the topic than a word in a part or a fact.
+    const score =
+      hits(`${project.name} ${project.employer}`, words) * 2 +
+      hits(
+        [project.context, project.action, project.result, project.learning, ...project.facts].join(
+          ' ',
+        ),
+        words,
+      );
     if (score > bestScore) {
       best = project;
       bestScore = score;

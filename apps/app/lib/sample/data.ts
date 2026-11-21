@@ -1,14 +1,37 @@
-import type { Job, Recommendation, Role } from '@features/studio/components/studio-source';
+import type { Job, Recommendation } from '@features/studio/components/studio-source';
+
+/** A piece of invented work that a sample fit rating or resume quotes. */
+type SampleProject = {
+  readonly id: string;
+  readonly title: string;
+  readonly carl: {
+    readonly context: string;
+    readonly action: string;
+    readonly result: string;
+    readonly learning: string;
+  };
+  readonly facts: ReadonlyArray<string>;
+};
+
+/** A role of invented work, with its projects. `dates` is empty for work outside a role. */
+type SampleRole = {
+  readonly employer: string;
+  readonly title: string;
+  readonly dates: string;
+  readonly projects: ReadonlyArray<SampleProject>;
+};
 
 /**
- * The sample information of a development build. Every person, employer and
- * company here is invented. A production build never loads this file: the
- * app imports it only behind `import.meta.env.DEV`. The content is the worst
- * case on purpose: the longest role and project names, a job title that takes
- * two lines, forty jobs, forty facts, and empty cases the owner can reach.
+ * The sample information of a development build: jobs, and the invented work
+ * that the sample fit ratings and resumes quote. That work is not the
+ * knowledge bank. The bank is real in each build, and no screen shows this
+ * work as part of it. Every person, employer and company here is invented. A
+ * production build never loads this file: the app imports it only behind
+ * `import.meta.env.DEV`. The content is the worst case on purpose: a job
+ * title that takes two lines, forty jobs, and long sentences.
  */
 
-export const roles: ReadonlyArray<Role> = [
+export const sampleWork: ReadonlyArray<SampleRole> = [
   {
     employer: 'Quillfeather Systems',
     title: 'Staff engineer, payments platform',
@@ -26,7 +49,6 @@ export const roles: ReadonlyArray<Role> = [
           learning:
             'A fallback path that stays on for weeks costs little, and it lets two teams move at their own pace.',
         },
-        privateFacts: [4],
         title: 'Moving card payments onto a queue so a slow card network never drops a payment',
         facts: [
           'Led the move of card payments from direct calls onto a durable queue.',
@@ -66,9 +88,7 @@ export const roles: ReadonlyArray<Role> = [
           result: 'New engineers took their first on-call week after one month, not three.',
           learning: 'A page per alert is easy to keep current. One long document is not.',
         },
-        privateFacts: [0, 2],
         title: 'On-call handbook for the payments team',
-        private: true,
         facts: [
           'Wrote the first on-call handbook, with one page per alert.',
           'New engineers took their first on-call week after one month, not three.',
@@ -133,7 +153,6 @@ export const roles: ReadonlyArray<Role> = [
           result: 'Support answered a ticket 25% faster after the launch.',
           learning: 'The interviews changed the plan more than the code did.',
         },
-        privateFacts: [2],
         title: 'Internal search for the support team',
         facts: [
           'Built a search across tickets, guides and release notes.',
@@ -221,7 +240,6 @@ export const roles: ReadonlyArray<Role> = [
           result: '80 students finished the course over four terms.',
           learning: 'If I cannot explain an idea without its jargon, I do not understand it yet.',
         },
-        privateFacts: [3],
         title: 'Teaching a weekend course on databases at the community college',
         facts: [
           'Taught a ten-week weekend course on databases.',
@@ -233,10 +251,6 @@ export const roles: ReadonlyArray<Role> = [
     ],
   },
 ];
-
-export const factCount = roles
-  .flatMap((role) => role.projects)
-  .reduce((sum, project) => sum + project.facts.length, 0);
 
 /** The job titles, in the order of the fit ratings in fit.ts. */
 export const jobTitles = [
@@ -289,8 +303,8 @@ export const jobs: ReadonlyArray<Job> = Array.from({ length: 40 }, (_, index) =>
   };
 });
 
-/** Each project, with the role it belongs to. */
-const projects = roles.flatMap((role) => role.projects.map((project) => ({ project, role })));
+/** Each sample project, with the role it belongs to. */
+const projects = sampleWork.flatMap((role) => role.projects.map((project) => ({ project, role })));
 
 export function projectById(id: string) {
   return projects.find((entry) => entry.project.id === id);

@@ -97,6 +97,9 @@ A command with a `permission` is refused until a project supplies `allows`.
 - `GET /public/profile` in `packages/profile` is open to anyone. It only
   reads, and it answers only the public fields of the profile. Each write of
   the profile goes through the `profile/edit` command on the sync socket.
+- `GET /public/bank` in `packages/bank` is open to anyone too. It only reads,
+  and it answers only what `publicBankOf` leaves public. Each write of the
+  bank goes through a `bank/` command on the sync socket.
 
 Handlers that touch a concrete resource also call the check with that
 resource, so a later grant model narrows them with no new code.

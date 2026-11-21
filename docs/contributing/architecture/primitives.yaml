@@ -212,6 +212,17 @@ primitives:
       - packages/profile/README.md
       - docs/contributing/architecture/owner-edits-profile.md
 
+  - id: bank
+    group: product
+    name: Bank
+    kind: package
+    summary: 'The knowledge bank: roles, projects and facts, edited in the studio and read by the public page.'
+    code:
+      - packages/bank/
+    docs:
+      - packages/bank/README.md
+      - docs/contributing/architecture/owner-keeps-the-bank.md
+
 languages:
   - imports: ^react(?:-dom)?(?:/|$)
     where: '`ui/`, features, apps and `@repo/design-system`'
@@ -273,7 +284,7 @@ invariants:
     summary: Nothing marked Private, and no job, fit rating, resume or Home chat message, appears in a public response.
     docs:
       - docs/contributing/project-intent.md#hard-invariants
-    journey: not-written
+    journey: private-stays-private
   - id: only-the-owner-writes
     summary: A public request never writes, and a studio request needs a valid Cloudflare Access identity for the owner.
     docs:

@@ -1,9 +1,26 @@
 {
   "version": 1,
-  "digest": "53ad97dcf7deb420",
+  "digest": "5968455f8917b6f3",
   "since": null,
   "breaks": [],
   "records": [
+    {
+      "name": "Fact",
+      "contract": "bank",
+      "fields": {
+        "createdAt": "string",
+        "id": "string",
+        "private": "boolean",
+        "projectId": "string",
+        "text": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
     {
       "name": "Membership",
       "contract": "access",
@@ -119,6 +136,74 @@
       "groups": ["org:{organizationId}"]
     },
     {
+      "name": "Project",
+      "contract": "bank",
+      "fields": {
+        "action": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        },
+        "context": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        },
+        "createdAt": "string",
+        "id": "string",
+        "learning": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        },
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "private": "boolean",
+        "result": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        },
+        "roleId": "string",
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "Role",
+      "contract": "bank",
+      "fields": {
+        "createdAt": "string",
+        "employer": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "end": {
+          "kind": "string",
+          "min": 0,
+          "max": 7
+        },
+        "id": "string",
+        "private": "boolean",
+        "start": {
+          "kind": "string",
+          "min": 0,
+          "max": 7
+        },
+        "title": {
+          "kind": "string",
+          "min": 0,
+          "max": 160
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
       "name": "Space",
       "contract": "access",
       "fields": {
@@ -187,6 +272,298 @@
       "access": "organization",
       "permission": null,
       "refuses": ["general-space", "not-a-member"],
+      "tool": "none"
+    },
+    {
+      "name": "bank/add-fact",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "id": "new-id",
+        "projectId": "string",
+        "text": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/add-project",
+      "contract": "bank",
+      "input": {
+        "action": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "at": "now",
+        "context": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "id": "new-id",
+        "learning": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "result": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "roleId": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/add-role",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "employer": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "end": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "id": "new-id",
+        "start": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "title": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "bank/delete-fact",
+      "contract": "bank",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/delete-project",
+      "contract": "bank",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/delete-role",
+      "contract": "bank",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/edit-fact",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "id": "string",
+        "text": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/edit-project",
+      "contract": "bank",
+      "input": {
+        "action": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "at": "now",
+        "context": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "id": "string",
+        "learning": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "result": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4000
+          }
+        },
+        "roleId": "string?"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/edit-role",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "employer": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "end": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "id": "string",
+        "start": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "title": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "bank/mark-private",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "id": "string",
+        "private": "boolean",
+        "record": {
+          "kind": "enum",
+          "values": ["fact", "project", "role"]
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
       "tool": "none"
     },
     {
@@ -373,6 +750,14 @@
     }
   ],
   "routes": [
+    {
+      "name": "bank/read-public",
+      "contract": "bank",
+      "method": "GET",
+      "path": "/public/bank",
+      "body": "none",
+      "says": "The server of the public page reads the bank without what the owner marked Private."
+    },
     {
       "name": "notes/import-note",
       "contract": "notes",

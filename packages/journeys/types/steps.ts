@@ -87,6 +87,16 @@ export type Step = Common &
     | { readonly do: 'shot'; readonly name: string; readonly style?: string }
     | { readonly do: 'accessible'; readonly name: string }
     | { readonly do: 'server-head'; readonly path: string; readonly head: ServerHead }
+    | {
+        readonly do: 'server-text';
+        readonly path: string;
+        /** Reads the path on the API, as the organization of the run, in place of the web app. */
+        readonly api: boolean;
+        /** Each text that the body must hold. */
+        readonly holds: ReadonlyArray<string>;
+        /** Each text that the body must never hold. */
+        readonly lacks: ReadonlyArray<string>;
+      }
     | { readonly do: 'outcome'; readonly name: string; readonly expected: OutcomeExpected }
   );
 

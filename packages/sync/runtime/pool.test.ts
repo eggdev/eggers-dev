@@ -368,3 +368,12 @@ test('a watcher stops waking after it unsubscribes', () => {
   pool.run(rename, { id: 'a', title: 'New' });
   expect(wakes).toBe(0);
 });
+
+test('a stamped run gives the screen the new ID and time, and queues the same input', () => {
+  const pool = warmPool();
+  const { transactionId, input } = pool.runStamped(add, { title: 'Fresh' });
+  expect(input?.id).toEqual(expect.any(String));
+  expect(pool.get(card, input?.id ?? '')?.title).toBe(`Fresh at ${input?.at}`);
+  expect(pool.isPending(transactionId)).toBe(true);
+  expect(pool.unsent().at(-1)?.input).toEqual(input);
+});

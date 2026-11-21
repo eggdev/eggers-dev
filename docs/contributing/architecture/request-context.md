@@ -37,10 +37,10 @@ This page applies [one door for each decision](../../principles/one-door-for-eac
 
 ## Sources
 
-| Source   | How the request arrives                            | Actor  |
-| -------- | -------------------------------------------------- | ------ |
-| `sync`   | `Push` on the organization's WebSocket at `/sync`  | Person |
-| `public` | `GET /public/profile`, from the public page server | None   |
+| Source   | How the request arrives                                                   | Actor  |
+| -------- | ------------------------------------------------------------------------- | ------ |
+| `sync`   | `Push` on the organization's WebSocket at `/sync`                         | Person |
+| `public` | `GET /public/profile` and `GET /public/bank`, from the public page server | None   |
 
 The sync server asks the `Actors` service in `packages/identity` for the actor
 of each socket and each call. It passes the request headers of the socket.

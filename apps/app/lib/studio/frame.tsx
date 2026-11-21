@@ -1,6 +1,7 @@
 import { publicPageHref } from '@features/public-page/gate';
 import { newJobsOf, useStudio } from '@features/studio/components/studio-source';
 import { studioPaths as paths } from '@features/studio/gate';
+import { useFactCount } from '@repo/bank/ui/use-bank';
 import type { IconName } from '@repo/design-system/ui/icon';
 import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Panel, Shell, Sidebar, SidebarLink, SidebarOwner } from '@repo/design-system/ui/shell';
@@ -65,6 +66,9 @@ function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   if (top.name === '[id]/resume') {
     return paths.resume(id);
   }
+  if (top.name === 'role/[id]') {
+    return paths.role(id);
+  }
   return top.name === '[id]' ? paths.project(id) : undefined;
 }
 
@@ -84,10 +88,11 @@ export function StudioFrame() {
   const tabs = tabsOf(useRootNavigationState());
   const studio = useStudio();
   const name = useProfile()?.name.trim();
+  const facts = useFactCount();
   const newJobs = newJobsOf(studio).length;
   const counts: Partial<Record<Tab, { short: string; long: string }>> = {
     jobs: { short: String(newJobs), long: `${newJobs} new` },
-    bank: { short: String(studio.factTotal), long: `${studio.factTotal} facts` },
+    bank: { short: String(facts), long: facts === 1 ? '1 fact' : `${facts} facts` },
   };
   const links = places.map((place) => {
     const selected = screens.some((screen) => screen.name === place.tab && screen.isFocused);

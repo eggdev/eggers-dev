@@ -176,6 +176,34 @@ export function serverHead(
   return { do: 'server-head', path, head, only: 'web', why: 'a device app has no server HTML' };
 }
 
+/**
+ * Reads the body that the server sends for `path`, with no script, and
+ * expects it to hold each text of `holds` and none of `lacks`. A path on the
+ * web app reads its HTML with the cookies of the device, which holds the
+ * data of its loader too. With `api: true`, it reads the path on the API as
+ * the organization of the run, such as a public read. A write reaches the
+ * server a moment after the device shows it, so the step reads again until
+ * the body matches. A device app has no server HTML, so it runs on web only.
+ */
+export function serverText(
+  path: string,
+  expected: {
+    readonly holds?: ReadonlyArray<string>;
+    readonly lacks?: ReadonlyArray<string>;
+    readonly api?: boolean;
+  },
+): Step & { readonly only: 'web'; readonly why: string } {
+  return {
+    do: 'server-text',
+    path,
+    api: expected.api ?? false,
+    holds: expected.holds ?? [],
+    lacks: expected.lacks ?? [],
+    only: 'web',
+    why: 'a device app has no server response to read',
+  };
+}
+
 /** Asserts an outcome of the journey, with the stable name of the catalog. */
 export function outcome(name: string, expected: OutcomeExpected): Step {
   return { do: 'outcome', name, expected };

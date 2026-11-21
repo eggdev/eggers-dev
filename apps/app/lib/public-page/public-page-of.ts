@@ -3,7 +3,7 @@ import type {
   PublicPage,
   PublicProject,
 } from '@features/public-page/components/public-page-source';
-import type { Role } from '@features/studio/components/studio-source';
+import type { PublicBank } from '@repo/bank/contract/public';
 import type { PublicProfile } from '@repo/profile/contract/checks';
 
 /**
@@ -13,10 +13,13 @@ import type { PublicProfile } from '@repo/profile/contract/checks';
  * the profile as it is at that moment.
  */
 
-/** The information that the page reads: the public profile, and the bank with its private parts. */
+/**
+ * The information that the page reads: the public profile, and the public
+ * bank. The API already left out each part of the bank marked "Private".
+ */
 export type OwnerInformation = {
   readonly profile: PublicProfile;
-  readonly roles: ReadonlyArray<Role>;
+  readonly bank: PublicBank;
   /** The questions that the page suggests, written from the visitor's side with the first name. */
   readonly questions: (first: string) => ReadonlyArray<string>;
 };
@@ -35,27 +38,20 @@ function contactOf(profile: PublicProfile): Contact {
   };
 }
 
-/**
- * The bank without what the owner marked "Private": a private project goes
- * whole, and a private fact of a public project goes alone.
- */
-function publicProjectsOf(roles: ReadonlyArray<Role>): ReadonlyArray<PublicProject> {
-  return roles.flatMap((role) =>
-    role.projects
-      .filter((project) => !project.private)
-      .map((project) => ({
-        id: project.id,
-        title: project.title,
-        employer: role.employer,
-        facts: project.facts.filter((_, index) => !project.privateFacts?.includes(index)),
-      })),
-  );
+/** Each public project of the bank, with its employer, '' for a project of no employer. */
+function publicProjectsOf(bank: PublicBank): ReadonlyArray<PublicProject> {
+  return [
+    ...bank.roles.flatMap((role) =>
+      role.projects.map((project) => ({ ...project, employer: role.employer })),
+    ),
+    ...bank.projects.map((project) => ({ ...project, employer: '' })),
+  ];
 }
 
 /**
- * The public page, or null while the profile has no name. This is the one
- * place that drops what is private from the bank. An empty contact field is
- * left out.
+ * The public page, or null while the profile has no name. An empty contact
+ * field is left out. What is private never reaches here: `publicBankOf` in
+ * `packages/bank` drops it on the server of the API.
  */
 export function publicPageOf(owner: OwnerInformation): PublicPage | null {
   const name = owner.profile.name.trim();
@@ -70,7 +66,7 @@ export function publicPageOf(owner: OwnerInformation): PublicPage | null {
     pitch: owner.profile.pitch,
     contact: contactOf(owner.profile),
     questions: owner.questions(first),
-    projects: publicProjectsOf(owner.roles),
+    projects: publicProjectsOf(owner.bank),
     updatedAt: owner.profile.updatedAt,
     search: {
       title: owner.profile.searchTitle,

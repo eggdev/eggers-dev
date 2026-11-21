@@ -1,4 +1,5 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
+import { SaveStatus } from '@features/studio/components/autosave';
 import { detailColumn } from '@features/studio/components/parts';
 import { LinksField, ProfileField } from '@features/studio/components/profile-fields';
 import type { ProfileEdit } from '@features/studio/components/profile-fields';
@@ -11,71 +12,10 @@ import { editProfile, emptyProfile } from '@repo/profile/contract/profile';
 import { useProfile } from '@repo/profile/ui/use-profile';
 import { usePendingCommand } from '@repo/sync/ui/sync-provider';
 import type { ReactNode } from 'react';
-import { useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 
 /** The profile before its first edit: each field empty. Its time is never shown. */
 const blank = emptyProfile('');
-
-/** Wakes a listener when the browser goes offline or comes back. A device has no such event. */
-function watchOnline(listener: () => void) {
-  globalThis.addEventListener?.('online', listener);
-  globalThis.addEventListener?.('offline', listener);
-  return () => {
-    globalThis.removeEventListener?.('online', listener);
-    globalThis.removeEventListener?.('offline', listener);
-  };
-}
-
-const readOnline = () => globalThis.navigator?.onLine !== false;
-const onlineOnServer = () => true;
-
-/** Whether the browser has a network. The server render and a device count as online. */
-function useOnline(): boolean {
-  return useSyncExternalStore(watchOnline, readOnline, onlineOnServer);
-}
-
-/**
- * One quiet line that says where the owner's edits are. "Saving…" while the
- * server has not confirmed the last edit, and "All changes saved" once it has. Offline,
- * the edit waits on the device, and the sync engine sends it when the
- * network comes back. A refusal says why, and the profile keeps its old value.
- */
-function SaveStatus({
-  pending,
-  refused,
-  edited,
-}: {
-  readonly pending: boolean;
-  readonly refused: string | undefined;
-  readonly edited: boolean;
-}) {
-  const online = useOnline();
-  let line = 'Changes save as you type.';
-  if (refused) {
-    line = `Not saved. ${refused}`;
-  } else if (pending && !online) {
-    line = 'Offline. Changes are kept on this device.';
-  } else if (pending) {
-    line = 'Saving…';
-  } else if (edited) {
-    line = 'All changes saved';
-  }
-  return (
-    <View className="min-h-6 flex-row items-center gap-1.5">
-      {line === 'All changes saved' ? <Icon name="check" className="text-fg-muted" /> : null}
-      <Text
-        role="status"
-        aria-live="polite"
-        variant="caption"
-        tone={refused ? 'danger' : 'muted'}
-        className="text-pretty"
-      >
-        {line}
-      </Text>
-    </View>
-  );
-}
 
 /** A group of the form under its heading. */
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {

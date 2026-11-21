@@ -1,11 +1,12 @@
 /**
- * The sample fit ratings and resumes of a development build, from the sample
- * information in data.ts. Every fact a rating points to is in the sample
- * bank. The text is fixed, as a model would write it.
+ * The sample fit ratings and resumes of a development build, from the
+ * invented work in data.ts. That work is not the knowledge bank, so a
+ * strength shows its sentence as plain text and links to no project, and a
+ * resume line names no fact. The text is fixed, as a model would write it.
  */
 import type { FitRating, Job, Resume } from '@features/studio/components/studio-source';
 
-import { jobTitles, projectById, roles } from '@/lib/sample/data';
+import { jobTitles, projectById, sampleWork } from '@/lib/sample/data';
 
 type FitSource = {
   readonly summary: string;
@@ -114,27 +115,25 @@ export function fitOf(job: Job): FitRating | null {
     gaps: source.gaps,
     strengths: source.strengths.flatMap(([text, id, fact]) => {
       const entry = projectById(id);
-      return entry ? [{ text, fact: entry.project.facts[fact], project: entry.project }] : [];
+      return entry ? [{ text, fact: entry.project.facts[fact] ?? '' }] : [];
     }),
   };
 }
 
 /** The resume for a job: one block per role, with a line per project. */
 export function resumeOf(job: Job): Resume {
-  const fit = fitOf(job);
-  const first = new Set(fit?.strengths.map((strength) => strength.project.id));
-  return roles
+  const quoted = new Set(
+    fitSources[jobTitles.indexOf(job.title)]?.strengths.map(([, project]) => project),
+  );
+  return sampleWork
     .filter((role) => role.dates)
     .map((role) => ({
       employer: role.employer,
       title: role.title,
       dates: role.dates,
       lines: role.projects
-        .toSorted((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)))
+        .toSorted((a, b) => Number(quoted.has(b.id)) - Number(quoted.has(a.id)))
         .slice(0, 2)
-        .map((project) => ({
-          text: `${project.carl.action} ${project.carl.result}`,
-          facts: project.facts.length,
-        })),
+        .map((project) => ({ text: `${project.carl.action} ${project.carl.result}` })),
     }));
 }

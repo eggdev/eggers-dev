@@ -23,8 +23,7 @@ import type { Device, JourneyData, ServerHead, Step, Target } from '@repo/journe
 /** The devices of a run: the page of the test, and what the second device needs. */
 type Devices = { first: Page; browser: Browser; baseURL?: string };
 
-/** The locator of a target, on one page. */
-function locate(page: Page, target: Target) {
+function locateAny(page: Page, target: Target) {
   if (target.kind === 'button') {
     return page.getByRole('button', { name: target.name });
   }
@@ -37,7 +36,8 @@ function locate(page: Page, target: Target) {
   }
   if (target.kind === 'field') {
     if (target.value === undefined) {
-      return page.getByLabel(target.label);
+      // The whole label, so "Fact 1" never also finds the button "Delete fact 1".
+      return page.getByLabel(target.label, { exact: true });
     }
     // The textbox with the label, and the saved value that tells two fields apart.
     return page
@@ -45,6 +45,15 @@ function locate(page: Page, target: Target) {
       .and(page.locator(`[value=${JSON.stringify(target.value)}]`));
   }
   return page.getByText(target.text, { exact: true });
+}
+
+/**
+ * The locator of a target, on one page, as the person sees it. A screen can
+ * keep other screens mounted and hidden, such as the other tabs of the
+ * studio, so only a visible element counts.
+ */
+function locate(page: Page, target: Target) {
+  return locateAny(page, target).filter({ visible: true });
 }
 
 /** A field value of a pool record, as text. */
@@ -124,8 +133,49 @@ function absoluteHead(expected: ServerHead, url: string): ServerHead {
     : expected;
 }
 
+/**
+ * The texts of a step that a body breaks: each one it lacks of `holds`, and
+ * each one it holds of `lacks`. Empty when the body matches.
+ */
+function textProblems(body: string, step: Extract<Step, { do: 'server-text' }>) {
+  return [
+    ...step.holds.filter((text) => !body.includes(text)).map((text) => `missing: ${text}`),
+    ...step.lacks.filter((text) => body.includes(text)).map((text) => `present: ${text}`),
+  ];
+}
+
+/**
+ * The body that the server sends for the path of a step. A path on the API
+ * goes to `JOURNEY_API_URL` with the header of the development identity, so
+ * it reads the organization of the run, as the server of the public page does.
+ */
+async function serverBody(
+  page: Page,
+  step: Extract<Step, { do: 'server-text' }>,
+  organization: string,
+): Promise<string> {
+  if (!step.api) {
+    const response = await page.request.get(step.path);
+    return response.text();
+  }
+  const origin = process.env.JOURNEY_API_URL;
+  if (!origin) {
+    throw new Error(
+      'A server-text step on the API needs JOURNEY_API_URL. Run the journey with `bun run journey`, which sets it.',
+    );
+  }
+  const response = await page.request.get(new URL(step.path, origin).href, {
+    headers: { 'x-dev-organization-id': organization },
+  });
+  return response.text();
+}
+
 /** Runs one step on its page. */
-async function runStep(step: Step, pageOf: (device: Device) => Promise<Page>): Promise<void> {
+async function runStep(
+  step: Step,
+  pageOf: (device: Device) => Promise<Page>,
+  organization: string,
+): Promise<void> {
   const page = await pageOf(step.on ?? 'first');
   if (step.do === 'open') {
     await page.goto(step.path);
@@ -160,6 +210,10 @@ async function runStep(step: Step, pageOf: (device: Device) => Promise<Page>): P
     await snap(page, step.name, step.style === undefined ? {} : { style: step.style });
   } else if (step.do === 'accessible') {
     await accessible(page, step.name);
+  } else if (step.do === 'server-text') {
+    await expect
+      .poll(async () => textProblems(await serverBody(page, step, organization), step))
+      .toEqual([]);
   } else if (step.do === 'server-head') {
     // An edit reaches the server a moment after the device shows it, so the runner reads again until it matches.
     const { url } = await serverHeadOf(page, step.path, step.head);
@@ -207,7 +261,7 @@ export async function runSteps(steps: ReadonlyArray<Step>, devices: Devices): Pr
   };
   try {
     for (const step of steps) {
-      await runStep(step, pageOf);
+      await runStep(step, pageOf, organization);
     }
   } finally {
     await second?.close();

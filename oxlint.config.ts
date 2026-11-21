@@ -245,10 +245,11 @@ export default defineConfig({
     },
     {
       // The loader of the public page runs on the server for each request,
-      // and reads the public profile from the API. This one file holds that
-      // read, so the rest of the client app still reaches the network only
-      // through the sync engine. See docs/contributing/architecture/owner-edits-profile.md.
-      files: ['**/apps/app/lib/public-page/read-profile.ts'],
+      // and reads the public profile and the public bank from the API. This
+      // one file holds those reads, so the rest of the client app still
+      // reaches the network only through the sync engine. See
+      // docs/contributing/architecture/owner-edits-profile.md.
+      files: ['**/apps/app/lib/public-page/read-public.ts'],
       rules: { 'no-restricted-globals': 'off' },
     },
     {

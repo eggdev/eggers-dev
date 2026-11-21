@@ -5,9 +5,8 @@ import { useStudio } from '@features/studio/components/studio-source';
 import type { FitRating, Job } from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
-import { cn, focusRing } from '@repo/design-system/ui/cn';
 import { Text } from '@repo/design-system/ui/text';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 const back = { label: 'Jobs', href: studioPaths.jobs };
 
@@ -45,9 +44,8 @@ function FitSummary({ job, fit }: { readonly job: Job; readonly fit: FitRating }
   );
 }
 
-/** The strengths, each with the fact behind it and a link to its project. */
+/** The strengths, each with the sentence behind it. */
 function Strengths({ fit }: { readonly fit: FitRating }) {
-  const { Link } = useStudioRouter();
   return (
     <View className="gap-3">
       <SectionTitle>Strengths</SectionTitle>
@@ -57,26 +55,13 @@ function Strengths({ fit }: { readonly fit: FitRating }) {
             <Text variant="label" className="font-normal">
               {strength.text}
             </Text>
-            <View className="gap-1 border-l-2 border-line pl-3">
-              <Text variant="caption" tone="muted" className="text-pretty">
-                {strength.fact}
-              </Text>
-              <Link href={studioPaths.project(strength.project.id)}>
-                <Text
-                  role="link"
-                  variant="caption"
-                  tone="subtle"
-                  numberOfLines={1}
-                  className={cn(
-                    'self-start rounded-control underline decoration-line-strong underline-offset-2',
-                    Platform.select({ web: 'hover:text-fg' }),
-                    focusRing,
-                  )}
-                >
-                  {strength.project.title}
-                </Text>
-              </Link>
-            </View>
+            <Text
+              variant="caption"
+              tone="muted"
+              className="border-l-2 border-line pl-3 text-pretty"
+            >
+              {strength.fact}
+            </Text>
           </View>
         ))}
       </View>
@@ -85,7 +70,7 @@ function Strengths({ fit }: { readonly fit: FitRating }) {
 }
 
 /**
- * One job: its fit rating, the strengths with the fact behind each, and the
+ * One job: its fit rating, the strengths with the sentence behind each, and the
  * gaps. "Write a resume" is the one primary action.
  */
 export function JobScreen({ id }: { readonly id: string }) {

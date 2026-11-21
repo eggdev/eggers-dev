@@ -3,6 +3,7 @@ import { EmptyState, JobRow } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { newJobsOf, useStudio } from '@features/studio/components/studio-source';
 import type { CannedAction, StudioChat } from '@features/studio/components/studio-source';
+import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { ChatInput } from '@repo/design-system/ui/chat-input';
 import { ChatMessage } from '@repo/design-system/ui/chat-message';
@@ -19,8 +20,13 @@ const actionIcons: Record<CannedAction, 'plus' | 'jobs'> = {
   'Show new jobs': 'jobs',
 };
 
-/** The input of Home: the canned actions over the full chat input. Send is the primary action. */
+/**
+ * The input of Home: the canned actions over the full chat input. Send is the
+ * primary action. "Add a project" opens the knowledge bank, where the owner
+ * adds a role or a project by hand: the chat cannot write to the bank yet.
+ */
 function HomeFooter({ chat }: { readonly chat: StudioChat | null }) {
+  const { navigate } = useStudioRouter();
   return (
     <PanelFooter>
       <View className="mx-auto w-full max-w-xl gap-2">
@@ -35,7 +41,13 @@ function HomeFooter({ chat }: { readonly chat: StudioChat | null }) {
             contentContainerClassName="gap-1.5 px-3 py-1.5 desktop:px-0"
           >
             {chat.actions.map((action) => (
-              <Button key={action} size="compact" onPress={() => chat.start(action)}>
+              <Button
+                key={action}
+                size="compact"
+                onPress={() =>
+                  action === 'Add a project' ? navigate(studioPaths.bank) : chat.start(action)
+                }
+              >
                 <Icon name={actionIcons[action]} className="text-fg-muted" />
                 <Text variant="caption" className="font-medium">
                   {action}
@@ -132,7 +144,7 @@ export function HomeScreen() {
       ) : (
         <EmptyState
           title="Your talk with the studio shows here"
-          body="Tell the studio about your work, and it adds each fact to your knowledge bank. The chat starts once it is connected."
+          body="Tell the studio about your work here once the chat is connected. Until then, add your roles, projects and facts in the knowledge bank."
         />
       )}
     </PlaceScreen>

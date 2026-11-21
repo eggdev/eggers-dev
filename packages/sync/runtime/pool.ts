@@ -1,6 +1,6 @@
 import type { Replayable, Waits } from '@repo/sync/contract/command';
-import { stamped } from '@repo/sync/contract/fields';
-import type { CallOf, Fields } from '@repo/sync/contract/fields';
+import { matches, stamped } from '@repo/sync/contract/fields';
+import type { CallOf, Fields, TypeOf } from '@repo/sync/contract/fields';
 import { createConfirmed } from '@repo/sync/runtime/confirmed';
 import {
   consoleReport,
@@ -36,6 +36,11 @@ export type Pool = ReadablePool & {
     command: { readonly name: string; readonly input: F; readonly waits: Waits },
     input: CallOf<F>,
   ) => string;
+  /** As `run`, and gives the stamped input, such as a new ID; undefined when refused. */
+  readonly runStamped: <F extends Fields>(
+    command: { readonly name: string; readonly input: F; readonly waits: Waits },
+    input: CallOf<F>,
+  ) => { readonly transactionId: string; readonly input: TypeOf<F> | undefined };
   readonly isPending: (transactionId: string) => boolean;
   readonly lastSyncId: () => number;
   /**
@@ -209,6 +214,34 @@ export function createPool(
     wake(pendingListeners);
   }
 
+  function runStamped<F extends Fields>(
+    command: { readonly name: string; readonly input: F; readonly waits: Waits },
+    input: CallOf<F>,
+  ) {
+    if (command.waits === 'local' && !byName.has(command.name)) {
+      throw new Error(
+        `The command ${command.name} shows at once, and this pool has no local change for it. Add its local change to the list that the app gives the pool.`,
+      );
+    }
+    const id = stamps.newId();
+    const filled = stamped(command.input, input, stamps);
+    // Door 3: a caller that the compiler did not see gets a refusal, and nothing is queued.
+    const misfit = runMisfit(command, filled);
+    if (misfit) {
+      refuse(id, command.name, misfit);
+      return { transactionId: id, input: undefined };
+    }
+    pending.push({
+      transaction: { id, command: command.name, input: filled },
+      actor: confirmed.actor(),
+      sent: false,
+      acceptedAt: null,
+    });
+    recompute();
+    wake(pendingListeners);
+    return { transactionId: id, input: matches(command.input, filled) ? filled : undefined };
+  }
+
   return {
     get: screen.get,
     ids: screen.ids,
@@ -219,30 +252,8 @@ export function createPool(
       rejectionWatchers.add(listener);
       return () => rejectionWatchers.delete(listener);
     },
-    run(command, input) {
-      if (command.waits === 'local' && !byName.has(command.name)) {
-        throw new Error(
-          `The command ${command.name} shows at once, and this pool has no local change for it. Add its local change to the list that the app gives the pool.`,
-        );
-      }
-      const id = stamps.newId();
-      const filled = stamped(command.input, input, stamps);
-      // Door 3: a caller that the compiler did not see gets a refusal, and nothing is queued.
-      const misfit = runMisfit(command, filled);
-      if (misfit) {
-        refuse(id, command.name, misfit);
-        return id;
-      }
-      pending.push({
-        transaction: { id, command: command.name, input: filled },
-        actor: confirmed.actor(),
-        sent: false,
-        acceptedAt: null,
-      });
-      recompute();
-      wake(pendingListeners);
-      return id;
-    },
+    run: (command, input) => runStamped(command, input).transactionId,
+    runStamped,
     isPending: (transactionId) =>
       pending.some(({ transaction }) => transaction.id === transactionId),
     lastSyncId: confirmed.lastSyncId,

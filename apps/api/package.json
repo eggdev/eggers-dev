@@ -5,6 +5,7 @@
   "dependencies": {
     "@effect/platform-bun": "4.0.7",
     "@repo/access": "workspace:*",
+    "@repo/bank": "workspace:*",
     "@repo/identity": "workspace:*",
     "@repo/notes": "workspace:*",
     "@repo/profile": "workspace:*",

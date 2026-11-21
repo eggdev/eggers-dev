@@ -13,11 +13,17 @@ export type Contact = {
   readonly links?: ReadonlyArray<{ readonly label: string; readonly url: string }>;
 };
 
-/** A project that a visitor may read about: its role and its public facts. */
+/**
+ * A project that a visitor may read about: its employer, '' for a project of
+ * no employer, its four parts and its public facts.
+ */
 export type PublicProject = {
-  readonly id: string;
-  readonly title: string;
+  readonly name: string;
   readonly employer: string;
+  readonly context: string;
+  readonly action: string;
+  readonly result: string;
+  readonly learning: string;
   readonly facts: ReadonlyArray<string>;
 };
 
@@ -43,7 +49,11 @@ export type PublicPage = {
   readonly contact: Contact;
   /** The questions that the page suggests, written from the visitor's side. */
   readonly questions: ReadonlyArray<string>;
-  /** The public facts that the public chat answers from. */
+  /**
+   * The public projects and facts that the public chat answers from. It is
+   * empty while the chat is not connected, so the page carries no bank that
+   * it does not use.
+   */
   readonly projects: ReadonlyArray<PublicProject>;
   /** The ISO time of the last edit of the profile. */
   readonly updatedAt: string;

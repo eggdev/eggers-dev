@@ -142,7 +142,8 @@ The product has two surfaces, and each renders in its own place. See
   document and no content.
 - **The studio has one tab for each place.** Home, Jobs, Knowledge bank and
   Profile are tabs, and each tab other than Home holds a stack. Jobs pushes a
-  job, then its resume. The knowledge bank pushes a project.
+  job, then its resume. The knowledge bank pushes a role or a project, and a
+  role pushes a project.
 - **The studio screens never import the router.** Only the app imports `one`.
   `apps/app/lib/studio/router.tsx` gives the screens the router's link, its
   navigation and the frame of a screen, through `StudioRouterProvider`. A
@@ -152,14 +153,17 @@ The product has two surfaces, and each renders in its own place. See
   `features/public-page/gate.ts` holds `/`. The `one-gate` lint rejects a
   link to either one from any other file.
 - **The public page renders on the server for each request.** Its loader
-  reads the profile, so a profile edit shows on the next load. Its HTML holds
+  reads the profile, so a profile edit shows on the next load. While the
+  public chat answers, it reads the public bank too. Its HTML holds
   the profile, the suggested questions and the chat input before any script
   runs. The public chat works once the script of the page loads. See
   [decision 0008](../decisions/0008-render-the-public-page-on-each-request.md).
-- **The loader returns only what a visitor may see.** `publicPageOf` in
-  `apps/app/lib/public-page/public-page-of.ts` leaves out each fact marked
-  "Private" and each empty contact field. With no name in the profile, it
-  returns null, and the page says that it is not set up.
+- **The loader returns only what a visitor may see.** `publicBankOf` in
+  `packages/bank/contract/public.ts` leaves out each part of the bank marked
+  "Private", on the server of the API. `publicPageOf` in
+  `apps/app/lib/public-page/public-page-of.ts` leaves out each empty contact
+  field. With no name in the profile, it returns null, and the page says that
+  it is not set up.
 - **No shared cache holds the public page.** The loader sets
   `Cache-Control: private, no-cache`, so each request reaches the server.
 - **The public page uses no local database and no sync socket.** The root
@@ -249,26 +253,32 @@ and reads the head of `/` and the sitemap each time.
 
 ## Where the screens read
 
-Each screen of the studio reads one source, `Studio` in
+The profile and the knowledge bank are real in each build. Their screens and
+the sidebar read them from the object pool, and the public page reads them
+from the API. Each other place of the studio reads one source, `Studio` in
 `features/studio/components/studio-source.tsx`. The public page reads what
 its loader returns, and a chat function that its route passes.
 
-| Build       | Studio source                                         | Public page                                   |
-| ----------- | ----------------------------------------------------- | --------------------------------------------- |
-| Development | The sample source in `apps/app/lib/sample/studio.tsx` | The sample owner and the canned answers       |
-| Production  | `emptyStudio`: no records and no chat                 | No profile, so the page says it is not set up |
+| Build       | Studio source                                                 | Public page                                         |
+| ----------- | ------------------------------------------------------------- | --------------------------------------------------- |
+| Development | The sample jobs, fit ratings, resumes and canned chat replies | The profile and canned answers from the public bank |
+| Production  | `emptyStudio`: no jobs and no chat                            | The profile and no chat, so the page reads no bank  |
 
 - **Only the app picks the source.** `apps/app/lib/studio/source.tsx` and
   `apps/app/lib/public-page/source.ts` import `apps/app/lib/sample/` behind
   `import.meta.env.DEV`. A production build reads the flag as false and
   drops the import, so no invented person, fact or canned reply ships.
+- **A sample never claims the bank.** A sample fit strength shows its
+  sentence as plain text, with no link to a project. A sample resume line
+  names no fact. A canned reply never says that it added to the bank. The
+  canned action "Add a project" opens the knowledge bank.
 - **An empty place says why it is empty.** Each place shows an empty state
   that says what it holds and why it holds nothing.
 - **A chat that is not connected says so.** Its input is disabled, with the
   line "The studio chat is not connected." A canned action and a header
   action that starts a chat task do not show.
 - **Each real feature replaces its part of the source.** The issues
-  `CL-100` to `CL-106` name each part.
+  `CL-102` to `CL-106` name each part.
 
 `tools/server-rendered-routes.yaml` names the public page and its reason.
 

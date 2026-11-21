@@ -67,3 +67,22 @@ test('an API error or an answer that is not a public profile gives the 503 page 
   const misshapen = await thrown();
   expect(misshapen?.status).toBe(503);
 });
+
+test('with no chat, as in a production build, the page carries no bank', async () => {
+  const bank = {
+    roles: [
+      {
+        employer: 'Quillfeather Systems',
+        title: 'Staff engineer',
+        start: '2021-03',
+        end: '',
+        projects: [],
+      },
+    ],
+    projects: [],
+  };
+  started.push(api({ profile, bank }));
+  const page = await readPublicPage();
+  expect(page).toMatchObject({ name: 'Robin Vale', projects: [], questions: [] });
+  expect(JSON.stringify(page)).not.toContain('Quillfeather');
+});

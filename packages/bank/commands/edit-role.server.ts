@@ -1,0 +1,35 @@
+import { editRole } from '@repo/bank/contract/bank';
+import { datesProblem } from '@repo/bank/contract/checks';
+import { findRole, roleChange, roleToRecord, roleToRow, saveRole } from '@repo/bank/repo/bank';
+import { serverChange } from '@repo/sync/commands/server-change.server';
+import { Clock, Effect } from 'effect';
+
+/**
+ * Writes the fields of a role that the input names. The server checks the
+ * dates that result, so an end can never come before the start, even when
+ * two edits change them one at a time.
+ */
+export const editRoleServer = serverChange(editRole, {
+  run: (input, { db, actor, refuse }) =>
+    Effect.gen(function* () {
+      const stored = yield* findRole(db, actor.organizationId, input.id);
+      if (!stored) {
+        return yield* refuse('not-found', 'This role is not in your bank.');
+      }
+      const current = roleToRecord(stored);
+      const next = {
+        ...current,
+        employer: input.employer ?? current.employer,
+        title: input.title ?? current.title,
+        start: input.start ?? current.start,
+        end: input.end ?? current.end,
+      };
+      const problem = datesProblem(next);
+      if (problem) {
+        return yield* refuse('invalid-value', problem);
+      }
+      const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+      const row = roleToRow({ ...next, updatedAt: now }, actor.organizationId);
+      return [roleChange(yield* saveRole(db, row))];
+    }),
+});

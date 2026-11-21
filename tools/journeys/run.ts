@@ -329,6 +329,11 @@ export async function main(
   const apps = devApps(root);
   const urls = new Map(apps.map((app) => [app.name, urlOf(root, app.name)]));
   const started = (await allUp(apps, urls)) ? null : await startServers(root, apps, urls);
+  // A step that reads a public route of the API, such as `serverText`, finds it here.
+  const api = apps.find((app) => app.folder === 'apps/api');
+  if (api) {
+    process.env.JOURNEY_API_URL = urls.get(api.name);
+  }
   try {
     const url = urls.get(web.name) ?? '';
     return id === '--hunt'

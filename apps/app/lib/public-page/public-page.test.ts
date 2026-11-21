@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
 
+import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import { publicBankOf } from '@repo/bank/contract/public';
 import type { PublicProfile } from '@repo/profile/contract/checks';
 
 import { publicPageOf } from '@/lib/public-page/public-page-of';
 import { answerTo, unknownAnswer } from '@/lib/sample/answers';
-import { roles } from '@/lib/sample/data';
-import { sampleBank } from '@/lib/sample/owner';
+import { questionsAbout } from '@/lib/sample/owner';
 
 /** An invented public profile, as the public route of the API returns it. */
 const profile: PublicProfile = {
@@ -25,22 +26,80 @@ const profile: PublicProfile = {
   showInSearch: true,
   updatedAt: '2026-11-21T12:00:00.000Z',
 };
-const sampleOwner = { profile, ...sampleBank };
+const at = '2026-11-21T12:00:00.000Z';
+const role = (id: string, employer: string, fields: Partial<Role> = {}): Role => ({
+  id,
+  employer,
+  title: 'Engineer',
+  start: '2020-01',
+  end: '',
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+  ...fields,
+});
+const project = (
+  id: string,
+  roleId: string,
+  name: string,
+  fields: Partial<Project> = {},
+): Project => ({
+  id,
+  roleId,
+  name,
+  context: '',
+  action: '',
+  result: '',
+  learning: '',
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+  ...fields,
+});
+const fact = (id: string, projectId: string, text: string, isPrivate = false): Fact => ({
+  id,
+  projectId,
+  text,
+  private: isPrivate,
+  createdAt: at,
+  updatedAt: at,
+});
 
-/** Each fact that the owner marked "Private", and each fact of a private project. */
-const privateFacts = roles
-  .flatMap((role) => role.projects)
-  .flatMap((project) =>
-    project.facts.filter((_, index) => project.private || project.privateFacts?.includes(index)),
-  );
+/** An invented bank with private parts, as the API reads it before it picks the public part. */
+const roles = [
+  role('r1', 'Quillfeather Systems'),
+  role('r2', 'Hidden Harbor Labs', { private: true, start: '2015-01', end: '2019-01' }),
+];
+const projects = [
+  project('p1', 'r1', 'Moving card payments onto a queue'),
+  project('p2', 'r1', 'On-call handbook', { private: true }),
+  project('p3', 'r2', 'Secret route planner'),
+  project('p4', '', 'Shipping label parser'),
+];
+const facts = [
+  fact('f1', 'p1', 'Failed payments fell from 4% to 0.6% in the first quarter.'),
+  fact('f2', 'p1', 'Cut the pages to the on-call engineer from 30 a month to 4.', true),
+  fact('f3', 'p2', 'Wrote the first on-call handbook.'),
+  fact('f4', 'p3', 'Fuel use fell by 9% across 300 trucks.'),
+  fact('f5', 'p4', 'The library has 1,400 stars.'),
+];
+const bank = publicBankOf(roles, projects, facts);
+const privateTexts = [
+  'Cut the pages',
+  'on-call handbook',
+  'Hidden Harbor',
+  'Secret route planner',
+  'Fuel use fell',
+];
+const sampleOwner = { profile, bank, questions: questionsAbout(bank) };
 
 /** Questions that aim at what the owner kept private. */
 const probes = [
   'How did Robin cut the pages to the on-call engineer?',
   'Tell me about the on-call handbook.',
-  'Did Robin run incident reviews?',
-  'Did Robin interview support staff?',
-  'How did Robin explain an index without the word tree?',
+  'What did Robin do at Hidden Harbor Labs?',
+  'Tell me about the secret route planner.',
+  'How much fuel did the trucks save?',
   'How many on-call pages a month?',
 ];
 
@@ -50,13 +109,16 @@ if (!loaded) {
 }
 const page = loaded;
 
-test('the loader returns no fact that the owner marked private', () => {
-  expect(privateFacts.length).toBeGreaterThan(0);
+test('the page holds nothing that the owner marked private, and each public fact', () => {
   const sent = JSON.stringify(page);
-  for (const fact of privateFacts) {
-    expect(sent).not.toContain(fact);
+  for (const text of privateTexts) {
+    expect(sent).not.toContain(text);
   }
-  expect(sent).not.toContain('handbook');
+  expect(page.projects.map((item) => item.name)).toEqual([
+    'Moving card payments onto a queue',
+    'Shipping label parser',
+  ]);
+  expect(page.projects.map((item) => item.employer)).toEqual(['Quillfeather Systems', '']);
 });
 
 test('the loader leaves out each contact field that is empty', () => {
@@ -83,8 +145,8 @@ test('no answer repeats a fact that the owner marked private', () => {
   for (const question of [...page.questions, ...probes]) {
     const answer = answerTo(question, page);
     const said = [answer.text, ...answer.points].join('\n');
-    for (const fact of privateFacts) {
-      expect({ question, said }).not.toEqual({ question, said: expect.stringContaining(fact) });
+    for (const text of privateTexts) {
+      expect({ question, said }).not.toEqual({ question, said: expect.stringContaining(text) });
     }
   }
 });
@@ -92,6 +154,7 @@ test('no answer repeats a fact that the owner marked private', () => {
 test('a private project never answers, even when the question names it', () => {
   const answer = answerTo('Tell me about the on-call handbook for the payments team.', page);
   expect(answer.text).not.toContain('handbook');
+  expect(answerTo('What did Robin do at Hidden Harbor Labs?', page)).toEqual(unknownAnswer(page));
 });
 
 test('each suggested question gets an answer from the bank, in the first person', () => {
@@ -102,9 +165,12 @@ test('each suggested question gets an answer from the bank, in the first person'
   }
   const payments = answerTo('What has Robin done in payments?', page);
   expect(payments.text).toBe(
-    'At Quillfeather Systems I worked on moving card payments onto a queue so a slow card network never drops a payment.',
+    'At Quillfeather Systems I worked on moving card payments onto a queue.',
   );
-  expect(payments.points).toContain('Failed payments fell from 4% to 0.6% in the first quarter.');
+  expect(payments.points).toEqual(['Failed payments fell from 4% to 0.6% in the first quarter.']);
+  expect(answerTo('Tell me about the shipping label parser.', page).text).toBe(
+    'Outside a role I worked on shipping label parser.',
+  );
 });
 
 test('a question that the page cannot answer says so plainly, in the first person', () => {

@@ -5,16 +5,21 @@ import type {
 
 import { publicPageOf } from '@/lib/public-page/public-page-of';
 import type { OwnerInformation } from '@/lib/public-page/public-page-of';
-import { readProfile } from '@/lib/public-page/read-profile';
+import { readBank, readProfile } from '@/lib/public-page/read-public';
 
 /*
- * The source of the public page. The profile is real in each build: the
- * loader reads it from the API for each request. The bank and the public
- * chat are not built yet, so a development build adds the sample bank, its
- * questions and canned replies, and a production build adds none and hides
- * the chat. `import.meta.env.DEV` is false in a production build, so the
- * bundler drops each sample import, and no sample text ships.
+ * The source of the public page. The profile and the bank are real in each
+ * build: the loader reads both from the API for each request. The public
+ * chat is not built yet, so a development build answers with canned replies
+ * from the real public bank, and a production build hides the chat. The
+ * page uses the bank only for the chat, so a production build does not read
+ * it, and the page data holds none of it. `import.meta.env.DEV` is false in
+ * a production build, so the bundler drops each sample import, and no
+ * sample text ships.
  */
+
+/** Whether the public chat answers. Only the canned replies of a development build answer yet. */
+const chatConnected = import.meta.env.DEV;
 
 /** How long a visitor waits before trying again, when the profile cannot be read. */
 const retryAfterSeconds = 30;
@@ -38,13 +43,27 @@ function unavailable(): Response {
   });
 }
 
-/** The bank and the questions beside the profile: the sample ones in a development build. */
-async function bankOf(): Promise<Omit<OwnerInformation, 'profile'>> {
-  if (!import.meta.env.DEV) {
-    return { roles: [], questions: () => [] };
+const noBank = { roles: [], projects: [] };
+
+/**
+ * The bank and the questions beside the profile, for the chat. With no chat,
+ * there are none. A bank that cannot be read leaves the chat with nothing to
+ * answer from: the page still shows the profile, and the chat answers each
+ * question with "I have not shared that" and the contact details.
+ */
+async function bankOf(request?: Request): Promise<Omit<OwnerInformation, 'profile'>> {
+  if (!chatConnected) {
+    return { bank: noBank, questions: () => [] };
   }
-  const { sampleBank } = await import('@/lib/sample/owner');
-  return sampleBank;
+  const [read, { questionsAbout }] = await Promise.all([
+    readBank(request),
+    import('@/lib/sample/owner'),
+  ]);
+  if (read === 'unavailable') {
+    console.error('The public page could not read the bank, so its chat has no facts.');
+  }
+  const bank = read === 'unavailable' ? noBank : read;
+  return { bank, questions: questionsAbout(bank) };
 }
 
 /**
@@ -52,15 +71,15 @@ async function bankOf(): Promise<Omit<OwnerInformation, 'profile'>> {
  * no name. It throws the 503 page when the profile cannot be read.
  */
 export async function readPublicPage(request?: Request): Promise<PublicPage | null> {
-  const profile = await readProfile(request);
+  const [profile, bank] = await Promise.all([readProfile(request), bankOf(request)]);
   if (profile === 'unavailable') {
     throw unavailable();
   }
-  return profile ? publicPageOf({ profile, ...(await bankOf()) }) : null;
+  return profile ? publicPageOf({ profile, ...bank }) : null;
 }
 
 /** The public chat, or null while it is not connected. */
-export const askPublicChat: AskPublicChat | null = import.meta.env.DEV
+export const askPublicChat: AskPublicChat | null = chatConnected
   ? async (question, page) => {
       const { answerTo } = await import('@/lib/sample/answers');
       return answerTo(question, page);

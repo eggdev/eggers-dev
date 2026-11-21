@@ -1,14 +1,15 @@
 import { builtInRefusals } from '@repo/sync/contract/command';
 import type { BuiltInRefusal, Waits } from '@repo/sync/contract/command';
-import type { CallOf, Fields } from '@repo/sync/contract/fields';
+import type { CallOf, Fields, TypeOf } from '@repo/sync/contract/fields';
 import type { Load, Model, RecordRow } from '@repo/sync/contract/record';
 import type { Pool } from '@repo/sync/runtime/pool';
 import type { Order, ReadablePool, Where } from '@repo/sync/types/records';
-import { createContext, use, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
 /** What screens see of the pool: reads, `run` for commands and group loads. No other write. */
-type Sync = ReadablePool & Pick<Pool, 'run' | 'isPending' | 'loadGroup' | 'onPending' | 'onChange'>;
+type Sync = ReadablePool &
+  Pick<Pool, 'run' | 'runStamped' | 'isPending' | 'loadGroup' | 'onPending' | 'onChange'>;
 
 const SyncContext = createContext<Sync | null>(null);
 
@@ -57,6 +58,30 @@ export function useRecord<Row extends RecordRow>(model: Model<Row>, id: string):
   return useSyncExternalStore((listener) => pool.watchRecord(model, id, listener), read, read);
 }
 
+/**
+ * Every record of a model, in the order of their IDs, for a screen that reads
+ * them together, such as a tree that it filters. Unlike `useRecordIds`, the
+ * component re-renders when any field of any record changes. The same array
+ * comes back until a record changes, so a memo of it holds.
+ */
+export function useRecords<Row extends RecordRow>(model: Model<Row>): ReadonlyArray<Row> {
+  const pool = useSync();
+  const last = useRef<ReadonlyArray<Row>>([]);
+  const read = () => {
+    const rows = pool.ids(model).flatMap((id) => {
+      const row = pool.get(model, id);
+      return row ? [row] : [];
+    });
+    const kept = last.current;
+    if (rows.length === kept.length && rows.every((row, index) => row === kept[index])) {
+      return kept;
+    }
+    last.current = rows;
+    return rows;
+  };
+  return useSyncExternalStore((listener) => pool.watchModel(model, listener), read, read);
+}
+
 /** What the hooks need of a command declaration: its name, the fields of its input and whether it waits. */
 type Runnable<F extends Fields> = {
   readonly name: string;
@@ -72,6 +97,18 @@ type Runnable<F extends Fields> = {
 export function useCommand<F extends Fields>(command: Runnable<F>): (input: CallOf<F>) => string {
   const { run } = useSync();
   return (input) => run(command, input);
+}
+
+/**
+ * Runs a command that adds a record, and returns its input with each stamp
+ * filled in, such as the new ID. A screen opens the new record with it, or
+ * moves the focus to it. It is undefined when the pool refused the input.
+ */
+export function useStampedCommand<F extends Fields>(
+  command: Runnable<F>,
+): (input: CallOf<F>) => TypeOf<F> | undefined {
+  const { runStamped } = useSync();
+  return (input) => runStamped(command, input).input;
 }
 
 /**

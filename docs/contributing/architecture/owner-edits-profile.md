@@ -89,7 +89,7 @@ The route finds the owner's organization through the `Owner` service of
 the development actors. Each journey run then reads its own organization.
 
 The loader of `apps/app/app/index+ssr.tsx` calls the route on the server, in
-`apps/app/lib/public-page/read-profile.ts`. It reads the origin of the API from
+`apps/app/lib/public-page/read-public.ts`. It reads the origin of the API from
 `API_ORIGIN`, and the dev command sets `DEV_API_URL` in local development. A
 deploy sets `API_ORIGIN` for the server of the web app.
 

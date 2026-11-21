@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@repo/bank": "workspace:*",
     "@repo/design-system": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",

@@ -59,24 +59,6 @@ export function ListHeader({ className, ...props }: ViewProps) {
 }
 
 /**
- * The label of a group of rows inside a flush list, such as a role above its
- * projects. It has the raised fill, and on the web it stays at the top of the
- * panel while its rows scroll under it.
- */
-export function ListSection({ className, ...props }: ViewProps) {
-  return (
-    <View
-      className={cn(
-        'min-h-9 flex-row flex-wrap items-baseline gap-x-2 border-b border-line bg-surface-raised px-4 py-2 desktop:px-5',
-        Platform.select({ web: 'sticky top-0 z-10' }),
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-/**
  * A line of text above or under a `List`, such as the line of an empty list
  * or an error. It starts on the line of the rows, as the header does.
  */

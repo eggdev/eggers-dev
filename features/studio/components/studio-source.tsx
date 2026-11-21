@@ -2,38 +2,13 @@ import type { ReactNode } from 'react';
 import { createContext, use } from 'react';
 
 /**
- * The source of the studio: what each place shows, and the Home chat. The app
- * picks the source. A development build uses invented sample information, and
- * a production build uses an empty source until each feature reads real
- * information. The profile is real in both: the Profile screen and the
- * sidebar read it from the object pool, not from here.
+ * The source of the studio: the places that are not real yet, and the Home
+ * chat. The app picks the source. A development build uses invented sample
+ * jobs, fit ratings, resumes and canned chat replies, and a production build
+ * uses an empty source. The profile and the knowledge bank are real in both:
+ * their screens and the sidebar read them from the object pool, not from
+ * here. So nothing here may claim or link to a part of the bank.
  */
-
-/** A project of the knowledge bank: its four parts and its facts. */
-type Project = {
-  /** The last part of the address of the project screen. */
-  readonly id: string;
-  readonly title: string;
-  /** The four parts of the project, called CARL. */
-  readonly carl: {
-    readonly context: string;
-    readonly action: string;
-    readonly result: string;
-    readonly learning: string;
-  };
-  readonly private?: boolean;
-  readonly facts: ReadonlyArray<string>;
-  /** The place in `facts` of each fact that the owner marked "Private". */
-  readonly privateFacts?: ReadonlyArray<number>;
-};
-
-/** A role at one employer, and its projects. `dates` is empty for work outside a role. */
-export type Role = {
-  readonly employer: string;
-  readonly title: string;
-  readonly dates: string;
-  readonly projects: ReadonlyArray<Project>;
-};
 
 export type Recommendation = 'Apply' | 'Maybe' | 'Skip';
 
@@ -50,23 +25,19 @@ export type Job = {
   readonly stage: 'Found' | 'Saved' | 'Applied';
 };
 
-/** The fit rating of one job: a summary, the strengths with the fact behind each, and the gaps. */
+/** The fit rating of one job: a summary, the strengths with the sentence behind each, and the gaps. */
 export type FitRating = {
   readonly summary: string;
-  readonly strengths: ReadonlyArray<{
-    readonly text: string;
-    readonly fact: string;
-    readonly project: Project;
-  }>;
+  readonly strengths: ReadonlyArray<{ readonly text: string; readonly fact: string }>;
   readonly gaps: ReadonlyArray<string>;
 };
 
-/** The resume for one job: one block for each role, with the number of facts behind each line. */
+/** The resume for one job: one block for each role, with its lines. */
 export type Resume = ReadonlyArray<{
   readonly employer: string;
   readonly title: string;
   readonly dates: string;
-  readonly lines: ReadonlyArray<{ readonly text: string; readonly facts: number }>;
+  readonly lines: ReadonlyArray<{ readonly text: string }>;
 }>;
 
 /** The canned actions of Home. Each one starts a task in the Home chat. */
@@ -103,10 +74,6 @@ export type StudioChat = {
 };
 
 export type Studio = {
-  readonly roles: ReadonlyArray<Role>;
-  /** The facts that the Home chat added, newest first. */
-  readonly added: ReadonlyArray<{ readonly text: string; readonly project: string }>;
-  readonly factTotal: number;
   readonly jobs: ReadonlyArray<Job>;
   readonly fitOf: (job: Job) => FitRating | null;
   readonly resumeOf: (job: Job) => Resume;
@@ -135,20 +102,12 @@ export function useStudio(): Studio {
   return studio;
 }
 
-/** Each project of the bank, with its role. */
-export function projectsOf(studio: Studio) {
-  return studio.roles.flatMap((role) => role.projects.map((project) => ({ project, role })));
-}
-
 export function newJobsOf(studio: Studio) {
   return studio.jobs.filter((job) => job.isNew);
 }
 
 /** The studio with nothing in it: the source of a production build until real features read real information. */
 export const emptyStudio: Studio = {
-  roles: [],
-  added: [],
-  factTotal: 0,
   jobs: [],
   fitOf: () => null,
   resumeOf: () => [],

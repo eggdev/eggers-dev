@@ -1,0 +1,274 @@
+import { command } from '@repo/sync/contract/command';
+import { defineContract } from '@repo/sync/contract/define';
+import { organizationGroup } from '@repo/sync/contract/engine-groups';
+import { oneOf, optional, text } from '@repo/sync/contract/fields';
+import { record } from '@repo/sync/contract/record';
+import type { RowOf } from '@repo/sync/contract/record';
+import { route } from '@repo/sync/contract/route';
+
+/**
+ * The contract of the knowledge bank: the owner's work as a tree of three
+ * levels. A role holds projects, and a project holds facts. Each one is
+ * stored once, and the studio and the public page read the same records.
+ * The object pool, the server, the manifest and each tool read this file.
+ *
+ * The commands take plain values and name each record by its ID, so the
+ * Home chat can run the same commands later. None offers an agent tool yet.
+ */
+
+/** The longest value of each text. The fields below, the checks and the screens read them. */
+export const bankLimits = {
+  employer: 120,
+  title: 160,
+  name: 200,
+  part: 4000,
+  fact: 500,
+} as const;
+
+/** A month as the bank stores it: `YYYY-MM`, such as `2024-03`, or '' for none. */
+const month = text({ max: 7 });
+
+const roleFields = {
+  employer: text({ max: bankLimits.employer }),
+  title: text({ max: bankLimits.title }),
+  start: month,
+  end: month,
+};
+
+const projectFields = {
+  name: text({ max: bankLimits.name }),
+  context: text({ max: bankLimits.part }),
+  action: text({ max: bankLimits.part }),
+  result: text({ max: bankLimits.part }),
+  learning: text({ max: bankLimits.part }),
+};
+
+const factText = text({ max: bankLimits.fact });
+
+/**
+ * A role: a time of work at one employer. An empty `start` is not set yet.
+ * An empty `end` means the owner works there now. A role that the owner
+ * marked "Private" keeps itself, its projects and their facts off the public
+ * page. Dates are ISO strings.
+ */
+export const roleRecord = record('Role', {
+  fields: {
+    id: 'string',
+    ...roleFields,
+    private: 'boolean',
+    createdAt: 'string',
+    updatedAt: 'string',
+  },
+  groups: [organizationGroup.ofScope],
+});
+export type Role = RowOf<typeof roleRecord>;
+
+/**
+ * A project: a named piece of work in four parts, called CARL. `roleId` names
+ * its role, and '' means a project that belongs to no employer. A private
+ * project keeps itself and its facts off the public page.
+ */
+export const projectRecord = record('Project', {
+  fields: {
+    id: 'string',
+    roleId: 'string',
+    ...projectFields,
+    private: 'boolean',
+    createdAt: 'string',
+    updatedAt: 'string',
+  },
+  groups: [organizationGroup.ofScope],
+});
+export type Project = RowOf<typeof projectRecord>;
+
+/** A fact: one true sentence about the work of one project. A private fact stays off the public page. */
+export const factRecord = record('Fact', {
+  fields: {
+    id: 'string',
+    projectId: 'string',
+    text: factText,
+    private: 'boolean',
+    createdAt: 'string',
+    updatedAt: 'string',
+  },
+  groups: [organizationGroup.ofScope],
+});
+export type Fact = RowOf<typeof factRecord>;
+
+/** The kinds of record in the bank, as `bank/mark-private` names them. */
+export type BankKind = 'role' | 'project' | 'fact';
+
+/**
+ * Adds a role. A field left out starts empty, and the role starts as one
+ * that the owner holds now. It shows at once. The server refuses a month
+ * that is not one, or an end before the start.
+ */
+export const addRole = command('bank/add-role', {
+  input: {
+    id: 'new-id',
+    employer: optional(roleFields.employer),
+    title: optional(roleFields.title),
+    start: optional(month),
+    end: optional(month),
+    at: 'now',
+  },
+  waits: 'local',
+  access: 'organization',
+  refuses: ['invalid-value'],
+  tool: 'none',
+});
+
+/**
+ * Changes the fields of a role that the input names. A field left out keeps
+ * its value, so two edits of two fields both stand. An `end` of '' makes it
+ * a role that the owner holds now.
+ */
+export const editRole = command('bank/edit-role', {
+  input: {
+    id: 'string',
+    employer: optional(roleFields.employer),
+    title: optional(roleFields.title),
+    start: optional(month),
+    end: optional(month),
+    at: 'now',
+  },
+  waits: 'local',
+  access: 'organization',
+  refuses: ['invalid-value'],
+  tool: 'none',
+});
+
+/** Deletes a role with each of its projects and their facts. A role that is gone already stays gone. */
+export const deleteRole = command('bank/delete-role', {
+  input: { id: 'string' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
+ * Adds a project to a role, or to no employer with a `roleId` of ''. A part
+ * left out starts empty. The server refuses a role that does not exist.
+ */
+export const addProject = command('bank/add-project', {
+  input: {
+    id: 'new-id',
+    roleId: 'string',
+    name: optional(projectFields.name),
+    context: optional(projectFields.context),
+    action: optional(projectFields.action),
+    result: optional(projectFields.result),
+    learning: optional(projectFields.learning),
+    at: 'now',
+  },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
+ * Changes the name, the parts or the role of a project. A field left out
+ * keeps its value. A `roleId` of '' moves the project to no employer.
+ */
+export const editProject = command('bank/edit-project', {
+  input: {
+    id: 'string',
+    roleId: 'string?',
+    name: optional(projectFields.name),
+    context: optional(projectFields.context),
+    action: optional(projectFields.action),
+    result: optional(projectFields.result),
+    learning: optional(projectFields.learning),
+    at: 'now',
+  },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/** Deletes a project with each of its facts. A project that is gone already stays gone. */
+export const deleteProject = command('bank/delete-project', {
+  input: { id: 'string' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/** Adds a fact to a project. The server refuses a project that does not exist. */
+export const addFact = command('bank/add-fact', {
+  input: { id: 'new-id', projectId: 'string', text: optional(factText), at: 'now' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/** Changes the sentence of a fact. */
+export const editFact = command('bank/edit-fact', {
+  input: { id: 'string', text: factText, at: 'now' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/** Deletes one fact. A fact that is gone already stays gone. */
+export const deleteFact = command('bank/delete-fact', {
+  input: { id: 'string' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
+ * Marks a role, a project or a fact "Private", or public again. It touches
+ * the invariant that nothing private reaches the public page, so the screen
+ * waits for the server and shows the mark as pending until it answers.
+ */
+export const markPrivate = command('bank/mark-private', {
+  input: {
+    record: oneOf('role', 'project', 'fact'),
+    id: 'string',
+    private: 'boolean',
+    at: 'now',
+  },
+  waits: 'server',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
+ * The public read of the bank: what a visitor may know, and nothing else.
+ * The public page calls it from the server for each request.
+ */
+export const readPublicBank = route('bank/read-public', {
+  method: 'GET',
+  path: '/public/bank',
+  body: 'none',
+  says: 'The server of the public page reads the bank without what the owner marked Private.',
+});
+
+export const bankContract = defineContract('bank', {
+  records: [roleRecord, projectRecord, factRecord],
+  commands: [
+    addRole,
+    editRole,
+    deleteRole,
+    addProject,
+    editProject,
+    deleteProject,
+    addFact,
+    editFact,
+    deleteFact,
+    markPrivate,
+  ],
+  loads: [],
+  jobs: [],
+  routes: [readPublicBank],
+});

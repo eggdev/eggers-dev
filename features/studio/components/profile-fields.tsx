@@ -1,3 +1,4 @@
+import { SavedField, useSaveAfterPause } from '@features/studio/components/autosave';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
@@ -11,18 +12,14 @@ import {
 import { profileLimits } from '@repo/profile/contract/profile';
 import type { ProfileLink, ProfileTextField } from '@repo/profile/contract/profile';
 import type { ComponentProps } from 'react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 /**
- * The fields of the profile form. Each field keeps what the owner types and
- * saves it after a short pause and when it loses the focus, so no Save button
- * stands between the owner and the profile. A value that the profile does not
- * take is never saved: the field says how to fix it once the owner leaves it.
+ * The fields of the profile form. Each field saves itself as the owner types,
+ * with the rules of `autosave.tsx`. A value that the profile does not take is
+ * never saved: the field says how to fix it once the owner leaves it.
  */
-
-/** How long a field waits after the last key before it saves. */
-const typingPause = 500;
 
 /** An edit of the profile: the fields that change. The form runs it as one command. */
 export type ProfileEdit = Partial<Record<ProfileTextField, string>> & {
@@ -39,43 +36,6 @@ function storedValue(field: ProfileTextField, text: string): string {
   return field === 'previewImage' ? (previewImageAddress(trimmed) ?? trimmed) : trimmed;
 }
 
-/**
- * A timer that saves after a pause, and a save on demand. A page that the
- * owner leaves mid-word saves on `pagehide`, so the last keys are not lost.
- */
-function useSaveAfterPause() {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef<(() => void) | null>(null);
-  const now = () => {
-    if (timer.current !== null) {
-      clearTimeout(timer.current);
-    }
-    timer.current = null;
-    latest.current?.();
-    latest.current = null;
-  };
-  const onPageHide = () => {
-    if (timer.current !== null) {
-      now();
-    }
-  };
-  return {
-    later: (next: () => void) => {
-      latest.current = next;
-      if (timer.current !== null) {
-        clearTimeout(timer.current);
-      }
-      timer.current = setTimeout(now, typingPause);
-    },
-    now: (next: () => void) => {
-      latest.current = next;
-      now();
-    },
-    watchPage: () => globalThis.addEventListener?.('pagehide', onPageHide),
-    unwatchPage: () => globalThis.removeEventListener?.('pagehide', onPageHide),
-  };
-}
-
 type InputProps = Pick<
   ComponentProps<typeof TextField>,
   | 'autoComplete'
@@ -88,22 +48,15 @@ type InputProps = Pick<
 >;
 
 /**
- * One text field of the profile. `value` is what the profile holds. While the
- * owner types, the field shows the typed text and saves it after a pause. An
- * error shows only after the owner leaves the field, and goes as soon as the
- * text is fixed. `note` writes a quiet line under the field from the shown
- * text, such as a count. `onDraft` hears each key, and null once the field
- * shows the profile again, so a preview beside it can follow the typing.
+ * One text field of the profile. `value` is what the profile holds. It checks
+ * the text with the checks of the profile, and saves it trimmed, with an
+ * image address in its full form. `note` and `onDraft` work as in
+ * `SavedField`.
  */
 export function ProfileField({
   field,
-  label,
-  hint,
-  value,
   save,
-  note,
-  onDraft,
-  ...input
+  ...props
 }: InputProps & {
   readonly field: ProfileTextField;
   readonly label: string;
@@ -113,49 +66,19 @@ export function ProfileField({
   readonly note?: (shown: string) => string | undefined;
   readonly onDraft?: (text: string | null) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [showError, setShowError] = useState(false);
-  const shown = draft ?? value;
-  const problem = fieldProblem(field, shown);
-  const commit = (text: string) => {
-    const next = storedValue(field, text);
-    if (fieldProblem(field, next) === undefined && next !== value) {
-      const edit: ProfileEdit = { [field]: next };
-      save(edit);
-    }
-  };
-  const pause = useSaveAfterPause();
   const plain = plainFields.has(field);
   return (
-    <TextField
-      label={label}
-      hint={hint}
-      error={showError ? problem : undefined}
-      note={note?.(shown)}
-      value={shown}
+    <SavedField
       maxLength={profileLimits[field]}
       spellCheck={!plain}
       autoCorrect={!plain}
-      {...input}
-      onChangeText={(text) => {
-        setDraft(text);
-        onDraft?.(text);
-        if (showError && fieldProblem(field, text) === undefined) {
-          setShowError(false);
-        }
-        pause.later(() => commit(text));
+      problemOf={(text) => fieldProblem(field, text)}
+      storedOf={(text) => storedValue(field, text)}
+      save={(next) => {
+        const edit: ProfileEdit = { [field]: next };
+        save(edit);
       }}
-      onFocus={() => pause.watchPage()}
-      onBlur={() => {
-        pause.unwatchPage();
-        pause.now(() => commit(shown));
-        setShowError(problem !== undefined);
-        // A valid value is in the profile now, so the field shows the profile again.
-        if (problem === undefined) {
-          setDraft(null);
-          onDraft?.(null);
-        }
-      }}
+      {...props}
     />
   );
 }

@@ -18,6 +18,8 @@ export type IconName =
   | 'lock'
   | 'copy'
   | 'check'
+  | 'search'
+  | 'trash'
   | 'x'
   | 'resume';
 

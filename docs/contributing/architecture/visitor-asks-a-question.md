@@ -48,6 +48,9 @@ invariant "nothing private reaches the public page".
 
 ## Proves
 
-The journey for `private-stays-private` marks a fact "Private" in the studio.
-A visitor then asks the public chat about it, and the answer does not contain
-it. See [project intent](../project-intent.md#end-to-end-journeys).
+The journey for `private-stays-private` marks a fact "Private" in the studio,
+then its project. `GET /public/bank` and the server HTML of `/` then hold
+neither. The tests of `apps/app/lib/public-page/public-page.test.ts` ask the
+public chat about each private part, and no answer holds it. See
+[the owner keeps the knowledge bank](./owner-keeps-the-bank.md) and
+[project intent](../project-intent.md#end-to-end-journeys).
