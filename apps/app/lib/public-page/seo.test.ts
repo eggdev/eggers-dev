@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 
 import type { PublicPage } from '@features/public-page/components/public-page-source';
+import { clipped } from '@repo/profile/contract/search';
 
-import { clipped, scriptJson, seoOf } from '@/lib/public-page/seo';
+import { scriptJson, seoOf } from '@/lib/public-page/seo';
 
 /** An invented public page, as the loader builds it. */
 const page: PublicPage = {
@@ -22,7 +23,14 @@ const page: PublicPage = {
   questions: [],
   projects: [],
   updatedAt: '2026-11-21T12:00:00.000Z',
+  search: { title: '', description: '', previewImage: '', showInSearch: true },
 };
+
+/** The page with some search fields that the owner set. */
+const withSearch = (search: Partial<PublicPage['search']>): PublicPage => ({
+  ...page,
+  search: { ...page.search, ...search },
+});
 const origin = 'https://robin.example.com';
 
 /** The value of one meta tag of a head. */
@@ -117,4 +125,63 @@ test('with no origin the head leaves out each absolute address', () => {
   expect(head.jsonLd).toBeUndefined();
   expect(metaOf(head, 'og:url')).toBeUndefined();
   expect(head.title).toBe('Robin Vale · Backend engineer who makes payments boring');
+});
+
+test("the owner's search title and description win, and Open Graph and Twitter follow", () => {
+  const head = seoOf(
+    withSearch({
+      title: '  Robin Vale,\n payments engineer ',
+      description: 'Payments\nthat never drop.',
+    }),
+    origin,
+  );
+  expect(head.title).toBe('Robin Vale, payments engineer');
+  expect(head.description).toBe('Payments that never drop.');
+  expect(metaOf(head, 'og:title')).toBe(head.title);
+  expect(metaOf(head, 'twitter:title')).toBe(head.title);
+  expect(metaOf(head, 'og:description')).toBe(head.description);
+  expect(metaOf(head, 'twitter:description')).toBe(head.description);
+  // The site name stays the owner's name.
+  expect(metaOf(head, 'og:site_name')).toBe('Robin Vale');
+});
+
+test("the owner's description is kept whole, and a blank one falls back to the pitch", () => {
+  const long = 'Queues and payments. '.repeat(12).trim();
+  expect(seoOf(withSearch({ description: long }), origin).description).toBe(long);
+  expect(seoOf(withSearch({ title: ' ', description: '\n' }), origin)).toEqual(seoOf(page, origin));
+});
+
+test('a preview image adds the image tags, the large card and the image of the Person', () => {
+  const image = 'https://images.example.com/robin.png';
+  const head = seoOf(withSearch({ previewImage: image }), origin);
+  expect(metaOf(head, 'og:image')).toBe(image);
+  expect(metaOf(head, 'twitter:image')).toBe(image);
+  expect(metaOf(head, 'twitter:card')).toBe('summary_large_image');
+  expect(dataOf(head).mainEntity.image).toBe(image);
+  expect(dataOf(seoOf(page, origin)).mainEntity.image).toBeUndefined();
+  expect(metaOf(seoOf(page, origin), 'twitter:image')).toBeUndefined();
+});
+
+test('with "Show this page in search engines" off, robots says noindex and the canonical goes', () => {
+  const head = seoOf(withSearch({ showInSearch: false }), origin);
+  expect(head.robots).toBe('noindex, nofollow');
+  expect(head.canonical).toBeUndefined();
+  // A shared link still gets its preview.
+  expect(metaOf(head, 'og:url')).toBe('https://robin.example.com/');
+  expect(head.title).toBe('Robin Vale · Backend engineer who makes payments boring');
+});
+
+test('no search field can close the script element, and each text reaches the tags as written', () => {
+  const hostile = `</script><script>alert(1)</script><!-- & "quoted" ${String.fromCodePoint(0x20_28)}`;
+  const image = 'https://images.example.com/a.png?x="><script>alert(1)</script>';
+  const head = seoOf(
+    withSearch({ title: hostile, description: hostile, previewImage: image }),
+    origin,
+  );
+  expect(head.jsonLd).not.toContain('<');
+  expect(head.jsonLd).not.toContain('>');
+  expect(dataOf(head).mainEntity.image).toBe(image);
+  // React escapes each attribute and the title text, so the head carries the raw text.
+  expect(head.title).toBe(hostile.replaceAll(/\s+/gu, ' ').trim());
+  expect(metaOf(head, 'og:image')).toBe(image);
 });

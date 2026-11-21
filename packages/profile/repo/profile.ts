@@ -1,4 +1,4 @@
-import { profileId, profileRecord } from '@repo/profile/contract/profile';
+import { profileId, profileRecord, searchSettingsOf } from '@repo/profile/contract/profile';
 import type { Profile } from '@repo/profile/contract/profile';
 import { profiles } from '@repo/profile/repo/schema';
 import type { ProfileRow } from '@repo/profile/repo/schema';
@@ -20,6 +20,10 @@ export function toRecord(row: ProfileRow): Profile {
     phone: row.phone,
     place: row.place,
     links: row.links.map((link) => ({ label: link.label, url: link.url })),
+    searchTitle: row.searchTitle,
+    searchDescription: row.searchDescription,
+    previewImage: row.previewImage,
+    showInSearch: row.showInSearch,
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -37,6 +41,7 @@ export function toRow(record: Profile, organizationId: string): ProfileRow {
     phone: record.phone,
     place: record.place,
     links: record.links,
+    ...searchSettingsOf(record),
     updatedAt: new Date(record.updatedAt),
   };
 }

@@ -210,6 +210,10 @@
 @utility transition-field {
   transition-property: background-color, border-color;
 }
+/* The thumb of a switch slides with `translate`, a transform, and its fills change color. */
+@utility transition-switch {
+  transition-property: translate, scale, background-color, border-color;
+}
 
 /*
  * NativeWind points `font-sans` at the system font of each platform. The theme

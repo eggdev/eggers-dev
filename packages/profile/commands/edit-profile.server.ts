@@ -27,6 +27,10 @@ export const editProfileServer = serverChange(editProfile, {
         ...(given(input.phone) ? { phone: input.phone } : {}),
         ...(given(input.place) ? { place: input.place } : {}),
         ...(given(input.links) ? { links: input.links } : {}),
+        ...(given(input.searchTitle) ? { searchTitle: input.searchTitle } : {}),
+        ...(given(input.searchDescription) ? { searchDescription: input.searchDescription } : {}),
+        ...(given(input.previewImage) ? { previewImage: input.previewImage } : {}),
+        ...(given(input.showInSearch) ? { showInSearch: input.showInSearch } : {}),
       };
       const problem = editProblem(edit);
       if (problem) {

@@ -28,6 +28,9 @@ export const profileLimits = {
   linkLabel: 60,
   linkUrl: 500,
   links: 10,
+  searchTitle: 120,
+  searchDescription: 320,
+  previewImage: 500,
 } as const;
 
 /** One link of the contact details: the text that the page shows, and the web address. */
@@ -48,17 +51,61 @@ const profileFields = {
   links: list(link),
 };
 
+/** The text fields of "Search and sharing": what search engines and link previews show. */
+const searchFields = {
+  searchTitle: text({ max: profileLimits.searchTitle }),
+  searchDescription: text({ max: profileLimits.searchDescription }),
+  previewImage: text({ max: profileLimits.previewImage }),
+};
+
 /**
  * The profile, as the server sends it and the object pool holds it. It is in
  * the group of the organization, so it loads when the studio connects. An
  * empty field is ''. `updatedAt` is an ISO string.
+ *
+ * The last four fields say what search engines and link previews show. An
+ * empty `searchTitle` or `searchDescription` leaves the page to build its
+ * own from the name, the headline and the pitch. `previewImage` is the https
+ * address of an image that the owner hosts elsewhere: the product stores no
+ * file. `showInSearch` off asks search engines not to list the page. The
+ * four are optional, so a copy saved before them still fits: the sync log
+ * and each device keep such copies. `searchSettingsOf` reads them.
  */
 export const profileRecord = record('Profile', {
-  fields: { id: 'string', ...profileFields, updatedAt: 'string' },
+  fields: {
+    id: 'string',
+    ...profileFields,
+    searchTitle: optional(searchFields.searchTitle),
+    searchDescription: optional(searchFields.searchDescription),
+    previewImage: optional(searchFields.previewImage),
+    showInSearch: 'boolean?',
+    updatedAt: 'string',
+  },
   groups: [organizationGroup.ofScope],
 });
 export type Profile = RowOf<typeof profileRecord>;
 export type ProfileLink = Profile['links'][number];
+
+/** The four fields of "Search and sharing", each with a value. */
+export type SearchSettings = {
+  readonly searchTitle: string;
+  readonly searchDescription: string;
+  readonly previewImage: string;
+  readonly showInSearch: boolean;
+};
+
+/**
+ * The search fields of a profile. A copy from before them has none, so each
+ * text is '' and the page shows in search engines.
+ */
+export function searchSettingsOf(profile: Profile): SearchSettings {
+  return {
+    searchTitle: profile.searchTitle ?? '',
+    searchDescription: profile.searchDescription ?? '',
+    previewImage: profile.previewImage ?? '',
+    showInSearch: profile.showInSearch ?? true,
+  };
+}
 
 /** The profile with no field filled in: what an organization has before the first edit. */
 export function emptyProfile(updatedAt: string): Profile {
@@ -72,12 +119,18 @@ export function emptyProfile(updatedAt: string): Profile {
     phone: '',
     place: '',
     links: [],
+    searchTitle: '',
+    searchDescription: '',
+    previewImage: '',
+    showInSearch: true,
     updatedAt,
   };
 }
 
 /** The text fields of the profile, which the edit command may change one at a time. */
-export type ProfileTextField = Exclude<keyof typeof profileFields, 'links'>;
+export type ProfileTextField =
+  | Exclude<keyof typeof profileFields, 'links'>
+  | keyof typeof searchFields;
 
 /**
  * Changes the fields of the profile that the input names. A field left out
@@ -95,6 +148,10 @@ export const editProfile = command('profile/edit', {
     phone: optional(profileFields.phone),
     place: optional(profileFields.place),
     links: optional(profileFields.links),
+    searchTitle: optional(searchFields.searchTitle),
+    searchDescription: optional(searchFields.searchDescription),
+    previewImage: optional(searchFields.previewImage),
+    showInSearch: 'boolean?',
     at: 'now',
   },
   waits: 'local',

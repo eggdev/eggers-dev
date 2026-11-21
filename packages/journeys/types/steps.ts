@@ -35,6 +35,10 @@ export type ServerHead = {
   readonly canonical?: string | null;
   /** The `@type` of the JSON-LD, and the `name` of its main entity. */
   readonly structuredData?: { readonly type: string; readonly name: string } | null;
+  /** The content of `<meta property="og:title">`. */
+  readonly previewTitle?: string | null;
+  /** The number of pages that a sitemap lists: its `<url>` elements. */
+  readonly sitemapPages?: number;
 };
 
 /**

@@ -13,6 +13,7 @@ const page: PublicPage = {
   questions: [],
   projects: [],
   updatedAt: '2026-11-21T12:00:00.000Z',
+  search: { title: '', description: '', previewImage: '', showInSearch: true },
 };
 const origin = 'https://robin.example.com';
 
@@ -35,4 +36,12 @@ test('with no profile the sitemap is valid and lists no page', () => {
   const empty = sitemapXml(null, origin);
   expect(empty).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
   expect(empty).not.toContain('<url>');
+});
+
+test('with "Show this page in search engines" off the sitemap lists no page, and robots.txt still opens /', () => {
+  const hidden = { ...page, search: { ...page.search, showInSearch: false } };
+  expect(sitemapXml(hidden, origin)).not.toContain('<url>');
+  // A crawler that may not read the page never sees its noindex, so robots.txt stays open.
+  expect(robotsTxt(origin).split('\n')).toContain('Allow: /');
+  expect(robotsTxt(origin).split('\n')).not.toContain('Disallow: /');
 });

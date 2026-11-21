@@ -49,6 +49,10 @@ test('the public read answers null before the first edit, then only the public f
       phone: '',
       place: '',
       links: [],
+      searchTitle: '',
+      searchDescription: '',
+      previewImage: '',
+      showInSearch: true,
       // The server stamps the time of the edit.
       updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u),
     },

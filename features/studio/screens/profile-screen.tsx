@@ -2,6 +2,7 @@ import { AgentFooter } from '@features/studio/components/agent-footer';
 import { detailColumn } from '@features/studio/components/parts';
 import { LinksField, ProfileField } from '@features/studio/components/profile-fields';
 import type { ProfileEdit } from '@features/studio/components/profile-fields';
+import { SearchFields } from '@features/studio/components/search-fields';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
@@ -127,7 +128,7 @@ export function ProfileScreen() {
       <View className="gap-1">
         <Text variant="caption" tone="muted" className="text-pretty">
           {profile.name.trim()
-            ? 'Everything here except your voice is on your public page. Leave a field empty to keep it off.'
+            ? 'Everything here except your voice is public. Leave a field empty to keep it off.'
             : 'Your public page says that it is not set up until you add your name.'}
         </Text>
         <SaveStatus pending={pending} refused={refused?.reason} edited={stored !== undefined} />
@@ -202,6 +203,9 @@ export function ProfileScreen() {
           autoComplete="off"
         />
         <LinksField value={profile.links} save={save} />
+      </Section>
+      <Section title="Search and sharing">
+        <SearchFields profile={profile} save={save} />
       </Section>
     </PlaceScreen>
   );

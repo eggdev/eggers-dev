@@ -21,6 +21,20 @@ export type PublicProject = {
   readonly facts: ReadonlyArray<string>;
 };
 
+/**
+ * What the owner set for search engines and link previews. An empty text
+ * leaves the page to build its own: the title from the name and the headline,
+ * and the description from the pitch. An empty `previewImage` means no image.
+ */
+type SearchAndSharing = {
+  readonly title: string;
+  readonly description: string;
+  /** The https address of an image that the owner hosts elsewhere. */
+  readonly previewImage: string;
+  /** Off asks search engines not to list the page. */
+  readonly showInSearch: boolean;
+};
+
 export type PublicPage = {
   readonly name: string;
   readonly first: string;
@@ -33,6 +47,8 @@ export type PublicPage = {
   readonly projects: ReadonlyArray<PublicProject>;
   /** The ISO time of the last edit of the profile. */
   readonly updatedAt: string;
+  /** What the head of the page says to search engines and link previews. */
+  readonly search: SearchAndSharing;
 };
 
 /** An answer of the public chat, in the owner's voice. */

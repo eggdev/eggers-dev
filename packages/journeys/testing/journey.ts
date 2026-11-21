@@ -78,7 +78,8 @@ async function serverValues(
 /**
  * The head of the HTML that the server sends for a path, with the cookies of
  * the page. The browser parses the HTML and runs none of its scripts. Only
- * the fields that `expected` names are read.
+ * the fields that `expected` names are read. A sitemap parses too: its
+ * `<url>` elements become plain elements, so the read counts them.
  */
 async function serverHeadOf(
   page: Page,
@@ -103,6 +104,8 @@ async function serverHeadOf(
         structuredData: data
           ? { type: String(Reflect.get(data, '@type')), name: String(Reflect.get(entity, 'name')) }
           : null,
+        previewTitle: content('meta[property="og:title"]'),
+        sitemapPages: doc.querySelectorAll('urlset url').length,
       };
     },
     await response.text(),
@@ -158,8 +161,14 @@ async function runStep(step: Step, pageOf: (device: Device) => Promise<Page>): P
   } else if (step.do === 'accessible') {
     await accessible(page, step.name);
   } else if (step.do === 'server-head') {
-    const { head, url } = await serverHeadOf(page, step.path, step.head);
-    expect(head).toEqual(absoluteHead(step.head, url));
+    // An edit reaches the server a moment after the device shows it, so the runner reads again until it matches.
+    const { url } = await serverHeadOf(page, step.path, step.head);
+    await expect
+      .poll(async () => {
+        const { head } = await serverHeadOf(page, step.path, step.head);
+        return head;
+      })
+      .toEqual(absoluteHead(step.head, url));
   } else {
     await outcomes(page)(step.name, step.expected);
   }

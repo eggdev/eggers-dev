@@ -181,30 +181,47 @@ The product has two surfaces, and each renders in its own place. See
 
 The public page is the one surface that a search engine may index. Each tag
 is in the HTML that the server sends, so no tag needs a script. Each value
-comes from the profile.
+comes from the profile. The owner sets four of them in the "Search and
+sharing" group of the profile form. Each one is optional.
 
 `seoOf` in `apps/app/lib/public-page/seo.ts` builds the head of `/`. The
 loader calls it on the server, so its code stays out of the first screen.
+The fallbacks live in `packages/profile/contract/search.ts`. The preview in
+the studio form reads the same file, so it shows what the head sends.
 
-| Tag                         | Value with a profile                                                            | Value with no name        |
-| --------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
-| `<title>`                   | "Name · Headline", or the name alone                                            | "This page is not set up" |
-| `<meta name="description">` | The pitch on one line, cut to 155 characters, or the headline                   | None                      |
-| `<meta name="robots">`      | `index, follow`                                                                 | `noindex`                 |
-| `<link rel="canonical">`    | The origin and `/`, with no query                                               | None                      |
-| Open Graph and Twitter      | `og:type` `profile`, the title, the description, the address, the name, `en_US` | None                      |
-| JSON-LD                     | A `ProfilePage` whose `mainEntity` is a `Person`                                | None                      |
+| Tag                         | Value with a profile                                                                        | Value with no name        |
+| --------------------------- | ------------------------------------------------------------------------------------------- | ------------------------- |
+| `<title>`                   | The search title, else "Name · Headline", else the name                                     | "This page is not set up" |
+| `<meta name="description">` | The search description on one line, else the pitch cut to 155 characters, else the headline | None                      |
+| `<meta name="robots">`      | `index, follow`. With the switch off, `noindex, nofollow`                                   | `noindex`                 |
+| `<link rel="canonical">`    | The origin and `/`, with no query. None with the switch off                                 | None                      |
+| Open Graph and Twitter      | `og:type` `profile`, the title, the description, the address, the name, `en_US`             | None                      |
+| Preview image               | `og:image`, `twitter:image` and the `summary_large_image` card. Without it, `summary`       | None                      |
+| JSON-LD                     | A `ProfilePage` whose `mainEntity` is a `Person`                                            | None                      |
 
 - **The structured data says only what the profile says.** The `Person`
   holds the name, the pitch as `description` and the headline as
-  `disambiguatingDescription`. It holds the email, the phone, the address
-  and each link as `sameAs`.
+  `disambiguatingDescription`. It holds the email, the phone, the address,
+  each link as `sameAs` and the preview image as `image`.
 - **The headline is not a job title.** It is free text, so it is not
   `jobTitle`. The place is free text too, so it maps to no address.
 - **No profile text can close the JSON-LD element.** `scriptJson` writes each
-  `<` as `\u003c`, and each `>` and `&` the same way.
-- **The page has no preview image.** The product holds no photo, so the page
-  sends no `og:image`. A preview shows the title and the description.
+  `<` as `\u003c`, and each `>` and `&` the same way. React escapes each
+  other tag. The tests of `seo.ts` hold hostile values in each search field.
+- **The owner's description is not cut.** It can hold 320 characters. The
+  form counts the characters, and says past 155 that a result may cut it.
+- **The preview image is an address.** The product stores no file. The
+  address must start with `https://`, because a preview loads it from a
+  secure page. `publicProfileOf` drops any other address.
+- **The switch off asks search engines not to list the page.** Robots says
+  `noindex, nofollow`, and the sitemap lists no page. The canonical goes too.
+  Google reads a canonical as the address to index, and its guide to
+  [duplicate addresses](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls)
+  says that `noindex` blocks the page from Search. With no page to index, the
+  canonical has no job. The link previews stay, so a shared link looks right.
+- **`robots.txt` keeps `/` open.** A crawler that may not read a page never
+  sees its `noindex`, and may still list the bare address. See
+  [block indexing](https://developers.google.com/search/docs/crawling-indexing/block-indexing).
 - **The origin comes from the request.** `siteOrigin` in
   `apps/app/lib/public-page/site-origin.ts` reads `X-Forwarded-Host` and
   `X-Forwarded-Proto`, then `Host`. A deploy sets `SITE_ORIGIN`, and it wins.
@@ -220,13 +237,15 @@ The web app serves two files for crawlers, from
 - `/robots.txt` allows `/`, disallows `/studio` and `/notes`, and names the
   sitemap. `/studio` with no slash also covers each address under it.
 - `/sitemap.xml` lists `/` with `updatedAt` as `lastmod`. With no name in the
-  profile, it lists no page and stays valid.
+  profile, or with "Show this page in search engines" off, it lists no page
+  and stays valid.
 
 Each other route asks search engines to keep out. The root layout writes
 `<meta name="robots" content="noindex, nofollow">` into the document of the
 studio, the notes route and an unknown address. One answers an unknown address
 with status 404. The `public-page-open` and `one-copy` journeys check this HTML
-with `serverHead`.
+with `serverHead`. The `one-copy` journey also turns the switch off and on,
+and reads the head of `/` and the sitemap each time.
 
 ## Where the screens read
 

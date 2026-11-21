@@ -23,6 +23,10 @@ export const editProfileLocal = localChange(editProfile, (draft, input) => {
     phone: input.phone ?? current.phone,
     place: input.place ?? current.place,
     links: input.links ?? current.links,
+    searchTitle: input.searchTitle ?? current.searchTitle ?? '',
+    searchDescription: input.searchDescription ?? current.searchDescription ?? '',
+    previewImage: input.previewImage ?? current.previewImage ?? '',
+    showInSearch: input.showInSearch ?? current.showInSearch ?? true,
     updatedAt: input.at,
   });
 });

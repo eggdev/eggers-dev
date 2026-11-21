@@ -72,5 +72,11 @@ export function publicPageOf(owner: OwnerInformation): PublicPage | null {
     questions: owner.questions(first),
     projects: publicProjectsOf(owner.roles),
     updatedAt: owner.profile.updatedAt,
+    search: {
+      title: owner.profile.searchTitle,
+      description: owner.profile.searchDescription,
+      previewImage: owner.profile.previewImage,
+      showInSearch: owner.profile.showInSearch,
+    },
   };
 }

@@ -2,7 +2,12 @@ import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
-import { fieldProblem, linkProblem, webAddress } from '@repo/profile/contract/checks';
+import {
+  fieldProblem,
+  linkProblem,
+  previewImageAddress,
+  webAddress,
+} from '@repo/profile/contract/checks';
 import { profileLimits } from '@repo/profile/contract/profile';
 import type { ProfileLink, ProfileTextField } from '@repo/profile/contract/profile';
 import type { ComponentProps } from 'react';
@@ -22,7 +27,17 @@ const typingPause = 500;
 /** An edit of the profile: the fields that change. The form runs it as one command. */
 export type ProfileEdit = Partial<Record<ProfileTextField, string>> & {
   readonly links?: ReadonlyArray<ProfileLink>;
+  readonly showInSearch?: boolean;
 };
+
+/** The fields that hold an address or a code, not prose, so nothing corrects them. */
+const plainFields: ReadonlySet<ProfileTextField> = new Set(['email', 'phone', 'previewImage']);
+
+/** A valid value as the profile stores it: trimmed, and an image address with its scheme. */
+function storedValue(field: ProfileTextField, text: string): string {
+  const trimmed = text.trim();
+  return field === 'previewImage' ? (previewImageAddress(trimmed) ?? trimmed) : trimmed;
+}
 
 /**
  * A timer that saves after a pause, and a save on demand. A page that the
@@ -76,7 +91,9 @@ type InputProps = Pick<
  * One text field of the profile. `value` is what the profile holds. While the
  * owner types, the field shows the typed text and saves it after a pause. An
  * error shows only after the owner leaves the field, and goes as soon as the
- * text is fixed.
+ * text is fixed. `note` writes a quiet line under the field from the shown
+ * text, such as a count. `onDraft` hears each key, and null once the field
+ * shows the profile again, so a preview beside it can follow the typing.
  */
 export function ProfileField({
   field,
@@ -84,6 +101,8 @@ export function ProfileField({
   hint,
   value,
   save,
+  note,
+  onDraft,
   ...input
 }: InputProps & {
   readonly field: ProfileTextField;
@@ -91,26 +110,28 @@ export function ProfileField({
   readonly hint?: string;
   readonly value: string;
   readonly save: (edit: ProfileEdit) => void;
+  readonly note?: (shown: string) => string | undefined;
+  readonly onDraft?: (text: string | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [showError, setShowError] = useState(false);
   const shown = draft ?? value;
   const problem = fieldProblem(field, shown);
   const commit = (text: string) => {
-    const next = text.trim();
+    const next = storedValue(field, text);
     if (fieldProblem(field, next) === undefined && next !== value) {
       const edit: ProfileEdit = { [field]: next };
       save(edit);
     }
   };
   const pause = useSaveAfterPause();
-  // An email, a phone number or an address is not prose, so nothing corrects it.
-  const plain = field === 'email' || field === 'phone';
+  const plain = plainFields.has(field);
   return (
     <TextField
       label={label}
       hint={hint}
       error={showError ? problem : undefined}
+      note={note?.(shown)}
       value={shown}
       maxLength={profileLimits[field]}
       spellCheck={!plain}
@@ -118,6 +139,7 @@ export function ProfileField({
       {...input}
       onChangeText={(text) => {
         setDraft(text);
+        onDraft?.(text);
         if (showError && fieldProblem(field, text) === undefined) {
           setShowError(false);
         }
@@ -131,6 +153,7 @@ export function ProfileField({
         // A valid value is in the profile now, so the field shows the profile again.
         if (problem === undefined) {
           setDraft(null);
+          onDraft?.(null);
         }
       }}
     />

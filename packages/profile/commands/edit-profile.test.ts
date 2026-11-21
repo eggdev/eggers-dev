@@ -23,6 +23,14 @@ test('the local change shows each edited field at once, and keeps the others', (
     headline: 'Backend engineer',
     email: '',
     links: [],
+    searchTitle: '',
+    showInSearch: true,
+  });
+  pool.run(editProfile, { showInSearch: false, searchTitle: 'Robin Vale, engineer', at });
+  expect(pool.get(profileRecord, profileId)).toMatchObject({
+    name: 'Robin Vale',
+    searchTitle: 'Robin Vale, engineer',
+    showInSearch: false,
   });
 });
 
@@ -48,6 +56,27 @@ test('the server makes the profile at the first edit, and two edits of two field
   expect(stored).toMatchObject({ name: 'Robin Vale', pitch: 'I make payments boring.' });
 });
 
+test('the server keeps the search fields, and turning the switch off stands', async () => {
+  const stored = await server(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      const actor = testActor;
+      yield* editProfileServer.run(
+        { searchTitle: 'Robin Vale, engineer', previewImage: 'https://example.com/a.png', at },
+        { db, actor },
+      );
+      yield* editProfileServer.run({ showInSearch: false, at }, { db, actor });
+      return yield* findProfile(db, actor.organizationId);
+    }),
+  );
+  expect(stored).toMatchObject({
+    searchTitle: 'Robin Vale, engineer',
+    searchDescription: '',
+    previewImage: 'https://example.com/a.png',
+    showInSearch: false,
+  });
+});
+
 test('the server refuses a value that the profile does not take, and writes nothing', async () => {
   const [refused, stored] = await server(
     Effect.gen(function* () {
@@ -64,4 +93,19 @@ test('the server refuses a value that the profile does not take, and writes noth
     reason: 'Enter an email address such as name@example.com.',
   });
   expect(stored).toBeUndefined();
+});
+
+test('the server refuses a preview image that is not an https address', async () => {
+  const refused = await server(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      return yield* editProfileServer
+        .run({ previewImage: 'http://example.com/a.png', at }, { db, actor: testActor })
+        .pipe(Effect.flip);
+    }),
+  );
+  expect(refused).toMatchObject({
+    code: 'invalid-value',
+    reason: 'Use an address that starts with https://.',
+  });
 });

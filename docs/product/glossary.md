@@ -21,13 +21,17 @@ these words.
 
 ## The profile
 
-| Term                | Meaning                                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Profile**         | Who the owner is: the name, the headline, the contact details, the pitch and the voice. It is always public. |
-| **Headline**        | The one line under the owner's name, such as the kind of work they do.                                       |
-| **Contact details** | How to reach the owner and where they are: email, phone, place and links.                                    |
-| **Pitch**           | A short text, in the owner's words, that says who they are and what they care about.                         |
-| **Voice**           | The way the owner writes and talks: their words, their tone, the length of their sentences.                  |
+| Term                   | Meaning                                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **Profile**            | Who the owner is: the name, the headline, the contact details, the pitch, the voice, and search and sharing. It is always public. |
+| **Headline**           | The one line under the owner's name, such as the kind of work they do.                                                            |
+| **Contact details**    | How to reach the owner and where they are: email, phone, place and links.                                                         |
+| **Pitch**              | A short text, in the owner's words, that says who they are and what they care about.                                              |
+| **Voice**              | The way the owner writes and talks: their words, their tone, the length of their sentences.                                       |
+| **Search and sharing** | The part of the profile that says what search engines and link previews show. Each field is optional.                             |
+| **Search title**       | The title of the public page in search results and link previews. Empty means "Name · Headline".                                  |
+| **Search description** | The text under the title in search results. Empty means the start of the pitch.                                                   |
+| **Preview image**      | The web address of an image that link previews show. The owner hosts it elsewhere.                                                |
 
 ## The knowledge bank
 

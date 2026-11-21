@@ -85,7 +85,9 @@ function fieldShape(
 
 /**
  * A text input. `boxed` shows its label above a bordered field, with an
- * optional `hint` under the label and an `error` under the field. The error
+ * optional `hint` under the label and an `error` under the field. A `note`
+ * is a quiet line under the field, such as a count of characters; an error
+ * takes its place. The error
  * draws a red edge, an icon and its sentence together, so it does not rest on
  * color alone, and the field names the hint and the error as its description.
  * `multiline` makes a field of many lines. `editable={false}` disables it.
@@ -96,6 +98,7 @@ export function TextField({
   label,
   hint,
   error,
+  note,
   variant = 'boxed',
   className,
   multiline,
@@ -107,12 +110,18 @@ export function TextField({
   readonly label: string;
   readonly hint?: string;
   readonly error?: string;
+  readonly note?: string;
   readonly variant?: Variant;
 }) {
   const id = useId();
   const [focused, setFocused] = useState(false);
   const disabled = editable === false;
-  const described = [hint ? `${id}-hint` : '', error ? `${id}-error` : '']
+  const shownNote = error ? undefined : note;
+  const described = [
+    hint ? `${id}-hint` : '',
+    error ? `${id}-error` : '',
+    shownNote ? `${id}-note` : '',
+  ]
     .filter(Boolean)
     .join(' ');
   const input = (
@@ -166,6 +175,16 @@ export function TextField({
             {error}
           </Text>
         </View>
+      ) : null}
+      {shownNote ? (
+        <Text
+          nativeID={`${id}-note`}
+          variant="caption"
+          tone="muted"
+          className="text-pretty tabular-nums"
+        >
+          {shownNote}
+        </Text>
       ) : null}
     </View>
   );

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "0535cf8c7f9b0e60",
+  "digest": "53ad97dcf7deb420",
   "since": null,
   "breaks": [],
   "records": [
@@ -84,6 +84,31 @@
           "min": 0,
           "max": 120
         },
+        "previewImage": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "searchDescription": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 320
+          }
+        },
+        "searchTitle": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "showInSearch": "boolean?",
         "updatedAt": "string",
         "voice": {
           "kind": "string",
@@ -285,6 +310,31 @@
             "max": 120
           }
         },
+        "previewImage": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "searchDescription": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 320
+          }
+        },
+        "searchTitle": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "showInSearch": "boolean?",
         "voice": {
           "kind": "optional",
           "of": {

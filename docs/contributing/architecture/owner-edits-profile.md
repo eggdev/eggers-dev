@@ -17,8 +17,10 @@ invariant "there is one copy of the information".
 ## Screens
 
 1. **The profile.** The owner opens the profile in the studio. It is a form
-   with two groups. "About" holds the name, the headline, the pitch and the
+   with three groups. "About" holds the name, the headline, the pitch and the
    voice. "Contact" holds the email, the phone, the place and the links.
+   "Search and sharing" holds the search title, the search description, the
+   preview image and the switch "Show this page in search engines".
 2. **The owner edits.** The owner types in a field. The field saves after a
    pause of 500 ms, and when it loses the focus. It has no Save button. A line
    at the top says "Saving…", then "All changes saved".
@@ -27,7 +29,13 @@ invariant "there is one copy of the information".
    removes one.
 4. **The voice.** The owner writes how the public chat should sound. The
    public page does not show it. The studio does not draft the voice.
-5. **The public page.** A visitor loads the public page. The top shows the
+5. **Search and sharing.** The owner sets what search engines and link
+   previews show. Each field is optional. An empty title or description shows
+   its fallback as the placeholder. A count under each says how much a
+   search result shows. The preview image shows as a small picture, and a
+   failed load says so. The switch saves at once. A preview under the fields
+   shows the search result, and the shared link when an image is set.
+6. **The public page.** A visitor loads the public page. The top shows the
    name, the headline, the pitch and the filled contact details. The server
    renders the page for each request and reads the profile each time. No
    build or publish step stands between the save and the visitor.
@@ -56,6 +64,11 @@ organization group, so the studio loads it when it connects. The table is
 `profiles` in `packages/profile/repo/schema.ts`, keyed by the organization and
 the ID.
 
+The four search fields are optional in the record. The sync log and each
+device keep copies from before them, and such a copy must still fit.
+`searchSettingsOf` reads them: an empty text, and the switch on. The table
+column `show_in_search` defaults to true, so an older row shows in search.
+
 The studio writes it with one command, `profile/edit`. The input names only
 the fields that change, so two edits of two fields both stand. Any actor of the
 organization may run it. The command offers no agent tool. The checks of each
@@ -65,8 +78,10 @@ both run them.
 The public page reads it from `GET /public/profile` on the API. The route only
 reads. It answers `{ "profile": null }` before the first edit. After it, the
 answer holds the name, the headline, the pitch, the email, the phone, the
-place and the links. It also holds `updatedAt`, the time of the last edit,
-for the sitemap. It holds no voice, no ID and no sync data.
+place and the links. It holds `searchTitle`, `searchDescription`,
+`previewImage` and `showInSearch`, which end up in the HTML of the page
+anyway. It also holds `updatedAt`, the time of the last edit, for the
+sitemap. It holds no voice, no ID and no sync data.
 `publicProfileOf` in `contract/checks.ts` picks these fields.
 
 The route finds the owner's organization through the `Owner` service of
@@ -83,5 +98,8 @@ deploy sets `API_ORIGIN` for the server of the web app.
 The journey for `one-copy` is
 `features/studio/journeys/one-copy.journey.ts`. The owner types a name and a
 headline in the studio, and waits for "All changes saved". A second browser
-context with no local data then loads the public page and finds both. See
+context with no local data then loads the public page and finds both. The
+owner then types a search title, and the head of `/` uses it. The owner turns
+the switch off, and the head says `noindex` and the sitemap lists no page.
+The owner turns it on again. See
 [project intent](../project-intent.md#end-to-end-journeys).
