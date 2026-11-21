@@ -33,7 +33,8 @@ export const portlessDefaults = { PORTLESS_PORT: '1355', PORTLESS_HTTPS: '0' };
 /**
  * The apps under `apps/` with an Nx `dev` target. The `web` app gets the bare
  * project name. Any other app gets `<app>.<project>`. A server app, tagged
- * `platform:server`, answers `/health`. Any other app answers `/`.
+ * `platform:server`, answers `/health`. Any other app answers `/`. A server
+ * app comes first, because the first page of a client app can read from it.
  */
 export function devApps(root: string): Array<DevApp> {
   const project = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8')).name;
@@ -62,7 +63,8 @@ export function devApps(root: string): Array<DevApp> {
           health: server ? '/health' : '/',
         },
       ];
-    });
+    })
+    .toSorted((a, b) => Number(a.health === '/') - Number(b.health === '/'));
 }
 
 /**
