@@ -1,10 +1,11 @@
-import { owner, profileRows, roles } from '@/lib/proposals/app-shell-data';
+import type { PublicPage, PublicProject } from '@/lib/proposals/public-page/public-profile';
 
 /**
- * The canned answers of the public chat in the public page proposal. A
- * visitor's question gets an answer from the sample bank, and only from what
- * the owner did not mark "Private". Each point of an answer is a fact as the
- * owner wrote it, so an answer never invents a number, a title or a date.
+ * The canned answers of the public chat in the public page proposal. The chat
+ * speaks as the owner, in the first person. An answer reads only the public
+ * page that the loader returns, so it never sees a fact marked "Private".
+ * Each point of an answer is a fact as the owner wrote it, so an answer never
+ * invents a number, a title, a date or an employer.
  */
 
 export type Answer = {
@@ -14,84 +15,45 @@ export type Answer = {
   readonly points: ReadonlyArray<string>;
 };
 
-/** A project that a visitor may read about: its role and its public facts. */
-type PublicProject = {
-  readonly id: string;
-  readonly title: string;
-  readonly employer: string;
-  readonly facts: ReadonlyArray<string>;
-};
-
-/**
- * The bank without what the owner marked "Private": a private project goes
- * whole, and a private fact of a public project goes alone. This is the one
- * place that reads the bank for the public chat.
- */
-const publicProjects: ReadonlyArray<PublicProject> = roles.flatMap((role) =>
-  role.projects
-    .filter((project) => !project.private)
-    .map((project) => ({
-      id: project.id,
-      title: project.title,
-      employer: role.employer,
-      facts: project.facts.filter((_, index) => !project.privateFacts?.includes(index)),
-    })),
-);
-
-const profile = (label: string) => profileRows.find(([name]) => name === label)?.[1] ?? '';
-
-/** The contact details on the public page. An empty field is left out. */
-export const contactDetails = {
-  email: profile('Email'),
-  phone: profile('Phone'),
-  place: profile('Place'),
-  links: profile('Links')
-    .split(',')
-    .map((link) => link.trim())
-    .filter(Boolean),
-};
-
-export const unknownAnswer: Answer = {
-  text: `I do not have that in what ${owner.first} has shared.`,
-  points: contactDetails.email
-    ? [`You can write to ${owner.first} at ${contactDetails.email}.`]
-    : [],
-};
-
-function contactAnswer(): Answer {
-  const points = [
-    contactDetails.email ? `Email: ${contactDetails.email}` : '',
-    contactDetails.phone ? `Phone: ${contactDetails.phone}` : '',
-    contactDetails.links.length > 0 ? `Links: ${contactDetails.links.join(', ')}` : '',
-  ].filter(Boolean);
-  return points.length > 0
-    ? { text: `${owner.first} shares these ways to get in touch.`, points }
-    : unknownAnswer;
+/** The answer to a question that the public page cannot answer. */
+export function unknownAnswer(page: PublicPage): Answer {
+  return {
+    text: 'I have not shared that.',
+    points: page.contact.email ? [`You can write to me at ${page.contact.email}.`] : [],
+  };
 }
 
-function placeAnswer(): Answer {
-  return contactDetails.place
-    ? { text: `${owner.first} is in ${contactDetails.place}.`, points: [] }
-    : unknownAnswer;
+function contactAnswer(page: PublicPage): Answer {
+  const { email, phone, links } = page.contact;
+  const points = [
+    email ? `Email: ${email}` : '',
+    phone ? `Phone: ${phone}` : '',
+    links ? `Links: ${links.join(', ')}` : '',
+  ].filter(Boolean);
+  return points.length > 0 ? { text: 'You can reach me here.', points } : unknownAnswer(page);
+}
+
+function placeAnswer(page: PublicPage): Answer {
+  return page.contact.place
+    ? { text: `I am in ${page.contact.place}.`, points: [] }
+    : unknownAnswer(page);
 }
 
 /** Words that say nothing about the topic of a question. */
 const stopWords = new Set(
-  `${owner.first} ${owner.name} a an and any are about can could did do does done for from has
-  have how i in is it me of on or that the their them they this to was what when where which
-  who why will with work worked you your built made`
-    .toLowerCase()
-    .split(/\s+/u),
+  `a an and any are about can could did do does done for from has have how i in is it me
+  of on or that the their them they this to was what when where which who why will with
+  work worked you your built made`.split(/\s+/u),
 );
 
 /** The topic words of a text: lower case, with a plural `s` cut off. */
-function wordsOf(text: string): Set<string> {
+function wordsOf(text: string, skip: ReadonlySet<string> = stopWords): Set<string> {
   return new Set(
     text
       .toLowerCase()
       .split(/[^a-z0-9]+/u)
       .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word))
-      .filter((word) => word.length > 2 && !stopWords.has(word)),
+      .filter((word) => word.length > 2 && !skip.has(word)),
   );
 }
 
@@ -117,7 +79,7 @@ function projectAnswer(project: PublicProject, words: ReadonlySet<string>): Answ
   );
   const where = project.employer === 'No employer' ? 'Outside a role' : `At ${project.employer}`;
   return {
-    text: `${where}, ${owner.first} worked on ${lowerFirst(project.title)}.`,
+    text: `${where} I worked on ${lowerFirst(project.title)}.`,
     points: project.facts.filter((fact) => chosen.has(fact)),
   };
 }
@@ -125,18 +87,20 @@ function projectAnswer(project: PublicProject, words: ReadonlySet<string>): Answ
 const contactWords = new Set(['contact', 'reach', 'email', 'hire', 'phone', 'touch']);
 const placeWords = new Set(['live', 'based', 'location', 'located', 'remote', 'relocate']);
 
-/** The answer to a question that a visitor writes. */
-export function answerTo(question: string): Answer {
-  const words = wordsOf(question);
+/** The answer to a question that a visitor writes, from the public page alone. */
+export function answerTo(question: string, page: PublicPage): Answer {
+  // The owner's name says nothing about the topic either.
+  const skip = new Set([...stopWords, ...wordsOf(page.name)]);
+  const words = wordsOf(question, skip);
   if ([...words].some((word) => contactWords.has(word))) {
-    return contactAnswer();
+    return contactAnswer(page);
   }
   if ([...words].some((word) => placeWords.has(word))) {
-    return placeAnswer();
+    return placeAnswer(page);
   }
   let best: PublicProject | undefined;
   let bestScore = 0;
-  for (const project of publicProjects) {
+  for (const project of page.projects) {
     // A word in the title says more about the topic than a word in a fact.
     const score = hits(project.title, words) * 2 + hits(project.facts.join(' '), words);
     if (score > bestScore) {
@@ -144,13 +108,5 @@ export function answerTo(question: string): Answer {
       bestScore = score;
     }
   }
-  return best ? projectAnswer(best, words) : unknownAnswer;
+  return best ? projectAnswer(best, words) : unknownAnswer(page);
 }
-
-/** The questions that the page suggests, each with the answer it gives. */
-export const suggestedQuestions: ReadonlyArray<string> = [
-  `What has ${owner.first} done in payments?`,
-  `How did ${owner.first} speed up builds?`,
-  `Has ${owner.first} built apps that work offline?`,
-  `How can I reach ${owner.first}?`,
-];

@@ -60,6 +60,7 @@ A record amended more than once lists each amending record:
 - [0005](./0005-the-owner-signs-off-what-cannot-be-paid-back.md): the owner signs off a major change, a contract break, a credential, auth, access, identity and a migration that can lose data. Other changes merge on proof, and the owner pays a problem back.
 - [0007](./0007-one-platform-runs-the-code.md): Cloudflare runs all the code, and Neon is only Postgres. No Vercel, no Neon Functions, and no second Cloudflare store.
 - [0006](./0006-no-cap-on-the-blocking-checks.md): no cap on the blocking checks, no not-doing list and no monthly target for checks. A check stays only when it stops a real mistake, and in a session a rule changes on the owner's word.
+- [0008](./0008-render-the-public-page-on-each-request.md): no build-time render and no shared cache for the public page. The server renders it for each request, so a profile edit shows on the next load.
 
 ## Historical
 

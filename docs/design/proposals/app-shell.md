@@ -76,8 +76,13 @@ studio.
 
 The studio routes live in `apps/app/app/proposals/app-shell+spa/`, so the
 browser renders them. The public page is
-`apps/app/app/proposals/public-page+ssg.tsx`. It renders at build time, and
-the chat works once its script loads. Its code is in `apps/app/lib/proposals/public-page/`.
+`apps/app/app/proposals/public-page+ssr.tsx`. The server renders it for each
+request, so a profile edit shows on the next load. Its loader returns the
+public profile and the suggested questions, and the chat works once the
+script loads. The chat speaks as the owner, in the first person. Each answer
+carries the label "Robin, written by AI", and the page says that an AI writes
+the answers and can be wrong. Its code is in
+`apps/app/lib/proposals/public-page/`.
 On the web, One's
 headless `Tabs` and `Stack` keep the state, and the shell draws the frame. A
 native build uses One's `Tabs` and a native `Stack` in each tab. `NativeTabs`

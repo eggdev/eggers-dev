@@ -103,7 +103,8 @@ darker than `accent`, because a lighter fill drops the label under 4.5:1.
   is a faint shadow under a list, on the web only. `shadow-focus` draws the
   focus ring. Native has no shadow, because iOS draws a small shadow wrong.
 - **First visit.** A first visit on the web is dark, whatever the scheme of
-  the system. A scheme in device storage wins. Native follows the scheme of
+  the system. A scheme in device storage wins. The root HTML carries the
+  `dark` class, so a page that runs no script is dark too. Native follows the scheme of
   the device, because its style build reads `.dark` as the dark color scheme.
   The app has no control that changes the scheme.
 - **Other axes.** The theme has no axis beyond the scheme.

@@ -136,10 +136,18 @@ The product has two surfaces, and each renders in its own place. See
   studio routes of the app shell proposal sit in
   `apps/app/app/proposals/app-shell+spa/`, so the folder names the mode too.
   Their server HTML holds the document and no content.
-- **The public page renders at build time.** Its route is
-  `apps/app/app/proposals/public-page+ssg.tsx`. Its HTML holds the profile, the
+- **The public page renders on the server for each request.** Its route is
+  `apps/app/app/proposals/public-page+ssr.tsx`. Its loader reads the profile,
+  so a profile edit shows on the next load. Its HTML holds the profile, the
   suggested questions and the chat input before any script runs. The public
-  chat works once the script of the page loads.
+  chat works once the script of the page loads. See
+  [decision 0008](../decisions/0008-render-the-public-page-on-each-request.md).
+- **The loader returns only what a visitor may see.** It leaves out each fact
+  marked "Private" and each empty contact field. The prototype reads the
+  sample data in `readProfile`, and the real loader replaces that function
+  with a read from the API.
+- **No shared cache holds the public page.** The loader sets
+  `Cache-Control: private, no-cache`, so each request reaches the server.
 - **The public page uses no local database and no sync socket.** The root
   layout lists it in `publicRoutes`. A public route renders with no boot gate,
   no `SyncProvider` and no app bar.
@@ -149,7 +157,11 @@ The product has two surfaces, and each renders in its own place. See
   not shift when its script loads.
 - **A proposal route renders on the server in development only.** The route
   loads its code through `devOnly`, and the development server waits for it. A
-  production build leaves the proposal code out, and the route renders nothing.
+  production build leaves the proposal code out. The loader of the public page
+  then returns nothing, and the route renders nothing.
+- **The root HTML is dark before any script runs.** `<html>` carries the
+  `dark` class. The boot script removes it for a stored light scheme, before
+  the first paint.
 
 `tools/server-rendered-routes.yaml` names the public page and its reason.
 

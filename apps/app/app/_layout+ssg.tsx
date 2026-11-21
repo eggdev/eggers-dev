@@ -21,13 +21,17 @@ registerNativeStyles();
  * function and does not render it as a component. The `+ssg` suffix of this
  * file makes One write this document into each page at build time, so the
  * boot script runs before any module loads. Native has no document.
+ *
+ * `<html>` carries the `dark` class, so a page that runs no script shows the
+ * dark scheme of a first visit. The boot script then keeps it or removes it
+ * from the stored choice, before the first paint.
  */
 function rootHtml(children: ReactNode) {
   if (Platform.OS !== 'web') {
     return children;
   }
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="color-scheme" content="light dark" />

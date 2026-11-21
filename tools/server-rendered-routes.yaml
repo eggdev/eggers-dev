@@ -29,9 +29,10 @@
     time. It is the same for every person, so a deep link paints the shell and
     the theme before any module loads.
 
-- route: apps/app/app/proposals/public-page+ssg.tsx
+- route: apps/app/app/proposals/public-page+ssr.tsx
   reason: seen without the app
   note: >-
     The public page of the app shell proposal. A visitor opens it from a
     shared link, a link preview or a search engine, with no app and no local
-    database. It reads no account records and opens no sync socket.
+    database. The server renders it for each request, so a profile edit shows
+    on the next load. It reads no account records and opens no sync socket.

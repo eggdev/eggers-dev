@@ -25,7 +25,9 @@ invariant "there is one copy of the information".
 4. **The voice.** The studio drafts the voice from the owner's own writing. The
    owner edits the draft.
 5. **The public page.** A visitor loads the public page. The top shows the
-   name, the headline, the new pitch and the filled contact details.
+   name, the headline, the new pitch and the filled contact details. The
+   server renders the page for each request and reads the profile each time.
+   No build or publish step stands between the save and the visitor.
 
 ## States
 

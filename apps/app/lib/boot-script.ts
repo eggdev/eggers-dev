@@ -6,9 +6,10 @@
  *   chunks. The script preloads them from its cache, so the sync engine starts
  *   sooner. A cold visit never preloads them. The build step
  *   `tools/web/service-worker.ts` fills the list.
- * - It puts the `dark` class on <html> before the first paint, so the page
+ * - It sets the `dark` class on <html> before the first paint, so the page
  *   never flashes. A stored scheme wins. A first visit is dark, whatever the
- *   scheme of the system.
+ *   scheme of the system. The root HTML carries the class already, so a page
+ *   with no script is dark too, and the script removes it for a stored light.
  *
  * It is plain JavaScript in a string, so the build and the browser render the
  * same text. See docs/principles/fast-first-load.md.
