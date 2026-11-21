@@ -1,5 +1,7 @@
 import { SyncGroupsFromAccess } from '@repo/access/service/access';
 import { accessTables } from '@repo/access/testing/access';
+import { bankContract } from '@repo/bank/contract/bank';
+import { bankTables } from '@repo/bank/testing/bank';
 import { boardOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsContract } from '@repo/jobs/contract/jobs';
@@ -7,6 +9,8 @@ import { migrateJobs } from '@repo/jobs/runtime/server.server';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
+import type { Model } from '@repo/model/service/model';
+import { ModelNotConnected } from '@repo/model/testing/model';
 import { eventLog } from '@repo/sync/service/event-log';
 import { OutboxLive } from '@repo/sync/service/jobs';
 import { DatabaseTest } from '@repo/sync/testing/database';
@@ -88,15 +92,16 @@ export function fakeBoards(): FakeBoards & { readonly layer: Layer.Layer<JobBoar
 export const JobBoardsTest = (boards = fakeBoards()) => boards.layer;
 
 /**
- * A fresh in-memory database with the jobs tables, the `SyncGroups` seam
- * that the access rule of a server change reads, the outbox, the event log
- * that a job commits through, and the invented boards.
+ * A fresh in-memory database with the jobs and bank tables, the `SyncGroups`
+ * seam that the access rule of a server change reads, the outbox, the event
+ * log that a job commits through, the invented boards and a model. The model
+ * is not connected unless a test passes a fake one from `@repo/model`.
  */
-export const JobsTest = (boards = fakeBoards()) =>
+export const JobsTest = (boards = fakeBoards(), model: Layer.Layer<Model> = ModelNotConnected) =>
   Layer.provideMerge(
-    Layer.mergeAll(eventLog([jobsContract]), boards.layer),
+    Layer.mergeAll(eventLog([jobsContract, bankContract]), boards.layer, model),
     Layer.provideMerge(
       Layer.mergeAll(SyncGroupsFromAccess, OutboxLive),
-      DatabaseTest(accessTables, migrateJobs),
+      DatabaseTest(accessTables, bankTables, migrateJobs),
     ),
   );

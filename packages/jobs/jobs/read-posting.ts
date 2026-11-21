@@ -1,10 +1,11 @@
 import { boardOf, boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import { readPostingJob } from '@repo/jobs/contract/jobs';
+import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { companiesOf, findJob, findJobByPosting, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
-import { defineJob } from '@repo/sync/service/jobs';
+import { Outbox, defineJob } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
 /**
@@ -13,7 +14,8 @@ import { Clock, Effect } from 'effect';
  * stays. The company is the one the owner typed, else the watched company
  * of the same board, else the name of the board. A posting that cannot be
  * read marks the job `failed` with its problem, and the owner fills the
- * fields by hand. Reading again gives the same job, so a retry is safe.
+ * fields by hand. Reading again gives the same job, so a retry is safe. A
+ * posting that it read asks for a fit rating.
  */
 export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationId, commit }) =>
   Effect.gen(function* () {
@@ -40,6 +42,7 @@ export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationI
           (company) => company.boardUrl === boardUrlOf(board),
         )
       : undefined;
+    const outbox = yield* Outbox;
     yield* commit((tx) =>
       Effect.gen(function* () {
         const current = yield* findJob(tx, organizationId, jobId);
@@ -72,6 +75,15 @@ export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationI
           readProblem: '',
           updatedAt,
         };
+        if (row.posting.trim() !== '') {
+          // A job read from its link is rated by itself, when the model and the bank allow it.
+          yield* outbox.enqueue(
+            tx,
+            rateJobs,
+            { jobId, asked: false },
+            { id: `jobs/rate:${organizationId}:${jobId}:read`, organizationId },
+          );
+        }
         return [jobChange(yield* saveJob(tx, row))];
       }),
     );

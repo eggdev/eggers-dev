@@ -16,9 +16,6 @@
   ],
   "references": [
     {
-      "path": "../../packages/jobs/tsconfig.lib.json"
-    },
-    {
       "path": "../../packages/sync/tsconfig.lib.json"
     },
     {
@@ -26,6 +23,12 @@
     },
     {
       "path": "../../packages/notes/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/model/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/jobs/tsconfig.lib.json"
     },
     {
       "path": "../../packages/identity/tsconfig.lib.json"

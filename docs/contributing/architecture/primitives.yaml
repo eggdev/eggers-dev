@@ -234,6 +234,20 @@ primitives:
       - packages/jobs/README.md
       - docs/contributing/architecture/owner-reviews-jobs.md
 
+  - id: model
+    group: product
+    name: Model
+    kind: package
+    summary: 'The one door to the Claude API: a model call with structured output, on the server only.'
+    code:
+      - packages/model/
+    docs:
+      - packages/model/README.md
+      - docs/contributing/architecture/model.md
+    vendors:
+      - vendor: Claude API through the Anthropic SDK
+        imports: ^@anthropic-ai/sdk(?:/|$)
+
 languages:
   - imports: ^react(?:-dom)?(?:/|$)
     where: '`ui/`, features, apps and `@repo/design-system`'
@@ -305,6 +319,6 @@ invariants:
     summary: Each number in a resume or a fit rating stands in a fact that the line names.
     docs:
       - docs/contributing/project-intent.md#hard-invariants
-    journey: not-written
+    journey: nothing-invented
 
 exceptions: []

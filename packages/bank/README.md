@@ -7,10 +7,12 @@ The knowledge bank: roles, projects and facts, edited in the studio and read by 
 - `contract/tree.ts` builds the tree of roles, projects and facts in their order.
 - `contract/public.ts` holds `publicBankOf`, the one function that decides what a visitor may get.
 - `commands/bank.ts` holds every local change, so the first screen loads one module for them.
+- `service/bank-records.ts` gives the whole bank to the server code of another package, such as the fit rating.
+- `contract/tree.ts` also gives `bankVersionOf`, the mark that tells a fit rating that the bank changed.
 - `runtime/routes.server.ts` answers `GET /public/bank` with the public bank only.
 
 See [the owner keeps the knowledge bank](../../docs/contributing/architecture/owner-keeps-the-bank.md).
 
-This package has these sections: `contract/`, `commands/`, `repo/`, `runtime/`, `ui/`, `testing/`. See
+This package has these sections: `contract/`, `commands/`, `repo/`, `service/`, `runtime/`, `ui/`, `testing/`. See
 [package sections](../../docs/contributing/architecture/index.md) for what each
 one holds and who may import it.

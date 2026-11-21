@@ -3,6 +3,7 @@ import type { Board } from '@repo/jobs/contract/boards';
 import { pullBoardsJob, pullId } from '@repo/jobs/contract/jobs';
 import { noPreferences, suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import {
   companiesOf,
   companyChange,
@@ -25,7 +26,7 @@ import type { Posting } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
@@ -209,18 +210,37 @@ function markPull(organizationId: string, key: string, running: boolean) {
 }
 
 /**
+ * Asks for the fit rating of the jobs that a pull found since `since`, after
+ * the pull. The rating job rates at most 25 of them, and none when the model
+ * is not connected or the bank is empty.
+ */
+function rateFound(organizationId: string, since: Date, run: string) {
+  return Effect.gen(function* () {
+    const outbox = yield* Outbox;
+    yield* outbox.enqueue(
+      yield* Database,
+      rateNewJobs,
+      { since: since.toISOString() },
+      { id: `jobs/rate-new:${organizationId}:${run}`, organizationId },
+    );
+  });
+}
+
+/**
  * Pulls the boards of one organization: of one watched company, or of each
  * of them. A pull of each company marks the pull as running until each board
  * is read, and as done even when a write fails, so the screen never waits on
- * a pull that stopped.
+ * a pull that stopped. Then it asks for the rating of the jobs it found.
  */
 function pullOrganization(organizationId: string, companyId: string, run: string) {
   return Effect.gen(function* () {
     const db = yield* Database;
+    const since = yield* now;
     const stored = yield* findPreferences(db, organizationId);
     const preferences = stored ?? noPreferences;
     if (companyId !== '') {
-      return yield* pullCompany(organizationId, companyId, run, preferences);
+      yield* pullCompany(organizationId, companyId, run, preferences);
+      return yield* rateFound(organizationId, since, run);
     }
     yield* markPull(organizationId, `jobs/pull:${run}:start`, true);
     const companies = yield* companiesOf(db, organizationId);
@@ -231,6 +251,7 @@ function pullOrganization(organizationId: string, companyId: string, run: string
     ).pipe(
       Effect.ensuring(markPull(organizationId, `jobs/pull:${run}:end`, false).pipe(Effect.ignore)),
     );
+    yield* rateFound(organizationId, since, run);
   });
 }
 

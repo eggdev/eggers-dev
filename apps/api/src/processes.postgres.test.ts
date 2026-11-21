@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { BunHttpServer } from '@effect/platform-bun';
 import { ActorsTest, OwnerTest } from '@repo/identity/testing/actor';
 import { JobBoardsTest } from '@repo/jobs/testing/jobs';
+import { ModelNotConnected } from '@repo/model/testing/model';
 import { WebhookSignatureTest } from '@repo/notes/testing/webhook';
 import { DatabasePostgres } from '@repo/sync/runtime/database.server';
 import { Database } from '@repo/sync/service/database';
@@ -19,6 +20,7 @@ const postgresProcess = (url: string) =>
     Layer.provide(ActorsTest()),
     Layer.provide(WebhookSignatureTest),
     Layer.provide(JobBoardsTest()),
+    Layer.provide(ModelNotConnected),
     Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );

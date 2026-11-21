@@ -43,14 +43,29 @@ startup with an error that names the variable.
 
 ## Variables
 
-| Name                  | Required | Secret | Purpose                                                    |
-| --------------------- | -------- | ------ | ---------------------------------------------------------- |
-| `DATABASE_URL`        | No       | Yes    | A Postgres server. Without it, the API runs PGlite         |
-| `PGLITE_DIR`          | No       | No     | The PGlite data folder. The default is `.data/pglite`      |
-| `PORT`                | No       | No     | The API port. The default is 4000                          |
-| `DEV_USER_ID`         | No       | No     | The development actor's user ID                            |
-| `DEV_ORGANIZATION_ID` | No       | No     | The development actor's organization ID                    |
-| `SYNC_ORIGINS`        | Deployed | No     | Origins that may open the sync socket, comma-separated     |
-| `SYNC_LOG_KEEP_DAYS`  | No       | No     | Days of sync events to keep. Without it, the log keeps all |
+| Name                  | Required | Secret | Purpose                                                           |
+| --------------------- | -------- | ------ | ----------------------------------------------------------------- |
+| `DATABASE_URL`        | No       | Yes    | A Postgres server. Without it, the API runs PGlite                |
+| `PGLITE_DIR`          | No       | No     | The PGlite data folder. The default is `.data/pglite`             |
+| `PORT`                | No       | No     | The API port. The default is 4000                                 |
+| `DEV_USER_ID`         | No       | No     | The development actor's user ID                                   |
+| `DEV_ORGANIZATION_ID` | No       | No     | The development actor's organization ID                           |
+| `SYNC_ORIGINS`        | Deployed | No     | Origins that may open the sync socket, comma-separated            |
+| `SYNC_LOG_KEEP_DAYS`  | No       | No     | Days of sync events to keep. Without it, the log keeps all        |
+| `ANTHROPIC_API_KEY`   | No       | Yes    | The key of the Claude API. Without it, the model is not connected |
+| `ANTHROPIC_BASE_URL`  | No       | No     | Another address for the Claude API, such as Cloudflare AI Gateway |
 
 <!-- kickoff: One row for each other variable that exists at kickoff. -->
+
+## The Claude API in development
+
+Put the key in `apps/api/.env.local`, which git ignores. Bun loads the file
+when the API starts. Restart the API after a change, since it reads the key
+once. Never commit the key, and never print it.
+
+```sh
+ANTHROPIC_API_KEY=<the key>
+```
+
+Without the key, the studio says that its model is not connected. See
+[the studio's model](../architecture/model.md).

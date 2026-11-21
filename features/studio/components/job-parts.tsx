@@ -5,7 +5,7 @@ import { Select } from '@repo/design-system/ui/select';
 import { Text } from '@repo/design-system/ui/text';
 import { problemSentences } from '@repo/jobs/contract/boards';
 import { setStage, stages } from '@repo/jobs/contract/jobs';
-import type { Job, Pull, Stage, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { Fit, Job, Pull, Stage, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { View } from 'react-native';
 
@@ -113,15 +113,28 @@ export function jobLine(job: Job): string {
 }
 
 /**
- * One job in the list: the title over its company and place, the day it was
- * found, and its stage as a select at the end of the row, beside the link.
- * A job that left its board, and a job the server still reads, say so. No
- * fit rating shows until the studio rates jobs.
+ * The score and the recommendation of a fit rating, such as "7/10 · Apply",
+ * or '' when the job has no result to show. A rating that runs again keeps
+ * its last result; a failed one shows none.
  */
-export function JobListRow({ job }: { readonly job: Job }) {
+function fitLabel(fit: Fit | undefined): string {
+  if (!fit || fit.state === 'failed' || fit.score === 0) {
+    return '';
+  }
+  return `${fit.score}/10 · ${fit.recommendation}`;
+}
+
+/**
+ * One job in the list: the title over its company and place, the score and
+ * the recommendation of its fit rating when it has one, the day it was found,
+ * and its stage as a select at the end of the row, beside the link. A job
+ * that left its board, and a job the server still reads, say so.
+ */
+export function JobListRow({ job, fit }: { readonly job: Job; readonly fit?: Fit }) {
   const { Link } = useStudioRouter();
   const title = job.title.trim();
   const reading = job.readState === 'reading';
+  const rating = fitLabel(fit);
   const marks = [
     ...(job.listed ? [] : ['No longer listed']),
     ...(job.readState === 'failed' ? ['Could not read the posting'] : []),
@@ -142,6 +155,15 @@ export function JobListRow({ job }: { readonly job: Job }) {
             {title || (reading ? 'Reading the posting…' : 'Untitled job')}
           </Text>
           <View className="flex-row items-center gap-2 desktop:w-96 desktop:justify-end">
+            {rating ? (
+              <Text
+                variant="caption"
+                aria-label={`Fit ${fit?.score} of 10, ${fit?.recommendation}`}
+                className="shrink-0 font-medium tabular-nums"
+              >
+                {rating}
+              </Text>
+            ) : null}
             <Text variant="caption" tone="muted" numberOfLines={1} className="min-w-0 shrink">
               {jobLine(job) || job.url}
             </Text>

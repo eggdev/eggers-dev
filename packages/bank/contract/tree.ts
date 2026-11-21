@@ -84,3 +84,23 @@ export function projectsIn(
 export function factCountOf(tree: BankTree): number {
   return projectsIn(tree).reduce((sum, node) => sum + node.facts.length, 0);
 }
+
+/**
+ * A short mark of the state of the bank: the count of each kind and the
+ * latest change. An edit, an add or a delete changes it. A fit rating keeps
+ * the mark of the bank it read, so the studio can tell that the bank changed
+ * since. The studio and the server both compute it, from the same records.
+ */
+export function bankVersionOf(
+  roles: ReadonlyArray<Role>,
+  projects: ReadonlyArray<Project>,
+  facts: ReadonlyArray<Fact>,
+): string {
+  let lastChange = '';
+  for (const item of [...roles, ...projects, ...facts]) {
+    if (item.updatedAt > lastChange) {
+      lastChange = item.updatedAt;
+    }
+  }
+  return `${roles.length}.${projects.length}.${facts.length}:${lastChange}`;
+}

@@ -4,7 +4,9 @@
   "type": "module",
   "dependencies": {
     "@repo/access": "workspace:*",
+    "@repo/bank": "workspace:*",
     "@repo/identity": "workspace:*",
+    "@repo/model": "workspace:*",
     "@repo/sync": "workspace:*",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.0.7"

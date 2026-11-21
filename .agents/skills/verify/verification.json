@@ -92,6 +92,7 @@
         "packages/profile/**",
         "packages/bank/**",
         "packages/jobs/**",
+        "packages/model/**",
         "packages/design-system/**",
         "packages/app-build/**",
         "packages/journeys/**",
@@ -216,6 +217,38 @@
         "features/public-page/**",
         "packages/bank/**",
         "packages/identity/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
+      ]
+    },
+    "nothing-invented": {
+      "platform": "web",
+      "role": "the dev actor in the studio, with or without the studio's model, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "nothing-invented"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "packages/jobs/**",
+        "packages/bank/**",
+        "packages/model/**",
         "packages/sync/**",
         "packages/design-system/**",
         "apps/app/**",

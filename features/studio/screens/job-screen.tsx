@@ -1,6 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
+import { FitPanel } from '@features/studio/components/fit-parts';
 import { StageSelect, dayLabel, jobLine } from '@features/studio/components/job-parts';
 import { EmptyState, SectionTitle, detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
@@ -115,11 +116,10 @@ function ReadNote({ job }: { readonly job: Job }) {
 }
 
 /**
- * One job: its title, company and place, its stage, the link to its posting
- * and the posting as plain text. A job the owner added has fields to edit;
- * a pulled job takes its fields from its board. No fit rating and no resume
- * show until those features exist. Delete asks first, and the posting is
- * remembered so a later pull does not add it again.
+ * One job: its title, company and place, its stage, the link to its posting,
+ * its fit rating, and the posting as plain text. A job the owner added has
+ * fields to edit; a pulled job takes its fields from its board. Delete asks
+ * first, and the posting is remembered so a later pull does not add it again.
  */
 export function JobScreen({ id }: { readonly id: string }) {
   const jobs = useJobs();
@@ -190,6 +190,7 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
+      <FitPanel job={job} />
       {own ? <OwnFields job={job} track={saving.track} /> : null}
       {own ? null : (
         <View className="gap-3">

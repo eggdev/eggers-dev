@@ -8,6 +8,7 @@ import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.serv
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { pullBoards, pullBoardsDaily } from '@repo/jobs/jobs/pull-boards';
+import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { readJobs } from '@repo/jobs/repo/jobs';
 import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
@@ -17,6 +18,7 @@ import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import { askForScheduledJobs, runDueJobs } from '@repo/sync/runtime/job-runner.server';
 import { Database } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
+import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
 const org = testActor.organizationId;
@@ -55,8 +57,8 @@ function act<R>(change: ServerChange<R>, input: object) {
   });
 }
 
-const jobs = [pullBoards, readPosting];
-const runJobs = runDueJobs(jobs);
+const jobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel];
+const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 const stored = Effect.gen(function* () {
   return yield* readJobs(yield* Database, org);
@@ -210,6 +212,8 @@ test('the daily schedule pulls each organization that watches a company, once a 
         boardUrl: 'https://jobs.ashbyhq.com/brindle',
         at: nextAt(),
       });
+      yield* runJobs;
+      // The pull asks for the rating of the jobs it found; the model is not connected, so none runs.
       yield* runJobs;
       yield* act(deleteJobServer, { id: 'pull:ashby:brindle:101' });
       // Two asks in one day are one job.

@@ -1,7 +1,7 @@
 import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, optional, text } from '@repo/sync/contract/fields';
+import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
@@ -25,6 +25,9 @@ export const jobsLimits = {
   posting: 20_000,
   word: 60,
   words: 40,
+  fitSummary: 600,
+  fitLine: 300,
+  fitLines: 6,
 } as const;
 
 /** The stages of a job, in the order the owner moves a job through them. */
@@ -142,6 +145,72 @@ export const pullRecord = record('JobPull', {
   groups: [organizationGroup.ofScope],
 });
 export type Pull = RowOf<typeof pullRecord>;
+
+/**
+ * The states of a fit rating: the server is rating the job, it rated it, or
+ * it could not. A job with no fit record has no rating.
+ */
+export const fitStates = ['rating', 'rated', 'failed'] as const;
+
+/**
+ * Why the studio could not rate a job, or '' for a rating that worked. The
+ * first three stop a rating before the model call. The rest are the problems
+ * of a model call that failed, as `@repo/model` names them.
+ */
+const modelProblems = ['refused', 'too-long', 'busy', 'no-answer', 'key-refused'] as const;
+export const fitProblems = [
+  ...(['', 'not-connected', 'empty-bank', 'no-posting'] as const),
+  ...modelProblems,
+  ...(['rejected', 'unreadable'] as const),
+] as const;
+export type FitProblem = (typeof fitProblems)[number];
+
+/** What a fit rating says to do. */
+export const recommendations = ['Apply', 'Maybe', 'Skip'] as const;
+export type Recommendation = (typeof recommendations)[number];
+
+const fitLine = text({ max: jobsLimits.fitLine });
+
+/**
+ * The fit rating of one job, with the ID of the job. Only the server writes
+ * it, from the posting, the bank and the preferences. `score` is 1 to 10,
+ * and 0 before the first rating. Each strength names the bank facts behind
+ * it by their IDs; the server keeps only IDs that the bank holds, and drops
+ * a strength with none. The screen shows each fact as the bank's own
+ * sentence. `bankVersion` is `bankVersionOf` of the bank the rating read, so
+ * the studio can tell that the bank changed since. A new rating keeps the
+ * fields of the last one while it runs.
+ */
+export const fitRecord = record('Fit', {
+  fields: {
+    id: 'string',
+    state: oneOf(...fitStates),
+    problem: oneOf(...fitProblems),
+    score: 'integer',
+    recommendation: oneOf('', ...recommendations),
+    summary: text({ max: jobsLimits.fitSummary }),
+    strengths: list(shape({ text: fitLine, factIds: list('string') })),
+    gaps: list(fitLine),
+    bankVersion: 'string',
+    requestedAt: 'string',
+    ratedAt: 'string',
+  },
+  groups: [organizationGroup.ofScope],
+});
+export type Fit = RowOf<typeof fitRecord>;
+
+/** The ID of the one model status record of an organization. */
+export const fitStatusId = 'fit';
+
+/**
+ * Whether the studio's model is connected, so a screen offers a rating only
+ * when one can run. The server checks it every minute and at each rating.
+ */
+export const fitStatusRecord = record('FitStatus', {
+  fields: { id: 'string', connected: 'boolean', checkedAt: 'string' },
+  groups: [organizationGroup.ofScope],
+});
+export type FitStatus = RowOf<typeof fitStatusRecord>;
 
 /**
  * Watches a company. The screen passes the board link as `boardOf` in
@@ -262,6 +331,19 @@ export const deleteJob = command('jobs/delete-job', {
 });
 
 /**
+ * Asks the server to rate a job against the bank, or to rate it again. It
+ * waits for the server, which marks the rating as running and rates the job
+ * after the commit. The model call never runs inside the command.
+ */
+export const rateJob = command('jobs/rate-job', {
+  input: { id: 'string', at: 'now' },
+  waits: 'server',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
  * Reads job boards and writes the postings that suit the preferences as
  * jobs. `companyId` names one watched company, or '' for each of them. The
  * daily schedule runs it with no organization, for each organization that
@@ -272,8 +354,31 @@ export const pullBoardsJob = job('jobs/pull-boards', { payload: { companyId: 'st
 /** Reads the one posting of a job that the owner added from a link. */
 export const readPostingJob = job('jobs/read-posting', { payload: { jobId: 'string' } });
 
+/**
+ * Rates one job. `asked` is true when the owner pressed "Rate this job":
+ * then a rating that cannot run says why. A rating the server starts by
+ * itself does nothing when the model is not connected or the bank is empty.
+ */
+export const rateJobJob = job('jobs/rate', { payload: { jobId: 'string', asked: 'boolean' } });
+
+/**
+ * Rates the newest jobs that a pull found since `since`, at most 25 of them,
+ * two at a time. A job with a rating already is left alone.
+ */
+export const rateNewJobsJob = job('jobs/rate-new', { payload: { since: 'string' } });
+
+/** Checks whether the model is connected, and writes the fit status of each organization with jobs. */
+export const checkModelJob = job('jobs/check-model', { payload: {} });
+
 export const jobsContract = defineContract('jobs', {
-  records: [watchedCompanyRecord, preferencesRecord, jobRecord, pullRecord],
+  records: [
+    watchedCompanyRecord,
+    preferencesRecord,
+    jobRecord,
+    pullRecord,
+    fitRecord,
+    fitStatusRecord,
+  ],
   commands: [
     addCompany,
     editCompany,
@@ -284,8 +389,9 @@ export const jobsContract = defineContract('jobs', {
     editJob,
     setStage,
     deleteJob,
+    rateJob,
   ],
   loads: [],
-  jobs: [pullBoardsJob, readPostingJob],
+  jobs: [pullBoardsJob, readPostingJob, rateJobJob, rateNewJobsJob, checkModelJob],
   routes: [],
 });

@@ -53,6 +53,9 @@
     },
     {
       "path": "./packages/jobs"
+    },
+    {
+      "path": "./packages/model"
     }
   ]
 }

@@ -28,6 +28,10 @@ export type RunnableJob<R = never> = {
   readonly execute: (payload: unknown, context: JobContext) => Effect.Effect<void, unknown, R>;
 };
 
+/** The services that a list of jobs needs, so a server app can name them for its job runner. */
+export type JobServicesOf<Jobs extends ReadonlyArray<RunnableJob<unknown>>> =
+  Jobs[number] extends RunnableJob<infer R> ? R : never;
+
 /** A job, with the payload type that `enqueue` checks. */
 export type Job<Payload, R = never> = RunnableJob<R> & {
   readonly encode: (payload: Payload) => unknown;

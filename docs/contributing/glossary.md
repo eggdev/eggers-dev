@@ -106,6 +106,7 @@ These terms come from the
 | Access rule              | The required `access` field of a command: `'organization'` or `'group'`. The server checks it before the server change runs.       | permission check (for this)   |
 | Permission               | The optional `permission` of a command, such as `project:publish`. The server checks it after the access rule, through `allows`.   | role check (for this)         |
 | Read tool                | An agent tool that a load function's `tool` declaration makes. It has a list tool and a get tool, and both only read.              | query tool, search tool       |
+| Studio model             | The Claude model that the server calls through `packages/model`. It is not a `Model` of the object pool.                           | AI, LLM (in prose)            |
 | Refusal code             | A kebab-case code that a server change gives with `refuse`. A command lists its own codes in `refuses`, beside the built-in codes. | error code (for this), status |
 
 ## Checks and process

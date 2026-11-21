@@ -1,4 +1,7 @@
 import {
+  fitRecord,
+  fitStatusId,
+  fitStatusRecord,
   jobRecord,
   preferencesId,
   preferencesRecord,
@@ -6,7 +9,7 @@ import {
   pullRecord,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
-import type { Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { Fit, Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import { useRecord, useRecords } from '@repo/sync/ui/sync-provider';
 
@@ -50,4 +53,22 @@ export function usePreferences(): Omit<Preferences, 'id' | 'updatedAt'> {
 /** The state of the pull of job boards, or undefined before the first pull. */
 export function usePull(): Pull | undefined {
   return useRecord(pullRecord, pullId);
+}
+
+/** The fit rating of a job, or undefined while it has none. */
+export function useFit(jobId: string): Fit | undefined {
+  return useRecord(fitRecord, jobId);
+}
+
+/** The fit rating of each job, by the ID of the job, as the list rows read them. */
+export function useFits(): ReadonlyMap<string, Fit> {
+  return new Map(useRecords(fitRecord).map((fit) => [fit.id, fit]));
+}
+
+/**
+ * Whether the studio's model is connected: true, false, or undefined before
+ * the server first checked it. A screen offers a rating unless it is false.
+ */
+export function useModelConnected(): boolean | undefined {
+  return useRecord(fitStatusRecord, fitStatusId)?.connected;
 }

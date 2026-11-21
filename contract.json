@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "b42d07f60a1bf3f2",
+  "digest": "dd65ff13bb480aaf",
   "since": null,
   "breaks": [],
   "records": [
@@ -18,6 +18,82 @@
           "max": 500
         },
         "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "Fit",
+      "contract": "jobs",
+      "fields": {
+        "bankVersion": "string",
+        "gaps": {
+          "kind": "list",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 300
+          }
+        },
+        "id": "string",
+        "problem": {
+          "kind": "enum",
+          "values": [
+            "",
+            "busy",
+            "empty-bank",
+            "key-refused",
+            "no-answer",
+            "no-posting",
+            "not-connected",
+            "refused",
+            "rejected",
+            "too-long",
+            "unreadable"
+          ]
+        },
+        "ratedAt": "string",
+        "recommendation": {
+          "kind": "enum",
+          "values": ["", "Apply", "Maybe", "Skip"]
+        },
+        "requestedAt": "string",
+        "score": "integer",
+        "state": {
+          "kind": "enum",
+          "values": ["failed", "rated", "rating"]
+        },
+        "strengths": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "factIds": {
+                "kind": "list",
+                "of": "string"
+              },
+              "text": {
+                "kind": "string",
+                "min": 0,
+                "max": 300
+              }
+            }
+          }
+        },
+        "summary": {
+          "kind": "string",
+          "min": 0,
+          "max": 600
+        }
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "FitStatus",
+      "contract": "jobs",
+      "fields": {
+        "checkedAt": "string",
+        "connected": "boolean",
+        "id": "string"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -938,6 +1014,19 @@
       "tool": "none"
     },
     {
+      "name": "jobs/rate-job",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "id": "string"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
       "name": "jobs/remove-company",
       "contract": "jobs",
       "input": {
@@ -1142,10 +1231,30 @@
   ],
   "jobs": [
     {
+      "name": "jobs/check-model",
+      "contract": "jobs",
+      "payload": {}
+    },
+    {
       "name": "jobs/pull-boards",
       "contract": "jobs",
       "payload": {
         "companyId": "string"
+      }
+    },
+    {
+      "name": "jobs/rate",
+      "contract": "jobs",
+      "payload": {
+        "asked": "boolean",
+        "jobId": "string"
+      }
+    },
+    {
+      "name": "jobs/rate-new",
+      "contract": "jobs",
+      "payload": {
+        "since": "string"
       }
     },
     {

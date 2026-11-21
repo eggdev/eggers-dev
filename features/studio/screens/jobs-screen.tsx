@@ -16,7 +16,7 @@ import { List } from '@repo/design-system/ui/list';
 import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
-import { useCompanies, useJobs } from '@repo/jobs/ui/use-jobs';
+import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -60,6 +60,7 @@ const emptyFilter: Record<string, { title: string; body: string }> = {
  */
 export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
   const jobs = useJobs();
+  const fits = useFits();
   const companies = useCompanies();
   const { Link, PlaceScreen } = useStudioRouter();
   const filter = filterOf(stageId);
@@ -197,7 +198,7 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
           {shown.length > 0 ? (
             <List variant="flush" aria-label={`${filter.label} jobs, newest first`}>
               {shown.map((job) => (
-                <JobListRow key={job.id} job={job} />
+                <JobListRow key={job.id} job={job} fit={fits.get(job.id)} />
               ))}
             </List>
           ) : null}

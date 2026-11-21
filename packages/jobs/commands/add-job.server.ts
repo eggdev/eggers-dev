@@ -1,5 +1,6 @@
 import { boardOf, isWebAddress, postingKeyOf } from '@repo/jobs/contract/boards';
 import { addJob } from '@repo/jobs/contract/jobs';
+import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { findJobByPosting, jobChange, saveJob, undismissPosting } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
@@ -68,8 +69,17 @@ export const addJobServer = serverChange(addJob, {
         foundAt: now,
         updatedAt: now,
       });
+      const outbox = yield* Outbox;
+      if (!read && typed.posting !== '') {
+        // A job the owner types is rated by itself, when the model and the bank allow it.
+        yield* outbox.enqueue(
+          db,
+          rateJobs,
+          { jobId: input.id, asked: false },
+          { id: `jobs/rate:${organizationId}:${input.id}:added`, organizationId },
+        );
+      }
       if (read) {
-        const outbox = yield* Outbox;
         yield* outbox.enqueue(
           db,
           readPosting,

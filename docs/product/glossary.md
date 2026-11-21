@@ -60,4 +60,5 @@ these words.
 | **Recommendation**  | The one word of a fit rating: Apply, Maybe or Skip.                                                                    |
 | **Strength**        | Something in the bank that answers what the job asks for. It names the facts behind it.                                |
 | **Gap**             | Something the job asks for that the bank does not answer.                                                              |
+| **Stale**           | A fit rating made before the last change to the bank. The studio offers to rate the job again.                         |
 | **Resume**          | The document the studio writes for one job, from the information.                                                      |

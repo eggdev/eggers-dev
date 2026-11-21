@@ -1,11 +1,13 @@
 import { deleteJob } from '@repo/jobs/contract/jobs';
+import { deleteFitRow, fitRemoval } from '@repo/jobs/repo/fits';
 import { deleteJobRow, dismissPosting, jobRemoval } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
 /**
  * Deletes a job, and remembers its posting in the same transaction, so a
- * later pull does not add it again. A job that is gone already stays gone.
+ * later pull does not add it again. Its fit rating goes with it. A job that
+ * is gone already stays gone.
  */
 export const deleteJobServer = serverChange(deleteJob, {
   run: (input, { db, actor }) =>
@@ -18,6 +20,7 @@ export const deleteJobServer = serverChange(deleteJob, {
           yield* dismissPosting(db, organizationId, row.postingKey, now);
         }
       }
-      return rows.map(jobRemoval);
+      const fits = yield* deleteFitRow(db, organizationId, input.id);
+      return [...rows.map(jobRemoval), ...fits.map(fitRemoval)];
     }),
 });

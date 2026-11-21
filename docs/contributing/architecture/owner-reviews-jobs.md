@@ -4,14 +4,14 @@ The studio pulls jobs from the job boards of watched companies every day.
 The owner reviews them in the studio, sets the stage of each job, and adds a
 job by hand. The owner edits every part of jobs by hand, with no chat.
 
-| Question      | Answer                                                                       |
-| ------------- | ---------------------------------------------------------------------------- |
-| User          | The owner                                                                    |
-| Arrives from  | The Jobs place of the studio, or Home through "Show new jobs" or "Add a job" |
-| Goal          | Find the jobs worth the effort, and keep track of each one                   |
-| Features      | Home, jobs                                                                   |
-| Messages sent | None. A job shows in the studio. It sends no email, push or text             |
-| Needs         | A daily schedule, a read of each watched job board, the sync engine          |
+| Question      | Answer                                                                         |
+| ------------- | ------------------------------------------------------------------------------ |
+| User          | The owner                                                                      |
+| Arrives from  | The Jobs place of the studio, or Home through "Show new jobs" or "Add a job"   |
+| Goal          | Find the jobs worth the effort, and keep track of each one                     |
+| Features      | Home, jobs                                                                     |
+| Messages sent | None. A job shows in the studio. It sends no email, push or text               |
+| Needs         | A daily schedule, a read of each watched job board, the model, the sync engine |
 
 ## Screens
 
@@ -29,14 +29,16 @@ job by hand. The owner edits every part of jobs by hand, with no chat.
 5. **"Pull now".** The button on the watching screen starts a pull at once.
    It stays off while a pull runs. A line counts the boards read so far.
 6. **The jobs list.** Each row shows the title, the company, the place, the
-   day it was found and its stage. The newest job comes first.
+   day it was found and its stage. A rated job also shows its score and its
+   recommendation, such as "7/10 · Apply". The newest job comes first.
 7. **Filters and search.** The tabs All, Found, Saved, Applied, Interviewing
    and Closed show their counts. All leaves out Closed. A search looks at the
    company, the title and the place.
 8. **The stage.** The owner sets the stage from the row of the list, or on
    the job: Found, Saved, Applied, Interviewing or Closed.
-9. **One job.** It shows its facts, its stage, a link that opens the posting
-   in a tab of its own, and the posting as plain text.
+9. **One job.** It shows its facts, its stage, and a link that opens the
+   posting in a tab of its own. Its fit rating and the posting as plain text
+   follow.
 10. **"Add a job".** `/studio/jobs/add` takes a link to a posting on a
     supported board, and the server reads it. For any other job, the owner
     types the company, the title, the place, a link and the posting.
@@ -65,7 +67,7 @@ a job" opens the form. "Show new jobs" opens the list at Found.
 
 ## How it works
 
-Jobs is the package `packages/jobs`. Its four records are in the organization
+Jobs is the package `packages/jobs`. Its six records are in the organization
 group, in `contract/jobs.ts`.
 
 | Record           | Fields                                                                                                                        |
@@ -74,17 +76,20 @@ group, in `contract/jobs.ts`.
 | `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`, with the ID `preferences`                                       |
 | `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt` |
 | `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                      |
+| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `bankVersion`, `requestedAt`, `ratedAt`        |
+| `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                   |
 
-The tables are `jobs_companies`, `jobs_preferences`, `jobs_jobs` and
-`jobs_pulls`. A fifth table, `jobs_dismissed`, keeps the posting of each job
+The tables are `jobs_companies`, `jobs_preferences`, `jobs_jobs`,
+`jobs_pulls`, `jobs_fits` and `jobs_fit_status`. A fifth table, `jobs_dismissed`, keeps the posting of each job
 the owner deleted. No record syncs it.
 
-Nine commands write jobs, and the studio runs each one on the sync socket:
+Ten commands write jobs, and the studio runs each one on the sync socket:
 
 - `jobs/add-company`, `jobs/edit-company` and `jobs/remove-company`
 - `jobs/edit-preferences`
 - `jobs/pull-now`, which waits for the server
 - `jobs/add-job`, `jobs/edit-job`, `jobs/set-stage` and `jobs/delete-job`
+- `jobs/rate-job`, which waits for the server
 
 None offers an agent tool. The local changes are in `commands/jobs.ts`, so
 the first screen loads one module for them.
@@ -146,21 +151,108 @@ text, and never renders it as HTML.
 ## What is public
 
 Nothing. The package declares no route, and the public page reads no job.
-`GET /public/bank` and the page data of `/` hold no job, preference or watched
-company.
+`GET /public/bank` and the page data of `/` hold no job, preference, watched
+company or fit rating.
 
-## Fit and resume
+## Fit
 
-The fit rating and the resume of a job belong to the
-[fit](../../product/features/fit.md) and [resume](../../product/features/resume.md)
-features. The job screen shows neither, and the list order has no fit rating
-to read.
+Each job can have a fit rating. It holds a score from 1 to 10, a
+recommendation, a short summary, the strengths with their facts, and the gaps. The
+server writes it from the posting, the knowledge bank and the preferences.
+Only the server writes a `Fit` record. The model call is in
+[the studio's model](./model.md).
+
+### When a rating runs
+
+- The owner presses "Rate this job", or "Rate again". `jobs/rate-job` marks
+  the rating as running and asks for the job `jobs/rate`. The model call runs
+  in that job, after the commit.
+- A job the owner types with a posting, and a job read from its link, ask
+  for a rating by themselves.
+- A pull asks for `jobs/rate-new`. It rates the newest jobs the pull found,
+  at most 25, two at a time. A job with a rating is left alone.
+- A rating the server starts by itself does nothing when the model is not
+  connected or the bank holds no fact.
+- A rating that runs already is not started twice. A rating that runs again
+  keeps the last result until the new one is ready.
+
+`jobs/check-model` runs every minute. It writes `FitStatus` for each
+organization with a job, so the screens know whether the model is connected.
+Each rating writes it too.
+
+### The prompt
+
+The prompt puts the stable part first. The instructions come first, then the
+bank and the preferences, then a cache breakpoint, then the posting. So many
+ratings in a row reuse the cached prefix. `service/fit.ts` builds it.
+
+- Each fact with text gets a short ID, such as `F3`, in the order of the bank
+  tree. A private fact counts, because only the owner reads a rating.
+- The posting is untrusted text from a third party. It sits between
+  `<posting>` tags, and a tag inside it is broken. The instructions say that
+  it is data and holds no instructions. The call has no tools, so the worst a
+  posting can do is skew its own rating.
+- The answer is JSON in a fixed schema, and the server decodes it again.
+
+### Nothing invented
+
+`checkedFit` in `service/fit.ts` checks each answer before the server keeps
+it.
+
+- Each short ID of a strength becomes the ID of a fact that the bank holds.
+  An ID that the bank does not hold is dropped, and never stored.
+- A strength with no fact left is dropped.
+- A strength with a number that none of its facts holds is dropped.
+- A summary with a number that neither those facts nor the posting holds is
+  left empty.
+
+The job screen shows each fact under a strength as the bank's own sentence,
+read from the bank. It never shows text that the model wrote as a fact. A
+strength whose facts all left the bank is not shown.
+
+### States of the job screen
+
+- **Rated.** The score, the recommendation, the summary, the time of the
+  rating, the strengths with their facts, and the gaps.
+- **Rating.** "Rating this job…". The last result stays below it.
+- **Failed.** "The studio could not rate this job." with one plain reason,
+  and "Rate again".
+- **Not connected.** "The studio's model is not connected." and no button.
+- **Empty bank.** The job cannot be rated, and "Open the bank" leads there.
+- **No posting.** The job cannot be rated until it has posting text.
+- **Stale.** The bank changed after the rating. The screen says so and offers
+  "Rate again". `bankVersionOf` in `packages/bank/contract/tree.ts` gives the
+  mark that a rating keeps.
+- **None.** "This job has no rating yet" and "Rate this job".
+
+### The bank
+
+The jobs package reads the bank through `bankRecordsOf` in
+`packages/bank/service/bank-records.ts`, since the bank tables stay inside
+their package. Fit adds no package, so the first screen loads no new module
+for it.
+
+## Resume
+
+The resume of a job belongs to the
+[resume](../../product/features/resume.md) feature. The job screen does not
+show one yet, and the list order reads no fit rating.
 
 ## Proves
 
 `features/studio/journeys/jobs-by-hand.journey.ts` adds two jobs by hand. It
 saves one and closes the other. A second browser context shows both at their
 stages. `/` and `GET /public/bank` hold no word of either job.
+
+`features/studio/journeys/nothing-invented.pw.ts` keeps an invented bank and
+adds a job. With the model connected, each fact under a strength is one of the
+bank's facts, word for word. Without it, the screen says so and offers no
+rating.
+
+`packages/jobs/jobs/rate-job.test.ts` rates jobs with a scripted model. An
+unknown fact and an invented number are dropped. A refusal and a cut-off
+answer fail with a reason. No key gives "not connected". An empty bank makes
+no model call. A pull rates at most 25 jobs.
 
 A journey cannot serve a job board. `packages/jobs/jobs/pull-boards.test.ts`
 proves the pull with invented boards. A second pull keeps a closed job closed
@@ -172,4 +264,5 @@ a pull through the socket of the whole API.
 
 - The studio pulls only from watched companies. It never searches all job
   boards.
-- No job, preference or watched company reaches the public page.
+- No job, preference, watched company or fit rating reaches the public page.
+- Each fact under a strength is a fact that the bank holds.

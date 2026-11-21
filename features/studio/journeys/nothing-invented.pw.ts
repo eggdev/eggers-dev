@@ -1,0 +1,111 @@
+/**
+ * nothing-invented: The owner keeps an invented bank and adds a job, and the fit rating of the job shows only the bank's own facts, or says plainly that it cannot run.
+ * State: retained
+ * Contract: docs/contributing/architecture/owner-reviews-jobs.md
+ * Actor and platform: the dev actor in the studio, web
+ * Entry: a cold deep link to `/studio/bank`, then `/studio/jobs/add`
+ * Prerequisites: the dev servers, from `mise exec -- bun run dev`. A rating runs only when `apps/api/.env.local` holds `ANTHROPIC_API_KEY`.
+ * Isolation and cleanup: each run gets an organization of its own through the development identity. Delete `.data/` to drop them all.
+ * Budget: 120 s
+ *
+ * | User action | Expected observation | Proof |
+ * | --- | --- | --- |
+ * | Add a role, a project and two facts | The status line says "All changes saved" | text assertions |
+ * | Type a job with its posting and add it | The job opens, and its rating starts by itself, or the screen says the model is not connected | text assertions |
+ * | Wait for the rating, when the model is connected | Each fact under a strength is one of the two facts of the bank, word for word, and each number in a strength stands in a fact under it | text assertions |
+ * | Read the job, when the model is not connected | It says "The studio's model is not connected.", and shows no score, no strength and no button to rate | text assertions |
+ *
+ * Failure condition: a strength shows a sentence that the bank does not hold, or a number that none of its facts holds, or the screen offers a rating that cannot run.
+ * Driver: `mise exec -- bun run journey nothing-invented`
+ * Evidence: the Playwright list output, an annotation that names the branch that ran, and a trace in `test-results/journeys/` on failure
+ * Limits: the dev servers decide whether the model is connected, so one run proves one branch, and the annotation names it. The server check that drops an unknown fact and an invented number is proven with a scripted model by `packages/jobs/jobs/rate-job.test.ts`, in each run.
+ */
+import { expect } from '@playwright/test';
+import { ownOrganization } from '@repo/journeys/testing/organization';
+import { test } from '@repo/journeys/testing/test';
+
+const employer = 'Quillfeather Systems';
+const facts = [
+  'Cut the queue backlog by 40 percent in one quarter.',
+  'Wrote the on-call guide that every new engineer reads.',
+];
+const title = 'Platform Engineer, Queues';
+const posting =
+  'Fernwick Maps runs the queues behind its delivery maps. You keep the queues fast, write guides for on-call engineers, and work in Go.';
+
+/** The numbers in a text, as the server check reads them. */
+const numbersIn = (text: string) =>
+  [...text.matchAll(/\d+(?:[.,]\d+)*/gu)].map((match) => match[0].replaceAll(',', ''));
+
+test('a fit rating shows only what the bank holds, or says why it cannot run', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await ownOrganization(page.context(), baseURL);
+  // Each studio screen stays mounted when hidden, so only a visible element counts.
+  const field = (label: string) =>
+    page.getByLabel(label, { exact: true }).filter({ visible: true });
+  const saved = page.getByText('All changes saved', { exact: true }).filter({ visible: true });
+
+  await page.goto('/studio/bank');
+  await page.getByRole('button', { name: 'Add your first role' }).filter({ visible: true }).click();
+  await field('Employer').fill(employer);
+  await field('Title').fill('Staff engineer');
+  await field('Employer').click();
+  await expect(saved).toBeVisible();
+  await page.getByRole('button', { name: 'Add a project' }).filter({ visible: true }).click();
+  await field('Name').fill('Payments queue');
+  await page.getByRole('button', { name: 'Add a fact' }).filter({ visible: true }).click();
+  await field('Fact 1').fill(facts[0] ?? '');
+  await field('Fact 1').press('Enter');
+  await field('Fact 2').fill(facts[1] ?? '');
+  await field('Name').click();
+  await expect(saved).toBeVisible();
+
+  await page.goto('/studio/jobs/add');
+  await field('Title').fill(title);
+  await field('Company').fill('Fernwick Maps');
+  await field('Posting text').fill(posting);
+  await page.getByRole('button', { name: 'Add job' }).filter({ visible: true }).click();
+  await expect(page.getByRole('heading', { name: title, level: 2 })).toBeVisible();
+
+  const notConnected = page.getByText("The studio's model is not connected.", { exact: true });
+  const strengths = page.getByRole('heading', { name: 'Strengths' });
+  const failed = page.getByText('The studio could not rate this job.', { exact: true });
+  await expect(notConnected.or(strengths).or(failed)).toBeVisible({ timeout: 90_000 });
+
+  if (await notConnected.isVisible()) {
+    test.info().annotations.push({
+      type: 'branch',
+      description: 'The model is not connected, so the screen says so and no rating ran.',
+    });
+    await expect(page.getByRole('button', { name: /^Rate/u })).toHaveCount(0);
+    await expect(strengths).toHaveCount(0);
+    await expect(page.getByLabel(/^Score/u)).toHaveCount(0);
+    return;
+  }
+  expect(await failed.isVisible(), 'The model call failed, so no rating can be checked.').toBe(
+    false,
+  );
+  test.info().annotations.push({
+    type: 'branch',
+    description: 'The model is connected, and each strength was checked against the bank.',
+  });
+  // The list of strengths follows its heading. Each item holds the strength, then each fact under it.
+  const list = strengths.locator('xpath=following-sibling::*[1]');
+  const rows = await list.getByRole('listitem').all();
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    const parts = await row.locator(':scope > *').allTextContents();
+    const [strength = '', ...cited] = parts.map((part) => part.trim()).filter(Boolean);
+    expect(cited.length).toBeGreaterThan(0);
+    for (const fact of cited) {
+      expect(facts).toContain(fact);
+    }
+    const known = new Set(cited.flatMap(numbersIn));
+    for (const number of numbersIn(strength)) {
+      expect(known.has(number), `${number} in "${strength}" stands in no cited fact`).toBe(true);
+    }
+  }
+});

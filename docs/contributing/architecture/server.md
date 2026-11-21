@@ -204,6 +204,10 @@ count over many rows. `packages/sync/service/jobs.ts` defines the parts.
 - `jobs/pull-boards` reads the job boards of the watched companies once a
   day. It calls the public APIs of Greenhouse, Lever and Ashby. See
   [the owner reviews jobs](./owner-reviews-jobs.md#the-pull).
+- `jobs/rate`, `jobs/rate-new` and `jobs/check-model` rate jobs with the
+  studio's model, and check whether it is connected. See
+  [the owner reviews jobs](./owner-reviews-jobs.md#fit) and
+  [the studio's model](./model.md).
 - `serverPackage` refuses a schedule of a job that its contract does not
   declare, when the module loads.
 

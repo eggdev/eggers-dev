@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -127,3 +128,46 @@ export const jobsDismissed = pgTable(
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.postingKey] })],
 );
+
+/** One strength of a fit rating: its sentence and the IDs of the bank facts behind it. */
+export type FitStrength = { readonly text: string; readonly factIds: ReadonlyArray<string> };
+
+/**
+ * The fit ratings, one for each rated job, with the ID of the job. Only the
+ * server writes a row. `rated_at` is null before the first rating ends.
+ */
+export const jobsFits = pgTable(
+  'jobs_fits',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    state: text('state').notNull().default('rating'),
+    problem: text('problem').notNull().default(''),
+    score: integer('score').notNull().default(0),
+    recommendation: text('recommendation').notNull().default(''),
+    summary: text('summary').notNull().default(''),
+    strengths: jsonb('strengths').$type<ReadonlyArray<FitStrength>>().notNull().default([]),
+    gaps: text('gaps')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    bankVersion: text('bank_version').notNull().default(''),
+    requestedAt: at('requested_at').notNull(),
+    ratedAt: at('rated_at'),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type FitRow = typeof jobsFits.$inferSelect;
+
+/** Whether the model is connected: one row for each organization, with the ID `fit`. */
+export const jobsFitStatus = pgTable(
+  'jobs_fit_status',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    connected: boolean('connected').notNull().default(false),
+    checkedAt: at('checked_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type FitStatusRow = typeof jobsFitStatus.$inferSelect;

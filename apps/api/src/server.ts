@@ -9,6 +9,7 @@ import { SyncServer } from '@repo/sync/runtime/server.server';
 import { Database } from '@repo/sync/service/database';
 import { eventLog } from '@repo/sync/service/event-log';
 import { OutboxLive } from '@repo/sync/service/jobs';
+import type { JobServicesOf } from '@repo/sync/service/jobs';
 import type { RouteServicesOf } from '@repo/sync/service/routes';
 import { serverOf } from '@repo/sync/service/server-package.server';
 import { SessionsLive } from '@repo/sync/service/sessions';
@@ -27,6 +28,14 @@ const {
   routes: packageRoutes,
   migrations,
 } = serverOf(packages);
+
+/** The schedules of the sync engine and the packages. */
+const allSchedules = [...syncSchedules, ...schedules];
+
+/** The services of every job and every scheduled job, so the job runner fits each package. */
+type JobServices =
+  | JobServicesOf<typeof jobs>
+  | JobServicesOf<Array<(typeof allSchedules)[number]['job']>>;
 
 /** The HTTP routes of the packages, and the MCP endpoint that serves each command with a `tool` declaration. */
 const routes = [
@@ -72,7 +81,7 @@ export function api<E, R>(database: Layer.Layer<Database | Wake, E, R>) {
     ),
   ).pipe(
     Layer.provide(RpcSerialization.layerJson),
-    Layer.provideMerge(JobRunner(jobs, [...syncSchedules, ...schedules], contracts)),
+    Layer.provideMerge(JobRunner<JobServices>(jobs, allSchedules, contracts)),
     Layer.provide(eventLog(contracts)),
     Layer.provide(OutboxLive),
     Layer.provide(SyncGroupsFromAccess),

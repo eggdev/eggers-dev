@@ -21,6 +21,12 @@
     },
     {
       "path": "../access/tsconfig.spec.json"
+    },
+    {
+      "path": "../bank/tsconfig.spec.json"
+    },
+    {
+      "path": "../model/tsconfig.spec.json"
     }
   ]
 }

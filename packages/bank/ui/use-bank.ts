@@ -1,5 +1,5 @@
 import { factRecord, projectRecord, roleRecord } from '@repo/bank/contract/bank';
-import { bankTree, factCountOf } from '@repo/bank/contract/tree';
+import { bankTree, bankVersionOf, factCountOf } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
 import { useRecords } from '@repo/sync/ui/sync-provider';
 
@@ -15,4 +15,9 @@ export function useBank(): BankTree {
 /** The number of facts in the bank, as the sidebar shows it. */
 export function useFactCount(): number {
   return factCountOf(useBank());
+}
+
+/** The mark of the state of the bank, which a fit rating keeps to tell that the bank changed since. */
+export function useBankVersion(): string {
+  return bankVersionOf(useRecords(roleRecord), useRecords(projectRecord), useRecords(factRecord));
 }
