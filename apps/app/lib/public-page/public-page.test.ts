@@ -19,6 +19,7 @@ const profile: PublicProfile = {
     { label: 'example.com/robin', url: 'https://example.com/robin' },
     { label: 'Code', url: 'https://code.example.com/rvale' },
   ],
+  updatedAt: '2026-11-21T12:00:00.000Z',
 };
 const sampleOwner = { profile, ...sampleBank };
 

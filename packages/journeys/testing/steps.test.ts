@@ -12,6 +12,7 @@ import {
   onSecond,
   open,
   see,
+  serverHead,
   serverHolds,
   submit,
   text,
@@ -114,6 +115,16 @@ test('serverHolds throws for a load function with no tool, and for a field that 
   expect(() => serverHolds(notesOf, 'general', 'spaceId', [])).toThrow(
     'The list tool of notes/of-space gives no `spaceId`. It gives: title.',
   );
+});
+
+test('serverHead names the path and the head, and runs on web only with its reason', () => {
+  expect(serverHead('/', { robots: 'noindex', canonical: null })).toEqual({
+    do: 'server-head',
+    path: '/',
+    head: { robots: 'noindex', canonical: null },
+    only: 'web',
+    why: 'a device app has no server HTML',
+  });
 });
 
 test('holds gives the model name of the record and the field it checks', () => {

@@ -73,7 +73,8 @@ test('the public form holds only what a visitor may see: no voice, no ID, no tim
       { label: 'example.com/robin', url: 'https://example.com/robin/' },
       { label: 'Code', url: 'https://code.example.com/rvale' },
     ],
+    updatedAt: at,
   });
   expect(JSON.stringify(shown)).not.toContain('jargon');
-  expect(Object.keys(shown)).not.toContain('updatedAt');
+  expect(Object.keys(shown)).not.toContain('voice');
 });

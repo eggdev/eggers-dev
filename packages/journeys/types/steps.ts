@@ -21,6 +21,23 @@ export type OutcomeExpected =
   | { readonly url?: string; readonly text: string };
 
 /**
+ * The head of a page as the server sends it, before any script runs. A field
+ * left out is not checked. `null` expects no such tag.
+ */
+export type ServerHead = {
+  readonly status?: number;
+  readonly title?: string;
+  /** The content of `<meta name="description">`. */
+  readonly description?: string | null;
+  /** The content of `<meta name="robots">`. */
+  readonly robots?: string | null;
+  /** The path of `<link rel="canonical">`, which must be absolute on the origin of the page. */
+  readonly canonical?: string | null;
+  /** The `@type` of the JSON-LD, and the `name` of its main entity. */
+  readonly structuredData?: { readonly type: string; readonly name: string } | null;
+};
+
+/**
  * The fields that each step may carry. `only: 'web'` leaves a step out of the
  * native flow, and `why` is the reason it has no native form. The native
  * compiler refuses a web-only step with no reason.
@@ -65,6 +82,7 @@ export type Step = Common &
       }
     | { readonly do: 'shot'; readonly name: string; readonly style?: string }
     | { readonly do: 'accessible'; readonly name: string }
+    | { readonly do: 'server-head'; readonly path: string; readonly head: ServerHead }
     | { readonly do: 'outcome'; readonly name: string; readonly expected: OutcomeExpected }
   );
 

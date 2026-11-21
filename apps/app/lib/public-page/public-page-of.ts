@@ -71,5 +71,6 @@ export function publicPageOf(owner: OwnerInformation): PublicPage | null {
     contact: contactOf(owner.profile),
     questions: owner.questions(first),
     projects: publicProjectsOf(owner.roles),
+    updatedAt: owner.profile.updatedAt,
   };
 }

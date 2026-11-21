@@ -91,8 +91,9 @@ export function editProblem(edit: Partial<Omit<Profile, 'id' | 'updatedAt'>>): s
 /**
  * The fields that a visitor may see of the profile, as the public route
  * sends them. The voice shapes the public chat, but the page does not show
- * it, so it is not here. An empty field is ''. The public page checks each
- * answer against these fields before it reads it.
+ * it, so it is not here. An empty field is ''. `updatedAt` is the ISO time of
+ * the last edit: the sitemap and the structured data of the page say it. The
+ * public page checks each answer against these fields before it reads it.
  */
 export const publicProfileFields = {
   name: 'string',
@@ -102,6 +103,7 @@ export const publicProfileFields = {
   phone: 'string',
   place: 'string',
   links: list(shape({ label: 'string', url: 'string' })),
+  updatedAt: 'string',
 } as const;
 export type PublicProfile = TypeOf<typeof publicProfileFields>;
 
@@ -126,5 +128,6 @@ export function publicProfileOf(profile: Profile): PublicProfile {
     phone: fieldProblem('phone', profile.phone) ? '' : profile.phone.trim(),
     place: profile.place.trim(),
     links,
+    updatedAt: profile.updatedAt,
   };
 }

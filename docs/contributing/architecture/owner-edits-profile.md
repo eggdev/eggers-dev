@@ -65,7 +65,8 @@ both run them.
 The public page reads it from `GET /public/profile` on the API. The route only
 reads. It answers `{ "profile": null }` before the first edit. After it, the
 answer holds the name, the headline, the pitch, the email, the phone, the
-place and the links. It holds no voice, no ID, no time and no sync data.
+place and the links. It also holds `updatedAt`, the time of the last edit,
+for the sitemap. It holds no voice, no ID and no sync data.
 `publicProfileOf` in `contract/checks.ts` picks these fields.
 
 The route finds the owner's organization through the `Owner` service of

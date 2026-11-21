@@ -9,8 +9,8 @@ import { HttpServerResponse } from 'effect/http';
 
 /**
  * The public read of the profile. Anyone may call it, so it only reads, and
- * it answers only the fields of `publicProfileOf`: no ID, no time, no voice
- * and no sync data. Before the first edit, `profile` is null. No shared cache
+ * it answers only the fields of `publicProfileOf`: no ID, no voice and no
+ * sync data. The time of the last edit is public: the sitemap says it. Before the first edit, `profile` is null. No shared cache
  * keeps the answer, so the next read sees the next edit.
  */
 export const readPublicProfileRoute = defineRoute(readPublicProfile, (request) =>

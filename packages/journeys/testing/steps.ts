@@ -5,7 +5,7 @@
  * them without a browser. See docs/contributing/end-to-end-testing.md#data-journeys.
  */
 
-import type { OutcomeExpected, Step, Target } from '@repo/journeys/types/steps';
+import type { OutcomeExpected, ServerHead, Step, Target } from '@repo/journeys/types/steps';
 import type { CommandDeclaration } from '@repo/sync/contract/command';
 import type { CallOf, Fields } from '@repo/sync/contract/fields';
 import type { Load, RecordDeclaration, RecordFields } from '@repo/sync/contract/record';
@@ -161,6 +161,19 @@ export function shot(name: string, options: { style?: string } = {}): Step {
 /** Runs axe on the page, and fails on a violation. */
 export function accessible(name: string): Step {
   return { do: 'accessible', name };
+}
+
+/**
+ * Reads the HTML that the server sends for `path`, with the cookies of the
+ * device and no script, and expects its head to match. A search engine and a
+ * link preview read this HTML. A device app has no server HTML, so the step
+ * runs on web only.
+ */
+export function serverHead(
+  path: string,
+  head: ServerHead,
+): Step & { readonly only: 'web'; readonly why: string } {
+  return { do: 'server-head', path, head, only: 'web', why: 'a device app has no server HTML' };
 }
 
 /** Asserts an outcome of the journey, with the stable name of the catalog. */

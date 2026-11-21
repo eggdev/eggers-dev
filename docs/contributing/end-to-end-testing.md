@@ -206,7 +206,8 @@ flow, so one journey runs on both platforms.
 
 Each step is data. `open`, `tap`, `fill`, `submit`, `see`, `gone`, `offline`,
 `shot`, `tool`, `serverHolds` and `outcome` have a native form. `settled`, `holds`, `accessible`,
-`advance` and a step on the second device have none. Mark such a step with `webOnly(...)`,
+`advance` and a step on the second device have none. `serverHead` has none either, and
+it carries its own web-only mark. Mark such a step with `webOnly(...)`,
 and the native compile leaves it out. A step with no native form and no mark
 fails the compile, and the error names the step. A flow whose last `tap`, `fill`, `submit` or `tool` has no check after it on
 the device fails too. A check is `see`, `gone` or `outcome`, and a flow with
@@ -279,6 +280,12 @@ the server holds for one group. It has the same form on web and on a device, and
 it asks again for a short time. On a device, a `see` after a `fill` matches the
 text that the flow typed. So `serverHolds` is the proof that the write left the
 device.
+
+`serverHead(path, head)` reads the HTML that the server sends for a path, with
+the cookies of the device. The browser parses it and runs no script. The step
+compares the status, the title, the description, the robots tag, the canonical
+address and the structured data with `head`. It proves what a search engine
+and a link preview read.
 
 A `tool` step calls `/mcp` on the API from the machine that drives the device, as
 the organization of the run. Maestro runs that call, so the write comes from

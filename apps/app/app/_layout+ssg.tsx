@@ -33,8 +33,11 @@ const description =
  * dark scheme of a first visit. The boot script then keeps it or removes it
  * from the stored choice, before the first paint.
  *
- * `title` is null on the public page, whose route writes its own title from
- * the owner's profile.
+ * `title` is null on the public page, whose route writes its own title, and
+ * the rest of its head, from the owner's profile. Each other route is the
+ * studio, the example notes route or an unknown address. Its document asks
+ * search engines not to index it or follow its links, in the HTML that the
+ * server sends, with no script.
  */
 function rootHtml(children: ReactNode, title: string | null) {
   if (Platform.OS !== 'web') {
@@ -55,6 +58,7 @@ function rootHtml(children: ReactNode, title: string | null) {
           <>
             <title>{title}</title>
             <meta name="description" content={description} />
+            <meta name="robots" content="noindex, nofollow" />
           </>
         )}
       </head>

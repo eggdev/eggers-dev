@@ -31,6 +31,8 @@ export type PublicPage = {
   readonly questions: ReadonlyArray<string>;
   /** The public facts that the public chat answers from. */
   readonly projects: ReadonlyArray<PublicProject>;
+  /** The ISO time of the last edit of the profile. */
+  readonly updatedAt: string;
 };
 
 /** An answer of the public chat, in the owner's voice. */

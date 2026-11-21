@@ -21,8 +21,9 @@ const retryAfterSeconds = 30;
 
 /**
  * The plain page of a failed read: a 503 with `Retry-After`. It holds no
- * profile, so a visitor never sees stale or invented data. The loader throws
- * it, and the server sends it in place of the page.
+ * profile, so a visitor never sees stale or invented data. A crawler reads
+ * the 503 as a pause, comes back, and indexes nothing of this page. The
+ * loader throws it, and the server sends it in place of the page.
  */
 function unavailable(): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>This page is unavailable</title></head><body style="font-family: system-ui, sans-serif; max-width: 36rem; margin: 0 auto; padding: 3rem 1rem; line-height: 1.5"><h1 style="font-size: 1.75rem">This page is unavailable for the moment</h1><p>The profile could not be read. Try again in a minute.</p></body></html>`;
@@ -32,6 +33,7 @@ function unavailable(): Response {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'retry-after': String(retryAfterSeconds),
+      'x-robots-tag': 'noindex',
     },
   });
 }

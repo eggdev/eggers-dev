@@ -8,7 +8,7 @@ import type { PoolRow } from '@repo/journeys/testing/pool';
 import { test } from '@repo/journeys/testing/test';
 import { callTool } from '@repo/journeys/testing/tools';
 import { snap } from '@repo/journeys/testing/visual';
-import type { Device, JourneyData, Step, Target } from '@repo/journeys/types/steps';
+import type { Device, JourneyData, ServerHead, Step, Target } from '@repo/journeys/types/steps';
 
 /**
  * The Playwright runner of a journey in data form. `journey(title, steps)`
@@ -75,6 +75,52 @@ async function serverValues(
     .toSorted();
 }
 
+/**
+ * The head of the HTML that the server sends for a path, with the cookies of
+ * the page. The browser parses the HTML and runs none of its scripts. Only
+ * the fields that `expected` names are read.
+ */
+async function serverHeadOf(
+  page: Page,
+  path: string,
+  expected: ServerHead,
+): Promise<{ head: ServerHead; url: string }> {
+  const response = await page.request.get(path);
+  const parsed = await page.evaluate(
+    (html) => {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const content = (selector: string) =>
+        doc.querySelector(selector)?.getAttribute('content') ?? null;
+      const json = doc.querySelector('script[type="application/ld+json"]')?.textContent;
+      // A JSON-LD document is an object. `Reflect.get` throws on any other value, and fails the step.
+      const data: object | null = json ? JSON.parse(json) : null;
+      const entity: object = data ? (Reflect.get(data, 'mainEntity') ?? {}) : {};
+      return {
+        title: doc.title,
+        description: content('meta[name="description"]'),
+        robots: content('meta[name="robots"]'),
+        canonical: doc.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
+        structuredData: data
+          ? { type: String(Reflect.get(data, '@type')), name: String(Reflect.get(entity, 'name')) }
+          : null,
+      };
+    },
+    await response.text(),
+  );
+  const actual: ServerHead = { status: response.status(), ...parsed };
+  const head = Object.fromEntries(
+    Object.keys(expected).map((key) => [key, Reflect.get(actual, key)]),
+  );
+  return { head, url: response.url() };
+}
+
+/** The expected head, with the canonical path as the absolute address on the origin of the page. */
+function absoluteHead(expected: ServerHead, url: string): ServerHead {
+  return typeof expected.canonical === 'string'
+    ? { ...expected, canonical: new URL(expected.canonical, url).href }
+    : expected;
+}
+
 /** Runs one step on its page. */
 async function runStep(step: Step, pageOf: (device: Device) => Promise<Page>): Promise<void> {
   const page = await pageOf(step.on ?? 'first');
@@ -111,6 +157,9 @@ async function runStep(step: Step, pageOf: (device: Device) => Promise<Page>): P
     await snap(page, step.name, step.style === undefined ? {} : { style: step.style });
   } else if (step.do === 'accessible') {
     await accessible(page, step.name);
+  } else if (step.do === 'server-head') {
+    const { head, url } = await serverHeadOf(page, step.path, step.head);
+    expect(head).toEqual(absoluteHead(step.head, url));
   } else {
     await outcomes(page)(step.name, step.expected);
   }

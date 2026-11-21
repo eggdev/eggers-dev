@@ -10,6 +10,8 @@ type ContactHref = `mailto:${string}` | `tel:${string}` | `https://${string}` | 
 /** The router's link, which the app passes in. Only the app may import the router. */
 export type ContactLink = ComponentType<{
   readonly href: ContactHref;
+  /** `me noopener` on a link to another profile of the owner. */
+  readonly rel?: string;
   readonly className: string;
   readonly children: string;
 }>;
@@ -31,6 +33,15 @@ function webHref(url: string): ContactHref | undefined {
   return url.startsWith('http://') ? `http://${url.slice('http://'.length)}` : undefined;
 }
 
+/** A phone number as a `tel:` address: its digits, with a leading `+`. */
+const dialable = (phone: string) => phone.replaceAll(/[^\d+]/gu, '');
+
+/**
+ * `rel` of a link to another profile of the owner. `me` tells a search engine
+ * and a site such as Mastodon that the same person owns both pages.
+ */
+const profileRel = 'me noopener';
+
 /** The contact details, each a real link. The loader leaves out an empty field. */
 export function ContactList({
   contact,
@@ -39,12 +50,14 @@ export function ContactList({
   readonly contact: Contact;
   readonly Link: ContactLink;
 }) {
-  const links: Array<{ label: string; href: ContactHref }> = [
+  const links: Array<{ label: string; href: ContactHref; rel?: string }> = [
     ...(contact.email ? [{ label: contact.email, href: `mailto:${contact.email}` as const }] : []),
-    ...(contact.phone ? [{ label: contact.phone, href: `tel:${contact.phone}` as const }] : []),
+    ...(contact.phone
+      ? [{ label: contact.phone, href: `tel:${dialable(contact.phone)}` as const }]
+      : []),
     ...(contact.links ?? []).flatMap((link) => {
       const href = webHref(link.url);
-      return href ? [{ label: link.label, href }] : [];
+      return href ? [{ label: link.label, href, rel: profileRel }] : [];
     }),
   ];
   return (
@@ -55,7 +68,7 @@ export function ContactList({
     >
       {links.map((link) => (
         <View key={link.label} role="listitem">
-          <Link href={link.href} className={contactLink}>
+          <Link href={link.href} rel={link.rel} className={contactLink}>
             {link.label}
           </Link>
         </View>

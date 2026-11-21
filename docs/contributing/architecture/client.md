@@ -177,6 +177,57 @@ The product has two surfaces, and each renders in its own place. See
   `dark` class. The boot script removes it for a stored light scheme, before
   the first paint.
 
+## What search engines read
+
+The public page is the one surface that a search engine may index. Each tag
+is in the HTML that the server sends, so no tag needs a script. Each value
+comes from the profile.
+
+`seoOf` in `apps/app/lib/public-page/seo.ts` builds the head of `/`. The
+loader calls it on the server, so its code stays out of the first screen.
+
+| Tag                         | Value with a profile                                                            | Value with no name        |
+| --------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
+| `<title>`                   | "Name · Headline", or the name alone                                            | "This page is not set up" |
+| `<meta name="description">` | The pitch on one line, cut to 155 characters, or the headline                   | None                      |
+| `<meta name="robots">`      | `index, follow`                                                                 | `noindex`                 |
+| `<link rel="canonical">`    | The origin and `/`, with no query                                               | None                      |
+| Open Graph and Twitter      | `og:type` `profile`, the title, the description, the address, the name, `en_US` | None                      |
+| JSON-LD                     | A `ProfilePage` whose `mainEntity` is a `Person`                                | None                      |
+
+- **The structured data says only what the profile says.** The `Person`
+  holds the name, the pitch as `description` and the headline as
+  `disambiguatingDescription`. It holds the email, the phone, the address
+  and each link as `sameAs`.
+- **The headline is not a job title.** It is free text, so it is not
+  `jobTitle`. The place is free text too, so it maps to no address.
+- **No profile text can close the JSON-LD element.** `scriptJson` writes each
+  `<` as `\u003c`, and each `>` and `&` the same way.
+- **The page has no preview image.** The product holds no photo, so the page
+  sends no `og:image`. A preview shows the title and the description.
+- **The origin comes from the request.** `siteOrigin` in
+  `apps/app/lib/public-page/site-origin.ts` reads `X-Forwarded-Host` and
+  `X-Forwarded-Proto`, then `Host`. A deploy sets `SITE_ORIGIN`, and it wins.
+  A value of `SITE_ORIGIN` that is not an http or https address throws.
+- **Each contact detail is a real link.** The email is a `mailto:` link and
+  the phone is a `tel:` link. Each profile link carries `rel="me noopener"`.
+- **A failed read is not indexed.** The 503 page keeps `Retry-After: 30` and
+  adds `X-Robots-Tag: noindex`. A crawler comes back later.
+
+The web app serves two files for crawlers, from
+`apps/app/lib/public-page/crawl.ts`:
+
+- `/robots.txt` allows `/`, disallows `/studio` and `/notes`, and names the
+  sitemap. `/studio` with no slash also covers each address under it.
+- `/sitemap.xml` lists `/` with `updatedAt` as `lastmod`. With no name in the
+  profile, it lists no page and stays valid.
+
+Each other route asks search engines to keep out. The root layout writes
+`<meta name="robots" content="noindex, nofollow">` into the document of the
+studio, the notes route and an unknown address. One answers an unknown address
+with status 404. The `public-page-open` and `one-copy` journeys check this HTML
+with `serverHead`.
+
 ## Where the screens read
 
 Each screen of the studio reads one source, `Studio` in

@@ -13,6 +13,7 @@
  * | Open the profile of a new owner | The form shows, and axe finds no violation | heading assertion, axe check, `profile-open` screenshots |
  * | Type a name and a headline, then leave the field | The status line says "All changes saved": the server confirmed the edit | text assertion |
  * | A visitor opens the public page in a new browser context | The page shows the name and the headline, and its chat names the owner | heading and text assertions, axe check |
+ * | A search engine reads the server HTML of `/` | The title, the description, the canonical address and the structured data come from the profile | `serverHead` assertion |
  *
  * Failure condition: the public page shows "This page is not set up", or an older name, after the studio said "All changes saved".
  * Driver: `mise exec -- bun run journey one-copy`
@@ -28,6 +29,7 @@ import {
   onSecond,
   open,
   see,
+  serverHead,
   shot,
   tap,
   text,
@@ -56,4 +58,15 @@ export const oneCopy = journey('a profile edit in the studio shows on the public
   webOnly(onSecond(see(text(headline))), oneDevice),
   webOnly(onSecond(see(heading('Ask about Avery’s work'))), oneDevice),
   webOnly(onSecond(accessible('public page with the profile')), oneDevice),
+  // The profile has no pitch, so the headline describes the page.
+  onSecond(
+    serverHead('/', {
+      status: 200,
+      title: `${name} · ${headline}`,
+      description: headline,
+      robots: 'index, follow',
+      canonical: '/',
+      structuredData: { type: 'ProfilePage', name },
+    }),
+  ),
 ]);

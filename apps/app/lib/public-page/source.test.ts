@@ -10,6 +10,7 @@ const profile = {
   phone: '',
   place: '',
   links: [],
+  updatedAt: '2026-11-21T12:00:00.000Z',
 };
 
 /** A stand-in API that answers each read with one body and status. */
@@ -50,6 +51,7 @@ test('an API that cannot be reached gives a plain 503 page with Retry-After, and
   const response = await thrown();
   expect(response?.status).toBe(503);
   expect(response?.headers.get('retry-after')).toBe('30');
+  expect(response?.headers.get('x-robots-tag')).toBe('noindex');
   expect(await response?.text()).toContain('This page is unavailable for the moment');
 });
 
