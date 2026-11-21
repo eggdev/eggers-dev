@@ -53,9 +53,6 @@ const idOf = (params: object | undefined) =>
 function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   const stack = tabs?.routes.find((route) => route.name === tab)?.state;
   const top = stack?.routes[stack.index ?? stack.routes.length - 1];
-  if (top?.name === 'public') {
-    return paths.publicPage;
-  }
   const id = idOf(top?.params);
   if (!top || !id) {
     return undefined;

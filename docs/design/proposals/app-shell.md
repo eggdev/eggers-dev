@@ -4,7 +4,7 @@ status: proposed
 date: 2026-11-20
 issue: ''
 screen: apps/app/app/index.tsx
-prototype: apps/app/app/proposals/app-shell/_layout.tsx
+prototype: apps/app/app/proposals/app-shell+spa/_layout.tsx
 gallery: /proposals/app-shell
 directions: [today, workbench, studio-shell]
 adopted: ''
@@ -64,10 +64,21 @@ another place the input is one compact line, and its placeholder names the
 place. A message sent there goes into the Home chat, and the shell opens Home.
 
 Each place is a tab, and each tab holds a stack. Jobs pushes a job, then its
-resume. The knowledge bank pushes a project. The profile pushes a preview of
-the public page. A tab keeps its pushed screen while the owner opens another.
+resume. The knowledge bank pushes a project. A tab keeps its pushed screen
+while the owner opens another.
 
-The routes live in `apps/app/app/proposals/app-shell/`. On the web, One's
+"View public page", in the sidebar and in the profile, is a plain link. It
+leaves the studio and opens the public page at `/proposals/public-page`. The
+public page has no sidebar, no tab bar and no studio chat. It shows the
+profile, then a public chat with suggested questions and canned answers. An
+answer uses no fact marked "Private". The browser Back button returns to the
+studio.
+
+The studio routes live in `apps/app/app/proposals/app-shell+spa/`, so the
+browser renders them. The public page is
+`apps/app/app/proposals/public-page+ssg.tsx`. It renders at build time, and
+the chat works once its script loads. Its code is in `apps/app/lib/proposals/public-page/`.
+On the web, One's
 headless `Tabs` and `Stack` keep the state, and the shell draws the frame. A
 native build uses One's `Tabs` and a native `Stack` in each tab. `NativeTabs`
 needs two native modules, so it waits for the owner's approval.

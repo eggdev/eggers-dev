@@ -127,6 +127,32 @@ as a length limit, lives in `contract/`. See `maxTitleLength` in
 - The `one-gate` lint rule rejects a navigation to a gated route from any file
   other than its gate.
 
+## Where each surface renders
+
+The product has two surfaces, and each renders in its own place. See
+[single-page app](../../principles/single-page-app.md).
+
+- **The studio renders in the browser.** The default render mode is `spa`. The
+  studio routes of the app shell proposal sit in
+  `apps/app/app/proposals/app-shell+spa/`, so the folder names the mode too.
+  Their server HTML holds the document and no content.
+- **The public page renders at build time.** Its route is
+  `apps/app/app/proposals/public-page+ssg.tsx`. Its HTML holds the profile, the
+  suggested questions and the chat input before any script runs. The public
+  chat works once the script of the page loads.
+- **The public page uses no local database and no sync socket.** The root
+  layout lists it in `publicRoutes`. A public route renders with no boot gate,
+  no `SyncProvider` and no app bar.
+- **A route that renders on the server carries the native web styles.** React
+  Native for Web writes its style rules only in the browser. `ServerStyles` in
+  the root layout writes them into the HTML, in a CSS layer, so the page does
+  not shift when its script loads.
+- **A proposal route renders on the server in development only.** The route
+  loads its code through `devOnly`, and the development server waits for it. A
+  production build leaves the proposal code out, and the route renders nothing.
+
+`tools/server-rendered-routes.yaml` names the public page and its reason.
+
 ## Profiles
 
 Kickoff picks one profile for each client app. The React core stays the same.
@@ -359,6 +385,7 @@ cases.
 ## What to read when changing it
 
 - `apps/app/app/_layout+ssg.tsx`, `apps/app/app/notes.tsx` and `apps/app/lib/boot.ts`
+- `tools/server-rendered-routes.yaml`
 - `packages/sync/ui/sync-provider.tsx`
 - [Client performance](./client-performance.md)
 - [Lint rules for client code](../setup/lint-rules.md#client-code)

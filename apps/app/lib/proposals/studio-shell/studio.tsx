@@ -27,14 +27,15 @@ export function useStudioShell(): Studio {
 
 /**
  * The address of each screen. Adoption moves the route folder, and changes
- * the prefix here.
+ * the prefix here. The public page is not a studio screen: a link to it
+ * leaves the shell.
  */
 export const paths = {
   home: '/proposals/app-shell',
   jobs: '/proposals/app-shell/jobs',
   bank: '/proposals/app-shell/bank',
   profile: '/proposals/app-shell/profile',
-  publicPage: '/proposals/app-shell/profile/public',
+  publicPage: '/proposals/public-page',
   job: (id: string): Href => `/proposals/app-shell/jobs/${id}`,
   resume: (id: string): Href => `/proposals/app-shell/jobs/${id}/resume`,
   project: (id: string): Href => `/proposals/app-shell/bank/${id}`,

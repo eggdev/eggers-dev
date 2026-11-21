@@ -5,9 +5,9 @@ import { Notice } from '@repo/design-system/ui/notice';
 import { Screen } from '@repo/design-system/ui/screen';
 import { Text } from '@repo/design-system/ui/text';
 import { SyncProvider } from '@repo/sync/ui/sync-provider';
-import { Link, Slot, Stack, usePathname } from 'one';
+import { Link, Slot, Stack, usePathname, useServerHeadInsertion } from 'one';
 import type { ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { retryBoot, useBoot } from '@/lib/boot';
 import { bootScript } from '@/lib/boot-script';
@@ -46,20 +46,55 @@ function rootHtml(children: ReactNode) {
   );
 }
 
+/** The rules that React Native for Web holds so far. Its types leave `getSheet` out. */
+function nativeWebRules(): string {
+  const getSheet: unknown = Reflect.get(StyleSheet, 'getSheet');
+  if (typeof getSheet !== 'function') {
+    return '';
+  }
+  const sheet: unknown = getSheet();
+  return typeof sheet === 'object' && sheet && 'textContent' in sheet
+    ? String(sheet.textContent)
+    : '';
+}
+
 /**
- * The root layout of the web and the native app. Until the app has read the
- * local database, the page shows its background and no route. The first frame
- * of a screen is then its data, with no loading state before it. The web
- * renders the matched route under the bar of the app, and the native app
- * stacks its screens.
+ * The style rules of React Native for Web, in the HTML of a route that the
+ * server renders. React Native for Web writes its rules, such as the flex
+ * layout of each `View`, into the page only in the browser. Without them the
+ * HTML lays out differently before the script runs, and the page shifts.
+ * One adds the element at the end of `<head>`, after the Tailwind stylesheet.
+ * The rules sit in a layer, so each Tailwind class still wins, as it does in
+ * the browser. The browser adds its own sheet later, with another id.
  */
-export default function Layout() {
+function ServerStyles() {
+  useServerHeadInsertion(() => (
+    <style id="react-native-stylesheet-server">{`@layer react-native-web{${nativeWebRules()}}`}</style>
+  ));
+  return null;
+}
+
+/**
+ * The routes that a visitor opens. A visitor has no local database and no
+ * sync session, so these routes render with no boot gate, no sync provider
+ * and no app bar. Their server HTML then holds the page, not an empty body.
+ */
+const publicRoutes = ['/proposals/public-page'];
+
+const isPublic = (pathname: string) =>
+  publicRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+
+/**
+ * The owner's app. Until it has read the local database, the page shows its
+ * background and no route. The first frame of a screen is then its data, with
+ * no loading state before it. The web renders the matched route under the
+ * bar of the app, and the native app stacks its screens.
+ */
+function StudioRoot({ bar }: { readonly bar: boolean }) {
   const { loaded: pool, failure, reports } = useBoot();
-  // A design proposal draws its own shell, so it renders without the bar.
-  const proposal = usePathname().startsWith('/proposals/');
   if (failure) {
     // A start that failed says why, and gives the person a way to try again.
-    return rootHtml(
+    return (
       <Screen>
         <View className="items-start gap-4 px-4">
           <Text role="alert">{failure}</Text>
@@ -67,13 +102,13 @@ export default function Layout() {
             Try again
           </Button>
         </View>
-      </Screen>,
+      </Screen>
     );
   }
   if (!pool) {
-    return rootHtml(null);
+    return null;
   }
-  return rootHtml(
+  return (
     <SyncProvider pool={pool}>
       {/* The pool left out data that does not fit this build. The person can act on that. */}
       {reports.length > 0 ? (
@@ -83,7 +118,7 @@ export default function Layout() {
       ) : null}
       {Platform.OS === 'web' ? (
         <>
-          {proposal ? null : (
+          {bar ? (
             <AppBar>
               {/* kickoff: the name of the product. It is the way home from each page. */}
               <Link
@@ -93,12 +128,30 @@ export default function Layout() {
                 Clutch
               </Link>
             </AppBar>
-          )}
+          ) : null}
           <Slot />
         </>
       ) : (
         <Stack screenOptions={{ headerShown: false }} />
       )}
-    </SyncProvider>,
+    </SyncProvider>
   );
+}
+
+/**
+ * The root layout of the web and the native app. A public route renders
+ * alone. Each other route waits for the local database: see `StudioRoot`.
+ */
+export default function Layout() {
+  const pathname = usePathname();
+  if (isPublic(pathname)) {
+    return rootHtml(
+      <>
+        {Platform.OS === 'web' ? <ServerStyles /> : null}
+        <Slot />
+      </>,
+    );
+  }
+  // A design proposal draws its own shell, so it renders without the bar.
+  return rootHtml(<StudioRoot bar={!pathname.startsWith('/proposals/')} />);
 }
