@@ -21,27 +21,59 @@ invariant "nothing private reaches the public page".
 2. **The public chat.** The page holds the public chat, with one input. A
    notice says that the chat is an AI that answers for the owner and can be
    wrong.
-3. **The visitor asks.** The visitor types a question about the owner's work.
+3. **The visitor asks.** The visitor types a question about the owner's work,
+   or picks a suggested question.
 4. **The answer.** The answer streams in, from the bank, in the owner's voice.
    It uses nothing marked "Private".
 5. **No answer.** When the bank does not answer the question, the chat says a
-   plain "I don't know" and shows the contact details.
+   plain "I have not shared that." and shows the contact details.
+6. **The end of a talk.** After 10 questions, the input closes, and the chat
+   says to reach the owner directly.
 
 ## States
 
-- **Empty.** With an empty bank, every question gets the plain "I don't know"
-  and the contact details.
+- **Empty.** With an empty bank, every question gets the plain "I have not
+  shared that." and the contact details, with no model call.
+- **Not connected.** With no model key, the page shows the profile and no
+  chat.
 - **Error.** When the model work fails, the chat says that the answer failed,
-  and why.
+  and why. A text that streamed before the failure is not kept.
+- **Too many questions.** A visitor may ask 10 questions in 10 minutes. All
+  visitors together may ask 120 questions in an hour, and 300 in a UTC day.
+  Postgres keeps the daily count, so it holds when the API restarts. A
+  question past a limit gets a sentence that says to try again later.
 - **Offline.** The public page reads the server, and the public chat needs the
-  server for each answer.
+  server for each answer. A question that cannot reach the server gets the
+  sentence "The chat could not be reached. Check the connection and try
+  again." The visitor can ask again.
 
-<!-- kickoff: What does the public page show to a visitor who is offline, or whose answer cannot reach the server? -->
+## How an answer travels
+
+1. The browser posts the question and the earlier turns to `POST /public/chat`
+   on the server of the page, `apps/app/app/public/chat+api.ts`.
+2. That server passes it on to `POST /public/chat` of the API, and names the
+   visitor by the address that Cloudflare gives.
+3. The API, in `packages/chat`, counts the question against the visitor's
+   window and the window of all visitors, in memory. Before it calls the
+   model, it counts the call against the daily cap in Postgres. It reads the bank through
+   `publicBankOf` and the profile through `publicProfileOf`, plus the voice
+   for the tone, and calls `Model.chat`.
+4. The answer streams back as lines of JSON: each piece of text, then `done`
+   with whether the bank answered, or `failed` with a reason.
+
+The loader of the page reads `GET /public/chat/status` for each request. With
+no model key it says the chat does not answer, and the page hides it.
 
 ## Rules the journey holds
 
-- The public chat reads the bank through one function. The answer leaves out
-  each role, project and fact marked "Private".
+- The public chat reads the bank through one function, `publicBankOf`. The
+  prompt leaves out each role, project and fact marked "Private".
+- The page says that an AI answers for the owner and can be wrong.
+- A question has at most 500 characters, and a talk at most 10 questions. The
+  answer has at most 1,500 tokens of the model. A body past 64 KB is refused.
+- The browser sends the earlier turns, so the API quotes them inside the
+  visitor's message as data. A forged answer never poses as the model's.
+- The voice reaches the prompt for the tone, so it counts as public.
 - No job, fit rating, resume or Home chat message reaches a public response.
 - A request from the public page never writes. The question and the answer
   change nothing in the information.
@@ -50,7 +82,8 @@ invariant "nothing private reaches the public page".
 
 The journey for `private-stays-private` marks a fact "Private" in the studio,
 then its project. `GET /public/bank` and the server HTML of `/` then hold
-neither. The tests of `apps/app/lib/public-page/public-page.test.ts` ask the
-public chat about each private part, and no answer holds it. See
+neither. The tests of `packages/chat/runtime/routes.server.test.ts` ask the
+public chat about a private role, project and fact, and no prompt holds any
+of them. See
 [the owner keeps the knowledge bank](./owner-keeps-the-bank.md) and
 [project intent](../project-intent.md#end-to-end-journeys).

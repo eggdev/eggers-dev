@@ -12,7 +12,8 @@ public page shows it. There is one profile, not a private one and a public one.
   off the public page.
 - The pitch, a short text in the owner's words.
 - The voice, a short description of how the owner writes and talks, with a few examples. The
-  studio can draft it from the owner's own writing, and the owner edits it.
+  studio can draft it from the owner's own writing, and the owner edits it. The public page does
+  not show it, but the public chat reads it, so it counts as public.
 - Search and sharing: what search engines and link previews show. Each part is optional.
   - The search title. Empty means the page uses "Name · Headline".
   - The search description. Empty means the page uses the pitch, cut to about 155 characters.
