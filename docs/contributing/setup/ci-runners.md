@@ -7,6 +7,10 @@ job.
 GitHub starts no hosted job for this account since 2026-11-20, for billing. A
 self-hosted job still starts. So the Linux jobs run on the CI machine.
 
+GitHub Actions is off in the repository settings. While it is off, Local CI
+runs the PR checks. See [Local CI](#local-ci). The runners below are ready for
+the day the owner turns Actions on.
+
 ## Pick the machine
 
 Each Linux job has this `runs-on`:
@@ -53,9 +57,20 @@ The job names stay the same, so the ruleset matches the same checks.
 
 ### Local CI
 
-[Local CI](../../../apps/local-ci/README.md) runs jobs with `act`. It gives a
-job only the `vars` of its config, so leave `LINUX_RUNNER` out of them. The
-expression then gives `ubuntu-26.04`, a label that local CI runs.
+[Local CI](../../../apps/local-ci/README.md) is a service on the CI machine. It
+runs the `validate`, `commits`, `secrets` and `journeys` jobs of each open PR
+with `act`. It posts each result as a commit status with the job's name.
+
+- Its block for this repository is in `~/.config/local-ci/config.yaml`.
+- `sast` is left out. It is CodeQL, which needs GitHub Actions.
+- Workflows that start on `workflow_run`, `schedule` or `push` do not run. So
+  release, deploy, gardening and the digest wait for Actions.
+
+Local CI gives a job only the `vars` of its config, so leave `LINUX_RUNNER` out
+of them. The expression then gives `ubuntu-26.04`, a label that Local CI runs.
+
+Read the service log with `journalctl --user -u local-ci`. Run a check again
+with `~/.local/share/local-ci/local-ci rerun eggdev/eggers-dev#<number> [job]`.
 
 ## The runners
 

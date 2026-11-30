@@ -53,7 +53,9 @@ for the first merge.
   `bun run validate`, not a summary.
 - A lane opens the preview itself: navigate, click, snapshot, evaluate.
 - A lane watches its PR until checks are green and agent review has no
-  blocking finding.
+  blocking finding. GitHub Actions is off, so Local CI on the Linux box posts
+  the checks: `validate`, `commits`, `secrets` and `journeys`. See
+  [CI runners](./docs/contributing/setup/ci-runners.md#local-ci).
 - Nobody says a test ran when it did not.
 
 ## When things fail
@@ -87,5 +89,5 @@ Recurring work runs as T3 scheduled tasks, not as memory:
 | Daily, 08:00 | Conductor triage: open PRs, failed checks, `clutch issues next` |
 | Daily, 08:00 | `clutch worktree prune --dry-run`. The owner approves the prune |
 
-GitHub already runs gardening (`gardening.yml`) and the digest
-(`weekly-digest.yml`) each Monday. They need no T3 task.
+Gardening (`gardening.yml`) and the digest (`weekly-digest.yml`) are GitHub
+workflows. They run each Monday only while GitHub Actions is on.
