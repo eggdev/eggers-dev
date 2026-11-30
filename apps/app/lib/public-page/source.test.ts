@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 
-import { forwardQuestion } from '@/lib/public-page/read-public';
+import { forwardQuestion, forwardStudioMessage } from '@/lib/public-page/read-public';
 import { readPublicPage } from '@/lib/public-page/source';
 
 const profile = {
@@ -194,4 +194,33 @@ test('no file of the public page imports a sample module, so no canned answer ca
     }),
   );
   expect(importing.filter((file) => file !== '' && !file.endsWith('source.test.ts'))).toEqual([]);
+});
+
+test("a message of the Home chat passes on to the API with the owner's Access assertion and cookies", async () => {
+  const seen: Array<{ assertion: string | null; cookie: string | null; path: string }> = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch: (request) => {
+      seen.push({
+        assertion: request.headers.get('cf-access-jwt-assertion'),
+        cookie: request.headers.get('cookie'),
+        path: new URL(request.url).pathname,
+      });
+      return Response.json({ reply: 'Hello.', add: [], correct: [] });
+    },
+  });
+  started.push(server);
+  process.env.API_ORIGIN = server.url.origin;
+  const answer = await forwardStudioMessage(
+    new Request('http://page.test/studio-chat', {
+      method: 'POST',
+      headers: { 'cf-access-jwt-assertion': 'jwt', cookie: 'CF_Authorization=jwt' },
+      body: '{"message":"Hi","turns":[],"jobs":[]}',
+    }),
+  );
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toEqual({ reply: 'Hello.', add: [], correct: [] });
+  expect(seen).toEqual([
+    { assertion: 'jwt', cookie: 'CF_Authorization=jwt', path: '/studio/chat' },
+  ]);
 });

@@ -5,12 +5,14 @@ import type { PublicProfile } from '@repo/profile/contract/checks';
 import { matches } from '@repo/sync/contract/fields';
 
 /**
- * The calls of the public page to the API, on the server: the reads of the
- * public profile, the public bank and the status of the public chat for the
- * loader, and the question of a visitor, which the chat route passes on.
- * With `ask-public-chat.ts`, which the browser runs, this is the one place in
- * the app that reaches the network outside the sync engine.
- * `oxlint.config.ts` names both files for that reason.
+ * The calls of the app's server to the API: the reads of the public profile,
+ * the public bank and the status of the chat for the loader of the public
+ * page, the question of a visitor, which the public chat route passes on,
+ * and the owner's message to the Home chat, which the studio chat route
+ * passes on.
+ * With `ask-public-chat.ts` and `ask-studio-chat.ts`, which the browser
+ * runs, this is the one place in the app that reaches the network outside
+ * the sync engine. `oxlint.config.ts` names these files for that reason.
  */
 
 /** How long the page waits for the API before it says that it is unavailable. */
@@ -156,5 +158,49 @@ export async function forwardQuestion(request: Request): Promise<Response> {
     });
   } catch {
     return refused(503, 'The chat could not be reached. Try again in a minute.');
+  }
+}
+
+/** The headers that name the owner to the API: the Access assertion, and the cookies of the studio. */
+function ownerHeaders(request: Request): Record<string, string> {
+  const assertion = request.headers.get('cf-access-jwt-assertion');
+  const cookie = request.headers.get('cookie');
+  return {
+    ...(assertion ? { 'cf-access-jwt-assertion': assertion } : {}),
+    ...(cookie ? { cookie } : {}),
+    ...devHeaders(request),
+  };
+}
+
+/**
+ * Passes a message of the Home chat on to the API, as the owner who sent it:
+ * the API reads the bank of the actor that these headers name, as it does
+ * for each studio command. The answer is JSON.
+ */
+export async function forwardStudioMessage(request: Request): Promise<Response> {
+  const origin = apiOrigin();
+  if (!origin) {
+    return refused(503, 'The studio chat is not connected.');
+  }
+  const body = await request.text();
+  if (new TextEncoder().encode(body).length > maxQuestionBytes * 4) {
+    return refused(413, 'The message is too long.');
+  }
+  try {
+    const answer = await fetch(new URL('/studio/chat', origin), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...ownerHeaders(request) },
+      body,
+      signal: AbortSignal.timeout(answerTimeout),
+    });
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: {
+        'content-type': answer.headers.get('content-type') ?? 'application/json',
+        'cache-control': 'no-store',
+      },
+    });
+  } catch {
+    return refused(503, 'The studio chat could not be reached. Try again in a minute.');
   }
 }
