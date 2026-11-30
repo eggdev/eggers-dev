@@ -238,7 +238,7 @@ primitives:
     group: product
     name: Model
     kind: package
-    summary: 'The one door to the Claude API: a model call with structured output, on the server only.'
+    summary: 'The one door to the Claude API: a structured answer or a streamed talk, on the server only.'
     code:
       - packages/model/
     docs:
