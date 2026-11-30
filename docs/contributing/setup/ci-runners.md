@@ -232,8 +232,18 @@ A self-hosted runner runs the code of a branch on this machine, with the
 secrets that the job names.
 
 - `pull_request` and `push` jobs run the code of the branch.
-- The repository is private. Only the owner, agents and bots push branches.
+- The repository is public. Only the owner, agents and bots push branches.
   GitHub gives no secrets to a fork's pull request.
+- A fork's pull request would run its own code on this machine. So the owner
+  approves every outside contributor's run before it starts. Set the policy
+  before the first slot starts, and keep it set:
+
+  ```sh
+  gh api -X PUT repos/eggdev/eggers-dev/actions/permissions/fork-pr-contributor-approval \
+    -f approval_policy=all_external_contributors
+  ```
+
+- Never approve a fork's run on these runners. Close the pull request instead.
 - A Renovate pull request runs `bun install` in CI. A dependency's install
   script runs in the job's container.
 - Release and the merge jobs run only from `main`. They use the same runners,
