@@ -80,6 +80,11 @@ pr_size:
   warn: 300
   max: 1000
   exclude: []
+# Each green push to main deploys to Cloudflare, then the journeys with a
+# `Production:` line prove https://eggers.dev. See docs/contributing/setup/deploy.md.
+deploy:
+  command: [bun, tools/cloudflare-deploy.ts]
+  url: https://eggers.dev
 worktree:
   root: ../eggers-dev.worktrees
   copy: [.env.local]

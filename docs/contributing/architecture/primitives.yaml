@@ -314,7 +314,8 @@ invariants:
     summary: A public request never writes, and a studio request needs a valid Cloudflare Access identity for the owner.
     docs:
       - docs/contributing/project-intent.md#hard-invariants
-    journey: not-written
+      - docs/contributing/architecture/stranger-reaches-the-studio.md
+    journey: stranger-reaches-the-studio
   - id: nothing-invented
     summary: Each number in a resume or a fit rating stands in a fact that the line names.
     docs:

@@ -74,19 +74,38 @@ test('production with no core journey fails, since it has no proof', async () =>
   );
 });
 
-test('production runs each journey that says `Production: yes`, and no other journey', async () => {
-  const live =
-    '/**\n * site-live: A visitor opens the site.\n * Production: yes\n */\nexport {};\n';
+/** A journey whose header has the line `Production: <value>`. */
+const productionJourney = (id: string, value: string) =>
+  `/**\n * ${id}: A visitor opens the site.\n * Production: ${value}\n */\nexport {};\n`;
+
+test('production runs each journey with a `Production:` line, and no other journey', async () => {
   await inRepo(
     {
       'package.json': JSON.stringify({ name: 'shop' }),
       'features/billing/journeys/pay-invoice.pw.ts': journey,
-      'features/site/journeys/site-live.pw.ts': live,
+      'features/site/journeys/site-live.pw.ts': productionJourney('site-live', 'yes'),
+      'features/site/journeys/site-gate.pw.ts': productionJourney('site-gate', 'only'),
     },
     (root) => {
-      expect(productionJourneys(root, journeys(root)).map((item) => item.id)).toEqual([
-        'site-live',
-      ]);
+      expect(
+        productionJourneys(root, journeys(root))
+          .map((item) => item.id)
+          .toSorted(),
+      ).toEqual(['site-gate', 'site-live']);
+    },
+  );
+});
+
+test('a `Production: only` journey run by its ID needs the deploy URL of clutch.yaml', async () => {
+  await inRepo(
+    {
+      'package.json': JSON.stringify({ name: 'shop' }),
+      'features/site/journeys/site-gate.pw.ts': productionJourney('site-gate', 'only'),
+    },
+    async (root) => {
+      const { sink, lines } = capture({});
+      expect(await main(root, 'site-gate', sink)).toBe(1);
+      expect(lines.join('\n')).toContain('names no `deploy.url`');
     },
   );
 });

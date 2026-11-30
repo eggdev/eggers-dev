@@ -342,6 +342,31 @@
         "packages/journeys/**",
         "tools/journeys/**"
       ]
+    },
+    "stranger-reaches-the-studio": {
+      "platform": "web",
+      "role": "a stranger with no Cloudflare Access identity, against the deployed site that clutch.yaml names",
+      "paths": [
+        "features/studio/journeys/stranger-reaches-the-studio.pw.ts",
+        "apps/api/wrangler.jsonc",
+        "apps/app/wrangler.jsonc"
+      ],
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "stranger-reaches-the-studio"
+        ]
+      ]
     }
   }
 }

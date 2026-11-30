@@ -52,11 +52,26 @@ both from its secrets.
    new client and the old API cannot share is a one-way door. Ship the API
    half in one PR, and the client half in the next.
 
-`mise exec -- bun run journey --production <url>` proves a deployed site. It
-runs each core journey, and each journey that says `Production: yes`.
-`public-page-live` is one: `/` must answer 200 with its native web styles,
-and the API must have answered for that. Such a journey only reads, and sets
-no cookie, so it runs on the live site and against the dev servers alike.
+`deploy:` in `clutch.yaml` names this command and `https://eggers.dev`. The
+[Deploy workflow](../../../.github/workflows/deploy.yml) runs it through
+`bun tools/deploy.ts run` after each green CI run of a push to `main`, one
+run at a time. A failed step fails the deploy.
+
+`bun tools/deploy.ts prove` then runs
+`mise exec -- bun run journey --production https://eggers.dev`, and runs it
+once more on a failure. It runs each core journey, and each journey with a
+`Production:` line. Such a journey only reads, and holds no identity, so it
+can run on the live site.
+
+- `public-page-live` says `Production: yes`: `/` answers 200 with its native
+  web styles, so the API answered too. It runs against the dev servers as
+  well.
+- `stranger-reaches-the-studio` says `Production: only`: the studio and the
+  sync socket refuse a stranger. Only the live site has Access, so `--all`
+  leaves it out, and a run by its ID goes to `deploy.url`.
+
+A second failure marks the deploy red and starts the revert of an
+auto-merged PR. See [rollback](../operations/rollback.md).
 
 ## Migrations
 
@@ -71,6 +86,25 @@ migration that the old code cannot live with is a one-way door: ship it with
 every process stopped, as
 [server](../architecture/server.md#more-than-one-process) says.
 
+## Cloudflare Access
+
+Access is the gate of the studio. The app has no sign-in screen. See
+[a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md).
+
+| Access application      | Destinations                                             | Policy                                    |
+| ----------------------- | -------------------------------------------------------- | ----------------------------------------- |
+| `Eggers.dev studio`     | `eggers.dev/studio`, `eggers.dev/sync`, `api.eggers.dev` | Allow: the owner's email, and no one else |
+| `Eggers.dev public API` | `api.eggers.dev/public`                                  | Bypass: everyone                          |
+
+- No application covers `eggers.dev/`, so the public page needs no sign-in.
+- The more specific path wins, so the public reads of `api.eggers.dev`, which
+  the server render of `/` makes, pass. They only read.
+- The API checks the token of Access on each socket and each call, with
+  `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ACCESS_OWNER_EMAIL`. A request that
+  reaches the API around Access still has no session. The image sets
+  `API_IDENTITY=cloudflare-access`, and a missing Access setting stops the
+  API at start. See `apps/api/src/access.ts`.
+
 ## Secrets
 
 Each value lives in 1Password, in the vault of the project. The repository
@@ -83,6 +117,9 @@ holds only the names.
 | `DATABASE_URL`          | Secret of the Worker `eggers-dev-api` | The direct connection string of the Neon database               |
 | `ANTHROPIC_API_KEY`     | Secret of the Worker `eggers-dev-api` | The key of the Claude API                                       |
 | `ANTHROPIC_BASE_URL`    | Secret of the Worker `eggers-dev-api` | The AI Gateway address for Anthropic, with the gateway ID in it |
+| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `https://<team>.cloudflareaccess.com`   |
+| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`       |
+| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                |
 
 The API Worker hands its secrets to the container as environment variables.
 The deploy token never reaches a runtime. See
@@ -98,7 +135,7 @@ mise exec -- bun tools/cloudflare-deploy.ts --dry-run
 
 # The API image for this machine, on PGlite, at port 14000.
 docker build -f apps/api/Dockerfile -t eggers-dev-api:local .
-docker run --rm -e NODE_ENV=development -e PGLITE_DIR=/tmp/pglite -p 14000:4000 eggers-dev-api:local
+docker run --rm -e API_IDENTITY=dev -e PGLITE_DIR=/tmp/pglite -p 14000:4000 eggers-dev-api:local
 
 # The web Worker against that API, at port 18787.
 cd apps/app && WEB_DEPLOY=cloudflare mise exec -- bun run build:web
@@ -110,7 +147,8 @@ mise exec -- bun run journey --production http://localhost:18787
 ```
 
 The local run has no Cloudflare Access and no sync route, so it proves the
-render and the read of the API, not the gate.
+render and the read of the API, not the gate. `API_IDENTITY=dev` gives the
+local container the development actors in place of the Access check.
 
 ## The owner's setup
 
@@ -139,7 +177,21 @@ the owner does them. Store each value in 1Password as you make it.
    gh secret set CLOUDFLARE_ACCOUNT_ID --repo eggdev/eggers-dev
    ```
 
-5. **API secrets.** Set each secret of the API Worker. Wrangler creates the
+5. **Access.** In Zero Trust, open Access > Applications, and add two
+   self-hosted applications, as [Cloudflare Access](#cloudflare-access)
+   lists them:
+   - `Eggers.dev studio`, with the destinations `eggers.dev/studio`,
+     `eggers.dev/sync` and `api.eggers.dev`. Give it one Allow policy whose
+     only rule is Include > Emails > the owner's email.
+   - `Eggers.dev public API`, with the destination `api.eggers.dev/public`,
+     and one policy with the action Bypass and the rule Include > Everyone.
+
+   Add no application for `eggers.dev/`. Save the team domain from Settings
+   as `Eggers.dev / ACCESS_TEAM_DOMAIN`, the AUD tag of `Eggers.dev studio`
+   as `Eggers.dev / ACCESS_AUD`, and the owner's email as
+   `Eggers.dev / ACCESS_OWNER_EMAIL`.
+
+6. **API secrets.** Set each secret of the API Worker. Wrangler creates the
    Worker on the first secret. Paste each value from 1Password at the
    prompt.
 
@@ -148,7 +200,16 @@ the owner does them. Store each value in 1Password as you make it.
    mise exec -- bunx wrangler secret put DATABASE_URL
    mise exec -- bunx wrangler secret put ANTHROPIC_API_KEY
    mise exec -- bunx wrangler secret put ANTHROPIC_BASE_URL
+   mise exec -- bunx wrangler secret put ACCESS_TEAM_DOMAIN
+   mise exec -- bunx wrangler secret put ACCESS_AUD
+   mise exec -- bunx wrangler secret put ACCESS_OWNER_EMAIL
    ```
+
+7. **Go live.** Merge the PR. The Deploy workflow deploys, which is the
+   cutover from the earlier build below, then proves the site. Check by
+   hand too: open `https://eggers.dev` in a private window and see the
+   public page with no sign-in. Open `https://eggers.dev/studio` and see
+   the sign-in of Access. Sign in as the owner, and see the studio connect.
 
 ## The earlier build
 
