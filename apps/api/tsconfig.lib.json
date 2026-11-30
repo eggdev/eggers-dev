@@ -16,6 +16,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/chat/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/sync/tsconfig.lib.json"
     },
     {

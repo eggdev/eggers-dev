@@ -1,8 +1,8 @@
 # The studio's model
 
-The product calls the Claude API for each feature that needs a model. The fit
-rating is the first such feature, and `chat` is ready for the chats. Each
-call goes through one seam, the package `packages/model`, on the server only.
+The product calls the Claude API for each feature that needs a model: the fit
+rating and the public chat so far. Each call goes through one seam, the
+package `packages/model`, on the server only.
 
 | Question                       | Answer                                                                                    |
 | ------------------------------ | ----------------------------------------------------------------------------------------- |
@@ -92,5 +92,6 @@ Cloudflare AI Gateway. See
 
 - `packages/model/service/model.ts` and `packages/model/runtime/claude.server.ts`
 - `packages/jobs/jobs/rate-job.ts`, the first feature that calls `ask`
+- `packages/chat/runtime/routes.server.ts`, the public chat, which calls `chat`
 - [The owner reviews jobs](./owner-reviews-jobs.md#fit)
 - [Decision 0007](../decisions/0007-one-platform-runs-the-code.md)

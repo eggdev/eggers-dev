@@ -88,6 +88,8 @@ export function visitorLimit(settings: LimitSettings = publicChatLimit) {
   };
 }
 
+export type VisitorLimit = ReturnType<typeof visitorLimit>;
+
 /**
  * The visitor of a request. The server of the public page names it in
  * `x-visitor-address`, from the address that Cloudflare gives. A request
