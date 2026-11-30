@@ -60,12 +60,12 @@ function PageWithChat({
   readonly Link: ContactLink;
   readonly ask: AskPublicChat;
 }) {
-  const chat = usePublicChat(page, ask);
+  const chat = usePublicChat(ask);
   return (
     <PageFrame
       page={page}
       Link={Link}
-      chat={<PublicChat page={page} chat={chat} />}
+      chat={<PublicChat page={page} chat={chat} Link={Link} />}
       input={<PublicChatInput page={page} chat={chat} />}
     />
   );
@@ -99,7 +99,8 @@ function NotSetUp() {
  * server for each request and passes `page`, so the server renders the whole
  * page, and the chat works once the script loads. `page` holds nothing that
  * the owner marked "Private". With no profile, the page says that it is not
- * set up. With no `ask`, the page shows the profile and no chat.
+ * set up. With no `ask`, or while the chat does not answer, the page shows the
+ * profile and no chat.
  */
 export function PublicPageScreen({
   page,
@@ -113,7 +114,7 @@ export function PublicPageScreen({
   if (!page) {
     return <NotSetUp />;
   }
-  return ask ? (
+  return ask && page.chat ? (
     <PageWithChat page={page} Link={Link} ask={ask} />
   ) : (
     <PageFrame page={page} Link={Link} />

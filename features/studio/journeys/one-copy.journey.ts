@@ -12,7 +12,7 @@
  * | --- | --- | --- |
  * | Open the profile of a new owner | The form shows, and axe finds no violation | heading assertion, axe check, `profile-open` screenshots |
  * | Type a name and a headline, then leave the field | The status line says "All changes saved": the server confirmed the edit | text assertion |
- * | A visitor opens the public page in a new browser context | The page shows the name and the headline, and its chat names the owner | heading and text assertions, axe check |
+ * | A visitor opens the public page in a new browser context | The page shows the name and the headline | heading and text assertions, axe check |
  * | A search engine reads the server HTML of `/` | The title, the description, the canonical address and the structured data come from the profile | `serverHead` assertion |
  * | Type a search title, then leave the field | The title and the Open Graph title of `/` are the search title | text and `serverHead` assertions |
  * | Turn off "Show this page in search engines" | `/` asks not to be indexed or followed, has no canonical address, and the sitemap lists no page | `serverHead` assertions |
@@ -21,7 +21,7 @@
  * Failure condition: the public page shows "This page is not set up", or an older name, after the studio said "All changes saved".
  * Driver: `mise exec -- bun run journey one-copy`
  * Evidence: the Playwright list output, the screenshots in `test-results/visual/`, and a trace and the axe report in `test-results/journeys/` on failure
- * Limits: it proves the name, the headline, the search title and the switch. The unit tests of `apps/app/lib/public-page/seo.test.ts` prove the description, the preview image and the escaping. The unit tests of `packages/profile` prove the other fields, the checks and the public fields of the route. The second device has no local database, so the page that it shows came from the server. The native run has one device, so it proves only the edit.
+ * Limits: it proves the name, the headline, the search title and the switch. The unit tests of `apps/app/lib/public-page/seo.test.ts` prove the description, the preview image and the escaping. The unit tests of `packages/profile` prove the other fields, the checks and the public fields of the route. The second device has no local database, so the page that it shows came from the server. The public chat shows only with a model key, so this journey does not look for it: `apps/app/lib/public-page/source.test.ts` proves when it shows. The native run has one device, so it proves only the edit.
  */
 import { journey } from '@repo/journeys/testing/journey';
 import {
@@ -62,7 +62,6 @@ export const oneCopy = journey('a profile edit in the studio shows on the public
   webOnly(onSecond(open('/')), oneDevice),
   webOnly(onSecond(see(heading(name, 1))), oneDevice),
   webOnly(onSecond(see(text(headline))), oneDevice),
-  webOnly(onSecond(see(heading('Ask about Avery’s work'))), oneDevice),
   webOnly(onSecond(accessible('public page with the profile')), oneDevice),
   // The profile has no pitch, so the headline describes the page.
   onSecond(

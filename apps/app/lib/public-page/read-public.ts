@@ -5,14 +5,19 @@ import type { PublicProfile } from '@repo/profile/contract/checks';
 import { matches } from '@repo/sync/contract/fields';
 
 /**
- * The reads of the public profile and the public bank, from the API, for the
- * loader of the public page. Only the loader calls them, on the server, so
- * this is the one place in the app that reaches the network outside the sync
- * engine. `oxlint.config.ts` names this file for that reason.
+ * The calls of the public page to the API, on the server: the reads of the
+ * public profile, the public bank and the status of the public chat for the
+ * loader, and the question of a visitor, which the chat route passes on.
+ * With `ask-public-chat.ts`, which the browser runs, this is the one place in
+ * the app that reaches the network outside the sync engine.
+ * `oxlint.config.ts` names both files for that reason.
  */
 
 /** How long the page waits for the API before it says that it is unavailable. */
 const readTimeout = 3000;
+
+/** How long one answer of the public chat may take, from the question to its last piece. */
+const answerTimeout = 90_000;
 
 /**
  * The origin of the API. A deploy sets `API_ORIGIN`. The dev command sets
@@ -94,4 +99,62 @@ export async function readProfile(request?: Request): Promise<ProfileRead> {
 export async function readBank(request?: Request): Promise<PublicBank | 'unavailable'> {
   const bank = await readPublic(request, '/public/bank', 'bank');
   return matches(publicBankFields, bank) ? bank : 'unavailable';
+}
+
+/**
+ * Whether the public chat answers: false with no model key, and false when
+ * the API cannot say, so the page never shows a chat that cannot answer.
+ */
+export async function readChatStatus(request?: Request): Promise<boolean> {
+  return (await readPublic(request, '/public/chat/status', 'connected')) === true;
+}
+
+/** A refusal of the chat route before the API answers, as the API words its own. */
+const refused = (status: number, reason: string) =>
+  Response.json({ reason }, { status, headers: { 'cache-control': 'no-store' } });
+
+/** The most bytes of one question with its earlier turns. The API checks the fields themselves. */
+const maxQuestionBytes = 64 * 1024;
+
+/**
+ * Passes a visitor's question on to the API, and streams the answer back as
+ * it comes. It names the visitor by the address that Cloudflare gives, so
+ * the API counts each visitor's questions; a visitor cannot set that header
+ * themselves. It passes no other header of the visitor.
+ */
+export async function forwardQuestion(request: Request): Promise<Response> {
+  const origin = apiOrigin();
+  if (!origin) {
+    return refused(503, 'The chat is not connected.');
+  }
+  const body = await request.text();
+  if (new TextEncoder().encode(body).length > maxQuestionBytes) {
+    return refused(413, 'The question is too long.');
+  }
+  const visitor = request.headers.get('cf-connecting-ip');
+  try {
+    const answer = await fetch(new URL('/public/chat', origin), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/x-ndjson',
+        ...(visitor ? { 'x-visitor-address': visitor } : {}),
+        ...devHeaders(request),
+      },
+      body,
+      signal: AbortSignal.timeout(answerTimeout),
+    });
+    const retryAfter = answer.headers.get('retry-after');
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: {
+        'content-type': answer.headers.get('content-type') ?? 'application/json',
+        'cache-control': 'no-store',
+        'x-robots-tag': 'noindex',
+        ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+      },
+    });
+  } catch {
+    return refused(503, 'The chat could not be reached. Try again in a minute.');
+  }
 }

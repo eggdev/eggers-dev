@@ -245,11 +245,17 @@ export default defineConfig({
     },
     {
       // The loader of the public page runs on the server for each request,
-      // and reads the public profile and the public bank from the API. This
-      // one file holds those reads, so the rest of the client app still
-      // reaches the network only through the sync engine. See
-      // docs/contributing/architecture/owner-edits-profile.md.
-      files: ['**/apps/app/lib/public-page/read-public.ts'],
+      // and reads the public profile, the public bank and the status of the
+      // public chat from the API. The public chat posts a visitor's question
+      // to the page's server, which passes it on. These two files hold those
+      // calls, so the rest of the client app still reaches the network only
+      // through the sync engine. See
+      // docs/contributing/architecture/owner-edits-profile.md and
+      // docs/contributing/architecture/visitor-asks-a-question.md.
+      files: [
+        '**/apps/app/lib/public-page/read-public.ts',
+        '**/apps/app/lib/public-page/ask-public-chat.ts',
+      ],
       rules: { 'no-restricted-globals': 'off' },
     },
     {

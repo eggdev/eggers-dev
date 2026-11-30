@@ -1,10 +1,8 @@
-import type {
-  Contact,
-  PublicPage,
-  PublicProject,
-} from '@features/public-page/components/public-page-source';
+import type { Contact, PublicPage } from '@features/public-page/components/public-page-source';
 import type { PublicBank } from '@repo/bank/contract/public';
 import type { PublicProfile } from '@repo/profile/contract/checks';
+
+import { questionsAbout } from '@/lib/public-page/questions';
 
 /**
  * The one place that turns the owner's information into what the public page
@@ -14,14 +12,15 @@ import type { PublicProfile } from '@repo/profile/contract/checks';
  */
 
 /**
- * The information that the page reads: the public profile, and the public
- * bank. The API already left out each part of the bank marked "Private".
+ * The information that the page reads: the public profile, the public bank,
+ * and whether the public chat answers. The API already left out each part of
+ * the bank marked "Private". The page uses the bank only for the questions
+ * that it suggests; the public chat reads the bank on the server of the API.
  */
 export type OwnerInformation = {
   readonly profile: PublicProfile;
   readonly bank: PublicBank;
-  /** The questions that the page suggests, written from the visitor's side with the first name. */
-  readonly questions: (first: string) => ReadonlyArray<string>;
+  readonly chat: boolean;
 };
 
 /** The first word of the name, as the page says it in a question. */
@@ -36,16 +35,6 @@ function contactOf(profile: PublicProfile): Contact {
     ...(profile.place ? { place: profile.place } : {}),
     ...(profile.links.length > 0 ? { links: profile.links } : {}),
   };
-}
-
-/** Each public project of the bank, with its employer, '' for a project of no employer. */
-function publicProjectsOf(bank: PublicBank): ReadonlyArray<PublicProject> {
-  return [
-    ...bank.roles.flatMap((role) =>
-      role.projects.map((project) => ({ ...project, employer: role.employer })),
-    ),
-    ...bank.projects.map((project) => ({ ...project, employer: '' })),
-  ];
 }
 
 /**
@@ -65,8 +54,8 @@ export function publicPageOf(owner: OwnerInformation): PublicPage | null {
     headline: owner.profile.headline,
     pitch: owner.profile.pitch,
     contact: contactOf(owner.profile),
-    questions: owner.questions(first),
-    projects: publicProjectsOf(owner.bank),
+    questions: owner.chat ? questionsAbout(owner.bank)(first) : [],
+    chat: owner.chat,
     updatedAt: owner.profile.updatedAt,
     search: {
       title: owner.profile.searchTitle,

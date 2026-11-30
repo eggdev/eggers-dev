@@ -115,6 +115,7 @@
     "features/public-page": {
       "name": "@features/public-page",
       "dependencies": {
+        "@repo/chat": "workspace:*",
         "@repo/design-system": "workspace:*",
         "react": "19.2.3",
         "react-native": "0.86.3",
