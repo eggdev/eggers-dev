@@ -36,7 +36,7 @@ jobs:
   compute:
     # An edit that leaves the title as it was changes no label.
     if: github.event.action != 'edited' || github.event.changes.title != null
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -95,7 +95,7 @@ jobs:
 
   apply:
     needs: compute
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 5
     permissions:
       pull-requests: write

@@ -430,6 +430,8 @@ auto-merge with the release bot, in the `release` environment. See
 
 - Each job names its runner image, `ubuntu-26.04`, not `ubuntu-latest`. A
   new image then arrives in a reviewed PR, not on GitHub's schedule.
+- A Linux job names it as the fallback of the `LINUX_RUNNER` variable, which
+  picks the self-hosted runners. See [CI runners](./ci-runners.md).
 - Each action runs on the Node.js 24 runtime. GitHub ends Node.js 20 for
   actions, and no action offers Node.js 26 yet.
 - Each `uses:` pins a full commit SHA, with the release tag in a comment, such

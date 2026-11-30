@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Starts a Docker daemon for this container only, then runs one job. The
+# just-in-time runner config arrives on stdin, so it is in no environment
+# variable and no file.
+set -euo pipefail
+
+IFS= read -r jitconfig
+if [ -z "$jitconfig" ]; then
+  echo "No runner config on stdin." >&2
+  exit 1
+fi
+
+dockerd > /tmp/dockerd.log 2>&1 &
+for _ in $(seq 1 60); do
+  [ -S /var/run/docker.sock ] && break
+  sleep 1
+done
+if [ ! -S /var/run/docker.sock ]; then
+  echo "The container's Docker daemon did not start:" >&2
+  tail -n 40 /tmp/dockerd.log >&2
+  exit 1
+fi
+
+cd /home/runner/actions-runner
+exec runuser -u runner -- ./run.sh --jitconfig "$jitconfig"

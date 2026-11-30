@@ -65,7 +65,7 @@ jobs:
       startsWith(github.event.workflow_run.head_branch, 'clutch/'))) ||
       (github.event_name == 'workflow_dispatch' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 10
     # One decision at a time for each pull request, so two runs cannot both
     # comment. A workflow_run that names no PR falls back to its head commit.
@@ -170,7 +170,7 @@ jobs:
       github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == github.event.repository.default_branch
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -199,7 +199,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') &&
       needs.decide.outputs.merge == 'true'
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 10
     concurrency:
       group: auto-merge-${{ needs.decide.outputs.head }}

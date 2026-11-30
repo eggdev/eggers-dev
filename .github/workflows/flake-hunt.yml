@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   hunt:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     # The bot's key lives in the release environment, which only main may
     # deploy to. See docs/contributing/setup/releases.md#the-release-bot.
     environment: release
@@ -120,7 +120,7 @@ jobs:
   # this job needs no hunt PR check and no bot token. See
   # docs/contributing/end-to-end-testing.md#flake-hunt.
   journeys:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -165,7 +165,7 @@ jobs:
   # test, so this job fails. It pushes nothing, so it needs no bot token. See
   # docs/contributing/architecture/contract.md#claims.
   claims:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 15
     permissions:
       contents: read
