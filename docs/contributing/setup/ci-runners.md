@@ -52,8 +52,9 @@ The job names stay the same, so the ruleset matches the same checks.
   on these ARM64 runners.
 - `native-android` runs only when a native app declares `android.package`. No
   app declares it yet, so CI skips the job.
-- The deploy workflow keeps its own `runs-on`. Its owner moves it to
-  `LINUX_RUNNER` in a separate change.
+- The deploy workflow uses the same `runs-on`. Its job builds the API image
+  for `linux/amd64` with the container's own Docker. See
+  [deploy](./deploy.md#how-a-deploy-ships).
 
 ### Local CI
 

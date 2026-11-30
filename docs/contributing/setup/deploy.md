@@ -205,11 +205,32 @@ the owner does them. Store each value in 1Password as you make it.
    mise exec -- bunx wrangler secret put ACCESS_OWNER_EMAIL
    ```
 
-7. **Go live.** Merge the PR. The Deploy workflow deploys, which is the
-   cutover from the earlier build below, then proves the site. Check by
-   hand too: open `https://eggers.dev` in a private window and see the
-   public page with no sign-in. Open `https://eggers.dev/studio` and see
-   the sign-in of Access. Sign in as the owner, and see the studio connect.
+7. **First deploy, by hand.** Run it on the CI machine, from a clean clone
+   at the commit to ship, such as the merge of the deploy PR. This deploy is
+   the cutover from the earlier build below. Paste each value from 1Password
+   at its prompt.
+
+   ```sh
+   git clone https://github.com/eggdev/eggers-dev.git && cd eggers-dev
+   git checkout <commit>
+   mise trust && mise install && mise exec -- bun install --frozen-lockfile
+   read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN
+   read -rs CLOUDFLARE_ACCOUNT_ID && export CLOUDFLARE_ACCOUNT_ID
+   mise exec -- bun tools/cloudflare-deploy.ts
+   mise exec -- bunx playwright install chromium
+   mise exec -- bun run journey --production https://eggers.dev
+   ```
+
+   The last command is the proof that the Deploy workflow runs. Check by hand
+   too. Open `https://eggers.dev` in a private window and see the public page
+   with no sign-in. Open `https://eggers.dev/studio` and see the sign-in of
+   Access. Sign in as the owner, and see the studio connect.
+
+8. **Deploys from the workflow.** Turn on Actions for the repository, and
+   point the Linux jobs at the CI machine, as
+   [CI runners](./ci-runners.md#pick-the-machine) says. From then on, each
+   green push to `main` deploys and proves itself, with the repository
+   secrets of step 4.
 
 ## The earlier build
 
