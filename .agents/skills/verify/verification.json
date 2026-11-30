@@ -93,6 +93,7 @@
         "packages/bank/**",
         "packages/jobs/**",
         "packages/model/**",
+        "packages/chat/**",
         "packages/design-system/**",
         "packages/app-build/**",
         "packages/journeys/**",
@@ -236,6 +237,7 @@
       "paths": [
         "features/studio/**",
         "features/public-page/**",
+        "packages/chat/**",
         "packages/bank/**",
         "packages/identity/**",
         "packages/sync/**",

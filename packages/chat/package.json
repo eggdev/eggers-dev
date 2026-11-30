@@ -3,9 +3,13 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@repo/access": "workspace:*",
     "@repo/bank": "workspace:*",
+    "@repo/identity": "workspace:*",
     "@repo/model": "workspace:*",
-    "@repo/profile": "workspace:*"
+    "@repo/profile": "workspace:*",
+    "@repo/sync": "workspace:*",
+    "effect": "4.0.7"
   },
   "nx": {
     "tags": [

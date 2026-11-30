@@ -88,6 +88,8 @@ export function visitorLimit(settings: LimitSettings = publicChatLimit) {
   };
 }
 
+export type VisitorLimit = ReturnType<typeof visitorLimit>;
+
 /** How many leading groups of an IPv6 address name one visitor: the /64 of one network. */
 const ipv6Groups = 4;
 

@@ -16,7 +16,16 @@
       "path": "../model/tsconfig.lib.json"
     },
     {
+      "path": "../identity/tsconfig.lib.json"
+    },
+    {
       "path": "../bank/tsconfig.lib.json"
+    },
+    {
+      "path": "../access/tsconfig.lib.json"
+    },
+    {
+      "path": "../sync/tsconfig.lib.json"
     }
   ]
 }
