@@ -22,7 +22,7 @@ import { View } from 'react-native';
  */
 
 /** Why a rating did not run or did not finish, in plain words. */
-const fitProblemSentences: Record<Exclude<FitProblem, ''>, string> = {
+export const fitProblemSentences: Record<Exclude<FitProblem, ''>, string> = {
   'not-connected': "The studio's model is not connected.",
   'empty-bank': 'Your knowledge bank holds no facts yet.',
   'no-posting': 'This job has no posting text.',

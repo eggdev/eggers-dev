@@ -42,45 +42,47 @@ Each line names the facts behind it. This journey proves the hard invariant
 
 ## Proves
 
-The journey for `nothing-invented` saves a job. It then checks that each
-number in its resume appears in a fact that the line names. See
+When the model is connected, the journey `nothing-invented` writes the resume
+of a rated job. It checks that each line starts a sentence of a fact shown
+under it, and that the fact is a bank fact word for word. See
 [project intent](../project-intent.md#end-to-end-journeys).
 
 ## Implementation
 
 The Resume section is on the job screen. Saving a rated job queues
-`jobs/write-resume`; if its rating finishes after saving, the rating queues it.
-The owner can also ask for a resume on any rated job. Only outbox work calls
-`Model.ask`, with the posting and fit rating as data and the bank as context.
+`jobs/write-resume`, and so does a rating that finishes after the save. Both
+queue only when the job has no resume lines yet. Only "Write resume again"
+replaces a resume. Only outbox work calls `Model.ask`.
 
-`packages/jobs/contract/resume.ts` declares the record, its two commands and its
-job. `jobs_resumes` holds one private synced record per job. Deleting the job removes
-its resume. The additive migration leaves existing jobs and ratings intact.
-A job without a rating cannot request a resume. Missing model credentials and
-model failures become screen states, never sample output. No sample resume
-source remains in this build.
+`packages/jobs/contract/resume.ts` declares the record, its two commands and
+its job. `jobs_resumes` holds one private synced record per job, and deleting
+the job removes it. An empty bank or a disconnected model fails a run before
+any model call. A failed run keeps the last lines, so a rewrite never wipes an
+edited resume. A run that stays writing for five minutes counts as stopped, and
+"Write resume again" restarts it.
 
-The model selects verbatim passages from facts in Context, Action, Result,
-Learning order. The server rejects a line if any citation is missing or its text
-is not a contiguous passage in a cited fact. This intentionally favors traceable
-extracts over polished paraphrases: it also rejects invented titles and employers
-without needing a second model to judge them. An answer with no supported lines
-fails. Facts changed during generation cause the result to fail rather than
-commit obsolete support.
+The model quotes whole sentences of one fact and cites it.
+`contract/resume-grounding.ts` holds the rule for the server and the screen. A
+line must start a sentence of each fact it cites, so "Did not lead" cannot
+become "lead". Numbers stay whole, with their sign, range, ratio or bound. The
+check collapses whitespace and straightens curly quotes on both sides. Citations
+that do not hold the text are dropped. An answer with no supported line fails,
+and so does a run whose bank changed meanwhile.
 
-Edits keep citations and pass the same grounding check. The owner adds new
-information to the bank first. Bank changes do not automatically overwrite an
-edited resume: the screen flags the change and hides unsupported lines, including
-from copy and print. The owner chooses Write resume again.
+The owner edits one line at a time, by its index. An edit may only shorten a
+sentence of a cited fact at a word end; new information goes into the bank
+first. When the bank changes, the screen flags it and hides each line that the
+current bank does not support. Copy, print and share leave them out too, and an edit of
+another line keeps them.
 
-The header reads the profile directly; it never asks the model for identity or
-contact details. Copy and print run on the web only. Copy exports the header and
-supported lines as plain text. Print / Save as PDF opens a text-only print
-document and uses the browser's Save as PDF destination. It adds no PDF
-dependency or remote service.
+The screen and every export group the lines under each role and project of the
+bank, in part order within a project. The role's title, employer and dates come
+from the bank record, and the header comes from the profile. On the web, Copy
+gives plain text, and Print / Save as PDF opens a formatted page for the
+browser's Save as PDF. On a phone, Share opens the share sheet with the text.
+No PDF dependency or remote service is added.
 
-`packages/jobs/jobs/write-resume.test.ts` uses the scripted fake model and real
-PGlite migrations. It proves saving, generation, CARL order, grounding, edits,
-model failures and an answer with no supported lines. It also proves the rating
-prerequisite and deletion. The browser journey `nothing-invented` checks the
-disconnected resume state without a model key.
+`packages/jobs/commands/edit-resume.test.ts`, `jobs/write-resume.test.ts` and
+`contract/resume-grounding.test.ts` prove these rules with the scripted fake
+model and PGlite. `features/studio/components/resume-export.test.ts` proves the
+grouped export.

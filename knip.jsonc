@@ -81,8 +81,15 @@
     "features/*": {
       // A gate is the way into its feature. A new feature has no caller yet:
       // the first button or link that opens it calls the gate. Playwright runs
-      // each journey through tools/journeys/playwright.config.ts.
-      "entry": ["gate.ts", "**/*.test.{ts,tsx}", "journeys/*.pw.ts", "journeys/*.journey.ts"],
+      // each journey through tools/journeys/playwright.config.ts. A `.native`
+      // file replaces its twin in the native bundle, which knip does not read.
+      "entry": [
+        "gate.ts",
+        "**/*.test.{ts,tsx}",
+        "journeys/*.pw.ts",
+        "journeys/*.journey.ts",
+        "components/*.native.{ts,tsx}",
+      ],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
     "packages/*": {
