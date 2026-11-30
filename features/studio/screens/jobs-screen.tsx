@@ -1,0 +1,209 @@
+import { AgentFooter } from '@features/studio/components/agent-footer';
+import { JobListRow, boardsLabel } from '@features/studio/components/job-parts';
+import {
+  countsOf,
+  filterOf,
+  jobFilters,
+  searchWords,
+  shownJobs,
+} from '@features/studio/components/jobs-list';
+import { EmptyState } from '@features/studio/components/parts';
+import { useStudioRouter } from '@features/studio/components/studio-router';
+import { studioPaths } from '@features/studio/gate';
+import { Button } from '@repo/design-system/ui/button';
+import { Icon } from '@repo/design-system/ui/icon';
+import { List } from '@repo/design-system/ui/list';
+import { Nav, NavItem } from '@repo/design-system/ui/nav';
+import { Text } from '@repo/design-system/ui/text';
+import { TextField } from '@repo/design-system/ui/text-field';
+import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
+import { useRef, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+
+/** How long the search waits after the last key before it filters. */
+const searchPause = 200;
+
+/** What an empty stage filter says. */
+const emptyFilter: Record<string, { title: string; body: string }> = {
+  found: {
+    title: 'No jobs at Found',
+    body: 'New jobs from the daily pull, and jobs you add by hand, start at Found.',
+  },
+  saved: {
+    title: 'No jobs at Saved',
+    body: 'Set a job to Saved from the list or from its page to keep it here.',
+  },
+  applied: {
+    title: 'No jobs at Applied',
+    body: 'When you apply for a job, set its stage to Applied, and it shows here.',
+  },
+  interviewing: {
+    title: 'No jobs at Interviewing',
+    body: 'Set a job to Interviewing once a company talks to you about it.',
+  },
+  closed: {
+    title: 'No closed jobs',
+    body: 'A job you close leaves All and stays here. A later pull never adds it again.',
+  },
+  all: {
+    title: 'Every job is closed',
+    body: 'Closed jobs are under Closed. New jobs from the daily pull show here.',
+  },
+};
+
+/**
+ * Jobs: every job the daily pull found and every job the owner added, the
+ * newest first. The stage filter lives in the address, so a view can be
+ * linked to and the Back button keeps it. The stage of each job changes
+ * from its row. When the last read of a board failed, one quiet line says so
+ * and opens the watching screen.
+ */
+export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
+  const jobs = useJobs();
+  const fits = useFits();
+  const companies = useCompanies();
+  const { Link, PlaceScreen } = useStudioRouter();
+  const filter = filterOf(stageId);
+  const counts = countsOf(jobs);
+  const [query, setQuery] = useState('');
+  const [applied, setApplied] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const search = (text: string) => {
+    setQuery(text);
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => setApplied(text), searchPause);
+  };
+  const words = searchWords(applied);
+  const shown = shownJobs(jobs, filter, words);
+  const failed = companies.filter((company) => company.lastProblem !== '').length;
+  return (
+    <PlaceScreen
+      title="Jobs"
+      scrollKey={`jobs-${filter.id}`}
+      action={
+        <View className="flex-row items-center gap-2">
+          <Link href={studioPaths.watching}>
+            <Button size="compact">Watching</Button>
+          </Link>
+          <Link href={studioPaths.addJob}>
+            <Button size="compact">
+              <Icon name="plus" className="text-fg-muted" />
+              <Text variant="caption" className="font-medium">
+                Add a job
+              </Text>
+            </Button>
+          </Link>
+        </View>
+      }
+      bar={
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="min-h-10 shrink-0 grow-0 border-b border-line"
+          contentContainerClassName="items-center px-2.5 py-1.5 desktop:px-3.5"
+        >
+          <Nav variant="top" aria-label="Job stages">
+            {jobFilters.map((item) => (
+              <Link key={item.id} href={studioPaths.jobsAt(item.id)} replace>
+                <NavItem
+                  label={item.label}
+                  count={String(counts[item.id] ?? 0)}
+                  selected={item.id === filter.id}
+                />
+              </Link>
+            ))}
+          </Nav>
+        </ScrollView>
+      }
+      footer={<AgentFooter placeholder="Ask about these jobs…" />}
+      contentClassName="pb-8"
+    >
+      {jobs.length === 0 ? (
+        <EmptyState
+          title="No jobs yet"
+          body={
+            companies.length === 0
+              ? 'Watch the job board of a company, and the studio pulls its jobs each day. You can also add a job by hand.'
+              : 'None of the jobs on your watched boards suit your preferences yet. The studio pulls the boards each day. You can also add a job by hand.'
+          }
+          action={
+            <View className="flex-row flex-wrap justify-center gap-2">
+              <Link href={studioPaths.watching}>
+                <Button size="small">
+                  {companies.length === 0 ? 'Watch a company' : 'Open watching'}
+                </Button>
+              </Link>
+              <Link href={studioPaths.addJob}>
+                <Button size="small">Add a job</Button>
+              </Link>
+            </View>
+          }
+        />
+      ) : (
+        <>
+          <View className="gap-2 px-4 pt-4 pb-3 desktop:px-5">
+            <TextField
+              label="Search your jobs"
+              placeholder="Company, title or place"
+              value={query}
+              onChangeText={search}
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect={false}
+              className="desktop:max-w-md"
+            />
+            <Text variant="caption" tone="muted" role="status" className="tabular-nums">
+              {words.length > 0
+                ? `${shown.length === 1 ? '1 job' : `${shown.length} jobs`} in ${filter.label} for “${applied.trim()}”`
+                : `${shown.length === 1 ? '1 job' : `${shown.length} jobs`}, newest first`}
+            </Text>
+            {failed > 0 ? (
+              <Link href={studioPaths.watching}>
+                <Button size="compact" className="self-start">
+                  <Text variant="caption" className="font-medium">
+                    {`${boardsLabel(failed)} could not be read in the last pull`}
+                  </Text>
+                  <Icon name="chevron-right" className="text-fg-muted" />
+                </Button>
+              </Link>
+            ) : null}
+          </View>
+          {shown.length === 0 && words.length > 0 ? (
+            <EmptyState
+              title={`No job in ${filter.label} matches “${applied.trim()}”`}
+              body="Search looks at the company, the title and the place. Try another word."
+              action={
+                <Button size="small" onPress={() => search('')}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : null}
+          {shown.length === 0 && words.length === 0 ? (
+            <EmptyState
+              title={emptyFilter[filter.id]?.title ?? 'No jobs here'}
+              body={emptyFilter[filter.id]?.body ?? ''}
+              action={
+                filter.id === 'all' ? undefined : (
+                  <Link href={studioPaths.jobs} replace>
+                    <Button size="small">Show all jobs</Button>
+                  </Link>
+                )
+              }
+            />
+          ) : null}
+          {shown.length > 0 ? (
+            <List variant="flush" aria-label={`${filter.label} jobs, newest first`}>
+              {shown.map((job) => (
+                <JobListRow key={job.id} job={job} fit={fits.get(job.id)} />
+              ))}
+            </List>
+          ) : null}
+        </>
+      )}
+    </PlaceScreen>
+  );
+}

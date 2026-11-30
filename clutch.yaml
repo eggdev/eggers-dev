@@ -1,0 +1,87 @@
+# How this repository adopts Clutch. See clutch doctor --check.
+
+schemaVersion: 1
+project: eggers-dev
+template:
+  repo: eggdev/clutch
+  mode: sync
+capabilities:
+  root_agents_md: adopted
+  nested_agent_rules: adopted
+  skills_dir: adopted
+  friction_log: adopted
+  codeowners: adopted
+  pr_template: adopted
+  git_hooks: adopted
+  canonical_check: adopted
+  dev_bootstrap: adopted
+  project_cli: adopted
+  verification_cli: adopted
+  custom_lint_plugin: adopted
+  suppression_discipline: adopted
+  ratchets: adopted
+  file_size_caps: adopted
+  changed_scope_check: adopted
+  codeql_sast: adopted
+  dep_automation: adopted
+  dep_min_age: adopted
+  ci_security_lint: adopted
+  worktree_parallel: adopted
+  cloud_agent_vm: adopted
+  mcp_config: adopted
+  ai_review_blocking: adopted
+  ci_failure_explainer: adopted
+  flaky_quarantine: adopted
+  a11y_checks: adopted
+  flake_hunter: adopted
+  pr_size_limits: adopted
+  merge_queue:
+    status: waived
+    reason: One owner merges one pull request at a time, so no queue is needed yet.
+  factory_observability: adopted
+# The static analysis engine that .github/workflows/sast.yml runs. This repository is
+# public, so auto runs CodeQL.
+sast: auto
+# Each core journey starts with sign-up. The product has one owner and no
+# sign-up, so the four journeys in project intent carry the proof instead.
+coreJourneys:
+  sign-up:
+    status: n/a
+    reason: The product has one owner and no sign-up. Cloudflare Access is the gate in front of the studio.
+  sign-in:
+    status: n/a
+    reason: The app has no sign-in screen. Cloudflare Access asks for the owner's identity before the studio loads.
+  onboarding:
+    status: n/a
+    reason: Each core journey starts from sign-up, and the product has none. The owner-adds-work journey reaches the activation event.
+  profile-management:
+    status: n/a
+    reason: The product has no account, no account email and no sign-up. The owner-edits-profile journey proves the owner's public profile.
+  billing-and-checkout:
+    status: n/a
+    reason: Nobody pays. The product has no plan and no payment provider.
+  roles-and-access:
+    status: n/a
+    reason: The product has one owner, no roles and no invitations.
+  account-security:
+    status: n/a
+    reason: The product has no password. Cloudflare Access holds the owner's identity.
+  contact-support:
+    status: n/a
+    reason: The owner is the only user of the studio, and the product has no support channel.
+budgets:
+  layoutShift: 0.01
+  # The Home chat reply lists the first fact that the studio added. No core
+  # journey is adopted, so no clicks budget applies.
+  timeToValue: { event: first-fact-added, seconds: 60 }
+verification:
+  gate: observe
+pr_size:
+  warn: 300
+  max: 1000
+  exclude: []
+worktree:
+  root: ../eggers-dev.worktrees
+  copy: [.env.local]
+  setup: ['mise trust --quiet', 'mise exec -- bun install']
+  check: mise exec -- bun run validate

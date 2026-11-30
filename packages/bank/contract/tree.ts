@@ -1,0 +1,106 @@
+import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+
+/**
+ * The bank as a tree: each role with its projects, and each project with its
+ * facts. The studio and the public read build it with this one function, so
+ * both show the same order. The tree derives from the records; nothing
+ * stores it.
+ */
+
+export type ProjectNode = { readonly project: Project; readonly facts: ReadonlyArray<Fact> };
+export type RoleNode = { readonly role: Role; readonly projects: ReadonlyArray<ProjectNode> };
+
+export type BankTree = {
+  /** The roles, the newest first: a role held now, then by end, then by start. */
+  readonly roles: ReadonlyArray<RoleNode>;
+  /** The projects that belong to no employer, in the order the owner added them. */
+  readonly outside: ReadonlyArray<ProjectNode>;
+};
+
+/** A month that sorts after every real one: a role with no end, or with no start yet. */
+const latest = '9999-12';
+
+/** The order of records inside a parent: the order the owner added them. */
+function byCreation(a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) {
+  return a.createdAt === b.createdAt
+    ? a.id.localeCompare(b.id)
+    : a.createdAt.localeCompare(b.createdAt);
+}
+
+/**
+ * The order of the roles: newest first. A role that the owner holds now
+ * comes first, then the one that ended last, then the one that started
+ * last. A role with no start yet is new, so it comes first too.
+ */
+export function newestFirst(a: Role, b: Role): number {
+  return (
+    (b.end || latest).localeCompare(a.end || latest) ||
+    (b.start || latest).localeCompare(a.start || latest) ||
+    b.createdAt.localeCompare(a.createdAt) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/**
+ * The tree of the records. A project whose role is gone, and a fact whose
+ * project is gone, are left out: a delete removes the parent first, and the
+ * server removes the rest a moment later.
+ */
+export function bankTree(
+  roles: ReadonlyArray<Role>,
+  projects: ReadonlyArray<Project>,
+  facts: ReadonlyArray<Fact>,
+): BankTree {
+  const factsOf = new Map<string, Array<Fact>>();
+  for (const fact of facts.toSorted(byCreation)) {
+    factsOf.set(fact.projectId, [...(factsOf.get(fact.projectId) ?? []), fact]);
+  }
+  const projectsOf = new Map<string, Array<ProjectNode>>();
+  for (const project of projects.toSorted(byCreation)) {
+    const node = { project, facts: factsOf.get(project.id) ?? [] };
+    projectsOf.set(project.roleId, [...(projectsOf.get(project.roleId) ?? []), node]);
+  }
+  return {
+    roles: roles
+      .toSorted(newestFirst)
+      .map((role) => ({ role, projects: projectsOf.get(role.id) ?? [] })),
+    outside: projectsOf.get('') ?? [],
+  };
+}
+
+/** Each project of the tree, with its role, or null for a project of no employer. */
+export function projectsIn(
+  tree: BankTree,
+): ReadonlyArray<ProjectNode & { readonly role: Role | null }> {
+  return [
+    ...tree.roles.flatMap((node) =>
+      node.projects.map((project) => ({ ...project, role: node.role })),
+    ),
+    ...tree.outside.map((project) => ({ ...project, role: null })),
+  ];
+}
+
+/** The number of facts in the tree. A fact whose project is gone does not count. */
+export function factCountOf(tree: BankTree): number {
+  return projectsIn(tree).reduce((sum, node) => sum + node.facts.length, 0);
+}
+
+/**
+ * A short mark of the state of the bank: the count of each kind and the
+ * latest change. An edit, an add or a delete changes it. A fit rating keeps
+ * the mark of the bank it read, so the studio can tell that the bank changed
+ * since. The studio and the server both compute it, from the same records.
+ */
+export function bankVersionOf(
+  roles: ReadonlyArray<Role>,
+  projects: ReadonlyArray<Project>,
+  facts: ReadonlyArray<Fact>,
+): string {
+  let lastChange = '';
+  for (const item of [...roles, ...projects, ...facts]) {
+    if (item.updatedAt > lastChange) {
+      lastChange = item.updatedAt;
+    }
+  }
+  return `${roles.length}.${projects.length}.${facts.length}:${lastChange}`;
+}

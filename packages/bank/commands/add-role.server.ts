@@ -1,0 +1,32 @@
+import { addRole } from '@repo/bank/contract/bank';
+import { datesProblem } from '@repo/bank/contract/checks';
+import { roleChange, roleToRow, saveRole } from '@repo/bank/repo/bank';
+import { serverChange } from '@repo/sync/commands/server-change.server';
+import { Clock, Effect } from 'effect';
+
+/**
+ * Writes a new role in the actor's organization. The server checks the
+ * dates with the checks that the studio runs. A repeat of the same run
+ * writes the same role, since the pool stamped its ID.
+ */
+export const addRoleServer = serverChange(addRole, {
+  run: (input, { db, actor, refuse }) =>
+    Effect.gen(function* () {
+      const dates = { start: input.start ?? '', end: input.end ?? '' };
+      const problem = datesProblem(dates);
+      if (problem) {
+        return yield* refuse('invalid-value', problem);
+      }
+      const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+      const role = {
+        id: input.id,
+        employer: input.employer ?? '',
+        title: input.title ?? '',
+        ...dates,
+        private: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      return [roleChange(yield* saveRole(db, roleToRow(role, actor.organizationId)))];
+    }),
+});

@@ -1,0 +1,14 @@
+import { ListHeader } from '@repo/design-system/ui/list';
+import { Screen } from '@repo/design-system/ui/screen';
+import { Text } from '@repo/design-system/ui/text';
+
+/** The <%= title %> screen. Its gate, `open<%= className %>`, is the only way here. */
+export function <%= className %>Screen() {
+  return (
+    <Screen>
+      <ListHeader className="min-h-0">
+        <Text variant="heading"><%= heading %></Text>
+      </ListHeader>
+    </Screen>
+  );
+}

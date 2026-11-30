@@ -1,0 +1,173 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+/*
+ * The tables of jobs. Each row belongs to one organization, and the key is
+ * the organization and the ID. An empty text is ''. A time that is not set
+ * yet is null. A job is never public: no route reads these tables.
+ */
+
+const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+/** The watched companies. `board_url` is the link to the board, as the studio writes it. */
+export const jobsCompanies = pgTable(
+  'jobs_companies',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    name: text('name').notNull().default(''),
+    boardUrl: text('board_url').notNull(),
+    lastReadAt: at('last_read_at'),
+    lastPostingCount: integer('last_posting_count').notNull().default(0),
+    lastKeptCount: integer('last_kept_count').notNull().default(0),
+    lastProblem: text('last_problem').notNull().default(''),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type CompanyRow = typeof jobsCompanies.$inferSelect;
+
+/** The preferences: one row for each organization, with the ID `preferences`. */
+export const jobsPreferences = pgTable(
+  'jobs_preferences',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    titleWords: text('title_words')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    excludedWords: text('excluded_words')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    places: text('places')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    remote: boolean('remote').notNull().default(false),
+    leftOut: text('left_out')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type PreferencesRow = typeof jobsPreferences.$inferSelect;
+
+/**
+ * The jobs. A posting key names one posting on one board, so an organization
+ * holds each posting once. A typed job has the key ''.
+ */
+export const jobsJobs = pgTable(
+  'jobs_jobs',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    company: text('company').notNull().default(''),
+    title: text('title').notNull().default(''),
+    place: text('place').notNull().default(''),
+    posting: text('posting').notNull().default(''),
+    url: text('url').notNull().default(''),
+    source: text('source').notNull(),
+    postingKey: text('posting_key').notNull().default(''),
+    companyId: text('company_id').notNull().default(''),
+    stage: text('stage').notNull().default('Found'),
+    listed: boolean('listed').notNull().default(true),
+    readState: text('read_state').notNull().default('done'),
+    readProblem: text('read_problem').notNull().default(''),
+    foundAt: at('found_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.id] }),
+    uniqueIndex('jobs_jobs_posting')
+      .on(table.organizationId, table.postingKey)
+      .where(sql`${table.postingKey} <> ''`),
+    index('jobs_jobs_company').on(table.organizationId, table.companyId),
+  ],
+);
+export type JobRow = typeof jobsJobs.$inferSelect;
+
+/** The pull of job boards: one row for each organization, with the ID `pull`. */
+export const jobsPulls = pgTable(
+  'jobs_pulls',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    running: boolean('running').notNull().default(false),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type PullRow = typeof jobsPulls.$inferSelect;
+
+/**
+ * The postings of jobs that the owner deleted. A pull skips each one, so a
+ * deleted job never comes back. It is server data: no record syncs it.
+ */
+export const jobsDismissed = pgTable(
+  'jobs_dismissed',
+  {
+    organizationId: text('organization_id').notNull(),
+    postingKey: text('posting_key').notNull(),
+    dismissedAt: at('dismissed_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.postingKey] })],
+);
+
+/** One strength of a fit rating: its sentence and the IDs of the bank facts behind it. */
+export type FitStrength = { readonly text: string; readonly factIds: ReadonlyArray<string> };
+
+/**
+ * The fit ratings, one for each rated job, with the ID of the job. Only the
+ * server writes a row. `rated_at` is null before the first rating ends.
+ */
+export const jobsFits = pgTable(
+  'jobs_fits',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    state: text('state').notNull().default('rating'),
+    problem: text('problem').notNull().default(''),
+    score: integer('score').notNull().default(0),
+    recommendation: text('recommendation').notNull().default(''),
+    summary: text('summary').notNull().default(''),
+    strengths: jsonb('strengths').$type<ReadonlyArray<FitStrength>>().notNull().default([]),
+    gaps: text('gaps')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    bankVersion: text('bank_version').notNull().default(''),
+    requestedAt: at('requested_at').notNull(),
+    ratedAt: at('rated_at'),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type FitRow = typeof jobsFits.$inferSelect;
+
+/** Whether the model is connected: one row for each organization, with the ID `fit`. */
+export const jobsFitStatus = pgTable(
+  'jobs_fit_status',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    connected: boolean('connected').notNull().default(false),
+    checkedAt: at('checked_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type FitStatusRow = typeof jobsFitStatus.$inferSelect;

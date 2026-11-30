@@ -1,0 +1,204 @@
+import { jobsLimits } from '@repo/jobs/contract/jobs';
+
+/**
+ * Posting text comes from a third party, so the server never keeps it as
+ * HTML. `textOf` turns the HTML of a board into plain text: it drops the
+ * contents of each element that is not text (a script, a style, a frame, a
+ * form), keeps a line break for each block, drops every other tag with its
+ * attributes, and decodes the entities. The screen shows the result as text,
+ * so no markup of a posting can run in the studio. The text is cut to the
+ * longest posting the record takes.
+ */
+
+/** Elements whose contents are never text: they go with what is inside them. */
+const dropped = [
+  'script',
+  'style',
+  'noscript',
+  'template',
+  'iframe',
+  'object',
+  'embed',
+  'svg',
+  'math',
+  'head',
+  'title',
+  'form',
+  'select',
+  'textarea',
+  'button',
+] as const;
+
+/** Elements inside a line, which join their text to the words around them. */
+const inline = new Set([
+  'a',
+  'abbr',
+  'b',
+  'code',
+  'em',
+  'font',
+  'i',
+  'mark',
+  's',
+  'small',
+  'span',
+  'strong',
+  'sub',
+  'sup',
+  'u',
+]);
+
+/** Elements that end a line of text. */
+const blocks = new Set([
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'br',
+  'dd',
+  'div',
+  'dl',
+  'dt',
+  'fieldset',
+  'figcaption',
+  'figure',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hr',
+  'li',
+  'main',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'table',
+  'tr',
+  'ul',
+]);
+
+const named: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: '\u00A0',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  bull: '•',
+  middot: '·',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  euro: '€',
+  pound: '£',
+  times: '×',
+};
+
+/** A code point that is safe to show: not a control character, a surrogate or beyond Unicode. */
+function shownCharacter(code: number): string {
+  const control = code < 0x20 && code !== 0x09 && code !== 0x0a;
+  const separator = code === 0x20_28 || code === 0x20_29;
+  if (!Number.isFinite(code) || control || separator || (code >= 0x7f && code < 0xa0)) {
+    return '';
+  }
+  if (code > 0x10_ff_ff) {
+    return '';
+  }
+  if (code >= 0xd8_00 && code <= 0xdf_ff) {
+    return '';
+  }
+  return String.fromCodePoint(code);
+}
+
+/** Decodes the entities of a text once: `&amp;` becomes `&`, `&#60;` becomes `<`. */
+export function decodeEntities(text: string): string {
+  return text.replaceAll(/&(#x[0-9a-f]+|#[0-9]+|[a-z][a-z0-9]*);/giu, (whole, body: string) => {
+    if (body.startsWith('#x') || body.startsWith('#X')) {
+      return shownCharacter(Number.parseInt(body.slice(2), 16));
+    }
+    if (body.startsWith('#')) {
+      return shownCharacter(Math.trunc(Number(body.slice(1))));
+    }
+    return named[body.toLowerCase()] ?? whole;
+  });
+}
+
+/** Drops each control character and each line or paragraph separator that the screen cannot show. */
+function withoutControls(text: string): string {
+  return [...text]
+    .filter((character) => shownCharacter(character.codePointAt(0) ?? 0) !== '')
+    .join('');
+}
+
+/** Collapses the spaces of each line, and leaves at most one empty line between two lines. */
+function tidy(text: string): string {
+  return text
+    .replaceAll('\r\n', '\n')
+    .replaceAll('\r', '\n')
+    .split('\n')
+    .map((line) => line.replaceAll(/[ \t\f\v ]+/gu, ' ').trim())
+    .join('\n')
+    .replaceAll(/\n{3,}/gu, '\n\n')
+    .trim();
+}
+
+/** Cuts a text to the longest posting, at the end of a word, with an ellipsis. */
+function capped(text: string, max: number = jobsLimits.posting): string {
+  if (text.length <= max) {
+    return text;
+  }
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max * 0.8 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** Plain text from a third party, made safe to keep: no control characters, tidy lines, capped. */
+export function plainText(text: string, max: number = jobsLimits.posting): string {
+  return capped(tidy(withoutControls(text)), max);
+}
+
+/**
+ * The text of an HTML fragment. A comment, a dropped element with its
+ * contents, and every tag go; each block ends its line; a list item starts
+ * with a bullet. An unclosed dropped element drops the rest of the text.
+ */
+export function textOf(html: string, max: number = jobsLimits.posting): string {
+  let rest = html.replaceAll(/<!--[\s\S]*?(?:-->|$)/gu, '');
+  for (const name of dropped) {
+    rest = rest.replaceAll(
+      new RegExp(`<${name}\\b[^>]*>[\\s\\S]*?(?:<\\/${name}\\s*>|$)`, 'giu'),
+      ' ',
+    );
+    // A dropped element that closes itself, such as `<embed />`, or a stray closing tag.
+    rest = rest.replaceAll(new RegExp(`<\\/?${name}\\b[^>]*>`, 'giu'), ' ');
+  }
+  rest = rest.replaceAll(
+    /<\/?([a-z][a-z0-9]*)\b(?:[^>"']|"[^"]*"|'[^']*')*>/giu,
+    (tag, name: string) => {
+      const lower = name.toLowerCase();
+      if (lower === 'li' && !tag.startsWith('</')) {
+        return '\n• ';
+      }
+      if (inline.has(lower)) {
+        return '';
+      }
+      return blocks.has(lower) ? '\n' : ' ';
+    },
+  );
+  // A `<` that starts no tag, such as one cut off at the end, goes with what follows it.
+  rest = rest.replaceAll(/<[a-z!/?][^>]*$/giu, '');
+  return plainText(decodeEntities(rest), max);
+}

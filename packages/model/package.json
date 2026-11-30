@@ -1,0 +1,22 @@
+{
+  "name": "@repo/model",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.10.0",
+    "effect": "4.0.7"
+  },
+  "nx": {
+    "tags": [
+      "type:package"
+    ],
+    "targets": {
+      "test": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/test-budget.ts 60 -- bun test packages/model --pass-with-no-tests"
+        }
+      }
+    }
+  }
+}

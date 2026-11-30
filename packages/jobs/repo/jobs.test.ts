@@ -1,0 +1,56 @@
+import { expect, test } from 'bun:test';
+
+import type { Job, Preferences, WatchedCompany } from '@repo/jobs/contract/jobs';
+import {
+  companyToRecord,
+  companyToRow,
+  jobToRecord,
+  jobToRow,
+  preferencesToRecord,
+  preferencesToRow,
+} from '@repo/jobs/repo/jobs';
+
+const at = '2026-11-21T12:00:00.000Z';
+
+test('a watched company, its preferences and a job become rows and come back the same', () => {
+  const company: WatchedCompany = {
+    id: 'c1',
+    name: 'Fernwick',
+    boardUrl: 'https://job-boards.greenhouse.io/fernwick',
+    lastReadAt: '',
+    lastPostingCount: 0,
+    lastKeptCount: 0,
+    lastProblem: 'gone',
+    createdAt: at,
+    updatedAt: at,
+  };
+  const preferences: Preferences = {
+    id: 'preferences',
+    titleWords: ['engineer'],
+    excludedWords: ['intern'],
+    places: ['Oslo'],
+    remote: true,
+    leftOut: ['Quillby'],
+    updatedAt: at,
+  };
+  const job: Job = {
+    id: 'j1',
+    company: 'Fernwick',
+    title: 'Platform Engineer',
+    place: 'Oslo',
+    posting: 'Run the platform.',
+    url: 'https://job-boards.greenhouse.io/fernwick/jobs/1',
+    source: 'link',
+    postingKey: 'greenhouse:fernwick:1',
+    companyId: '',
+    stage: 'Interviewing',
+    listed: false,
+    readState: 'failed',
+    readProblem: 'no-answer',
+    foundAt: at,
+    updatedAt: at,
+  };
+  expect(companyToRecord(companyToRow(company, 'org-a'))).toEqual(company);
+  expect(preferencesToRecord(preferencesToRow(preferences, 'org-a'))).toEqual(preferences);
+  expect(jobToRecord(jobToRow(job, 'org-a'))).toEqual(job);
+});

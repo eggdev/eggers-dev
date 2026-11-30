@@ -1,0 +1,222 @@
+import { AgentFooter } from '@features/studio/components/agent-footer';
+import { factsLabel } from '@features/studio/components/bank-parts';
+import { searchBank, wordsOf } from '@features/studio/components/bank-search';
+import type { ProjectHit } from '@features/studio/components/bank-search';
+import { EmptyState, PrivateMark } from '@features/studio/components/parts';
+import { useStudioRouter } from '@features/studio/components/studio-router';
+import { studioPaths } from '@features/studio/gate';
+import { addRole } from '@repo/bank/contract/bank';
+import type { Role } from '@repo/bank/contract/bank';
+import { datesLabel } from '@repo/bank/contract/checks';
+import { factCountOf, projectsIn } from '@repo/bank/contract/tree';
+import { useBank } from '@repo/bank/ui/use-bank';
+import { Button } from '@repo/design-system/ui/button';
+import { Icon } from '@repo/design-system/ui/icon';
+import { List, ListLink } from '@repo/design-system/ui/list';
+import { Text } from '@repo/design-system/ui/text';
+import { TextField } from '@repo/design-system/ui/text-field';
+import { useStampedCommand } from '@repo/sync/ui/sync-provider';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
+
+/** How long the search waits after the last key before it filters. */
+const searchPause = 200;
+
+/** One project under its role: its name, its mark, its fact count, and the facts that match a search. */
+function ProjectRow({ hit }: { readonly hit: ProjectHit }) {
+  const { Link } = useStudioRouter();
+  const name = hit.project.name.trim();
+  return (
+    <Link href={studioPaths.project(hit.project.id)}>
+      <ListLink className="items-start pl-8 desktop:pl-10">
+        <View className="min-w-0 flex-1 gap-1">
+          <Text
+            variant="caption"
+            tone={name ? 'default' : 'muted'}
+            numberOfLines={2}
+            className="font-medium"
+          >
+            {name || 'Untitled project'}
+          </Text>
+          {hit.matches.slice(0, 2).map((fact) => (
+            <Text key={fact.id} variant="caption" tone="muted" numberOfLines={2}>
+              {fact.text}
+            </Text>
+          ))}
+        </View>
+        {hit.project.private ? <PrivateMark /> : null}
+        <Text variant="caption" tone="subtle" className="w-16 shrink-0 text-right tabular-nums">
+          {factsLabel(hit.facts.length)}
+        </Text>
+      </ListLink>
+    </Link>
+  );
+}
+
+/** The row of a role: the employer, the title and the dates. It opens the role. */
+function RoleRow({ role }: { readonly role: Role }) {
+  const { Link } = useStudioRouter();
+  const employer = role.employer.trim();
+  const details = [role.title.trim(), datesLabel(role)].filter(Boolean).join(', ');
+  return (
+    <Link href={studioPaths.role(role.id)}>
+      <ListLink className="items-center bg-surface-raised">
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text
+            role="heading"
+            aria-level={2}
+            variant="label"
+            tone={employer ? 'default' : 'muted'}
+            numberOfLines={2}
+          >
+            {employer || 'Untitled role'}
+          </Text>
+          {details ? (
+            <Text variant="caption" tone="muted" className="text-pretty">
+              {details}
+            </Text>
+          ) : null}
+        </View>
+        {role.private ? <PrivateMark /> : null}
+        <Icon name="chevron-right" className="text-fg-subtle" />
+      </ListLink>
+    </Link>
+  );
+}
+
+/** A quiet row under a role with no projects. */
+function NoProjects() {
+  return (
+    <View role="listitem" className="border-t border-line py-2.5 pr-4 pl-8 desktop:pl-10">
+      <Text variant="caption" tone="subtle">
+        No projects yet
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The knowledge bank: each role, newest first, with its projects and their
+ * fact counts, then the projects of no employer. A role opens its own screen,
+ * and so does a project. A search filters the tree on this device. "Add a
+ * role" is the one action of the header, and it opens the new role.
+ */
+export function BankScreen() {
+  const tree = useBank();
+  const { PlaceScreen, navigate } = useStudioRouter();
+  const add = useStampedCommand(addRole);
+  const [query, setQuery] = useState('');
+  const [applied, setApplied] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const search = (text: string) => {
+    setQuery(text);
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => setApplied(text), searchPause);
+  };
+  const addOne = () => {
+    const input = add({});
+    if (input) {
+      navigate(studioPaths.role(input.id));
+    }
+  };
+  const words = wordsOf(applied);
+  const hits = searchBank(tree, words);
+  const projects = projectsIn(tree);
+  const empty = tree.roles.length === 0 && tree.outside.length === 0;
+  const noMatch = words.length > 0 && hits.roles.length === 0 && hits.outside.length === 0;
+  const roleCount = tree.roles.length;
+  const summary = `${roleCount === 1 ? '1 role' : `${roleCount} roles`}, ${projects.length === 1 ? '1 project' : `${projects.length} projects`} and ${factsLabel(factCountOf(tree))}`;
+  return (
+    <PlaceScreen
+      title="Knowledge bank"
+      scrollKey="bank"
+      action={
+        <Button size="compact" onPress={addOne}>
+          <Icon name="plus" className="text-fg-muted" />
+          <Text variant="caption" className="font-medium">
+            Add a role
+          </Text>
+        </Button>
+      }
+      footer={<AgentFooter placeholder="Tell the studio about your work…" />}
+      contentClassName="pb-8"
+    >
+      {empty ? (
+        <EmptyState
+          title="Your knowledge bank is empty"
+          body="Your work lives here as roles, projects and facts. Start with a role: the employer, your title and when you worked there."
+          action={
+            <Button variant="primary" size="small" onPress={addOne}>
+              Add your first role
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          <View className="gap-2 px-4 pt-4 pb-3 desktop:px-5">
+            <TextField
+              label="Search your bank"
+              placeholder="Employer, title, project or fact"
+              value={query}
+              onChangeText={search}
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect={false}
+              className="desktop:max-w-md"
+            />
+            <Text variant="caption" tone="muted" role="status" className="tabular-nums">
+              {words.length > 0
+                ? `${hits.count === 1 ? '1 match' : `${hits.count} matches`} for “${applied.trim()}”`
+                : summary}
+            </Text>
+          </View>
+          {noMatch ? (
+            <EmptyState
+              title={`Nothing in your bank matches “${applied.trim()}”`}
+              body="Search looks at employers, titles, project names and facts. Try another word."
+              action={
+                <Button size="small" onPress={() => search('')}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : null}
+          {hits.roles.map((hit) => (
+            <List
+              key={hit.role.id}
+              variant="flush"
+              aria-label={hit.role.employer.trim() || 'Untitled role'}
+            >
+              <RoleRow role={hit.role} />
+              {hit.projects.map((project) => (
+                <ProjectRow key={project.project.id} hit={project} />
+              ))}
+              {hit.projects.length === 0 ? <NoProjects /> : null}
+            </List>
+          ))}
+          {hits.outside.length > 0 ? (
+            <List variant="flush" aria-label="Projects of no employer">
+              <View
+                role="listitem"
+                className="gap-0.5 border-t border-line bg-surface-raised px-4 py-2 desktop:px-5"
+              >
+                <Text role="heading" aria-level={2} variant="label">
+                  No employer
+                </Text>
+                <Text variant="caption" tone="muted">
+                  Projects that belong to no role
+                </Text>
+              </View>
+              {hits.outside.map((project) => (
+                <ProjectRow key={project.project.id} hit={project} />
+              ))}
+            </List>
+          ) : null}
+        </>
+      )}
+    </PlaceScreen>
+  );
+}

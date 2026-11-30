@@ -1,0 +1,31 @@
+import { addProject } from '@repo/bank/contract/bank';
+import { findRole, projectChange, projectToRow, saveProject } from '@repo/bank/repo/bank';
+import { serverChange } from '@repo/sync/commands/server-change.server';
+import { Clock, Effect } from 'effect';
+
+/**
+ * Writes a new project in a role of the actor's organization, or in no
+ * role when `roleId` is ''. A role that does not exist is refused.
+ */
+export const addProjectServer = serverChange(addProject, {
+  run: (input, { db, actor, refuse }) =>
+    Effect.gen(function* () {
+      if (input.roleId !== '' && !(yield* findRole(db, actor.organizationId, input.roleId))) {
+        return yield* refuse('not-found', 'The role of this project is not in your bank.');
+      }
+      const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+      const project = {
+        id: input.id,
+        roleId: input.roleId,
+        name: input.name ?? '',
+        context: input.context ?? '',
+        action: input.action ?? '',
+        result: input.result ?? '',
+        learning: input.learning ?? '',
+        private: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      return [projectChange(yield* saveProject(db, projectToRow(project, actor.organizationId)))];
+    }),
+});

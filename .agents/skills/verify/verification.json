@@ -1,0 +1,326 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "setup-verification",
+  "name": "clutch",
+  "stateDir": ".state/verification",
+  "limits": {
+    "logBytes": 2097152,
+    "artifactBytes": 16777216
+  },
+  "doctor": [
+    [
+      "git",
+      "rev-parse",
+      "--show-toplevel"
+    ],
+    [
+      "python3",
+      "--version"
+    ],
+    [
+      "mise",
+      "exec",
+      "--",
+      "bun",
+      "-e",
+      "import { Database } from 'bun:sqlite'; using db = new Database(':memory:'); console.log('Bun SQLite ready');"
+    ]
+  ],
+  "flows": {
+    "session-queue": {
+      "platform": "library",
+      "role": "trusted runtime controller with disposable SQLite",
+      "paths": [
+        "packages/runtime/**"
+      ],
+      "ownsStack": true,
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "test",
+          "packages/runtime"
+        ]
+      ]
+    },
+    "review-tools": {
+      "platform": "cli",
+      "role": "agent using disposable verification and issue fixtures",
+      "paths": [
+        "tools/verification/**",
+        ".agents/skills/deliver-linear/scripts/**"
+      ],
+      "ownsStack": true,
+      "commands": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tools/verification",
+          "-p",
+          "test_*.py",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          ".agents/skills/deliver-linear/scripts",
+          "-p",
+          "test_*.py",
+          "-v"
+        ]
+      ]
+    },
+    "notes-sync": {
+      "platform": "web",
+      "role": "the dev actor on two browser contexts, against dev servers that the runner reuses or starts and stops",
+      "paths": [
+        "features/notes/**",
+        "packages/notes/**",
+        "packages/sync/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/access/**",
+        "packages/identity/**",
+        "packages/profile/**",
+        "packages/bank/**",
+        "packages/jobs/**",
+        "packages/model/**",
+        "packages/design-system/**",
+        "packages/app-build/**",
+        "packages/journeys/**",
+        "tools/journeys/**",
+        "tools/dev.ts"
+      ],
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "notes-sync"
+        ]
+      ]
+    },
+    "studio-open": {
+      "platform": "web",
+      "role": "the dev actor in one browser context, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "studio-open"
+        ]
+      ]
+    },
+    "public-page-open": {
+      "platform": "web",
+      "role": "a visitor with no session in one browser context, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "public-page-open"
+        ]
+      ]
+    },
+    "one-copy": {
+      "platform": "web",
+      "role": "the dev actor in the studio, then a visitor in a second browser context, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "one-copy"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "features/public-page/**",
+        "packages/profile/**",
+        "packages/bank/**",
+        "packages/identity/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
+      ]
+    },
+    "private-stays-private": {
+      "platform": "web",
+      "role": "the dev actor in the studio, then public reads of / and GET /public/bank with no session, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "private-stays-private"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "features/public-page/**",
+        "packages/bank/**",
+        "packages/identity/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
+      ]
+    },
+    "nothing-invented": {
+      "platform": "web",
+      "role": "the dev actor in the studio, with or without the studio's model, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "nothing-invented"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "packages/jobs/**",
+        "packages/bank/**",
+        "packages/model/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
+      ]
+    },
+    "bank-on-server": {
+      "platform": "web",
+      "role": "the dev actor in the studio, then the same owner in a second browser context, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "bank-on-server"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "features/public-page/**",
+        "packages/bank/**",
+        "packages/identity/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
+      ]
+    },
+    "jobs-by-hand": {
+      "platform": "web",
+      "role": "the dev actor in the studio, then the same owner in a second browser context, and the public reads, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "jobs-by-hand"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "packages/jobs/**",
+        "packages/identity/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
+      ]
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "limit": 400,
+  "files": {
+    "tools/lint/import-policy.mjs": {
+      "lines": 660,
+      "reason": "One oxlint plugin. Its rules share the path model (tier, project, section), the package graph and the registry loader, so a split would pass them between files."
+    }
+  }
+}

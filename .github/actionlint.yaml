@@ -1,0 +1,9 @@
+# actionlint's built-in runner list lags GitHub's images, and it knows no
+# custom self-hosted label. ubuntu-26.04 is the GitHub-hosted image that the
+# LINUX_RUNNER expression falls back to. eggers-dev-ci is the label of the
+# self-hosted runners on the CI machine. See docs/contributing/setup/checks.md#ci
+# and docs/contributing/setup/ci-runners.md.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - eggers-dev-ci
