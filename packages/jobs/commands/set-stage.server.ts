@@ -1,5 +1,4 @@
 import { setStage } from '@repo/jobs/contract/jobs';
-import { queueResume } from '@repo/jobs/jobs/write-resume';
 import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
@@ -13,18 +12,6 @@ export const setStageServer = serverChange(setStage, {
         return yield* refuse('not-found', 'This job is not in your list.');
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const resume =
-        input.stage === 'Saved' && current.stage !== 'Saved'
-          ? yield* queueResume(
-              db,
-              actor.organizationId,
-              input.id,
-              `resume:saved:${actor.organizationId}:${input.id}:${input.at}`,
-            )
-          : [];
-      return [
-        ...resume,
-        jobChange(yield* saveJob(db, { ...current, stage: input.stage, updatedAt: now })),
-      ];
+      return [jobChange(yield* saveJob(db, { ...current, stage: input.stage, updatedAt: now }))];
     }),
 });

@@ -1,5 +1,5 @@
 import { fitProblems } from '@repo/jobs/contract/problems';
-import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
+import { editResume, resumeRecord } from '@repo/jobs/contract/resume';
 import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
@@ -380,10 +380,9 @@ export const jobsContract = defineContract('jobs', {
     setStage,
     deleteJob,
     rateJob,
-    writeResume,
     editResume,
   ],
   loads: [],
-  jobs: [pullBoardsJob, readPostingJob, rateJobJob, rateNewJobsJob, checkModelJob, writeResumeJob],
+  jobs: [pullBoardsJob, readPostingJob, rateJobJob, rateNewJobsJob, checkModelJob],
   routes: [],
 });

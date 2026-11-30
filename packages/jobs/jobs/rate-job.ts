@@ -3,7 +3,6 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { checkModelJob, fitStatusId, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/jobs';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import { queueResume } from '@repo/jobs/jobs/write-resume';
 import {
   findFit,
   findFitStatus,
@@ -108,13 +107,7 @@ function writeFit(organizationId: string, jobId: string, key: string, outcome: O
               state: outcome.state,
               problem: outcome.state === 'failed' ? outcome.problem : '',
             };
-      const change = fitChange(yield* saveFit(tx, row));
-      const job = yield* findJob(tx, organizationId, jobId);
-      const resume =
-        outcome.state === 'rated' && job?.stage === 'Saved'
-          ? yield* queueResume(tx, organizationId, jobId, `${key}:resume`)
-          : [];
-      return [change, ...resume];
+      return [fitChange(yield* saveFit(tx, row))];
     }),
   );
 }

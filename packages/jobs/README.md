@@ -21,7 +21,7 @@ one holds and who may import it.
 
 ## Resumes
 
-The private Resume record follows a rated job. Saving the job queues generation;
-the owner may also request it from the job screen. The outbox calls structured
-`Model.ask`. Every line quotes a passage in a cited bank fact, and edits obey the
-same rule. See [the resume journey](../../docs/contributing/architecture/owner-gets-a-resume.md).
+The private Resume record holds one resume per job, and deleting the job
+deletes it. Every line cites bank facts, and each cited fact holds the line's
+text as a passage (`contract/resume-grounding.ts`). The owner edits one line at
+a time, and an edit may only shorten a sentence of a cited fact. See [the resume journey](../../docs/contributing/architecture/owner-gets-a-resume.md).
