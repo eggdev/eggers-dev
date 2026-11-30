@@ -22,19 +22,19 @@ changes the information".
    identity that Access accepts, so no studio file loads.
 2. **A direct request.** The stranger opens the sync socket, at
    `eggers.dev/sync` or at `api.eggers.dev/sync`. Access refuses it. A
-   request that reaches the API around Access carries no valid Access token.
-   The server then closes the socket with code 4401, before any command runs.
+   request that reaches the API around Access carries no valid Access token,
+   so the server refuses the upgrade before any command runs.
 3. **The bank.** The bank, the profile and the jobs do not change.
 
 ## Where the gate is
 
-| Address                 | Who may open it                              | Gate                                  |
-| ----------------------- | -------------------------------------------- | ------------------------------------- |
-| `eggers.dev/`           | Anyone                                       | None                                  |
-| `eggers.dev/studio`     | The owner, and each path under it            | Access application, owner's email     |
-| `eggers.dev/sync`       | The owner                                    | Access application, server check      |
-| `api.eggers.dev`        | The owner                                    | Access application, server check      |
-| `api.eggers.dev/public` | Anyone, so the server render of `/` reads it | Access bypass. These routes only read |
+| Address                         | Who may open it                              | Gate                                |
+| ------------------------------- | -------------------------------------------- | ----------------------------------- |
+| `eggers.dev/`                   | Anyone                                       | None                                |
+| `eggers.dev/studio`             | The owner, and each path under it            | Access application, owner's email   |
+| `eggers.dev/sync`               | The owner                                    | Access application, server check    |
+| `api.eggers.dev`                | The owner                                    | Access application, server check    |
+| `api.eggers.dev/public/profile` | Anyone, so the server render of `/` reads it | Access bypass. The route only reads |
 
 The owner's setup in [deploy](../setup/deploy.md#cloudflare-access) creates
 both Access applications.
@@ -45,10 +45,21 @@ both Access applications.
   identity for the owner. `ActorsAccess` in `apps/api/src/access.ts` checks
   the `Cf-Access-Jwt-Assertion` token of each socket and each call. It checks
   the team's signature, the team as issuer, the studio application as
-  audience, the time, and the owner's email. Any other request has no session.
+  audience, the time, and the owner's email.
+- The server tells three refusals apart, so the owner's client never loses
+  data to a fault:
+
+  | Request                                                                         | Server answer                           | The client                               |
+  | ------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------- |
+  | A verified token of another email                                               | The socket closes with code 4401        | Deletes its local data, as signed out    |
+  | The owner's token, past its time                                                | The socket closes with code 4408        | Keeps its data and edits, connects again |
+  | No token, a token that does not verify, or keys of the team that cannot be read | A server fault: the upgrade answers 500 | Keeps its data, and tries again          |
+
+- A clock up to 30 seconds from the clock of Access still passes.
 - The deployed image sets `API_IDENTITY=cloudflare-access`, so production
   never uses the development actors, which trust the `x-dev-*` headers and
-  cookies. A missing Access setting stops the API at start.
+  cookies. A production process with no `API_IDENTITY`, with another
+  value, or with a missing Access setting refuses to start.
 - The app has no sign-in code. A refusal is not a screen of the app.
 - A request from the public page never writes. The public routes of the API
   only read, and each write goes through a command on the sync socket.
@@ -64,7 +75,8 @@ can.
 
 Only the live site has Access, so the dev servers cannot run this journey.
 `apps/api/src/access.test.ts` proves the server half on the whole API, in each
-run, with a stand-in Access team. A socket with no token, with development
-headers, or with another person's token closes with code 4401, and the profile
-stays empty. The owner's token opens the socket. See
+run, with a stand-in Access team. A socket with no token or with development
+headers gets no upgrade. A socket with another person's token closes with
+code 4401, and one with the owner's late token closes with code 4408. The
+profile stays empty. The owner's token opens the socket. See
 [project intent](../project-intent.md#end-to-end-journeys).

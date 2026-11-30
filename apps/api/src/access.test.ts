@@ -2,13 +2,16 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import { Actors } from '@repo/identity/service/actors';
 import type { RequestHeaders } from '@repo/identity/service/actors';
+import { SyncRpcs } from '@repo/sync/types/protocol';
 import { SessionEnded } from '@repo/sync/types/session-ended';
-import { Cause, ConfigProvider, Effect, Exit, Layer } from 'effect';
+import { SessionExpired } from '@repo/sync/types/session-expired';
+import { Cause, ConfigProvider, Deferred, Effect, Exit, Layer, Stream } from 'effect';
+import { RpcClient } from 'effect/rpc';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import type { JWK } from 'jose';
 
 import { ActorsAccess, owner, ownerOf } from '@/access';
-import { syncUrl, testServerWith } from '@/test/socket';
+import { syncUrl, testServerWith, watchedSocketClient } from '@/test/socket';
 
 /*
  * A stand-in for Cloudflare Access: a team with its own signing key, whose
@@ -35,22 +38,31 @@ beforeAll(async () => {
 });
 afterAll(() => certs.stop(true));
 
+/** Seconds since the epoch, now. */
+const now = () => Math.floor(Date.now() / 1000);
+
 /** An Access token, as Access signs it for the studio application, with each claim open to change. */
 function token(
-  claims: { email?: string; aud?: string; iss?: string; exp?: number } = {},
+  claims: { email?: string; aud?: string; iss?: string; exp?: number | null; nbf?: number } = {},
   key = team.privateKey,
 ) {
-  return new SignJWT({ email: claims.email ?? ownerEmail })
+  const jwt = new SignJWT({ email: claims.email ?? ownerEmail })
     .setProtectedHeader({ alg: 'RS256', kid: 'team-key' })
     .setIssuer(claims.iss ?? teamDomain)
     .setAudience(claims.aud ?? audience)
-    .setIssuedAt()
-    .setExpirationTime(claims.exp ?? '5m')
-    .sign(key);
+    .setIssuedAt();
+  if (claims.nbf !== undefined) {
+    jwt.setNotBefore(claims.nbf);
+  }
+  if (claims.exp !== null) {
+    jwt.setExpirationTime(claims.exp ?? '5m');
+  }
+  return jwt.sign(key);
 }
 
+/** The settings of the stand-in team. The team domain has a trailing slash, as a copy from a browser may. */
 const env = () => ({
-  ACCESS_TEAM_DOMAIN: teamDomain,
+  ACCESS_TEAM_DOMAIN: `${teamDomain}/`,
   ACCESS_AUD: audience,
   ACCESS_OWNER_EMAIL: ownerEmail,
 });
@@ -59,71 +71,82 @@ const env = () => ({
 const actors = () =>
   ActorsAccess.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: env() }))));
 
-/** The actor that the production Layer finds for these headers, or `ended` when the request has no session. */
-function actorOf(headers: RequestHeaders) {
-  return Effect.runPromiseExit(
-    Effect.gen(function* () {
-      return yield* (yield* Actors).fromHeaders(headers);
-    }).pipe(Effect.provide(actors())),
-  ).then((exit) => {
-    if (Exit.isSuccess(exit)) {
-      return exit.value;
-    }
-    return Cause.squash(exit.cause) instanceof SessionEnded ? 'ended' : exit;
-  });
+/** What a failed check means to the sync server: an ended session, an expired sign-in, or a server fault. */
+function outcomeOf(exit: Exit.Exit<unknown, unknown>) {
+  if (Exit.isSuccess(exit)) {
+    return exit.value;
+  }
+  const failure = Cause.squash(exit.cause);
+  if (failure instanceof SessionEnded) {
+    return 'ended';
+  }
+  return failure instanceof SessionExpired ? 'expired' : 'fault';
+}
+
+/** The actor that the production Layer finds for these headers, or what its failure means. */
+async function actorOf(headers: RequestHeaders) {
+  return outcomeOf(
+    await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        return yield* (yield* Actors).fromHeaders(headers);
+      }).pipe(Effect.provide(actors())),
+    ),
+  );
 }
 
 const assertion = (value: string) => ({ 'cf-access-jwt-assertion': value });
 
-test("the owner's Access token is the owner", async () => {
-  expect(await actorOf(assertion(await token()))).toEqual(owner);
-  expect(await actorOf(assertion(await token({ email: 'AVERY@example.test' })))).toEqual(owner);
+test('each Access token reads as the owner, an ended session, an expired sign-in or a server fault', async () => {
+  const cases: Array<[string, Promise<string> | string, unknown]> = [
+    ["the owner's token", token(), owner],
+    ['the email in another case', token({ email: 'AVERY@example.test' }), owner],
+    ['a clock 10 s late', token({ exp: now() - 10 }), owner],
+    ['a clock 10 s early', token({ nbf: now() + 10 }), owner],
+    ['a verified token of another person', token({ email: 'x@example.test' }), 'ended'],
+    ["the owner's token 2 minutes past its time", token({ exp: now() - 120 }), 'expired'],
+    ['a token 2 minutes early', token({ nbf: now() + 120 }), 'fault'],
+    ['another key', token({}, stranger.privateKey), 'fault'],
+    ['another audience', token({ aud: 'another-application' }), 'fault'],
+    ['another team', token({ iss: 'https://other.cloudflareaccess.com' }), 'fault'],
+    ['no time', token({ exp: null }), 'fault'],
+    ['no token at all', 'not-a-token', 'fault'],
+    ['an empty header', '', 'fault'],
+  ];
+  for (const [name, value, expected] of cases) {
+    expect(await actorOf(assertion(await value)), name).toEqual(expected);
+  }
 });
 
-test('a request with no Access token has no session, whatever development headers it sends', async () => {
-  expect(await actorOf({})).toBe('ended');
+test('a request with no token, or with development headers, is a server fault, not an ended session', async () => {
+  expect(await actorOf({})).toBe('fault');
   expect(await actorOf({ 'x-dev-user-id': 'owner', 'x-dev-organization-id': 'owner' })).toBe(
-    'ended',
+    'fault',
   );
-  expect(await actorOf({ cookie: 'dev-organization-id=owner' })).toBe('ended');
-  expect(await actorOf(assertion(''))).toBe('ended');
-});
-
-test('a token for another person, audience or team, or one past its time, has no session', async () => {
-  expect(await actorOf(assertion(await token({ email: 'stranger@example.test' })))).toBe('ended');
-  expect(await actorOf(assertion(await token({ aud: 'another-application' })))).toBe('ended');
-  expect(await actorOf(assertion(await token({ iss: 'https://other.cloudflareaccess.com' })))).toBe(
-    'ended',
-  );
-  const past = Math.floor(Date.now() / 1000) - 60;
-  expect(await actorOf(assertion(await token({ exp: past })))).toBe('ended');
-});
-
-test('a token that the team did not sign, or that is not a token, has no session', async () => {
-  expect(await actorOf(assertion(await token({}, stranger.privateKey)))).toBe('ended');
-  expect(await actorOf(assertion('not-a-token'))).toBe('ended');
+  expect(await actorOf({ cookie: 'dev-organization-id=owner' })).toBe('fault');
 });
 
 /** Team keys that cannot be read, as when the certs address does not answer. */
 const unreadableKeys = () => Promise.reject(new Error('The certs address did not answer.'));
 
-test('a token whose certs cannot be read has no session', async () => {
+test('keys of the team that cannot be read are a server fault, so no client deletes its data', async () => {
   const exit = await Effect.runPromiseExit(
     ownerOf({ teamDomain, audience, ownerEmail }, unreadableKeys, assertion(await token())),
   );
-  expect(Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof SessionEnded).toBe(true);
+  expect(outcomeOf(exit)).toBe('fault');
 });
 
 /**
- * The close code of a socket to `url` that sends `headers`, or `open` when it
- * is still open a moment after it opened. A refused socket opens and closes
- * at once with code 4401.
+ * The close code of a socket to `url` that sends `headers`, `open` when it is
+ * still open a moment after it opened, or `refused` when the upgrade failed.
+ * A socket of an ended session opens and closes at once with its code.
  */
 function socketOutcome(url: string, headers: Record<string, string>) {
-  return new Promise<number | 'open'>((resolve) => {
+  return new Promise<number | 'open' | 'refused'>((resolve) => {
     const socket = new WebSocket(url, { headers });
-    socket.addEventListener('close', (event) => resolve(event.code));
+    let opened = false;
+    socket.addEventListener('close', (event) => resolve(opened ? event.code : 'refused'));
     socket.addEventListener('open', () => {
+      opened = true;
       setTimeout(() => {
         resolve('open');
         socket.close();
@@ -132,31 +155,58 @@ function socketOutcome(url: string, headers: Record<string, string>) {
   });
 }
 
-test('on the whole API, a stranger is refused at the sync socket and the profile stays empty, and the owner gets in', async () => {
+test('on the whole API, a stranger never gets a socket, the profile stays empty, and the owner gets in', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const url = yield* syncUrl;
+      const outcome = (headers: Record<string, string>) =>
+        Effect.promise(() => socketOutcome(url, headers));
       const strangers = [
-        yield* Effect.promise(() => socketOutcome(url, {})),
-        yield* Effect.promise(() =>
-          socketOutcome(url, { 'x-dev-user-id': 'owner', 'x-dev-organization-id': 'owner' }),
-        ),
-        yield* Effect.promise(async () =>
-          socketOutcome(url, assertion(await token({ email: 'stranger@example.test' }))),
-        ),
+        yield* outcome({}),
+        yield* outcome({ 'x-dev-user-id': 'owner', 'x-dev-organization-id': 'owner' }),
+        yield* outcome(assertion(yield* Effect.promise(() => token({ email: 'x@example.test' })))),
       ];
+      const late = yield* outcome(
+        assertion(yield* Effect.promise(() => token({ exp: now() - 120 }))),
+      );
       const profile = yield* Effect.promise(() =>
         fetch(new URL('/public/profile', url.replace('ws', 'http')), {
           headers: { 'x-dev-organization-id': owner.organizationId },
         }).then((response) => response.json()),
       );
-      const theOwner = yield* Effect.promise(async () =>
-        socketOutcome(url, assertion(await token())),
-      );
-      return { strangers, profile, theOwner };
+      const theOwner = yield* outcome(assertion(yield* Effect.promise(() => token())));
+      return { strangers, late, profile, theOwner };
     }).pipe(Effect.provide(testServerWith(Layer.orDie(actors())))),
   );
-  expect(result.strangers).toEqual([4401, 4401, 4401]);
+  expect(result.strangers).toEqual(['refused', 'refused', 4401]);
+  expect(result.late).toBe(4408);
   expect(result.profile).toEqual({ profile: null });
   expect(result.theOwner).toBe('open');
+});
+
+/** Actors that find the owner at the upgrade of the socket, and an expired sign-in at each call after it. */
+function ownerThenExpired() {
+  let calls = 0;
+  return Layer.succeed(Actors)({
+    fromHeaders: () => {
+      calls += 1;
+      return calls === 1 ? Effect.succeed(owner) : Effect.die(new SessionExpired({ code: 4408 }));
+    },
+  });
+}
+
+test('a sign-in that expires on an open socket closes it with 4408, not 4401, so the client keeps its edits', async () => {
+  const code = await Effect.runPromise(
+    Effect.gen(function* () {
+      const { client, code: closed } = yield* watchedSocketClient(yield* syncUrl);
+      return yield* Effect.gen(function* () {
+        const rpc = yield* RpcClient.make(SyncRpcs);
+        yield* rpc
+          .Pull({ lastSyncId: 0, groups: [] })
+          .pipe(Stream.runDrain, Effect.ignoreCause, Effect.forkScoped);
+        return yield* Deferred.await(closed);
+      }).pipe(Effect.scoped, Effect.provide(client));
+    }).pipe(Effect.provide(testServerWith(ownerThenExpired()))),
+  );
+  expect(code).toBe(4408);
 });

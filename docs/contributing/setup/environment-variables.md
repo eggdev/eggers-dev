@@ -43,25 +43,25 @@ startup with an error that names the variable.
 
 ## Variables
 
-| Name                  | Required | Secret | Purpose                                                                  |
-| --------------------- | -------- | ------ | ------------------------------------------------------------------------ |
-| `DATABASE_URL`        | No       | Yes    | A Postgres server. Without it, the API runs PGlite                       |
-| `PGLITE_DIR`          | No       | No     | The PGlite data folder. The default is `.data/pglite`                    |
-| `PORT`                | No       | No     | The API port. The default is 4000                                        |
-| `DEV_USER_ID`         | No       | No     | The development actor's user ID                                          |
-| `DEV_ORGANIZATION_ID` | No       | No     | The development actor's organization ID                                  |
-| `SYNC_ORIGINS`        | Deployed | No     | Origins that may open the sync socket, comma-separated                   |
-| `SYNC_LOG_KEEP_DAYS`  | No       | No     | Days of sync events to keep. Without it, the log keeps all               |
-| `ANTHROPIC_API_KEY`   | No       | Yes    | The key of the Claude API. Without it, the model is not connected        |
-| `ANTHROPIC_BASE_URL`  | No       | No     | Another address for the Claude API, such as Cloudflare AI Gateway        |
-| `API_ORIGIN`          | Deployed | No     | The API that the server render of `/` reads                              |
-| `SITE_ORIGIN`         | Deployed | No     | The public origin, for the canonical link and the sitemap                |
-| `ONE_BUFFERED_SSR`    | Deployed | No     | `1` buffers the server render, so it keeps the native web styles         |
-| `WEB_DEPLOY`          | No       | No     | `cloudflare` builds the web client as a Cloudflare Worker                |
-| `API_IDENTITY`        | No       | No     | `cloudflare-access` makes the API check Access tokens. The image sets it |
-| `ACCESS_TEAM_DOMAIN`  | Deployed | Yes    | The Cloudflare Access team domain that signs the tokens                  |
-| `ACCESS_AUD`          | Deployed | Yes    | The audience tag of the studio's Access application                      |
-| `ACCESS_OWNER_EMAIL`  | Deployed | Yes    | The owner's email, the one identity the API accepts                      |
+| Name                  | Required | Secret | Purpose                                                           |
+| --------------------- | -------- | ------ | ----------------------------------------------------------------- |
+| `DATABASE_URL`        | No       | Yes    | A Postgres server. Without it, the API runs PGlite                |
+| `PGLITE_DIR`          | No       | No     | The PGlite data folder. The default is `.data/pglite`             |
+| `PORT`                | No       | No     | The API port. The default is 4000                                 |
+| `DEV_USER_ID`         | No       | No     | The development actor's user ID                                   |
+| `DEV_ORGANIZATION_ID` | No       | No     | The development actor's organization ID                           |
+| `SYNC_ORIGINS`        | Deployed | No     | Origins that may open the sync socket, comma-separated            |
+| `SYNC_LOG_KEEP_DAYS`  | No       | No     | Days of sync events to keep. Without it, the log keeps all        |
+| `ANTHROPIC_API_KEY`   | No       | Yes    | The key of the Claude API. Without it, the model is not connected |
+| `ANTHROPIC_BASE_URL`  | No       | No     | Another address for the Claude API, such as Cloudflare AI Gateway |
+| `API_ORIGIN`          | Deployed | No     | The API that the server render of `/` reads                       |
+| `SITE_ORIGIN`         | Deployed | No     | The public origin, for the canonical link and the sitemap         |
+| `ONE_BUFFERED_SSR`    | Deployed | No     | `1` buffers the server render, so it keeps the native web styles  |
+| `WEB_DEPLOY`          | No       | No     | `cloudflare` builds the web client as a Cloudflare Worker         |
+| `API_IDENTITY`        | Deployed | No     | `cloudflare-access` checks Access tokens. The image sets it       |
+| `ACCESS_TEAM_DOMAIN`  | Deployed | Yes    | The Cloudflare Access team domain that signs the tokens           |
+| `ACCESS_AUD`          | Deployed | Yes    | The audience tag of the studio's Access application               |
+| `ACCESS_OWNER_EMAIL`  | Deployed | Yes    | The owner's email, the one identity the API accepts               |
 
 <!-- kickoff: One row for each other variable that exists at kickoff. -->
 

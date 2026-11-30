@@ -3,8 +3,9 @@ import type { RequestHeaders } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
 import type { Actor } from '@repo/identity/types/actor';
 import { SessionEnded, sessionEndedCode } from '@repo/sync/types/session-ended';
+import { SessionExpired, sessionExpiredCode } from '@repo/sync/types/session-expired';
 import { Config, Effect, Layer } from 'effect';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
 
 /**
@@ -33,29 +34,48 @@ export const owner: Actor = { userId: 'owner', organizationId: 'owner' };
 /** The header that Cloudflare Access adds to each request that it lets through. */
 const assertionHeader = 'cf-access-jwt-assertion';
 
+/** The token belongs to someone other than the owner: the session ended, and the client signs out. */
 const ended = () => Effect.die(new SessionEnded({ code: sessionEndedCode }));
+
+/** The owner's token is past its time: the client keeps its data and connects again, through Access. */
+const expired = () => Effect.die(new SessionExpired({ code: sessionExpiredCode }));
+
+/**
+ * How far the clock of the API may stand from the clock of Access. A token
+ * a few seconds past its time, or a few seconds early, still passes.
+ */
+const clockTolerance = '30s';
 
 /**
  * The owner, when the request carries an Access token that the team signed
- * for the studio application and the owner's email. Any other request has no
- * session: no token, a bad signature, another issuer or audience, an expired
- * token, or another email. The sync server then closes the socket with code
- * 4401, and the MCP endpoint refuses the call.
+ * for the studio application, with the owner's email, and in its time.
+ *
+ * - A verified token of another email ends the session, so the sync server
+ *   closes the socket with code 4401, and the client deletes its local data.
+ * - The owner's token past its time closes the socket with code 4408, so the
+ *   client keeps its data and unsent changes and connects again.
+ * - Every other failure is a server fault, so no client deletes its data: no
+ *   token, a token that does not verify, or keys of the team that cannot be
+ *   read. The upgrade of the socket answers 500, and no command runs.
  */
 export function ownerOf(settings: AccessSettings, keys: JWTVerifyGetKey, headers: RequestHeaders) {
   const token = headers[assertionHeader];
   if (token === undefined || token === '') {
-    return ended();
+    return Effect.die(new Error('The request carries no Cloudflare Access token.'));
   }
-  return Effect.tryPromise(() =>
-    jwtVerify(token, keys, {
-      issuer: settings.teamDomain,
-      audience: settings.audience,
-      algorithms: ['RS256'],
-    }),
-  ).pipe(
+  return Effect.tryPromise({
+    try: () =>
+      jwtVerify(token, keys, {
+        issuer: settings.teamDomain,
+        audience: settings.audience,
+        algorithms: ['RS256'],
+        clockTolerance,
+        requiredClaims: ['exp'],
+      }),
+    catch: (error) => error,
+  }).pipe(
     Effect.matchEffect({
-      onFailure: ended,
+      onFailure: (error) => (error instanceof errors.JWTExpired ? expired() : Effect.die(error)),
       onSuccess: ({ payload }) =>
         typeof payload.email === 'string' &&
         payload.email.toLowerCase() === settings.ownerEmail.toLowerCase()
@@ -69,12 +89,14 @@ export function ownerOf(settings: AccessSettings, keys: JWTVerifyGetKey, headers
  * The actors of production. Cloudflare Access stands in front of the studio
  * and the sync socket, and this Layer checks its token on each socket and
  * each call, so a request that reaches the container around Access still has
- * no session. The team's keys come from its certs address, and jose keeps
- * them and fetches them again when Access rotates them.
+ * no session. The team domain is read as its origin, so a trailing slash or
+ * a path does not break the issuer check. The team's keys come from its certs
+ * address, and jose keeps them and fetches them again when Access rotates them.
  */
 export const ActorsAccess = Layer.effect(Actors)(
   accessSettings.pipe(
-    Effect.map((settings) => {
+    Effect.map((read) => {
+      const settings = { ...read, teamDomain: new URL(read.teamDomain).origin };
       const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', settings.teamDomain));
       return { fromHeaders: (headers: RequestHeaders) => ownerOf(settings, keys, headers) };
     }),

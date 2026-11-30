@@ -94,16 +94,19 @@ Access is the gate of the studio. The app has no sign-in screen. See
 | Access application      | Destinations                                             | Policy                                    |
 | ----------------------- | -------------------------------------------------------- | ----------------------------------------- |
 | `Eggers.dev studio`     | `eggers.dev/studio`, `eggers.dev/sync`, `api.eggers.dev` | Allow: the owner's email, and no one else |
-| `Eggers.dev public API` | `api.eggers.dev/public`                                  | Bypass: everyone                          |
+| `Eggers.dev public API` | `api.eggers.dev/public/profile`                          | Bypass: everyone                          |
 
 - No application covers `eggers.dev/`, so the public page needs no sign-in.
-- The more specific path wins, so the public reads of `api.eggers.dev`, which
-  the server render of `/` makes, pass. They only read.
+- The more specific path wins, so the read of the profile, which the server
+  render of `/` makes, passes. It only reads. A production build of `/` reads
+  nothing else of the API. The public chat, CL-106, adds its own public
+  routes, and widens this application to them in the same change.
 - The API checks the token of Access on each socket and each call, with
   `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ACCESS_OWNER_EMAIL`. A request that
-  reaches the API around Access still has no session. The image sets
-  `API_IDENTITY=cloudflare-access`, and a missing Access setting stops the
-  API at start. See `apps/api/src/access.ts`.
+  reaches the API around Access with no valid token gets no socket. The image
+  sets `API_IDENTITY=cloudflare-access`. A production process with no
+  `API_IDENTITY`, or with a missing Access setting, refuses to start. See
+  [a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md#rules-the-journey-holds).
 
 ## Secrets
 
@@ -147,7 +150,10 @@ mise exec -- bun run journey --production http://localhost:18787
 ```
 
 The local run has no Cloudflare Access and no sync route, so it proves the
-render and the read of the API, not the gate. `API_IDENTITY=dev` gives the
+render and the read of the API, not the gate. `public-page-live` must pass.
+`stranger-reaches-the-studio` fails on each device with
+`/studio Expected: 302, Received: 200`, and that failure is the expected one:
+with no Access in front, the studio opens. `API_IDENTITY=dev` gives the
 local container the development actors in place of the Access check.
 
 ## The owner's setup
@@ -183,8 +189,9 @@ the owner does them. Store each value in 1Password as you make it.
    - `Eggers.dev studio`, with the destinations `eggers.dev/studio`,
      `eggers.dev/sync` and `api.eggers.dev`. Give it one Allow policy whose
      only rule is Include > Emails > the owner's email.
-   - `Eggers.dev public API`, with the destination `api.eggers.dev/public`,
-     and one policy with the action Bypass and the rule Include > Everyone.
+   - `Eggers.dev public API`, with the destination
+     `api.eggers.dev/public/profile`, and one policy with the action Bypass
+     and the rule Include > Everyone.
 
    Add no application for `eggers.dev/`. Save the team domain from Settings
    as `Eggers.dev / ACCESS_TEAM_DOMAIN`, the AUD tag of `Eggers.dev studio`

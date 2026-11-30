@@ -3,7 +3,8 @@ import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import { originAllowed, syncOrigins } from '@repo/sync/config/origins';
 import type { Contract } from '@repo/sync/contract/define';
 import { manifestOf } from '@repo/sync/contract/manifest';
-import { closeAsEnded, SocketEnds, SocketEndsLive } from '@repo/sync/runtime/socket-ends.server';
+import { closeWith, SocketEnds, SocketEndsLive } from '@repo/sync/runtime/socket-ends.server';
+import type { SessionCloseCode } from '@repo/sync/runtime/socket-ends.server';
 import { EventLog } from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
@@ -15,6 +16,7 @@ import { SyncRpcs, transactionsPerPush } from '@repo/sync/types/protocol';
 import type { Outcome, Transaction } from '@repo/sync/types/protocol';
 import { ServerBehind } from '@repo/sync/types/server-behind';
 import { SessionEnded } from '@repo/sync/types/session-ended';
+import { SessionExpired } from '@repo/sync/types/session-expired';
 import { Deferred, Effect, Layer, Queue, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { RpcServer } from 'effect/rpc';
@@ -24,22 +26,28 @@ import type { Rpc } from 'effect/rpc';
 const syncPath = '/sync';
 
 /**
- * An `Actors` layer that finds no session dies with `SessionEnded`. Each
- * other failure stays a server fault, so a client keeps its local database.
+ * The close code of an `Actors` defect that means no session: `SessionEnded`
+ * gives 4401, and `SessionExpired` gives 4408. Each other failure stays a
+ * server fault, so a client keeps its local database.
  */
-const noSession = (defect: unknown) =>
-  defect instanceof SessionEnded ? Effect.succeed(null) : Effect.die(defect);
+const sessionCode = (defect: unknown): SessionCloseCode | null =>
+  defect instanceof SessionEnded || defect instanceof SessionExpired ? defect.code : null;
+
+const noSession = (defect: unknown) => {
+  const code = sessionCode(defect);
+  return code === null ? Effect.die(defect) : Effect.succeed(code);
+};
 
 /**
  * Accepts the upgrade of a socket with no session, and closes it at once
- * with code 4401. A browser cannot read the status of a refused upgrade, but
+ * with its code. A browser cannot read the status of a refused upgrade, but
  * it reads the close code, so a client that was offline when its session
  * ended learns it when it connects.
  */
-const endedSocket = (request: HttpServerRequest.HttpServerRequest) =>
+const endedSocket = (request: HttpServerRequest.HttpServerRequest, code: SessionCloseCode) =>
   Effect.gen(function* () {
     const socket = yield* Effect.orDie(request.upgrade);
-    yield* closeAsEnded(yield* socket.writer);
+    yield* closeWith(yield* socket.writer, code);
     return HttpServerResponse.empty();
   });
 
@@ -70,8 +78,8 @@ const trackedWebsocket = Layer.effect(RpcServer.Protocol)(
         const actor = yield* actors
           .fromHeaders(request.headers)
           .pipe(Effect.catchDefect(noSession));
-        if (!actor) {
-          return yield* endedSocket(request);
+        if (typeof actor === 'number') {
+          return yield* endedSocket(request, actor);
         }
         const tracked: HttpServerRequest.HttpServerRequest = Object.create(request, {
           upgrade: {
@@ -129,19 +137,19 @@ export function SyncServer<R>(
       const actors = yield* Actors;
       const ends = yield* SocketEnds;
       const syncGroups = yield* SyncGroups;
-      // The actor of a call on an open socket. When the session ended since
-      // the upgrade, the socket closes with code 4401, as at the upgrade, and
-      // the call stops. Each other defect stays a server fault.
+      // The actor of a call on an open socket. When the session ended or
+      // the sign-in expired since the upgrade, the socket closes with its
+      // code, as at the upgrade, and the call stops. Each other defect stays
+      // a server fault.
       const actorOf = (client: Rpc.ServerClient, headers: Readonly<Record<string, string>>) =>
-        actors
-          .fromHeaders(headers)
-          .pipe(
-            Effect.catchDefect((defect) =>
-              defect instanceof SessionEnded
-                ? Effect.andThen(ends.end(client.id), Effect.interrupt)
-                : Effect.die(defect),
-            ),
-          );
+        actors.fromHeaders(headers).pipe(
+          Effect.catchDefect((defect) => {
+            const code = sessionCode(defect);
+            return code === null
+              ? Effect.die(defect)
+              : Effect.andThen(ends.end(client.id, code), Effect.interrupt);
+          }),
+        );
       // The `Load` queue of the newest `Pull` stream of each RPC client. A
       // `Load` that comes before its `Pull` stream opens waits for the queue.
       // A second pull on one socket can start before the cleanup of the first

@@ -13,7 +13,7 @@
  * | --- | --- | --- |
  * | Request `/` with no cookie | 200, with no redirect to a sign-in | status assertion |
  * | Request `/studio` and `/studio/bank` with no cookie | Cloudflare Access answers 302 to its own sign-in at `*.cloudflareaccess.com`, so no studio file reaches the stranger | status and location assertions |
- * | Ask to open the sync socket at the page origin, and at the API's own address | Access answers each upgrade with a redirect or a refusal, never 101 | status assertions |
+ * | Ask to open the sync socket at the page origin, and at the API's own address | Access answers each upgrade with 302, 401 or 403, never 101 | status assertions |
  *
  * Failure condition: a studio path answers anything but the Access redirect, or an upgrade of the sync socket answers 101, for a request with no Access identity.
  * Driver: `mise exec -- bun run journey stranger-reaches-the-studio`
@@ -23,8 +23,19 @@
 import { expect } from '@playwright/test';
 import { test } from '@repo/journeys/testing/test';
 
-/** The API's own address, which the server render of `/` reads. Access guards it too. */
-const apiOrigin = 'https://api.eggers.dev';
+/**
+ * The API's own address, which the server render of `/` reads: the `api.`
+ * subdomain of the site, as `apps/api/wrangler.jsonc` names it. Access
+ * guards it too.
+ */
+const apiOriginOf = (site: string) => {
+  const url = new URL(site);
+  url.hostname = `api.${url.hostname}`;
+  return url.origin;
+};
+
+/** The answers of Access to a request with no identity: its sign-in, or a refusal. */
+const refusals = [302, 401, 403];
 
 /** The headers of a browser that opens a WebSocket. */
 const upgrade = {
@@ -50,9 +61,10 @@ test('a stranger is refused at the studio and the sync socket, and the public pa
     );
   }
   // An upgrade that the server accepted would answer 101. Access answers first.
-  for (const url of [new URL('/sync', baseURL).href, `${apiOrigin}/sync`]) {
+  const site = baseURL ?? '';
+  for (const url of [new URL('/sync', site).href, `${apiOriginOf(site)}/sync`]) {
     const response = await stranger.get(url, { headers: upgrade, maxRedirects: 0 });
-    expect(response.status(), url).toBeGreaterThanOrEqual(300);
+    expect(refusals, url).toContain(response.status());
   }
   await stranger.dispose();
 });
