@@ -28,6 +28,8 @@
       // The dev target runs this file with `bun --watch`, which knip cannot read.
       "entry": ["src/main.ts", "**/*.test.{ts,tsx}"],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+      // tools/cloudflare-deploy.ts runs Wrangler in this folder through bunx.
+      "ignoreDependencies": ["wrangler"],
     },
     "apps/app": {
       // The One runtime loads the route files under app/ and the native setup
@@ -66,6 +68,9 @@
         "@expo/fingerprint",
         // One loads the compiler for `react: { compiler: true }` in vite.config.ts.
         "babel-plugin-react-compiler",
+        // `one build` imports the Cloudflare plugin when WEB_DEPLOY=cloudflare
+        // sets `deploy` in vite.config.ts.
+        "@cloudflare/vite-plugin",
       ],
     },
     "tools/generators": {

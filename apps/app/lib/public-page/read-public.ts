@@ -11,8 +11,20 @@ import { matches } from '@repo/sync/contract/fields';
  * engine. `oxlint.config.ts` names this file for that reason.
  */
 
-/** How long the page waits for the API before it says that it is unavailable. */
-const readTimeout = 3000;
+/**
+ * How long the page waits for one answer of the API. A deployed API sleeps
+ * when no one uses it, and its first answer after a wake takes a few seconds:
+ * the container starts, Bun starts, and the API connects to Postgres and
+ * checks its migrations. So the first visitor after a sleep still gets the
+ * page.
+ */
+const readTimeout = 10_000;
+
+/** How long the page waits before it asks once more, after a failed answer that came fast. */
+const retryAfter = 500;
+
+/** The statuses of a gateway or a server that is still starting. One more try may get an answer. */
+const passingStatuses = new Set([502, 503, 504]);
 
 /**
  * The origin of the API. A deploy sets `API_ORIGIN`. The dev command sets
@@ -42,9 +54,33 @@ function devHeaders(request: Request | undefined): Record<string, string> {
 }
 
 /**
+ * One answer of the API, or `retry` when one more try may get one: a network
+ * failure, or a 502, 503 or 504. A timeout is final, so a hung API costs one
+ * wait. Any other status is final too.
+ */
+async function answerOf(
+  url: URL,
+  request: Request | undefined,
+): Promise<Response | 'retry' | null> {
+  try {
+    const response = await fetch(url, {
+      headers: { accept: 'application/json', ...devHeaders(request) },
+      signal: AbortSignal.timeout(readTimeout),
+    });
+    if (passingStatuses.has(response.status)) {
+      return 'retry';
+    }
+    return response.ok ? response : null;
+  } catch (error) {
+    return error instanceof DOMException && error.name === 'TimeoutError' ? null : 'retry';
+  }
+}
+
+/**
  * The body of one public route of the API, under its key, or `unavailable`.
- * A missing origin, a network failure, a slow API or a status other than 200
- * each read as `unavailable`.
+ * A failed answer that may pass gets one more try, after half a second. A
+ * missing origin, an API that is down, a slow API or another status each read
+ * as `unavailable`.
  */
 async function readPublic(
   request: Request | undefined,
@@ -55,15 +91,20 @@ async function readPublic(
   if (!origin) {
     return 'unavailable';
   }
-  try {
-    const response = await fetch(new URL(path, origin), {
-      headers: { accept: 'application/json', ...devHeaders(request) },
-      signal: AbortSignal.timeout(readTimeout),
+  const url = new URL(path, origin);
+  let answer = await answerOf(url, request);
+  if (answer === 'retry') {
+    // The server render runs in a Worker too, so this waits with a timer, not with Bun.
+    await new Promise((resolve) => {
+      setTimeout(resolve, retryAfter);
     });
-    if (!response.ok) {
-      return 'unavailable';
-    }
-    const body: unknown = await response.json();
+    answer = await answerOf(url, request);
+  }
+  if (answer === null || answer === 'retry') {
+    return 'unavailable';
+  }
+  try {
+    const body: unknown = await answer.json();
     return typeof body === 'object' && body !== null ? Reflect.get(body, key) : 'unavailable';
   } catch {
     return 'unavailable';

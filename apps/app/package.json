@@ -37,6 +37,7 @@
     "react-native-web": "0.21.2"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "1.67.0",
     "@expo/fingerprint": "0.20.14",
     "@react-native-community/cli": "20.2.0",
     "@repo/app-build": "workspace:*",

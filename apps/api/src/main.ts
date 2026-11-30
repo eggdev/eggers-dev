@@ -1,13 +1,13 @@
 import { mkdirSync } from 'node:fs';
 
 import { BunHttpServer, BunRuntime } from '@effect/platform-bun';
-import { ActorsDev, OwnerDev } from '@repo/identity/runtime/dev.server';
 import { JobBoardsLive } from '@repo/jobs/service/job-boards';
 import { ModelLive } from '@repo/model/runtime/claude.server';
 import { WebhookSignatureLive } from '@repo/notes/service/webhook-signature';
 import { DatabasePglite, DatabasePostgres } from '@repo/sync/runtime/database.server';
 import { Config, Effect, Layer, Option } from 'effect';
 
+import { identity } from '@/identity';
 import { api } from '@/server';
 
 /**
@@ -39,8 +39,7 @@ const http = Layer.unwrap(
 BunRuntime.runMain(
   Layer.launch(
     api(database).pipe(
-      Layer.provide(ActorsDev),
-      Layer.provide(OwnerDev),
+      Layer.provide(identity),
       Layer.provide(WebhookSignatureLive),
       Layer.provide(JobBoardsLive),
       Layer.provide(ModelLive),

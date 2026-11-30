@@ -21,7 +21,7 @@ concurrency: production
 jobs:
   deploy:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -40,6 +40,12 @@ jobs:
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
       - run: bun install --frozen-lockfile
       - name: Deploy
+        # tools/cloudflare-deploy.ts builds both Workers and the API image, and
+        # Wrangler deploys them. The Workers' own secrets live in Cloudflare.
+        # See docs/contributing/setup/deploy.md.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun tools/deploy.ts run
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium

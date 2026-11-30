@@ -1,0 +1,25 @@
+// The web Worker: One's server render of the public page, and the static
+// files of the studio. `one build` merges this file into
+// dist/worker/wrangler.json when WEB_DEPLOY=cloudflare, and
+// tools/cloudflare-deploy.ts deploys that file. See
+// docs/contributing/setup/deploy.md.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "eggers-dev",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  // Every path of eggers.dev. The API Worker's eggers.dev/sync* is more
+  // specific, so the sync socket goes to the API.
+  "routes": [{ "pattern": "eggers.dev/*", "zone_name": "eggers.dev" }],
+  "vars": {
+    // One streams a server render by default, and then leaves out the native
+    // web styles of the head, so the public page shifts when its script
+    // loads. A buffered render keeps them.
+    "ONE_BUFFERED_SSR": "1",
+    // The server render of the public page reads the API here.
+    "API_ORIGIN": "https://api.eggers.dev",
+    // The origin of the canonical link, the sitemap and robots.txt.
+    "SITE_ORIGIN": "https://eggers.dev",
+  },
+  "observability": { "enabled": true },
+}

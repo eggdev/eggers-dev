@@ -6,12 +6,14 @@ OIDC. Change a secret only with the owner. `clutch.yaml` records the
 
 ## Secrets and variables
 
-| Name                      | Kind                                | Read by                                                                                                                                                                 | Provider                    | GitHub OIDC                               |
-| ------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------- |
-| `CLAUDE_CODE_OAUTH_TOKEN` | secret                              | `agent-review.yml`, `gardening.yml`, `security.yml`                                                                                                                     | Anthropic, Claude plan      | No. A plan token has no OIDC exchange     |
-| `ANTHROPIC_API_KEY`       | secret                              | `agent-review.yml`, `gardening.yml`, `security.yml`                                                                                                                     | Anthropic, Claude API       | Yes, through workload identity federation |
-| `CLUTCH_APP_PRIVATE_KEY`  | secret in the `release` environment | `release.yml`, `gardening.yml`, `renovate.yml`, `revert.yml`, `auto-merge.yml`, `open-pr.yml`, `weekly-digest.yml`, `security.yml`, `flake-hunt.yml`, `clutch-sync.yml` | GitHub App, the release bot | No. The key signs the app's own login     |
-| `CLUTCH_APP_ID`           | variable                            | the same workflows                                                                                                                                                      | GitHub App, the release bot | Not a secret                              |
+| Name                      | Kind                                | Read by                                                                                                                                                                 | Provider                     | GitHub OIDC                               |
+| ------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------- |
+| `CLAUDE_CODE_OAUTH_TOKEN` | secret                              | `agent-review.yml`, `gardening.yml`, `security.yml`                                                                                                                     | Anthropic, Claude plan       | No. A plan token has no OIDC exchange     |
+| `ANTHROPIC_API_KEY`       | secret                              | `agent-review.yml`, `gardening.yml`, `security.yml`                                                                                                                     | Anthropic, Claude API        | Yes, through workload identity federation |
+| `CLUTCH_APP_PRIVATE_KEY`  | secret in the `release` environment | `release.yml`, `gardening.yml`, `renovate.yml`, `revert.yml`, `auto-merge.yml`, `open-pr.yml`, `weekly-digest.yml`, `security.yml`, `flake-hunt.yml`, `clutch-sync.yml` | GitHub App, the release bot  | No. The key signs the app's own login     |
+| `CLUTCH_APP_ID`           | variable                            | the same workflows                                                                                                                                                      | GitHub App, the release bot  | Not a secret                              |
+| `CLOUDFLARE_API_TOKEN`    | secret                              | `deploy.yml`                                                                                                                                                            | Cloudflare, the deploy token | No. Wrangler takes an API token only      |
+| `CLOUDFLARE_ACCOUNT_ID`   | secret                              | `deploy.yml`                                                                                                                                                            | Cloudflare                   | Not a credential                          |
 
 The default `github.token` is not in the table. GitHub mints it for each job,
 and it ends with the job. Each job's `permissions` block sets its scope.
@@ -38,14 +40,19 @@ and it ends with the job. Each job's `permissions` block sets its scope.
   the default branch may deploy to, so a run on any other branch cannot read
   it. See [the release bot](./releases.md#the-release-bot).
 
+- `CLOUDFLARE_API_TOKEN` deploys both Workers and the API container. Its
+  permissions are in [deploy](./deploy.md#the-owners-setup). The Deploy
+  workflow runs only on `main`, after a green CI run of a push.
+
 A fork PR gets none of these secrets, so a fork cannot reach any of them. See
 [CI](./checks.md#ci).
 
 ## Why there is no OIDC
 
 GitHub OIDC replaces a stored secret with a short-lived token from a cloud
-provider. CI here deploys to no cloud, so no workflow logs in to AWS, Google
-Cloud or Azure.
+provider. CI deploys only to Cloudflare, and Wrangler signs in with an API
+token. Cloudflare has no exchange of a GitHub OIDC token for one, so the
+deploy token is a stored secret.
 
 - A Claude plan token has no OIDC exchange. The Claude API has one:
   `anthropics/claude-code-action` takes `anthropic_federation_rule_id` and

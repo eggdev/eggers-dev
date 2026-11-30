@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "out-tsc/worker",
+    "tsBuildInfoFile": "out-tsc/worker/tsconfig.worker.tsbuildinfo",
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": ["src/worker.ts"],
+  "exclude": ["out-tsc/**", "node_modules/**"]
+}
