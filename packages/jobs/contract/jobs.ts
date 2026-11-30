@@ -1,3 +1,5 @@
+import { fitProblems } from '@repo/jobs/contract/problems';
+import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
 import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
@@ -151,19 +153,6 @@ export type Pull = RowOf<typeof pullRecord>;
  * it could not. A job with no fit record has no rating.
  */
 export const fitStates = ['rating', 'rated', 'failed'] as const;
-
-/**
- * Why the studio could not rate a job, or '' for a rating that worked. The
- * first three stop a rating before the model call. The rest are the problems
- * of a model call that failed, as `@repo/model` names them.
- */
-const modelProblems = ['refused', 'too-long', 'busy', 'no-answer', 'key-refused'] as const;
-export const fitProblems = [
-  ...(['', 'not-connected', 'empty-bank', 'no-posting'] as const),
-  ...modelProblems,
-  ...(['rejected', 'unreadable'] as const),
-] as const;
-export type FitProblem = (typeof fitProblems)[number];
 
 /** What a fit rating says to do. */
 export const recommendations = ['Apply', 'Maybe', 'Skip'] as const;
@@ -378,6 +367,7 @@ export const jobsContract = defineContract('jobs', {
     pullRecord,
     fitRecord,
     fitStatusRecord,
+    resumeRecord,
   ],
   commands: [
     addCompany,
@@ -390,8 +380,10 @@ export const jobsContract = defineContract('jobs', {
     setStage,
     deleteJob,
     rateJob,
+    writeResume,
+    editResume,
   ],
   loads: [],
-  jobs: [pullBoardsJob, readPostingJob, rateJobJob, rateNewJobsJob, checkModelJob],
+  jobs: [pullBoardsJob, readPostingJob, rateJobJob, rateNewJobsJob, checkModelJob, writeResumeJob],
   routes: [],
 });

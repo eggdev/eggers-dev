@@ -1,5 +1,4 @@
 import {
-  fitProblems,
   fitRecord,
   fitStates,
   fitStatusId,
@@ -7,6 +6,7 @@ import {
   recommendations,
 } from '@repo/jobs/contract/jobs';
 import type { Fit, FitStatus } from '@repo/jobs/contract/jobs';
+import { fitProblems } from '@repo/jobs/contract/problems';
 import { jobsFitStatus, jobsFits, jobsJobs } from '@repo/jobs/repo/schema';
 import type { FitRow, FitStatusRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';

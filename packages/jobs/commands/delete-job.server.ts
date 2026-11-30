@@ -1,6 +1,7 @@
 import { deleteJob } from '@repo/jobs/contract/jobs';
 import { deleteFitRow, fitRemoval } from '@repo/jobs/repo/fits';
 import { deleteJobRow, dismissPosting, jobRemoval } from '@repo/jobs/repo/jobs';
+import { deleteResume, resumeRemoval } from '@repo/jobs/repo/resumes';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
@@ -21,6 +22,7 @@ export const deleteJobServer = serverChange(deleteJob, {
         }
       }
       const fits = yield* deleteFitRow(db, organizationId, input.id);
-      return [...rows.map(jobRemoval), ...fits.map(fitRemoval)];
+      const resumes = yield* deleteResume(db, organizationId, input.id);
+      return [...rows.map(jobRemoval), ...fits.map(fitRemoval), ...resumes.map(resumeRemoval)];
     }),
 });
