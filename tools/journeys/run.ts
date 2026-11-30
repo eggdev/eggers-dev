@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { missingJourneys } from '@tools/check-journeys';
@@ -6,7 +6,14 @@ import { devApps, isUp, urlOf } from '@tools/dev';
 import type { DevApp } from '@tools/dev';
 import { isCore, unprovenCore } from '@tools/journeys/core-proof';
 import { hunt } from '@tools/journeys/hunt';
-import { budgetOf, inboxCommandOf, journeys, webDevices } from '@tools/journeys/journeys';
+import {
+  budgetOf,
+  fieldOf,
+  headerOf,
+  inboxCommandOf,
+  journeys,
+  webDevices,
+} from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
 import {
   budgetsOf,
@@ -264,9 +271,26 @@ async function runJourneys(
   return unproven.length > 0 ? 1 : 0;
 }
 
-/** Runs only the core journeys against a deployed URL. No core journey means no proof. */
+/**
+ * Whether a journey proves production too: its header says `Production: yes`.
+ * Such a journey only reads, and needs no development identity, so it can run
+ * on the live site. It runs against the dev servers as well. A project whose
+ * core journeys are all `n/a` proves production with these.
+ */
+function provesProduction(root: string, journey: Journey) {
+  return (
+    fieldOf(headerOf(readFileSync(path.join(root, journey.file), 'utf-8')), 'Production') === 'yes'
+  );
+}
+
+/** The journeys that prove a deployed URL: the core journeys and the `Production: yes` ones. */
+export function productionJourneys(root: string, found: ReadonlyArray<Journey>) {
+  return found.filter((journey) => isCore(root, journey) || provesProduction(root, journey));
+}
+
+/** Runs the journeys that prove a deployed URL. With none, production has no proof. */
 function runProduction(root: string, found: ReadonlyArray<Journey>, url: string, sink: Sink) {
-  const selected = found.filter((journey) => isCore(root, journey));
+  const selected = productionJourneys(root, found);
   const budgets = budgetsOf(root);
   if (typeof budgets === 'string') {
     sink.error(budgets);
@@ -274,7 +298,7 @@ function runProduction(root: string, found: ReadonlyArray<Journey>, url: string,
   }
   if (selected.length === 0) {
     sink.error(
-      'No core journey exists, so production has no proof. Add a journey with a `Core:` line.',
+      'No core journey exists, and no journey says `Production: yes`, so production has no proof. Add a journey with a `Core:` line, or a read-only journey with `Production: yes`.',
     );
     return 1;
   }

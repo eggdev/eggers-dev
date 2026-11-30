@@ -1,0 +1,17 @@
+# The context of apps/api/Dockerfile is the repository root. Keep out what the
+# API image does not need, and every local secret.
+**/node_modules
+**/.data
+**/dist
+**/out-tsc
+**/test-results
+**/.env*
+.git
+.nx
+.claude
+.codex
+docs
+factory
+apps/app
+apps/local-ci
+features

@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 import path from 'node:path';
 
 import { unprovenCore } from '@tools/journeys/core-proof';
+import { journeys } from '@tools/journeys/journeys';
 import type { DeviceRun } from '@tools/journeys/measures';
-import { main } from '@tools/journeys/run';
+import { main, productionJourneys } from '@tools/journeys/run';
 import type { Sink } from '@tools/journeys/run';
 import { inRepo } from '@tools/testing/in-repo';
 
@@ -68,6 +69,23 @@ test('production with no core journey fails, since it has no proof', async () =>
       const { sink, lines } = capture({});
       expect(await main(root, '--production', sink, 'https://x.test')).toBe(1);
       expect(lines.join('\n')).toContain('No core journey exists');
+    },
+  );
+});
+
+test('production runs each journey that says `Production: yes`, and no other journey', async () => {
+  const live =
+    '/**\n * site-live: A visitor opens the site.\n * Production: yes\n */\nexport {};\n';
+  await inRepo(
+    {
+      'package.json': JSON.stringify({ name: 'shop' }),
+      'features/billing/journeys/pay-invoice.pw.ts': journey,
+      'features/site/journeys/site-live.pw.ts': live,
+    },
+    (root) => {
+      expect(productionJourneys(root, journeys(root)).map((item) => item.id)).toEqual([
+        'site-live',
+      ]);
     },
   );
 });

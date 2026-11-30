@@ -54,8 +54,15 @@ startup with an error that names the variable.
 | `SYNC_LOG_KEEP_DAYS`  | No       | No     | Days of sync events to keep. Without it, the log keeps all        |
 | `ANTHROPIC_API_KEY`   | No       | Yes    | The key of the Claude API. Without it, the model is not connected |
 | `ANTHROPIC_BASE_URL`  | No       | No     | Another address for the Claude API, such as Cloudflare AI Gateway |
+| `API_ORIGIN`          | Deployed | No     | The API that the server render of `/` reads                       |
+| `SITE_ORIGIN`         | Deployed | No     | The public origin, for the canonical link and the sitemap         |
+| `ONE_BUFFERED_SSR`    | Deployed | No     | `1` buffers the server render, so it keeps the native web styles  |
+| `WEB_DEPLOY`          | No       | No     | `cloudflare` builds the web client as a Cloudflare Worker         |
 
 <!-- kickoff: One row for each other variable that exists at kickoff. -->
+
+The deployed values live in the Wrangler config of each Worker, and the
+secrets in Cloudflare. See [deploy](./deploy.md#secrets).
 
 ## The Claude API in development
 

@@ -52,3 +52,6 @@ __pycache__/
 .env*
 !.env.example
 .dev.vars*
+
+# Wrangler's local state
+.wrangler

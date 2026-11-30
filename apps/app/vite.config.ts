@@ -45,6 +45,17 @@ const tailnetHost = process.env.PORTLESS_TAILSCALE_URL
   : undefined;
 
 /**
+ * The production build for Cloudflare. `tools/cloudflare-deploy.ts` sets
+ * `WEB_DEPLOY=cloudflare`, and One then bundles the server render into a
+ * Worker, with the settings of `wrangler.jsonc`. Every other build stays a
+ * plain web build. See docs/contributing/setup/deploy.md.
+ */
+const deploy =
+  process.env.WEB_DEPLOY === 'cloudflare'
+    ? ({ target: 'cloudflare', url: 'https://eggers.dev' } as const)
+    : undefined;
+
+/**
  * The universal app on One: one set of routes for the web, iOS and Android.
  * Vite bundles all three. The Tailwind plugin styles the web. The two plugins
  * of `@repo/app-build` give React Native components a `className` prop and
@@ -84,6 +95,7 @@ export default defineConfig({
         // Each route renders in the browser. The root layout, _layout+ssg.tsx,
         // is the one static file: One writes it into each page as the document.
         defaultRenderMode: 'spa',
+        deploy,
       },
       // Fills the gaps of Hermes before any route loads.
       setupFile: { native: './native-setup.ts' },

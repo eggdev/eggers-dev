@@ -18,6 +18,36 @@ For each vendor, record:
 
 <!-- kickoff: One section for each vendor account, with the four fields above. Include the domain registrar, the host, the source host, email, payments and the error tracker. -->
 
+### Cloudflare
+
+- **Owns:** the zone `eggers.dev`, both Workers, the API container, Access
+  and the AI Gateway. See [deploy](../setup/deploy.md).
+- **Secret names:** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, held
+  by CI. `ANTHROPIC_BASE_URL`, a runtime secret of the Worker
+  `eggers-dev-api`.
+- **Configured in:** `apps/app/wrangler.jsonc`, `apps/api/wrangler.jsonc`,
+  `.github/workflows/deploy.yml`, and the dashboard for Access and the AI
+  Gateway.
+- **Recovery:** Password manager: the login and the recovery codes of the
+  Cloudflare account.
+
+### Neon
+
+- **Owns:** the Postgres database of production.
+- **Secret names:** `DATABASE_URL`, a runtime secret of the Worker
+  `eggers-dev-api`.
+- **Configured in:** the Neon console, project `eggers-dev`.
+- **Recovery:** Password manager: the login of the Neon account.
+
+### Anthropic
+
+- **Owns:** the Claude API key that the studio's model and the public chat
+  use, through the AI Gateway.
+- **Secret names:** `ANTHROPIC_API_KEY`, a runtime secret of the Worker
+  `eggers-dev-api`.
+- **Configured in:** the Anthropic console.
+- **Recovery:** Password manager: the login of the Anthropic account.
+
 ## Password manager coverage
 
 The password manager holds each fact that the repository cannot hold:
