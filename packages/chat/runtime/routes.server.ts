@@ -3,6 +3,7 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { askPublic, readPublicChat } from '@repo/chat/contract/chat';
 import { isUnknown, publicChatLimits } from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
+import { countQuestion } from '@repo/chat/repo/days';
 import { boundedText, maxBodyBytes } from '@repo/chat/runtime/body.server';
 import {
   emptyBankAnswer,
@@ -10,7 +11,7 @@ import {
   hasPublicWork,
   publicChatRequest,
 } from '@repo/chat/service/public-chat';
-import { visitorLimit, visitorOf } from '@repo/chat/service/visitor-limit';
+import { dailyQuestions, visitorLimit, visitorOf } from '@repo/chat/service/visitor-limit';
 import type { VisitorLimit } from '@repo/chat/service/visitor-limit';
 import { Owner } from '@repo/identity/service/owner';
 import { Model } from '@repo/model/service/model';
@@ -73,9 +74,32 @@ const timed = (pieces: Stream.Stream<string, ModelFailed>, duration: Duration.In
  * Nothing private, and no job, fit rating, resume or Home chat message, can
  * reach the prompt. With no model key it refuses, and the page hides the
  * chat. Each question counts against the visitor's window and the window of
- * all visitors, so the cost of the model stays bounded.
+ * all visitors in memory, and each call of the model against the daily cap in
+ * Postgres, so the cost of the model stays bounded across restarts.
  */
-export function askPublicRouteWith(limit: VisitorLimit, quietFor: Duration.Input = pieceTimeout) {
+/** The streamed answer: each line of `PublicChatEvent`, as the model writes it. */
+const answerOf = (pieces: Stream.Stream<string, ModelFailed>, quietFor: Duration.Input) =>
+  HttpServerResponse.stream(Stream.encodeText(answerLines(timed(pieces, quietFor))), {
+    contentType: 'application/x-ndjson; charset=utf-8',
+    headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+  });
+
+/** The limits of one public chat route: the windows in memory, the daily cap and the quiet timeout. */
+type RouteLimits = {
+  readonly windows: VisitorLimit;
+  readonly daily?: number;
+  readonly quietFor?: Duration.Input;
+};
+
+/** The seconds from a time to the next UTC midnight, when the daily count starts again. */
+const secondsToMidnight = (now: number) =>
+  Math.max(1, Math.ceil((86_400_000 - (now % 86_400_000)) / 1000));
+
+export function askPublicRouteWith({
+  windows,
+  daily = dailyQuestions,
+  quietFor = pieceTimeout,
+}: RouteLimits) {
   return defineRoute(askPublic, (request) =>
     Effect.gen(function* () {
       const model = yield* Model;
@@ -93,7 +117,8 @@ export function askPublicRouteWith(limit: VisitorLimit, quietFor: Duration.Input
           `Ask one question of at most ${publicChatLimits.question} characters, and at most ${publicChatLimits.questions} in one talk.`,
         );
       }
-      const verdict = limit.take(visitorOf(request.headers), yield* Clock.currentTimeMillis);
+      const now = yield* Clock.currentTimeMillis;
+      const verdict = windows.take(visitorOf(request.headers), now);
       if (!verdict.taken) {
         return refusal(
           429,
@@ -111,22 +136,27 @@ export function askPublicRouteWith(limit: VisitorLimit, quietFor: Duration.Input
         return refusal(404, 'This page is not set up yet.');
       }
       const bank = publicBankOf(records.roles, records.projects, records.facts);
-      const pieces = hasPublicWork(bank)
-        ? model.chat(publicChatRequest(publicProfileOf(profile), profile.voice, bank, question))
-        : Stream.make(emptyBankAnswer);
-      return HttpServerResponse.stream(Stream.encodeText(answerLines(timed(pieces, quietFor))), {
-        contentType: 'application/x-ndjson; charset=utf-8',
-        headers: {
-          'cache-control': 'no-store',
-          'x-content-type-options': 'nosniff',
-        },
-      });
+      if (!hasPublicWork(bank)) {
+        return answerOf(Stream.make(emptyBankAnswer), quietFor);
+      }
+      const today = new Date(now).toISOString().slice(0, 10);
+      if ((yield* countQuestion(db, organizationId, today)) > daily) {
+        return refusal(
+          429,
+          'The chat has answered all the questions that it takes today. Try again tomorrow.',
+          { 'retry-after': String(secondsToMidnight(now)) },
+        );
+      }
+      return answerOf(
+        model.chat(publicChatRequest(publicProfileOf(profile), profile.voice, bank, question)),
+        quietFor,
+      );
     }),
   );
 }
 
 /** The public chat of the API process, with the limit that it keeps in memory. */
-export const askPublicRoute = askPublicRouteWith(visitorLimit());
+export const askPublicRoute = askPublicRouteWith({ windows: visitorLimit() });
 
 /** Whether the public chat answers. It reads no information, only whether the model has a key. */
 export const readPublicChatRoute = defineRoute(readPublicChat, () =>

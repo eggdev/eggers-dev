@@ -192,7 +192,11 @@
         "@repo/model": "workspace:*",
         "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
+        "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "drizzle-kit": "1.0.0-rc.5",
       },
     },
     "packages/design-system": {

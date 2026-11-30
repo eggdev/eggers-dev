@@ -16,6 +16,13 @@ export type LimitSettings = {
   readonly visitors: number;
 };
 
+/**
+ * The most questions that go to the model on one UTC day, from all
+ * visitors. Postgres keeps the count, so it holds when the API restarts or
+ * sleeps, which the windows in memory do not.
+ */
+export const dailyQuestions = 300;
+
 export const publicChatLimit: LimitSettings = {
   perVisitor: 10,
   visitorWindowMs: 10 * 60_000,
