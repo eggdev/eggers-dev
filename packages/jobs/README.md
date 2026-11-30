@@ -18,3 +18,10 @@ See [the owner reviews jobs](../../docs/contributing/architecture/owner-reviews-
 This package has these sections: `contract/`, `types/`, `commands/`, `repo/`, `service/`, `jobs/`, `runtime/`, `ui/`, `testing/`. See
 [package sections](../../docs/contributing/architecture/index.md) for what each
 one holds and who may import it.
+
+## Resumes
+
+The private Resume record follows a rated job. Saving the job queues generation;
+the owner may also request it from the job screen. The outbox calls structured
+`Model.ask`. Every line quotes a passage in a cited bank fact, and edits obey the
+same rule. See [the resume journey](../../docs/contributing/architecture/owner-gets-a-resume.md).
