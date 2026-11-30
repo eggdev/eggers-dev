@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "5d2b6791fb59b9b5",
+  "digest": "33ec1213afab581f",
   "since": "dd65ff13bb480aaf",
   "breaks": [],
   "records": [
@@ -1058,26 +1058,11 @@
       "input": {
         "at": "now",
         "id": "string",
-        "lines": {
-          "kind": "list",
-          "of": {
-            "kind": "shape",
-            "fields": {
-              "factIds": {
-                "kind": "list",
-                "of": "string"
-              },
-              "part": {
-                "kind": "enum",
-                "values": ["Action", "Context", "Learning", "Result"]
-              },
-              "text": {
-                "kind": "string",
-                "min": 0,
-                "max": 1000
-              }
-            }
-          }
+        "index": "integer",
+        "text": {
+          "kind": "string",
+          "min": 0,
+          "max": 1000
         }
       },
       "waits": "server",
@@ -1138,19 +1123,6 @@
       "access": "organization",
       "permission": null,
       "refuses": [],
-      "tool": "none"
-    },
-    {
-      "name": "jobs/write-resume",
-      "contract": "jobs",
-      "input": {
-        "at": "now",
-        "id": "string"
-      },
-      "waits": "server",
-      "access": "organization",
-      "permission": null,
-      "refuses": ["invalid-value"],
       "tool": "none"
     },
     {
@@ -1357,13 +1329,6 @@
     },
     {
       "name": "jobs/read-posting",
-      "contract": "jobs",
-      "payload": {
-        "jobId": "string"
-      }
-    },
-    {
-      "name": "jobs/write-resume",
       "contract": "jobs",
       "payload": {
         "jobId": "string"
