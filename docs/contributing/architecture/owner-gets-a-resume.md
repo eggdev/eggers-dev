@@ -45,3 +45,42 @@ Each line names the facts behind it. This journey proves the hard invariant
 The journey for `nothing-invented` saves a job. It then checks that each
 number in its resume appears in a fact that the line names. See
 [project intent](../project-intent.md#end-to-end-journeys).
+
+## Implementation
+
+The Resume section is on the job screen. Saving a rated job queues
+`jobs/write-resume`; if its rating finishes after saving, the rating queues it.
+The owner can also ask for a resume on any rated job. Only outbox work calls
+`Model.ask`, with the posting and fit rating as data and the bank as context.
+
+`packages/jobs/contract/resume.ts` declares the record, its two commands and its
+job. `jobs_resumes` holds one private synced record per job. Deleting the job removes
+its resume. The additive migration leaves existing jobs and ratings intact.
+A job without a rating cannot request a resume. Missing model credentials and
+model failures become screen states, never sample output. No sample resume
+source remains in this build.
+
+The model selects verbatim passages from facts in Context, Action, Result,
+Learning order. The server rejects a line if any citation is missing or its text
+is not a contiguous passage in a cited fact. This intentionally favors traceable
+extracts over polished paraphrases: it also rejects invented titles and employers
+without needing a second model to judge them. An answer with no supported lines
+fails. Facts changed during generation cause the result to fail rather than
+commit obsolete support.
+
+Edits keep citations and pass the same grounding check. The owner adds new
+information to the bank first. Bank changes do not automatically overwrite an
+edited resume: the screen flags the change and hides unsupported lines, including
+from copy and print. The owner chooses Write resume again.
+
+The header reads the profile directly; it never asks the model for identity or
+contact details. Copy and print run on the web only. Copy exports the header and
+supported lines as plain text. Print / Save as PDF opens a text-only print
+document and uses the browser's Save as PDF destination. It adds no PDF
+dependency or remote service.
+
+`packages/jobs/jobs/write-resume.test.ts` uses the scripted fake model and real
+PGlite migrations. It proves saving, generation, CARL order, grounding, edits,
+model failures and an answer with no supported lines. It also proves the rating
+prerequisite and deletion. The browser journey `nothing-invented` checks the
+disconnected resume state without a model key.

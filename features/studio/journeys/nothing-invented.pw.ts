@@ -81,6 +81,10 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
       description: 'The model is not connected, so the screen says so and no rating ran.',
     });
     await expect(page.getByRole('button', { name: /^Rate/u })).toHaveCount(0);
+    await expect(
+      page.getByText('Resumes need the studio model, which is not connected.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Write resume', exact: true })).toHaveCount(0);
     await expect(strengths).toHaveCount(0);
     await expect(page.getByLabel(/^Score/u)).toHaveCount(0);
     return;
