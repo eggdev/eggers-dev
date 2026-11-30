@@ -25,3 +25,8 @@ The private Resume record holds one resume per job, and deleting the job
 deletes it. Every line cites bank facts, and each cited fact holds the line's
 text as a passage (`contract/resume-grounding.ts`). The owner edits one line at
 a time, and an edit may only shorten a sentence of a cited fact. See [the resume journey](../../docs/contributing/architecture/owner-gets-a-resume.md).
+
+Saving a rated job, or a rating that finishes after the save, queues the
+`jobs/write-resume` outbox job when the job has no resume yet. The owner may
+also ask for a rewrite. The job asks the model through `Model.ask` and keeps
+only the lines that pass the grounding rule. A failed run keeps the last lines.
