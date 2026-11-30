@@ -82,10 +82,10 @@ owner settles what is done, snoozes what waits and steers what drifts.
 
 Recurring work runs as T3 scheduled tasks, not as memory:
 
-| When           | Task                                                            |
-| -------------- | --------------------------------------------------------------- |
-| Daily, 08:00   | Conductor triage: open PRs, failed checks, `clutch issues next` |
-| Nightly, 02:00 | `mise exec -- bun run clutch worktree prune` for merged lanes   |
+| When         | Task                                                            |
+| ------------ | --------------------------------------------------------------- |
+| Daily, 08:00 | Conductor triage: open PRs, failed checks, `clutch issues next` |
+| Daily, 08:00 | `clutch worktree prune --dry-run`. The owner approves the prune |
 
 GitHub already runs gardening (`gardening.yml`) and the digest
 (`weekly-digest.yml`) each Monday. They need no T3 task.
