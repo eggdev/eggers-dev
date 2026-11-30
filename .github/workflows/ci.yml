@@ -15,7 +15,7 @@ env:
 
 jobs:
   validate:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     # A real Postgres server for the tests of the sync engine that need one
     # (CL-920). Its password guards a server that lives as long as the job.
     # See docs/contributing/testing.md#real-postgres.
@@ -93,7 +93,7 @@ jobs:
   # commit-msg hook checks them too, but --no-verify or another machine skips it.
   commits:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,7 +117,7 @@ jobs:
   # Scans the commits of the change for secrets. Pre-commit scans each commit
   # too, but a commit made with --no-verify or on another machine skips it.
   secrets:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -142,7 +142,7 @@ jobs:
   # (390 x 844), a tablet (820 x 1180) and a desktop (1440 x 900), on every PR.
   # See docs/contributing/end-to-end-testing.md#devices.
   journeys:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -207,7 +207,7 @@ jobs:
   # lane also needs the repository variable CLUTCH_IOS_LANE set to `on`. See
   # docs/contributing/end-to-end-testing.md#native-journeys.
   reach:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 5
     outputs:
       native: ${{ steps.reach.outputs.native }}
@@ -296,7 +296,7 @@ jobs:
   native-android:
     needs: reach
     if: needs.reach.outputs.android == 'true'
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 25
     env:
       DEVICE_HOST: ci

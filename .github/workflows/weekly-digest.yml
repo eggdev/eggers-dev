@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   fleet:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -56,7 +56,7 @@ jobs:
     needs: fleet
     if: needs.fleet.outputs.fleet != '[]'
     name: digest (${{ matrix.repo }})
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 15
     # The bot's key lives in the release environment, which only the default
     # branch may deploy to.

@@ -1,0 +1,16 @@
+# One self-hosted runner slot. install.sh copies this unit to
+# ~/.config/systemd/user. See docs/contributing/setup/ci-runners.md.
+[Unit]
+Description=eggers-dev CI runner slot %i
+After=docker.service network-online.target
+
+[Service]
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/eggers-dev-ci/runner-loop.sh %i
+Restart=always
+RestartSec=10
+# Stopping a slot removes its container, so no job keeps running.
+ExecStopPost=-/usr/bin/docker rm -f -v eggers-dev-ci-%i
+
+[Install]
+WantedBy=default.target

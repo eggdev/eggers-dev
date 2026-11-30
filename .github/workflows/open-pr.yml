@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   open:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 5
     environment: release
     steps:

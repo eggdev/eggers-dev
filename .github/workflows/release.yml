@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     # The bot's key lives in the release environment, which only main may
     # deploy to. See docs/contributing/setup/releases.md#the-release-bot.
     environment: release

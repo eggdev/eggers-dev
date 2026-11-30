@@ -38,7 +38,7 @@ concurrency:
 jobs:
   # The required check.
   sast:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     timeout-minutes: 25
     permissions:
       contents: read
