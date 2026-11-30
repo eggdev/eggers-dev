@@ -88,11 +88,37 @@ export function visitorLimit(settings: LimitSettings = publicChatLimit) {
   };
 }
 
+/** How many leading groups of an IPv6 address name one visitor: the /64 of one network. */
+const ipv6Groups = 4;
+
 /**
- * The visitor of a request. The server of the public page names it in
- * `x-visitor-address`, from the address that Cloudflare gives. A request
- * with none shares one window with every other such request.
+ * An address as the key of one visitor. An IPv4 address is itself. An IPv6
+ * address is its /64, since one network hands its devices many addresses
+ * inside it, and a visitor could rotate them to escape the limit.
+ */
+export function visitorKeyOf(address: string): string {
+  const trimmed = address.trim().toLowerCase();
+  if (!trimmed.includes(':')) {
+    return trimmed;
+  }
+  const [head = '', tail = ''] = trimmed.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const missing = trimmed.includes('::') ? 8 - left.length - right.length : 0;
+  const groups = [...left, ...Array.from({ length: missing }, () => '0'), ...right];
+  return `${groups
+    .slice(0, ipv6Groups)
+    .map((group) => group.replace(/^0+(?=.)/u, ''))
+    .join(':')}::/64`;
+}
+
+/**
+ * The visitor of a request. The worker in front of the API sets
+ * `x-visitor-address` from the address that Cloudflare gives, over any value
+ * that a caller sent. A request with none shares one window with every other
+ * such request.
  */
 export function visitorOf(headers: Readonly<Record<string, string | undefined>>): string {
-  return headers['x-visitor-address']?.trim() || 'unnamed';
+  const address = headers['x-visitor-address']?.trim();
+  return address ? visitorKeyOf(address) : 'unnamed';
 }

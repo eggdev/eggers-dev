@@ -16,16 +16,10 @@
       "path": "../bank/tsconfig.spec.json"
     },
     {
-      "path": "../identity/tsconfig.spec.json"
-    },
-    {
       "path": "../model/tsconfig.spec.json"
     },
     {
       "path": "../profile/tsconfig.spec.json"
-    },
-    {
-      "path": "../sync/tsconfig.spec.json"
     }
   ]
 }
