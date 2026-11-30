@@ -1,12 +1,14 @@
 import { publicChatLimits } from '@repo/chat/contract/public-chat';
 import { defineContract } from '@repo/sync/contract/define';
 import { list, shape, text } from '@repo/sync/contract/fields';
+import type { TypeOf } from '@repo/sync/contract/fields';
 import { route } from '@repo/sync/contract/route';
 
 /**
  * The chats of the product. The public chat answers a visitor from what the
- * owner made public. It has no record and no command: a question and its
- * answer change nothing, and nothing keeps them.
+ * owner made public. The Home chat answers the owner from the whole bank,
+ * and names the facts that the studio then adds. Neither has a record or a
+ * command: the server only reads, and nothing keeps a message.
  */
 
 const turn = shape({
@@ -43,9 +45,53 @@ export const readPublicChat = route('chat/read-public', {
   says: 'The server of the public page reads whether the public chat answers, to show or hide it.',
 });
 
+/** The limits of one message to the Home chat. */
+export const studioChatLimits = {
+  /** The most characters of one message, the owner's or an earlier reply. */
+  message: 4000,
+  /** The most earlier turns that one message carries. */
+  turns: 12,
+  /** The most jobs that the studio sends, the newest first. */
+  jobs: 60,
+} as const;
+
+const message = text({ max: studioChatLimits.message, min: 1 });
+
+/**
+ * The body of one message to the Home chat: the message, the earlier turns
+ * of the talk, oldest first, and the newest jobs, so the reply can speak of
+ * them. `score` is -1 for a job with no rating.
+ */
+export const studioMessageFields = {
+  message,
+  turns: list(shape({ said: message, answer: text({ max: studioChatLimits.message }) })),
+  jobs: list(
+    shape({
+      title: text({ max: 300 }),
+      company: text({ max: 200 }),
+      stage: text({ max: 40 }),
+      score: 'integer',
+    }),
+  ),
+} as const;
+export type StudioMessage = TypeOf<typeof studioMessageFields>;
+
+/**
+ * The Home chat. The studio posts the owner's message, and the server answers
+ * with a reply and the facts to add, from the whole bank, private parts too.
+ * The server reads the bank as the actor of the request, so only the owner
+ * gets an answer.
+ */
+export const askStudio = route('chat/ask-studio', {
+  method: 'POST',
+  path: '/studio/chat',
+  body: studioMessageFields,
+  says: "The studio posts the owner's message to the Home chat, and gets a reply and the facts to add.",
+});
+
 export const chatContract = defineContract('chat', {
   records: [],
   commands: [],
   loads: [],
-  routes: [askPublic, readPublicChat],
+  routes: [askPublic, readPublicChat, askStudio],
 });

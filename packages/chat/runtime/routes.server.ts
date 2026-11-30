@@ -1,6 +1,6 @@
 import { publicBankOf } from '@repo/bank/contract/public';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import { askPublic, readPublicChat } from '@repo/chat/contract/chat';
+import { askPublic, askStudio, readPublicChat, studioChatLimits } from '@repo/chat/contract/chat';
 import { isUnknown, publicChatLimits } from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 import {
@@ -9,8 +9,15 @@ import {
   hasPublicWork,
   publicChatRequest,
 } from '@repo/chat/service/public-chat';
+import {
+  checkedAnswer,
+  studioChatRequest,
+  studioFailureReason,
+  studioPromptOf,
+} from '@repo/chat/service/studio-chat';
 import { visitorLimit, visitorOf } from '@repo/chat/service/visitor-limit';
 import type { VisitorLimit } from '@repo/chat/service/visitor-limit';
+import { Actors } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
 import { Model } from '@repo/model/service/model';
 import type { ModelFailed } from '@repo/model/types/model-failed';
@@ -116,6 +123,42 @@ export const readPublicChatRoute = defineRoute(readPublicChat, () =>
     return HttpServerResponse.jsonUnsafe(
       { connected: model.connected },
       { headers: { 'cache-control': 'no-store' } },
+    );
+  }),
+);
+
+/**
+ * The Home chat. It reads the whole bank of the actor of the request, so it
+ * answers only the owner: the same actor check as each studio command. It
+ * writes nothing: the answer names the facts, and the studio adds them
+ * through the sync engine. Each fact in the answer belongs to a project or a
+ * fact of that bank.
+ */
+export const askStudioRoute = defineRoute(askStudio, (request) =>
+  Effect.gen(function* () {
+    const model = yield* Model;
+    if (!model.connected) {
+      return refusal(503, studioFailureReason('not-connected'));
+    }
+    const message = bodyOf(askStudio, yield* request.text);
+    if (
+      message === undefined ||
+      message.turns.length > studioChatLimits.turns ||
+      message.jobs.length > studioChatLimits.jobs
+    ) {
+      return refusal(400, `Send one message of at most ${studioChatLimits.message} characters.`);
+    }
+    const actor = yield* (yield* Actors).fromHeaders(request.headers);
+    const prompt = studioPromptOf(yield* bankRecordsOf(yield* Database, actor.organizationId));
+    return yield* model.ask(studioChatRequest(prompt, message)).pipe(
+      Effect.map(({ output }) =>
+        HttpServerResponse.jsonUnsafe(checkedAnswer(prompt, output), {
+          headers: { 'cache-control': 'no-store' },
+        }),
+      ),
+      Effect.catchTag('ModelFailed', ({ problem }) =>
+        Effect.succeed(refusal(problem === 'busy' ? 503 : 502, studioFailureReason(problem))),
+      ),
     );
   }),
 );

@@ -1,0 +1,209 @@
+import { expect, test } from 'bun:test';
+
+import { addFactServer } from '@repo/bank/commands/add-fact.server';
+import { addProjectServer } from '@repo/bank/commands/add-project.server';
+import { addRoleServer } from '@repo/bank/commands/add-role.server';
+import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
+import { askStudioRoute } from '@repo/chat/runtime/routes.server';
+import { ChatTest } from '@repo/chat/testing/chat';
+import { testActor } from '@repo/identity/testing/actor';
+import type { Model } from '@repo/model/service/model';
+import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
+import { Database } from '@repo/sync/service/database';
+import { Effect, Layer } from 'effect';
+import { HttpServerRequest, HttpServerResponse } from 'effect/http';
+
+const at = '2026-11-21T12:00:00.000Z';
+
+/** Posts one message to the Home chat, as the test owner or as another organization. */
+function say(body: unknown, organizationId?: string) {
+  return askStudioRoute
+    .handle(
+      HttpServerRequest.fromWeb(
+        new Request('http://api.test/studio/chat', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(organizationId ? { 'x-dev-organization-id': organizationId } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+      ),
+    )
+    .pipe(
+      Effect.map((response) => HttpServerResponse.toWeb(response)),
+      Effect.flatMap((response) =>
+        Effect.promise(async () => ({
+          status: response.status,
+          body: (await response.json()) as unknown,
+        })),
+      ),
+    );
+}
+
+/** A bank with a role, a project with a fact, and a private fact. */
+const fill = Effect.gen(function* () {
+  const context = { db: yield* Database, actor: testActor };
+  yield* addRoleServer.run(
+    {
+      id: 'role-a',
+      employer: 'Quillfeather Systems',
+      title: 'Staff engineer',
+      start: '2022-03',
+      at,
+    },
+    context,
+  );
+  yield* addProjectServer.run(
+    { id: 'project-a', roleId: 'role-a', name: 'Payments queue', at },
+    context,
+  );
+  yield* addFactServer.run(
+    { id: 'fact-a', projectId: 'project-a', text: 'Failed payments fell to 0.6%.', at },
+    context,
+  );
+  yield* addFactServer.run(
+    { id: 'fact-b', projectId: 'project-a', text: 'Pages to on-call fell to 4 a month.', at },
+    context,
+  );
+  yield* markPrivateServer.run({ record: 'fact', id: 'fact-b', private: true, at }, context);
+});
+
+function run<A, E>(
+  model: Layer.Layer<Model>,
+  effect: Effect.Effect<A, E, Model | Layer.Success<ReturnType<typeof ChatTest>>>,
+) {
+  return Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
+}
+
+const message = (text: string) => ({ message: text, turns: [], jobs: [] });
+
+test('the owner gets a reply and the facts to add, by real IDs of their own bank, private parts included in the prompt', async () => {
+  const model = fakeModel();
+  model.answer({
+    json: {
+      reply: 'Added two facts to the payments queue.',
+      add: [
+        { project: 'P1', text: 'Cut the queue latency to 40 ms.' },
+        { project: '[P1]', text: '  Ran the  migration in two weeks. ' },
+      ],
+      correct: [{ fact: 'F1', text: 'Failed payments fell from 4% to 0.6%.' }],
+    },
+  });
+  const answer = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* say({
+        message:
+          'On the payments queue I cut latency to 40 ms, and it fell from 4%, not just to 0.6%.',
+        turns: [{ said: 'Hi', answer: 'Hello.' }],
+        jobs: [{ title: 'Staff engineer', company: 'Harbor Labs', stage: 'Found', score: 8 }],
+      });
+    }),
+  );
+  expect(answer).toEqual({
+    status: 200,
+    body: {
+      reply: 'Added two facts to the payments queue.',
+      add: [
+        {
+          projectId: 'project-a',
+          projectName: 'Payments queue',
+          text: 'Cut the queue latency to 40 ms.',
+        },
+        {
+          projectId: 'project-a',
+          projectName: 'Payments queue',
+          text: 'Ran the migration in two weeks.',
+        },
+      ],
+      correct: [
+        {
+          factId: 'fact-a',
+          projectName: 'Payments queue',
+          text: 'Failed payments fell from 4% to 0.6%.',
+        },
+      ],
+    },
+  });
+  const [request] = model.requests;
+  expect(request?.context).toContain('[P1] Project: Payments queue');
+  expect(request?.context).toContain('[F2] Pages to on-call fell to 4 a month. (private)');
+  expect(request?.question).toContain('Staff engineer at Harbor Labs, Found, fit 8 of 10');
+  expect(request?.question).toContain('Person: Hi');
+});
+
+test('an ID the bank does not hold, an empty or too long fact, a repeat and an unchanged correction are dropped', async () => {
+  const model = fakeModel();
+  model.answer({
+    json: {
+      reply: 'Done.',
+      add: [
+        { project: 'P9', text: 'Made up.' },
+        { project: 'P1', text: ' ' },
+        { project: 'P1', text: 'x'.repeat(501) },
+        { project: 'P1', text: 'Once.' },
+        { project: 'P1', text: 'once.' },
+      ],
+      correct: [
+        { fact: 'F9', text: 'Made up.' },
+        { fact: 'F1', text: 'Failed payments fell to 0.6%.' },
+      ],
+    },
+  });
+  const answer = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* say(message('More about payments.'));
+    }),
+  );
+  expect(answer.body).toEqual({
+    reply: 'Done.',
+    add: [{ projectId: 'project-a', projectName: 'Payments queue', text: 'Once.' }],
+    correct: [],
+  });
+});
+
+test('the chat reads only the bank of the actor of the request', async () => {
+  const model = fakeModel();
+  model.answer({ json: { reply: 'You have no project yet.', add: [], correct: [] } });
+  await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* say(message('What have I done?'), 'org-other');
+    }),
+  );
+  expect(model.requests[0]?.context).not.toContain('Payments queue');
+  expect(model.requests[0]?.context).toContain('Nothing yet.');
+});
+
+test('a failed model call says why in a sentence for the owner, and with no key nothing is called', async () => {
+  const model = fakeModel();
+  model.answer({ problem: 'busy' });
+  const busy = await run(model.layer, say(message('Hello')));
+  expect(busy).toEqual({
+    status: 503,
+    body: { reason: 'The model is busy. Send the message again in a minute.' },
+  });
+  const off = await run(ModelNotConnected, say(message('Hello')));
+  expect(off).toEqual({ status: 503, body: { reason: 'The studio chat is not connected.' } });
+});
+
+test('an empty or too long message, or too many turns, is refused before the model', async () => {
+  const model = fakeModel();
+  const turn = { said: 'a', answer: 'b' };
+  const answers = await run(
+    model.layer,
+    Effect.all([
+      say(message('')),
+      say(message('x'.repeat(4001))),
+      say({ message: 'Hi', turns: Array.from({ length: 13 }, () => turn), jobs: [] }),
+      say({ message: 'Hi' }),
+    ]),
+  );
+  expect(answers.map((answer) => answer.status)).toEqual([400, 400, 400, 400]);
+  expect(model.requests).toHaveLength(0);
+});

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "digest": "dd65ff13bb480aaf",
-  "since": null,
+  "since": "dd65ff13bb480aaf",
   "breaks": [],
   "records": [
     {
@@ -1312,6 +1312,62 @@
         }
       },
       "says": "The server of the public page passes on a visitor's question, and streams back the answer from the public bank."
+    },
+    {
+      "name": "chat/ask-studio",
+      "contract": "chat",
+      "method": "POST",
+      "path": "/studio/chat",
+      "body": {
+        "jobs": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "company": {
+                "kind": "string",
+                "min": 0,
+                "max": 200
+              },
+              "score": "integer",
+              "stage": {
+                "kind": "string",
+                "min": 0,
+                "max": 40
+              },
+              "title": {
+                "kind": "string",
+                "min": 0,
+                "max": 300
+              }
+            }
+          }
+        },
+        "message": {
+          "kind": "string",
+          "min": 1,
+          "max": 4000
+        },
+        "turns": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "answer": {
+                "kind": "string",
+                "min": 0,
+                "max": 4000
+              },
+              "said": {
+                "kind": "string",
+                "min": 1,
+                "max": 4000
+              }
+            }
+          }
+        }
+      },
+      "says": "The studio posts the owner's message to the Home chat, and gets a reply and the facts to add."
     },
     {
       "name": "chat/read-public",
