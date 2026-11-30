@@ -40,10 +40,7 @@ const ended = () => Effect.die(new SessionEnded({ code: sessionEndedCode }));
 /** The owner's token is past its time: the client keeps its data and connects again, through Access. */
 const expired = () => Effect.die(new SessionExpired({ code: sessionExpiredCode }));
 
-/**
- * How far the clock of the API may stand from the clock of Access. A token
- * a few seconds past its time, or a few seconds early, still passes.
- */
+/** How far the clock of the API may stand from the clock of Access. */
 const clockTolerance = '30s';
 
 /**
@@ -86,12 +83,10 @@ export function ownerOf(settings: AccessSettings, keys: JWTVerifyGetKey, headers
 }
 
 /**
- * The actors of production. Cloudflare Access stands in front of the studio
- * and the sync socket, and this Layer checks its token on each socket and
- * each call, so a request that reaches the container around Access still has
- * no session. The team domain is read as its origin, so a trailing slash or
- * a path does not break the issuer check. The team's keys come from its certs
- * address, and jose keeps them and fetches them again when Access rotates them.
+ * The actors of production: the Access token is checked on each socket and
+ * each call, so a request that goes around Access gets nothing. The team
+ * domain is read as its origin, so a trailing slash does not break the issuer
+ * check. jose keeps the team's keys, and fetches them again on a rotation.
  */
 export const ActorsAccess = Layer.effect(Actors)(
   accessSettings.pipe(

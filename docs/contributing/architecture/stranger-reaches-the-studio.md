@@ -28,16 +28,10 @@ changes the information".
 
 ## Where the gate is
 
-| Address                         | Who may open it                              | Gate                                |
-| ------------------------------- | -------------------------------------------- | ----------------------------------- |
-| `eggers.dev/`                   | Anyone                                       | None                                |
-| `eggers.dev/studio`             | The owner, and each path under it            | Access application, owner's email   |
-| `eggers.dev/sync`               | The owner                                    | Access application, server check    |
-| `api.eggers.dev`                | The owner                                    | Access application, server check    |
-| `api.eggers.dev/public/profile` | Anyone, so the server render of `/` reads it | Access bypass. The route only reads |
-
-The owner's setup in [deploy](../setup/deploy.md#cloudflare-access) creates
-both Access applications.
+Access guards `eggers.dev/studio`, `eggers.dev/sync` and all of
+`api.eggers.dev`, except the public read of the profile. Nothing guards
+`eggers.dev/`. [Deploy](../setup/deploy.md#cloudflare-access) lists both
+Access applications, and the owner's setup creates them.
 
 ## Rules the journey holds
 
@@ -74,9 +68,7 @@ Access, and Access answers each upgrade of the sync socket before the server
 can.
 
 Only the live site has Access, so the dev servers cannot run this journey.
-`apps/api/src/access.test.ts` proves the server half on the whole API, in each
-run, with a stand-in Access team. A socket with no token or with development
-headers gets no upgrade. A socket with another person's token closes with
-code 4401, and one with the owner's late token closes with code 4408. The
-profile stays empty. The owner's token opens the socket. See
+`apps/api/src/access.test.ts` proves each answer of the table above on the
+whole API, in each run, with a stand-in Access team. The profile stays empty,
+and the owner's token opens the socket. See
 [project intent](../project-intent.md#end-to-end-journeys).

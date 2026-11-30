@@ -57,21 +57,12 @@ both from its secrets.
 `bun tools/deploy.ts run` after each green CI run of a push to `main`, one
 run at a time. A failed step fails the deploy.
 
-`bun tools/deploy.ts prove` then runs
-`mise exec -- bun run journey --production https://eggers.dev`, and runs it
-once more on a failure. It runs each core journey, and each journey with a
-`Production:` line. Such a journey only reads, and holds no identity, so it
-can run on the live site.
-
-- `public-page-live` says `Production: yes`: `/` answers 200 with its native
-  web styles, so the API answered too. It runs against the dev servers as
-  well.
-- `stranger-reaches-the-studio` says `Production: only`: the studio and the
-  sync socket refuse a stranger. Only the live site has Access, so `--all`
-  leaves it out, and a run by its ID goes to `deploy.url`.
-
-A second failure marks the deploy red and starts the revert of an
-auto-merged PR. See [rollback](../operations/rollback.md).
+`bun tools/deploy.ts prove` then runs each journey with a `Production:` line
+on `https://eggers.dev`, and once more on a failure. Each one only reads, and
+holds no identity. `public-page-live` says `Production: yes`: `/` answers 200
+with its native web styles. `stranger-reaches-the-studio` says
+`Production: only`: the studio refuses a stranger. Only the live site has
+Access, so `--all` leaves it out. See [rollback](../operations/rollback.md).
 
 ## Migrations
 
@@ -101,11 +92,8 @@ Access is the gate of the studio. The app has no sign-in screen. See
   render of `/` makes, passes. It only reads. A production build of `/` reads
   nothing else of the API. The public chat, CL-106, adds its own public
   routes, and widens this application to them in the same change.
-- The API checks the token of Access on each socket and each call, with
-  `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ACCESS_OWNER_EMAIL`. A request that
-  reaches the API around Access with no valid token gets no socket. The image
-  sets `API_IDENTITY=cloudflare-access`. A production process with no
-  `API_IDENTITY`, or with a missing Access setting, refuses to start. See
+- The API checks the token of Access on each socket and each call, with the
+  three `ACCESS_` secrets below. See
   [a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md#rules-the-journey-holds).
 
 ## Secrets
@@ -183,17 +171,11 @@ the owner does them. Store each value in 1Password as you make it.
    gh secret set CLOUDFLARE_ACCOUNT_ID --repo eggdev/eggers-dev
    ```
 
-5. **Access.** In Zero Trust, open Access > Applications, and add two
-   self-hosted applications, as [Cloudflare Access](#cloudflare-access)
-   lists them:
-   - `Eggers.dev studio`, with the destinations `eggers.dev/studio`,
-     `eggers.dev/sync` and `api.eggers.dev`. Give it one Allow policy whose
-     only rule is Include > Emails > the owner's email.
-   - `Eggers.dev public API`, with the destination
-     `api.eggers.dev/public/profile`, and one policy with the action Bypass
-     and the rule Include > Everyone.
-
-   Add no application for `eggers.dev/`. Save the team domain from Settings
+5. **Access.** In Zero Trust, open Access > Applications, and add the two
+   self-hosted applications that [Cloudflare Access](#cloudflare-access)
+   lists. The Allow policy's only rule is Include > Emails > the owner's
+   email. The Bypass policy's rule is Include > Everyone. Add no application
+   for `eggers.dev/`. Save the team domain from Settings
    as `Eggers.dev / ACCESS_TEAM_DOMAIN`, the AUD tag of `Eggers.dev studio`
    as `Eggers.dev / ACCESS_AUD`, and the owner's email as
    `Eggers.dev / ACCESS_OWNER_EMAIL`.

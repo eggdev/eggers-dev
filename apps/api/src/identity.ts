@@ -5,11 +5,9 @@ import { ActorsAccess, OwnerAccess } from '@/access';
 
 /** Each identity that the API can run with, by the value of `API_IDENTITY`. */
 const identities = {
-  // Each studio request must carry the owner's Cloudflare Access token. A
-  // missing Access setting stops the start.
+  // Each studio request must carry the owner's Cloudflare Access token.
   'cloudflare-access': Layer.merge(ActorsAccess, OwnerAccess),
-  // The development actors, which take the actor from the `x-dev-*` headers
-  // and cookies that any client can send.
+  // The actor comes from `x-dev-*` headers and cookies, which any client sends.
   dev: Layer.merge(ActorsDev, OwnerDev),
 };
 

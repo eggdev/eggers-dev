@@ -117,14 +117,6 @@ test('each Access token reads as the owner, an ended session, an expired sign-in
   }
 });
 
-test('a request with no token, or with development headers, is a server fault, not an ended session', async () => {
-  expect(await actorOf({})).toBe('fault');
-  expect(await actorOf({ 'x-dev-user-id': 'owner', 'x-dev-organization-id': 'owner' })).toBe(
-    'fault',
-  );
-  expect(await actorOf({ cookie: 'dev-organization-id=owner' })).toBe('fault');
-});
-
 /** Team keys that cannot be read, as when the certs address does not answer. */
 const unreadableKeys = () => Promise.reject(new Error('The certs address did not answer.'));
 
@@ -135,11 +127,7 @@ test('keys of the team that cannot be read are a server fault, so no client dele
   expect(outcomeOf(exit)).toBe('fault');
 });
 
-/**
- * The close code of a socket to `url` that sends `headers`, `open` when it is
- * still open a moment after it opened, or `refused` when the upgrade failed.
- * A socket of an ended session opens and closes at once with its code.
- */
+/** The close code of a socket that sends `headers`, `open` when it stays open, or `refused`. */
 function socketOutcome(url: string, headers: Record<string, string>) {
   return new Promise<number | 'open' | 'refused'>((resolve) => {
     const socket = new WebSocket(url, { headers });

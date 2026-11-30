@@ -34,12 +34,9 @@ const apiConfig = 'apps/api/wrangler.jsonc';
 
 /** The secrets that the API Worker requires, from `secrets.required` of its config. */
 export function requiredSecrets(config: string): Array<string> {
-  const parsed: unknown = Bun.JSONC.parse(config);
-  const required =
-    typeof parsed === 'object' && parsed !== null
-      ? Reflect.get(Reflect.get(parsed, 'secrets') ?? {}, 'required')
-      : undefined;
-  return Array.isArray(required) ? required.filter((name) => typeof name === 'string') : [];
+  return (
+    (Bun.JSONC.parse(config) as { secrets?: { required?: Array<string> } }).secrets?.required ?? []
+  );
 }
 
 /**
@@ -49,12 +46,7 @@ export function requiredSecrets(config: string): Array<string> {
 export function secretsProblem(listed: string, required: ReadonlyArray<string>): string | null {
   let names: Array<string>;
   try {
-    const parsed: unknown = JSON.parse(listed);
-    names = Array.isArray(parsed)
-      ? parsed.map((item: unknown) =>
-          typeof item === 'object' && item !== null ? String(Reflect.get(item, 'name')) : '',
-        )
-      : [];
+    names = (JSON.parse(listed) as Array<{ name: string }>).map((secret) => secret.name);
   } catch {
     return `\`wrangler secret list\` printed no JSON list of secrets, so the deploy stopped:\n${listed.slice(0, 500)}`;
   }

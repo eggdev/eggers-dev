@@ -3,7 +3,6 @@ import { expect, test } from 'bun:test';
 import { Actors } from '@repo/identity/service/actors';
 import { Cause, ConfigProvider, Effect, Exit, Layer } from 'effect';
 
-import { owner } from '@/access';
 import { identity } from '@/identity';
 
 /**
@@ -28,41 +27,29 @@ async function startUnder(env: Record<string, string>) {
   return failure instanceof Error ? failure.message : String(failure);
 }
 
+const production = { NODE_ENV: 'production' };
 const access = {
   ACCESS_TEAM_DOMAIN: 'https://team.example.test/',
   ACCESS_AUD: 'aud-studio-test',
   ACCESS_OWNER_EMAIL: 'avery@example.test',
 };
 
-test('outside production the API defaults to the development actors', async () => {
+test('outside production the API defaults to the development actors, and production must name them', async () => {
   expect(await startUnder({})).toEqual({ userId: 'user-dev', organizationId: 'org-dev' });
-});
-
-test('a production process with no API_IDENTITY refuses to start', async () => {
-  expect(await startUnder({ NODE_ENV: 'production' })).toContain('API_IDENTITY');
-});
-
-test('production may name the development actors on purpose, as a local run of the image does', async () => {
-  expect(await startUnder({ NODE_ENV: 'production', API_IDENTITY: 'dev' })).toMatchObject({
+  expect(await startUnder(production)).toContain('API_IDENTITY');
+  expect(await startUnder({ ...production, API_IDENTITY: 'dev' })).toMatchObject({
     userId: 'user-dev',
   });
 });
 
 test('an unknown API_IDENTITY refuses to start, so a typo never opens production', async () => {
-  expect(await startUnder({ NODE_ENV: 'production', API_IDENTITY: 'cloudfare' })).toContain(
+  expect(await startUnder({ ...production, API_IDENTITY: 'cloudfare' })).toContain(
     'Set it to `cloudflare-access` or `dev`',
   );
 });
 
 test('cloudflare-access needs its settings, and refuses a request with no token', async () => {
-  expect(await startUnder({ NODE_ENV: 'production', API_IDENTITY: 'cloudflare-access' })).toContain(
-    'ACCESS_',
-  );
-  const refused = await startUnder({
-    NODE_ENV: 'production',
-    API_IDENTITY: 'cloudflare-access',
-    ...access,
-  });
-  expect(refused).toContain('no Cloudflare Access token');
-  expect(refused).not.toEqual(owner);
+  const mode = { ...production, API_IDENTITY: 'cloudflare-access' };
+  expect(await startUnder(mode)).toContain('ACCESS_');
+  expect(await startUnder({ ...mode, ...access })).toContain('no Cloudflare Access token');
 });

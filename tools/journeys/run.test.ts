@@ -87,11 +87,8 @@ test('production runs each journey with a `Production:` line, and no other journ
       'features/site/journeys/site-gate.pw.ts': productionJourney('site-gate', 'only'),
     },
     (root) => {
-      expect(
-        productionJourneys(root, journeys(root))
-          .map((item) => item.id)
-          .toSorted(),
-      ).toEqual(['site-gate', 'site-live']);
+      const ids = productionJourneys(root, journeys(root)).map((item) => item.id);
+      expect(ids.toSorted()).toEqual(['site-gate', 'site-live']);
     },
   );
 });
