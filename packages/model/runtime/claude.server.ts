@@ -13,9 +13,14 @@ import Anthropic, {
 } from '@anthropic-ai/sdk';
 import { modelSettings } from '@repo/model/config/model';
 import { Model, modelId } from '@repo/model/service/model';
-import type { ModelAnswer, ModelRequest, ModelUsage } from '@repo/model/service/model';
+import type {
+  ModelAnswer,
+  ModelChatRequest,
+  ModelRequest,
+  ModelUsage,
+} from '@repo/model/service/model';
 import { ModelFailed } from '@repo/model/types/model-failed';
-import { Effect, Layer, Option, Redacted } from 'effect';
+import { Effect, Layer, Option, Redacted, Stream } from 'effect';
 
 /**
  * The live model: the Claude API through the official SDK. The SDK retries a
@@ -87,25 +92,37 @@ function usageOf(message: Anthropic.Message): ModelUsage {
 }
 
 /**
+ * The failure of a stop reason, or none when the model ended its turn. A
+ * refusal and an answer cut off at its token limit are failures with a plain
+ * reason.
+ */
+export function stopProblem(message: Anthropic.Message): ModelFailed | undefined {
+  const stop = message.stop_reason;
+  if (stop === 'refusal') {
+    const category = message.stop_details?.category ?? 'none';
+    return failed('refused', `The model declined. Category: ${category}.`);
+  }
+  if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') {
+    return failed('too-long', `The answer stopped at ${stop}.`);
+  }
+  if (stop !== 'end_turn' && stop !== 'stop_sequence') {
+    return failed('unreadable', `The answer stopped at ${stop ?? 'no reason'}.`);
+  }
+  return undefined;
+}
+
+/**
  * Reads a message: the stop reason first, then the one text block, as JSON in
- * the shape of the request. A refusal and an answer cut off at its token limit
- * are failures with a plain reason. A thinking block may come first, so the
- * answer is found by its type, not by its place.
+ * the shape of the request. A thinking block may come first, so the answer is
+ * found by its type, not by its place.
  */
 export function readMessage<A>(
   message: Anthropic.Message,
   decode: ModelRequest<A>['decode'],
 ): Effect.Effect<ModelAnswer<A>, ModelFailed> {
-  const stop = message.stop_reason;
-  if (stop === 'refusal') {
-    const category = message.stop_details?.category ?? 'none';
-    return Effect.fail(failed('refused', `The model declined. Category: ${category}.`));
-  }
-  if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') {
-    return Effect.fail(failed('too-long', `The answer stopped at ${stop}.`));
-  }
-  if (stop !== 'end_turn' && stop !== 'stop_sequence') {
-    return Effect.fail(failed('unreadable', `The answer stopped at ${stop ?? 'no reason'}.`));
+  const stopped = stopProblem(message);
+  if (stopped) {
+    return Effect.fail(stopped);
   }
   const text = message.content.find((block) => block.type === 'text')?.text;
   if (text === undefined) {
@@ -145,12 +162,119 @@ export function bodyOf<A>(request: ModelRequest<A>): Anthropic.MessageCreatePara
       {
         role: 'user',
         content: [
-          { type: 'text', text: request.context, cache_control: { type: 'ephemeral' } },
+          {
+            type: 'text',
+            text: request.context,
+            cache_control: { type: 'ephemeral' },
+          },
           { type: 'text', text: request.question },
         ],
       },
     ],
   };
+}
+
+/**
+ * The body of one talk. The prefix is the one of `bodyOf`: the instructions,
+ * then the context with a breakpoint, so a talk and a structured request of
+ * the same feature share a cached prefix. Each earlier turn follows as a user
+ * message and an assistant message, then the newest message. No output
+ * format: the reply is plain text.
+ */
+export function chatBodyOf(request: ModelChatRequest): Anthropic.MessageStreamParams {
+  const [first, ...rest] = request.turns;
+  const opening = first?.said ?? request.said;
+  const later: Array<Anthropic.MessageParam> = first
+    ? [
+        { role: 'assistant', content: first.answer },
+        ...rest.flatMap((turn): Array<Anthropic.MessageParam> => [
+          { role: 'user', content: turn.said },
+          { role: 'assistant', content: turn.answer },
+        ]),
+        { role: 'user', content: request.said },
+      ]
+    : [];
+  return {
+    model: modelId,
+    max_tokens: request.maxTokens,
+    output_config: { effort: request.effort },
+    system: request.instructions,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: request.context,
+            cache_control: { type: 'ephemeral' },
+          },
+          { type: 'text', text: opening },
+        ],
+      },
+      ...later,
+    ],
+  };
+}
+
+/** The events of one streamed message, and the whole message once it ends. */
+type MessageEvents = AsyncIterable<Anthropic.MessageStreamEvent> & {
+  readonly finalMessage: () => Promise<Anthropic.Message>;
+};
+
+/** Starts one streamed message. The live model starts it with the SDK client. */
+export type StartStream = (
+  body: Anthropic.MessageStreamParams,
+  signal: AbortSignal,
+) => MessageEvents;
+
+/** The text of a stream event, or '' for each event that is not a piece of text. */
+const textOf = (event: Anthropic.MessageStreamEvent) =>
+  event.type === 'content_block_delta' && event.delta.type === 'text_delta' ? event.delta.text : '';
+
+/**
+ * The text of one talk, piece by piece, as the API streams it. Only text
+ * pieces pass: a thinking block streams first and stays out. After the last
+ * piece, the stop reason of the whole message decides: a refusal or a stop
+ * at the limit fails the stream, so the caller never takes a cut reply as
+ * whole. Ending the stream early aborts the request.
+ */
+export function chatWith(
+  start: StartStream,
+  request: ModelChatRequest,
+): Stream.Stream<string, ModelFailed> {
+  return Stream.suspend(() => {
+    const controller = new AbortController();
+    const events = start(chatBodyOf(request), controller.signal);
+    const end = Effect.tryPromise({
+      try: () => events.finalMessage(),
+      catch: failureOf,
+    }).pipe(
+      Effect.tap((message) =>
+        Effect.logInfo('A model call ended', {
+          model: modelId,
+          stopReason: message.stop_reason,
+          ...usageOf(message),
+        }),
+      ),
+      Effect.flatMap((message) => {
+        const stopped = stopProblem(message);
+        return stopped ? Effect.fail(stopped) : Effect.void;
+      }),
+    );
+    return Stream.fromAsyncIterable(events, failureOf).pipe(
+      Stream.map(textOf),
+      Stream.filter((piece) => piece !== ''),
+      Stream.onEnd(end),
+      Stream.tapError(({ problem, detail }) =>
+        Effect.logWarning('A model call failed', {
+          model: modelId,
+          problem,
+          detail,
+        }),
+      ),
+      Stream.ensuring(Effect.sync(() => controller.abort())),
+    );
+  });
 }
 
 /** The model with a client, or the model that is not connected. */
@@ -173,9 +297,17 @@ function modelWith(client: Anthropic | undefined) {
             ),
             Effect.flatMap((message) => readMessage(message, request.decode)),
             Effect.tapError(({ problem, detail }) =>
-              Effect.logWarning('A model call failed', { model: modelId, problem, detail }),
+              Effect.logWarning('A model call failed', {
+                model: modelId,
+                problem,
+                detail,
+              }),
             ),
           ),
+    chat: (request) =>
+      client === undefined
+        ? Stream.fail(failed('not-connected', 'ANTHROPIC_API_KEY is not set.'))
+        : chatWith((body, signal) => client.messages.stream(body, { signal }), request),
   });
 }
 

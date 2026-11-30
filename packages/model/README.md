@@ -1,12 +1,12 @@
 # Model
 
-The one door to the Claude API: a model call with structured output, on the server only.
+The one door to the Claude API, on the server only: a structured answer, or a talk whose reply streams as text.
 
-- `service/model.ts` declares `Model`, the model ID and the shape of a request: instructions, context, question and a JSON schema.
+- `service/model.ts` declares `Model`, the model ID and the shape of each request. `ask` takes instructions, context, question and a JSON schema. `chat` takes instructions, context, the earlier turns and the newest message, and streams the reply.
 - `runtime/claude.server.ts` is the live Layer. It calls the API through the official SDK, and the API server app provides it.
 - `config/model.ts` reads `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`. With no key, the model is not connected.
 - `types/model-failed.ts` names each reason a call can fail.
-- `testing/model.ts` gives a scripted fake and a model that is not connected. No test calls the API.
+- `testing/model.ts` gives a scripted fake, which streams a scripted reply word by word, and a model that is not connected. No test calls the API.
 
 The package has no contract and no client module, so it adds nothing to the first screen.
 
