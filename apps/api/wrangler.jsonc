@@ -13,6 +13,9 @@
     // The sync socket, on the origin of the page. The web Worker has
     // eggers.dev/*, and the more specific route wins.
     { "pattern": "eggers.dev/sync*", "zone_name": "eggers.dev" },
+    // The Home chat of the studio, on the origin of the page. Access guards
+    // it as a path under eggers.dev/studio.
+    { "pattern": "eggers.dev/studio/chat*", "zone_name": "eggers.dev" },
     // The address the server render of the public page reads the API from.
     // A Worker cannot fetch a route of its own zone, but it can fetch a
     // custom domain.

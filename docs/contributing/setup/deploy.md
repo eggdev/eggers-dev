@@ -6,20 +6,26 @@ Postgres. See [decision 0007](../decisions/0007-one-platform-runs-the-code.md).
 
 ## What runs where
 
-| Part          | Cloudflare name           | Address                                    | Config                    |
-| ------------- | ------------------------- | ------------------------------------------ | ------------------------- |
-| Web Worker    | `eggers-dev`              | Route `eggers.dev/*`                       | `apps/app/wrangler.jsonc` |
-| API Worker    | `eggers-dev-api`          | Route `eggers.dev/sync*`, `api.eggers.dev` | `apps/api/wrangler.jsonc` |
-| API container | class `Api`, one instance | Reached only through the API Worker        | `apps/api/Dockerfile`     |
-| Model gateway | AI Gateway `eggers-dev`   | `gateway.ai.cloudflare.com`                | `ANTHROPIC_BASE_URL`      |
-| Postgres      | Neon project `eggers-dev` | A direct connection string                 | `DATABASE_URL`            |
+| Part          | Cloudflare name           | Address                                                                   | Config                    |
+| ------------- | ------------------------- | ------------------------------------------------------------------------- | ------------------------- |
+| Web Worker    | `eggers-dev`              | Route `eggers.dev/*`                                                      | `apps/app/wrangler.jsonc` |
+| API Worker    | `eggers-dev-api`          | Routes `eggers.dev/sync*` and `eggers.dev/studio/chat*`, `api.eggers.dev` | `apps/api/wrangler.jsonc` |
+| API container | class `Api`, one instance | Reached only through the API Worker                                       | `apps/api/Dockerfile`     |
+| Model gateway | AI Gateway `eggers-dev`   | `gateway.ai.cloudflare.com`                                               | `ANTHROPIC_BASE_URL`      |
+| Postgres      | Neon project `eggers-dev` | A direct connection string                                                | `DATABASE_URL`            |
 
 - The web Worker is One's server build. It renders `/` on each request, and
   serves the studio's files. One merges `apps/app/wrangler.jsonc` into
   `apps/app/dist/worker/wrangler.json` when `WEB_DEPLOY=cloudflare`.
 - The browser opens the sync socket on the page's own origin, at
-  `eggers.dev/sync`. The API Worker's route is more specific than
-  `eggers.dev/*`, so the socket reaches the API.
+  `eggers.dev/sync`, and posts to the Home chat at `eggers.dev/studio/chat`.
+  The API Worker's routes are more specific than `eggers.dev/*`, so both
+  reach the API.
+- The API Worker sets `x-visitor-address` on each request to the container,
+  from `CF-Connecting-IP`, and drops any value that the client sent. The
+  public chat keys its limit for each visitor on it. A request of the web
+  Worker to `api.eggers.dev` stays in the zone, so it keeps the visitor's
+  address.
 - The server render of `/` reads the API at `https://api.eggers.dev`, from
   `API_ORIGIN`. A Worker cannot `fetch()` a route of its own zone, but it can
   fetch a custom domain, so the API has one.
@@ -82,16 +88,17 @@ every process stopped, as
 Access is the gate of the studio. The app has no sign-in screen. See
 [a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md).
 
-| Access application      | Destinations                                             | Policy                                    |
-| ----------------------- | -------------------------------------------------------- | ----------------------------------------- |
-| `Eggers.dev studio`     | `eggers.dev/studio`, `eggers.dev/sync`, `api.eggers.dev` | Allow: the owner's email, and no one else |
-| `Eggers.dev public API` | `api.eggers.dev/public/profile`                          | Bypass: everyone                          |
+| Access application      | Destinations                                                                                            | Policy                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `Eggers.dev studio`     | `eggers.dev/studio`, `eggers.dev/sync`, `api.eggers.dev`                                                | Allow: the owner's email, and no one else |
+| `Eggers.dev public API` | `api.eggers.dev/public/profile`, `/public/bank`, `/public/chat`, `/public/chat/status` on the same host | Bypass: everyone                          |
 
 - No application covers `eggers.dev/`, so the public page needs no sign-in.
-- The more specific path wins, so the read of the profile, which the server
-  render of `/` makes, passes. It only reads. A production build of `/` reads
-  nothing else of the API. The public chat, CL-106, adds its own public
-  routes, and widens this application to them in the same change.
+- The more specific path wins, so the public page's calls to the API pass.
+  They are the profile, the bank, the chat and the status of the chat. None
+  writes, and the chat answers within its own daily and per-visitor limits.
+  `public-reads-pass-access` proves the reads on the live site.
+- `eggers.dev/studio` covers each path under it, `/studio/chat` included.
 - The API checks the token of Access on each socket and each call, with the
   three `ACCESS_` secrets below. See
   [a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md#rules-the-journey-holds).
@@ -159,7 +166,18 @@ the owner does them. Store each value in 1Password as you make it.
    create the gateway `eggers-dev`. Save its Anthropic address as
    `Eggers.dev / ANTHROPIC_BASE_URL`:
    `https://gateway.ai.cloudflare.com/v1/<account ID>/eggers-dev/anthropic`.
-4. **Deploy token.** The repository already has `CLOUDFLARE_API_TOKEN` and
+4. **Cost backstops.** The public chat stops at 300 questions a day. These
+   two limits hold even when that code fails. A question costs about 1.5
+   cents, but that is an estimate. Check it against the Anthropic usage page
+   after the first week, and move both values with it.
+   - In the Anthropic console, set a monthly spend limit on the workspace of
+     the key: 150 US dollars. 300 questions a day at 1.5 cents is 4.50 a day,
+     or 135 a month, and the rest covers the studio.
+   - In the gateway `eggers-dev`, turn on rate limiting: 120 requests in 10
+     minutes, with a sliding window. That passes the busiest hour of the
+     public chat and a burst of fit ratings after the daily pull. Raise it
+     when the logs show ratings refused with 429.
+5. **Deploy token.** The repository already has `CLOUDFLARE_API_TOKEN` and
    `CLOUDFLARE_ACCOUNT_ID` from the earlier build. Check that the token has
    each permission below, or create a token with them and replace the secret.
    Save it as `Eggers.dev / CLOUDFLARE_API_TOKEN`.
@@ -171,7 +189,7 @@ the owner does them. Store each value in 1Password as you make it.
    gh secret set CLOUDFLARE_ACCOUNT_ID --repo eggdev/eggers-dev
    ```
 
-5. **Access.** In Zero Trust, open Access > Applications, and add the two
+6. **Access.** In Zero Trust, open Access > Applications, and add the two
    self-hosted applications that [Cloudflare Access](#cloudflare-access)
    lists. The Allow policy's only rule is Include > Emails > the owner's
    email. The Bypass policy's rule is Include > Everyone. Add no application
@@ -180,7 +198,7 @@ the owner does them. Store each value in 1Password as you make it.
    as `Eggers.dev / ACCESS_AUD`, and the owner's email as
    `Eggers.dev / ACCESS_OWNER_EMAIL`.
 
-6. **API secrets.** Set each secret of the API Worker. Wrangler creates the
+7. **API secrets.** Set each secret of the API Worker. Wrangler creates the
    Worker on the first secret. Paste each value from 1Password at the
    prompt.
 
@@ -194,7 +212,7 @@ the owner does them. Store each value in 1Password as you make it.
    mise exec -- bunx wrangler secret put ACCESS_OWNER_EMAIL
    ```
 
-7. **First deploy, by hand.** Run it on the CI machine, from a clean clone
+8. **First deploy, by hand.** Run it on the CI machine, from a clean clone
    at the commit to ship, such as the merge of the deploy PR. This deploy is
    the cutover from the earlier build below. Paste each value from 1Password
    at its prompt.
@@ -215,11 +233,11 @@ the owner does them. Store each value in 1Password as you make it.
    with no sign-in. Open `https://eggers.dev/studio` and see the sign-in of
    Access. Sign in as the owner, and see the studio connect.
 
-8. **Deploys from the workflow.** Turn on Actions for the repository, and
+9. **Deploys from the workflow.** Turn on Actions for the repository, and
    point the Linux jobs at the CI machine, as
    [CI runners](./ci-runners.md#pick-the-machine) says. From then on, each
    green push to `main` deploys and proves itself, with the repository
-   secrets of step 4.
+   secrets of step 5.
 
 ## The earlier build
 
@@ -262,6 +280,6 @@ See [rollback](../operations/rollback.md) for how to choose a path.
 - **Back to the earlier site.** In the dashboard, open Workers & Pages >
   `eggers-dev` > Settings > Domains & Routes, and delete the route
   `eggers.dev/*`. Every request then reaches `eggers-site` again. Delete the
-  route `eggers.dev/sync*` of `eggers-dev-api` too. A later deploy adds both
-  routes back, so stop the Deploy workflow first: disable it in the Actions
+  routes `eggers.dev/sync*` and `eggers.dev/studio/chat*` of
+  `eggers-dev-api` too. A later deploy adds each route back, so stop the Deploy workflow first: disable it in the Actions
   tab.

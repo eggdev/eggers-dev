@@ -365,6 +365,29 @@
           "stranger-reaches-the-studio"
         ]
       ]
+    },
+    "public-reads-pass-access": {
+      "platform": "web",
+      "role": "a visitor with no Cloudflare Access identity, against the deployed site that clutch.yaml names",
+      "paths": [
+        "features/public-page/journeys/public-reads-pass-access.pw.ts"
+      ],
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "public-reads-pass-access"
+        ]
+      ]
     }
   }
 }

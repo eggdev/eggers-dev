@@ -1,5 +1,7 @@
 import { Container, getContainer } from '@cloudflare/containers';
 
+import { forwarded } from '@/forward';
+
 /**
  * The settings of the API Worker, as `apps/api/wrangler.jsonc` and its secrets
  * name them. The Worker hands each one to the container, so the API reads them
@@ -52,13 +54,10 @@ function api(env: Env) {
 export default {
   /**
    * Each request that the routes of the API Worker match goes to the API, the
-   * sync socket included. The Container class reads `cf-container-target-port`
-   * to pick the port of the container, so a client may not send it.
+   * sync socket included, with the headers that `forwarded` sets.
    */
   fetch(request, env) {
-    const forwarded = new Request(request);
-    forwarded.headers.delete('cf-container-target-port');
-    return api(env).fetch(forwarded);
+    return api(env).fetch(forwarded(request));
   },
   /**
    * The hourly cron wakes the API, so the job runner asks for the jobs of
