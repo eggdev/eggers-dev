@@ -9,10 +9,12 @@ import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { removeCompanyServer } from '@repo/jobs/commands/remove-company.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
+import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
 import { jobsContract } from '@repo/jobs/contract/jobs';
 import { pullBoards, pullBoardsDaily } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, checkModelOften, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
+import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
 import { serverPackage } from '@repo/sync/service/server-package.server';
@@ -41,9 +43,10 @@ export const jobsServer = serverPackage(jobsContract, {
     setStageServer,
     deleteJobServer,
     rateJobServer,
+    writeResumeServer,
     editResumeServer,
   ],
-  jobs: [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel],
+  jobs: [pullBoards, readPosting, writeResumes, rateJobs, rateNewJobs, checkModel],
   schedules: [pullBoardsDaily, checkModelOften],
   migrate: migrateJobs,
 });

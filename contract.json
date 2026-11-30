@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "33ec1213afab581f",
+  "digest": "6b3e0863a34cd827",
   "since": "dd65ff13bb480aaf",
   "breaks": [],
   "records": [
@@ -1126,6 +1126,19 @@
       "tool": "none"
     },
     {
+      "name": "jobs/write-resume",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "id": "string"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
       "name": "notes/create",
       "contract": "notes",
       "input": {
@@ -1329,6 +1342,13 @@
     },
     {
       "name": "jobs/read-posting",
+      "contract": "jobs",
+      "payload": {
+        "jobId": "string"
+      }
+    },
+    {
+      "name": "jobs/write-resume",
       "contract": "jobs",
       "payload": {
         "jobId": "string"

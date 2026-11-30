@@ -2,6 +2,7 @@ import { fitProblems } from '@repo/jobs/contract/problems';
 import { command } from '@repo/sync/contract/command';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { list, oneOf, shape, text } from '@repo/sync/contract/fields';
+import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
@@ -48,6 +49,19 @@ export const resumeRecord = record('Resume', {
 export type Resume = RowOf<typeof resumeRecord>;
 
 /**
+ * Asks the server to write the resume of a rated job, or to write it again.
+ * The server marks it as writing and writes it after the commit. The model
+ * call never runs inside the command.
+ */
+export const writeResume = command('jobs/write-resume', {
+  input: { id: 'string', at: 'now' },
+  waits: 'server',
+  access: 'organization',
+  refuses: ['invalid-value'],
+  tool: 'none',
+});
+
+/**
  * Saves the owner's edit of one line, by its index in `lines`. The server
  * refuses text that does not start a sentence of a fact the line cites. The
  * other lines stay as they are, hidden ones too.
@@ -59,3 +73,6 @@ export const editResume = command('jobs/edit-resume', {
   refuses: ['invalid-value'],
   tool: 'none',
 });
+
+/** Writes the resume of one job with the model. */
+export const writeResumeJob = job('jobs/write-resume', { payload: { jobId: 'string' } });
