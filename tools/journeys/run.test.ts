@@ -4,7 +4,8 @@ import path from 'node:path';
 import { unprovenCore } from '@tools/journeys/core-proof';
 import { journeys } from '@tools/journeys/journeys';
 import type { DeviceRun } from '@tools/journeys/measures';
-import { main, productionJourneys } from '@tools/journeys/run';
+import { productionJourneys } from '@tools/journeys/production';
+import { main } from '@tools/journeys/run';
 import type { Sink } from '@tools/journeys/run';
 import { inRepo } from '@tools/testing/in-repo';
 

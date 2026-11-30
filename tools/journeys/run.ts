@@ -1,19 +1,12 @@
-import { appendFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { missingJourneys } from '@tools/check-journeys';
 import { devApps, isUp, urlOf } from '@tools/dev';
 import type { DevApp } from '@tools/dev';
-import { isCore, unprovenCore } from '@tools/journeys/core-proof';
+import { unprovenCore } from '@tools/journeys/core-proof';
 import { hunt } from '@tools/journeys/hunt';
-import {
-  budgetOf,
-  fieldOf,
-  headerOf,
-  inboxCommandOf,
-  journeys,
-  webDevices,
-} from '@tools/journeys/journeys';
+import { budgetOf, inboxCommandOf, journeys, webDevices } from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
 import {
   budgetsOf,
@@ -24,6 +17,7 @@ import {
 } from '@tools/journeys/measures';
 import type { DeviceRun } from '@tools/journeys/measures';
 import { nativeMain } from '@tools/journeys/native';
+import { productionJourneys } from '@tools/journeys/production';
 import { webAppOf } from '@tools/journeys/web-app';
 import type { Platform } from '@tools/native/device-host';
 
@@ -269,23 +263,6 @@ async function runJourneys(
     sink.error(problem);
   }
   return unproven.length > 0 ? 1 : 0;
-}
-
-/**
- * Whether a journey proves production too: its header says `Production: yes`.
- * Such a journey only reads, and needs no development identity, so it can run
- * on the live site. It runs against the dev servers as well. A project whose
- * core journeys are all `n/a` proves production with these.
- */
-function provesProduction(root: string, journey: Journey) {
-  return (
-    fieldOf(headerOf(readFileSync(path.join(root, journey.file), 'utf-8')), 'Production') === 'yes'
-  );
-}
-
-/** The journeys that prove a deployed URL: the core journeys and the `Production: yes` ones. */
-export function productionJourneys(root: string, found: ReadonlyArray<Journey>) {
-  return found.filter((journey) => isCore(root, journey) || provesProduction(root, journey));
 }
 
 /** Runs the journeys that prove a deployed URL. With none, production has no proof. */
