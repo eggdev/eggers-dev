@@ -10,11 +10,11 @@ import { emptyBankAnswer } from '@repo/chat/service/public-chat';
 import { publicChatLimit, visitorLimit } from '@repo/chat/service/visitor-limit';
 import { ChatTest } from '@repo/chat/testing/chat';
 import { testActor } from '@repo/identity/testing/actor';
-import type { Model } from '@repo/model/service/model';
+import { Model } from '@repo/model/service/model';
 import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import { Database } from '@repo/sync/service/database';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Stream } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 const at = '2026-11-21T12:00:00.000Z';
@@ -179,7 +179,7 @@ test('a private role, project or fact never reaches the prompt, and the answer s
   }
 });
 
-test('an answer the bank cannot give is marked unknown, and the earlier turns reach the model in order', async () => {
+test('an answer the bank cannot give is marked unknown, and the earlier turns reach the model quoted in order', async () => {
   const model = fakeModel();
   model.answer({ text: 'I have not shared that. You can ask me directly.' });
   const answer = await run(
@@ -198,10 +198,17 @@ test('an answer the bank cannot give is marked unknown, and the earlier turns re
     }),
   );
   expect(answer.events.at(-1)).toEqual({ type: 'done', known: false });
-  expect(model.chats[0]?.turns).toEqual([
-    { said: 'Where do you work?', answer: 'At Quillfeather Systems.' },
-  ]);
-  expect(model.chats[0]?.said).toBe('What is your salary?');
+  expect(model.chats[0]?.turns).toEqual([]);
+  expect(model.chats[0]?.said).toBe(
+    [
+      '<talk>',
+      'Visitor: Where do you work?',
+      'Answer: At Quillfeather Systems.',
+      '</talk>',
+      '',
+      "The visitor's new question: What is your salary?",
+    ].join('\n'),
+  );
 });
 
 test('with an empty bank the chat says it does not know without calling the model', async () => {
@@ -278,10 +285,11 @@ test('a question that is too long, empty, or past the last turn of a talk is ref
         question: 'Q?',
         turns: [{ question: 'Q?', answer: 'x'.repeat(2001) }],
       }),
+      ask(route, { question: 'Q?', turns: [{ question: 'Q?', answer: '' }] }),
       ask(route, 'not an object'),
     ]),
   );
-  expect(answers.map((answer) => answer.status)).toEqual([400, 400, 400, 400, 400]);
+  expect(answers.map((answer) => answer.status)).toEqual([400, 400, 400, 400, 400, 400]);
   expect(model.chats).toHaveLength(0);
 });
 
@@ -322,4 +330,60 @@ const status = (model: Layer.Layer<Model>) =>
 test('the status says whether the chat answers, and reads no information', async () => {
   expect(await status(fakeModel().layer)).toEqual({ connected: true });
   expect(await status(ModelNotConnected)).toEqual({ connected: false });
+});
+
+/** Posts a raw body to the public chat, with or without a declared length. */
+function post(body: BodyInit, headers: Record<string, string> = {}) {
+  return askPublicRouteWith(visitorLimit())
+    .handle(
+      HttpServerRequest.fromWeb(
+        new Request('http://api.test/public/chat', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body,
+          duplex: 'half',
+        } as RequestInit),
+      ),
+    )
+    .pipe(Effect.map((response) => HttpServerResponse.toWeb(response).status));
+}
+
+test('a body past 64 KB is refused before it is parsed, by its declared length or by the bytes that arrive', async () => {
+  const model = fakeModel();
+  const big = JSON.stringify({ question: 'Q?', turns: [], pad: 'x'.repeat(70_000) });
+  const chunked = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let index = 0; index < 20; index += 1) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(4096)));
+      }
+      controller.close();
+    },
+  });
+  const statuses = await run(
+    model.layer,
+    Effect.all([post('{}', { 'content-length': String(70_000) }), post(chunked), post(big)]),
+  );
+  expect(statuses).toEqual([413, 413, 413]);
+  expect(model.chats).toHaveLength(0);
+});
+
+test('an answer that goes quiet fails with a reason instead of hanging', async () => {
+  const quiet = Layer.succeed(Model)({
+    connected: true,
+    ask: () => Effect.die('unused'),
+    chat: () => Stream.never,
+  });
+  const answer = await run(
+    quiet,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* ask(askPublicRouteWith(visitorLimit(), '50 millis'), {
+        question: 'Hello?',
+        turns: [],
+      });
+    }),
+  );
+  expect(answer.events).toEqual([
+    { type: 'failed', reason: 'The AI could not answer just now. Try again in a minute.' },
+  ]);
 });

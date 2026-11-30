@@ -11,7 +11,7 @@ import { route } from '@repo/sync/contract/route';
 
 const turn = shape({
   question: text({ max: publicChatLimits.question, min: 1 }),
-  answer: text({ max: publicChatLimits.answer }),
+  answer: text({ max: publicChatLimits.answer, min: 1 }),
 });
 
 /** The body of one question: the question, and the earlier turns of the talk, oldest first. */

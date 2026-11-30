@@ -3,6 +3,7 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { askPublic, readPublicChat } from '@repo/chat/contract/chat';
 import { isUnknown, publicChatLimits } from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
+import { boundedText, maxBodyBytes } from '@repo/chat/runtime/body.server';
 import {
   emptyBankAnswer,
   failureReason,
@@ -13,12 +14,13 @@ import { visitorLimit, visitorOf } from '@repo/chat/service/visitor-limit';
 import type { VisitorLimit } from '@repo/chat/service/visitor-limit';
 import { Owner } from '@repo/identity/service/owner';
 import { Model } from '@repo/model/service/model';
-import type { ModelFailed } from '@repo/model/types/model-failed';
+import { ModelFailed } from '@repo/model/types/model-failed';
 import { publicProfileOf } from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
 import { bodyOf, defineRoute } from '@repo/sync/service/routes';
 import { Clock, Effect, Stream } from 'effect';
+import type { Duration } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
 /** A refusal before the answer starts: a status and a sentence for the visitor. */
@@ -51,6 +53,19 @@ function answerLines(pieces: Stream.Stream<string, ModelFailed>) {
   );
 }
 
+/** How long the next piece of an answer may take, its thinking included, before the answer fails. */
+const pieceTimeout: Duration.Input = '45 seconds';
+
+/** The pieces of an answer, failing as `no-answer` when the model goes quiet, so no call hangs. */
+const timed = (pieces: Stream.Stream<string, ModelFailed>, duration: Duration.Input) =>
+  pieces.pipe(
+    Stream.timeoutOrElse({
+      duration,
+      orElse: () =>
+        Stream.fail(new ModelFailed({ problem: 'no-answer', detail: 'The answer timed out.' })),
+    }),
+  );
+
 /**
  * The public chat, with its limit. Anyone may call it, so it only reads, and
  * it reads only the public form of the information: `publicBankOf` of the
@@ -60,14 +75,18 @@ function answerLines(pieces: Stream.Stream<string, ModelFailed>) {
  * chat. Each question counts against the visitor's window and the window of
  * all visitors, so the cost of the model stays bounded.
  */
-export function askPublicRouteWith(limit: VisitorLimit) {
+export function askPublicRouteWith(limit: VisitorLimit, quietFor: Duration.Input = pieceTimeout) {
   return defineRoute(askPublic, (request) =>
     Effect.gen(function* () {
       const model = yield* Model;
       if (!model.connected) {
         return refusal(503, failureReason('not-connected'));
       }
-      const question = bodyOf(askPublic, yield* request.text);
+      const text = yield* boundedText(request);
+      if (text === 'too-large') {
+        return refusal(413, `A question is at most ${maxBodyBytes / 1024} KB.`);
+      }
+      const question = bodyOf(askPublic, text);
       if (question === undefined || question.turns.length >= publicChatLimits.questions) {
         return refusal(
           400,
@@ -95,7 +114,7 @@ export function askPublicRouteWith(limit: VisitorLimit) {
       const pieces = hasPublicWork(bank)
         ? model.chat(publicChatRequest(publicProfileOf(profile), profile.voice, bank, question))
         : Stream.make(emptyBankAnswer);
-      return HttpServerResponse.stream(Stream.encodeText(answerLines(pieces)), {
+      return HttpServerResponse.stream(Stream.encodeText(answerLines(timed(pieces, quietFor))), {
         contentType: 'application/x-ndjson; charset=utf-8',
         headers: {
           'cache-control': 'no-store',

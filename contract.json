@@ -1,7 +1,7 @@
 {
   "version": 1,
   "digest": "dd65ff13bb480aaf",
-  "since": null,
+  "since": "dd65ff13bb480aaf",
   "breaks": [],
   "records": [
     {
@@ -1299,7 +1299,7 @@
             "fields": {
               "answer": {
                 "kind": "string",
-                "min": 0,
+                "min": 1,
                 "max": 2000
               },
               "question": {
