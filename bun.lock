@@ -137,6 +137,7 @@
       "name": "@features/studio",
       "dependencies": {
         "@repo/bank": "workspace:*",
+        "@repo/chat": "workspace:*",
         "@repo/design-system": "workspace:*",
         "@repo/jobs": "workspace:*",
         "@repo/profile": "workspace:*",

@@ -2,19 +2,24 @@ import type { ReactNode } from 'react';
 import { createContext, use } from 'react';
 
 /**
- * The source of the studio: the Home chat, the one place that is not real
- * yet. The app picks the source. A development build uses canned chat
- * replies, and a production build uses an empty source. The profile, the
- * knowledge bank and the jobs are real in both: their screens and the
- * sidebar read them from the object pool, not from here. So nothing here
- * may claim or link to a part of the bank or a job.
+ * The source of the studio: the Home chat. The app gives it: the chat reads
+ * and writes the bank and the jobs through the sync engine, and asks the
+ * model on the server. The screens and the sidebar read the profile, the
+ * bank and the jobs from the object pool, not from here.
  */
 
 export type ChatMessage = {
   readonly id: number;
   readonly from: 'you' | 'app';
   readonly text: string;
+  /** What the reply did or found, one line each, such as each fact that it added. */
+  readonly points?: ReadonlyArray<string>;
+  /** `waiting` while the reply is on its way. `failed` when it says why none came. */
+  readonly state?: 'waiting' | 'failed';
 };
+
+/** A canned action of Home: add a project in four parts, add a job, or show the new jobs. */
+export type CannedAction = 'project' | 'job' | 'new-jobs';
 
 /** The Home chat, when it is connected. */
 export type StudioChat = {
@@ -23,6 +28,12 @@ export type StudioChat = {
   readonly setDraft: (text: string) => void;
   /** Sends a message from the owner. */
   readonly say: (text: string) => void;
+  /** Starts a canned action in the chat. */
+  readonly act: (action: CannedAction) => void;
+  /** The canned actions that run in the chat. Each other one opens its screen. */
+  readonly acts: ReadonlyArray<CannedAction>;
+  /** True while a reply is on its way: the next message waits for it. */
+  readonly busy: boolean;
 };
 
 export type Studio = {
@@ -50,6 +61,3 @@ export function useStudio(): Studio {
   }
   return studio;
 }
-
-/** The studio with no chat: the source of a production build until the Home chat is connected. */
-export const emptyStudio: Studio = { chat: null };

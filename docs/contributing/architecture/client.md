@@ -253,32 +253,30 @@ and reads the head of `/` and the sitemap each time.
 
 ## Where the screens read
 
-The profile and the knowledge bank are real in each build. Their screens and
-the sidebar read them from the object pool, and the public page reads them
-from the API. Each other place of the studio reads one source, `Studio` in
-`features/studio/components/studio-source.tsx`. The public page reads what
-its loader returns, and a chat function that its route passes.
+Every build reads the same sources. The profile, the knowledge bank and the
+jobs are real. Their screens and the sidebar read them from the object pool.
+The public page reads them from the API. The Home chat is the one other
+source of the studio, `Studio` in
+`features/studio/components/studio-source.tsx`, which
+`apps/app/lib/studio/home-chat.ts` gives. The public page reads what its
+loader returns, and the chat function that its route passes.
 
-| Build       | Studio source                                                 | Public page                                         |
-| ----------- | ------------------------------------------------------------- | --------------------------------------------------- |
-| Development | The sample jobs, fit ratings, resumes and canned chat replies | The profile and canned answers from the public bank |
-| Production  | `emptyStudio`: no jobs and no chat                            | The profile and no chat, so the page reads no bank  |
+| Part        | With a model key                                        | With no model key                                    |
+| ----------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| Home chat   | Replies from the model, and adds facts through the bank | Not connected: the canned actions open their screens |
+| Public chat | Answers from the public bank, streamed                  | Hidden, so the page reads no bank                    |
 
-- **Only the app picks the source.** `apps/app/lib/studio/source.tsx` and
-  `apps/app/lib/public-page/source.ts` import `apps/app/lib/sample/` behind
-  `import.meta.env.DEV`. A production build reads the flag as false and
-  drops the import, so no invented person, fact or canned reply ships.
-- **A sample never claims the bank.** A sample fit strength shows its
-  sentence as plain text, with no link to a project. A sample resume line
-  names no fact. A canned reply never says that it added to the bank. The
-  canned action "Add a project" opens the knowledge bank.
+- **No build holds a sample.** The app has no `lib/sample/` folder, so no
+  invented person, fact or canned reply ships. A test of
+  `apps/app/lib/public-page/source.test.ts` checks the public page.
+- **The chat writes through the bank.** The model names the facts. The Home
+  chat runs `bank/add-fact` and `bank/edit-fact` as the owner. So the server
+  checks each write, and every screen shows it at once.
 - **An empty place says why it is empty.** Each place shows an empty state
   that says what it holds and why it holds nothing.
 - **A chat that is not connected says so.** Its input is disabled, with the
-  line "The studio chat is not connected." A canned action and a header
-  action that starts a chat task do not show.
-- **Each real feature replaces its part of the source.** The issues
-  `CL-102` to `CL-106` name each part.
+  line "The studio chat is not connected." Each canned action opens the
+  screen where the owner does it by hand.
 
 `tools/server-rendered-routes.yaml` names the public page and its reason.
 

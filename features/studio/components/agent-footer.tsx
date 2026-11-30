@@ -1,6 +1,7 @@
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { useStudio } from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
+import { studioChatLimits } from '@repo/chat/contract/chat';
 import { ChatInput } from '@repo/design-system/ui/chat-input';
 import { PanelFooter } from '@repo/design-system/ui/shell';
 import { Text } from '@repo/design-system/ui/text';
@@ -14,6 +15,15 @@ export function ChatOffline() {
       The studio chat is not connected.
     </Text>
   );
+}
+
+/** The line that says a message is as long as one message may be, while it is. */
+export function MessageFull({ draft }: { readonly draft: string }) {
+  return draft.length >= studioChatLimits.message ? (
+    <Text variant="caption" tone="muted" role="status" className="text-pretty">
+      {`That is the most that one message holds, ${studioChatLimits.message} characters. Send the rest in another message.`}
+    </Text>
+  ) : null;
 }
 
 /**
@@ -38,6 +48,7 @@ export function AgentFooter({ placeholder }: { readonly placeholder: string }) {
     <PanelFooter>
       <View className="mx-auto w-full max-w-xl gap-2">
         {chat ? null : <ChatOffline />}
+        <MessageFull draft={draft} />
         <ChatInput
           size="compact"
           label="Message the studio"
@@ -46,6 +57,7 @@ export function AgentFooter({ placeholder }: { readonly placeholder: string }) {
           onChangeText={(text) => setDraft(text)}
           onSend={() => send()}
           disabled={!chat}
+          maxLength={studioChatLimits.message}
           autoComplete="off"
         />
       </View>

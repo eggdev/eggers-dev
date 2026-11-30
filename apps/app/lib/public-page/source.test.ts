@@ -126,12 +126,11 @@ test('a chat status that cannot be read hides the chat, and the page still shows
   expect(await readPublicPage()).toMatchObject({ name: 'Robin Vale', chat: false });
 });
 
-test('no file of the public page imports a sample module, so no canned answer can ship', async () => {
+test('no file of the app or a feature imports a sample module, so no canned answer or reply can ship', async () => {
   const root = new URL('../../../../', import.meta.url).pathname;
   const files = [
-    ...new Bun.Glob('features/public-page/**/*.{ts,tsx}').scanSync(root),
-    ...new Bun.Glob('apps/app/lib/public-page/**/*.{ts,tsx}').scanSync(root),
-    ...new Bun.Glob('apps/app/app/{index+ssr.tsx,public/**/*.ts}').scanSync(root),
+    ...new Bun.Glob('features/*/{components,screens}/**/*.{ts,tsx}').scanSync(root),
+    ...new Bun.Glob('apps/app/{app,lib}/**/*.{ts,tsx}').scanSync(root),
   ];
   expect(files.length).toBeGreaterThan(10);
   const importing = await Promise.all(
