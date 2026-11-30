@@ -44,16 +44,27 @@ function api(env: Env) {
 }
 
 export default {
-  /** Each request that the routes of the API Worker match goes to the API, the sync socket included. */
+  /**
+   * Each request that the routes of the API Worker match goes to the API, the
+   * sync socket included. The Container class reads `cf-container-target-port`
+   * to pick the port of the container, so a client may not send it.
+   */
   fetch(request, env) {
-    return api(env).fetch(request);
+    const forwarded = new Request(request);
+    forwarded.headers.delete('cf-container-target-port');
+    return api(env).fetch(forwarded);
   },
   /**
    * The hourly cron wakes the API, so the job runner asks for the jobs of
    * each schedule, such as the daily pull of the job boards, while no one
-   * uses the studio.
+   * uses the studio. An API that does not answer fails the cron run, so the
+   * Worker's logs show it.
    */
   async scheduled(_controller, env) {
-    await api(env).fetch(new Request('http://api/health'));
+    const response = await api(env).fetch(new Request('http://api/health'));
+    const body = await response.text();
+    if (!response.ok) {
+      throw new Error(`The API answered the hourly wake with ${response.status}: ${body}`);
+    }
   },
 } satisfies ExportedHandler<Env>;

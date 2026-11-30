@@ -6,6 +6,8 @@
 **/out-tsc
 **/test-results
 **/.env*
+**/.dev.vars*
+**/.wrangler
 .git
 .nx
 .claude

@@ -46,8 +46,11 @@ both from its secrets.
    the machine that builds, and the image stage runs no command. So an arm64
    machine, such as the self-hosted runner or a laptop, builds the amd64
    image with no emulator. The machine needs Docker.
-3. It deploys the web Worker. The API goes first, so a new client never
-   meets an API that lacks its schema.
+3. It deploys the web Worker. The API goes first, so the new API Worker is
+   live before the new client. The container rollout only starts then: for
+   up to a minute, a new client can meet the old container. A change that a
+   new client and the old API cannot share is a one-way door. Ship the API
+   half in one PR, and the client half in the next.
 
 `mise exec -- bun run journey --production <url>` proves a deployed site. It
 runs each core journey, and each journey that says `Production: yes`.
@@ -95,7 +98,7 @@ mise exec -- bun tools/cloudflare-deploy.ts --dry-run
 
 # The API image for this machine, on PGlite, at port 14000.
 docker build -f apps/api/Dockerfile -t eggers-dev-api:local .
-docker run --rm -e PGLITE_DIR=/tmp/pglite -p 14000:4000 eggers-dev-api:local
+docker run --rm -e NODE_ENV=development -e PGLITE_DIR=/tmp/pglite -p 14000:4000 eggers-dev-api:local
 
 # The web Worker against that API, at port 18787.
 cd apps/app && WEB_DEPLOY=cloudflare mise exec -- bun run build:web
@@ -168,16 +171,22 @@ buckets `eggers-studio-data` and `eggers-site-content`.
 See [rollback](../operations/rollback.md) for how to choose a path.
 
 - **Back to the last good build.** Revert the PR, and the Deploy workflow
-  deploys the commit before it. For a faster fix, roll back one Worker to its
-  last version in the dashboard, or with Wrangler:
+  deploys the commit before it. That redeploy is the rollback of the API: it
+  builds the earlier image and rolls the container out again. To roll back
+  faster, deploy the earlier commit by hand, from a clean clone, with
+  `mise exec -- bun tools/cloudflare-deploy.ts`.
+- **Only the web client.** Roll the web Worker back to its last version in the
+  dashboard, or with Wrangler:
 
   ```sh
   cd apps/app && mise exec -- bunx wrangler rollback --name eggers-dev
-  cd apps/api && mise exec -- bunx wrangler rollback --name eggers-dev-api
   ```
 
-  A Worker rollback keeps the database as it is. Roll back the API only when
-  no migration of the bad build changed a table that the old code reads.
+  `wrangler rollback --name eggers-dev-api` rolls back only the code of the API
+  Worker. The container keeps its image, so it is no rollback of the API.
+
+- Each rollback keeps the database as it is. Roll back the API only when no
+  migration of the bad build changed a table that the old code reads.
 
 - **Back to the earlier site.** In the dashboard, open Workers & Pages >
   `eggers-dev` > Settings > Domains & Routes, and delete the route
