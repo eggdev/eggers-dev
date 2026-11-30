@@ -1319,6 +1319,44 @@
       "method": "POST",
       "path": "/studio/chat",
       "body": {
+        "details": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "company": {
+                "kind": "string",
+                "min": 0,
+                "max": 200
+              },
+              "fit": {
+                "kind": "string",
+                "min": 0,
+                "max": 4000
+              },
+              "place": {
+                "kind": "string",
+                "min": 0,
+                "max": 300
+              },
+              "posting": {
+                "kind": "string",
+                "min": 0,
+                "max": 8000
+              },
+              "title": {
+                "kind": "string",
+                "min": 0,
+                "max": 300
+              },
+              "url": {
+                "kind": "string",
+                "min": 0,
+                "max": 2000
+              }
+            }
+          }
+        },
         "jobs": {
           "kind": "list",
           "of": {

@@ -22,8 +22,16 @@ function answerOf(body: unknown): StudioAnswer | undefined {
   const reply: unknown = Reflect.get(body, 'reply');
   const add: unknown = Reflect.get(body, 'add');
   const correct: unknown = Reflect.get(body, 'correct');
+  const job: unknown = Reflect.get(body, 'job');
+  const posting =
+    typeof job === 'object' &&
+    job !== null &&
+    typeof Reflect.get(job, 'title') === 'string' &&
+    typeof Reflect.get(job, 'company') === 'string'
+      ? { title: String(Reflect.get(job, 'title')), company: String(Reflect.get(job, 'company')) }
+      : null;
   return typeof reply === 'string' && Array.isArray(add) && Array.isArray(correct)
-    ? { reply, add, correct }
+    ? { reply, add, correct, job: posting }
     : undefined;
 }
 

@@ -1,8 +1,13 @@
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import { studioChatLimits } from '@repo/chat/contract/chat';
+import { boardOf, isWebAddress, providerNames } from '@repo/jobs/contract/boards';
+import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 
-/** The jobs as the Home chat reads them: what the model may know of them. */
+/**
+ * The jobs as the Home chat reads and adds them: what the model may know of
+ * them, the replies of "Show new jobs", and a pasted link or posting.
+ */
 
 /** The jobs, the newest first. */
 const newestFirst = (jobs: ReadonlyArray<Job>) =>
@@ -24,4 +29,135 @@ export function jobsOf(
         score: fit?.state === 'rated' ? fit.score : -1,
       };
     });
+}
+
+/** A line about one job: its title, its company and its fit. */
+function jobLine(job: Job, fit: Fit | undefined): string {
+  const name = `${job.title.trim() || 'Untitled'} at ${job.company.trim() || 'an unnamed company'}`;
+  if (fit?.state === 'rated') {
+    return `${name}: fit ${fit.score} of 10, ${fit.recommendation || 'no advice'}`;
+  }
+  return `${name}: ${fit?.state === 'rating' ? 'being rated' : 'not rated'}`;
+}
+
+/** How many new jobs "Show new jobs" lists. */
+const newJobsShown = 5;
+
+/** The newest jobs at Found, with their fit, as the reply of "Show new jobs". */
+export function newJobsReply(
+  jobs: ReadonlyArray<Job>,
+  fits: ReadonlyMap<string, Fit>,
+): { readonly text: string; readonly points?: ReadonlyArray<string> } {
+  const found = newestFirst(jobs.filter((job) => job.stage === 'Found'));
+  if (found.length === 0) {
+    return { text: 'You have no new jobs. Watch companies in Jobs, or pick "Add a job".' };
+  }
+  const shown = found.slice(0, newJobsShown);
+  const more = found.length - shown.length;
+  return {
+    text: `Your ${shown.length === 1 ? 'newest job' : `${shown.length} newest jobs`} at Found${more > 0 ? `, of ${found.length}. The rest are in Jobs.` : '.'}`,
+    points: shown.map((job) => jobLine(job, fits.get(job.id))),
+  };
+}
+
+/** The most characters of a title that the chat takes from a pasted posting. */
+const titleLength = 80;
+
+/**
+ * The title of a pasted posting: its first line, cut at its first sentence or
+ * at a word near 80 characters. A one-line field drops the line breaks of a
+ * paste, so the first line can be the whole posting.
+ */
+function titleOf(text: string): string {
+  const first = (text.split('\n').find((line) => line.trim() !== '') ?? '').trim();
+  const sentence = /^(.+?[.!?])(?:\s|$)/u.exec(first)?.[1] ?? first;
+  if (sentence.length <= titleLength) {
+    return sentence;
+  }
+  const cut = sentence.slice(0, titleLength);
+  return cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : titleLength).trim();
+}
+
+/** A pasted posting as a job: the title from its start, and the whole text as the posting. */
+export function postingJob(text: string, link: string) {
+  return {
+    url: link,
+    read: false,
+    company: '',
+    title: titleOf(text).slice(0, jobsLimits.title),
+    place: '',
+    posting: text.trim().slice(0, jobsLimits.posting),
+  };
+}
+
+/**
+ * What one pasted link is: a posting on a board that the studio reads, a job
+ * the list holds already, a web address that the studio cannot read, or not
+ * a link at all.
+ */
+export function linkOf(
+  text: string,
+  jobs: ReadonlyArray<Job>,
+):
+  | { readonly kind: 'board'; readonly url: string; readonly provider: string }
+  | { readonly kind: 'held' }
+  | { readonly kind: 'web'; readonly link: string }
+  | null {
+  const link = text.trim();
+  if (link === '' || /\s/u.test(link)) {
+    return null;
+  }
+  const board = boardOf(link);
+  if (board && board.postingId !== '') {
+    const url = `https://${link.replace(/^https?:\/\//iu, '')}`;
+    return jobs.some((job) => job.url === url || job.url === link)
+      ? { kind: 'held' }
+      : { kind: 'board', url, provider: providerNames[board.provider] };
+  }
+  return isWebAddress(link) ? { kind: 'web', link } : null;
+}
+
+/** The words of a text, in lower case. */
+const wordsIn = (text: string) => ` ${text.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, ' ')} `;
+
+/** A fit as one text for the model: the score, the advice, the summary, the strengths and the gaps. */
+function fitText(fit: Fit | undefined): string {
+  if (fit?.state !== 'rated') {
+    return fit?.state === 'rating' ? 'Being rated.' : 'Not rated.';
+  }
+  return [
+    `Fit ${fit.score} of 10, ${fit.recommendation || 'no advice'}. ${fit.summary}`,
+    ...fit.strengths.map((strength) => `Strength: ${strength.text}`),
+    ...fit.gaps.map((gap) => `Gap: ${gap}`),
+  ]
+    .join(' ')
+    .slice(0, 4000);
+}
+
+/**
+ * The whole stored detail of each job that a message names, by the whole
+ * words of its title or its company: its place, its link, its posting and
+ * its fit. At most the few that one message may carry.
+ */
+export function detailsOf(
+  message: string,
+  jobs: ReadonlyArray<Job>,
+  fits: ReadonlyMap<string, Fit>,
+): StudioMessage['details'] {
+  const said = wordsIn(message);
+  const names = (value: string) => {
+    const words = wordsIn(value).trim();
+    return words.length >= 3 && said.includes(` ${words} `);
+  };
+  return newestFirst(jobs)
+    .filter((job) => names(job.title) || names(job.company))
+    .slice(0, studioChatLimits.details)
+    .map((job) => ({
+      title: job.title.slice(0, 300),
+      company: job.company.slice(0, 200),
+      place: job.place.slice(0, 300),
+      url: job.url.slice(0, 2000),
+      posting: job.posting.slice(0, studioChatLimits.posting),
+      fit: fitText(fits.get(job.id)),
+    }));
 }

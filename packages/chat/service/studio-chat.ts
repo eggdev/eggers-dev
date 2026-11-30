@@ -45,12 +45,15 @@ When the person tells you about their work:
 - When the words belong to no project in the bank, add nothing. Say so, and tell them to pick "Add a project".
 - Add or correct at most ${mostFacts} facts in one reply.
 
-When the person asks about the bank or about a job, answer from what you got. Say plainly when it does not hold the answer.
+When the person asks about the bank or about a job, answer from what you got. A job they name comes with its whole detail: its place, its link, its posting and its fit. Say plainly when what you got does not hold the answer.
+
+When the new message is a job posting that the person pasted, it is a job to keep, not their work: add no fact. Set job to the title and the company that the posting states, and say in the reply that the studio adds the job.
 
 Answer with:
 - reply: a short message to the person, in plain sentences, with no Markdown. Do not list the facts you add: the studio lists them under the reply.
 - add: each new fact, as the project's ID and the text.
-- correct: each corrected fact, as the fact's ID and the new text.`;
+- correct: each corrected fact, as the fact's ID and the new text.
+- job: for a pasted posting, its title and company. Otherwise both are empty.`;
 
 /** The text of a field, or nothing when it is empty. */
 const line = (label: string, value: string) =>
@@ -130,11 +133,21 @@ function studioQuestionOf(message: StudioMessage): string {
     (job) =>
       `- ${boardText(job.title) || 'Untitled'} at ${boardText(job.company) || 'an unnamed company'}, ${job.stage}, ${job.score >= 0 ? `fit ${job.score} of 10` : 'not rated'}`,
   );
+  const details = message.details.flatMap((job) => [
+    `Job in detail: ${boardText(job.title) || 'Untitled'} at ${boardText(job.company) || 'an unnamed company'}`,
+    ...[
+      ['Place', job.place],
+      ['Link', job.url],
+      ['Posting', job.posting],
+      ['Fit', job.fit],
+    ].flatMap(([label, value]) => (value?.trim() ? [`${label}: ${boardText(value.trim())}`] : [])),
+  ]);
   const turns = message.turns.flatMap((turn) => [`Person: ${turn.said}`, `Studio: ${turn.answer}`]);
   return [
     "The person's newest jobs:",
     '<jobs>',
     ...(jobs.length > 0 ? jobs : ['None yet.']),
+    ...details,
     '</jobs>',
     '',
     'The talk so far:',
@@ -148,6 +161,7 @@ const answerShape = Schema.Struct({
   reply: Schema.String,
   add: Schema.Array(Schema.Struct({ project: Schema.String, text: Schema.String })),
   correct: Schema.Array(Schema.Struct({ fact: Schema.String, text: Schema.String })),
+  job: Schema.Struct({ title: Schema.String, company: Schema.String }),
 });
 type ModelAnswer = typeof answerShape.Type;
 
@@ -173,8 +187,14 @@ const answerSchema = {
         additionalProperties: false,
       },
     },
+    job: {
+      type: 'object',
+      properties: { title: { type: 'string' }, company: { type: 'string' } },
+      required: ['title', 'company'],
+      additionalProperties: false,
+    },
   },
-  required: ['reply', 'add', 'correct'],
+  required: ['reply', 'add', 'correct', 'job'],
   additionalProperties: false,
 } as const;
 
@@ -258,10 +278,15 @@ export function checkedAnswer(
     seen.add(found.fact.id);
     return [{ factId: found.fact.id, projectName: found.projectName, before, text }];
   });
+  const title = answer.job.title.trim().slice(0, 300);
+  const company = answer.job.company.trim().slice(0, 200);
+  const posting = title !== '' || company !== '';
   return {
     reply: answer.reply.trim(),
-    add: add.slice(0, mostFacts),
-    correct: correct.slice(0, mostFacts),
+    // A posting is a job to keep, so its words never become facts.
+    add: posting ? [] : add.slice(0, mostFacts),
+    correct: posting ? [] : correct.slice(0, mostFacts),
+    job: posting ? { title, company } : null,
   };
 }
 

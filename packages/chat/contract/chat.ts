@@ -53,6 +53,10 @@ export const studioChatLimits = {
   turns: 12,
   /** The most jobs that the studio sends, the newest first. */
   jobs: 60,
+  /** The most jobs whose whole stored detail one message carries: the jobs it names. */
+  details: 3,
+  /** The most characters of the posting of one job in detail. */
+  posting: 8000,
 } as const;
 
 const message = text({ max: studioChatLimits.message, min: 1 });
@@ -60,7 +64,8 @@ const message = text({ max: studioChatLimits.message, min: 1 });
 /**
  * The body of one message to the Home chat: the message, the earlier turns
  * of the talk, oldest first, and the newest jobs, so the reply can speak of
- * them. `score` is -1 for a job with no rating.
+ * them. `score` is -1 for a job with no rating. `details` holds the whole
+ * stored detail of each job that the message names: its posting and its fit.
  */
 export const studioMessageFields = {
   message,
@@ -71,6 +76,16 @@ export const studioMessageFields = {
       company: text({ max: 200 }),
       stage: text({ max: 40 }),
       score: 'integer',
+    }),
+  ),
+  details: list(
+    shape({
+      title: text({ max: 300 }),
+      company: text({ max: 200 }),
+      place: text({ max: 300 }),
+      url: text({ max: 2000 }),
+      posting: text({ max: studioChatLimits.posting }),
+      fit: text({ max: 4000 }),
     }),
   ),
 } as const;

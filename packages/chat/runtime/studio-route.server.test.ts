@@ -76,7 +76,7 @@ function run<A, E>(
   return Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 }
 
-const message = (text: string) => ({ message: text, turns: [], jobs: [] });
+const message = (text: string) => ({ message: text, turns: [], jobs: [], details: [] });
 
 test('the owner gets a reply and the facts to add, by real IDs of their own bank, private parts included in the prompt', async () => {
   const model = fakeModel();
@@ -88,6 +88,7 @@ test('the owner gets a reply and the facts to add, by real IDs of their own bank
         { project: '[P1]', text: '  Ran the  migration in two weeks. ' },
       ],
       correct: [{ fact: 'F1', text: 'Failed payments fell from 4% to 0.6%.' }],
+      job: { title: '', company: '' },
     },
   });
   const answer = await run(
@@ -99,6 +100,7 @@ test('the owner gets a reply and the facts to add, by real IDs of their own bank
           'On the payments queue I cut latency to 40 ms, and it fell from 4%, not just to 0.6%.',
         turns: [{ said: 'Hi', answer: 'Hello.' }],
         jobs: [{ title: 'Staff engineer', company: 'Harbor Labs', stage: 'Found', score: 8 }],
+        details: [],
       });
     }),
   );
@@ -126,6 +128,7 @@ test('the owner gets a reply and the facts to add, by real IDs of their own bank
           text: 'Failed payments fell from 4% to 0.6%.',
         },
       ],
+      job: null,
     },
   });
   const [request] = model.requests;
@@ -151,6 +154,7 @@ test('an ID the bank does not hold, an empty or too long fact, a repeat and an u
         { fact: 'F9', text: 'Made up.' },
         { fact: 'F1', text: 'Failed payments fell to 0.6%.' },
       ],
+      job: { title: '', company: '' },
     },
   });
   const answer = await run(
@@ -164,12 +168,20 @@ test('an ID the bank does not hold, an empty or too long fact, a repeat and an u
     reply: 'Done.',
     add: [{ projectId: 'project-a', projectName: 'Payments queue', text: 'Once.' }],
     correct: [],
+    job: null,
   });
 });
 
 test('the chat reads only the bank of the actor of the request', async () => {
   const model = fakeModel();
-  model.answer({ json: { reply: 'You have no project yet.', add: [], correct: [] } });
+  model.answer({
+    json: {
+      reply: 'You have no project yet.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+    },
+  });
   await run(
     model.layer,
     Effect.gen(function* () {
@@ -201,8 +213,8 @@ test('an empty or too long message, or too many turns, is refused before the mod
     Effect.all([
       say(message('')),
       say(message('x'.repeat(4001))),
-      say({ message: 'Hi', turns: Array.from({ length: 13 }, () => turn), jobs: [] }),
-      say({ message: 'Hi' }),
+      say({ message: 'Hi', turns: Array.from({ length: 13 }, () => turn), jobs: [], details: [] }),
+      say({ message: 'Hi', details: [] }),
     ]),
   );
   expect(answers.map((answer) => answer.status)).toEqual([400, 400, 400, 400]);
@@ -222,6 +234,7 @@ test('a fact with a number that the owner did not write is dropped, and a correc
         { fact: 'F1', text: 'Failed payments fell to 0.6% in a quarter.' },
         { fact: 'F1', text: 'Failed payments fell to 0.2%.' },
       ],
+      job: { title: '', company: '' },
     },
   });
   const answer = await run(
@@ -232,6 +245,7 @@ test('a fact with a number that the owner did not write is dropped, and a correc
         message: 'On the payments queue I cut latency a lot, and the failures fell in a quarter.',
         turns: [{ said: 'Hello', answer: 'The bank has 12 facts.' }],
         jobs: [],
+        details: [],
       });
     }),
   );
@@ -246,12 +260,15 @@ test('a fact with a number that the owner did not write is dropped, and a correc
         text: 'Failed payments fell to 0.6% in a quarter.',
       },
     ],
+    job: null,
   });
 });
 
 test('the jobs are quoted as data from job boards, and a job title cannot close the quote', async () => {
   const model = fakeModel();
-  model.answer({ json: { reply: 'Noted.', add: [], correct: [] } });
+  model.answer({
+    json: { reply: 'Noted.', add: [], correct: [], job: { title: '', company: '' } },
+  });
   await run(
     model.layer,
     say({
@@ -265,6 +282,7 @@ test('the jobs are quoted as data from job boards, and a job title cannot close 
           score: -1,
         },
       ],
+      details: [],
     }),
   );
   const question = model.requests[0]?.question ?? '';
@@ -277,8 +295,63 @@ test('a message body past 64 KB is refused before it is parsed', async () => {
   const model = fakeModel();
   const answer = await run(
     model.layer,
-    say({ message: 'x', turns: [], jobs: [], pad: 'y'.repeat(70_000) }),
+    say({ message: 'x', turns: [], jobs: [], pad: 'y'.repeat(70_000), details: [] }),
   );
   expect(answer.status).toBe(413);
   expect(model.requests).toHaveLength(0);
+});
+
+test('a job that the message names reaches the model with its whole detail, quoted as data', async () => {
+  const model = fakeModel();
+  model.answer({
+    json: { reply: 'It asks for Go.', add: [], correct: [], job: { title: '', company: '' } },
+  });
+  await run(
+    model.layer,
+    say({
+      message: 'What does the Harbor Labs job ask for?',
+      turns: [],
+      jobs: [],
+      details: [
+        {
+          title: 'Staff Engineer',
+          company: 'Harbor Labs',
+          place: 'Remote',
+          url: 'https://jobs.example.com/1',
+          posting: 'We need Go and Postgres.',
+          fit: 'Fit 7 of 10. Strength: led a payments queue.',
+        },
+      ],
+    }),
+  );
+  const question = model.requests[0]?.question ?? '';
+  expect(question).toContain('Job in detail: Staff Engineer at Harbor Labs');
+  expect(question).toContain('Posting: We need Go and Postgres.');
+  expect(question).toContain('Fit: Fit 7 of 10. Strength: led a payments queue.');
+  expect(question.indexOf('Posting:')).toBeLessThan(question.indexOf('</jobs>'));
+});
+
+test('a pasted posting comes back as a job to keep, and its words never become facts', async () => {
+  const model = fakeModel();
+  model.answer({
+    json: {
+      reply: 'That is a posting. I add the job.',
+      add: [{ project: 'P1', text: 'Led a team.' }],
+      correct: [],
+      job: { title: ' Staff Engineer ', company: 'Harbor Labs' },
+    },
+  });
+  const answer = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* say(message('Staff Engineer at Harbor Labs. You led a team. Apply now.'));
+    }),
+  );
+  expect(answer.body).toEqual({
+    reply: 'That is a posting. I add the job.',
+    add: [],
+    correct: [],
+    job: { title: 'Staff Engineer', company: 'Harbor Labs' },
+  });
 });

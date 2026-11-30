@@ -197,7 +197,8 @@ export const askStudioRoute = defineRoute(askStudio, (request) =>
     if (
       message === undefined ||
       message.turns.length > studioChatLimits.turns ||
-      message.jobs.length > studioChatLimits.jobs
+      message.jobs.length > studioChatLimits.jobs ||
+      message.details.length > studioChatLimits.details
     ) {
       return refusal(400, `Send one message of at most ${studioChatLimits.message} characters.`);
     }

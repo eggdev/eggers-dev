@@ -5,20 +5,24 @@ import { useBank } from '@repo/bank/ui/use-bank';
 import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
+import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
 import { useFits, useJobs, useModelConnected } from '@repo/jobs/ui/use-jobs';
 import { useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';
 
 import { askStudioChat } from '@/lib/studio/ask-studio-chat';
-import { jobsOf } from '@/lib/studio/home-jobs';
+import { detailsOf, jobsOf, linkOf, newJobsReply, postingJob } from '@/lib/studio/home-jobs';
 
 /**
  * The Home chat. A message goes to the model on the server, which answers
  * from the whole bank and names the facts to add. The chat then adds them
  * with the commands of the bank, as the owner, through the sync engine, so
  * the bank screens show them at once and the server checks each one. The
- * reply lists only what the bank took. "Add a project" runs here and asks
- * for each part in turn. Nothing is canned: with no model key the chat is
+ * reply lists only what the bank took. A pasted link or posting adds a job.
+ * The canned actions run here: "Add a project" asks for each part in turn,
+ * "Add a job" adds the pasted posting, and "Show new jobs" lists the newest
+ * jobs with their fit. A message that names a job sends that job's whole
+ * stored detail with it. Nothing is canned: with no model key the chat is
  * not connected, as the fit status of the jobs says.
  */
 
@@ -38,6 +42,7 @@ const questionOf: Record<Part, string> = {
 type Flow =
   | { readonly kind: 'talk' }
   | { readonly kind: 'project-role' }
+  | { readonly kind: 'job'; readonly link: string }
   | {
       readonly kind: 'project';
       readonly role: RoleNode | null;
@@ -159,7 +164,7 @@ export function applyAnswer(answer: StudioAnswer, write: FactWriters): ReadonlyA
 }
 
 /** The canned actions that run in the chat. The others open their screens. */
-const acts: ReadonlyArray<CannedAction> = ['project'];
+const acts: ReadonlyArray<CannedAction> = ['project', 'job', 'new-jobs'];
 
 /** The Home chat as the source of the studio. Its talk lasts as long as the studio stays open. */
 export function useHomeChat(): Studio {
@@ -169,6 +174,7 @@ export function useHomeChat(): Studio {
   const addOneFact = useStampedCommand(addFact);
   const fixFact = useStampedCommand(editFact);
   const saveProject = useStampedCommand(addProject);
+  const saveJob = useStampedCommand(addJob);
   const [messages, setMessages] = useState<ReadonlyArray<ChatMessage>>([]);
   const [draft, setDraft] = useState('');
   const [flow, setFlow] = useState<Flow>(talk);
@@ -217,12 +223,69 @@ export function useHomeChat(): Studio {
     );
   };
 
+  const cannotAddJob = {
+    text: 'The studio could not add this job. Use the form in Jobs.',
+    state: 'failed',
+  } as const;
+
+  /** Adds the job of a pasted link, and says what happened. True when the text was a link. */
+  const linkJob = (text: string): boolean => {
+    const link = linkOf(text, jobs);
+    if (!link) {
+      return false;
+    }
+    setFlow(talk);
+    if (link.kind === 'held') {
+      reply({ text: 'This job is in your list already.' });
+    } else if (link.kind === 'web') {
+      setFlow({ kind: 'job', link: link.link });
+      reply({
+        text: 'The studio cannot read that link. Paste the text of the posting, and I add it with the link.',
+      });
+    } else {
+      const added = saveJob({
+        url: link.url,
+        read: true,
+        company: '',
+        title: '',
+        place: '',
+        posting: '',
+      });
+      reply(
+        added
+          ? {
+              text: `Added the job. The studio reads the posting from ${link.provider} now, and it shows in Jobs at Found.`,
+            }
+          : cannotAddJob,
+      );
+    }
+    return true;
+  };
+
+  /** Adds the pasted posting of "Add a job", with the link that came before it. */
+  const jobFrom = (current: Extract<Flow, { kind: 'job' }>, text: string) => {
+    if (linkJob(text)) {
+      return;
+    }
+    setFlow(talk);
+    const job = postingJob(text, current.link);
+    const added = job.title === '' ? undefined : saveJob(job);
+    reply(
+      added
+        ? {
+            text: `Added "${job.title}" at Found. Open it in Jobs to check the title and the company.`,
+          }
+        : cannotAddJob,
+    );
+  };
+
   const ask = async (text: string, earlier: ReadonlyArray<ChatMessage>) => {
     post({ from: 'app', text: '', state: 'waiting' });
     const answer = await askStudioChat({
       message: text,
       turns: turnsOf(earlier),
       jobs: jobsOf(jobs, fits),
+      details: detailsOf(text, jobs, fits),
     });
     if ('failed' in answer) {
       setMessages((list) => [
@@ -231,7 +294,26 @@ export function useHomeChat(): Studio {
       ]);
       return;
     }
-    const points = applyAnswer(answer, { add: addOneFact, fix: fixFact });
+    const posted =
+      answer.job &&
+      saveJob({
+        url: '',
+        read: false,
+        company: answer.job.company,
+        title: answer.job.title,
+        place: '',
+        posting: text.slice(0, jobsLimits.posting),
+      });
+    const points = [
+      ...applyAnswer(answer, { add: addOneFact, fix: fixFact }),
+      ...(answer.job
+        ? [
+            posted
+              ? `Added the job ${answer.job.title || 'with no title'} at ${answer.job.company || 'an unnamed company'} to Jobs, at Found.`
+              : `Could not add the job ${answer.job.title}. Use the form in Jobs.`,
+          ]
+        : []),
+    ];
     setMessages((list) => [
       ...list.slice(0, -1),
       { id: list.length - 1, from: 'app', text: answer.reply, points },
@@ -275,12 +357,28 @@ export function useHomeChat(): Studio {
       projectStep(flow, text);
       return;
     }
+    if (flow.kind === 'job') {
+      jobFrom(flow, text);
+      return;
+    }
+    if (linkJob(text)) {
+      return;
+    }
     void ask(text, earlier);
   };
 
   const act = (action: CannedAction) => {
-    if (!busy && action === 'project') {
+    if (busy) {
+      return;
+    }
+    if (action === 'project') {
       startProject();
+    } else if (action === 'job') {
+      setFlow({ kind: 'job', link: '' });
+      reply({ text: 'Paste the link to the posting, or the text of the posting.' });
+    } else {
+      setFlow(talk);
+      reply(newJobsReply(jobs, fits));
     }
   };
 

@@ -29,4 +29,6 @@ export type StudioAnswer = {
   readonly reply: string;
   readonly add: ReadonlyArray<NewFact>;
   readonly correct: ReadonlyArray<CorrectedFact>;
+  /** The job of a pasted posting, by the title and the company that it states, or null. */
+  readonly job: { readonly title: string; readonly company: string } | null;
 };

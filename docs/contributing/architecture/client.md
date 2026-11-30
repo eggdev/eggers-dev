@@ -269,6 +269,9 @@ loader returns, and the chat function that its route passes.
 - **No build holds a sample.** The app has no `lib/sample/` folder, so no
   invented person, fact or canned reply ships. A test of
   `apps/app/lib/public-page/source.test.ts` checks the public page.
+- **A pasted link or posting adds a job.** The Home chat runs `jobs/add-job` as
+  the owner. A message that names a job sends that job's posting and fit to
+  the model, quoted as data from a job board.
 - **The chat writes through the bank.** The model names the facts. The Home
   chat runs `bank/add-fact` and `bank/edit-fact` as the owner. So the server
   checks each write, and every screen shows it at once.

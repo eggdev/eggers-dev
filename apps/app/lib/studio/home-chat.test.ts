@@ -2,10 +2,8 @@ import { expect, test } from 'bun:test';
 
 import type { Role } from '@repo/bank/contract/bank';
 import type { BankTree } from '@repo/bank/contract/tree';
-import type { Fit, Job } from '@repo/jobs/contract/jobs';
 
 import { applyAnswer, projectNext, roleNamed, turnsOf } from '@/lib/studio/home-chat';
-import { jobsOf } from '@/lib/studio/home-jobs';
 
 const at = '2026-11-21T12:00:00.000Z';
 const role: Role = {
@@ -19,39 +17,6 @@ const role: Role = {
   updatedAt: at,
 };
 const bank: BankTree = { roles: [{ role, projects: [] }], outside: [] };
-
-const job = (id: string, fields: Partial<Job>): Job => ({
-  id,
-  company: 'Harbor Labs',
-  title: 'Engineer',
-  place: '',
-  posting: '',
-  url: '',
-  source: 'typed',
-  postingKey: '',
-  companyId: '',
-  stage: 'Found',
-  listed: true,
-  readState: 'done',
-  readProblem: '',
-  foundAt: at,
-  updatedAt: at,
-  ...fields,
-});
-const rating = (id: string, fields: Partial<Fit>): Fit => ({
-  id,
-  state: 'rated',
-  problem: '',
-  score: 8,
-  recommendation: 'Apply',
-  summary: '',
-  strengths: [],
-  gaps: [],
-  bankVersion: '',
-  requestedAt: at,
-  ratedAt: at,
-  ...fields,
-});
 
 test('"Add a project" asks for the name, then Context, Action, Result and Learning, then saves all four parts under the role', () => {
   let flow: Parameters<typeof projectNext>[0] = {
@@ -119,19 +84,8 @@ test('the earlier turns pair each message of the owner with its reply, and skip 
   ).toEqual([{ said: 'Hi', answer: 'Hello.\nAdded to X: a fact' }]);
 });
 
-test('the jobs for the model are the newest first, with -1 for a job with no rating', () => {
-  expect(
-    jobsOf(
-      [job('a', { foundAt: '2026-11-01T00:00:00.000Z' }), job('b', { title: 'Lead' })],
-      new Map([['a', rating('a', { score: 6 })]]),
-    ),
-  ).toEqual([
-    { title: 'Lead', company: 'Harbor Labs', stage: 'Found', score: -1 },
-    { title: 'Engineer', company: 'Harbor Labs', stage: 'Found', score: 6 },
-  ]);
-});
-
 const answer = {
+  job: null,
   reply: 'Done.',
   add: [
     { projectId: 'p1', projectName: 'Payments queue', text: 'Cut latency to 40 ms.' },
@@ -166,7 +120,7 @@ test('the saving path runs the bank commands, and lists only what the bank took,
 
 test('first-fact-added: the reply of the first message that adds a fact lists that fact', () => {
   const points = applyAnswer(
-    { reply: 'Noted.', add: answer.add.slice(0, 1), correct: [] },
+    { reply: 'Noted.', add: answer.add.slice(0, 1), correct: [], job: null },
     { add: () => ({ id: 'new' }), fix: () => ({ id: 'fixed' }) },
   );
   expect(points).toEqual(['Added to Payments queue: Cut latency to 40 ms.']);
