@@ -1,0 +1,23 @@
+{
+  "name": "@repo/chat",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@repo/bank": "workspace:*",
+    "@repo/model": "workspace:*",
+    "@repo/profile": "workspace:*"
+  },
+  "nx": {
+    "tags": [
+      "type:package"
+    ],
+    "targets": {
+      "test": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/test-budget.ts 60 -- bun test packages/chat"
+        }
+      }
+    }
+  }
+}

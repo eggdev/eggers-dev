@@ -174,6 +174,14 @@
         "drizzle-kit": "1.0.0-rc.5",
       },
     },
+    "packages/chat": {
+      "name": "@repo/chat",
+      "dependencies": {
+        "@repo/bank": "workspace:*",
+        "@repo/model": "workspace:*",
+        "@repo/profile": "workspace:*",
+      },
+    },
     "packages/design-system": {
       "name": "@repo/design-system",
       "dependencies": {
@@ -1180,6 +1188,8 @@
     "@repo/app-build": ["@repo/app-build@workspace:packages/app-build"],
 
     "@repo/bank": ["@repo/bank@workspace:packages/bank"],
+
+    "@repo/chat": ["@repo/chat@workspace:packages/chat"],
 
     "@repo/design-system": ["@repo/design-system@workspace:packages/design-system"],
 
