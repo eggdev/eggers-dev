@@ -248,6 +248,17 @@ primitives:
       - vendor: Claude API through the Anthropic SDK
         imports: ^@anthropic-ai/sdk(?:/|$)
 
+  - id: chat
+    group: product
+    name: Chat
+    kind: package
+    summary: 'The public chat: a visitor asks, and the model answers from the public bank, streamed.'
+    code:
+      - packages/chat/
+    docs:
+      - packages/chat/README.md
+      - docs/contributing/architecture/visitor-asks-a-question.md
+
 languages:
   - imports: ^react(?:-dom)?(?:/|$)
     where: '`ui/`, features, apps and `@repo/design-system`'
