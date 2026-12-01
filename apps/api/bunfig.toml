@@ -1,0 +1,5 @@
+# The dev target runs the API from this folder, where Bun does not read the
+# root bunfig.toml. A migration is a .sql file that the server imports as
+# text, as Wrangler does.
+[loader]
+".sql" = "text"

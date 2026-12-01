@@ -30,7 +30,9 @@ export const migrations = { '20261201022859_init': init, '20261210120000_tags': 
 
 Wrangler imports a `.sql` file as text by default. Bun does with the
 `[loader]` line of `bunfig.toml`, and each package's `repo/sql.d.ts` types
-it.
+it. Bun reads `bunfig.toml` only from its working folder. So
+`apps/api/bunfig.toml` holds the same line for the dev target, which runs
+there.
 
 | Task               | Command                                                                                                                               |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
