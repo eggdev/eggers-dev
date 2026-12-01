@@ -37,6 +37,14 @@ RUN test -n "$PLAYWRIGHT_VERSION" \
   && npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
+# The default font of the screenshots. Fontconfig gives DejaVu Sans for
+# `system-ui` and `sans-serif`, which the app's text asks for, and the
+# baselines were rendered with it. Without it, the text falls to WenQuanYi Zen
+# Hei, a font of Playwright, and each screenshot differs from its baseline.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-dejavu-mono \
+  && rm -rf /var/lib/apt/lists/*
+
 # The runner user may use sudo, as on a hosted image. Sudo reaches only this
 # container.
 RUN useradd --create-home --shell /bin/bash runner \

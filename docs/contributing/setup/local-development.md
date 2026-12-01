@@ -83,6 +83,26 @@ plain HTTP needs no trusted certificate. For HTTPS, run
 `PORTLESS_PORT=443` before the dev command. Trust adds a local certificate
 authority to your system, so a person does it, never an agent.
 
+## Names under localhost
+
+Each dev server has a name under `localhost`, and each one is on this machine.
+A browser and Bun resolve such a name to this machine themselves. Node asks
+the resolver of the system. A system with systemd-resolved answers. A
+container, a cloud agent's VM and macOS do not, so Node fails there with
+`getaddrinfo ENOTFOUND api.eggers-dev.localhost`.
+
+Two Node processes name a dev server: the server render of the web app reads
+the API at `DEV_API_URL`, and a journey reads a server through Playwright. So
+the dev command and the journey runner load
+[`tools/localhost-names.mjs`](../../../tools/localhost-names.mjs) into each
+Node process that they start, with `--import` in `NODE_OPTIONS`. The file makes
+Node look up `localhost` for each name under it. No machine needs a line in
+`/etc/hosts` or `portless hosts sync` for the dev servers or the web journeys.
+
+Portless still prints `will not resolve. Run: portless hosts sync` on such a
+machine. That is true for another program, such as `curl` or the iOS
+simulator, which uses the resolver of its host.
+
 A start command for each other app or service must be safe to run again, in
 the same way. Add it as an Nx `dev` target, so the dev command starts it.
 
