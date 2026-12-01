@@ -156,11 +156,9 @@ function isServerFile(file, filename) {
 
 const repoTarget = (value) => value.match(/^@repo\/([^/]+)\//u)?.[1];
 
-/** Adds each `@repo/<name>` import under `directory` to `edges`. */
+/** Adds each `@repo/<name>` import under `directory` to `edges`, past build output in `out-tsc`. */
 function collectEdges(directory, edges) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    // Build output is not source: tsgo can name a type of a dependency
-    // through another package's path in a declaration file.
     if (entry.name === 'node_modules' || entry.name === 'out-tsc' || entry.name.startsWith('.')) {
       continue;
     }

@@ -1,252 +1,33 @@
-import { boardOf, postingKeyOf } from '@repo/jobs/contract/boards';
-import type { Board } from '@repo/jobs/contract/boards';
+import { boardOf } from '@repo/jobs/contract/boards';
 import { pullBoardsJob, pullId } from '@repo/jobs/contract/jobs';
-import { noPreferences, suits } from '@repo/jobs/contract/preferences';
+import { noPreferences } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { partsOfRead } from '@repo/jobs/jobs/pull-parts';
+import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import {
   companiesOf,
   companyChange,
-  dismissedAmong,
   findCompany,
   findPreferences,
   findPull,
-  jobChange,
-  jobsByPosting,
-  jobsOfCompany,
   pullChange,
   saveCompany,
-  saveJob,
   savePull,
   watchingOrganizations,
 } from '@repo/jobs/repo/jobs';
-import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
+import type { CompanyRow } from '@repo/jobs/repo/schema';
 import { JobBoards } from '@repo/jobs/service/job-boards';
-import type { Posting } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
-import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
-import type { Change } from '@repo/sync/types/protocol';
 import { Cause, Clock, Effect } from 'effect';
 
 /** How many boards one pull reads at once. A slow board never holds up the others. */
 const boardsAtOnce = 4;
 
 const now = Clock.currentTimeMillis.pipe(Effect.map((millis) => new Date(millis)));
-
-/** The fields of a job that a board gives, as the job keeps them. */
-function boardFields(posting: Posting, company: CompanyRow) {
-  return {
-    title: posting.title,
-    place: posting.place,
-    posting: posting.posting,
-    url: posting.url || company.boardUrl,
-  };
-}
-
-/** Whether a pulled posting changes a stored job, so an unchanged job writes nothing. */
-function changes(job: JobRow, fields: ReturnType<typeof boardFields>, companyId: string) {
-  return (
-    job.title !== fields.title ||
-    job.place !== fields.place ||
-    job.posting !== fields.posting ||
-    job.url !== fields.url ||
-    !job.listed ||
-    job.companyId !== companyId
-  );
-}
-
-/**
- * The most bytes of the changes that one commit of a pull writes. The commit
- * is one row of the event log, and a Durable Object holds at most 2 MB in a
- * row, so a large board commits in several parts.
- */
-const commitBudget = 1_000_000;
-
-/** What a change of one job costs in the event log, besides its own fields. */
-const changeOverhead = 512;
-
-const encoder = new TextEncoder();
-
-/** The bytes that a job with these fields takes in a change. */
-function sizeOfJob(fields: {
-  readonly title: string;
-  readonly place: string;
-  readonly posting: string;
-  readonly url: string;
-}) {
-  return (
-    encoder.encode(fields.title + fields.place + fields.posting + fields.url).length +
-    changeOverhead
-  );
-}
-
-/**
- * Splits `items` into parts whose sizes add up to at most `budget`, in order.
- * An item past the budget gets a part of its own.
- */
-export function partsOf<T>(
-  items: ReadonlyArray<T>,
-  sizeOf: (item: T) => number,
-  budget = commitBudget,
-) {
-  const parts: Array<Array<T>> = [];
-  let size = 0;
-  for (const item of items) {
-    const itemSize = sizeOf(item);
-    const last = parts.at(-1);
-    if (last && size + itemSize <= budget) {
-      last.push(item);
-      size += itemSize;
-    } else {
-      parts.push([item]);
-      size = itemSize;
-    }
-  }
-  return parts;
-}
-
-type Keyed = { readonly posting: Posting; readonly key: string };
-
-/** One part of a pull: the changes it writes in the transaction it is given. */
-type PartWrite = (
-  tx: DrizzleDatabase,
-  current: CompanyRow,
-) => Effect.Effect<ReadonlyArray<Change>, unknown>;
-
-/** A part that writes nothing, so a read with no postings and no gone jobs still keeps its counts. */
-const noPart: PartWrite = () => Effect.succeed([]);
-
-/**
- * Writes the postings of one part of a read:
- *
- * - a posting the organization holds updates its job, and is listed again;
- *   its stage stays as the owner set it, so a closed job stays closed;
- * - a new posting that suits the preferences becomes a job at Found, unless
- *   the owner deleted its job before.
- */
-function writePostings(
-  db: DrizzleDatabase,
-  company: CompanyRow,
-  keyed: ReadonlyArray<Keyed>,
-  preferences: PreferenceLists,
-  at: Date,
-) {
-  return Effect.gen(function* () {
-    const { organizationId } = company;
-    const keys = keyed.map((item) => item.key);
-    const held = new Map(
-      (yield* jobsByPosting(db, organizationId, keys)).map((job) => [job.postingKey, job]),
-    );
-    const dismissed = yield* dismissedAmong(db, organizationId, keys);
-    const written: Array<Change> = [];
-    for (const { posting, key } of keyed) {
-      const fields = boardFields(posting, company);
-      const job = held.get(key);
-      if (job) {
-        // A job added from a link keeps its own company name; a pulled one follows the watched company.
-        const companyId = job.source === 'pull' ? company.id : job.companyId;
-        const name = job.source === 'pull' ? company.name : job.company;
-        if (changes(job, fields, companyId) || name !== job.company) {
-          const row = { ...job, ...fields, company: name, companyId, listed: true, updatedAt: at };
-          written.push(jobChange(yield* saveJob(db, row)));
-        }
-      } else if (suits({ ...posting, company: company.name }, preferences) && !dismissed.has(key)) {
-        const row: JobRow = {
-          id: `pull:${key}`,
-          organizationId,
-          company: company.name,
-          ...fields,
-          source: 'pull',
-          postingKey: key,
-          companyId: company.id,
-          stage: 'Found',
-          listed: true,
-          readState: 'done',
-          readProblem: '',
-          foundAt: at,
-          updatedAt: at,
-        };
-        written.push(jobChange(yield* saveJob(db, row)));
-      }
-    }
-    return written;
-  });
-}
-
-/**
- * Marks the jobs of `ids` as no longer listed, when they are still listed
- * and their posting left the board. Each job stays, since the owner may have
- * applied.
- */
-function unlistGone(
-  db: DrizzleDatabase,
-  company: CompanyRow,
-  onBoard: ReadonlySet<string>,
-  ids: ReadonlySet<string>,
-  at: Date,
-) {
-  return Effect.gen(function* () {
-    const written: Array<Change> = [];
-    for (const job of yield* jobsOfCompany(db, company.organizationId, company.id)) {
-      if (ids.has(job.id) && job.listed && !onBoard.has(job.postingKey)) {
-        written.push(jobChange(yield* saveJob(db, { ...job, listed: false, updatedAt: at })));
-      }
-    }
-    return written;
-  });
-}
-
-/**
- * The parts of what one read of a board gave, each one commit under the
- * budget: the postings, then the jobs whose posting left the board. `read`
- * gives the company with the time of the read and its counts, which the
- * last part keeps.
- */
-function partsOfRead(
-  db: DrizzleDatabase,
-  company: CompanyRow,
-  board: Board,
-  postings: ReadonlyArray<Posting>,
-  preferences: PreferenceLists,
-  at: Date,
-) {
-  return Effect.gen(function* () {
-    const keyed = postings.map((posting) => ({
-      posting,
-      key: postingKeyOf(board, posting.postingId),
-    }));
-    const kept = postings.filter((posting) =>
-      suits({ ...posting, company: company.name }, preferences),
-    ).length;
-    const onBoard = new Set(keyed.map((item) => item.key));
-    const gone = (yield* jobsOfCompany(db, company.organizationId, company.id)).filter(
-      (job) => job.listed && !onBoard.has(job.postingKey),
-    );
-    const writes: Array<PartWrite> = [
-      ...partsOf(keyed, (item) => sizeOfJob(boardFields(item.posting, company))).map(
-        (part): PartWrite =>
-          (tx, current) =>
-            writePostings(tx, current, part, preferences, at),
-      ),
-      ...partsOf(gone, sizeOfJob).map(
-        (part): PartWrite =>
-          (tx, current) =>
-            unlistGone(tx, current, onBoard, new Set(part.map((job) => job.id)), at),
-      ),
-    ];
-    const read = (current: CompanyRow): CompanyRow => ({
-      ...current,
-      lastReadAt: at,
-      lastPostingCount: postings.length,
-      lastKeptCount: kept,
-      lastProblem: '',
-    });
-    return { writes: writes.length > 0 ? writes : [noPart], read };
-  });
-}
 
 /**
  * Commits one part of the pull of a company, keyed by the run, the company
