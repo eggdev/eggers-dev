@@ -2,4 +2,4 @@
 'clutch': patch
 ---
 
-chore(deps): take minimatch 11.0.7 under glob and cross-spawn 7.1.0
+chore(deps): take the fixed minimatch, ws and cross-spawn that their ranges allow
