@@ -47,6 +47,18 @@ export function findTechnology(db: DrizzleDatabase, organizationId: string, id: 
     .pipe(Effect.map((rows) => rows[0]));
 }
 
+/** Each technology of one project, in every state. */
+export function technologiesOfProject(
+  db: DrizzleDatabase,
+  organizationId: string,
+  projectId: string,
+) {
+  return db
+    .select()
+    .from(table)
+    .where(and(eq(table.organizationId, organizationId), eq(table.projectId, projectId)));
+}
+
 /** Each technology of an organization, in every state. */
 export function readTechnologies(db: DrizzleDatabase, organizationId: string) {
   return db.select().from(table).where(eq(table.organizationId, organizationId));
@@ -61,6 +73,14 @@ export function saveTechnology(db: DrizzleDatabase, row: TechnologyRow) {
     .onConflictDoUpdate({ target: [table.organizationId, table.id], set: fields })
     .returning()
     .pipe(Effect.flatMap(storedRow(getTableName(table))));
+}
+
+/** Deletes one technology, and returns the row it deleted, if there was one. */
+export function deleteTechnologyRow(db: DrizzleDatabase, organizationId: string, id: string) {
+  return db
+    .delete(table)
+    .where(and(eq(table.organizationId, organizationId), eq(table.id, id)))
+    .returning();
 }
 
 /** Deletes each technology of these projects, and returns the rows it deleted. */

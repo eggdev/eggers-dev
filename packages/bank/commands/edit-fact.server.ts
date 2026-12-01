@@ -1,9 +1,10 @@
 import { editFact } from '@repo/bank/contract/bank';
+import { queueTechnologies } from '@repo/bank/jobs/find-technologies';
 import { factChange, factToRecord, factToRow, findFact, saveFact } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
-/** Writes the sentence of a fact. */
+/** Writes the sentence of a fact, and asks for a search of the project's technologies. */
 export const editFactServer = serverChange(editFact, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
@@ -13,6 +14,10 @@ export const editFactServer = serverChange(editFact, {
       }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const next = { ...factToRecord(stored), text: input.text, updatedAt: now };
-      return [factChange(yield* saveFact(db, factToRow(next, actor.organizationId)))];
+      const saved = yield* saveFact(db, factToRow(next, actor.organizationId));
+      if (next.text !== stored.text) {
+        yield* queueTechnologies(db, actor.organizationId, next.projectId);
+      }
+      return [factChange(saved)];
     }),
 });

@@ -123,9 +123,23 @@ profile form: the pause, the save on blur and the status line.
   each with a key, a display name, a kind and its aliases. A typed name takes
   its catalog entry by name or alias, in any case. A name the catalog lacks
   keeps its spelling, with the key of `technologyKeyOf`.
+- **The matcher.** `findTechnologies` in `contract/technologies.ts` finds the
+  catalog in the parts and the facts of a project, on word boundaries. An
+  alias written as `=TS` matches only in its case. "Go" also needs a
+  context, such as "in Go" or "Go services". A name inside a longer name, such
+  as "JS" in "Next JS", counts only at its start.
+- **The search.** A change to a project's words, or to a fact, asks for the
+  job `bank/find-technologies` after a pause of 10 seconds. Each change in
+  one pause asks for the same job, so a run of edits makes one search. The
+  job runs the matcher, then asks the model for names when it is connected.
+  `checkedNames` keeps a model's name only where it, or an alias of its
+  catalog entry, stands in the text. It writes each new key as a suggestion,
+  and drops a suggestion whose words left the text. It never brings back a
+  dismissed key, and never lowers a confirmed one.
 - **The commands.** The owner adds a technology as confirmed. A confirm and
   a dismiss move only a suggestion. A remove moves a confirmed one to
-  dismissed, so the bank remembers it. Adding it by name again confirms it.
+  dismissed, so the search does not suggest it again. Adding it by name again
+  confirms it.
 
 ## What is public
 

@@ -13,6 +13,7 @@ import { editRoleServer } from '@repo/bank/commands/edit-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { removeTechnologyServer } from '@repo/bank/commands/remove-technology.server';
 import { bankContract } from '@repo/bank/contract/bank';
+import { findTechnologiesOf } from '@repo/bank/jobs/find-technologies';
 import { migrations } from '@repo/bank/repo/migrations';
 import { readPublicBankRoute } from '@repo/bank/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -47,7 +48,7 @@ export const bankServer = serverPackage(bankContract, {
     dismissTechnologyServer,
     removeTechnologyServer,
   ],
-  jobs: [],
+  jobs: [findTechnologiesOf],
   routes: [readPublicBankRoute],
   migrate: migrateBank,
 });

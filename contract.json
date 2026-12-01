@@ -1436,6 +1436,13 @@
   ],
   "jobs": [
     {
+      "name": "bank/find-technologies",
+      "contract": "bank",
+      "payload": {
+        "projectId": "string"
+      }
+    },
+    {
       "name": "jobs/check-model",
       "contract": "jobs",
       "payload": {}

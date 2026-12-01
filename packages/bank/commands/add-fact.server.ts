@@ -1,9 +1,14 @@
 import { addFact } from '@repo/bank/contract/bank';
+import { queueTechnologies } from '@repo/bank/jobs/find-technologies';
 import { factChange, factToRow, findProject, saveFact } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
-/** Writes a new fact in a project of the actor's organization. A project that does not exist is refused. */
+/**
+ * Writes a new fact in a project of the actor's organization. A project that
+ * does not exist is refused. A fact with text asks for a search of the
+ * project's technologies.
+ */
 export const addFactServer = serverChange(addFact, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
@@ -19,6 +24,10 @@ export const addFactServer = serverChange(addFact, {
         createdAt: now,
         updatedAt: now,
       };
-      return [factChange(yield* saveFact(db, factToRow(fact, actor.organizationId)))];
+      const saved = yield* saveFact(db, factToRow(fact, actor.organizationId));
+      if (fact.text.trim() !== '') {
+        yield* queueTechnologies(db, actor.organizationId, fact.projectId);
+      }
+      return [factChange(saved)];
     }),
 });
