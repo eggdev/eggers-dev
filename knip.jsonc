@@ -24,6 +24,18 @@
       // Unlisted binaries: mise.toml installs these, so no package lists them. check-workflow-lint runs them.
       "ignoreBinaries": ["actionlint", "zizmor"],
     },
+    // The throwaway spike of decision 0009, on the branch spike/do-sqlite only.
+    "spikes/do-sqlite": {
+      // Wrangler loads the two Workers from the wrangler.jsonc files, and the
+      // README names the commands that run dev.ts and drizzle-kit.
+      "entry": ["src/worker.ts", "web/worker.ts", "dev.ts", "drizzle.config.ts", "test/*.test.ts"],
+      "project": ["**/*.ts"],
+      // The repo file exports a helper that only it uses, as the real repos do.
+      "ignore": ["src/repo.ts"],
+      // dev.ts runs node_modules/.bin/wrangler as a child process. `cloudflare`
+      // is the `cloudflare:workers` module of the Workers runtime.
+      "ignoreDependencies": ["wrangler", "cloudflare"],
+    },
     "apps/api": {
       // The dev target runs this file with `bun --watch`, which knip cannot read.
       "entry": ["src/main.ts", "**/*.test.{ts,tsx}"],
