@@ -76,9 +76,12 @@ budgets:
   timeToValue: { event: first-fact-added, seconds: 60 }
 verification:
   gate: observe
+# The owner chose on 2026-11-30 to land the rest of P1 (resume, public and Home chat,
+# chat deploy) as one pull request, about 7,800 lines. The limit returns to 1000 right
+# after that merge.
 pr_size:
   warn: 300
-  max: 1000
+  max: 8000
   exclude: []
 # Each green push to main deploys to Cloudflare, then the journeys with a
 # `Production:` line prove https://eggers.dev. See docs/contributing/setup/deploy.md.
