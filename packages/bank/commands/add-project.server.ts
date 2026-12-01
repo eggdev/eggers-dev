@@ -22,6 +22,7 @@ export const addProjectServer = serverChange(addProject, {
         action: input.action ?? '',
         result: input.result ?? '',
         learning: input.learning ?? '',
+        active: false,
         private: false,
         createdAt: now,
         updatedAt: now,

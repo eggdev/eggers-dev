@@ -81,13 +81,16 @@ export type Role = RowOf<typeof roleRecord>;
 /**
  * A project: a named piece of work in four parts, called CARL. `roleId` names
  * its role, and '' means a project that belongs to no employer. A private
- * project keeps itself and its facts off the public page.
+ * project keeps itself and its facts off the public page. `active` is the
+ * switch "Actively working on", which puts the project first among the
+ * latest. It came after the first release, so read a missing one as false.
  */
 export const projectRecord = record('Project', {
   fields: {
     id: 'string',
     roleId: 'string',
     ...projectFields,
+    active: 'boolean?',
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
@@ -109,6 +112,43 @@ export const factRecord = record('Fact', {
   groups: [organizationGroup.ofScope],
 });
 export type Fact = RowOf<typeof factRecord>;
+
+/**
+ * The states of a technology on a project. The server finds a technology as
+ * `suggested`; the owner confirms it or dismisses it. Only a `confirmed` one
+ * counts. A `dismissed` one is remembered, so the server never suggests it
+ * again, and the screen does not show it.
+ */
+export const technologyStatuses = ['confirmed', 'suggested', 'dismissed'] as const;
+export type TechnologyStatus = (typeof technologyStatuses)[number];
+
+const technologyText = text({ max: bankLimits.technology });
+
+/**
+ * A technology on a project, such as Next.js. Its ID is `<projectId>:<key>`,
+ * so a project holds each key once. `key` is the catalog key, or the key of
+ * a name the catalog lacks (see `technologyKeyOf`). `source` says who put it
+ * there: the owner typed it, or the server found it in the project's text.
+ * `evidence` is the passage that names a found one, or ''.
+ */
+export const technologyRecord = record('ProjectTechnology', {
+  fields: {
+    id: 'string',
+    projectId: 'string',
+    key: technologyText,
+    name: technologyText,
+    status: oneOf(...technologyStatuses),
+    source: oneOf('owner', 'found'),
+    evidence: text({ max: bankLimits.evidence }),
+    createdAt: 'string',
+    updatedAt: 'string',
+  },
+  groups: [organizationGroup.ofScope],
+});
+export type ProjectTechnology = RowOf<typeof technologyRecord>;
+
+/** The ID of the technology with this key on this project. */
+export const technologyIdOf = (projectId: string, key: string) => `${projectId}:${key}`;
 
 /** The kinds of record in the bank, as `bank/mark-private` names them. */
 export type BankKind = 'role' | 'project' | 'fact';
@@ -186,8 +226,9 @@ export const addProject = command('bank/add-project', {
 });
 
 /**
- * Changes the name, the parts or the role of a project. A field left out
- * keeps its value. A `roleId` of '' moves the project to no employer.
+ * Changes the name, the parts, the role or the switch "Actively working on"
+ * of a project. A field left out keeps its value. A `roleId` of '' moves the
+ * project to no employer.
  */
 export const editProject = command('bank/edit-project', {
   input: {
@@ -198,6 +239,7 @@ export const editProject = command('bank/edit-project', {
     action: optional(projectFields.action),
     result: optional(projectFields.result),
     learning: optional(projectFields.learning),
+    active: 'boolean?',
     at: 'now',
   },
   waits: 'local',
@@ -261,6 +303,54 @@ export const markPrivate = command('bank/mark-private', {
 });
 
 /**
+ * Adds a technology that the owner typed to a project, as confirmed. `key`
+ * is `technologyOf(name).key`, which the screen and the server both work
+ * out. A technology the project holds already, in any state, becomes a
+ * confirmed one. The server refuses a key that is not the key of the name.
+ */
+export const addTechnology = command('bank/add-technology', {
+  input: { projectId: 'string', key: technologyText, name: technologyText, at: 'now' },
+  waits: 'local',
+  access: 'organization',
+  refuses: ['invalid-value'],
+  tool: 'none',
+});
+
+/** Confirms a suggested technology, so it counts. A confirmed one stays as it is. */
+export const confirmTechnology = command('bank/confirm-technology', {
+  input: { id: 'string', at: 'now' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
+ * Dismisses a suggested technology. The bank remembers it, so the server
+ * never suggests it again. A confirmed one stays: the owner removes it.
+ */
+export const dismissTechnology = command('bank/dismiss-technology', {
+  input: { id: 'string', at: 'now' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
+ * Removes a confirmed technology from a project. The bank remembers it as
+ * dismissed, so the server does not suggest it again; the owner may add it
+ * again by typing it.
+ */
+export const removeTechnology = command('bank/remove-technology', {
+  input: { id: 'string', at: 'now' },
+  waits: 'local',
+  access: 'organization',
+  refuses: [],
+  tool: 'none',
+});
+
+/**
  * The public read of the bank: what a visitor may know, and nothing else.
  * The public page calls it from the server for each request.
  */
@@ -272,7 +362,7 @@ export const readPublicBank = route('bank/read-public', {
 });
 
 export const bankContract = defineContract('bank', {
-  records: [roleRecord, projectRecord, factRecord],
+  records: [roleRecord, projectRecord, factRecord, technologyRecord],
   commands: [
     addRole,
     editRole,
@@ -284,6 +374,10 @@ export const bankContract = defineContract('bank', {
     editFact,
     deleteFact,
     markPrivate,
+    addTechnology,
+    confirmTechnology,
+    dismissTechnology,
+    removeTechnology,
   ],
   loads: [],
   jobs: [],

@@ -2,12 +2,16 @@ import {
   addFactLocal,
   addProjectLocal,
   addRoleLocal,
+  addTechnologyLocal,
+  confirmTechnologyLocal,
   deleteFactLocal,
   deleteProjectLocal,
   deleteRoleLocal,
+  dismissTechnologyLocal,
   editFactLocal,
   editProjectLocal,
   editRoleLocal,
+  removeTechnologyLocal,
 } from '@repo/bank/commands/bank';
 import { bankContract } from '@repo/bank/contract/bank';
 import { clientPackage } from '@repo/sync/contract/define';
@@ -27,4 +31,8 @@ export const bankClient = clientPackage(bankContract, [
   addFactLocal,
   editFactLocal,
   deleteFactLocal,
+  addTechnologyLocal,
+  confirmTechnologyLocal,
+  dismissTechnologyLocal,
+  removeTechnologyLocal,
 ]);

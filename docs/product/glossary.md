@@ -35,15 +35,18 @@ these words.
 
 ## The knowledge bank
 
-| Term               | Meaning                                                                                                         |
-| ------------------ | --------------------------------------------------------------------------------------------------------------- |
-| **Knowledge bank** | The owner's work, kept as roles, projects and facts. The short form is "the bank".                              |
-| **Role**           | A time of work that the owner held at one employer. It has an employer, a website, a title, a start and an end. |
-| **Project**        | A named piece of work inside a role, or one that belongs to no employer. It has four parts.                     |
-| **The four parts** | Context, Action, Result, Learning. Together they are called CARL.                                               |
-| **Learning**       | The fourth part of a project. It says what the owner took from the work. It is the insight the owner can share. |
-| **Fact**           | One true sentence about the owner's work. A fact can hold a number.                                             |
-| **Private**        | The mark on a role, a project or a fact that keeps it off the public page. The studio still uses it.            |
+| Term                    | Meaning                                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Knowledge bank**      | The owner's work, kept as roles, projects and facts. The short form is "the bank".                                      |
+| **Role**                | A time of work that the owner held at one employer. It has an employer, a website, a title, a start and an end.         |
+| **Project**             | A named piece of work inside a role, or one that belongs to no employer. It has four parts.                             |
+| **The four parts**      | Context, Action, Result, Learning. Together they are called CARL.                                                       |
+| **Learning**            | The fourth part of a project. It says what the owner took from the work. It is the insight the owner can share.         |
+| **Fact**                | One true sentence about the owner's work. A fact can hold a number.                                                     |
+| **Private**             | The mark on a role, a project or a fact that keeps it off the public page. The studio still uses it.                    |
+| **Technology**          | A language, framework, database, cloud or tool that a project uses, such as Next.js. It shows as a chip on the project. |
+| **Suggestion**          | A technology that the studio found in a project's own words. It counts only once the owner confirms it.                 |
+| **Actively working on** | The switch on a project that the owner works on now. Such a project comes first among the latest.                       |
 
 ## Jobs, fit and resume
 

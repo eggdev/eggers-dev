@@ -36,6 +36,7 @@ export const editProjectServer = serverChange(editProject, {
         action: input.action ?? current.action,
         result: input.result ?? current.result,
         learning: input.learning ?? current.learning,
+        active: input.active ?? current.active ?? false,
         updatedAt: now,
       };
       return [projectChange(yield* saveProject(db, projectToRow(next, actor.organizationId)))];

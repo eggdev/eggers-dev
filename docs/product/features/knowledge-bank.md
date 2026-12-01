@@ -10,6 +10,10 @@ the owner adds it. A project is a named piece of work, told in four parts
 called CARL: Context, Action, Result, Learning. A fact is one true sentence about the work, and
 it can hold a number.
 
+Each project has technologies, such as Next.js or PostgreSQL. The owner types one, or the studio
+finds one in the project's own words and suggests it. A suggestion counts only once the owner
+confirms it. A project can be marked "Actively working on", mostly for a personal project.
+
 The bank is what makes this product different. Other products keep one resume, or one long text
 about the person. Separate facts can be pointed to, corrected and used again.
 
@@ -18,6 +22,9 @@ about the person. Separate facts can be pointed to, corrected and used again.
 - What the owner tells the Home chat about their work.
 - What the owner adds or corrects by hand, such as the website of a role's employer.
 - The "Private" mark, which the owner puts on a role, a project or a fact.
+- The technologies the owner types on a project, and the suggestions the owner confirms or
+  dismisses.
+- The switch "Actively working on" of a project.
 
 ## What comes out
 
