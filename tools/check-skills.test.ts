@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -74,77 +74,4 @@ test('a discovery link to another skill cannot silently shadow the local executo
   expect(checkSkills(files.root)).toContain(
     'deliver: Claude discovery must resolve to this local skill',
   );
-});
-
-test('kickoff exposes unresolved items while its manifest is still pending', () => {
-  using files = fixture();
-  writeFileSync(path.join(files.root, 'KICKOFF.md'), '# Kickoff');
-  writeFileSync(path.join(files.root, 'AGENTS.md'), '<!-- kickoff: Need one owner decision -->');
-  const command = path.join(import.meta.dir, 'check-kickoff-slots.ts');
-  const result = Bun.spawnSync([process.execPath, command, '--json'], { cwd: files.root });
-  expect(result.exitCode).toBe(0);
-  const output = JSON.parse(result.stdout.toString());
-  expect(output.pending).toBe(true);
-  expect(output.slots).toContainEqual({
-    file: 'AGENTS.md',
-    line: 1,
-    text: 'Need one owner decision',
-  });
-});
-
-test('the run-lanes skill keeps its contract and covers each part of a lane launch', () => {
-  const root = path.resolve(import.meta.dir, '..');
-  expect(checkSkills(root).filter((error) => error.startsWith('run-lanes'))).toEqual([]);
-  const text = readFileSync(path.join(root, '.agents/skills/run-lanes/SKILL.md'), 'utf-8');
-  for (const heading of [
-    '## 1. Split the work by file ownership',
-    '## 2. Reserve issue ids',
-    '## 3. Write each brief',
-    '## 4. Delegate the merge',
-    '## 5. Merge in a train',
-    '## 6. Steer the lanes',
-    "## 7. Relay the owner's questions",
-  ]) {
-    expect(text).toContain(heading);
-  }
-  expect(text).toContain('clutch issues new --phase P1');
-  expect(text).toContain('T3 Code threads are one way');
-  // The skill reaches every project, so it names no Clutch-only file, issue or PR.
-  const prose = text.replaceAll(/CL-\d{3}\.\.CL-\d{3}/gu, '');
-  expect(prose).not.toMatch(/\.clutch\/PLAN\.md|\bCL-\d{3}\b|#\d{2,}\b/u);
-});
-
-test('the babysit-pr skill keeps its contract, its decisions, its caps and its pr commands', () => {
-  const root = path.resolve(import.meta.dir, '..');
-  expect(checkSkills(root).filter((error) => error.startsWith('babysit-pr'))).toEqual([]);
-  const text = readFileSync(path.join(root, '.agents/skills/babysit-pr/SKILL.md'), 'utf-8');
-  for (const command of [
-    'pr wait',
-    'pr status',
-    'pr failures',
-    'pr open',
-    'pr babysit',
-    'pr merge',
-  ]) {
-    expect(text).toContain(`bun run ${command}`);
-  }
-  for (const word of [
-    '`must-fix`',
-    '`cheap-fix`',
-    '`no-change`',
-    '`owner`',
-    '`flaky`',
-    'Never weaken a check',
-    'at most 2 times',
-    'at most 8 rounds',
-    '## Babysit log',
-    'No workflow or\nschedule babysits',
-    'Sync by merge',
-    '--sync merge',
-    'resolves each thread',
-  ]) {
-    expect(text).toContain(word);
-  }
-  // It reaches every project, so it names no Clutch-only file, issue or PR.
-  expect(text).not.toMatch(/\.clutch\/PLAN\.md|\bCL-\d{3}\b|#\d{2,}\b/u);
 });

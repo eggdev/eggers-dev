@@ -26,8 +26,6 @@ The template ships the native row. `apps/app` uses One with Expo and React Nativ
 It styles with NativeWind 5 and Tailwind 4.3.3, on the web, iOS and Android. The
 kickoff profile picks the row. See [client profiles](./client.md#profiles).
 
-<!-- kickoff: For a native profile, the Tailwind binding for React Native and its version. Delete this slot for a web-only project. -->
-
 ## Roles
 
 These names are the same in every project. A project sets their values. It
@@ -166,7 +164,7 @@ today's screen next to 2 or 3 directions, built from the components and roles
 on this page. It renders in the app at phone and desktop widths. The owner
 picks one direction, and the build PRs follow it. See the
 [design-proposal](../../../.agents/skills/design-proposal/SKILL.md) skill.
-The records live in `docs/design/proposals/`, and `check-proposals` checks them.
+The records live in `docs/design/proposals/`.
 
 ## What to read when changing it
 

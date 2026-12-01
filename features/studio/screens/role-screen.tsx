@@ -14,11 +14,13 @@ import {
   externalLink,
 } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
+import { TechnologySummary } from '@features/studio/components/technology-parts';
 import { studioPaths } from '@features/studio/gate';
 import { addProject, bankLimits, deleteRole, editRole } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
 import { datesProblem, websiteLabel, websiteOf, websiteProblem } from '@repo/bank/contract/checks';
-import { useBank } from '@repo/bank/ui/use-bank';
+import { technologiesOf } from '@repo/bank/contract/technology-rollup';
+import { useBank, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { cn } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
@@ -128,6 +130,7 @@ function Website({ role, save }: { readonly role: Role; readonly save: (edit: Ro
  */
 export function RoleScreen({ id }: { readonly id: string }) {
   const tree = useBank();
+  const technologies = useTechnologies();
   const { Link, PlaceScreen, navigate } = useStudioRouter();
   const saving = useSaving();
   const edit = useCommand(editRole);
@@ -254,6 +257,15 @@ export function RoleScreen({ id }: { readonly id: string }) {
             ))}
           </List>
         )}
+      </FormSection>
+      <FormSection title="Technologies">
+        <TechnologySummary
+          uses={technologiesOf(
+            projects.map((item) => item.project),
+            [role],
+            technologies,
+          )}
+        />
       </FormSection>
       <View className="mt-6 gap-3 border-t border-line pt-6">
         <InlineConfirm

@@ -20,7 +20,7 @@ it. An assertion needs an oracle that the production code does not share.
 A test earns its run time only when it fails on a real regression. A test
 that only snapshots an output, only checks that a value exists, or skips
 itself never fails on a wrong value. The `repo-tests` lint plugin rejects
-each of these. Agent review flags a change that deletes tests or assertions. See [testing](../contributing/testing.md#test-rules).
+each of these. Review flags a change that deletes tests or assertions. See [testing](../contributing/testing.md#test-rules).
 
 ## No mocks of our code
 

@@ -7,7 +7,8 @@ import { blankFences, readDoc } from '@tools/docs-files';
  * - The status is `accepted`, `superseded by [NNNN](./NNNN-slug.md)` or
  *   `amended by` one or more such links. Each link names a later record.
  * - The Consequences section has a `**Revisit if:**` line with a condition.
- * - A record has at most 500 words. A longer one is an architecture page.
+ * - A record has at most 500 words. A longer one is an architecture page. A
+ *   superseded record is history, so its status line may push it over.
  * - The index lists each record once: a superseded record under "Historical",
  *   every other record under "Steering list".
  */
@@ -48,6 +49,16 @@ const words = (content: string) =>
     .filter(Boolean).length;
 
 /** The index text under one H2, up to the next H2. */
+/** The word limit problem of a record. A superseded record is history, so it has none. */
+function lengthProblems(file: string, content: string, status: Status): Array<string> {
+  const count = words(content);
+  return count > wordLimit && status?.kind !== 'superseded'
+    ? [
+        `${folder}/${file}: ${count} words, limit ${wordLimit}. Split it into two decisions, or move the design to an architecture page.`,
+      ]
+    : [];
+}
+
 const section = (index: string, title: string) =>
   index.split(/^## /mu).find((part) => part.startsWith(`${title}\n`)) ?? '';
 
@@ -96,12 +107,7 @@ export async function checkDecisions(root: string): Promise<Array<string>> {
         `${folder}/${file}: add a "**Revisit if:**" line with the condition that reopens the decision.`,
       );
     }
-    const count = words(content);
-    if (count > wordLimit) {
-      errors.push(
-        `${folder}/${file}: ${count} words, limit ${wordLimit}. Split it into two decisions, or move the design to an architecture page.`,
-      );
-    }
+    errors.push(...lengthProblems(file, content, status));
   }
   const index = blankFences(await readDoc(root, `${folder}/index.md`));
   const listed = linksIn(index);

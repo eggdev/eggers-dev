@@ -1,11 +1,11 @@
 import type { Clock } from '@tools/github/github';
 import { realClock } from '@tools/github/github';
-import type { Result, Run } from '@tools/github/stack';
+import type { Result, Run } from '@tools/github/run';
 
 /**
  * Retries a `gh` read when GitHub fails for a moment: a 5xx, no server, a
  * timeout or a reset connection. A write is never retried, because a 5xx on a
- * write may have taken effect. command.ts wraps the runner that auto-merge uses.
+ * write may have taken effect. command.ts wraps its runner.
  */
 
 /** The waits before the second and the third try, in milliseconds. */

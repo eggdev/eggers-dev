@@ -12,9 +12,6 @@ import path from 'node:path';
 /** Where the design system's components live, from the repository root. */
 export const designSystemFolder = 'packages/design-system/ui';
 
-/** The ratchet in `.clutch/ratchets.json` that holds old call sites. */
-export const ratchetName = 'design-system-only';
-
 /**
  * Each raw element that the design system wraps, with the components that
  * replace it, best first. `web` is a lowercase JSX element. `native` is a
@@ -107,22 +104,6 @@ export function isExempt(file) {
   );
 }
 
-/**
- * The files that the ratchet holds. Their old call sites stay counted by
- * `clutch ratchet check`, which runs this rule with `REPO_LINT_ALL=1`.
- */
-function ratchetedFiles(repositoryRoot) {
-  if (process.env.REPO_LINT_ALL === '1') {
-    return new Set();
-  }
-  const file = path.join(repositoryRoot, '.clutch/ratchets.json');
-  if (!existsSync(file)) {
-    return new Set();
-  }
-  const counts = JSON.parse(readFileSync(file, 'utf-8')).ratchets?.[ratchetName]?.counts ?? {};
-  return new Set(Object.keys(counts));
-}
-
 const literalType = (node) => {
   const attribute = node.attributes.find(
     (item) => item.type === 'JSXAttribute' && item.name?.name === 'type',
@@ -149,13 +130,10 @@ export function repositoryOf(file) {
 }
 
 const states = new Map();
-/** The design system's exports and the ratchet of one repository, read once a run. */
-function state(repositoryRoot) {
+/** The design system's exports of one repository, read once a run. */
+function exportsOf(repositoryRoot) {
   if (!states.has(repositoryRoot)) {
-    states.set(repositoryRoot, {
-      exports: designSystemExports(repositoryRoot),
-      ratcheted: ratchetedFiles(repositoryRoot),
-    });
+    states.set(repositoryRoot, designSystemExports(repositoryRoot));
   }
   return states.get(repositoryRoot);
 }
@@ -172,8 +150,8 @@ const useDesignSystem = {
     const filename = path.resolve(context.filename ?? context.getFilename());
     const repositoryRoot = repositoryOf(filename);
     const file = path.relative(repositoryRoot, filename).split(path.sep).join('/');
-    const { exports, ratcheted } = state(repositoryRoot);
-    if (isExempt(file) || ratcheted.has(file) || exports.size === 0) {
+    const exports = exportsOf(repositoryRoot);
+    if (isExempt(file) || exports.size === 0) {
       return {};
     }
     /** Local names bound to a `react-native` export, and namespace imports of it. */

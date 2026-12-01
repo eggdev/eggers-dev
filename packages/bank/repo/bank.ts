@@ -2,6 +2,7 @@ import { factRecord, projectRecord, roleRecord } from '@repo/bank/contract/bank'
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import { bankFacts, bankProjects, bankRoles } from '@repo/bank/repo/schema';
 import type { FactRow, ProjectRow, RoleRow } from '@repo/bank/repo/schema';
+import { readTechnologies, technologyToRecord } from '@repo/bank/repo/technologies';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
 import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -47,6 +48,7 @@ export function projectToRecord(row: ProjectRow): Project {
     action: row.action,
     result: row.result,
     learning: row.learning,
+    active: row.active,
     private: row.private,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -56,6 +58,7 @@ export function projectToRecord(row: ProjectRow): Project {
 export function projectToRow(record: Project, organizationId: string): ProjectRow {
   return {
     ...record,
+    active: record.active ?? false,
     organizationId,
     createdAt: new Date(record.createdAt),
     updatedAt: new Date(record.updatedAt),
@@ -221,17 +224,27 @@ export function projectIdsOf(db: DrizzleDatabase, organizationId: string, roleId
     .pipe(Effect.map((rows) => rows.map((row) => row.id)));
 }
 
-/** Every role, project and fact of an organization, as records. */
+/** The facts of one project. */
+export function factsOfProject(db: DrizzleDatabase, organizationId: string, projectId: string) {
+  return db
+    .select()
+    .from(bankFacts)
+    .where(and(eq(bankFacts.organizationId, organizationId), eq(bankFacts.projectId, projectId)));
+}
+
+/** Every role, project, fact and technology of an organization, as records. */
 export function readBank(db: DrizzleDatabase, organizationId: string) {
   return Effect.all({
     roles: db.select().from(bankRoles).where(eq(bankRoles.organizationId, organizationId)),
     projects: db.select().from(bankProjects).where(eq(bankProjects.organizationId, organizationId)),
     facts: db.select().from(bankFacts).where(eq(bankFacts.organizationId, organizationId)),
+    technologies: readTechnologies(db, organizationId),
   }).pipe(
-    Effect.map(({ roles, projects, facts }) => ({
+    Effect.map(({ roles, projects, facts, technologies }) => ({
       roles: roles.map(roleToRecord),
       projects: projects.map(projectToRecord),
       facts: facts.map(factToRecord),
+      technologies: technologies.map(technologyToRecord),
     })),
   );
 }

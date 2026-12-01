@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 import { withRetry } from '@tools/github/gh-retry';
-import type { Run } from '@tools/github/stack';
+import type { Run } from '@tools/github/run';
 
 const root = path.resolve(import.meta.dir, '../..');
 
@@ -16,5 +16,5 @@ const runCommand: Run = async (command) => {
   return { ok: code === 0, out, err };
 };
 
-/** The runner that auto-merge's scripts use: `runCommand`, with a `gh` read retried on a transient error. */
+/** `runCommand`, with a `gh` read retried on a transient error. */
 export const retrying = withRetry(runCommand);

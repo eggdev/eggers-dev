@@ -41,8 +41,6 @@ hosts:
   also builds. It runs the `prebuild:native` script of the app, then compiles a
   debug build for any simulator. A build needs no booted device.
 
-<!-- kickoff: The device host of this project: the machine that runs the simulators, how an agent session reaches it, and the DEVICE_HOST name. Add the adapter to `hosts` in tools/native/device-host.ts, with tests that use a fake. -->
-
 To run a Maestro flow on the booted device:
 
 ```sh
@@ -148,9 +146,8 @@ them to the same hook:
 Codex has no such tools.
 
 A shell script that runs one of these commands does not trigger the hook.
-Agent review is the control that holds. A change that weakens the gate in
-`tools/native/` gets an `owner` finding, and auto-merge leaves it for the
-owner.
+Review is the control that holds. A change that weakens the gate in
+`tools/native/` says so in its PR, and the owner decides.
 
 ## CI
 

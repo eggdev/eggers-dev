@@ -1,6 +1,6 @@
 /**
- * The commit that a change is compared with. check-migrations,
- * check-changeset, the pre-push hook and `validate --changed` all use it, so
+ * The commit that a change is compared with. check-migrations, the pre-push
+ * hook and `validate --changed` all use it, so
  * they agree on what "the change" is.
  *
  * `CHECK_BASE` wins when it is set, as CI sets it: `origin/<base>` for a PR and

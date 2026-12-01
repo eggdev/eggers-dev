@@ -3,9 +3,10 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
+import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { readPublicBankRoute } from '@repo/bank/runtime/routes.server';
-import { BankTest } from '@repo/bank/testing/bank';
+import { BankTest, suggestTechnologies } from '@repo/bank/testing/bank';
 import { testActor } from '@repo/identity/testing/actor';
 import { Database } from '@repo/sync/service/database';
 import { Effect } from 'effect';
@@ -61,6 +62,35 @@ test('the public read answers empty lists, then only what is not private, with n
         context,
       );
       yield* markPrivateServer.run({ record: 'fact', id: 'fact-b', private: true, at }, context);
+      yield* addTechnologyServer.run(
+        { projectId: 'project-a', key: 'nextjs', name: 'Next.js', at },
+        context,
+      );
+      const kafka = {
+        key: 'kafka',
+        name: 'Kafka',
+        kind: 'tool',
+        evidence: 'A Kafka topic.',
+      } as const;
+      yield* suggestTechnologies(
+        context.db,
+        testActor.organizationId,
+        'project-a',
+        [kafka],
+        new Date(at),
+      );
+      yield* addProjectServer.run(
+        { id: 'project-b', roleId: 'role-a', name: 'Secret project', at },
+        context,
+      );
+      yield* addTechnologyServer.run(
+        { projectId: 'project-b', key: 'haskell', name: 'Haskell', at },
+        context,
+      );
+      yield* markPrivateServer.run(
+        { record: 'project', id: 'project-b', private: true, at },
+        context,
+      );
       return [empty, yield* read(), yield* read('org-other')];
     }).pipe(Effect.provide(BankTest())),
   );
@@ -83,6 +113,8 @@ test('the public read answers empty lists, then only what is not private, with n
               result: '',
               learning: '',
               facts: ['Failed payments fell to 0.6%.'],
+              technologies: ['Next.js'],
+              active: false,
             },
           ],
         },
@@ -93,6 +125,10 @@ test('the public read answers empty lists, then only what is not private, with n
   for (const hidden of [
     'A secret number',
     'fact-b',
+    'Secret project',
+    'Haskell',
+    'Kafka',
+    'evidence',
     'role-a',
     'private',
     testActor.organizationId,

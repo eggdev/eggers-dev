@@ -11,11 +11,11 @@ import { inboxCommandOf, webDevices } from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
 
 /**
- * The journey part of the nightly flake hunt. `bun run journey --hunt <count>`
+ * The journey flake hunt, run by hand. `bun run journey --hunt <count>`
  * runs each web journey `count` times on each device with no retry, and
  * Playwright writes a JSON report. This module counts the first-run failures
- * of each journey on each device from that report. The hunt only measures: it
- * quarantines no journey and files nothing. See
+ * of each journey on each device from that report. The hunt only measures, and
+ * files nothing. See
  * docs/contributing/end-to-end-testing.md#flake-hunt.
  */
 

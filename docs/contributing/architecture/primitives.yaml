@@ -20,19 +20,14 @@
 #   languages:  shared languages: imports, where, primitives, packagePaths, files
 #   invariants: id, summary, docs, journey (the id of the journey that
 #               proves it: a file <id>.pw.ts, <id>.maestro.yaml or
-#               <id>.journey.ts in features/<feature>/journeys/. Or
-#               not-written until that journey exists. check-primitives then
-#               asks for the ratchet invariants-without-journey in
-#               .clutch/ratchets.json. It counts the not-written ones, and
-#               the count only goes down.)
+#               <id>.journey.ts in features/<feature>/journeys/)
 #   exceptions: rule, file, imports, reason. See
 #               docs/contributing/import-boundaries.md#exceptions.
 #
 # Kickoff adds the product primitives, and fills `languages` and `invariants`.
 # Kickoff gives each invariant the journey that proves it.
 #
-# Risk levels. A PR names the highest level that applies. See
-# .agents/skills/pr-recap/SKILL.md.
+# Risk levels. A PR names the highest level that applies.
 #   composes (low):   wires existing primitives together. Their behavior stays.
 #   extends (medium): changes the behavior or the interface of a primitive.
 #   adds (high):      adds, removes or reshapes a primitive. Update this file
@@ -69,16 +64,6 @@ primitives:
     docs:
       - docs/contributing/setup/checks.md
       - docs/contributing/import-boundaries.md
-
-  - id: local-ci
-    group: repository
-    name: Local CI
-    kind: app
-    summary: One service for a machine. It runs the CI jobs of watched repositories in containers and posts statuses.
-    code:
-      - apps/local-ci/
-    docs:
-      - apps/local-ci/README.md
 
   - id: sync
     group: product

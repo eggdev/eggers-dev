@@ -11,15 +11,12 @@ evidence belong in the [delivery record](./delivery.md#one-record-per-task).
 
 ## 1. Define the project
 
-Use [`kickoff`](../../.agents/skills/kickoff/SKILL.md) for a new project or a
-template installation. Survey existing code before the interview. Settle users,
-goals, hard invariants, journeys and material choices with the owner. Preserve
-working behavior and record rejected choices that another agent might reopen.
+[Project intent](./project-intent.md) defines the project: users, goals, hard
+invariants and journeys. Change it with the owner, and record rejected choices
+that another agent might reopen in a decision record.
 
 Exit: project intent, journey descriptions, module ownership and decisions give
-the next agent enough context to make routine choices. Kickoff owns its numbered
-interview phases; these lifecycle phases do not change the installer stages.
-The template itself retains its kickoff slots until used for a product.
+the next agent enough context to make routine choices.
 
 ## 2. Establish a runnable baseline
 
@@ -85,7 +82,7 @@ for pending operations when supported. A Markdown record cannot run idle work.
 
 ## 7. Improve from evidence
 
-Follow [gardening](./harness-engineering.md#weekly-gardening). Use task records
+Follow [promote learning into enforcement](./harness-engineering.md#promote-learning-into-enforcement). Use task records
 and review comments to find recurring interventions, rework and verification
 failures. Separate a product defect, a driver defect and an inaccurate feature
 map before choosing a correction.
@@ -105,23 +102,14 @@ missing platform does not prevent work that does not depend on it.
   environment. One real task demonstrates phases 3 through 6.
 - **Parallel work:** each worker has isolated code and mutable runtime state,
   including ports, profiles and data. Exercise concurrent instances before
-  enabling concurrent delivery. Use `clutch worktree new` for each worker, and
+  enabling concurrent delivery. Give each worker its own worktree, and
   host delegation when requested. A separate checkout alone does not isolate
   an external database.
-- **Triggered delivery:** configure [`deliver-linear`](../../.agents/skills/deliver-linear/SKILL.md)
-  with the actual project, status identifiers, integration base and destination.
-  Exercise duplicate and stale events, claims, resume and failure reporting.
-  Verify signed ingress, the evidence receipt and the required checks before
-  enabling the route. A prepared or disabled route is not live dispatch.
-- **Merge or release:** Auto-merge merges an agent PR when its risk tier allows.
-  The owner merges one-way-door PRs, PRs that weaken a journey, contract breaks
-  and major changes. Each merge to `main` is a release, and the release
-  follows it. Independent review must actually complete on the relevant
+- **Merge or release:** the owner approves each merge, and the session that
+  built the PR merges it once its checks are green. Independent review must actually complete on the relevant
   revision; requesting a review is not a passing result.
 
-`clutch worktree` owns task environments. It uses plain git worktrees. Sprig is
-a possible later backend. See `.clutch/issues/CL-901.md`. T3 or another capable
-host owns requested delegation, scheduling and wakeups. Repository commands own
+Plain git worktrees hold task environments. T3 or another capable host owns requested delegation, scheduling and wakeups. Repository commands own
 repeatable setup and proof. Keep those responsibilities separate so the workflow
 survives a change of host or model.
 

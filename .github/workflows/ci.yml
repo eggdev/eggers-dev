@@ -28,7 +28,7 @@ jobs:
       - run: bun install --frozen-lockfile
       # A PR checks only what it affects, against its target branch. A push to
       # main checks everything. validate --changed runs everything when the base
-      # is all zeros. The job keeps the name validate, so the ruleset matches.
+      # is all zeros. The job keeps the name validate, so its status keeps its name.
       - name: validate
         env:
           # A PR compares with its target branch. A push to main compares with
@@ -42,13 +42,6 @@ jobs:
           else
             bun run validate
           fi
-      # The quarantined tests in tools/flaky-tests.json run here on their own,
-      # up to 3 times each. The step never fails the job, so a flaky test
-      # cannot block a merge, and its result shows in the job summary.
-      - name: quarantined tests
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: bun tools/run-quarantined.ts
 
   # Checks each commit subject of a PR against Conventional Commits. The
   # commit-msg hook checks them too, but --no-verify or another machine skips it.

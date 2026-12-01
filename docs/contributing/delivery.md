@@ -26,8 +26,7 @@ Follow [one-way doors](../principles/two-way-doors.md) at the affected action.
 
 The [task-record procedure](../../.agents/skills/deliver/references/task-records.md)
 owns the brief, states, ready queue, evidence and resume format. Keep status in
-the existing tracker, with `.clutch/issues/` as the fallback when no writable
-tracker is available. Architecture docs describe the system, not task progress.
+GitHub Issues. Architecture docs describe the system, not task progress.
 
 The brief records the outcome, exclusions, criteria, references, dependencies
 and destination. Capture decisions from the conversation instead of giving
@@ -42,9 +41,8 @@ preparation. Read them in sequence. Missing optional skills do not excuse
 skipping verification, and explicit-only skills keep their invocation policy.
 
 The project's commands own repeatable setup and checks. The agent owns
-investigation and judgment. `clutch worktree` owns task environments. It uses
-plain git worktrees. Sprig is a possible later backend. See
-`.clutch/issues/CL-901.md`. The host owns scheduling, delegated tasks and
+investigation and judgment. Plain git worktrees hold task environments, as
+[worktrees](./setup/worktrees.md) says. The host owns scheduling, delegated tasks and
 wakeups when those are requested and supported. Delivery works with the
 project's existing tools when T3 is absent.
 
@@ -53,14 +51,9 @@ For repository-specific proof, use the committed
 [`setup-verification`](../../.agents/skills/setup-verification/SKILL.md) creates
 or maintains that executor and its journeys. The executor and tools work without
 the authoring skill. Each repository has one verify entry point, including
-monorepos; platform and flow are selections inside it. For signed Linear Todo
-events, follow [`deliver-linear`](../../.agents/skills/deliver-linear/SKILL.md).
-Linear holds the authoritative task, and its actual status UUIDs map to the
-execution stages. Todo authorizes build, verification and a PR. The required
-checks and [agent review](./review.md) must pass at the tested head before the
-PR is declared ready. Auto-merge then decides the merge by risk tier. The owner
-merges one-way-door PRs, PRs that weaken a journey, contract breaks and major
-changes. Each merge is a release.
+monorepos; platform and flow are selections inside it. The required checks
+must pass at the tested head before the PR is declared ready. The owner
+approves each merge.
 
 ## Pull requests
 
@@ -75,10 +68,8 @@ review. A PR that builds on another open PR joins its linear GitHub stack.
 and reach the states needed for review. Each acceptance criterion needs an
 observed result at the tested revision. Automated tests, runtime exercises and
 craft reviews answer different questions; none substitutes for all the others.
-Running the app end to end matters more than tests. `pr open` writes a
-verification record on each PR from the verify receipts. The gate in
-`clutch.yaml` starts in `observe` mode. See
-[verification record](../../.agents/skills/deliver/references/pull-requests.md#verification-record).
+Running the app end to end matters more than tests. The PR's Verification
+section names what ran and its result.
 
 A UI review produces findings. The agent fixes confirmed defects inside the
 brief and rechecks their behavior. Unrelated improvements stay in the queue.
@@ -99,7 +90,7 @@ Use request-to-destination time, routine owner interventions and post-review
 rework from task records to find the next bottleneck. Keep useful product
 discussion distinct from prompts to restart, review again or continue.
 
-During [gardening](./harness-engineering.md#weekly-gardening), compare those
+Now and then, compare those
 records with review comments. Fix one recurring cause with the strongest cheap
 guardrail. Measure the same signals on the next tasks; more automation earns
 its place by reducing delivery time or owner effort without increasing rework.

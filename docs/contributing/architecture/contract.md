@@ -239,27 +239,13 @@ run and the input.
 `validate` and CI on a PR keep seed 532 and 40 runs. A PR must fail only for
 its own change. A new seed there could fail a PR for an old defect.
 
-The `claims` job of the nightly [flake hunt](../../../.github/workflows/flake-hunt.yml)
-picks a new seed each night. It runs `bun tools/claims-hunt.ts`, which runs
-each package's proof file with that seed and 20000 runs of each command.
-`proofFiles` in `tools/contract-claims.ts` finds the files, so a new package
-with a contract joins with no workflow edit. The job prints the seed first,
-and writes it to the step summary, also when it passes. It takes a few
-seconds.
-
-A claim that breaks on a new input is a defect, not a flaky test, so the job
-fails. The error annotation and the step summary name the package, the
-command, the claim and the line to run it again, such as
+To try new inputs, run a proof file with another seed and many runs, such as
 `CLAIMS_SEED=<seed> CLAIMS_RUNS=20000 mise exec -- bun test --timeout 600000 <file>`.
-The line carries the time limit of the hunt. The default limit of `bun test`
-is 5 seconds, and it can end a long run before the failing input.
+The default limit of `bun test` is 5 seconds, and it can end a long run before
+the failing input. A claim that breaks on a new input is a defect, not a flaky
+test:
 
-The job also fails a proof that passed with another seed or run count. A
-`seed` or `runs` option in the proof file wins over the variables, and a
-skipped test proves nothing. Then the night tested no new input for that
-package. When the job fails:
-
-1. Run the printed line. It tries the same inputs again.
+1. Run the same line again. It tries the same inputs again.
 2. Fix the defect in the command or in its contract.
 3. Add the failing input as a named test of the command, so each blocking
    run tries it.
@@ -303,8 +289,7 @@ files on disk and runs no test. The package generator writes
 writes `runtime/client.ts`, which the test passes to `proveClaims`. A package
 with no client passes `{ contract, localChanges: [] }`.
 
-`clutch sync` ships `claims.ts`, `claim-inputs.ts` and `seeded.ts` to each
-project as managed files. The proof runs on the project's own object pool,
+The proof runs on the project's own object pool,
 so it imports `packages/sync/runtime/pool.ts` and
 `packages/sync/testing/pool-state.ts`.
 `claims.ts` and `claim-inputs.ts` are guardrail files, as a weaker proof
@@ -409,7 +394,7 @@ snapshot, and `breaks`, the IDs of the one-way changes that the owner accepted.
 
 `mise exec -- bun tools/check-contract.ts --write` writes the snapshot. It
 prints each change as two-way or one-way. A one-way change needs
-`--write --accept-breaks`, and only after the owner agrees. The merge judge holds that: a pull request whose snapshot names a break waits for the owner's approval, whatever its risk tier. See `blockers` in `tools/github/auto-merge-rules.ts`. A break counts only in the pull request whose diff changes `contract.json`.
+`--write --accept-breaks`, and only after the owner agrees. The PR names the break in its One-way doors section. A break counts only in the pull request whose diff changes `contract.json`.
 
 ## Two-way and one-way changes
 
@@ -459,9 +444,7 @@ Any other change of an input kind narrows it, and it is one-way.
 
 A project can still hold `models/` folders and the `defineModel` helpers.
 `check-structure` rejects each such folder, so the project moves every package
-in one branch. The
-[move-to-contracts skill](../../../.agents/skills/move-to-contracts/SKILL.md)
-has the steps. The template keeps no code for the older form.
+in one branch. The repository keeps no code for the older form.
 
 ## Rules
 

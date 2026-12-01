@@ -14,7 +14,7 @@ import path from 'node:path';
 
 import { retrying } from '@tools/github/command';
 import { must } from '@tools/github/github';
-import type { Run } from '@tools/github/stack';
+import type { Run } from '@tools/github/run';
 
 export const artifactName = 'visual-screenshots';
 

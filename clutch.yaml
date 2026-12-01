@@ -1,44 +1,8 @@
-# How this repository adopts Clutch. See clutch doctor --check.
+# Repository settings that the tools read: the SAST engine, the core journeys,
+# the performance budgets, the PR size limit, the deploy and the worktrees.
 
 schemaVersion: 1
 project: eggers-dev
-template:
-  repo: eggdev/clutch
-  mode: sync
-capabilities:
-  root_agents_md: adopted
-  nested_agent_rules: adopted
-  skills_dir: adopted
-  friction_log: adopted
-  codeowners: adopted
-  pr_template: adopted
-  git_hooks: adopted
-  canonical_check: adopted
-  dev_bootstrap: adopted
-  project_cli: adopted
-  verification_cli: adopted
-  custom_lint_plugin: adopted
-  suppression_discipline: adopted
-  ratchets: adopted
-  file_size_caps: adopted
-  changed_scope_check: adopted
-  codeql_sast: adopted
-  dep_automation: adopted
-  dep_min_age: adopted
-  ci_security_lint: adopted
-  worktree_parallel: adopted
-  cloud_agent_vm: adopted
-  mcp_config: adopted
-  ai_review_blocking: adopted
-  ci_failure_explainer: adopted
-  flaky_quarantine: adopted
-  a11y_checks: adopted
-  flake_hunter: adopted
-  pr_size_limits: adopted
-  merge_queue:
-    status: waived
-    reason: One owner merges one pull request at a time, so no queue is needed yet.
-  factory_observability: adopted
 # The static analysis engine that .github/workflows/sast.yml runs. This repository is
 # public, so auto runs CodeQL.
 sast: auto
@@ -74,19 +38,14 @@ budgets:
   # The Home chat reply lists the first fact that the studio added. No core
   # journey is adopted, so no clicks budget applies.
   timeToValue: { event: first-fact-added, seconds: 60 }
-verification:
-  gate: observe
 pr_size:
-  warn: 300
-  max: 1000
+  # The owner decided on 2026-12-01 that the process cleanup and the
+  # technologies work ship as one PR. It adds about 4,030 lines, so the limit is
+  # 4500 for that PR, and a follow-up PR puts it back to 1000 after the merge.
+  max: 4500
   exclude: []
 # Each green push to main deploys to Cloudflare, then the journeys with a
 # `Production:` line prove https://eggers.dev. See docs/contributing/setup/deploy.md.
 deploy:
   command: [bun, tools/cloudflare-deploy.ts]
   url: https://eggers.dev
-worktree:
-  root: ../eggers-dev.worktrees
-  copy: [.env.local]
-  setup: ['mise trust --quiet', 'mise exec -- bun install']
-  check: mise exec -- bun run validate

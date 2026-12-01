@@ -1,6 +1,6 @@
 # 0002: Merge most PRs with no human, and tighten only on evidence
 
-- **Status:** amended by [0003](./0003-a-pure-clutch-sync-takes-owner-findings-as-approved-upstream.md), [0005](./0005-the-owner-signs-off-what-cannot-be-paid-back.md)
+- **Status:** superseded by [0011](./0011-fork-from-clutch-with-a-minimal-process.md)
 - **Date:** 2026-11-02
 
 ## Context
@@ -32,7 +32,7 @@ Everything else merges at the step `medium` once every check passes. A
 model's finding holds no merge. That covers product code, docs, agent skills,
 check scripts, lint config and other workflows. Two guards make it safe:
 
-- A deterministic check, [weaker-journeys.ts](../../../tools/github/weaker-journeys.ts),
+- A deterministic check, weaker-journeys,
   finds a change that weakens a journey or a budget, whatever its path.
   Auto-merge leaves that PR for Brendan.
 - When `main` turns red after an auto-merged PR, the Auto-revert workflow opens

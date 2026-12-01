@@ -1,6 +1,6 @@
 # 0005: The owner signs off what cannot be paid back
 
-- **Status:** accepted
+- **Status:** superseded by [0011](./0011-fork-from-clutch-with-a-minimal-process.md)
 - **Date:** 2026-11-12
 
 ## Context

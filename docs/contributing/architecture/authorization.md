@@ -8,7 +8,7 @@ resource it touches.
 | -------------------------------- | ------------------------------------------------------------------------- |
 | Who may act in a tenant?         | Members, through the roles below                                          |
 | Who may act on the whole system? | Operators, through a separate system. Neither system implies the other.   |
-| Where is the decision made?      | <!-- kickoff: the access check function and its file -->                  |
+| Where is the decision made?      |                                                                           |
 | What does a denial look like?    | A typed error that names the denial code, the permission and the resource |
 
 ## The access check
@@ -111,13 +111,7 @@ predicate decides what a live person is: an actor, plus a credential that a
 person used directly. Automation and work started by automation are never live.
 A surface declares the requirement once, and the dispatch path checks it.
 
-## Roles
-
-<!-- kickoff: A table: Role, what it may do. Name the operator system and how operators get access to tenant data, from project intent. -->
-
 ## What to read when changing it
-
-<!-- kickoff: The files that define permissions, the access check and the route table test. -->
 
 - `packages/access/service/access.ts`, `packages/access/contract/access.ts` and `packages/sync/commands/server-change.server.ts`
 - [Request context](./request-context.md)

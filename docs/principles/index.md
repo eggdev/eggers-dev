@@ -10,9 +10,8 @@ owns the fact.
 
 The `Held by` column names the check, lint rule or test that holds each
 principle. A note in brackets says when it holds only part of the principle.
-`Review only` means that no check holds the principle yet, and
-[review](../contributing/review.md#principles-that-no-check-holds) holds its
-rule. `check-docs-claims` keeps this column true: each principle page needs a
+`Review only` means that no check holds the principle yet, so a reviewer holds
+it. `check-docs-claims` keeps this column true: each principle page needs a
 row, and each name in a cell must exist.
 
 ## Speed
@@ -43,7 +42,7 @@ Each surface starts on a phone and takes every visual value from a token.
 
 | Principle                                                                   | When to open it                                                                               | Held by                                                                                     |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Proof gates code](./proof-gates-code.md)                                   | Asking the owner, changing a sensitive path, or adding a journey or a gate                    | `check-journeys`, `tools/github/weaker-journeys.ts` (in the merge judge)                    |
+| [Proof gates code](./proof-gates-code.md)                                   | Asking the owner, changing a sensitive path, or adding a journey or a gate                    | `check-journeys`                                                                            |
 | [Generic platform](./generic-platform.md)                                   | Importing a vendor, adding a module, or deciding which module owns a vendor                   | `repo-imports/vendor-owner`, `check-vendor-leaks`                                           |
 | [Normalized source of truth](./normalized-source-of-truth.md)               | Adding a cache, index or second store for a fact that already has a record                    | `repo-imports/section-access` (only reads of another package's private sections)            |
 | [Delete what is off the common path](./delete-off-the-common-path.md)       | A migration left an old lane, or a branch, field, flag or doc serves a path the product skips | `knip` (only unused files, exports and dependencies)                                        |

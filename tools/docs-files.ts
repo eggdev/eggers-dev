@@ -5,7 +5,6 @@ export async function listDocs(root: string): Promise<Array<string>> {
   const files = new Set<string>();
   for (const pattern of [
     '**/AGENTS.md',
-    'KICKOFF.md',
     'README.md',
     'apps/*/README.md',
     'features/*/README.md',
@@ -53,10 +52,6 @@ export function blankFences(content: string): string {
     })
     .join('\n');
 }
-
-/** Replaces each inline code span with spaces, so columns stay the same. */
-export const maskInlineCode = (line: string) =>
-  line.replaceAll(/(`+)(?:(?!\1)[\s\S])*?\1/gu, (span) => ' '.repeat(span.length));
 
 export type Unit = { line: number; text: string };
 

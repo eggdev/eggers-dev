@@ -1,103 +1,36 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { babysit } from '@tools/github/babysit-session';
-import { openAsBot } from '@tools/github/bot-open';
-import { markBranchDone, ready, recordForkPoint, sync } from '@tools/github/branch';
 import { failures, renderFailures } from '@tools/github/failures';
-import { prFindings, renderFindings, unanswered } from '@tools/github/findings';
-import {
-  defaultBranch,
-  duration,
-  must,
-  prWithBase,
-  prWithHead,
-  realClock,
-} from '@tools/github/github';
+import { defaultBranch, duration, must, prWithHead, realClock } from '@tools/github/github';
 import type { Clock } from '@tools/github/github';
 import { merge } from '@tools/github/merge';
-import { ask } from '@tools/github/needs-owner';
-import { revert } from '@tools/github/revert-start';
-import {
-  ghStack,
-  ghVersion,
-  pinnedGh,
-  stackAbove,
-  stackChain,
-  stackExtensionVersion,
-} from '@tools/github/stack';
-import type { Run } from '@tools/github/stack';
+import type { Run } from '@tools/github/run';
 import { prStatus, renderStatus, waitForChecks } from '@tools/github/status';
 import type { PrStatus } from '@tools/github/status';
-import { recordBody, recordVerification } from '@tools/github/verification-record';
-import type { OpenOptions } from '@tools/github/verification-record';
 import { conventionalProblem } from '@tools/hooks/commit-msg';
-import { bumpOf, changesetDir, changesetText, packageName } from '@tools/release/changeset';
 
 /**
- * The pull request commands that every project uses. They open each PR ready
- * for review, keep stacked PRs in one linear GitHub stack, and merge in order.
- * See .agents/skills/deliver/references/pull-requests.md.
+ * A thin layer over `gh` for pull requests: open one with a conventional
+ * title, read its status, wait for its checks, read why a check failed, and
+ * merge it. See .agents/skills/deliver/references/pull-requests.md.
  */
 export const usage = [
-  'Usage: bun run pr doctor [--fix]',
-  '       bun run pr open --title TEXT --body-file FILE [--base BRANCH] [--force] [--unverified REASON]',
-  '       bun run pr body <number> <file> [--unverified REASON]',
+  'Usage: bun run pr open --title TEXT --body-file FILE [--force]',
   '       bun run pr status <number> [--json]',
   '       bun run pr wait <number> [--timeout 30m] [--json]',
   '       bun run pr failures <number>',
-  '       bun run pr findings <number> [--check]',
-  '       bun run pr babysit <number> [--answers FILE [--pushed SHA] [--sync merge] | --stuck TEXT]',
-  '       bun run pr sync <number | branch | CL-id>',
-  '       bun run pr ready <CL-id> <number>',
-  '       bun run pr merge <number> [--owner] [--timeout 30m]',
-  '       bun run pr revert <number> [--timeout 15m]',
-  '       bun run pr ask --title TEXT --body-file FILE',
+  '       bun run pr merge <number> [--timeout 30m]',
 ].join('\n');
 
 const root = path.resolve(import.meta.dir, '../..');
 
-async function doctor(run: Run, fix: boolean) {
-  const problems: Array<string> = [];
-  const mise = await readFile(path.join(root, 'mise.toml'), 'utf-8');
-  const pinned = pinnedGh(mise);
-  const gh = await run(['gh', '--version']);
-  const version = ghVersion(gh.out);
-  if (!pinned) {
-    problems.push('mise.toml does not pin gh. Add a line such as gh = "2.103.3" under [tools].');
-  } else if (version !== pinned) {
-    problems.push(
-      `gh is ${version ?? 'missing'}, but mise.toml pins ${pinned}. Run: mise install, then use mise exec -- bun run pr.`,
-    );
-  }
-  const auth = await run(['gh', 'auth', 'status']);
-  if (!auth.ok) {
-    problems.push('gh is not signed in. Run: gh auth login');
-  }
-  const extensions = await run(['gh', 'extension', 'list']);
-  const installed = stackExtensionVersion(extensions.out);
-  if (installed !== ghStack.version) {
-    if (fix) {
-      if (installed) {
-        await must(run, ['gh', 'extension', 'remove', ghStack.name]);
-      }
-      await must(run, ['gh', 'extension', 'install', ghStack.repo, '--pin', ghStack.version]);
-    } else {
-      problems.push(
-        `${ghStack.repo} is ${installed ?? 'not installed'}, not ${ghStack.version}. Run: bun run pr doctor --fix`,
-      );
-    }
-  }
-  for (const problem of problems) {
-    console.error(problem);
-  }
-  if (problems.length === 0) {
-    console.log(`gh ${version} and ${ghStack.repo} ${ghStack.version} are ready.`);
-  }
-  return problems.length === 0 ? 0 : 1;
-}
+type OpenOptions = { title?: string; 'body-file'?: string; force?: boolean };
 
+/**
+ * Sets the body of a PR through the REST API. `gh pr edit` fails on a
+ * repository that still has Projects (classic).
+ */
 async function setBody(run: Run, pr: string, file: string) {
   await must(run, [
     'gh',
@@ -111,95 +44,11 @@ async function setBody(run: Run, pr: string, file: string) {
   ]);
 }
 
-/** Writes a file at a path inside the repository. Tests pass a fake. */
-export type Write = (file: string, text: string) => Promise<void>;
-
-async function writeInRepo(file: string, text: string) {
-  await Bun.write(path.join(root, file), text);
-}
-
 /**
- * Adds a changeset when the branch has none: its bump comes from the
- * conventional title, and its summary is the title. Then commits it.
+ * Pushes the branch, then opens its PR against the default branch, or sets
+ * the body of the PR that is already open. The push runs the pre-push hook.
  */
-async function ensureChangeset(
-  run: Run,
-  write: Write,
-  base: string,
-  branch: string,
-  title: string,
-) {
-  const added = await must(run, [
-    'git',
-    'diff',
-    '--name-only',
-    '--diff-filter=A',
-    `origin/${base}...HEAD`,
-    '--',
-    changesetDir,
-  ]);
-  if (
-    added.split('\n').some((file) => file.endsWith('.md') && path.basename(file) !== 'README.md')
-  ) {
-    return;
-  }
-  const file = `${changesetDir}/${branch.replaceAll(/[^\w-]+/gu, '-')}.md`;
-  const bump = bumpOf(title);
-  await write(file, changesetText(await packageName(root), bump, title));
-  await must(run, ['git', 'add', file]);
-  await must(run, [
-    'git',
-    'commit',
-    '--quiet',
-    '--message',
-    `chore(changeset): add a ${bump} changeset for this PR`,
-    // Only the changeset. Anything else that is staged stays staged.
-    '--',
-    file,
-  ]);
-}
-
-/**
- * Opens a new PR. The release bot opens it when it is set up, so the owner can
- * approve it, and the owner sets the body. Otherwise the user opens it.
- */
-async function createPr(
-  run: Run,
-  clock: Clock,
-  pr: { trunk: string; branch: string; base: string; title: string; bodyFile: string },
-) {
-  const { branch, base, title, bodyFile } = pr;
-  if (await openAsBot(run, clock, pr)) {
-    const opened = await prWithHead(run, branch);
-    if (opened) {
-      await setBody(run, String(opened.number), bodyFile);
-    }
-    return opened;
-  }
-  const created = await run([
-    'gh',
-    'pr',
-    'create',
-    '--base',
-    base,
-    '--head',
-    branch,
-    '--title',
-    title,
-    '--body-file',
-    bodyFile,
-  ]);
-  const opened = await prWithHead(run, branch);
-  // A late bot run can open the PR first. Then only the body is left to set.
-  if (!created.ok && opened) {
-    await setBody(run, String(opened.number), bodyFile);
-  } else if (!created.ok) {
-    throw new Error(`gh pr create failed: ${created.err || created.out}`);
-  }
-  return opened;
-}
-
-async function open(run: Run, options: OpenOptions, write: Write, clock: Clock) {
+async function open(run: Run, options: OpenOptions) {
   const { title, 'body-file': bodyFile } = options;
   if (!title || !bodyFile) {
     throw new Error(`open needs --title and --body-file.\n${usage}`);
@@ -210,18 +59,11 @@ async function open(run: Run, options: OpenOptions, write: Write, clock: Clock) 
   }
   const trunk = await defaultBranch(run);
   const branch = await must(run, ['git', 'branch', '--show-current']);
-  const base = options.base ?? trunk;
   if (!branch || branch === trunk) {
     throw new Error(
       `Switch to the branch for this PR. The current branch is ${branch || 'detached'}.`,
     );
   }
-  await recordVerification(run, root, { base, bodyFile, reason: options.unverified, gate: true });
-  await ensureChangeset(run, write, base, branch, title);
-  // The PR's link is known only once the PR exists, so a first open marks the issue done without it.
-  const existing = await prWithHead(run, branch);
-  // Before the push: a merge can come as soon as the checks pass, so the head must already say done.
-  await markBranchDone(run, root, branch, existing?.url);
   // After a rebase the branch needs a forced push. The lease refuses it when someone else pushed.
   const push = [
     'git',
@@ -239,29 +81,17 @@ async function open(run: Run, options: OpenOptions, write: Write, clock: Clock) 
         : 'The push failed. Read the git output above. When a check failed, fix it. After a rebase of your own branch, run open again with --force.',
     );
   }
-  let opened = existing;
+  const existing = await prWithHead(run, branch);
   if (existing) {
     await setBody(run, String(existing.number), bodyFile);
-  } else {
-    opened = await createPr(run, clock, { trunk, branch, base, title, bodyFile });
+    console.log(existing.url);
+    return 0;
   }
+  const create = ['gh', 'pr', 'create', '--base', trunk, '--head', branch, '--title', title];
+  await must(run, [...create, '--body-file', bodyFile]);
+  const opened = await prWithHead(run, branch);
   if (!opened) {
     throw new Error(`GitHub has no open PR for ${branch} after the create.`);
-  }
-  if (base === trunk) {
-    if (opened.isDraft) {
-      await must(run, ['gh', 'pr', 'ready', String(opened.number)]);
-    }
-  } else {
-    await recordForkPoint(run, branch, base);
-    const below = await stackChain(base, trunk, (head) => prWithHead(run, head));
-    // A PR in the middle keeps the PRs above it in the stack.
-    const above = await stackAbove(branch, (head) => prWithBase(run, head));
-    await must(
-      run,
-      ['gh', 'stack', 'link', ...[...below, opened.number, ...above].map(String), '--open'],
-      { inherit: true },
-    );
   }
   console.log(opened.url);
   return 0;
@@ -271,28 +101,18 @@ async function open(run: Run, options: OpenOptions, write: Write, clock: Clock) 
 export async function runPr(
   args: Array<string>,
   run: Run,
-  write: Write = writeInRepo,
   clock: Clock = realClock,
 ): Promise<number> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
     options: {
-      fix: { type: 'boolean' },
       title: { type: 'string' },
       'body-file': { type: 'string' },
       force: { type: 'boolean' },
-      base: { type: 'string' },
       json: { type: 'boolean' },
       timeout: { type: 'string' },
       help: { type: 'boolean' },
-      check: { type: 'boolean' },
-      owner: { type: 'boolean' },
-      answers: { type: 'string' },
-      pushed: { type: 'string' },
-      sync: { type: 'string' },
-      stuck: { type: 'string' },
-      unverified: { type: 'string' },
     },
   });
   if (values.help) {
@@ -300,21 +120,11 @@ export async function runPr(
     return 0;
   }
   const timeout = (fallback: string) => duration(values.timeout ?? fallback);
-  const waits = (fallback: string) => ({ timeout: timeout(fallback), interval: 15_000 });
-  const print = (status: object) =>
-    console.log(values.json ? JSON.stringify(status) : renderStatus(status as PrStatus));
+  const print = (status: PrStatus) =>
+    console.log(values.json ? JSON.stringify(status) : renderStatus(status));
   /** Each command, with the count of arguments it takes. */
   const commands: Record<string, [number, (rest: Array<string>) => Promise<number>]> = {
-    doctor: [0, () => doctor(run, values.fix === true)],
-    open: [0, () => open(run, values, write, clock)],
-    body: [
-      2,
-      async ([number, file]) => {
-        await recordBody(run, root, { number, bodyFile: file, reason: values.unverified });
-        await setBody(run, number, file);
-        return 0;
-      },
-    ],
+    open: [0, () => open(run, values)],
     status: [
       1,
       async ([number]) => {
@@ -335,7 +145,7 @@ export async function runPr(
             : undefined;
         const options = { timeout: timeout('30m'), interval: 20_000, local };
         const { status, code } = await waitForChecks(run, number, clock, options);
-        print({ ...status, timedOut: code === 2 });
+        print(status);
         if (code === 2) {
           console.log('Timed out with checks still pending.');
         }
@@ -350,20 +160,10 @@ export async function runPr(
         return 0;
       },
     ],
-    findings: [
+    merge: [
       1,
-      async ([number]) => {
-        const found = await prFindings(run, number);
-        console.log(renderFindings(found));
-        return values.check === true && unanswered(found).length > 0 ? 1 : 0;
-      },
+      ([number]) => merge(run, number, clock, { timeout: timeout('30m'), interval: 15_000 }),
     ],
-    babysit: [1, ([n]) => babysit(run, n, { ...values, now: new Date(clock.now()).toISOString() })],
-    sync: [1, ([target]) => sync(run, root, target, (options) => open(run, options, write, clock))],
-    ready: [2, ([id, number]) => ready(run, root, id, number)],
-    merge: [1, ([n]) => merge(run, n, clock, waits('30m'), { owner: values.owner === true })],
-    revert: [1, ([n]) => revert(run, n, clock, waits('15m'))],
-    ask: [0, () => ask(run, values.title, values['body-file'])],
   };
   const [command = '', ...rest] = positionals;
   const entry = Object.hasOwn(commands, command) ? commands[command] : undefined;

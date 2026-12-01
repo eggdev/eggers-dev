@@ -4,10 +4,17 @@ The owner talks to one conductor thread on the desktop or the phone. The
 conductor plans, splits, delegates, checks and asks the owner to merge. It
 writes code only when a piece is too small to hand off. Lanes do the work.
 
-The repository rules still come first: [AGENTS.md](./AGENTS.md), the
-[deliver skill](./.agents/skills/deliver/SKILL.md) and the
-[run-lanes skill](./.agents/skills/run-lanes/SKILL.md). This page adds who
-does what, and the owner's gates.
+The repository rules still come first: [AGENTS.md](./AGENTS.md) and the
+[deliver skill](./.agents/skills/deliver/SKILL.md). This page adds who does
+what, how lanes run, and the owner's gates.
+
+## Tasks
+
+Tasks live in [GitHub Issues](https://github.com/eggdev/eggers-dev/issues).
+The repository is public, so an issue holds facts and no secrets. The conductor
+files and links them with the T3 issue tools (`create_issue`, `link_issue`,
+`set_issue_state`), or with `gh issue create`. A lane's PR body says
+`Closes #N`, and GitHub closes the issue when the PR merges.
 
 ## Org chart
 
@@ -36,13 +43,34 @@ worktree`, and the target model named. A brief always has these parts:
 Two lanes never own one file. When they must both change it, the second waits
 for the first merge.
 
+Split the work by the files each issue changes, not by topic. Put issues that
+depend on each other in one lane, in order. Three lanes is a good start: more
+lanes mean more rebases on `main`. Keep the rules the same in every brief, and
+change only the issues, the boundaries and the design notes.
+
+## Steer the lanes
+
+- Answer a lane's question in one message, with the decision and its reason.
+- Send new work as a follow-up brief with the same rules. Name the issues, and
+  say what the new brief replaces.
+- To hold a PR, say so plainly: "Open the PR, but do not merge it."
+- Do not poll a lane. Each lane reports when it finishes or when it is blocked.
+- A lane does not ask the owner. It puts the owner's decisions at the end of
+  its reply, and picks a default for a minor choice. The conductor collects
+  them, asks the owner once, and relays each answer in the owner's words.
+
+Each PR can pass CI alone and still break `main` together with another one.
+Before a merge, a lane checks whether `main` moved since its last green run,
+and when it did, rebases and waits for the new runs to pass. When `main` turns
+red anyway, the conductor names one lane to fix it, and the other lanes stop
+merging until it is green.
+
 ## Gates
 
 - Each lane runs in its own worktree, with its own portless host and
   Durable Object data in `.data/`. See [worktrees](./docs/contributing/setup/worktrees.md).
 - Nothing reaches `main` without a PR linked to its thread.
-- Lanes push and open PRs. **Only the owner says merge.** `automerge` stays
-  off in `clutch.yaml`.
+- Lanes push and open PRs. **Only the owner says merge.**
 - The owner approves first: installs outside a package, merges, deletes,
   migrations on a shared database, deploys, and money.
 - No agent reads or asks for a secret in chat. Secrets live in 1Password.
@@ -52,8 +80,7 @@ for the first merge.
 - Tests pass in the lane's worktree. The report pastes the last 20 lines of
   `bun run validate`, not a summary.
 - A lane opens the preview itself: navigate, click, snapshot, evaluate.
-- A lane watches its PR until checks are green and agent review has no
-  blocking finding. GitHub Actions is off, so Local CI on the Linux box posts
+- A lane watches its PR until its checks are green. GitHub Actions is off, so Local CI on the Linux box posts
   the checks: `validate`, `commits`, `secrets` and `journeys`. See
   [CI runners](./docs/contributing/setup/ci-runners.md#local-ci).
 - Nobody says a test ran when it did not.
@@ -84,10 +111,7 @@ owner settles what is done, snoozes what waits and steers what drifts.
 
 Recurring work runs as T3 scheduled tasks, not as memory:
 
-| When         | Task                                                            |
-| ------------ | --------------------------------------------------------------- |
-| Daily, 08:00 | Conductor triage: open PRs, failed checks, `clutch issues next` |
-| Daily, 08:00 | `clutch worktree prune --dry-run`. The owner approves the prune |
-
-Gardening (`gardening.yml`) and the digest (`weekly-digest.yml`) are GitHub
-workflows. They run each Monday only while GitHub Actions is on.
+| When         | Task                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------- |
+| Daily, 08:00 | Conductor triage: open PRs, failed checks, open issues                                  |
+| Weekly, Mon  | Upkeep: `bun outdated`, `audit-prod` and a short `audit-codebase` pass, filed as issues |

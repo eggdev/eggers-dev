@@ -12,8 +12,6 @@ answers these questions in one shape:
 | `credential`  | What authenticated it, and does it narrow? |
 | `membership`  | Which role does the actor hold?            |
 
-<!-- kickoff: The file that defines the shape, and the project's names for tenant and actor. -->
-
 ## Rules
 
 This page applies [one door for each decision](../../principles/one-door-for-each-decision.md).
@@ -57,10 +55,6 @@ The public read has no actor. The `Owner` service of `packages/identity` names
 the organization of the one owner instead. Its development Layer, `OwnerDev`,
 reads the header, the cookie and the config that `ActorsDev` reads.
 
-<!-- kickoff: One row for each other entry point from the journeys, and the Live Layer that builds `Actors` from the sign-in vendor. -->
-
 ## What to read when changing it
-
-<!-- kickoff: The files that define the shape, the derivation and the entry points. -->
 
 - [Authorization](./authorization.md): the access check that reads this shape

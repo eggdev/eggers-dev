@@ -47,8 +47,6 @@ runs them, with the migrator of `drizzle-orm/effect-sqlite-do`, on the Durable
 Object and on `bun:sqlite` alike. Each package keeps its own migrations table,
 `__migrations_<name>`. It takes no lock: one object holds the database.
 
-<!-- kickoff: The command that dry-runs a migration against a copy of production data. -->
-
 ## Only drizzle-kit writes migrations
 
 Never write a migration by hand, and never edit one. Change `repo/schema.ts`,
@@ -91,13 +89,12 @@ A reset that the owner approves may delete merged migrations, such as the move
 to one SQLite baseline of [decision 0009](../decisions/0009-durable-object-sqlite.md).
 `tools/migration-resets.json` lists each deleted path, with the reason and the
 decision. A listed path passes when it is deleted, and fails while it still
-exists. The owner signs off the list in review, as for any path that
-[decision 0005](../decisions/0005-the-owner-signs-off-what-cannot-be-paid-back.md) holds.
+exists. The owner signs off the list in review, as a one-way door.
 
 ## One-way migrations
 
 A migration waits for the owner only when its SQL can lose data: it drops,
-empties, deletes or retypes stored data. `.clutch/risk.yaml` names those lines.
+empties, deletes or retypes stored data. The PR names it in One-way doors.
 Any other migration merges on proof.
 
 Rehearse a one-way migration on a preview with seed data before it merges, and

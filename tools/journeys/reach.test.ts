@@ -38,9 +38,9 @@ test('every change reaches web, and only web code reaches no native platform', a
   });
 });
 
-test('a sensitive path alone reaches web only, so a change to the merge gate starts no native lane', async () => {
+test('a sensitive path alone reaches web only, so it starts no native lane', async () => {
   await inRepo(files, (root) => {
-    expect(reachOf(root, ['.clutch/risk.yaml', 'tools/github/auto-merge-rules.ts'])).toEqual({
+    expect(reachOf(root, ['apps/api/src/access.ts', 'tools/github/merge.ts'])).toEqual({
       web: true,
       native: false,
       why: [],

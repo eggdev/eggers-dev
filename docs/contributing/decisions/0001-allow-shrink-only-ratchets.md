@@ -1,6 +1,6 @@
 # 0001: Allow shrink-only ratchets for adopted repositories
 
-- **Status:** amended by [0002](./0002-merge-most-prs-with-no-human.md)
+- **Status:** superseded by [0011](./0011-fork-from-clutch-with-a-minimal-process.md)
 - **Date:** 2026-11-02
 
 ## Context
@@ -10,7 +10,7 @@ old violations, because a baseline goes stale. A repository that adopts
 Clutch late, such as Bar Savvy, has hundreds of old violations. Fixing them in
 one change is not possible, and turning the rule off lets new violations in.
 Brendan decided that ratchets come back (CL-301).
-[`.clutch/doctor-baseline.json`](../../../.clutch/doctor-baseline.json) and
+The doctor baseline and
 [`tools/file-size-budgets.json`](../../../tools/file-size-budgets.json) already
 work this way.
 

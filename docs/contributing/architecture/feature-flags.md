@@ -10,8 +10,6 @@ This page applies [one door for each decision](../../principles/one-door-for-eac
 | What if the service fails?  | The flag is off, and the failure is reported                  |
 | When does a flag go away?   | When its removal condition is true. Its cleanup issue says so |
 
-<!-- kickoff: The flag service that holds the state (PostHog is the default), the package that owns it, and the file that holds the registry. -->
-
 ## Rules
 
 - **The registry in code is the only list of flags.** Each entry has a key, an
@@ -40,7 +38,3 @@ This page applies [one door for each decision](../../principles/one-door-for-eac
 A test sets flag state through the Test Layer in the owner package's
 `testing/`. It never mocks the flag service or the registry. Test both
 states of a flag that a journey depends on.
-
-## What to read when changing it
-
-<!-- kickoff: The registry file, the owner package and its Test Layer. -->

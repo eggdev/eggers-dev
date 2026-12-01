@@ -25,10 +25,10 @@ This is the only way to start the dev servers. It runs
 target through [portless](https://github.com/vercel-labs/portless). Portless
 gives each app a stable name in place of a port:
 
-| App        | Command          | URL                                |
-| ---------- | ---------------- | ---------------------------------- |
-| `apps/app` | `one dev`        | `http://app.clutch.localhost:1355` |
-| `apps/api` | `bun run dev.ts` | `http://api.clutch.localhost:1355` |
+| App        | Command          | URL                                    |
+| ---------- | ---------------- | -------------------------------------- |
+| `apps/app` | `one dev`        | `http://app.eggers-dev.localhost:1355` |
+| `apps/api` | `bun run dev.ts` | `http://api.eggers-dev.localhost:1355` |
 
 The name comes from the root `package.json` name. Each app gets `<app>.<name>`. In a linked Git worktree,
 portless puts the branch name in front, so two checkouts never collide.
@@ -65,9 +65,8 @@ started its servers. The second run then finds them and uses them again.
 checkout started, and no others. While a run starts servers, it keeps
 `.data/dev-run.json` with its own process id and each server's. `--stop` checks
 each process's command line before it signals it, so a reused process id is
-never hit. It stops the run, then kills any server left after 10 seconds.
-`clutch worktree rm` runs it before it removes a checkout. See
-[Worktrees](./worktrees.md).
+never hit. It stops the run, then kills any server left after 10 seconds. Run
+it before you remove a checkout. See [Worktrees](./worktrees.md).
 
 An agent hook refuses commands that start a server directly: `vite`,
 `bun --watch`, an Nx `dev` target, `portless run`, `expo start` and `one dev`.
@@ -84,8 +83,6 @@ plain HTTP needs no trusted certificate. For HTTPS, run
 `PORTLESS_PORT=443` before the dev command. Trust adds a local certificate
 authority to your system, so a person does it, never an agent.
 
-<!-- kickoff: How to start each other app and local service, with the command and the URL. -->
-
 A start command for each other app or service must be safe to run again, in
 the same way. Add it as an Nx `dev` target, so the dev command starts it.
 
@@ -96,7 +93,3 @@ so a replacement session can restore the same review environment.
 UI checks use the real browser or native app. They never read a rendered
 string in place of the interface. Follow [verification setup](./verification.md)
 for platform access and criterion evidence.
-
-## Configuration
-
-<!-- kickoff: Configuration: where each secret lives, the example file to copy, and which values a fresh clone needs. -->

@@ -52,15 +52,12 @@ one meaning and lists the writing rules.
 
 ## Checks
 
-| Check                  | Rejects                                                            |
-| ---------------------- | ------------------------------------------------------------------ |
-| Docs file references   | A link or inline path to a repository file that does not exist     |
-| Docs temporal language | Changelog phrases in durable docs                                  |
-| Decision numbers       | Duplicate record numbers, or an index that does not match          |
-| File size              | An `AGENTS.md` file over 20 lines, or a source file over its limit |
-| Kickoff slots          | A kickoff slot left in a doc after kickoff ends                    |
-| Glossary terms         | A word from the glossary's rejected words table, or an em dash     |
-| Enforcement claims     | A claim that a check enforces a rule, with no real check named     |
+| Check                | Rejects                                                            |
+| -------------------- | ------------------------------------------------------------------ |
+| Docs file references | A link or inline path to a repository file that does not exist     |
+| Decision numbers     | Duplicate record numbers, or an index that does not match          |
+| File size            | An `AGENTS.md` file over 20 lines, or a source file over its limit |
+| Enforcement claims   | A claim that a check enforces a rule, with no real check named     |
 
 ## Related
 

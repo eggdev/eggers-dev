@@ -1,4 +1,4 @@
-import type { Run } from '@tools/github/stack';
+import type { Run } from '@tools/github/run';
 
 /** Runs a command and returns its trimmed output, or throws with its error. */
 export async function must(run: Run, command: Array<string>, options?: { inherit?: boolean }) {
@@ -48,23 +48,6 @@ export async function prWithHead(run: Run, branch: string) {
       isDraft: found.isDraft,
     }
   );
-}
-
-/** The open PR whose base is `branch`, the one stacked on it. */
-export async function prWithBase(run: Run, branch: string) {
-  const out = await must(run, [
-    'gh',
-    'pr',
-    'list',
-    '--state',
-    'open',
-    '--base',
-    branch,
-    '--json',
-    'number,headRefName',
-  ]);
-  const [found] = JSON.parse(out || '[]') as Array<{ number: number; headRefName: string }>;
-  return found && { number: found.number, head: found.headRefName };
 }
 
 /** Waits and tells the time. Tests pass a clock that never sleeps. */

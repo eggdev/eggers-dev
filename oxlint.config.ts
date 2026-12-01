@@ -171,6 +171,8 @@ export default defineConfig({
     'repo-determinism/no-ambient-time': 'error',
 
     'repo-effect/run-at-edges': 'error',
+    // A repo returns what the database stored, never a stand-in for a missing row.
+    'repo-effect/no-made-up-rows': 'error',
     'repo-effect/tagged-errors': 'error',
     'repo-effect/no-react-effects': 'error',
 

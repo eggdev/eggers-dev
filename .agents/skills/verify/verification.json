@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedBy": "setup-verification",
-  "name": "clutch",
+  "name": "eggers-dev",
   "stateDir": ".state/verification",
   "limits": {
     "logBytes": 2097152,
@@ -49,8 +49,7 @@
       "platform": "cli",
       "role": "agent using disposable verification and issue fixtures",
       "paths": [
-        "tools/verification/**",
-        ".agents/skills/deliver-linear/scripts/**"
+        "tools/verification/**"
       ],
       "ownsStack": true,
       "commands": [
@@ -61,17 +60,6 @@
           "discover",
           "-s",
           "tools/verification",
-          "-p",
-          "test_*.py",
-          "-v"
-        ],
-        [
-          "python3",
-          "-m",
-          "unittest",
-          "discover",
-          "-s",
-          ".agents/skills/deliver-linear/scripts",
           "-p",
           "test_*.py",
           "-v"

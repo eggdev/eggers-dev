@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 
 import { checkAgentHooks, configs } from '@tools/check-agent-hooks';
-import { codeownersText } from '@tools/codeowners';
 import { inRepo } from '@tools/testing/in-repo';
 
 const command = (name: string, agent: string) =>
@@ -17,19 +16,17 @@ function config(agent: string, pairs: Array<[string, string]>) {
 }
 
 const pairs: Array<[string, string]> = [
-  ['PreToolUse', 'guard-guardrails'],
+  ['PreToolUse', 'guard-dev-servers'],
   ['Stop', 'end-of-turn'],
 ];
 const valid = {
   [configs.claude]: config('claude', pairs),
   [configs.codex]: config('codex', pairs),
-  '.agents/hooks/guard-guardrails.ts': '',
+  '.agents/hooks/guard-dev-servers.ts': '',
   '.agents/hooks/end-of-turn.ts': '',
-  'tools/guardrail-files.json': JSON.stringify({ patterns: ['nx.json', 'tools/lint/**'] }),
-  '.github/CODEOWNERS': codeownersText(['nx.json', 'tools/lint/**'], ['@owner']),
 };
 
-test('two configs that run the same scripts, and full CODEOWNERS, pass', async () => {
+test('two configs that run the same scripts pass', async () => {
   expect(await inRepo(valid, checkAgentHooks)).toEqual([]);
 });
 
@@ -38,10 +35,10 @@ test('a hook in one config only, a wrong agent, and a missing or unused script f
     await inRepo(
       {
         ...valid,
-        [configs.codex]: config('codex', [['PreToolUse', 'guard-guardrails']]),
+        [configs.codex]: config('codex', [['PreToolUse', 'guard-dev-servers']]),
         [configs.claude]: JSON.stringify({
           hooks: {
-            PreToolUse: [{ hooks: [{ command: command('guard-guardrails', 'claude') }] }],
+            PreToolUse: [{ hooks: [{ command: command('guard-dev-servers', 'claude') }] }],
             Stop: [{ hooks: [{ command: command('end-of-turn', 'codex') }] }],
             PostToolUse: [{ hooks: [{ command: 'echo done' }] }],
           },
@@ -70,31 +67,11 @@ test('a hook in one config only, a wrong agent, and a missing or unused script f
   ]);
 });
 
-test('CODEOWNERS must match the generated file and name an owner', async () => {
-  expect(
-    await inRepo({ ...valid, '.github/CODEOWNERS': '/nx.json @owner\n' }, checkAgentHooks),
-  ).toEqual([
-    '.github/CODEOWNERS: it does not match the one-way-door paths in .clutch/risk.yaml. Run: mise exec -- bun tools/codeowners.ts --write',
-  ]);
-  const extra = `${valid['.github/CODEOWNERS']}/docs/ @owner\n`;
-  expect(await inRepo({ ...valid, '.github/CODEOWNERS': extra }, checkAgentHooks)).toHaveLength(1);
-  expect(await inRepo({ ...valid, '.github/CODEOWNERS': '/nx.json\n' }, checkAgentHooks)).toEqual([
-    '.github/CODEOWNERS names no owner. Add a line such as `/AGENTS.md @owner`.',
-  ]);
-  const { '.github/CODEOWNERS': _, ...withoutOwners } = valid;
-  expect(await inRepo(withoutOwners, checkAgentHooks)).toEqual([
-    '.github/CODEOWNERS: the file is missing. Restore it from Clutch.',
-  ]);
-});
-
-/** A config that runs guard-guardrails, guard-dev-servers with `matcher`, and end-of-turn. */
+/** A config that runs guard-dev-servers with `matcher`, and end-of-turn. */
 const both = (agent: string, matcher: string) =>
   JSON.stringify({
     hooks: {
-      PreToolUse: [
-        { hooks: [{ command: command('guard-guardrails', agent) }] },
-        { matcher, hooks: [{ command: command('guard-dev-servers', agent) }] },
-      ],
+      PreToolUse: [{ matcher, hooks: [{ command: command('guard-dev-servers', agent) }] }],
       Stop: [{ hooks: [{ command: command('end-of-turn', agent) }] }],
     },
   });

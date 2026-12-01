@@ -11,12 +11,6 @@
   "dependencyDashboard": false,
   "automerge": false,
   "platformAutomerge": true,
-  "postUpgradeTasks": {
-    "commands": ["node tools/release/renovate-changeset.mjs"],
-    "dataFileTemplate": "{{{branchName}}}\n{{{prTitle}}}",
-    "fileFilters": [".changeset/renovate-*.md"],
-    "executionMode": "branch"
-  },
   "vulnerabilityAlerts": {
     "minimumReleaseAge": "3 days",
     "schedule": ["at any time"]

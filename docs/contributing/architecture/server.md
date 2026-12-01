@@ -50,7 +50,7 @@ rollback undoes all of its work.
   of its package in
   [`primitives.yaml`](./primitives.yaml). `check-transaction-safe` rejects a
   marked service that the registry does not list. A grant is a new escape
-  hatch, so agent review gives it an `owner` finding.
+  hatch, so its PR says so for review.
 - `serverChange` accepts only marked services. A vendor service has no
   mark, so a server change that uses one fails the typecheck.
   `packages/sync/commands/server-change.server.test.ts` proves it.
@@ -111,7 +111,7 @@ Layer reads it when it builds. Use `Config.String`, `Config.Port`,
 - A write returns the row that the database holds. It ends with
   `.returning()` and `storedRow` from `packages/sync/service/stored-row.ts`.
   When no row comes back, it fails with `RowNotStored`. It never returns its
-  input. The `no-made-up-rows` ratchet fails a new `?? row` in a repo.
+  input. The lint rule `repo-effect/no-made-up-rows` fails a `?? row` in a repo.
 - `apps/api/src/server.ts` runs each package's migrations before the server
   takes a request. See [migrations](../setup/migrations.md).
 

@@ -1,13 +1,12 @@
 # Self-hosted Renovate. It runs the open-source Renovate CLI each day against
 # this repository, with renovate.json as its config, and on demand from the
-# Actions tab. It signs in as the release bot, so its PRs start CI and agent
-# review, which a PR from the default token would not.
+# Actions tab. It signs in as the release bot, so its PRs start CI, which a PR
+# from the default token would not.
 #
 # Setup: the release bot (the CLUTCH_APP_ID variable and the
-# CLUTCH_APP_PRIVATE_KEY secret, see docs/contributing/setup/releases.md) with
-# Contents and Pull requests write. Without it, the job skips with a notice.
-# Each Renovate PR gets its changeset from tools/release/renovate-changeset.mjs.
-# The app needs Workflows write too, so Renovate can update action pins. Without
+# CLUTCH_APP_PRIVATE_KEY secret, see docs/contributing/setup/ci-credentials.md)
+# with Contents and Pull requests write. Without it, the job skips with a
+# notice. The app needs Workflows write too, so Renovate can update action pins. Without
 # it, the token step fails. Do not also run the hosted Mend Renovate app on the same
 # repository with PRs on. In a private repository, each run uses Actions
 # minutes. See docs/contributing/setup/dependencies.md#renovate.
@@ -30,7 +29,7 @@ jobs:
   renovate:
     runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     # The bot's key lives in the release environment, which only main may
-    # deploy to. See docs/contributing/setup/releases.md#the-release-bot.
+    # deploy to. See docs/contributing/setup/ci-credentials.md#the-release-bot.
     environment: release
     timeout-minutes: 30
     # Renovate uses the release bot token, not this one.
@@ -43,7 +42,7 @@ jobs:
           APP_ID: ${{ vars.CLUTCH_APP_ID }}
         run: |
           if [ -z "$APP_ID" ]; then
-            echo "::notice title=Renovate off::Set up the release bot (CLUTCH_APP_ID and CLUTCH_APP_PRIVATE_KEY) to turn on Renovate. See docs/contributing/setup/releases.md#the-release-bot."
+            echo "::notice title=Renovate off::Set up the release bot (CLUTCH_APP_ID and CLUTCH_APP_PRIVATE_KEY) to turn on Renovate. See docs/contributing/setup/ci-credentials.md#the-release-bot."
             echo "present=false" >> "$GITHUB_OUTPUT"
           else
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -60,7 +59,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-workflows: write
-      # Renovate commits as the bot, so the commits job and CODEOWNERS see one author.
+      # Renovate commits as the bot, so the commits job sees one author.
       - name: Find the bot's commit author
         id: author
         if: steps.app.outputs.present == 'true'
@@ -81,5 +80,3 @@ jobs:
           RENOVATE_ONBOARDING: 'false'
           RENOVATE_REQUIRE_CONFIG: required
           RENOVATE_GIT_AUTHOR: ${{ steps.author.outputs.git }}
-          # Only the changeset task in renovate.json may run.
-          RENOVATE_ALLOWED_COMMANDS: '["^node tools/release/renovate-changeset\\.mjs$"]'

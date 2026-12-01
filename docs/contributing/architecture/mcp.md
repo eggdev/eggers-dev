@@ -13,8 +13,6 @@ first-class users, so each tool gets the same care as a screen.
 | How does a tool that changes data act? | It follows the [rules for agents](../../users/agents.md)                                                                                                |
 | How much does a list return?           | A slim index with a limit and a cursor. A get call returns one whole record                                                                             |
 
-<!-- kickoff: The MCP app or package, its transport (for example streamable HTTP), and how an agent signs in (for example OAuth). -->
-
 ## Rules
 
 This page applies
@@ -157,10 +155,6 @@ A tool has no file of its own. Its declaration sits on its command or its load
 function, in the contract, beside the input fields and the refusals. `toolsOf`
 reads each contract and makes the tools, so no tool holds logic of its own.
 
-## Tools
-
-<!-- kickoff: A table: Capability, tools, and whether each tool changes data. One row for each capability that the server exposes. -->
-
 ## Add a tool
 
 1. Find the command or the load function that the tool calls. If it does not
@@ -181,8 +175,6 @@ reads each contract and makes the tools, so no tool holds logic of its own.
    tests the JSON-RPC answers.
 
 ## What to read when changing it
-
-<!-- kickoff: The files for the server, the registration module, the server instructions and the tool tests. -->
 
 - `packages/sync/contract/command.ts` and `record.ts`: the `tool` declarations of a command and a load function
 - `packages/sync/contract/tools.ts`: the tool definitions that `toolsOf` makes

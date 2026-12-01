@@ -34,8 +34,6 @@ event of the product.
 7. **"Private".** The owner marks a role, a project or a fact "Private". The
    public page then leaves it out. The studio still uses it.
 
-<!-- kickoff: How does the owner move between Home, the knowledge bank, the profile and the jobs list: a menu, tabs, or only through the Home chat? -->
-
 ## States
 
 - **Empty.** A new studio has an empty bank. Home still shows the chat input
@@ -47,8 +45,6 @@ event of the product.
   the queue and goes to the server when the socket opens again. The reply
   arrives after that. The "Private" mark touches a hard invariant, so it waits
   for the server and shows a pending state.
-
-<!-- kickoff: What does an open studio show when the Cloudflare Access session ends? -->
 
 ## Proves
 

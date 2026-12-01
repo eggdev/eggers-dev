@@ -51,26 +51,19 @@ use Maestro.
 
 ## Flake hunt
 
-A journey that fails at random can pass one PR and fail the next. The
-`journeys` job of the nightly [flake hunt](../../.github/workflows/flake-hunt.yml)
-shows it. It runs `bun tools/journeys/run.ts --hunt 20`: each web journey runs
-20 times on each device, with no retry.
+A journey that fails at random can pass one PR and fail the next. Run the hunt
+by hand to show it: `bun tools/journeys/run.ts --hunt 20` runs each web
+journey 20 times on each device, with no retry.
 
-- The step summary has a table with one row for each journey and one column for
-  each device. A cell such as `2 of 20` counts the first runs that failed.
+- It prints a table with one row for each journey and one column for each
+  device. A cell such as `2 of 20` counts the first runs that failed.
   `no run` means the journey did not run on that device.
-- A journey that failed a run gets a warning in the run. A journey that did not
-  run on a device gets another one.
-- The job passes when a journey fails, because it only measures. It fails when
-  it measured nothing for a journey. That is the case when Playwright wrote no
+- A journey that failed a run gets a warning. A journey that did not run on a
+  device gets another one.
+- It passes when a journey fails, because it only measures. It fails when it
+  measured nothing for a journey. That is the case when Playwright wrote no
   report, when a journey file did not load, and when a journey ran on no device.
-- It quarantines no journey, files no friction entry, writes no measures file
-  and opens no PR. It never blocks a PR.
-- The job has a limit of 45 minutes, and Playwright writes the report at the
-  end. A hunt that passes the limit leaves no table. Lower the count or raise
-  the limit when the journeys grow.
-- The report and the trace of each failed run are in the `journey-hunt-traces`
-  artifact for 14 days.
+- It writes no measures file and opens no PR.
 - When the hunt names a journey, file one issue for it with the cause. File an
   issue that gives more journeys the clock only when the cause is timing.
 - The blocking `journeys` check has no retry either, so a failed run there
@@ -318,8 +311,8 @@ The native jobs run on a PR that reaches native, and on each push to `main`.
   `tools/native/` or a shared runtime package.
 - A shared runtime package is a `type:package` package, or a feature that a
   native app depends on.
-- A sensitive path alone reaches web only. A sensitive path is a file with the
-  tier `one-way-door` in `.clutch/risk.yaml`.
+- A sensitive path alone reaches web only. A sensitive path is auth, billing,
+  roles and access, a migration that can lose data, or credentials.
 
 A repository with no native app runs no native job. CI starts a platform's
 lane only when a native app declares that platform's app ID. The ID is
@@ -337,7 +330,3 @@ run the iOS journeys through a [device host](./setup/native.md#device-host).
 A project that ships Android adds its package, then
 fills the build line of `native-android` in `.github/workflows/ci.yml`. Until it
 does, that line fails.
-
-<!-- kickoff: The build step of the native-ios and native-android jobs: how CI builds the app for the simulator and the emulator, and installs it. -->
-
-<!-- kickoff: The end-to-end runner for each selected platform, the command to run the suite and one file, the health route, and the infrastructure failures that CI may retry. -->

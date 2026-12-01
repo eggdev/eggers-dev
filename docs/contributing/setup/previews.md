@@ -7,12 +7,9 @@ The [Deploy workflow](../../../.github/workflows/deploy.yml) runs after each
 green CI run of a push to `main`, one run at a time. `deploy:` in `clutch.yaml`
 names the command and the production URL. `tools/deploy.ts` deploys, then runs
 the core journeys on production, and runs them once more on a failure. A second
-failure marks the deploy red. When auto-merge merged the change, the job starts
-its revert. Otherwise it opens one `needs-owner` question. See
+failure marks the deploy red. See
 [where journeys run](./verification.md#where-journeys-run) and
-[auto-revert after a deploy](../operations/rollback.md#after-a-failed-production-proof).
-
-<!-- kickoff: The hosting for previews, the preview URL pattern, the workflow that deploys it, and what each preview gets of its own (database, storage, mail). Delete this page when the hosting cannot run previews, and say so in local-development.md. -->
+[after a failed production proof](../operations/rollback.md#after-a-failed-production-proof).
 
 ## A healthy preview proves nothing about a flow
 
@@ -32,5 +29,3 @@ script that reads the wrong variable from deleting production.
 - Cleanup runs again safely. A resource that is already gone is a success.
 - A cleanup run reports one failure for all resources that it could not delete.
   It never stops at the first one.
-
-<!-- kickoff: The name guard function and the check that rejects a delete call without it. Until the check exists, agent review flags an unguarded delete. -->

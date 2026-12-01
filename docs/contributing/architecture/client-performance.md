@@ -45,8 +45,6 @@ to `.vite/chunk-modules.json`. The budget is the count of the largest page,
 module of Effect in it. `validate` runs it, so CI and the pre-push hook run it
 too.
 
-<!-- kickoff: The file or target for each check that needs the app: the end-to-end trace, the warm-navigation test on a 300 ms network and the lab run. Then the tracking issue for the weekly check against the live site. -->
-
 ## Rules
 
 - A stricter budget goes in the same PR as the reason for it.
@@ -74,8 +72,6 @@ too.
 - Client code imports from `effect` and from `types/` as types only. A value
   import would pull Effect into the first screen.
 
-<!-- kickoff: The browser targets, the chunk rule (one chunk for each dependency) and the preload list. -->
-
 ## What to read when changing it
 
 - `apps/app/vite.config.ts`, `apps/app/app/_layout+ssg.tsx` and `apps/app/lib/boot.ts`
@@ -83,8 +79,6 @@ too.
 - `tools/check-bundle.ts` and `packages/app-build/runtime/chunk-modules.ts`
 - `tools/web/service-worker.ts` and `apps/app/lib/service-worker.ts`
 - `packages/sync/runtime/boot.ts`
-
-<!-- kickoff: The other budget checks. -->
 
 - [Local-first sync](./local-first-sync.md)
 - [Fix the root bottleneck](../../principles/fix-the-root-bottleneck.md)

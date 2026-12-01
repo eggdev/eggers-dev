@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "0b0415c998aa1e15",
-  "since": "6b3e0863a34cd827",
+  "digest": "9c7cd7ddf417f7a9",
+  "since": "0b0415c998aa1e15",
   "breaks": [],
   "records": [
     {
@@ -327,6 +327,7 @@
           "min": 0,
           "max": 4000
         },
+        "active": "boolean?",
         "context": {
           "kind": "string",
           "min": 0,
@@ -351,6 +352,40 @@
           "max": 4000
         },
         "roleId": "string",
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "ProjectTechnology",
+      "contract": "bank",
+      "fields": {
+        "createdAt": "string",
+        "evidence": {
+          "kind": "string",
+          "min": 0,
+          "max": 300
+        },
+        "id": "string",
+        "key": {
+          "kind": "string",
+          "min": 0,
+          "max": 60
+        },
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 60
+        },
+        "projectId": "string",
+        "source": {
+          "kind": "enum",
+          "values": ["found", "owner"]
+        },
+        "status": {
+          "kind": "enum",
+          "values": ["confirmed", "dismissed", "suggested"]
+        },
         "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
@@ -673,6 +708,42 @@
       "tool": "none"
     },
     {
+      "name": "bank/add-technology",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "key": {
+          "kind": "string",
+          "min": 0,
+          "max": 60
+        },
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 60
+        },
+        "projectId": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
+      "name": "bank/confirm-technology",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
       "name": "bank/delete-fact",
       "contract": "bank",
       "input": {
@@ -700,6 +771,19 @@
       "name": "bank/delete-role",
       "contract": "bank",
       "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/dismiss-technology",
+      "contract": "bank",
+      "input": {
+        "at": "now",
         "id": "string"
       },
       "waits": "local",
@@ -738,6 +822,7 @@
             "max": 4000
           }
         },
+        "active": "boolean?",
         "at": "now",
         "context": {
           "kind": "optional",
@@ -846,6 +931,19 @@
         }
       },
       "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "bank/remove-technology",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "id": "string"
+      },
+      "waits": "local",
       "access": "organization",
       "permission": null,
       "refuses": [],
@@ -1337,6 +1435,13 @@
     }
   ],
   "jobs": [
+    {
+      "name": "bank/find-technologies",
+      "contract": "bank",
+      "payload": {
+        "projectId": "string"
+      }
+    },
     {
       "name": "jobs/check-model",
       "contract": "jobs",

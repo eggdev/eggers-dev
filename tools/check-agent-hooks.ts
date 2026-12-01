@@ -2,13 +2,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { simulatorTools } from '@tools/agent-hooks/simulator-tools';
-import { codeownersFile, expectedCodeowners } from '@tools/codeowners';
 
 /**
  * Claude Code and Codex run the same agent hooks. Each tool has its own
  * config file, and both call the scripts in `.agents/hooks/`. This check
- * keeps the two files in step, and keeps .github/CODEOWNERS in step with the
- * one-way-door tier of .clutch/risk.yaml, which holds the guardrail list. See docs/contributing/harness-engineering.md#agent-hooks.
+ * keeps the two files in step. See docs/contributing/harness-engineering.md#agent-hooks.
  */
 export const configs = { claude: '.claude/settings.json', codex: '.codex/hooks.json' } as const;
 const scripts = '.agents/hooks';
@@ -60,22 +58,6 @@ function simulatorProblems(config: Config): Array<string> {
     );
 }
 
-async function codeownerProblems(root: string): Promise<Array<string>> {
-  if (!existsSync(path.join(root, codeownersFile))) {
-    return [`${codeownersFile}: the file is missing. Restore it from Clutch.`];
-  }
-  const expected = expectedCodeowners(root);
-  if ('problem' in expected) {
-    return [expected.problem];
-  }
-  const actual = await Bun.file(path.join(root, codeownersFile)).text();
-  return actual === expected.text
-    ? []
-    : [
-        `${codeownersFile}: it does not match the one-way-door paths in .clutch/risk.yaml. Run: mise exec -- bun tools/codeowners.ts --write`,
-      ];
-}
-
 export async function checkAgentHooks(root: string): Promise<Array<string>> {
   const problems: Array<string> = [];
   const found: Record<string, Set<string>> = {};
@@ -116,7 +98,6 @@ export async function checkAgentHooks(root: string): Promise<Array<string>> {
       `${scripts}/${name}.ts: no hook calls it. Register it in both configs, or delete it.`,
     );
   }
-  problems.push(...(await codeownerProblems(root)));
   return problems;
 }
 
@@ -126,7 +107,7 @@ if (import.meta.main) {
     console.error(
       [
         `Agent hook check failed (${problems.length}).`,
-        'Claude Code and Codex must run the same hooks, and CODEOWNERS must match the one-way-door paths.',
+        'Claude Code and Codex must run the same hooks.',
         'See docs/contributing/harness-engineering.md#agent-hooks.',
         '',
         ...problems,
@@ -134,8 +115,6 @@ if (import.meta.main) {
     );
     process.exitCode = 1;
   } else {
-    console.log(
-      'Claude Code and Codex run the same agent hooks, and CODEOWNERS matches the one-way-door paths.',
-    );
+    console.log('Claude Code and Codex run the same agent hooks.');
   }
 }

@@ -426,8 +426,6 @@ A command with `waits: 'server'` does not change the object pool before the
 server confirms it. The screen shows a pending state on the control that sent
 it. `command()` requires `waits`, so a command without it does not compile.
 
-<!-- kickoff: One line for each command that waits for the server: what it does and why. Start from writes that move money, give consent, change access or touch a hard invariant. -->
-
 ## Server data on a screen
 
 Some data comes from the server, not from a person: a count over many rows,

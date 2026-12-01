@@ -65,8 +65,6 @@ startup with an error that names the variable.
 | `ACCESS_AUD`          | Deployed | Yes    | The audience tag of the studio's Access application                       |
 | `ACCESS_OWNER_EMAIL`  | Deployed | Yes    | The owner's email, the one identity the API accepts                       |
 
-<!-- kickoff: One row for each other variable that exists at kickoff. -->
-
 The deployed values live in the Wrangler config of each Worker, and the
 secrets in Cloudflare. See [deploy](./deploy.md#secrets). The Durable Object
 of the API reads each variable and secret of its Worker with Effect `Config`,

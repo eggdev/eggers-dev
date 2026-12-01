@@ -1,6 +1,5 @@
 {
-  "name": "clutch",
-  "version": "1.26.7",
+  "name": "eggers-dev",
   "private": true,
   "license": "UNLICENSED",
   "workspaces": [
@@ -22,9 +21,6 @@
     "journey": "bun tools/journeys/run.ts",
     "verify": "bun tools/journeys/verify.ts",
     "format": "nx run-many -t format",
-    "recap:classify": "bun tools/recap/classify-primitives.ts",
-    "recap:upsert": "bun tools/recap/upsert-recap-block.ts",
-    "clutch": "bun tools/clutch.ts",
     "pr": "bun tools/github/pr.ts",
     "visual": "bun tools/journeys/visual-pull.ts"
   },
@@ -117,20 +113,6 @@
         },
         "cache": false
       },
-      "check-managed-links": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-managed-links.ts"
-        },
-        "cache": false
-      },
-      "check-docs-temporal": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-docs-temporal.ts"
-        },
-        "cache": false
-      },
       "check-suppressions": {
         "executor": "nx:run-commands",
         "options": {
@@ -149,13 +131,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-db.ts"
-        },
-        "cache": false
-      },
-      "check-terms": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-terms.ts"
         },
         "cache": false
       },
@@ -186,13 +161,6 @@
         },
         "cache": false
       },
-      "check-sentences": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-sentences.ts"
-        },
-        "cache": false
-      },
       "check-agent-hooks": {
         "executor": "nx:run-commands",
         "options": {
@@ -211,13 +179,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-decisions.ts"
-        },
-        "cache": false
-      },
-      "check-proposals": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-proposals.ts"
         },
         "cache": false
       },
@@ -249,13 +210,6 @@
         },
         "cache": false
       },
-      "check-kickoff-slots": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-kickoff-slots.ts"
-        },
-        "cache": false
-      },
       "knip": {
         "executor": "nx:run-commands",
         "options": {
@@ -267,13 +221,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-user-docs.ts"
-        },
-        "cache": false
-      },
-      "check-flaky-tests": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-flaky-tests.ts"
         },
         "cache": false
       },
@@ -309,27 +256,20 @@
         "executor": "nx:noop",
         "dependsOn": [
           "check-docs-file-refs",
-          "check-managed-links",
-          "check-docs-temporal",
           "check-suppressions",
-          "check-terms",
           "check-docs-claims",
           "check-agent-hooks",
           "check-structure",
-          "check-sentences",
           "check-contract",
           "check-vendor-leaks",
           "check-bundle",
           "check-decisions",
-          "check-proposals",
           "check-scope",
           "check-deploy",
           "check-file-size",
-          "check-kickoff-slots",
           "check-primitives",
           "check-workflows",
           "check-workflow-lint",
-          "check-flaky-tests",
           "check-dependency-overrides",
           "check-user-docs",
           "knip",
@@ -338,14 +278,8 @@
           "check-lockfile",
           "check-skills",
           "skill-tests",
-          "check-guardrail-coverage",
           "check-transaction-safe",
-          "check-journeys",
-          "check-clutch",
-          "check-clutch-issues",
-          "check-factory",
-          "check-ratchets",
-          "check-changeset"
+          "check-journeys"
         ]
       },
       "check-journeys": {
@@ -359,13 +293,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/journeys/run.ts --all"
-        },
-        "cache": false
-      },
-      "check-guardrail-coverage": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-guardrail-coverage.ts"
         },
         "cache": false
       },
@@ -401,41 +328,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-skills.ts"
-        },
-        "cache": false
-      },
-      "check-clutch": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts doctor --check"
-        },
-        "cache": false
-      },
-      "check-ratchets": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts ratchet check"
-        },
-        "cache": false
-      },
-      "check-factory": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts factory --check"
-        },
-        "cache": false
-      },
-      "check-clutch-issues": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts issues --check"
-        },
-        "cache": false
-      },
-      "check-changeset": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-changeset.ts"
         },
         "cache": false
       }

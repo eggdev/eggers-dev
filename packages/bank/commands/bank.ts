@@ -2,17 +2,25 @@ import {
   addFact,
   addProject,
   addRole,
+  addTechnology,
+  confirmTechnology,
   deleteFact,
   deleteProject,
   deleteRole,
+  dismissTechnology,
   editFact,
   editProject,
   editRole,
   factRecord,
   projectRecord,
+  removeTechnology,
   roleRecord,
+  technologyIdOf,
+  technologyRecord,
 } from '@repo/bank/contract/bank';
+import type { TechnologyStatus } from '@repo/bank/contract/bank';
 import { localChange } from '@repo/sync/contract/command';
+import type { Draft } from '@repo/sync/contract/command';
 
 /*
  * The local changes of the bank: what each command shows at once. They live
@@ -28,6 +36,8 @@ import { localChange } from '@repo/sync/contract/command';
  * A website shows as the input names it. The role screen sends the origin
  * that the server stores, and the server's answer replaces any other text.
  * `websiteOf` stays out of this module, which loads before each first paint.
+ * So does the catalog of technologies: the project screen sends the catalog
+ * name and its key, and the server checks them.
  */
 
 export const addRoleLocal = localChange(addRole, (draft, input) => {
@@ -72,6 +82,7 @@ export const addProjectLocal = localChange(addProject, (draft, input) => {
     action: input.action ?? '',
     result: input.result ?? '',
     learning: input.learning ?? '',
+    active: false,
     private: false,
     createdAt: input.at,
     updatedAt: input.at,
@@ -89,6 +100,7 @@ export const editProjectLocal = localChange(editProject, (draft, input) => {
       action: input.action ?? current.action,
       result: input.result ?? current.result,
       learning: input.learning ?? current.learning,
+      active: input.active ?? current.active ?? false,
       updatedAt: input.at,
     });
   }
@@ -118,4 +130,40 @@ export const editFactLocal = localChange(editFact, (draft, input) => {
 
 export const deleteFactLocal = localChange(deleteFact, (draft, input) => {
   draft.remove(factRecord, input.id);
+});
+
+export const addTechnologyLocal = localChange(addTechnology, (draft, input) => {
+  const id = technologyIdOf(input.projectId, input.key);
+  const current = draft.get(technologyRecord, id);
+  draft.put(technologyRecord, {
+    id,
+    projectId: input.projectId,
+    key: input.key,
+    name: current?.name ?? input.name,
+    status: 'confirmed',
+    source: 'owner',
+    evidence: current?.evidence ?? '',
+    createdAt: current?.createdAt ?? input.at,
+    updatedAt: input.at,
+  });
+});
+
+/** Moves a technology from one state to another, as the server does; any other state stays. */
+function move(draft: Draft, id: string, from: TechnologyStatus, to: TechnologyStatus, at: string) {
+  const current = draft.get(technologyRecord, id);
+  if (current?.status === from) {
+    draft.put(technologyRecord, { ...current, status: to, updatedAt: at });
+  }
+}
+
+export const confirmTechnologyLocal = localChange(confirmTechnology, (draft, input) => {
+  move(draft, input.id, 'suggested', 'confirmed', input.at);
+});
+
+export const dismissTechnologyLocal = localChange(dismissTechnology, (draft, input) => {
+  move(draft, input.id, 'suggested', 'dismissed', input.at);
+});
+
+export const removeTechnologyLocal = localChange(removeTechnology, (draft, input) => {
+  move(draft, input.id, 'confirmed', 'dismissed', input.at);
 });
