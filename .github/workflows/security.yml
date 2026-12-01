@@ -26,7 +26,7 @@ jobs:
   security:
     runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
     # The bot's key lives in the release environment, which only main may
-    # deploy to. See docs/contributing/setup/releases.md#the-release-bot.
+    # deploy to. See docs/contributing/setup/ci-credentials.md#the-release-bot.
     environment: release
     timeout-minutes: 30
     permissions:
@@ -195,17 +195,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --create "$branch"
-          # Each PR carries a changeset, as tools/github/pr.ts writes it: feat is
-          # a minor bump, "!" is a major one, and the rest are a patch.
-          bump='patch'
-          case "$title" in
-            *'!:'*) bump=major ;;
-            feat*) bump=minor ;;
-          esac
-          # Single quotes around the name, as the formatter keeps them. No Git
-          # hook formats the file here, so another form fails format-check.
-          printf -- "---\n'%s': %s\n---\n\n%s\n" "$(jq -r .name package.json)" "$bump" "$title" \
-            > ".changeset/security-$(date -u +%Y-%m-%d).md"
           git add --all
           git commit --message "$title"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"

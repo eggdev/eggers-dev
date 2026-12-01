@@ -103,4 +103,3 @@ rules:
       - '**/*.md'
       - '**/*.test.ts'
       - '**/*.test.tsx'
-      - .changeset/*.md

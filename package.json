@@ -1,6 +1,5 @@
 {
-  "name": "clutch",
-  "version": "1.26.7",
+  "name": "eggers-dev",
   "private": true,
   "license": "UNLICENSED",
   "workspaces": [
@@ -341,8 +340,7 @@
           "check-guardrail-coverage",
           "check-transaction-safe",
           "check-journeys",
-          "check-ratchets",
-          "check-changeset"
+          "check-ratchets"
         ]
       },
       "check-journeys": {
@@ -405,13 +403,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/clutch.ts ratchet check"
-        },
-        "cache": false
-      },
-      "check-changeset": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-changeset.ts"
         },
         "cache": false
       }

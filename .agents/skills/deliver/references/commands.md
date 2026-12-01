@@ -47,16 +47,10 @@ session that opened the PR takes it to green, and then merges it, itself.
 | `bun run pr failures <number>`                       | A check failed.                                | Digging in `gh run view --log`.             |
 | `bun run pr merge <number>`                          | The owner approved and the checks are green.   | `gh pr merge` after checking by hand.       |
 
-## Release
+## Deploy
 
-Each merge to the default branch is a release. `pr open` writes the
-changeset from the PR title, and the release workflow does the rest. See
-[releases](../../../../docs/contributing/setup/releases.md).
-
-| Command                                | Use it when                                  | It replaces                          |
-| -------------------------------------- | -------------------------------------------- | ------------------------------------ |
-| `bun run clutch sync --check`          | You want to know if a project is behind.     | Comparing files with the template.   |
-| `bun run clutch sync`                  | You move a project to the latest release.    | Copying template files by hand.      |
+A merge to the default branch ships by deploying, not by a version. See
+[deploy](../../../../docs/contributing/setup/deploy.md).
 
 ## Do not hand-roll
 

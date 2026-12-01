@@ -30,13 +30,13 @@ and it ends with the job. Each job's `permissions` block sets its scope.
   installation token for the release bot. That token lasts one hour. Each
   workflow asks only for the permissions that its step uses, such as
   `permission-contents: write`. The
-  [release bot setup](./releases.md#the-release-bot) gives the app Contents,
+  [release bot setup](#the-release-bot) gives the app Contents,
   Pull requests and Workflows read and write. The daily security agent adds read
   access to the security alerts and write access to advisories. It is on the bypass
   list of the `main` ruleset, so its token can push the release commit.
   Protect this key most. It lives in the `release` environment, which only
   the default branch may deploy to, so a run on any other branch cannot read
-  it. See [the release bot](./releases.md#the-release-bot).
+  it. See [the release bot](#the-release-bot).
 
 - `CLOUDFLARE_API_TOKEN` deploys both Workers and the Durable Object. Its
   permissions are in [deploy](./deploy.md#the-owners-setup). The Deploy
@@ -68,3 +68,43 @@ to Claude API billing. Then replace the waiver with `oidc_ci: adopted`.
 No workflow grants `id-token: write`. The security agent passes `github.token`
 to the Claude action, so it never trades the job's OIDC token for a Claude
 GitHub App token.
+
+## The release bot
+
+Self-hosted Renovate, the daily security agent and the nightly flake hunt sign
+in with a GitHub App token, the release bot, so CI runs on the PRs they open.
+A PR from the default token starts no CI. Without the app, these workflows skip
+with a notice. Set the bot up once per repository:
+
+1. Create a private GitHub App with no webhook. Give it the repository
+   permissions Contents, Pull requests and Workflows, each read and write.
+   Renovate needs Workflows to update action pins. See
+   [Renovate](./dependencies.md#renovate). The daily security agent needs four
+   more. Give it Code scanning alerts, Dependabot alerts and Secret scanning
+   alerts, each read only. Give it Repository security advisories, read and
+   write.
+2. Install the app on the repository.
+3. Set the `CLUTCH_APP_ID` repository variable to the app id.
+4. Create the `release` environment, which only the default branch may deploy
+   to. Replace `<repo>` with `owner/name`, and `main` with the default branch:
+
+   ```sh
+   gh api -X PUT repos/<repo>/environments/release \
+     -F 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST repos/<repo>/environments/release/deployment-branch-policies \
+     -f name=main -f type=branch
+   ```
+
+5. Generate a private key for the app. Store it as the
+   `CLUTCH_APP_PRIVATE_KEY` secret of the `release` environment, never as a
+   repository secret:
+
+   ```sh
+   gh secret set CLUTCH_APP_PRIVATE_KEY --env release --repo <repo> < <key>.pem
+   ```
+
+Each job that mints the bot token names `environment: release`, so only a run
+on the default branch can read the key. When a job names an environment that
+does not exist, GitHub creates it with no branch rule, so run step 4 in each
+repository.

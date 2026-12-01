@@ -9,7 +9,6 @@ import type { Run } from '@tools/github/run';
 import { prStatus, renderStatus, waitForChecks } from '@tools/github/status';
 import type { PrStatus } from '@tools/github/status';
 import { conventionalProblem } from '@tools/hooks/commit-msg';
-import { bumpOf, changesetDir, changesetText, packageName } from '@tools/release/changeset';
 
 /**
  * A thin layer over `gh` for pull requests: open one with a conventional
@@ -27,13 +26,6 @@ export const usage = [
 const root = path.resolve(import.meta.dir, '../..');
 
 type OpenOptions = { title?: string; 'body-file'?: string; force?: boolean };
-
-/** Writes a file at a path inside the repository. Tests pass a fake. */
-export type Write = (file: string, text: string) => Promise<void>;
-
-async function writeInRepo(file: string, text: string) {
-  await Bun.write(path.join(root, file), text);
-}
 
 /**
  * Sets the body of a PR through the REST API. `gh pr edit` fails on a
@@ -53,51 +45,10 @@ async function setBody(run: Run, pr: string, file: string) {
 }
 
 /**
- * Adds a changeset when the branch has none: its bump comes from the
- * conventional title, and its summary is the title. Then commits it.
- */
-async function ensureChangeset(
-  run: Run,
-  write: Write,
-  base: string,
-  branch: string,
-  title: string,
-) {
-  const added = await must(run, [
-    'git',
-    'diff',
-    '--name-only',
-    '--diff-filter=A',
-    `origin/${base}...HEAD`,
-    '--',
-    changesetDir,
-  ]);
-  if (
-    added.split('\n').some((file) => file.endsWith('.md') && path.basename(file) !== 'README.md')
-  ) {
-    return;
-  }
-  const file = `${changesetDir}/${branch.replaceAll(/[^\w-]+/gu, '-')}.md`;
-  const bump = bumpOf(title);
-  await write(file, changesetText(await packageName(root), bump, title));
-  await must(run, ['git', 'add', file]);
-  await must(run, [
-    'git',
-    'commit',
-    '--quiet',
-    '--message',
-    `chore(changeset): add a ${bump} changeset for this PR`,
-    // Only the changeset. Anything else that is staged stays staged.
-    '--',
-    file,
-  ]);
-}
-
-/**
  * Pushes the branch, then opens its PR against the default branch, or sets
  * the body of the PR that is already open. The push runs the pre-push hook.
  */
-async function open(run: Run, options: OpenOptions, write: Write) {
+async function open(run: Run, options: OpenOptions) {
   const { title, 'body-file': bodyFile } = options;
   if (!title || !bodyFile) {
     throw new Error(`open needs --title and --body-file.\n${usage}`);
@@ -113,7 +64,6 @@ async function open(run: Run, options: OpenOptions, write: Write) {
       `Switch to the branch for this PR. The current branch is ${branch || 'detached'}.`,
     );
   }
-  await ensureChangeset(run, write, trunk, branch, title);
   // After a rebase the branch needs a forced push. The lease refuses it when someone else pushed.
   const push = [
     'git',
@@ -151,7 +101,6 @@ async function open(run: Run, options: OpenOptions, write: Write) {
 export async function runPr(
   args: Array<string>,
   run: Run,
-  write: Write = writeInRepo,
   clock: Clock = realClock,
 ): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -175,7 +124,7 @@ export async function runPr(
     console.log(values.json ? JSON.stringify(status) : renderStatus(status));
   /** Each command, with the count of arguments it takes. */
   const commands: Record<string, [number, (rest: Array<string>) => Promise<number>]> = {
-    open: [0, () => open(run, values, write)],
+    open: [0, () => open(run, values)],
     status: [
       1,
       async ([number]) => {

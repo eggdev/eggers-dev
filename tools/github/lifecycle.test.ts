@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { readJobLog } from '@tools/github/failures';
-import { fake, fakeClock, noWrite } from '@tools/github/fake-run';
+import { fake, fakeClock } from '@tools/github/fake-run';
 import { runPr } from '@tools/github/pr';
 import type { Result } from '@tools/github/run';
 import { prStatus } from '@tools/github/status';
@@ -56,11 +56,11 @@ test('wait polls until no check is pending, and stops at the timeout', async () 
   const done = view([check('validate', 'FAILURE'), check('journeys', 'SUCCESS')]);
   const gh = fake([['gh pr view 7', [pending, pending, done]], rules]);
   const clock = fakeClock();
-  expect(await runPr(['wait', '7', '--json'], gh.run, noWrite, clock)).toBe(1);
+  expect(await runPr(['wait', '7', '--json'], gh.run, clock)).toBe(1);
   expect(clock.slept).toBe(40_000);
 
   const stuck = fake([['gh pr view 7', pending], rules]);
-  expect(await runPr(['wait', '7', '--timeout', '60s'], stuck.run, noWrite, fakeClock())).toBe(2);
+  expect(await runPr(['wait', '7', '--timeout', '60s'], stuck.run, fakeClock())).toBe(2);
 });
 
 const nxLog = [
@@ -100,7 +100,7 @@ test('failures reads the log of each failed job only', async () => {
   const original = console.log;
   console.log = (text: string) => logged.push(text);
   try {
-    expect(await runPr(['failures', '7'], gh.run, noWrite)).toBe(0);
+    expect(await runPr(['failures', '7'], gh.run)).toBe(0);
   } finally {
     console.log = original;
   }
@@ -122,7 +122,7 @@ test('failures reports a job log that GitHub no longer has', async () => {
   const original = console.log;
   console.log = (text: string) => logged.push(text);
   try {
-    expect(await runPr(['failures', '7'], gh.run, noWrite)).toBe(0);
+    expect(await runPr(['failures', '7'], gh.run)).toBe(0);
   } finally {
     console.log = original;
   }
@@ -142,7 +142,7 @@ test('failures reports a job that never started, with its annotation', async () 
   const original = console.log;
   console.log = (text: string) => logged.push(text);
   try {
-    expect(await runPr(['failures', '7'], gh.run, noWrite)).toBe(0);
+    expect(await runPr(['failures', '7'], gh.run)).toBe(0);
   } finally {
     console.log = original;
   }
@@ -167,7 +167,7 @@ test('wait keeps waiting while GitHub still shows an older head than the checkou
   const original = console.log;
   console.log = () => {};
   try {
-    expect(await runPr(['wait', '7'], gh.run, noWrite, clock)).toBe(0);
+    expect(await runPr(['wait', '7'], gh.run, clock)).toBe(0);
   } finally {
     console.log = original;
   }

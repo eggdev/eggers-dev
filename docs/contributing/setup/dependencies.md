@@ -30,7 +30,7 @@ The repository runs Renovate itself.
 [`renovate.yml`](../../../.github/workflows/renovate.yml) runs the open-source
 Renovate CLI each day at 04:17 UTC, and on demand from the Actions tab. It reads
 [`renovate.json`](../../../renovate.json) and signs in as the
-[release bot](./releases.md#the-release-bot), so its PRs start CI and agent
+[release bot](#the-release-bot), so its PRs start CI and agent
 review. Without the release bot, the job skips with a notice.
 
 The config keeps the PR count low:
@@ -45,10 +45,6 @@ The config keeps the PR count low:
 - `rangeStrategy: pin` keeps exact versions.
 - Each PR has the `dependencies` label and a `chore(deps):` commit, so the
   `commits` check passes.
-- Each PR carries its changeset. A post-upgrade task runs
-  [`tools/release/renovate-changeset.mjs`](../../../tools/release/renovate-changeset.mjs),
-  which writes a patch changeset named after the branch. The workflow allows
-  only that command.
 
 Renovate also updates each GitHub Action. It keeps the full commit SHA, and
 it updates the SHA and the `# vX.Y.Z` comment together. Updating a pin
@@ -72,8 +68,6 @@ private one pays for each daily run from its plan's minutes.
 The hosted Mend Renovate app is free, and it is the alternative to the
 workflow. Use one of the two, never both on one repository. Both read the same
 `renovate.json`, and both would open PRs on the same `renovate/` branches.
-The hosted app also cannot run the changeset task, so each of its PRs would
-need `mise exec -- bun run pr open` to add a changeset.
 
 Where both are installed, the workflow opens the update PRs, and the hosted
 app must stay in a mode that opens no update PRs. In its "Scan and Alert" mode, the app

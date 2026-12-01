@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedBy": "setup-verification",
-  "name": "clutch",
+  "name": "eggers-dev",
   "stateDir": ".state/verification",
   "limits": {
     "logBytes": 2097152,

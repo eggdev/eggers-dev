@@ -140,8 +140,6 @@ Each escape hatch lives in a guardrail file, so the review sees it:
 | A Semgrep false positive                                                                          | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
 | A Semgrep rule off for the whole repository                                                       | `sast.yml`, `--exclude-rule`                                                                       |
 | A file that tooling reads but sets no rule                                                        | `tools/guardrail-files.json`, `exempt`                                                             |
-| A release range that needs no changeset                                                           | `tools/check-changeset.ts`, `onlyReleases`                                                         |
-| A changeset written for a Renovate PR                                                             | `renovate.json`, `postUpgradeTasks`                                                                |
 | Files kept out of the PR size count                                                               | `clutch.yaml`, `pr_size.exclude`                                                                   |
 | Which app a web journey drives, with several web apps                                             | `clutch.yaml`, `journeys.webApp`                                                                   |
 | Lockfiles, snapshots and `.clutch/` out of the size count                                         | `apps/cli/src/labels/compute.ts`, `sizeExcluded` (a guardrail file)                                |

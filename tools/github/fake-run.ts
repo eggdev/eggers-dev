@@ -37,5 +37,4 @@ export function fakeClock(): Clock & { slept: number } {
   return clock;
 }
 
-export const noWrite = () => Promise.resolve();
 export const trunk: [string, Partial<Result>] = ['gh repo view', { out: 'main\n' }];
