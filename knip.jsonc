@@ -14,6 +14,8 @@
         ".agents/hooks/*.ts",
         // tools/journeys/run.ts passes this config to Playwright through --config.
         "tools/journeys/playwright.config.ts",
+        // tools/dev.ts loads this file into each Node process through --import in NODE_OPTIONS.
+        "tools/localhost-names.mjs",
       ],
       "project": ["tools/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       // tools/dev.ts runs node_modules/.bin/portless as a child process, which

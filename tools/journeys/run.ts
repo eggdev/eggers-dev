@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { missingJourneys } from '@tools/check-journeys';
 import { deployOf } from '@tools/deploy';
-import { devApps, isUp, urlOf } from '@tools/dev';
+import { devApps, isUp, urlOf, withLocalhostNames } from '@tools/dev';
 import type { DevApp } from '@tools/dev';
 import { unprovenCore } from '@tools/journeys/core-proof';
 import { hunt } from '@tools/journeys/hunt';
@@ -166,7 +166,7 @@ async function runPlaywright(
     {
       cwd: root,
       env: {
-        ...process.env,
+        ...withLocalhostNames(),
         ...env,
         JOURNEY_BASE_URL: baseUrl,
         JOURNEY_BUDGET_MS: String(budgetSeconds * 1000),
