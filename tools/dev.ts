@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { isServerApp } from '@tools/apps';
 
@@ -131,6 +132,20 @@ const portlessEnv = () => ({
   ...portlessDefaults,
   ...pick(process.env, Object.keys(portlessDefaults)),
 });
+
+/**
+ * `env` with `tools/localhost-names.mjs` loaded into each Node process that
+ * starts from it, so Node resolves a name under `localhost` on a machine whose
+ * resolver does not. The dev servers and the journeys both need it: the server
+ * render of the web app reads the API by its name, and so does a journey.
+ */
+export function withLocalhostNames(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const load = `--import=${pathToFileURL(path.join(import.meta.dirname, 'localhost-names.mjs')).href}`;
+  const options = env.NODE_OPTIONS ?? '';
+  return options.includes(load)
+    ? env
+    : { ...env, NODE_OPTIONS: options ? `${options} ${load}` : load };
+}
 
 /** The URL that portless gives a name, with the worktree prefix it adds in a linked worktree. */
 export function urlOf(root: string, name: string): string {
@@ -275,7 +290,7 @@ async function main(root: string, check: boolean): Promise<number> {
       );
       const child = Bun.spawn([portless(root), 'run', '--name', app.name, ...app.command], {
         cwd: path.join(root, app.folder),
-        env: { ...process.env, ...portlessEnv(), ...links },
+        env: { ...withLocalhostNames(), ...portlessEnv(), ...links },
         stdout: 'inherit',
         stderr: 'inherit',
       });

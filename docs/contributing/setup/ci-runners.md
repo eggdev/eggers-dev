@@ -148,6 +148,7 @@ version from the file that pins it:
 | --------------------------------- | ------------------------------- | --------------------------------------------------- |
 | mise and the tools of `mise.toml` | `mise.toml`, `Dockerfile`       | `~/.local/share/mise`, which `jdx/mise-action` uses |
 | Chromium and its system libraries | `playwright-core` in `bun.lock` | `~/.cache/ms-playwright`                            |
+| The DejaVu fonts                  | `Dockerfile`, by package name   | Fontconfig, as the default font of a screenshot     |
 | The download cache of Bun         | `bun.lock`                      | `~/.bun/install/cache`                              |
 
 [`pins.json`](../../../tools/ci-runner/pins.json) records each version but the
@@ -171,6 +172,17 @@ image layer forces a slow copy of that file.
 
 The image is read-only to a job, and a job writes only to its own container. No
 cache passes from one job to the next.
+
+The image is the renderer of the [screenshots](./verification.md#screenshots).
+The app's text asks for `system-ui`, and Fontconfig gives DejaVu Sans for it.
+The baselines were rendered with that font. Without it, the text falls to a
+font of Playwright, and each screenshot differs from its baseline by 1% to 3%
+of its pixels.
+
+The resolver of the container has no answer for a name under `localhost`, such
+as `api.eggers-dev.localhost`. A hosted machine answers, because it runs
+systemd-resolved. The journeys need no answer: see
+[names under localhost](./local-development.md#names-under-localhost).
 
 ### Drift
 
