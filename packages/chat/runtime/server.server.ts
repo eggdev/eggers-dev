@@ -1,4 +1,5 @@
 import { chatContract } from '@repo/chat/contract/chat';
+import { migrations } from '@repo/chat/repo/migrations';
 import {
   askPublicRoute,
   askStudioRoute,
@@ -10,7 +11,7 @@ import { serverPackage } from '@repo/sync/service/server-package.server';
 
 /** Runs the migrations of the chat table. drizzle-kit writes them. */
 export function migrateChat(db: DrizzleDatabase) {
-  return migratePackage(db, 'chat', new URL('../repo/migrations', import.meta.url));
+  return migratePackage(db, 'chat', migrations);
 }
 
 /**

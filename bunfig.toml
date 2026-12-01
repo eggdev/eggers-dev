@@ -9,3 +9,7 @@ preload = [
   "./tools/testing/react-compiler.ts",
   "./tools/testing/react-native-web.ts",
 ]
+
+# A migration is a .sql file that the server imports as text, as Wrangler does.
+[loader]
+".sql" = "text"

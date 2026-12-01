@@ -2,6 +2,7 @@ import { createNoteServer } from '@repo/notes/commands/create-note.server';
 import { renameNoteServer } from '@repo/notes/commands/rename-note.server';
 import { notesContract } from '@repo/notes/contract/notes';
 import { countNotes } from '@repo/notes/jobs/count-notes';
+import { migrations } from '@repo/notes/repo/migrations';
 import { importNoteRoute } from '@repo/notes/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
@@ -9,7 +10,7 @@ import { serverPackage } from '@repo/sync/service/server-package.server';
 
 /** Runs the migrations of the notes tables. */
 export function migrateNotes(db: DrizzleDatabase) {
-  return migratePackage(db, 'notes', new URL('../repo/migrations', import.meta.url));
+  return migratePackage(db, 'notes', migrations);
 }
 
 /**

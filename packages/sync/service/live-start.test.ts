@@ -3,14 +3,13 @@ import { expect, test } from 'bun:test';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { record } from '@repo/sync/contract/record';
-import { WakePglite } from '@repo/sync/runtime/wake.server';
+import { WakeLocal } from '@repo/sync/runtime/wake.server';
 import { Database } from '@repo/sync/service/database';
 import { EventLog, eventLog } from '@repo/sync/service/event-log';
 import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
-import { DatabaseTest } from '@repo/sync/testing/database';
+import { DatabaseTest, guardedDatabase, limitGuard } from '@repo/sync/testing/database';
 import type { SyncMessage } from '@repo/sync/types/protocol';
-import * as PgliteDrizzle from 'drizzle-orm/effect-pglite';
 import { Context, Deferred, Effect, Fiber, Layer, Queue, Stream } from 'effect';
 
 const cardRecord = record('Card', {
@@ -23,7 +22,8 @@ const cards = defineContract('cards', { records: [cardRecord], commands: [], loa
  * The database of the test, as Drizzle sees it, with one change: the first
  * read of the head of a log tells `reading`, then waits for `release`. Drizzle
  * logs each query before it runs it, so the logger holds that read. With
- * `fails`, that read then dies, as when the database goes away.
+ * `fails`, that read then dies, as when the database goes away. Each other
+ * query passes the limit guard of the test database.
  */
 const heldHead = (
   reading: Deferred.Deferred<true>,
@@ -33,10 +33,10 @@ const heldHead = (
   Layer.effect(Database)(
     Effect.gen(function* () {
       let held = false;
-      const logger = PgliteDrizzle.EffectLogger.of({
-        logQuery: (query) => {
+      return yield* guardedDatabase({
+        logQuery: (query, params) => {
           if (held || !query.includes('max(')) {
-            return Effect.void;
+            return limitGuard.logQuery(query, params);
           }
           held = true;
           return Deferred.succeed(reading, true).pipe(
@@ -45,22 +45,12 @@ const heldHead = (
           );
         },
       });
-      return yield* PgliteDrizzle.make().pipe(
-        Effect.provideService(PgliteDrizzle.EffectLogger, logger),
-        Effect.provide(PgliteDrizzle.DefaultServices),
-      );
     }),
   );
 
-/** One server process with its own wake, over the database of the test. */
-const serverProcess = () =>
-  Layer.fresh(eventLog([cards]).pipe(Layer.provide(Layer.fresh(WakePglite))));
-
-/** One server process whose first head read waits, as `heldHead` says. */
+/** The server, whose first head read waits, as `heldHead` says. */
 const heldProcess = (...held: Parameters<typeof heldHead>) =>
-  Layer.fresh(
-    eventLog([cards]).pipe(Layer.provide(Layer.merge(heldHead(...held), Layer.fresh(WakePglite)))),
-  );
+  Layer.fresh(eventLog([cards]).pipe(Layer.provide(Layer.merge(heldHead(...held), WakeLocal))));
 
 const commit = (log: Context.Service.Shape<typeof EventLog>, id: string) =>
   log.commit('org-a', `t-${id}`, () =>
@@ -91,11 +81,10 @@ const cardIds = (message: SyncMessage) =>
 test('a connection that subscribes while the live reader reads its head gets each event of that time', async () => {
   const received = await Effect.runPromise(
     Effect.gen(function* () {
-      const writer = Context.get(yield* Layer.build(serverProcess()), EventLog);
-      yield* commit(writer, 'c1');
       const reading = yield* Deferred.make<true>();
       const release = yield* Deferred.make<true>();
       const log = Context.get(yield* Layer.build(heldProcess(reading, release)), EventLog);
+      yield* commit(log, 'c1');
 
       // The first connection makes the reader, and the reader's head read waits.
       const firstOpened = yield* Deferred.make<true>();
@@ -124,11 +113,11 @@ test('a connection that subscribes while the live reader reads its head gets eac
       yield* Effect.raceFirst(Deferred.await(secondOpened), Effect.sleep('200 millis'));
 
       // An event commits before the reader reads its head.
-      yield* commit(writer, 'c2');
+      yield* commit(log, 'c2');
       yield* Deferred.succeed(release, true);
       // The first connection opens once the reader started. Then one more event commits.
       yield* Deferred.await(firstOpened);
-      yield* commit(writer, 'c3');
+      yield* commit(log, 'c3');
       return [...new Set(yield* Fiber.join(second))].toSorted();
     }).pipe(Effect.scoped, Effect.provide(DatabaseTest())),
   );
@@ -138,11 +127,10 @@ test('a connection that subscribes while the live reader reads its head gets eac
 test('a reader whose head read fails ends each connection that waited for it, and the next connection gets a new reader', async () => {
   const { waited, next } = await Effect.runPromise(
     Effect.gen(function* () {
-      const writer = Context.get(yield* Layer.build(serverProcess()), EventLog);
-      yield* commit(writer, 'c1');
       const reading = yield* Deferred.make<true>();
       const release = yield* Deferred.make<true>();
       const log = Context.get(yield* Layer.build(heldProcess(reading, release, true)), EventLog);
+      yield* commit(log, 'c1');
       const firstMessage = Effect.flatMap(connect(log), (messages) =>
         messages.pipe(Stream.take(1), Stream.runCollect),
       );

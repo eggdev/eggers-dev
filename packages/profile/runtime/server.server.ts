@@ -1,5 +1,6 @@
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
 import { profileContract } from '@repo/profile/contract/profile';
+import { migrations } from '@repo/profile/repo/migrations';
 import { readPublicProfileRoute } from '@repo/profile/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
@@ -7,7 +8,7 @@ import { serverPackage } from '@repo/sync/service/server-package.server';
 
 /** Runs the migrations of the profile tables. drizzle-kit writes them. */
 export function migrateProfile(db: DrizzleDatabase) {
-  return migratePackage(db, 'profile', new URL('../repo/migrations', import.meta.url));
+  return migratePackage(db, 'profile', migrations);
 }
 
 /**

@@ -2,13 +2,14 @@ import { createSpaceServer } from '@repo/access/commands/create-space.server';
 import { joinSpaceServer } from '@repo/access/commands/join-space.server';
 import { leaveSpaceServer } from '@repo/access/commands/leave-space.server';
 import { accessContract } from '@repo/access/contract/access';
+import { migrations } from '@repo/access/repo/migrations';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
 import { serverPackage } from '@repo/sync/service/server-package.server';
 
 /** Runs the migrations of the access tables. drizzle-kit writes them. */
 export function migrateAccess(db: DrizzleDatabase) {
-  return migratePackage(db, 'access', new URL('../repo/migrations', import.meta.url));
+  return migratePackage(db, 'access', migrations);
 }
 
 /**

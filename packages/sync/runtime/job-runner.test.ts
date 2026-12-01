@@ -5,7 +5,7 @@ import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { job as declareJob } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import { jobsNamed } from '@repo/sync/repo/jobs';
-import { syncEvents } from '@repo/sync/repo/schema';
+import { outboxJobs, syncEvents } from '@repo/sync/repo/schema';
 import {
   askForScheduledJobs,
   JobRunner,
@@ -127,7 +127,7 @@ test('a failed job waits longer each time, then stays failed with its error', as
       const [retried] = yield* jobsNamed(db, 'test/broken');
       // Make the job due at once, four more times, to reach the last attempt.
       for (let attempt = 0; attempt < 4; attempt += 1) {
-        yield* db.execute("update sync_jobs set run_at = now() - interval '1 second'");
+        yield* db.update(outboxJobs).set({ runAt: new Date(Date.now() - 1000) });
         yield* runDueJobs([broken]);
       }
       const [failed] = yield* jobsNamed(db, 'test/broken');

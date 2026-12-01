@@ -2,27 +2,33 @@ import type { FitProblem } from '@repo/jobs/contract/problems';
 import type { ResumePart } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
 import {
-  boolean,
   index,
   integer,
-  jsonb,
-  pgTable,
   primaryKey,
+  sqliteTable,
   text,
-  timestamp,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/sqlite-core';
 
 /*
  * The tables of jobs. Each row belongs to one organization, and the key is
  * the organization and the ID. An empty text is ''. A time that is not set
- * yet is null. A job is never public: no route reads these tables.
+ * yet is null. A list is a JSON array in a text column. A job is never
+ * public: no route reads these tables.
  */
 
-const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+/** A time, as milliseconds since the epoch. */
+const at = (name: string) => integer(name, { mode: 'timestamp_ms' });
+
+/** A list of words, as a JSON array that starts empty. */
+const words = (name: string) =>
+  text(name, { mode: 'json' }).$type<ReadonlyArray<string>>().notNull().default([]);
+
+/** A flag, as 0 or 1. */
+const flag = (name: string) => integer(name, { mode: 'boolean' });
 
 /** The watched companies. `board_url` is the link to the board, as the studio writes it. */
-export const jobsCompanies = pgTable(
+export const jobsCompanies = sqliteTable(
   'jobs_companies',
   {
     id: text('id').notNull(),
@@ -41,28 +47,16 @@ export const jobsCompanies = pgTable(
 export type CompanyRow = typeof jobsCompanies.$inferSelect;
 
 /** The preferences: one row for each organization, with the ID `preferences`. */
-export const jobsPreferences = pgTable(
+export const jobsPreferences = sqliteTable(
   'jobs_preferences',
   {
     id: text('id').notNull(),
     organizationId: text('organization_id').notNull(),
-    titleWords: text('title_words')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
-    excludedWords: text('excluded_words')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
-    places: text('places')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
-    remote: boolean('remote').notNull().default(false),
-    leftOut: text('left_out')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
+    titleWords: words('title_words'),
+    excludedWords: words('excluded_words'),
+    places: words('places'),
+    remote: flag('remote').notNull().default(false),
+    leftOut: words('left_out'),
     updatedAt: at('updated_at').notNull(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
@@ -73,7 +67,7 @@ export type PreferencesRow = typeof jobsPreferences.$inferSelect;
  * The jobs. A posting key names one posting on one board, so an organization
  * holds each posting once. A typed job has the key ''.
  */
-export const jobsJobs = pgTable(
+export const jobsJobs = sqliteTable(
   'jobs_jobs',
   {
     id: text('id').notNull(),
@@ -87,7 +81,7 @@ export const jobsJobs = pgTable(
     postingKey: text('posting_key').notNull().default(''),
     companyId: text('company_id').notNull().default(''),
     stage: text('stage').notNull().default('Found'),
-    listed: boolean('listed').notNull().default(true),
+    listed: flag('listed').notNull().default(true),
     readState: text('read_state').notNull().default('done'),
     readProblem: text('read_problem').notNull().default(''),
     foundAt: at('found_at').notNull(),
@@ -104,12 +98,12 @@ export const jobsJobs = pgTable(
 export type JobRow = typeof jobsJobs.$inferSelect;
 
 /** The pull of job boards: one row for each organization, with the ID `pull`. */
-export const jobsPulls = pgTable(
+export const jobsPulls = sqliteTable(
   'jobs_pulls',
   {
     id: text('id').notNull(),
     organizationId: text('organization_id').notNull(),
-    running: boolean('running').notNull().default(false),
+    running: flag('running').notNull().default(false),
     startedAt: at('started_at'),
     finishedAt: at('finished_at'),
   },
@@ -121,7 +115,7 @@ export type PullRow = typeof jobsPulls.$inferSelect;
  * The postings of jobs that the owner deleted. A pull skips each one, so a
  * deleted job never comes back. It is server data: no record syncs it.
  */
-export const jobsDismissed = pgTable(
+export const jobsDismissed = sqliteTable(
   'jobs_dismissed',
   {
     organizationId: text('organization_id').notNull(),
@@ -138,7 +132,7 @@ export type FitStrength = { readonly text: string; readonly factIds: ReadonlyArr
  * The fit ratings, one for each rated job, with the ID of the job. Only the
  * server writes a row. `rated_at` is null before the first rating ends.
  */
-export const jobsFits = pgTable(
+export const jobsFits = sqliteTable(
   'jobs_fits',
   {
     id: text('id').notNull(),
@@ -148,11 +142,11 @@ export const jobsFits = pgTable(
     score: integer('score').notNull().default(0),
     recommendation: text('recommendation').notNull().default(''),
     summary: text('summary').notNull().default(''),
-    strengths: jsonb('strengths').$type<ReadonlyArray<FitStrength>>().notNull().default([]),
-    gaps: text('gaps')
-      .array()
+    strengths: text('strengths', { mode: 'json' })
+      .$type<ReadonlyArray<FitStrength>>()
       .notNull()
-      .default(sql`'{}'::text[]`),
+      .default([]),
+    gaps: words('gaps'),
     bankVersion: text('bank_version').notNull().default(''),
     requestedAt: at('requested_at').notNull(),
     ratedAt: at('rated_at'),
@@ -162,12 +156,12 @@ export const jobsFits = pgTable(
 export type FitRow = typeof jobsFits.$inferSelect;
 
 /** Whether the model is connected: one row for each organization, with the ID `fit`. */
-export const jobsFitStatus = pgTable(
+export const jobsFitStatus = sqliteTable(
   'jobs_fit_status',
   {
     id: text('id').notNull(),
     organizationId: text('organization_id').notNull(),
-    connected: boolean('connected').notNull().default(false),
+    connected: flag('connected').notNull().default(false),
     checkedAt: at('checked_at').notNull(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
@@ -180,14 +174,14 @@ export type ResumeLine = {
   readonly factIds: ReadonlyArray<string>;
 };
 
-export const jobsResumes = pgTable(
+export const jobsResumes = sqliteTable(
   'jobs_resumes',
   {
     id: text('id').notNull(),
     organizationId: text('organization_id').notNull(),
     state: text('state').$type<'writing' | 'ready' | 'failed'>().notNull(),
     problem: text('problem').$type<FitProblem>().notNull().default(''),
-    lines: jsonb('lines').$type<ReadonlyArray<ResumeLine>>().notNull().default([]),
+    lines: text('lines', { mode: 'json' }).$type<ReadonlyArray<ResumeLine>>().notNull().default([]),
     bankVersion: text('bank_version').notNull().default(''),
     updatedAt: at('updated_at').notNull(),
   },

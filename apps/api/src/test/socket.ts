@@ -5,9 +5,9 @@ import { JobBoardsTest } from '@repo/jobs/testing/jobs';
 import type { Model } from '@repo/model/service/model';
 import { ModelNotConnected } from '@repo/model/testing/model';
 import { WebhookSignatureTest } from '@repo/notes/testing/webhook';
-import { DatabasePglite } from '@repo/sync/runtime/database.server';
-import { WakePglite } from '@repo/sync/runtime/wake.server';
+import { WakeLocal } from '@repo/sync/runtime/wake.server';
 import { Database } from '@repo/sync/service/database';
+import { DatabaseTest } from '@repo/sync/testing/database';
 import type { SyncMessage } from '@repo/sync/types/protocol';
 import { Deferred, Effect, Layer } from 'effect';
 import { HttpServer } from 'effect/http';
@@ -17,16 +17,17 @@ import { Socket } from 'effect/socket';
 import { api } from '@/server';
 
 /**
- * The whole API on a test HTTP server, over a fresh in-memory database, with
- * these actors. The job boards answer from `boards`, and the model is
- * `model`, not connected by default, so no test calls the network.
+ * The whole API on a test HTTP server, over a fresh SQLite database in
+ * memory that refuses what a Durable Object refuses, with these actors. The
+ * job boards answer from `boards`, and the model is `model`, not connected by
+ * default, so no test calls the network.
  */
 export function testServerWith(
   actors: Layer.Layer<Actors>,
   boards = JobBoardsTest(),
   model: Layer.Layer<Model> = ModelNotConnected,
 ) {
-  return api(DatabasePglite()).pipe(
+  return api(DatabaseTest()).pipe(
     Layer.provide(actors),
     Layer.provide(WebhookSignatureTest),
     Layer.provide(boards),
@@ -40,12 +41,10 @@ export function testServerWith(
 export const testServer = testServerWith(ActorsTest());
 
 /**
- * One process of the API over a database that the test provides, such as
- * `DatabaseTest()`. Each process gets its own wake over that database, so a
- * test can run two processes over one database, and reach the database too.
- * A test can give a wake of its own, such as one that cannot send.
+ * The API over a database that the test provides, such as `DatabaseTest()`,
+ * so the test can reach the database too. The API is one process.
  */
-export const apiProcess = (wake = WakePglite) =>
+export const apiProcess = () =>
   api(
     Layer.merge(
       Layer.effect(Database)(
@@ -53,7 +52,7 @@ export const apiProcess = (wake = WakePglite) =>
           return yield* Database;
         }),
       ),
-      Layer.fresh(wake),
+      WakeLocal,
     ),
   ).pipe(
     Layer.provide(ActorsTest()),
@@ -106,16 +105,3 @@ export const watchedSocketClient = (url: string) =>
 /** The deltas of a message, for tests that only read deltas. */
 export const deltasOnly = (message: SyncMessage) =>
   message._tag === 'Deltas' ? message.deltas : [];
-
-/** Opens a socket to `url`. The effect that it returns gives the close code, even of a close before it runs. */
-export const openSocket = (url: string) =>
-  Effect.gen(function* () {
-    const socket = new WebSocket(url);
-    const code = new Promise<number>((resolve) => {
-      socket.addEventListener('close', (event) => resolve(event.code));
-    });
-    yield* Effect.callback<true>((resume) => {
-      socket.addEventListener('open', () => resume(Effect.succeed(true)));
-    });
-    return Effect.promise(() => code);
-  });

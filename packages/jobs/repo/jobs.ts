@@ -18,9 +18,10 @@ import {
 } from '@repo/jobs/repo/schema';
 import type { CompanyRow, JobRow, PreferencesRow, PullRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
+import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, getTableName, ne, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -260,10 +261,7 @@ export function jobsByPosting(
     .select()
     .from(jobsJobs)
     .where(
-      and(
-        eq(jobsJobs.organizationId, organizationId),
-        inArray(jobsJobs.postingKey, [...postingKeys]),
-      ),
+      and(eq(jobsJobs.organizationId, organizationId), inJson(jobsJobs.postingKey, postingKeys)),
     );
 }
 
@@ -326,7 +324,7 @@ export function dismissedAmong(
     .where(
       and(
         eq(jobsDismissed.organizationId, organizationId),
-        inArray(jobsDismissed.postingKey, [...postingKeys]),
+        inJson(jobsDismissed.postingKey, postingKeys),
       ),
     )
     .pipe(Effect.map((rows) => new Set(rows.map((row) => row.postingKey))));

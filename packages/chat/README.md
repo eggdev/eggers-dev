@@ -4,7 +4,7 @@ The chats of the product, on the server. The public chat answers a visitor from 
 
 - `contract/chat.ts` declares `POST /public/chat`, the limits of a question, and the lines of the answer stream.
 - `service/public-chat.ts` writes the prompt from the public bank, the public profile and the voice. It takes no private row: its types are the public forms.
-- `service/visitor-limit.ts` counts the questions of each visitor and of all visitors, in memory.
+- `service/visitor-limit.ts` counts the questions of each visitor and of all visitors, in the `chat_questions` table.
 - `contract/studio-chat.ts` holds the shape of a Home chat answer, as types only. The limits of a message are in `contract/chat.ts`.
 - `service/studio-chat.ts` writes the prompt of the Home chat from the whole bank. It keeps only the facts that name a project or a fact of that bank, with no number that the owner did not write.
 - `repo/` holds the one table, `chat_days`: the count of each day's questions that went to the model, for the daily cap of 300. It holds no question and no answer.
