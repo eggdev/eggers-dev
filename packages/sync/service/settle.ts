@@ -13,13 +13,11 @@ function rejected(transaction: Transaction, code: string, reason: string): Outco
 }
 
 /**
- * The Postgres codes of a failure that passes: a serialization failure, a
- * deadlock and a lock that is not free. A code of the class `08`, or one of
- * `57P01` to `57P03`, is a connection that dropped or a server that stops.
+ * The reasons of `SqlError` of a failure that passes: a serialization
+ * failure, a deadlock, a lock that is not free and a dropped connection. Each
+ * driver maps the errors of its engine to these reasons, so the check needs
+ * no code of an engine.
  */
-const passingCodes = /^(?:40001|40P01|55P03|08...|57P0[123])$/u;
-
-/** The reasons of `SqlError` that both drivers give for those codes, and for a dropped connection. */
 const passingReasons = new Set([
   'SerializationError',
   'DeadlockError',
@@ -29,12 +27,10 @@ const passingReasons = new Set([
 
 /**
  * Whether a failure of a server change passes, so the same change can work a
- * moment later. It takes a failure, a defect or a whole `Cause`. Drizzle wraps the error of the driver in a query error whose
- * `cause` is an Effect `Cause`. The `SqlError` of the driver holds a reason,
- * and the reason holds the error of the server with its `code`. The Postgres
- * driver and PGlite both give the same reasons, and the code stays on the
- * error of the server, so the check reads the reason and the code at each
- * step of the chain.
+ * moment later. It takes a failure, a defect or a whole `Cause`. Drizzle
+ * wraps the error of the driver in a query error whose `cause` is an Effect
+ * `Cause`, and the `SqlError` of the driver holds a reason. So the check reads
+ * the reason at each step of the chain.
  */
 export function passingFailure(failure: unknown, depth = 0): boolean {
   if (depth > 8 || typeof failure !== 'object' || failure === null) {
@@ -48,10 +44,6 @@ export function passingFailure(failure: unknown, depth = 0): boolean {
     );
   }
   if (SqlError.isSqlErrorReason(failure) && passingReasons.has(failure._tag)) {
-    return true;
-  }
-  const code: unknown = Reflect.get(failure, 'code');
-  if (typeof code === 'string' && passingCodes.test(code)) {
     return true;
   }
   return passingFailure(Reflect.get(failure, 'cause'), depth + 1);

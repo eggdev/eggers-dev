@@ -73,28 +73,27 @@ test('a database that does not answer gives no outcome, so the client keeps the 
 
 /**
  * A deadlock, as Drizzle gives it for a query: the query error holds the
- * `SqlError` of the driver, whose reason holds the error of the server with
- * its code.
+ * `SqlError` of the driver, and its reason names the kind of failure.
  */
 const deadlock = new EffectDrizzleQueryError({
-  query: 'insert into cards values ($1)',
+  query: 'insert into cards values (?)',
   params: undefined,
   cause: Cause.fail(
     new SqlError.SqlError({
       reason: new SqlError.DeadlockError({
-        cause: Object.assign(new Error('deadlock detected'), { code: '40P01' }),
-        message: 'PgConnection: Query failed',
+        cause: new Error('deadlock detected'),
+        message: 'Query failed',
         operation: 'query',
       }),
     }),
   ),
 });
 
-/** A connection that dropped, as the Postgres driver gives it. */
+/** A connection that dropped, as a driver gives it. */
 const droppedConnection = new SqlError.SqlError({
   reason: new SqlError.ConnectionError({
     cause: new Error('The socket closed.'),
-    message: 'PgConnection: The connection closed',
+    message: 'The connection closed',
     operation: 'query',
   }),
 });

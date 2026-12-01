@@ -1,11 +1,11 @@
 import type { Contract } from '@repo/sync/contract/define';
 import { manifestOf } from '@repo/sync/contract/manifest';
-import { claimJobs, failJob, finishJob, insertJob } from '@repo/sync/repo/jobs';
+import { claimJobs, failJob, finishJob, insertJob, nextJobAt } from '@repo/sync/repo/jobs';
 import type { JobRow } from '@repo/sync/repo/schema';
 import { Database } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
 import type { JobContext, JobSchedule, RunnableJob } from '@repo/sync/service/jobs';
-import { Cause, Clock, Duration, Effect, Layer } from 'effect';
+import { Cause, Clock, Context, Duration, Effect, Layer } from 'effect';
 
 /** A job runs at most this many times. Then it stays `failed` for a person to read. */
 const maxAttempts = 5;
@@ -96,6 +96,27 @@ export function askForScheduledJobs<R>(schedules: ReadonlyArray<JobSchedule<R>>)
   });
 }
 
+/** The jobs of a server app and of its schedules, after a check that each declared job runs. */
+function runnableJobs<R>(
+  jobs: ReadonlyArray<RunnableJob<R>>,
+  schedules: ReadonlyArray<JobSchedule<R>>,
+  contracts: ReadonlyArray<Contract>,
+) {
+  const all = [...jobs, ...schedules.map((schedule) => schedule.job)];
+  const runnable = new Set(all.map((job) => job.name));
+  const unrun = manifestOf(contracts).jobs.filter((declared) => !runnable.has(declared.name));
+  // A declared job with no runner would fail each attempt with "no job
+  // named". The runner stops at its start instead.
+  const check = unrun.length
+    ? Effect.die(
+        new Error(
+          `The server app passes no job runner for: ${unrun.map((declared) => declared.name).join(', ')}. Add the jobs of each contract to the \`jobs\` list of the server app.`,
+        ),
+      )
+    : Effect.void;
+  return { all, check };
+}
+
 /**
  * The job runner of a server app. At each tick it asks for the scheduled jobs
  * and runs the due ones. A tick that fails is logged, and the next tick runs.
@@ -109,9 +130,7 @@ export function JobRunner<R>(
   contracts: ReadonlyArray<Contract>,
   tick: Duration.Input = '500 millis',
 ) {
-  const all = [...jobs, ...schedules.map((schedule) => schedule.job)];
-  const runnable = new Set(all.map((job) => job.name));
-  const unrun = manifestOf(contracts).jobs.filter((declared) => !runnable.has(declared.name));
+  const { all, check } = runnableJobs(jobs, schedules, contracts);
   const running = askForScheduledJobs(schedules).pipe(
     Effect.andThen(runDueJobs(all)),
     Effect.catchCause((cause) => Effect.logError('A job runner tick failed', cause)),
@@ -119,18 +138,102 @@ export function JobRunner<R>(
     Effect.forever,
     Effect.forkScoped,
   );
-  return Layer.effectDiscard(
+  return Layer.effectDiscard(Effect.andThen(check, running));
+}
+
+/** One alarm run stops claiming jobs after this long, since one alarm has 15 minutes. */
+const alarmRunFor = Duration.minutes(10);
+
+/** When `nextAt` cannot read the database, the alarm tries again after this long. */
+const alarmRetry = Duration.minutes(1);
+
+/**
+ * The job runner of a Durable Object, which the alarm of the object drives.
+ * A pending timer keeps the object awake, so it has no tick. The object
+ * runs `run` in its `alarm`. It arms the alarm at `nextAt` in its
+ * constructor, after each commit, and at the end of each alarm.
+ */
+export class JobAlarm extends Context.Service<
+  JobAlarm,
+  {
+    /**
+     * Asks for the scheduled jobs of the current interval, then runs the due
+     * jobs until none is due or 10 minutes passed. A job that is still due
+     * makes `nextAt` now, so the next alarm goes on with it. It never fails: a
+     * failure is logged, and `nextAt` arms the next alarm.
+     */
+    readonly run: Effect.Effect<void>;
+    /**
+     * The time of the next alarm, in Unix milliseconds: the earliest of the
+     * `run_at` of a pending job, the `locked_until` of a running one, and
+     * the start of the next interval of each schedule. A schedule that this
+     * life of the object has not asked for yet is due now, so an interval
+     * that began while the object slept still runs. It never fails: when the
+     * database does not answer, it gives a minute from now.
+     */
+    readonly nextAt: Effect.Effect<number | undefined>;
+  }
+>()('sync/JobAlarm') {}
+
+/**
+ * The `JobAlarm` of a server app. `jobs`, `schedules` and `contracts` are
+ * those of `JobRunner`, and a job that a contract declares and no runner
+ * lists stops it at its start too.
+ */
+export function jobAlarm<R>(
+  jobs: ReadonlyArray<RunnableJob<R>>,
+  schedules: ReadonlyArray<JobSchedule<R>>,
+  contracts: ReadonlyArray<Contract>,
+) {
+  const { all, check } = runnableJobs(jobs, schedules, contracts);
+  return Layer.effect(JobAlarm)(
     Effect.gen(function* () {
-      // A declared job with no runner would fail each attempt with "no job
-      // named". The runner stops at its start instead.
-      if (unrun.length) {
-        return yield* Effect.die(
-          new Error(
-            `The server app passes no job runner for: ${unrun.map((declared) => declared.name).join(', ')}. Add the jobs of each contract to the \`jobs\` list of the server app.`,
+      yield* check;
+      const services = yield* Effect.context<Database | EventLog | R>();
+      const db = yield* Database;
+      // The interval of each schedule that this life of the object asked for.
+      const asked = new Map<string, number>();
+      const slotOf = (schedule: JobSchedule<R>, now: number) =>
+        Math.floor(now / Duration.toMillis(schedule.every));
+      const run = Effect.gen(function* () {
+        const start = yield* Clock.currentTimeMillis;
+        yield* askForScheduledJobs(schedules);
+        for (const schedule of schedules) {
+          asked.set(schedule.name, slotOf(schedule, start));
+        }
+        // One job a claim, so the run stops close to its limit.
+        while ((yield* runDueJobs(all, 1)) > 0) {
+          const now = yield* Clock.currentTimeMillis;
+          if (now - start >= Duration.toMillis(alarmRunFor)) {
+            break;
+          }
+        }
+      }).pipe(
+        Effect.provideContext(services),
+        Effect.catchCause((cause) => Effect.logError('A job alarm failed', cause)),
+      );
+      const nextAt = Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        const job = yield* Effect.suspend(() => nextJobAt(db)).pipe(
+          Effect.map((at) => at?.getTime()),
+          Effect.catchCause((cause) =>
+            Effect.as(
+              Effect.logError('The job alarm could not read its next job', cause),
+              now + Duration.toMillis(alarmRetry),
+            ),
           ),
         );
-      }
-      yield* running;
+        const slots = schedules.map((schedule) => {
+          const slot = slotOf(schedule, now);
+          return asked.get(schedule.name) === slot
+            ? (slot + 1) * Duration.toMillis(schedule.every)
+            : now;
+        });
+        const times = [...slots, ...(job === undefined ? [] : [job])];
+        // A job that is due already gives now.
+        return times.length > 0 ? Math.max(now, Math.min(...times)) : undefined;
+      });
+      return JobAlarm.of({ run, nextAt });
     }),
   );
 }
