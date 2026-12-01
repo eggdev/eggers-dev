@@ -1,3 +1,4 @@
+import { findTechnologies } from '@repo/bank/contract/technologies';
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { checkModelJob, fitStatusId, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/jobs';
@@ -25,6 +26,11 @@ import {
   postingPromptOf,
 } from '@repo/jobs/service/fit';
 import type { CheckedFit } from '@repo/jobs/service/fit';
+import {
+  fullMatchOf,
+  postingTextsOf,
+  technologyMatchOf,
+} from '@repo/jobs/service/fit-technologies';
 import { Model } from '@repo/model/service/model';
 import { Database } from '@repo/sync/service/database';
 import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
@@ -52,6 +58,7 @@ export function blankFit(organizationId: string, id: string, at: Date): FitRow {
     summary: '',
     strengths: [],
     gaps: [],
+    technologies: [],
     bankVersion: '',
     requestedAt: at,
     ratedAt: null,
@@ -98,6 +105,7 @@ function writeFit(organizationId: string, jobId: string, key: string, outcome: O
               ...outcome.fit,
               strengths: outcome.fit.strengths,
               gaps: [...outcome.fit.gaps],
+              technologies: outcome.fit.technologies,
               state: 'rated',
               problem: '',
               bankVersion: outcome.bankVersion,
@@ -120,7 +128,10 @@ function writeFit(organizationId: string, jobId: string, key: string, outcome: O
 }
 
 /**
- * Rates one job against the bank and the preferences. When the model is not
+ * Rates one job against the bank and the preferences. The catalog matcher
+ * finds the technologies of the posting, and the prompt carries their match
+ * with the owner's confirmed ones; the names the model adds count where the
+ * posting holds them. Each rating makes the match again. When the model is not
  * connected, the bank holds no fact, or the job has no posting text, a rating
  * the owner asked for fails with that reason, and one the server started does
  * nothing. A failed model call becomes a failed rating with its reason, so
@@ -156,11 +167,13 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
     if (!asked) {
       yield* writeFit(organizationId, jobId, `${key}:start`, { state: 'rating' });
     }
+    const texts = postingTextsOf(job);
+    const technologies = technologyMatchOf(findTechnologies(texts), bank);
     const answer = yield* model
       .ask({
         instructions: fitInstructions,
         context: prompt.context,
-        question: postingPromptOf(job),
+        question: postingPromptOf(job, technologies),
         schema: fitAnswerSchema,
         decode: decodeFitAnswer,
         maxTokens: answerTokens,
@@ -172,8 +185,13 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
         ? { state: 'failed', problem: answer.failure.problem }
         : {
             state: 'rated',
-            fit: checkedFit(answer.success.output, prompt, job.posting),
-            bankVersion: bankVersionOf(bank.roles, bank.projects, bank.facts),
+            fit: checkedFit(
+              answer.success.output,
+              prompt,
+              job.posting,
+              fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
+            ),
+            bankVersion: bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
           };
     yield* writeFit(organizationId, jobId, `${key}:end`, outcome);
   });

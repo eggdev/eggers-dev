@@ -50,7 +50,7 @@ export type PublicBank = TypeOf<typeof publicBankFields>;
 export type PublicBankProject = PublicBank['projects'][number];
 
 /** The names of the confirmed technologies of each project, by name. */
-function confirmedNames(technologies: ReadonlyArray<ProjectTechnology>) {
+export function confirmedNames(technologies: ReadonlyArray<ProjectTechnology>) {
   const names = new Map<string, Array<string>>();
   for (const chip of technologies.filter((item) => item.status === 'confirmed')) {
     names.set(chip.projectId, [...(names.get(chip.projectId) ?? []), chip.name]);

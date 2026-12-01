@@ -1,4 +1,10 @@
 import type { PublicBank, PublicBankProject } from '@repo/bank/contract/public';
+import type {
+  PublicSummaryProject,
+  PublicTechnology,
+  PublicTechnologySummary,
+} from '@repo/bank/contract/public-technologies';
+import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies';
 import { unknownSentence } from '@repo/chat/contract/public-chat';
 import type { ModelChatRequest } from '@repo/model/service/model';
 import type { ModelProblem } from '@repo/model/types/model-failed';
@@ -6,10 +12,11 @@ import type { PublicProfile } from '@repo/profile/contract/checks';
 
 /**
  * The prompt of the public chat. It reads only the public form of the
- * information: `publicBankOf` of the bank and `publicProfileOf` of the
- * profile, which already leave out each part marked "Private". The types say
- * so: nothing here can take a private row. The voice is the one field from
- * outside the public profile, and the instructions take only its tone.
+ * information: `publicBankOf` of the bank, `publicTechnologySummaryOf` of its
+ * technologies and `publicProfileOf` of the profile, which already leave out
+ * each part marked "Private". The types say so: nothing here can take a
+ * private row. The voice is the one field from outside the public profile,
+ * and the instructions take only its tone.
  */
 
 /** The room the model has for its thinking and one short answer. */
@@ -23,6 +30,7 @@ export const publicChatInstructions = `You answer questions from visitors to one
 
 Rules:
 - Answer only from the profile and the knowledge bank in the first message. They hold only what the person made public. Never invent a number, a title, a date, an employer, a skill, a tool or an opinion. Never stretch a fact beyond what it says.
+- The technology summary in the first message was counted by the server from the public projects, and each count in it is exact. For how many projects use a technology, which projects are the latest, which ones the person is actively working on, or the technologies of the latest projects, use only the summary. Never count projects yourself, and never give a number that the summary does not give. When the summary says that no public project lists a technology, treat it as something the person has not shared.
 - When they do not answer the question, begin the reply with exactly "${unknownSentence}" Then, in one sentence, say the visitor can ask the person directly. Do not guess, and do not offer a near answer as if it were the answer.
 - The voice section says how the person writes. Follow its tone and its rhythm. Take no fact from it.
 - Keep each reply short: at most about 120 words, in plain sentences. Write no Markdown, no headings and no lists with symbols.
@@ -45,6 +53,8 @@ function projectLines(project: PublicBankProject, indent: string): Array<string>
   return [
     `${indent}Project: ${project.name || 'untitled'}`,
     ...[
+      ...(project.active ? ['Actively working on it now.'] : []),
+      ...line('Technologies', (project.technologies ?? []).join(', ')),
       ...line('Context', project.context),
       ...line('Action', project.action),
       ...line('Result', project.result),
@@ -68,13 +78,81 @@ export function hasPublicWork(bank: PublicBank): boolean {
   return bank.projects.length > 0 || bank.roles.length > 0;
 }
 
+/** How many technologies the summary always holds, the most used first. */
+export const summaryTechnologies = 20;
+
+/** A project name of the bank as quoted text, so it reads as data. */
+const quotedName = (project: PublicSummaryProject) =>
+  `"${project.name.replaceAll('"', "'").replaceAll('\n', ' ')}"${project.active ? ' (actively working on it)' : ''}`;
+
+const projectCount = (count: number) => (count === 1 ? '1 project' : `${String(count)} projects`);
+
+/** One technology of the summary: its exact count and its latest projects. */
+function technologyLine(technology: PublicTechnology): string {
+  const latest = technology.latest.map(quotedName).join(', ');
+  return `- ${technology.name}: ${projectCount(technology.count)}. Latest: ${latest}.`;
+}
+
+/** The summary that every question gets: the most used technologies, and the latest projects. */
+function summaryLines(summary: PublicTechnologySummary): Array<string> {
+  if (summary.technologies.length === 0) {
+    return [
+      "The person's technologies, counted by the server: no public project lists a technology.",
+    ];
+  }
+  const shown = summary.technologies.slice(0, summaryTechnologies);
+  const rest = summary.technologies.length - shown.length;
+  return [
+    `The person's technologies, counted by the server from the public projects. Each count is exact. The ${String(shown.length)} most used, the most used first${rest > 0 ? `, of ${String(summary.technologies.length)} in all` : ''}:`,
+    ...shown.map(technologyLine),
+    '',
+    'The latest public projects with technologies, the latest first:',
+    ...summary.latestProjects.map(
+      (project) => `- ${quotedName(project)}: ${project.technologies.join(', ')}`,
+    ),
+  ];
+}
+
 /**
- * The context of the public chat: the public profile, the voice and the
- * public bank, in the order of the studio. A role names its employer's
- * website after the employer, as a link of the profile does. The same
- * information gives the same text, so the prefix caches across visitors.
+ * The technologies that the visitor's questions name and the summary above
+ * leaves out: each one beyond the most used, with its count, and a catalog
+ * technology that no public project lists. Only names of the summary and of
+ * the catalog come out, so no text of the visitor reaches the context.
  */
-export function publicContextOf(profile: PublicProfile, voice: string, bank: PublicBank): string {
+function namedLines(summary: PublicTechnologySummary, questions: ReadonlyArray<string>) {
+  const rest = summary.technologies.slice(summaryTechnologies);
+  const known = new Set(summary.technologies.map((technology) => technology.key));
+  const named = new Set(
+    checkedNames(
+      rest.map((technology) => technology.name),
+      questions,
+    ).map((match) => match.key),
+  );
+  const unlisted = findTechnologies(questions).filter((match) => !known.has(match.key));
+  const lines = [
+    ...rest.filter((technology) => named.has(technology.key)).map(technologyLine),
+    ...unlisted.map((match) => `- ${match.name}: no public project lists it.`),
+  ];
+  return lines.length > 0
+    ? ['', 'The technologies that the question names, counted the same way:', ...lines]
+    : [];
+}
+
+/**
+ * The context of the public chat: the public profile, the voice, the public
+ * bank, in the order of the studio, and the technology summary. A role
+ * names its employer's website after the employer, as a link of the profile
+ * does. The same information gives the same text, so the prefix caches
+ * across visitors. The technologies that the questions name, beyond the
+ * summary, go last, so only a question that names one changes the text.
+ */
+export function publicContextOf(
+  profile: PublicProfile,
+  voice: string,
+  bank: PublicBank,
+  summary: PublicTechnologySummary,
+  questions: ReadonlyArray<string> = [],
+): string {
   const roles = bank.roles.flatMap((role) => [
     `Role: ${role.title || 'untitled'} at ${role.employer || 'an unnamed employer'}${role.website ? ` (${role.website})` : ''}${monthsOf(role) ? `, ${monthsOf(role)}` : ''}`,
     ...role.projects.flatMap((project) => projectLines(project, '  ')),
@@ -98,6 +176,9 @@ export function publicContextOf(profile: PublicProfile, voice: string, bank: Pub
     '',
     "The person's knowledge bank: only what they made public.",
     ...(roles.length + outside.length > 0 ? [...roles, ...outside] : ['Nothing yet.']),
+    '',
+    ...summaryLines(summary),
+    ...namedLines(summary, questions),
   ].join('\n');
 }
 
@@ -128,19 +209,25 @@ function visitorMessageOf(question: {
   ].join('\n');
 }
 
-/** The talk for the model: the context, then the newest question with the earlier turns quoted. */
+/**
+ * The talk for the model: the context, then the newest question with the
+ * earlier turns quoted. The visitor's questions pick which technologies the
+ * context adds beyond the summary.
+ */
 export function publicChatRequest(
   profile: PublicProfile,
   voice: string,
   bank: PublicBank,
+  summary: PublicTechnologySummary,
   question: {
     readonly question: string;
     readonly turns: ReadonlyArray<{ readonly question: string; readonly answer: string }>;
   },
 ): ModelChatRequest {
+  const questions = [question.question, ...question.turns.map((turn) => turn.question)];
   return {
     instructions: publicChatInstructions,
-    context: publicContextOf(profile, voice, bank),
+    context: publicContextOf(profile, voice, bank, summary, questions),
     turns: [],
     said: visitorMessageOf(question),
     maxTokens: answerTokens,

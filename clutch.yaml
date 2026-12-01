@@ -39,10 +39,11 @@ budgets:
   # journey is adopted, so no clicks budget applies.
   timeToValue: { event: first-fact-added, seconds: 60 }
 pr_size:
-  # The owner decided on 2026-12-01 that the process cleanup and the
-  # technologies work ship as one PR. It adds about 4,030 lines, so the limit is
-  # 4500 for that PR, and a follow-up PR puts it back to 1000 after the merge.
-  max: 4500
+  # The owner ships each feature as one PR, never a stack. The technologies in
+  # the fit rating and the public chat (issue #102) add about 1,210 counted
+  # lines, so the limit is 1300 for that PR, and it goes back to 1000 after
+  # the merge.
+  max: 1300
   exclude: []
 # Each green push to main deploys to Cloudflare, then the journeys with a
 # `Production:` line prove https://eggers.dev. See docs/contributing/setup/deploy.md.

@@ -1,8 +1,12 @@
 import init from '@repo/jobs/repo/migrations/20261201022858_init/migration.sql';
+import fitTechnologies from '@repo/jobs/repo/migrations/20261201212704_fit_technologies/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
  * has no file system, so the bundle carries the SQL. check-db holds that this
  * file imports each folder of `repo/migrations/`.
  */
-export const migrations = { '20261201022858_init': init };
+export const migrations = {
+  '20261201022858_init': init,
+  '20261201212704_fit_technologies': fitTechnologies,
+};

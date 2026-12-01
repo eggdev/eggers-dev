@@ -18,9 +18,19 @@ export function useFactCount(): number {
   return factCountOf(useBank());
 }
 
-/** The mark of the state of the bank, which a fit rating keeps to tell that the bank changed since. */
-export function useBankVersion(): string {
-  return bankVersionOf(useRecords(roleRecord), useRecords(projectRecord), useRecords(factRecord));
+/**
+ * The mark of the state of the bank, which a resume and a fit rating keep to
+ * tell that the bank changed since. A fit rating reads the confirmed
+ * technologies too, so its mark counts them.
+ */
+export function useBankVersion(options?: { readonly technologies: boolean }): string {
+  const technologies = useRecords(technologyRecord);
+  return bankVersionOf(
+    useRecords(roleRecord),
+    useRecords(projectRecord),
+    useRecords(factRecord),
+    options?.technologies ? technologies : undefined,
+  );
 }
 
 /** Each technology of each project, in every state. The screens show the confirmed and the suggested ones. */

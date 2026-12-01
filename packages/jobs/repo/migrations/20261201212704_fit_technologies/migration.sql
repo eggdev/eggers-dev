@@ -1,0 +1,1 @@
+ALTER TABLE `jobs_fits` ADD `technologies` text DEFAULT '[]' NOT NULL;

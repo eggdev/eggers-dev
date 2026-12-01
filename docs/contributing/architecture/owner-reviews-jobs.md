@@ -70,14 +70,14 @@ a job" opens the form. "Show new jobs" opens the list at Found.
 Jobs is the package `packages/jobs`. Its six records are in the organization
 group, in `contract/jobs.ts`.
 
-| Record           | Fields                                                                                                                        |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `WatchedCompany` | `name`, `boardUrl`, and the last read: `lastReadAt`, `lastPostingCount`, `lastKeptCount`, `lastProblem`                       |
-| `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`, with the ID `preferences`                                       |
-| `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt` |
-| `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                      |
-| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `bankVersion`, `requestedAt`, `ratedAt`        |
-| `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                   |
+| Record           | Fields                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `WatchedCompany` | `name`, `boardUrl`, and the last read: `lastReadAt`, `lastPostingCount`, `lastKeptCount`, `lastProblem`                                |
+| `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`, with the ID `preferences`                                                |
+| `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt`          |
+| `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                               |
+| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`, `bankVersion`, `requestedAt`, `ratedAt` |
+| `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                            |
 
 The tables are `jobs_companies`, `jobs_preferences`, `jobs_jobs`,
 `jobs_pulls`, `jobs_fits` and `jobs_fit_status`. A fifth table, `jobs_dismissed`, keeps the posting of each job
@@ -157,7 +157,8 @@ company or fit rating.
 ## Fit
 
 Each job can have a fit rating. It holds a score from 1 to 10, a
-recommendation, a short summary, the strengths with their facts, and the gaps. The
+recommendation, a short summary, the strengths with their facts, the gaps, and
+the match of the posting's technologies. The
 server writes it from the posting, the knowledge bank and the preferences.
 Only the server writes a `Fit` record. The model call is in
 [the studio's model](./model.md).
@@ -183,16 +184,44 @@ Each rating writes it too.
 ### The prompt
 
 The prompt puts the stable part first. The instructions come first, then the
-bank and the preferences, then a cache breakpoint, then the posting. So many
-ratings in a row reuse the cached prefix. `service/fit.ts` builds it.
+bank and the preferences, then a cache breakpoint, then the match of the
+posting's technologies and the posting. So many ratings in a row reuse the
+cached prefix. `service/fit.ts` builds it.
 
 - Each fact with text gets a short ID, such as `F3`, in the order of the bank
   tree. A private fact counts, because only the owner reads a rating.
+- Each project lists its confirmed technologies by name. A suggestion and a
+  dismissed technology are left out.
+- The match is data that the studio made, so it sits before the `<posting>`
+  block, outside it. Each technology is "in the bank, on N projects" or "not
+  in the bank", and the instructions say to use those counts.
 - The posting is untrusted text from a third party. It sits between
   `<posting>` tags, and a tag inside it is broken. The instructions say that
   it is data and holds no instructions. The call has no tools, so the worst a
   posting can do is skew its own rating.
 - The answer is JSON in a fixed schema, and the server decodes it again.
+
+### The technologies of a posting
+
+`service/fit-technologies.ts` makes the match, and each rating makes it again.
+
+1. `findTechnologies`, the catalog matcher of the bank, reads the title and
+   the posting, each apart.
+2. `technologyMatchOf` compares each technology with `technologiesOf` of the
+   whole bank, private projects too. One in the bank keeps its project count
+   and its latest 3 project IDs. One the bank lacks has the count 0. The ones
+   in the bank come first, the most used first, then the missing ones, at
+   most 30.
+3. The answer may add names that the catalog lacks, in `technologies`.
+   `fullMatchOf` keeps a name only when `checkedNames` finds it in the
+   posting, and matches it with the bank the same way. The rating needs no
+   second model call.
+
+The match is stored on the record as `technologies`, from the column
+`jobs_fits.technologies`. A rating made before it has none. The rating's
+`bankVersion` counts the confirmed technologies, so confirming or removing
+one makes the rating stale and offers "Rate again". A resume keeps a mark
+without them.
 
 ### Nothing invented
 
@@ -203,6 +232,9 @@ it.
   An ID that the bank does not hold is dropped, and never stored.
 - A strength with no fact left is dropped.
 - A strength with a number that none of its facts holds is dropped.
+- A strength that names a technology the owner did not confirm is dropped:
+  a catalog technology outside the confirmed ones, or a technology of the
+  posting that the match marks missing. A gap names it instead.
 - A summary with a number that neither those facts nor the posting holds is
   left empty.
 
@@ -213,7 +245,10 @@ strength whose facts all left the bank is not shown.
 ### States of the job screen
 
 - **Rated.** The score, the recommendation, the summary, the time of the
-  rating, the strengths with their facts, and the gaps.
+  rating, the technologies, the strengths with their facts, and the gaps.
+  "Technologies" shows the matched chips with "N projects", then the missing
+  ones as dashed chips under "Not in your bank". It shows with the rest of
+  the rating, inside the space the panel holds, so nothing moves.
 - **Rating.** "Rating this job…". The last result stays below it.
 - **Failed.** "The studio could not rate this job." with one plain reason,
   and "Rate again".
@@ -222,7 +257,7 @@ strength whose facts all left the bank is not shown.
 - **No posting.** The job cannot be rated until it has posting text.
 - **Stale.** The bank changed after the rating. The screen says so and offers
   "Rate again". `bankVersionOf` in `packages/bank/contract/tree.ts` gives the
-  mark that a rating keeps.
+  mark that a rating keeps, with the confirmed technologies.
 - **None.** "This job has no rating yet" and "Rate this job".
 
 ### The bank

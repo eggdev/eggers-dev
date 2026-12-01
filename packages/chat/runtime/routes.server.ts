@@ -1,4 +1,5 @@
 import { publicBankOf } from '@repo/bank/contract/public';
+import { publicTechnologySummaryOf } from '@repo/bank/contract/public-technologies';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { askPublic, askStudio, readPublicChat, studioChatLimits } from '@repo/chat/contract/chat';
 import { isUnknown, publicChatLimits } from '@repo/chat/contract/public-chat';
@@ -77,7 +78,8 @@ const timed = (pieces: Stream.Stream<string, ModelFailed>, duration: Duration.In
 /**
  * The public chat, with its limit. Anyone may call it, so it only reads, and
  * it reads only the public form of the information: `publicBankOf` of the
- * bank and `publicProfileOf` of the profile, plus the voice for the tone.
+ * bank, `publicTechnologySummaryOf` of its technologies and `publicProfileOf`
+ * of the profile, plus the voice for the tone.
  * Nothing private, and no job, fit rating, resume or Home chat message, can
  * reach the prompt. With no model key it refuses, and the page hides the
  * chat. Each question counts against the visitor's window and the window of
@@ -142,7 +144,12 @@ export function askPublicRouteWith({
       if (!profile || profile.name.trim() === '') {
         return refusal(404, 'This page is not set up yet.');
       }
-      const bank = publicBankOf(records.roles, records.projects, records.facts);
+      const bank = publicBankOf(
+        records.roles,
+        records.projects,
+        records.facts,
+        records.technologies,
+      );
       if (!hasPublicWork(bank)) {
         return answerOf(Stream.make(emptyBankAnswer), quietFor);
       }
@@ -155,7 +162,15 @@ export function askPublicRouteWith({
         );
       }
       return answerOf(
-        model.chat(publicChatRequest(publicProfileOf(profile), profile.voice, bank, question)),
+        model.chat(
+          publicChatRequest(
+            publicProfileOf(profile),
+            profile.voice,
+            bank,
+            publicTechnologySummaryOf(records.roles, records.projects, records.technologies),
+            question,
+          ),
+        ),
         quietFor,
       );
     }),

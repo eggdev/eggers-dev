@@ -1,6 +1,7 @@
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
+import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 import type { askPublicRouteWith } from '@repo/chat/runtime/routes.server';
@@ -71,7 +72,11 @@ export function ask(
 export const textOf = (answer: Answer) =>
   answer.events.flatMap((event) => (event.type === 'text' ? [event.text] : [])).join('');
 
-/** A profile, and a bank with a private role, a private project and a private fact. */
+/**
+ * A profile, and a bank with a private role, a private project and a private
+ * fact. Next.js is on the public project and on the private one, Elixir only
+ * on the private project, and Haskell only on a project of the private role.
+ */
 export const fill = Effect.gen(function* () {
   const context = { db: yield* Database, actor: testActor };
   yield* editProfileServer.run(
@@ -136,7 +141,19 @@ export const fill = Effect.gen(function* () {
     },
     context,
   );
+  yield* addProjectServer.run(
+    { id: 'project-c', roleId: 'role-b', name: 'Ledger sync', at },
+    context,
+  );
   yield* markPrivateServer.run({ record: 'role', id: 'role-b', private: true, at }, context);
+  for (const [projectId, key, name] of [
+    ['project-a', 'nextjs', 'Next.js'],
+    ['project-b', 'nextjs', 'Next.js'],
+    ['project-b', 'elixir', 'Elixir'],
+    ['project-c', 'haskell', 'Haskell'],
+  ] as const) {
+    yield* addTechnologyServer.run({ projectId, key, name, at }, context);
+  }
 });
 
 /** A test with a fresh database and the given model, for the test to run. */

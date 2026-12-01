@@ -110,6 +110,25 @@ export function technologiesOf(
 }
 
 /**
+ * The projects and roles that a visitor may see: a public role, and a public
+ * project of no employer or of a public role. `publicTechnologiesOf` counts
+ * from these, and the public chat orders the latest projects from them.
+ */
+export function publicProjectsOf(
+  projects: ReadonlyArray<Project>,
+  roles: ReadonlyArray<Role>,
+): { readonly projects: ReadonlyArray<Project>; readonly roles: ReadonlyArray<Role> } {
+  const publicRoles = roles.filter((role) => !role.private);
+  const shown = new Set(publicRoles.map((role) => role.id));
+  return {
+    projects: projects.filter(
+      (project) => !project.private && (project.roleId === '' || shown.has(project.roleId)),
+    ),
+    roles: publicRoles,
+  };
+}
+
+/**
  * The roll-up that a visitor may see. A private project, a project of a
  * private role and a project whose role is gone are left out, with their
  * technologies, and so is a private role. The public chat counts from this
@@ -120,10 +139,6 @@ export function publicTechnologiesOf(
   roles: ReadonlyArray<Role>,
   technologies: ReadonlyArray<ProjectTechnology>,
 ): ReadonlyArray<TechnologyUse> {
-  const publicRoles = roles.filter((role) => !role.private);
-  const shown = new Set(publicRoles.map((role) => role.id));
-  const publicProjects = projects.filter(
-    (project) => !project.private && (project.roleId === '' || shown.has(project.roleId)),
-  );
-  return technologiesOf(publicProjects, publicRoles, technologies);
+  const shown = publicProjectsOf(projects, roles);
+  return technologiesOf(shown.projects, shown.roles, technologies);
 }

@@ -59,18 +59,47 @@ invariant "nothing private reaches the public page".
    window and the window of all visitors, in the `chat_questions` table.
    Before it calls the model, it counts the call against the daily cap in
    the `chat_days` table. It reads the bank through
-   `publicBankOf` and the profile through `publicProfileOf`, plus the voice
-   for the tone, and calls `Model.chat`.
+   `publicBankOf`, its technologies through `publicTechnologySummaryOf` and
+   the profile through `publicProfileOf`, plus the voice for the tone, and
+   calls `Model.chat`.
 4. The answer streams back as lines of JSON: each piece of text, then `done`
    with whether the bank answered, or `failed` with a reason.
 
 The loader of the page reads `GET /public/chat/status` for each request. With
 no model key it says the chat does not answer, and the page hides it.
 
+## Technologies
+
+The chat answers "How many projects has he used Next.js on?" and "What are
+his latest projects, tech-stack-wise?" from numbers the server counted, never
+from its own count.
+
+- `publicTechnologySummaryOf` in `packages/bank/contract/public-technologies.ts`
+  counts with `publicTechnologiesOf`. A private project, a project of a
+  private role, a suggestion and a dismissed technology never count. Each
+  technology carries its exact count and its latest projects by name, the
+  active ones first. The latest 5 public projects with technologies carry
+  their technology names.
+- Each project in the bank text lists its confirmed technologies, and says
+  when the owner is actively working on it.
+- The context holds the 20 most used technologies, so it stays the same for
+  every question and the prefix caches. A technology beyond them goes last in
+  the context only when a question of the talk names it, as `checkedNames`
+  finds it. A catalog technology that a question names and no public project
+  lists gets "no public project lists it", so the chat says it has not
+  shared that. Only names of the summary and of the catalog reach the
+  context, never the visitor's text.
+- Each project name in the summary is quoted, and the instructions say to
+  give no number that the summary does not give.
+
+The public page suggests one technology question while the chat is
+connected: the technology that the most public projects use.
+
 ## Rules the journey holds
 
-- The public chat reads the bank through one function, `publicBankOf`. The
-  prompt leaves out each role, project and fact marked "Private".
+- The public chat reads the bank through one function, `publicBankOf`, and
+  its technologies through `publicTechnologySummaryOf`. The prompt leaves out
+  each role, project and fact marked "Private", with its technologies.
 - The page says that an AI answers for the owner and can be wrong.
 - A question has at most 500 characters, and a talk at most 10 questions. The
   answer has at most 1,500 tokens of the model. A body past 64 KB is refused.
@@ -86,7 +115,7 @@ no model key it says the chat does not answer, and the page hides it.
 The journey for `private-stays-private` marks a fact "Private" in the studio,
 then its project. `GET /public/bank` and the server HTML of `/` then hold
 neither. The tests of `packages/chat/runtime/routes.server.test.ts` ask the
-public chat about a private role, project and fact, and no prompt holds any
-of them. See
+public chat about a private role, project and fact, and about the
+technologies of private projects, and no prompt holds any of them. See
 [the owner keeps the knowledge bank](./owner-keeps-the-bank.md) and
 [project intent](../project-intent.md#end-to-end-journeys).

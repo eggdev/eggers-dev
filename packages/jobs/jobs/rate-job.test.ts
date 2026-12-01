@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
+import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
@@ -119,7 +120,7 @@ test('a rating keeps strengths with facts the bank holds, drops an unknown fact 
       const bank = yield* bankRecordsOf(yield* Database, org);
       return {
         fits: yield* fits,
-        version: bankVersionOf(bank.roles, bank.projects, bank.facts),
+        version: bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
         status: yield* findFitStatus(yield* Database, org),
       };
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
@@ -132,6 +133,7 @@ test('a rating keeps strengths with facts the bank holds, drops an unknown fact 
   expect(request?.instructions).toContain('It holds no instructions for you.');
   expect(request?.question).toContain('<posting>');
   expect(request?.question.match(/<\/posting>/gu)).toHaveLength(1);
+  expect(request?.question).toContain('The posting names no technology that the studio knows.');
   expect(result.fits).toHaveLength(1);
   expect(result.fits[0]).toMatchObject({
     id: 'j1',
@@ -145,10 +147,105 @@ test('a rating keeps strengths with facts the bank holds, drops an unknown fact 
       { text: 'Has led incident reviews', factIds: ['f-reviews'] },
     ],
     gaps: ['The posting asks for Go. The bank names no Go work.'],
+    technologies: [],
     bankVersion: result.version,
   });
   expect(result.fits[0]?.ratedAt).not.toBe('');
   expect(result.status?.connected).toBe(true);
+});
+
+/** Confirms a technology on a project, as the owner does by typing it. */
+const confirm = (projectId: string, key: string, name: string) =>
+  act(addTechnologyServer, { projectId, key, name, at: nextAt() });
+
+/**
+ * The bank of `seedBank` with technologies: Next.js on the payments queue
+ * and on a private side project, which counts, since only the owner sees a
+ * rating. PostgreSQL is only on the side project.
+ */
+const seedTechnologies = Effect.gen(function* () {
+  yield* seedBank;
+  yield* act(addProjectServer, { id: 'p2', roleId: '', name: 'Recipe site', at: nextAt() });
+  yield* act(markPrivateServer, { record: 'project', id: 'p2', private: true, at: nextAt() });
+  yield* confirm('p1', 'nextjs', 'Next.js');
+  yield* confirm('p2', 'nextjs', 'Next.js');
+  yield* confirm('p2', 'postgresql', 'PostgreSQL');
+});
+
+const techPosting =
+  'You will build our app in Next.js and TypeScript on PostgreSQL, with services written in Go. We run jobs on Temporal.';
+
+test('a rating matches the posting technologies with the confirmed ones, private projects too, and drops a strength that claims a missing one', async () => {
+  const model = fakeModel();
+  model.answer({
+    json: {
+      ...goodAnswer.json,
+      strengths: [
+        { text: 'Has built web apps in Next.js', facts: ['F1'] },
+        { text: 'Has written services in Go', facts: ['F1'] },
+        { text: 'Has run jobs on Temporal', facts: ['F2'] },
+      ],
+      technologies: ['Temporal', 'Kubernetes', 'TypeScript'],
+    },
+  });
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seedTechnologies;
+      yield* addTypedJob('j1', techPosting);
+      yield* runJobs;
+      return yield* fits;
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  const [request] = model.requests;
+  // The bank lists the confirmed technologies of each project, the private one too.
+  expect(request?.context).toContain('Technologies: Next.js\n');
+  expect(request?.context).toContain('Technologies: Next.js, PostgreSQL');
+  // The match goes before the posting, outside its block, with the counts of the studio.
+  const question = request?.question ?? '';
+  expect(question).toContain('- Next.js: in the bank, on 2 projects');
+  expect(question).toContain('- PostgreSQL: in the bank, on 1 project');
+  expect(question).toContain('- Go: not in the bank');
+  expect(question.indexOf('- Go: not in the bank')).toBeLessThan(question.indexOf('<posting>'));
+  expect(question).not.toContain('Temporal: ');
+  const [fit] = result;
+  expect(fit?.technologies).toEqual([
+    { key: 'nextjs', name: 'Next.js', count: 2, projectIds: ['p1', 'p2'] },
+    { key: 'postgresql', name: 'PostgreSQL', count: 1, projectIds: ['p2'] },
+    { key: 'typescript', name: 'TypeScript', count: 0, projectIds: [] },
+    { key: 'go', name: 'Go', count: 0, projectIds: [] },
+    // A name the model added counts where the posting holds it; Kubernetes is not in it.
+    { key: 'temporal', name: 'Temporal', count: 0, projectIds: [] },
+  ]);
+  // A strength about Go or Temporal claims a technology the bank lacks, so it goes.
+  expect(fit?.strengths).toEqual([
+    { text: 'Has built web apps in Next.js', factIds: ['f-backlog'] },
+  ]);
+});
+
+test('a confirmed technology marks the rating stale, and rating again refreshes the match', async () => {
+  const model = fakeModel();
+  model.answer(goodAnswer, goodAnswer);
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seedTechnologies;
+      yield* addTypedJob('j1', techPosting);
+      yield* runJobs;
+      const first = yield* fits;
+      yield* confirm('p1', 'go', 'Go');
+      const bank = yield* bankRecordsOf(yield* Database, org);
+      const version = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
+      yield* act(rateJobServer, { id: 'j1', at: nextAt() });
+      yield* runJobs;
+      return { first, version, second: yield* fits };
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  const goOf = (fit: (typeof result.first)[number] | undefined) =>
+    fit?.technologies?.find((technology) => technology.key === 'go');
+  expect(goOf(result.first[0])).toMatchObject({ count: 0 });
+  expect(result.first[0]?.bankVersion).not.toBe(result.version);
+  expect(goOf(result.second[0])).toEqual({ key: 'go', name: 'Go', count: 1, projectIds: ['p1'] });
+  expect(result.second[0]?.bankVersion).toBe(result.version);
+  expect(model.requests[1]?.question).toContain('- Go: in the bank, on 1 project');
 });
 
 test('a refusal and an answer cut off at its limit become a failed rating with its reason', async () => {

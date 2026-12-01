@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { publicBankOf } from '@repo/bank/contract/public';
 import type { PublicProfile } from '@repo/profile/contract/checks';
 
@@ -130,6 +130,38 @@ test('the loader leaves out each contact field that is empty', () => {
 
 test('a profile with no name gives no public page', () => {
   expect(publicPageOf({ ...sampleOwner, profile: { ...profile, name: ' ' } })).toBe(null);
+});
+
+const chip = (projectId: string, name: string): ProjectTechnology => ({
+  id: `${projectId}:${name}`,
+  projectId,
+  key: name.toLowerCase(),
+  name,
+  status: 'confirmed',
+  source: 'owner',
+  evidence: '',
+  createdAt: at,
+  updatedAt: at,
+});
+
+test('the questions ask about the technology that the most public projects use, never a private one', () => {
+  const technologies = [
+    chip('p1', 'Go'),
+    chip('p1', 'TypeScript'),
+    chip('p4', 'TypeScript'),
+    chip('p2', 'Rust'),
+    chip('p3', 'Rust'),
+    { ...chip('p4', 'Rust'), status: 'suggested' as const },
+  ];
+  const owner = { ...sampleOwner, bank: publicBankOf(roles, projects, facts, technologies) };
+  expect(publicPageOf(owner)?.questions).toEqual([
+    'What did Robin do on Moving card payments onto a queue?',
+    'What did Robin do on Shipping label parser?',
+    'What did Robin do at Quillfeather Systems?',
+    'How many projects has Robin used TypeScript on?',
+    'How can I reach Robin?',
+  ]);
+  expect(publicPageOf({ ...owner, chat: false })?.questions).toEqual([]);
 });
 
 test('the suggested questions use the first name of the real profile', () => {

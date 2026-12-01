@@ -129,8 +129,23 @@ export const jobsDismissed = sqliteTable(
 export type FitStrength = { readonly text: string; readonly factIds: ReadonlyArray<string> };
 
 /**
+ * One technology of a posting, matched with the owner's confirmed ones.
+ * `count` is the number of projects of the bank that use it, and 0 when the
+ * bank has none: the technology is missing. `projectIds` holds the latest of
+ * those projects, the latest first.
+ */
+export type FitTechnology = {
+  readonly key: string;
+  readonly name: string;
+  readonly count: number;
+  readonly projectIds: ReadonlyArray<string>;
+};
+
+/**
  * The fit ratings, one for each rated job, with the ID of the job. Only the
  * server writes a row. `rated_at` is null before the first rating ends.
+ * `technologies` is the match of the posting's technologies, as the last
+ * rating made it.
  */
 export const jobsFits = sqliteTable(
   'jobs_fits',
@@ -147,6 +162,10 @@ export const jobsFits = sqliteTable(
       .notNull()
       .default([]),
     gaps: words('gaps'),
+    technologies: text('technologies', { mode: 'json' })
+      .$type<ReadonlyArray<FitTechnology>>()
+      .notNull()
+      .default([]),
     bankVersion: text('bank_version').notNull().default(''),
     requestedAt: at('requested_at').notNull(),
     ratedAt: at('rated_at'),
