@@ -172,6 +172,11 @@ image layer forces a slow copy of that file.
 The image is read-only to a job, and a job writes only to its own container. No
 cache passes from one job to the next.
 
+The resolver of the container has no answer for a name under `localhost`, such
+as `api.eggers-dev.localhost`. A hosted machine answers, because it runs
+systemd-resolved. The journeys need no answer: see
+[names under localhost](./local-development.md#names-under-localhost).
+
 ### Drift
 
 A pin in the repository can move ahead of the image. The job still passes,
