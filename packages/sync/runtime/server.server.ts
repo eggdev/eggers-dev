@@ -10,6 +10,7 @@ import { feed } from '@repo/sync/service/feed';
 import type { LoadRequest } from '@repo/sync/service/feed';
 import { Sessions } from '@repo/sync/service/sessions';
 import { settle } from '@repo/sync/service/settle';
+import { SocketUpgrade } from '@repo/sync/service/socket-upgrade';
 import { SyncGroups } from '@repo/sync/service/sync-groups';
 import { GroupNotAllowed } from '@repo/sync/types/group-not-allowed';
 import { SyncRpcs, transactionsPerPush } from '@repo/sync/types/protocol';
@@ -39,6 +40,16 @@ const noSession = (defect: unknown) => {
 };
 
 /**
+ * The upgrade of the request: the one that the runtime gives in
+ * `SocketUpgrade`, with the socket tagged by `tags`, or else the request's own.
+ */
+const upgradeOf = (request: HttpServerRequest.HttpServerRequest, tags: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const upgrade = yield* SocketUpgrade;
+    return upgrade?.(tags) ?? request.upgrade;
+  });
+
+/**
  * Accepts the upgrade of a socket with no session, and closes it at once
  * with its code. A browser cannot read the status of a refused upgrade, but
  * it reads the close code, so a client that was offline when its session
@@ -46,7 +57,7 @@ const noSession = (defect: unknown) => {
  */
 const endedSocket = (request: HttpServerRequest.HttpServerRequest, code: SessionCloseCode) =>
   Effect.gen(function* () {
-    const socket = yield* Effect.orDie(request.upgrade);
+    const socket = yield* Effect.orDie(yield* upgradeOf(request, []));
     yield* closeWith(yield* socket.writer, code);
     return HttpServerResponse.empty();
   });
@@ -58,7 +69,8 @@ const endedSocket = (request: HttpServerRequest.HttpServerRequest, code: Session
  * gives it a request whose upgrade also tracks the socket. `SocketEnds`
  * ties each RPC client to its socket, so a call can close it with code 4401
  * too. A request from an origin that `SYNC_ORIGINS` does not list gets 403
- * before the upgrade.
+ * before the upgrade. In a Durable Object, the upgrade comes from
+ * `SocketUpgrade`, and it tags the socket with the user ID of its actor.
  */
 const trackedWebsocket = Layer.effect(RpcServer.Protocol)(
   Effect.gen(function* () {
@@ -81,9 +93,10 @@ const trackedWebsocket = Layer.effect(RpcServer.Protocol)(
         if (typeof actor === 'number') {
           return yield* endedSocket(request, actor);
         }
+        const upgrade = yield* upgradeOf(request, [actor.userId]);
         const tracked: HttpServerRequest.HttpServerRequest = Object.create(request, {
           upgrade: {
-            value: request.upgrade.pipe(
+            value: upgrade.pipe(
               Effect.tap((socket) =>
                 Effect.andThen(sessions.track(actor.userId, socket), ends.carry(socket)),
               ),
