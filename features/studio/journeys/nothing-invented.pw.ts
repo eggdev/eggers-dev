@@ -13,9 +13,10 @@
  * | Add a role, a project and two facts | The status line says "All changes saved" | text assertions |
  * | Type a job with its posting and add it | The job opens, and its rating starts by itself, or the screen says the model is not connected | text assertions |
  * | Wait for the rating, when the model is connected | Each fact under a strength is one of the two facts of the bank, word for word, and each number in a strength stands in a fact under it | text assertions |
+ * | Write the resume, when the model is connected | Each resume line starts a sentence of a fact shown under it, and that fact is one of the two facts of the bank, word for word | text assertions |
  * | Read the job, when the model is not connected | It says "The studio's model is not connected.", and shows no score, no strength and no button to rate | text assertions |
  *
- * Failure condition: a strength shows a sentence that the bank does not hold, or a number that none of its facts holds, or the screen offers a rating that cannot run.
+ * Failure condition: a strength or a resume line shows a sentence that the bank does not hold, or a number that none of its facts holds, or the screen offers a rating that cannot run.
  * Driver: `mise exec -- bun run journey nothing-invented`
  * Evidence: the Playwright list output, an annotation that names the branch that ran, and a trace in `test-results/journeys/` on failure
  * Limits: the dev servers decide whether the model is connected, so one run proves one branch, and the annotation names it. The server check that drops an unknown fact and an invented number is proven with a scripted model by `packages/jobs/jobs/rate-job.test.ts`, in each run.
@@ -36,6 +37,9 @@ const posting =
 /** The numbers in a text, as the server check reads them. */
 const numbersIn = (text: string) =>
   [...text.matchAll(/\d+(?:[.,]\d+)*/gu)].map((match) => match[0].replaceAll(',', ''));
+
+/** Text with its whitespace collapsed, as the server check compares it. */
+const normalized = (text: string) => text.replaceAll(/\s+/gu, ' ').trim();
 
 test('a fit rating shows only what the bank holds, or says why it cannot run', async ({
   page,
@@ -81,6 +85,10 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
       description: 'The model is not connected, so the screen says so and no rating ran.',
     });
     await expect(page.getByRole('button', { name: /^Rate/u })).toHaveCount(0);
+    await expect(
+      page.getByText('Resumes need the studio model, which is not connected.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Write resume', exact: true })).toHaveCount(0);
     await expect(strengths).toHaveCount(0);
     await expect(page.getByLabel(/^Score/u)).toHaveCount(0);
     return;
@@ -90,7 +98,8 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
   );
   test.info().annotations.push({
     type: 'branch',
-    description: 'The model is connected, and each strength was checked against the bank.',
+    description:
+      'The model is connected, and each strength and each resume line was checked against the bank.',
   });
   // The list of strengths follows its heading. Each item holds the strength, then each fact under it.
   const list = strengths.locator('xpath=following-sibling::*[1]');
@@ -106,6 +115,38 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
     const known = new Set(cited.flatMap(numbersIn));
     for (const number of numbersIn(strength)) {
       expect(known.has(number), `${number} in "${strength}" stands in no cited fact`).toBe(true);
+    }
+  }
+
+  // The resume: write it, then hold each line against the facts shown under it.
+  await page.getByRole('button', { name: 'Write resume', exact: true }).click();
+  const lines = page
+    .getByRole('list', { name: /^Lines of /u })
+    .locator(':scope > [role="listitem"]');
+  const resumeFailed = page.getByText(/^The studio could not write this resume\./u);
+  await expect(lines.first().or(resumeFailed)).toBeVisible({ timeout: 90_000 });
+  expect(
+    await resumeFailed.isVisible(),
+    'The model call failed, so no resume can be checked.',
+  ).toBe(false);
+  for (const row of await lines.all()) {
+    const text = normalized(await row.getByRole('textbox').inputValue());
+    await row.getByRole('button', { name: 'Facts behind this line' }).click();
+    const shown = row.getByRole('group', { name: 'Facts behind this line' }).locator(':scope > *');
+    const items = await shown.all();
+    const cited = await Promise.all(
+      items.map(async (item) => {
+        const sentence = await item.locator(':scope > *').first().textContent();
+        return normalized(sentence ?? '');
+      }),
+    );
+    expect(cited.length).toBeGreaterThan(0);
+    for (const fact of cited) {
+      expect(facts).toContain(fact);
+      expect(
+        fact.startsWith(text) || fact.includes(`. ${text}`),
+        `"${text}" starts no sentence of "${fact}"`,
+      ).toBe(true);
     }
   }
 });

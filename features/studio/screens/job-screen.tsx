@@ -6,6 +6,7 @@ import { StageSelect, dayLabel, jobLine } from '@features/studio/components/job-
 import { EmptyState, SectionTitle, detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
+import { ResumeScreen } from '@features/studio/screens/resume-screen';
 import { Button } from '@repo/design-system/ui/button';
 import { cn, focusRing } from '@repo/design-system/ui/cn';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
@@ -190,7 +191,11 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
-      <FitPanel job={job} />
+      {/* The fit panel loads after the job, so its space is held to keep the page from shifting. */}
+      <View className="min-h-48 gap-4">
+        <FitPanel job={job} />
+      </View>
+      <ResumeScreen id={job.id} />
       {own ? <OwnFields job={job} track={saving.track} /> : null}
       {own ? null : (
         <View className="gap-3">

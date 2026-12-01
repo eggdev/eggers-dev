@@ -7,7 +7,8 @@ import { useBankVersion } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import { rateJob } from '@repo/jobs/contract/jobs';
-import type { Fit, FitProblem, Job } from '@repo/jobs/contract/jobs';
+import type { Fit, Job } from '@repo/jobs/contract/jobs';
+import type { FitProblem } from '@repo/jobs/contract/problems';
 import { useFit, useModelConnected } from '@repo/jobs/ui/use-jobs';
 import { usePendingCommand, useRecords } from '@repo/sync/ui/sync-provider';
 import type { ReactNode } from 'react';
@@ -21,7 +22,7 @@ import { View } from 'react-native';
  */
 
 /** Why a rating did not run or did not finish, in plain words. */
-const fitProblemSentences: Record<Exclude<FitProblem, ''>, string> = {
+export const fitProblemSentences: Record<Exclude<FitProblem, ''>, string> = {
   'not-connected': "The studio's model is not connected.",
   'empty-bank': 'Your knowledge bank holds no facts yet.',
   'no-posting': 'This job has no posting text.',

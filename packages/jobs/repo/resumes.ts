@@ -1,0 +1,43 @@
+import { resumeRecord } from '@repo/jobs/contract/resume';
+import { jobsResumes } from '@repo/jobs/repo/schema';
+import type { ResumeRow } from '@repo/jobs/repo/schema';
+import { deleteChange, upsertChange } from '@repo/sync/contract/change';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
+import { storedRow } from '@repo/sync/service/stored-row';
+import { and, eq, getTableName } from 'drizzle-orm';
+import { Effect } from 'effect';
+
+const recordOf = (row: ResumeRow) => ({
+  id: row.id,
+  state: row.state,
+  problem: row.problem,
+  bankVersion: row.bankVersion,
+  lines: row.lines.map((line) => ({ ...line, factIds: [...line.factIds] })),
+  updatedAt: row.updatedAt.toISOString(),
+});
+export const resumeChange = (row: ResumeRow) =>
+  upsertChange(resumeRecord, recordOf(row), { organizationId: row.organizationId });
+export const resumeRemoval = (row: ResumeRow) =>
+  deleteChange(resumeRecord, recordOf(row), { organizationId: row.organizationId });
+export function findResume(db: DrizzleDatabase, organizationId: string, id: string) {
+  return db
+    .select()
+    .from(jobsResumes)
+    .where(and(eq(jobsResumes.organizationId, organizationId), eq(jobsResumes.id, id)))
+    .pipe(Effect.map((rows) => rows[0]));
+}
+export function saveResume(db: DrizzleDatabase, row: ResumeRow) {
+  const { id: _id, organizationId: _organizationId, ...fields } = row;
+  return db
+    .insert(jobsResumes)
+    .values(row)
+    .onConflictDoUpdate({ target: [jobsResumes.organizationId, jobsResumes.id], set: fields })
+    .returning()
+    .pipe(Effect.flatMap(storedRow(getTableName(jobsResumes))));
+}
+export function deleteResume(db: DrizzleDatabase, organizationId: string, id: string) {
+  return db
+    .delete(jobsResumes)
+    .where(and(eq(jobsResumes.organizationId, organizationId), eq(jobsResumes.id, id)))
+    .returning();
+}
