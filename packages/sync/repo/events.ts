@@ -1,7 +1,8 @@
 import { syncCounters, syncEvents, syncRecords, syncTransactions } from '@repo/sync/repo/schema';
+import { inChunks, overlapsJson, rowsPerInsert } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import type { Change, Delta } from '@repo/sync/types/protocol';
-import { and, arrayOverlaps, asc, eq, gt, max, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, max, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /**
@@ -42,12 +43,17 @@ export function findTransaction(
 const recordKey = (change: { readonly model: string; readonly id: string }) =>
   `${change.model}\u0000${change.id}`;
 
-/** The groups of each record before this event, from its stored state. A deleted record had none. */
+/**
+ * The groups of each record before this event, from its stored state. A
+ * deleted record had none. The keys go in as one JSON parameter of
+ * `[model, id]` pairs, so an event of any size binds three parameters.
+ */
 function groupsBefore(db: DrizzleDatabase, organizationId: string, changes: ReadonlyArray<Change>) {
   const keys = [...new Map(changes.map((change) => [recordKey(change), change])).values()];
   if (keys.length === 0) {
     return Effect.succeed(new Map<string, ReadonlyArray<string>>());
   }
+  const pairs = JSON.stringify(keys.map((change) => [change.model, change.id]));
   return db
     .select({
       model: syncRecords.model,
@@ -59,11 +65,8 @@ function groupsBefore(db: DrizzleDatabase, organizationId: string, changes: Read
     .where(
       and(
         eq(syncRecords.organizationId, organizationId),
-        or(
-          ...keys.map((change) =>
-            and(eq(syncRecords.model, change.model), eq(syncRecords.recordId, change.id)),
-          ),
-        ),
+        sql`exists (select 1 from json_each(${pairs}) as pair
+          where pair.value ->> 0 = ${syncRecords.model} and pair.value ->> 1 = ${syncRecords.recordId})`,
       ),
     )
     .pipe(
@@ -95,7 +98,11 @@ function withLeft(changes: ReadonlyArray<Change>, groups: Map<string, ReadonlyAr
   });
 }
 
-/** Writes the last state of each record that the changes touch. The last change of a record wins. */
+/**
+ * Writes the last state of each record that the changes touch. The last
+ * change of a record wins. A row binds 7 parameters, so the rows go in chunks
+ * of 14, under the 100 of one statement.
+ */
 function saveRecords(
   db: DrizzleDatabase,
   organizationId: string,
@@ -112,30 +119,28 @@ function saveRecords(
     data: change.data,
     deleted: change.action === 'delete',
   }));
-  if (rows.length === 0) {
-    return Effect.void;
-  }
-  return db
-    .insert(syncRecords)
-    .values(rows)
-    .onConflictDoUpdate({
-      target: [syncRecords.organizationId, syncRecords.model, syncRecords.recordId],
-      set: {
-        groups: sql`excluded.groups`,
-        syncId: sql`excluded.sync_id`,
-        data: sql`excluded.data`,
-        deleted: sql`excluded.deleted`,
-      },
-    })
-    .pipe(Effect.asVoid);
+  return inChunks(rows, rowsPerInsert(syncRecords), (chunk) =>
+    db
+      .insert(syncRecords)
+      .values([...chunk])
+      .onConflictDoUpdate({
+        target: [syncRecords.organizationId, syncRecords.model, syncRecords.recordId],
+        set: {
+          groups: sql`excluded.groups`,
+          syncId: sql`excluded.sync_id`,
+          data: sql`excluded.data`,
+          deleted: sql`excluded.deleted`,
+        },
+      }),
+  );
 }
 
 /**
- * Appends one event. It locks the organization's counter row, so two writes
- * in one organization get sync IDs in commit order. Run it inside the
- * transaction that wrote the changes. After the lock, it reads the stored
- * state of each record, so each change names the groups that its record
- * leaves, and it writes the new state. The event's groups are the groups of
+ * Appends one event. Run it inside the transaction that wrote the changes.
+ * SQLite has one writer, and the Durable Object runs one transaction at a
+ * time, so two writes in one organization get sync IDs in commit order with
+ * no row lock. It reads the stored state of each record, so each change
+ * names the groups that its record leaves, and it writes the new state. The event's groups are the groups of
  * all its changes, with the groups that they leave, so the clients of an old
  * group find the event. It returns the changes as stored.
  */
@@ -150,8 +155,7 @@ export function appendEvent(
     const [counter] = yield* db
       .select()
       .from(syncCounters)
-      .where(eq(syncCounters.organizationId, organizationId))
-      .for('update');
+      .where(eq(syncCounters.organizationId, organizationId));
     const syncId = counter?.nextSyncId ?? 1;
     yield* db
       .update(syncCounters)
@@ -165,34 +169,6 @@ export function appendEvent(
     yield* db.insert(syncEvents).values({ organizationId, syncId, transactionId, changes, groups });
     return { syncId, changes };
   });
-}
-
-/**
- * Builds the state of each record from the events of the log, when the log
- * has events and no state yet. A server before the state table kept none, so
- * this runs once after the migration that adds it. The last change of each
- * record wins, and a later run finds rows and does nothing.
- */
-export function fillRecords(db: DrizzleDatabase) {
-  return db
-    .execute(
-      sql`insert into ${syncRecords} (organization_id, model, record_id, groups, sync_id, data, deleted)
-        select distinct on (event.organization_id, item.change->>'model', item.change->>'id')
-          event.organization_id,
-          item.change->>'model',
-          item.change->>'id',
-          array(select jsonb_array_elements_text(item.change->'groups')),
-          event.sync_id,
-          nullif(item.change->'data', 'null'::jsonb),
-          item.change->>'action' = 'delete'
-        from ${syncEvents} as event
-          cross join lateral jsonb_array_elements(event.changes) with ordinality as item(change, position)
-        where not exists (select 1 from ${syncRecords})
-        order by event.organization_id, item.change->>'model', item.change->>'id',
-          event.sync_id desc, item.position desc
-        on conflict do nothing`,
-    )
-    .pipe(Effect.asVoid);
 }
 
 /** The newest sync ID of an organization, or 0 when its log is empty. */
@@ -220,9 +196,10 @@ function deltasOf(
 }
 
 /**
- * Up to `limit` events after `lastSyncId` that touch `groups`, oldest first, with every change they store. `last` is
- * the sync ID of the last event read, so the next page starts after it. The
- * caller picks what a client sees.
+ * Up to `limit` events after `lastSyncId` that touch `groups`, oldest first,
+ * with every change they store. `last` is the sync ID of the last event read,
+ * so the next page starts after it. The client's groups go in as one JSON
+ * parameter. The caller picks what a client sees.
  */
 export function eventsAfter(
   db: DrizzleDatabase,
@@ -238,7 +215,7 @@ export function eventsAfter(
       and(
         eq(syncEvents.organizationId, organizationId),
         gt(syncEvents.syncId, lastSyncId),
-        arrayOverlaps(syncEvents.groups, [...groups]),
+        overlapsJson(syncEvents.groups, groups),
       ),
     )
     .orderBy(asc(syncEvents.syncId))

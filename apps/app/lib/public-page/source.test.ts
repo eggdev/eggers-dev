@@ -20,7 +20,7 @@ const profile = {
 /** A stand-in API that answers each read with one body and status. */
 function api(body: unknown, status = 200) {
   const server = Bun.serve({ port: 0, fetch: () => Response.json(body, { status }) });
-  process.env.API_ORIGIN = server.url.origin;
+  process.env.DEV_API_URL = server.url.origin;
   return server;
 }
 
@@ -30,7 +30,7 @@ afterEach(() => {
   for (const server of started.splice(0)) {
     server.stop(true);
   }
-  delete process.env.API_ORIGIN;
+  delete process.env.DEV_API_URL;
 });
 
 /** The response that `readPublicPage` throws, or undefined when it returns. */
@@ -51,7 +51,7 @@ test('the page shows the profile that the API returns, and nothing before the fi
 });
 
 test('an API that cannot be reached gives a plain 503 page with Retry-After, and no profile', async () => {
-  process.env.API_ORIGIN = 'http://127.0.0.1:9';
+  process.env.DEV_API_URL = 'http://127.0.0.1:9';
   const response = await thrown();
   expect(response?.status).toBe(503);
   expect(response?.headers.get('retry-after')).toBe('30');
@@ -77,7 +77,7 @@ function routes(bodies: Readonly<Record<string, unknown>>) {
       return body === undefined ? new Response('', { status: 404 }) : Response.json(body);
     },
   });
-  process.env.API_ORIGIN = server.url.origin;
+  process.env.DEV_API_URL = server.url.origin;
   return server;
 }
 

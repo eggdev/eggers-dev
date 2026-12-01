@@ -29,12 +29,12 @@ test('a profile record becomes a row and comes back the same', () => {
   expect(toRecord(toRow(record, 'org-a'))).toEqual(record);
 });
 
-test('a row from before the search fields reads with the switch on and each search field empty', async () => {
+test('a row written with only its required fields reads with the switch on and each search field empty', async () => {
   const stored = await Effect.runPromise(
     Effect.gen(function* () {
       const db = yield* Database;
-      yield* db.execute(
-        sql`insert into profiles (id, organization_id, name, updated_at) values (${profileId}, ${testActor.organizationId}, 'Robin Vale', now())`,
+      yield* db.run(
+        sql`insert into profiles (id, organization_id, name, updated_at) values (${profileId}, ${testActor.organizationId}, 'Robin Vale', ${Date.now()})`,
       );
       return yield* findProfile(db, testActor.organizationId);
     }).pipe(Effect.provide(ProfileTest())),

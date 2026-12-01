@@ -9,7 +9,7 @@ package `packages/model`, on the server only.
 | Which model runs?              | Claude Haiku 5.5, with the ID `claude-haiku-5-5`, in `modelId` of `service/model.ts`      |
 | Which library calls it?        | The official SDK `@anthropic-ai/sdk`, at a pinned version                                 |
 | Where does the live code live? | `ModelLive` in `packages/model/runtime/claude.server.ts`                                  |
-| Who provides it?               | The composition root of the API, `apps/api/src/main.ts`                                   |
+| Who provides it?               | The composition root of the API, `apps/api/src/space.ts`                                  |
 | Which settings does it read?   | `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, in `config/model.ts`                        |
 | What happens with no key?      | `Model.connected` is false. `ask` and `chat` fail with `not-connected` and call nothing   |
 | How does a test run it?        | `fakeModel()` in `testing/model.ts` answers from a script. `ModelNotConnected` has no key |

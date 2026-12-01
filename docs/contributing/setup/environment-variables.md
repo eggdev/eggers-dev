@@ -43,36 +43,40 @@ startup with an error that names the variable.
 
 ## Variables
 
-| Name                  | Required | Secret | Purpose                                                           |
-| --------------------- | -------- | ------ | ----------------------------------------------------------------- |
-| `DATABASE_URL`        | No       | Yes    | A Postgres server. Without it, the API runs PGlite                |
-| `PGLITE_DIR`          | No       | No     | The PGlite data folder. The default is `.data/pglite`             |
-| `PORT`                | No       | No     | The API port. The default is 4000                                 |
-| `DEV_USER_ID`         | No       | No     | The development actor's user ID                                   |
-| `DEV_ORGANIZATION_ID` | No       | No     | The development actor's organization ID                           |
-| `SYNC_ORIGINS`        | Deployed | No     | Origins that may open the sync socket, comma-separated            |
-| `SYNC_LOG_KEEP_DAYS`  | No       | No     | Days of sync events to keep. Without it, the log keeps all        |
-| `ANTHROPIC_API_KEY`   | No       | Yes    | The key of the Claude API. Without it, the model is not connected |
-| `ANTHROPIC_BASE_URL`  | No       | No     | Another address for the Claude API, such as Cloudflare AI Gateway |
-| `API_ORIGIN`          | Deployed | No     | The API that the server render of `/` reads                       |
-| `SITE_ORIGIN`         | Deployed | No     | The public origin, for the canonical link and the sitemap         |
-| `ONE_BUFFERED_SSR`    | Deployed | No     | `1` buffers the server render, so it keeps the native web styles  |
-| `WEB_DEPLOY`          | No       | No     | `cloudflare` builds the web client as a Cloudflare Worker         |
-| `API_IDENTITY`        | Deployed | No     | `cloudflare-access` checks Access tokens. The image sets it       |
-| `ACCESS_TEAM_DOMAIN`  | Deployed | Yes    | The Cloudflare Access team domain that signs the tokens           |
-| `ACCESS_AUD`          | Deployed | Yes    | The audience tag of the studio's Access application               |
-| `ACCESS_OWNER_EMAIL`  | Deployed | Yes    | The owner's email, the one identity the API accepts               |
+| Name                  | Required | Secret | Purpose                                                                   |
+| --------------------- | -------- | ------ | ------------------------------------------------------------------------- |
+| `PORT`                | No       | No     | The API port in development. The default is 4000                          |
+| `HOST`                | No       | No     | The API address in development. The default is 127.0.0.1                  |
+| `NODE_ENV`            | Deployed | No     | `production` in the API Worker, `development` in `apps/api/dev.ts`        |
+| `DEV_USER_ID`         | No       | No     | The development actor's user ID                                           |
+| `DEV_ORGANIZATION_ID` | No       | No     | The development actor's organization ID                                   |
+| `SYNC_ORIGINS`        | Deployed | No     | Origins that may open the sync socket, comma-separated                    |
+| `SYNC_LOG_KEEP_DAYS`  | No       | No     | Days of sync events to keep. Without it, the log keeps all                |
+| `ANTHROPIC_API_KEY`   | No       | Yes    | The key of the Claude API. Without it, the model is not connected         |
+| `ANTHROPIC_BASE_URL`  | No       | No     | Another address for the Claude API, such as Cloudflare AI Gateway         |
+| `DEV_API_URL`         | No       | No     | The API that the dev server of the web app reads. The dev command sets it |
+| `SITE_ORIGIN`         | Deployed | No     | The public origin, for the canonical link and the sitemap                 |
+| `ONE_BUFFERED_SSR`    | Deployed | No     | `1` buffers the server render, so it keeps the native web styles          |
+| `WEB_DEPLOY`          | No       | No     | `cloudflare` builds the web client as a Cloudflare Worker                 |
+| `API_IDENTITY`        | Deployed | No     | `cloudflare-access` checks Access tokens. The API Worker sets it          |
+| `ACCESS_TEAM_DOMAIN`  | Deployed | Yes    | The Cloudflare Access team domain that signs the tokens                   |
+| `ACCESS_AUD`          | Deployed | Yes    | The audience tag of the studio's Access application                       |
+| `ACCESS_OWNER_EMAIL`  | Deployed | Yes    | The owner's email, the one identity the API accepts                       |
 
 <!-- kickoff: One row for each other variable that exists at kickoff. -->
 
 The deployed values live in the Wrangler config of each Worker, and the
-secrets in Cloudflare. See [deploy](./deploy.md#secrets).
+secrets in Cloudflare. See [deploy](./deploy.md#secrets). The Durable Object
+of the API reads each variable and secret of its Worker with Effect `Config`,
+through `ConfigProvider.fromEnv`, so the API reads no `process.env`.
 
 ## The Claude API in development
 
-Put the key in `apps/api/.env.local`, which git ignores. Bun loads the file
-when the API starts. Restart the API after a change, since it reads the key
-once. Never commit the key, and never print it.
+Put the key in `apps/api/.env.local`, which git ignores. Wrangler loads the
+file when the API starts, and a variable of the environment wins over it, so
+`ANTHROPIC_API_KEY= mise exec -- bun run dev` runs with no model. Restart the
+API after a change, since it reads the key once. Never commit the key, and
+never print it.
 
 ```sh
 ANTHROPIC_API_KEY=<the key>

@@ -14,8 +14,10 @@ export type Ended = { readonly closed: number; readonly othersTold: boolean };
 /**
  * The open sync sockets of each user. A sign-out ends the session: identity
  * calls `end` with the user, and each of that user's sockets closes with
- * code 4401, in each process of the server. `end` closes the sockets of its
- * own process, and tells the others through `Wake`.
+ * code 4401, in each process of the server. A Durable Object gets this
+ * service from `hibernationSockets` of `runtime/hibernation.server.ts`: it
+ * finds the user's sockets by their tag, so it closes them also while the
+ * object sleeps.
  */
 export class Sessions extends Context.Service<
   Sessions,
@@ -30,6 +32,11 @@ export class Sessions extends Context.Service<
   }
 >()('sync/Sessions') {}
 
+/**
+ * The sessions of a server that runs as Bun processes, as the tests run it.
+ * `end` closes the sockets of its own process, and tells the others through
+ * `Wake`.
+ */
 export const SessionsLive = Layer.effect(Sessions)(
   Effect.gen(function* () {
     const wake = yield* Wake;

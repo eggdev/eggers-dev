@@ -3,8 +3,7 @@ import { expect, test } from 'bun:test';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { record } from '@repo/sync/contract/record';
-import { fillRecords } from '@repo/sync/repo/events';
-import { syncCounters, syncEvents, syncRecords } from '@repo/sync/repo/schema';
+import { syncEvents, syncRecords } from '@repo/sync/repo/schema';
 import { Database } from '@repo/sync/service/database';
 import { EventLog, eventLog } from '@repo/sync/service/event-log';
 import { DatabaseTest } from '@repo/sync/testing/database';
@@ -126,88 +125,4 @@ test('the record state follows each change of one event, and a delete marks it',
     },
     { recordId: 'b', groups: ['space:x'], syncId: 2, data: { id: 'b', title: 'b' }, deleted: true },
   ]);
-});
-
-test('a log with events and no record state gets the state of each record from its events', async () => {
-  const result = await withDatabase(
-    Effect.gen(function* () {
-      const log = yield* EventLog;
-      const db = yield* Database;
-      // Events that an older server wrote: it kept no record state.
-      yield* db.insert(syncEvents).values([
-        {
-          organizationId: 'org-a',
-          syncId: 1,
-          transactionId: 't1',
-          changes: [change('a', ['space:x']), change('b', ['space:x'])],
-          groups: ['space:x'],
-        },
-        {
-          organizationId: 'org-a',
-          syncId: 2,
-          transactionId: 't2',
-          changes: [change('a', ['space:y'])],
-          groups: ['space:y'],
-        },
-        {
-          organizationId: 'org-a',
-          syncId: 3,
-          transactionId: 't3',
-          changes: [{ ...change('b', ['space:x']), action: 'delete', data: null }],
-          groups: ['space:x'],
-        },
-        {
-          organizationId: 'org-b',
-          syncId: 1,
-          transactionId: 't4',
-          changes: [change('a', ['org:b'])],
-          groups: ['org:b'],
-        },
-      ]);
-      yield* db.insert(syncCounters).values([
-        { organizationId: 'org-a', nextSyncId: 4 },
-        { organizationId: 'org-b', nextSyncId: 2 },
-      ]);
-      yield* fillRecords(db);
-      const filled = yield* db
-        .select()
-        .from(syncRecords)
-        .orderBy(syncRecords.organizationId, syncRecords.recordId);
-      // A second run changes nothing, and the next move names the group that it left.
-      yield* fillRecords(db);
-      const again = yield* db.select().from(syncRecords);
-      yield* log.commit('org-a', 't5', () => Effect.succeed([change('a', ['space:z'])]));
-      const events = yield* eventRows(db);
-      return { filled, again: again.length, left: events[3]?.left };
-    }),
-  );
-  // Each row also holds its model, which this match leaves out.
-  expect(result.filled).toMatchObject([
-    {
-      organizationId: 'org-a',
-      recordId: 'a',
-      groups: ['space:y'],
-      syncId: 2,
-      data: { id: 'a', title: 'a' },
-      deleted: false,
-    },
-    {
-      organizationId: 'org-a',
-      recordId: 'b',
-      groups: ['space:x'],
-      syncId: 3,
-      data: null,
-      deleted: true,
-    },
-    {
-      organizationId: 'org-b',
-      recordId: 'a',
-      groups: ['org:b'],
-      syncId: 1,
-      data: { id: 'a', title: 'a' },
-      deleted: false,
-    },
-  ]);
-  expect(result.again).toBe(3);
-  expect(result.left).toEqual([['space:y']]);
 });

@@ -1,34 +1,38 @@
-// The API Worker and its Cloudflare Container. The Worker forwards each
-// request to one container, which runs the Bun API of apps/api/Dockerfile.
+// The API Worker and its one Durable Object, the owner's space, which holds
+// every table in SQLite, the sync sockets and the alarm of the jobs.
 // tools/cloudflare-deploy.ts deploys it before the web Worker, so a new
 // schema is in place before a client uses it. See
-// docs/contributing/setup/deploy.md.
+// docs/contributing/setup/deploy.md and
+// docs/contributing/decisions/0009-durable-object-sqlite.md.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "eggers-dev-api",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
+  // The paths of eggers.dev that the API serves. The web Worker has
+  // eggers.dev/*, and the more specific route wins. Access guards each one as
+  // part of the studio. The web Worker reads the public routes through its
+  // service binding, so the API has no host name of its own.
   "routes": [
-    // The sync socket, on the origin of the page. The web Worker has
-    // eggers.dev/*, and the more specific route wins.
+    // The sync socket.
     { "pattern": "eggers.dev/sync*", "zone_name": "eggers.dev" },
-    // The Home chat of the studio, on the origin of the page. Access guards
-    // it as a path under eggers.dev/studio.
+    // The Home chat of the studio.
     { "pattern": "eggers.dev/studio/chat*", "zone_name": "eggers.dev" },
-    // The address the server render of the public page reads the API from.
-    // A Worker cannot fetch a route of its own zone, but it can fetch a
-    // custom domain.
-    { "pattern": "api.eggers.dev", "custom_domain": true },
+    // The MCP endpoint, for the owner's own agents.
+    { "pattern": "eggers.dev/mcp*", "zone_name": "eggers.dev" },
   ],
   "vars": {
     "SYNC_ORIGINS": "https://eggers.dev",
+    "NODE_ENV": "production",
+    // Each studio request must carry the owner's Cloudflare Access token.
+    // See apps/api/src/access.ts.
+    "API_IDENTITY": "cloudflare-access",
   },
   // Each value lives in 1Password, and the owner sets each one once with
   // `wrangler secret put`. See docs/contributing/setup/deploy.md.
   "secrets": {
     "required": [
-      "DATABASE_URL",
       "ANTHROPIC_API_KEY",
       "ANTHROPIC_BASE_URL",
       // The Cloudflare Access application in front of the studio. The API
@@ -38,25 +42,16 @@
       "ACCESS_OWNER_EMAIL",
     ],
   },
-  "containers": [
-    {
-      "class_name": "Api",
-      "image": "./Dockerfile",
-      "image_build_context": "../..",
-      // One process holds every sync socket, so the API runs one instance.
-      "max_instances": 1,
-      "instance_type": "basic",
-      // A rollout gives the old container a minute to finish its requests.
-      "rollout_active_grace_period": 60,
-    },
-  ],
-  // A container runs inside a Durable Object, which Cloudflare requires. The
-  // API keeps nothing in its storage: Postgres holds every record.
+  // One object, named `owner`, serves every request. See apps/api/src/space.ts.
   "durable_objects": {
-    "bindings": [{ "name": "API", "class_name": "Api" }],
+    "bindings": [{ "name": "SPACE", "class_name": "Space" }],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Api"] }],
-  // Wakes the API each hour, so the jobs of each schedule run.
-  "triggers": { "crons": ["0 * * * *"] },
+  "migrations": [
+    // The class of the earlier Container. worker.ts keeps an empty `Api`: a
+    // deploy that drops the class deletes its objects, a one-way door. See
+    // docs/contributing/setup/deploy.md#only-if-you-deployed-the-container-build.
+    { "tag": "v1", "new_sqlite_classes": ["Api"] },
+    { "tag": "v2", "new_sqlite_classes": ["Space"] },
+  ],
   "observability": { "enabled": true },
 }

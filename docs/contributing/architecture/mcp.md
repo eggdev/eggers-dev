@@ -29,7 +29,9 @@ to the agent surface.
   as the sync socket. The `EventLog` service commits it, so each client of the
   organization gets the delta. A repeat of the same call ID commits once.
 - **The actor comes from the request.** `Actors` reads the actor from the
-  request headers, as the sync socket does.
+  request headers, as the sync socket does. Each method needs one, `initialize`
+  and `tools/list` included, and the check runs before the body is read. A
+  body past 64 KB gets 413.
 - **Each command sets who may call it.** The `access` field of the command is
   checked before its server change runs. A `permission` on the command must
   also be granted to the actor's role.

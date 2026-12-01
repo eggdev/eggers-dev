@@ -1,7 +1,7 @@
 import { outboxJobs } from '@repo/sync/repo/schema';
 import type { JobRow } from '@repo/sync/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { and, eq, inArray, lt, lte, or } from 'drizzle-orm';
+import { and, eq, inArray, lt, lte, min, or, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /** A job to write in the outbox. */
@@ -21,40 +21,65 @@ export function insertJob(db: DrizzleDatabase, job: NewJob, now: Date) {
     .onConflictDoNothing();
 }
 
+/** A pending job that is due, or a running job whose lock ended, because its server stopped. */
+const due = (now: Date) =>
+  or(
+    and(eq(outboxJobs.status, 'pending'), lte(outboxJobs.runAt, now)),
+    and(eq(outboxJobs.status, 'running'), lt(outboxJobs.lockedUntil, now)),
+  );
+
 /**
  * Claims up to `limit` due jobs and marks them running until `lockedUntil`.
  * A running job whose lock ended, because its server stopped, is due again.
- * `SKIP LOCKED` lets two servers claim different jobs at the same time.
+ * The claim counts the attempt, so a job that stops its run before it fails,
+ * such as one that ends the invocation, still uses up its attempts. Each
+ * returned row holds the count with this attempt.
+ * One object claims, so the claim needs no row lock: one statement picks the
+ * due jobs in a subquery and marks them, with no list of IDs to bind.
  */
 export function claimJobs(db: DrizzleDatabase, now: Date, lockedUntil: Date, limit: number) {
-  return db.transaction((tx) =>
-    Effect.gen(function* () {
-      const due = yield* tx
-        .select({ id: outboxJobs.id })
-        .from(outboxJobs)
-        .where(
-          or(
-            and(eq(outboxJobs.status, 'pending'), lte(outboxJobs.runAt, now)),
-            and(eq(outboxJobs.status, 'running'), lt(outboxJobs.lockedUntil, now)),
-          ),
-        )
-        .orderBy(outboxJobs.runAt)
-        .limit(limit)
-        .for('update', { skipLocked: true });
-      if (due.length === 0) {
-        return [];
-      }
-      const claimed: ReadonlyArray<JobRow> = yield* tx
-        .update(outboxJobs)
-        .set({ status: 'running', lockedUntil })
-        .where(
-          inArray(
-            outboxJobs.id,
-            due.map((row) => row.id),
-          ),
-        )
-        .returning();
-      return claimed;
+  return db
+    .update(outboxJobs)
+    .set({ status: 'running', lockedUntil, attempts: sql`${outboxJobs.attempts} + 1` })
+    .where(
+      inArray(
+        outboxJobs.id,
+        db
+          .select({ id: outboxJobs.id })
+          .from(outboxJobs)
+          .where(due(now))
+          .orderBy(outboxJobs.runAt)
+          .limit(limit),
+      ),
+    )
+    .returning()
+    .pipe(
+      Effect.map((claimed): ReadonlyArray<JobRow> =>
+        claimed.toSorted((a, b) => a.runAt.getTime() - b.runAt.getTime()),
+      ),
+    );
+}
+
+/**
+ * When the next job falls due: the earliest `run_at` of a pending job, or
+ * `locked_until` of a running one, since a job whose lock ends is due again.
+ * `undefined` when the outbox holds neither. The alarm of the object wakes
+ * then.
+ */
+export function nextJobAt(db: DrizzleDatabase) {
+  return Effect.all([
+    db
+      .select({ at: min(outboxJobs.runAt) })
+      .from(outboxJobs)
+      .where(eq(outboxJobs.status, 'pending')),
+    db
+      .select({ at: min(outboxJobs.lockedUntil) })
+      .from(outboxJobs)
+      .where(eq(outboxJobs.status, 'running')),
+  ]).pipe(
+    Effect.map(([pending, running]) => {
+      const times = [pending[0]?.at, running[0]?.at].flatMap((at) => (at ? [at.getTime()] : []));
+      return times.length === 0 ? undefined : new Date(Math.min(...times));
     }),
   );
 }
@@ -68,8 +93,9 @@ export function finishJob(db: DrizzleDatabase, id: string, now: Date) {
 }
 
 /**
- * Records a failed attempt. The job runs again at `retryAt`, or stays
- * `failed` when `retryAt` is `null`, for a person to read `last_error`.
+ * Records a failed attempt, which the claim counted. The job runs again at
+ * `retryAt`, or stays `failed` when `retryAt` is `null`, for a person to read
+ * `last_error`.
  */
 export function failJob(
   db: DrizzleDatabase,
@@ -84,14 +110,12 @@ export function failJob(
       retryAt
         ? {
             status: 'pending',
-            attempts: job.attempts + 1,
             runAt: retryAt,
             lockedUntil: null,
             lastError: error,
           }
         : {
             status: 'failed',
-            attempts: job.attempts + 1,
             lockedUntil: null,
             lastError: error,
             finishedAt: now,

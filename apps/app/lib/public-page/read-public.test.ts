@@ -31,7 +31,7 @@ function api(answer: (n: number) => Response | Promise<Response>) {
     },
   });
   started.push(server);
-  process.env.API_ORIGIN = server.url.origin;
+  process.env.DEV_API_URL = server.url.origin;
   return { reads: () => reads };
 }
 
@@ -39,11 +39,11 @@ afterEach(() => {
   for (const server of started.splice(0)) {
     server.stop(true);
   }
-  delete process.env.API_ORIGIN;
+  delete process.env.DEV_API_URL;
 });
 
 test('an API that wakes slowly still answers the first visitor', async () => {
-  // A container that starts, connects to Postgres and checks its migrations takes seconds.
+  // A Durable Object that wakes, builds the API and checks its migrations can take seconds.
   api(
     () =>
       new Promise((resolve) => {
@@ -67,7 +67,7 @@ test('an API that stays down reads as unavailable after two tries, within a seco
   expect(await readProfile()).toBe('unavailable');
   expect(stand.reads()).toBe(2);
   expect(performance.now() - before).toBeLessThan(1000);
-  process.env.API_ORIGIN = 'http://127.0.0.1:9';
+  process.env.DEV_API_URL = 'http://127.0.0.1:9';
   expect(await readProfile()).toBe('unavailable');
 });
 

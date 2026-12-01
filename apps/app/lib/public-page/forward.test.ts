@@ -11,15 +11,15 @@ afterEach(() => {
   for (const server of started.splice(0)) {
     server.stop(true);
   }
-  delete process.env.API_ORIGIN;
+  delete process.env.DEV_API_URL;
 });
 
 test('the chat status reads true or false from the API, and false when the API cannot say', async () => {
   const server = Bun.serve({ port: 0, fetch: () => Response.json({ connected: true }) });
   started.push(server);
-  process.env.API_ORIGIN = server.url.origin;
+  process.env.DEV_API_URL = server.url.origin;
   expect(await readChatStatus()).toBe(true);
-  process.env.API_ORIGIN = 'http://127.0.0.1:9';
+  process.env.DEV_API_URL = 'http://127.0.0.1:9';
   expect(await readChatStatus()).toBe(false);
 });
 
@@ -35,7 +35,7 @@ test('a question passes on to the API with the Cloudflare address of the visitor
     },
   });
   started.push(server);
-  process.env.API_ORIGIN = server.url.origin;
+  process.env.DEV_API_URL = server.url.origin;
   const answer = await forwardQuestion(
     new Request('http://page.test/public/chat', {
       method: 'POST',
@@ -72,18 +72,18 @@ test('a question passes on the refusal of the API with its Retry-After, and an u
       Response.json({ reason: 'Slow down.' }, { status: 429, headers: { 'retry-after': '120' } }),
   });
   started.push(server);
-  process.env.API_ORIGIN = server.url.origin;
+  process.env.DEV_API_URL = server.url.origin;
   const limited = await ask();
   expect(limited.status).toBe(429);
   expect(limited.headers.get('retry-after')).toBe('120');
   expect(await limited.json()).toEqual({ reason: 'Slow down.' });
-  process.env.API_ORIGIN = 'http://127.0.0.1:9';
+  process.env.DEV_API_URL = 'http://127.0.0.1:9';
   const unreachable = await ask();
   expect(unreachable.status).toBe(503);
 });
 
 test('the chat route answers only its own page, as JSON, and a body past 64 KB is refused without reading it all', async () => {
-  process.env.API_ORIGIN = 'http://127.0.0.1:9';
+  process.env.DEV_API_URL = 'http://127.0.0.1:9';
   const other = await ask('{}', { ...ownPage, origin: 'https://elsewhere.example' });
   expect(other.status).toBe(403);
   const noOrigin = await ask('{}', { 'content-type': 'application/json' });

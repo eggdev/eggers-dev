@@ -2,6 +2,11 @@
 
 Where each fact lives, and the rules that keep tenants apart.
 
+Every table of the server lives in the SQLite storage of one Durable Object,
+the owner's space ([decision 0009](../decisions/0009-durable-object-sqlite.md)).
+Each package keeps its tables in `repo/schema.ts`, on `drizzle-orm/sqlite-core`.
+The tests and the API under Bun run the same engine through `bun:sqlite`.
+
 | Question                        | Answer                                          |
 | ------------------------------- | ----------------------------------------------- |
 | Which stores exist?             | See the runtime map in the [index](./index.md)  |
@@ -59,9 +64,10 @@ The template's sync engine holds these frozen contracts:
 | The saved pool state, with `groups`, `meta` and `actor`                           | `packages/sync/types/local-database.ts`      |
 
 An event keeps its organization ID, so the log is scoped by tenant too. Its
-`groups` column holds the sync groups of all its changes, with a GIN index.
-An event written before the column existed has no groups, so no client gets
-it. A saved pool state without `groups` and `meta` loads as an empty pool.
+`groups` column holds the sync groups of all its changes, as a JSON array that
+`json_each` reads. `sync_records.groups` holds the groups of a record the same
+way. Neither has an index, so a backlog or snapshot page scans the rows of the
+organization. A saved pool state without `groups` and `meta` loads as an empty pool.
 A saved position without `actor` keeps its copy, and takes the actor that the
 server names first. A waiting transaction row holds `actor` too, with the
 same shape. A row without it takes the actor that the server confirms next.
@@ -96,9 +102,35 @@ once. A row costs about 200 bytes with its index.
 
 <!-- kickoff: Each other frozen contract: each key format, object name and stored JSON shape, with the file that defines it. -->
 
+## SQLite in a Durable Object
+
+The columns follow one map. JSON is `text({ mode: 'json' })`, and a list is a
+JSON array in a text column. A time is `integer({ mode: 'timestamp_ms' })`, and
+a flag is `integer({ mode: 'boolean' })`. Each text primary key says
+`.notNull()`, since SQLite lets a text primary key be NULL.
+
+The object has limits that a repo must keep:
+
+| Limit                              | What a repo does                                                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| One statement binds 100 parameters | A multi-row insert goes through `inChunks` with `rowsPerInsert(table)`. A list of unknown length goes in as one JSON parameter: `inJson` or `overlapsJson` of `service/database.ts`. |
+| One row holds 2 MB                 | A row stays small. An event holds the changes of one transaction, so a large write, such as the first pull of a big job board, commits in parts.                                     |
+| One object holds 10 GB             | The trim and the retention rules above keep the log in bounds.                                                                                                                       |
+
+`DatabaseTest()` refuses a statement with more than 100 parameters. It
+refuses a value or a row over 2 MB too, so a unit test fails where the object
+would.
+`packages/sync/testing/database.test.ts` proves it.
+
+The object is the only writer, and it runs one transaction at a time. So a repo
+takes no row lock: no `FOR UPDATE` and no `SKIP LOCKED`. A storage transaction
+closes the input gate of the object, so a vendor call inside one would stop
+every request.
+
 ## What to read when changing it
 
-- `packages/sync/runtime/database.server.ts`: the PGlite and Postgres drivers
+- `packages/sync/runtime/database.server.ts`: the Durable Object driver
+- `packages/sync/service/database.ts`: the `Database` type and the helpers for the 100-parameter limit
 - `repo/schema.ts` and `repo/migrations/` of each package
 - [Server](./server.md#database) and [migrations](../setup/migrations.md)
 

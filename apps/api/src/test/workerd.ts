@@ -1,0 +1,224 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import nodePath from 'node:path';
+
+/**
+ * The API Worker on the real Workers runtime, for the tests in `apps/api/workerd`:
+ * `wrangler dev` with the stand-in web Worker of `caller/` in front, the
+ * development identity, and a fresh SQLite folder. Wrangler and each workerd
+ * process that it starts run in a process group of their own, and `stop`
+ * ends the whole group, so no runtime outlives the tests.
+ */
+
+const apiFolder = nodePath.join(import.meta.dirname, '../..');
+const wranglerBin = nodePath.join(apiFolder, '../../node_modules/.bin/wrangler');
+
+/** A port that no process listens on now. */
+function freePort(): number {
+  const probe = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() });
+  const { port } = probe;
+  void probe.stop(true);
+  if (port === undefined) {
+    throw new Error('No free port.');
+  }
+  return port;
+}
+
+/** Whether any process of the group still runs. */
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Resolves after `ms`, with a timer, for a deadline. */
+const after = (ms: number) =>
+  new Promise<'late'>((resolve) => {
+    setTimeout(() => resolve('late'), ms);
+  });
+
+export type Runtime = {
+  /** The origin of the caller, such as `http://127.0.0.1:8123`. */
+  readonly origin: string;
+  /** The output of Wrangler so far, for the message of a failed test. */
+  readonly log: () => string;
+  /** Stops Wrangler and each process of its group, and deletes the SQLite folder. */
+  readonly stop: () => Promise<void>;
+};
+
+/**
+ * The config of the API Worker, as `apps/api/wrangler.jsonc` has it, with
+ * `vars` over its variables. `wrangler dev` gives `--var` only to the first
+ * config, the caller, so the settings of the API go in its own config. The
+ * test has no secrets, so the config names none.
+ */
+function apiConfig(vars: Record<string, string>): string {
+  const config = Bun.JSONC.parse(readFileSync(nodePath.join(apiFolder, 'wrangler.jsonc'), 'utf-8'));
+  if (typeof config !== 'object' || config === null || !('vars' in config)) {
+    throw new Error('apps/api/wrangler.jsonc has no vars.');
+  }
+  const own: unknown = config.vars;
+  return JSON.stringify({
+    ...config,
+    // The settings are variables here, and a name may not be both.
+    secrets: undefined,
+    main: nodePath.join(apiFolder, 'src/worker.ts'),
+    vars: { ...(typeof own === 'object' ? own : {}), ...vars },
+  });
+}
+
+/**
+ * Starts `wrangler dev`, and resolves when it is ready. `vars` are the
+ * settings of the API Worker. Wrangler reads no `.env` file and no variable
+ * of this process, so the run is the same on every machine.
+ */
+export async function startRuntime(vars: Record<string, string>): Promise<Runtime> {
+  const port = freePort();
+  const state = mkdtempSync(nodePath.join(tmpdir(), 'eggers-dev-workerd-'));
+  const config = nodePath.join(state, 'api.wrangler.json');
+  writeFileSync(config, apiConfig(vars));
+  const child = Bun.spawn(
+    [
+      wranglerBin,
+      'dev',
+      '-c',
+      'workerd/caller/wrangler.jsonc',
+      '-c',
+      config,
+      '--port',
+      String(port),
+      '--ip',
+      '127.0.0.1',
+      '--inspector-port',
+      String(freePort()),
+      '--persist-to',
+      nodePath.join(state, 'storage'),
+      '--show-interactive-dev-session=false',
+    ],
+    {
+      cwd: apiFolder,
+      env: {
+        PATH: process.env.PATH ?? '',
+        HOME: process.env.HOME ?? '',
+        WRANGLER_SEND_METRICS: 'false',
+        CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+        CI: '1',
+      },
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      detached: true,
+    },
+  );
+  let output = '';
+  const ready = Promise.withResolvers<true>();
+  const read = async (stream: ReadableStream<Uint8Array>) => {
+    const decoder = new TextDecoder();
+    for await (const chunk of stream) {
+      output += decoder.decode(chunk, { stream: true });
+      if (output.includes(`Ready on http://127.0.0.1:${port}`)) {
+        ready.resolve(true);
+      }
+    }
+  };
+  void read(child.stdout);
+  void read(child.stderr);
+  const exited = async () => {
+    const code = await child.exited;
+    ready.reject(new Error(`wrangler dev stopped with exit code ${code}:\n${output}`));
+  };
+  void exited();
+
+  // A test run that ends early, such as after a failed `beforeAll`, still
+  // stops the group.
+  const kill = () => {
+    if (groupAlive(child.pid)) {
+      process.kill(-child.pid, 'SIGKILL');
+    }
+  };
+  process.on('exit', kill);
+
+  const stop = async () => {
+    process.off('exit', kill);
+    if (groupAlive(child.pid)) {
+      process.kill(-child.pid, 'SIGTERM');
+      if ((await Promise.race([child.exited, after(10_000)])) === 'late' || groupAlive(child.pid)) {
+        process.kill(-child.pid, 'SIGKILL');
+        await child.exited;
+      }
+    }
+    rmSync(state, { recursive: true, force: true });
+  };
+
+  if ((await Promise.race([ready.promise, after(60_000)])) === 'late') {
+    await stop();
+    throw new Error(`wrangler dev was not ready within 60 seconds:\n${output}`);
+  }
+  return { origin: `http://127.0.0.1:${port}`, log: () => output, stop };
+}
+
+/** The text of each answer of the fake Claude API, in pieces, with a pause between them. */
+const pieces = ['I built ', 'the payment ', 'ledger.'];
+
+/** One event of the streamed Messages API, as Server-Sent Events. */
+const event = (data: Record<string, unknown>) =>
+  `event: ${String(data.type)}\ndata: ${JSON.stringify(data)}\n\n`;
+
+/**
+ * A stand-in for the Claude API on this machine: each `POST /v1/messages`
+ * streams `pieces` as the Messages API streams an answer, 100 ms apart, so a
+ * test sees the answer leave the Worker piece by piece.
+ */
+export function fakeClaude() {
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch(request) {
+      if (new URL(request.url).pathname !== '/v1/messages' || request.method !== 'POST') {
+        return new Response('not found', { status: 404 });
+      }
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const send = (data: Record<string, unknown>) =>
+            controller.enqueue(encoder.encode(event(data)));
+          send({
+            type: 'message_start',
+            message: {
+              id: 'msg_test',
+              type: 'message',
+              role: 'assistant',
+              model: 'claude-test',
+              content: [],
+              stop_reason: null,
+              stop_sequence: null,
+              usage: { input_tokens: 10, output_tokens: 1 },
+            },
+          });
+          send({
+            type: 'content_block_start',
+            index: 0,
+            content_block: { type: 'text', text: '' },
+          });
+          for (const text of pieces) {
+            send({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+            await after(100);
+          }
+          send({ type: 'content_block_stop', index: 0 });
+          send({
+            type: 'message_delta',
+            delta: { stop_reason: 'end_turn', stop_sequence: null },
+            usage: { output_tokens: 6 },
+          });
+          send({ type: 'message_stop' });
+          controller.close();
+        },
+      });
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+    },
+  });
+  return { url: server.url.origin, pieces, stop: () => server.stop(true) };
+}

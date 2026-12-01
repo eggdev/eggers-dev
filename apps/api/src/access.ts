@@ -14,7 +14,7 @@ import type { JWTVerifyGetKey } from 'jose';
  * docs/contributing/setup/deploy.md#cloudflare-access.
  */
 const accessSettings = Config.all({
-  /** The team domain, such as `https://<team>.cloudflareaccess.com`. Zero Trust > Settings shows it. */
+  /** The team domain, `<team>.cloudflareaccess.com` or `https://<team>.cloudflareaccess.com`. Zero Trust > Settings shows it. */
   teamDomain: Config.String('ACCESS_TEAM_DOMAIN'),
   /** The Application Audience (AUD) tag of the studio application, from its overview page. */
   audience: Config.String('ACCESS_AUD'),
@@ -83,15 +83,25 @@ export function ownerOf(settings: AccessSettings, keys: JWTVerifyGetKey, headers
 }
 
 /**
+ * The origin of the team domain. Zero Trust shows it as a bare host, such as
+ * `team.cloudflareaccess.com`, so a value with no scheme gets `https://`. A
+ * full URL keeps its scheme, and a trailing slash or path goes, so neither
+ * breaks the issuer check.
+ */
+export function teamOrigin(domain: string): string {
+  const value = domain.trim();
+  return new URL(/^[a-z][a-z0-9+.-]*:\/\//iu.test(value) ? value : `https://${value}`).origin;
+}
+
+/**
  * The actors of production: the Access token is checked on each socket and
- * each call, so a request that goes around Access gets nothing. The team
- * domain is read as its origin, so a trailing slash does not break the issuer
- * check. jose keeps the team's keys, and fetches them again on a rotation.
+ * each call, so a request that goes around Access gets nothing. jose keeps
+ * the team's keys, and fetches them again on a rotation.
  */
 export const ActorsAccess = Layer.effect(Actors)(
   accessSettings.pipe(
     Effect.map((read) => {
-      const settings = { ...read, teamDomain: new URL(read.teamDomain).origin };
+      const settings = { ...read, teamDomain: teamOrigin(read.teamDomain) };
       const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', settings.teamDomain));
       return { fromHeaders: (headers: RequestHeaders) => ownerOf(settings, keys, headers) };
     }),

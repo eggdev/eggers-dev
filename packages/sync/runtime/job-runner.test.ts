@@ -4,8 +4,8 @@ import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { job as declareJob } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
-import { jobsNamed } from '@repo/sync/repo/jobs';
-import { syncEvents } from '@repo/sync/repo/schema';
+import { claimJobs, jobsNamed } from '@repo/sync/repo/jobs';
+import { outboxJobs, syncEvents } from '@repo/sync/repo/schema';
 import {
   askForScheduledJobs,
   JobRunner,
@@ -127,7 +127,7 @@ test('a failed job waits longer each time, then stays failed with its error', as
       const [retried] = yield* jobsNamed(db, 'test/broken');
       // Make the job due at once, four more times, to reach the last attempt.
       for (let attempt = 0; attempt < 4; attempt += 1) {
-        yield* db.execute("update sync_jobs set run_at = now() - interval '1 second'");
+        yield* db.update(outboxJobs).set({ runAt: new Date(Date.now() - 1000) });
         yield* runDueJobs([broken]);
       }
       const [failed] = yield* jobsNamed(db, 'test/broken');
@@ -141,6 +141,27 @@ test('a failed job waits longer each time, then stays failed with its error', as
   expect(last?.status).toBe('failed');
   expect(last?.attempts).toBe(5);
   expect([retryWait(0), retryWait(3), retryWait(20)]).toEqual([1000, 8000, 300_000]);
+});
+
+test('a job whose every run stops before it can fail reaches failed after the last attempt', async () => {
+  const lost = await run(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      const outbox = yield* Outbox;
+      yield* outbox.enqueue(db, card, { id: 'lost' }, { id: 'lost', organizationId: 'org-a' });
+      // Five runs that each end the invocation: the job is claimed, and its
+      // lock ends with no finish and no failure recorded.
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        yield* claimJobs(db, new Date(), new Date(Date.now() - 1), 1);
+      }
+      const before = runs;
+      const claimed = yield* runDueJobs([card]);
+      const [row] = yield* jobsNamed(db, 'test/card');
+      return { claimed, ran: runs - before, status: row?.status, error: row?.lastError };
+    }),
+  );
+  expect(lost).toMatchObject({ claimed: 1, ran: 0, status: 'failed' });
+  expect(lost.error).toContain('stopped its run 5 times');
 });
 
 test('a schedule asks for one job each interval, and a job with no runner fails', async () => {

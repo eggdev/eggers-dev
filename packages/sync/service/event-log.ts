@@ -25,7 +25,7 @@ const rowsPerPage = 1000;
  * Each live reader with a connection reads the log again this often, so a
  * lost wake leaves a connection behind for at most this long. When this read
  * finds events that no wake announced, it logs a warning, so each lost wake
- * shows. CL-920 is the root fix: a test of the wake on a real Postgres server.
+ * shows. A server of one process, such as a Durable Object, turns it off.
  */
 const rereadInterval = '30 seconds';
 
@@ -143,14 +143,23 @@ function checkRecords(
  * The event log of a server. It checks each change of a transaction against
  * the records of the contracts that it is given, so a change that a contract
  * does not declare never reaches a client.
+ *
+ * `rereadEvery` is the timed read of each live reader, 30 seconds unless
+ * given. A Durable Object passes `'never'`: a pending timer keeps the object
+ * awake, and it is the only process, so no wake from another process can be
+ * lost. `committed` runs after each commit that appended an event, such as
+ * the close of each socket that slept.
  */
 export function eventLog(
   contracts: ReadonlyArray<Contract>,
   options: {
     readonly pageSize?: number | undefined;
-    readonly rereadEvery?: Duration.Input | undefined;
+    readonly rereadEvery?: Duration.Input | 'never' | undefined;
+    readonly committed?: Effect.Effect<void> | undefined;
   } = {},
 ) {
+  const rereadEvery = options.rereadEvery ?? rereadInterval;
+  const committed = options.committed ?? Effect.void;
   const pageSize = options.pageSize ?? rowsPerPage;
   const declared = new Map(
     contracts
@@ -170,10 +179,9 @@ export function eventLog(
         return signal.kind === 'listening' ? live.wakeAll : Effect.void;
       }).pipe(Effect.forkScoped);
       // No lost signal leaves a connection behind for longer than this. Each loss logs a warning.
-      yield* live.reread.pipe(
-        Effect.repeat(Schedule.spaced(options.rereadEvery ?? rereadInterval)),
-        Effect.forkScoped,
-      );
+      if (rereadEvery !== 'never') {
+        yield* live.reread.pipe(Effect.repeat(Schedule.spaced(rereadEvery)), Effect.forkScoped);
+      }
 
       const commit: Commit = (organizationId, transactionId, write) =>
         Effect.gen(function* () {
@@ -193,6 +201,7 @@ export function eventLog(
           );
           if (result.appended) {
             yield* live.wake(organizationId);
+            yield* committed;
           }
           return result.syncId;
         });

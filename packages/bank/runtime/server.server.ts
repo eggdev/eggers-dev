@@ -9,6 +9,7 @@ import { editProjectServer } from '@repo/bank/commands/edit-project.server';
 import { editRoleServer } from '@repo/bank/commands/edit-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { bankContract } from '@repo/bank/contract/bank';
+import { migrations } from '@repo/bank/repo/migrations';
 import { readPublicBankRoute } from '@repo/bank/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
@@ -16,7 +17,7 @@ import { serverPackage } from '@repo/sync/service/server-package.server';
 
 /** Runs the migrations of the bank tables. drizzle-kit writes them. */
 export function migrateBank(db: DrizzleDatabase) {
-  return migratePackage(db, 'bank', new URL('../repo/migrations', import.meta.url));
+  return migratePackage(db, 'bank', migrations);
 }
 
 /**

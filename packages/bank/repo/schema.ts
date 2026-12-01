@@ -1,4 +1,7 @@
-import { boolean, index, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+/** A time, as milliseconds since the epoch. */
+const at = (name: string) => integer(name, { mode: 'timestamp_ms' });
 
 /*
  * The tables of the knowledge bank. Each row belongs to one organization,
@@ -7,7 +10,7 @@ import { boolean, index, pgTable, primaryKey, text, timestamp } from 'drizzle-or
  */
 
 /** The roles. An empty `end` is a role that the owner holds now. */
-export const bankRoles = pgTable(
+export const bankRoles = sqliteTable(
   'bank_roles',
   {
     id: text('id').notNull(),
@@ -16,9 +19,9 @@ export const bankRoles = pgTable(
     title: text('title').notNull().default(''),
     start: text('start').notNull().default(''),
     end: text('end').notNull().default(''),
-    private: boolean('is_private').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),
+    private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
 );
@@ -26,7 +29,7 @@ export const bankRoles = pgTable(
 export type RoleRow = typeof bankRoles.$inferSelect;
 
 /** The projects. An empty `role_id` is a project that belongs to no employer. */
-export const bankProjects = pgTable(
+export const bankProjects = sqliteTable(
   'bank_projects',
   {
     id: text('id').notNull(),
@@ -37,9 +40,9 @@ export const bankProjects = pgTable(
     action: text('action').notNull().default(''),
     result: text('result').notNull().default(''),
     learning: text('learning').notNull().default(''),
-    private: boolean('is_private').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),
+    private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.organizationId, table.id] }),
@@ -50,16 +53,16 @@ export const bankProjects = pgTable(
 export type ProjectRow = typeof bankProjects.$inferSelect;
 
 /** The facts. Each one belongs to one project. */
-export const bankFacts = pgTable(
+export const bankFacts = sqliteTable(
   'bank_facts',
   {
     id: text('id').notNull(),
     organizationId: text('organization_id').notNull(),
     projectId: text('project_id').notNull(),
     text: text('text').notNull().default(''),
-    private: boolean('is_private').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),
+    private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.organizationId, table.id] }),

@@ -10,7 +10,7 @@ import { Database } from '@repo/sync/service/database';
 import { EventLog, eventLog } from '@repo/sync/service/event-log';
 import { DatabaseTest } from '@repo/sync/testing/database';
 import type { Change } from '@repo/sync/types/protocol';
-import { asc, sql } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { ConfigProvider, Effect, Layer } from 'effect';
 
 const cardRecord = record('Card', {
@@ -59,10 +59,10 @@ const writeAged = (changes: ReadonlyArray<Change>, ages: ReadonlyArray<number>) 
       yield* log.commit('org-a', `t${index + 1}`, () => Effect.succeed([change]));
     }
     for (const [index, age] of ages.entries()) {
-      yield* db.execute(
-        sql`update ${syncEvents} set created_at = now() - make_interval(days => ${age})
-          where sync_id = ${index + 1}`,
-      );
+      yield* db
+        .update(syncEvents)
+        .set({ createdAt: new Date(Date.now() - age * day) })
+        .where(eq(syncEvents.syncId, index + 1));
     }
   });
 

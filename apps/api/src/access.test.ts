@@ -10,7 +10,7 @@ import { RpcClient } from 'effect/rpc';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import type { JWK } from 'jose';
 
-import { ActorsAccess, owner, ownerOf } from '@/access';
+import { ActorsAccess, owner, ownerOf, teamOrigin } from '@/access';
 import { syncUrl, testServerWith, watchedSocketClient } from '@/test/socket';
 
 /*
@@ -197,4 +197,14 @@ test('a sign-in that expires on an open socket closes it with 4408, not 4401, so
     }).pipe(Effect.provide(testServerWith(ownerThenExpired()))),
   );
   expect(code).toBe(4408);
+});
+
+test('the team domain reads as a bare host, as Zero Trust shows it, or as a full URL', () => {
+  expect(teamOrigin('team.cloudflareaccess.com')).toBe('https://team.cloudflareaccess.com');
+  expect(teamOrigin(' team.cloudflareaccess.com/ ')).toBe('https://team.cloudflareaccess.com');
+  expect(teamOrigin('https://team.cloudflareaccess.com/')).toBe(
+    'https://team.cloudflareaccess.com',
+  );
+  expect(teamOrigin('http://127.0.0.1:4321')).toBe('http://127.0.0.1:4321');
+  expect(() => teamOrigin('')).toThrow();
 });

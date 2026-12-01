@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@effect/platform-bun": "4.0.7",
     "@repo/access": "workspace:*",
     "@repo/bank": "workspace:*",
     "@repo/chat": "workspace:*",
@@ -17,8 +16,8 @@
     "jose": "6.2.18"
   },
   "devDependencies": {
-    "@cloudflare/containers": "0.3.7",
     "@cloudflare/workers-types": "5.20261127.1",
+    "@effect/platform-bun": "4.0.7",
     "wrangler": "4.156.1"
   },
   "nx": {
@@ -30,14 +29,23 @@
         "executor": "nx:run-commands",
         "continuous": true,
         "options": {
-          "command": "bun --watch src/main.ts",
+          "command": "bun run dev.ts",
           "cwd": "apps/api"
         }
       },
       "test": {
         "executor": "nx:run-commands",
+        "dependsOn": [
+          "test-workerd"
+        ],
         "options": {
-          "command": "bun tools/test-budget.ts 60 -- bun test apps/api"
+          "command": "bun tools/test-budget.ts 60 -- bun test apps/api/src"
+        }
+      },
+      "test-workerd": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "bun tools/test-budget.ts 120 -- bun test apps/api/workerd"
         }
       }
     }

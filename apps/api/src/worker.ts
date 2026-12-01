@@ -1,75 +1,81 @@
-import { Container, getContainer } from '@cloudflare/containers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
-import { forwarded } from '@/forward';
-
-/**
- * The settings of the API Worker, as `apps/api/wrangler.jsonc` and its secrets
- * name them. The Worker hands each one to the container, so the API reads them
- * with Effect `Config`, as in local development.
- */
-type Env = {
-  readonly API: DurableObjectNamespace<Api>;
-  readonly DATABASE_URL: string;
-  readonly ANTHROPIC_API_KEY: string;
-  readonly ANTHROPIC_BASE_URL: string;
-  readonly SYNC_ORIGINS: string;
-  readonly ACCESS_TEAM_DOMAIN: string;
-  readonly ACCESS_AUD: string;
-  readonly ACCESS_OWNER_EMAIL: string;
-};
+import { forwarded, isPublicPath } from '@/forward';
+import { openSpace } from '@/space';
+import type { Env } from '@/space';
 
 /**
- * The API in its container: the Bun server of `apps/api/Dockerfile` on port
- * 4000. It sleeps after 10 minutes with no request, and an open sync socket
- * counts as a request. It wakes on the next request, in 1 to 3 seconds. See
- * docs/contributing/decisions/0007-one-platform-runs-the-code.md.
+ * The owner's space: the one Durable Object of the API, bound as `SPACE`.
+ * Wrangler reads the class from this module, so it is declared here, and its
+ * logic is `openSpace` in `space.ts`. See
+ * docs/contributing/decisions/0009-durable-object-sqlite.md.
  */
-export class Api extends Container<Env> {
-  override defaultPort = 4000;
-  override sleepAfter = '10m';
+export class Space extends DurableObject<Env> {
+  private readonly space = openSpace(this.ctx, this.env);
 
-  constructor(ctx: ConstructorParameters<typeof Container>[0], env: Env) {
-    super(ctx, env);
-    this.envVars = {
-      DATABASE_URL: env.DATABASE_URL,
-      ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
-      ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL,
-      SYNC_ORIGINS: env.SYNC_ORIGINS,
-      ACCESS_TEAM_DOMAIN: env.ACCESS_TEAM_DOMAIN,
-      ACCESS_AUD: env.ACCESS_AUD,
-      ACCESS_OWNER_EMAIL: env.ACCESS_OWNER_EMAIL,
-    };
+  override fetch(request: Request) {
+    return this.space.fetch(request);
+  }
+
+  override webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    this.space.message(socket, message);
+  }
+
+  override webSocketClose(socket: WebSocket, code: number, reason: string) {
+    this.space.closed(socket, code, reason);
+  }
+
+  override webSocketError(socket: WebSocket) {
+    this.space.closed(socket, 1011, 'The socket failed.');
+  }
+
+  override alarm() {
+    return this.space.alarm();
   }
 }
 
 /**
- * One API process serves every request. The sync server keeps each open
- * socket in memory, and the job runner runs on the same process, so one
- * instance is the whole API.
+ * The class of the earlier Cloudflare Container, empty. It stays until a PR
+ * adds a migration with `deleted_classes: ["Api"]`: a deploy with no `Api`
+ * class would fail, and one that deletes it deletes its objects. Nothing
+ * binds it or calls it. See
+ * docs/contributing/setup/deploy.md#only-if-you-deployed-the-container-build.
  */
-function api(env: Env) {
-  return getContainer(env.API);
+export class Api extends DurableObject<Env> {}
+
+/**
+ * Where Cloudflare creates the object: eastern North America, near the owner.
+ * The hint counts only when the object is first made. After that the object
+ * stays where it is for good, so a change here moves nothing. See
+ * docs/contributing/setup/deploy.md#where-the-object-lives.
+ */
+const spaceLocation = 'enam';
+
+/** The one object: the product has one owner, so one space. */
+const space = (env: Env) => env.SPACE.getByName('owner', { locationHint: spaceLocation });
+
+/**
+ * The entrypoint of the service binding `API` of the web Worker. The server
+ * render of the public page reads the public routes here, with no public host
+ * name. It refuses every other path, since a request here carries no Access
+ * token.
+ */
+export class Internal extends WorkerEntrypoint<Env> {
+  override fetch(request: Request) {
+    if (!isPublicPath(request.url)) {
+      return new Response('The service binding reaches only /public/.', { status: 404 });
+    }
+    return space(this.env).fetch(forwarded(request, request.headers.get('x-visitor-address')));
+  }
 }
 
+/**
+ * The routes of the API Worker: the sync socket, the Home chat and the MCP
+ * endpoint of the studio, which Access guards. Each request goes to the one
+ * object, with the address of the visitor that Cloudflare saw.
+ */
 export default {
-  /**
-   * Each request that the routes of the API Worker match goes to the API, the
-   * sync socket included, with the headers that `forwarded` sets.
-   */
   fetch(request, env) {
-    return api(env).fetch(forwarded(request));
-  },
-  /**
-   * The hourly cron wakes the API, so the job runner asks for the jobs of
-   * each schedule, such as the daily pull of the job boards, while no one
-   * uses the studio. An API that does not answer fails the cron run, so the
-   * Worker's logs show it.
-   */
-  async scheduled(_controller, env) {
-    const response = await api(env).fetch(new Request('http://api/health'));
-    const body = await response.text();
-    if (!response.ok) {
-      throw new Error(`The API answered the hourly wake with ${response.status}: ${body}`);
-    }
+    return space(env).fetch(forwarded(request, request.headers.get('cf-connecting-ip')));
   },
 } satisfies ExportedHandler<Env>;

@@ -19,3 +19,4 @@
 **/auth/ @eggdev
 /packages/access/ @eggdev
 /packages/identity/ @eggdev
+/tools/migration-resets.json @eggdev

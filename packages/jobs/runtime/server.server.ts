@@ -15,13 +15,14 @@ import { pullBoards, pullBoardsDaily } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, checkModelOften, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
+import { migrations } from '@repo/jobs/repo/migrations';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
 import { serverPackage } from '@repo/sync/service/server-package.server';
 
 /** Runs the migrations of the jobs tables. drizzle-kit writes them. */
 export function migrateJobs(db: DrizzleDatabase) {
-  return migratePackage(db, 'jobs', new URL('../repo/migrations', import.meta.url));
+  return migratePackage(db, 'jobs', migrations);
 }
 
 /**

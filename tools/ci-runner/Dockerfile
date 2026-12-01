@@ -18,8 +18,8 @@ ARG PLAYWRIGHT_VERSION
 ENV DEBIAN_FRONTEND=noninteractive
 
 # What the workflows take from GitHub's hosted image: git, curl, jq, yq, gh,
-# python3, node and npm, sudo, zstd for actions/cache, and Docker for the
-# postgres service of CI, `uses: docker://` steps and the Renovate action.
+# python3, node and npm, sudo, zstd for actions/cache, and Docker for
+# `uses: docker://` steps and the Renovate action.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     ca-certificates curl git jq unzip zip xz-utils zstd sudo python3 python3-venv \

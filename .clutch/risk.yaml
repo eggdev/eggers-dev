@@ -63,6 +63,12 @@ rules:
       - '\balter\s+(column\s+)?\S+\s+(set\s+data\s+)?type\b'
       - '^\s*drop\s+(?!constraint\b|default\b|not\s+null\b|index\b)'
   - tier: one-way-door
+    # The list of merged migrations that an approved reset deletes, such as
+    # the move to one SQLite baseline of decision 0009. check-migrations lets
+    # each listed deletion pass, so the owner signs off each change to it.
+    paths:
+      - tools/migration-resets.json
+  - tier: one-way-door
     # Credentials and grants in a workflow: a write permission, a secret, an
     # environment, or a trigger that runs with this repository's secrets. A
     # line that only reads, such as contents: read, is medium.

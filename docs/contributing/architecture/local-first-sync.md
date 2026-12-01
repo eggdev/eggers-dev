@@ -37,6 +37,8 @@ The engine is our own code, not a vendor.
 | RPC server     | `packages/sync/runtime/server.server.ts`                                          | Server                        |
 | Sessions       | `packages/sync/service/sessions.ts`                                               | Server                        |
 | Wake           | `packages/sync/service/wake.ts`, `packages/sync/runtime/wake.server.ts`           | Server                        |
+| Sockets        | `packages/sync/runtime/hibernation.server.ts`: the sockets of the Durable Object  | Server                        |
+| Job alarm      | `packages/sync/runtime/job-runner.server.ts`: the jobs on the object's alarm      | Server                        |
 
 The protocol has three calls over one WebSocket for each organization, through
 `effect/rpc`:
@@ -126,13 +128,15 @@ the same, so loading the local database needs no decode.
    records and appends one event to the log. A deadlock or another failure of
    the database that passes runs the change again, up to 5 times. See
    [the event log](./server.md#the-event-log).
-5. Appending an event locks the organization's row in `sync_counters`, so sync
-   IDs only increase and have no gaps.
-6. The same transaction wakes each other process of the server, so the wake
-   goes out only when the commit holds. After the commit, the server wakes its
-   own process too. In each process, one reader for each organization reads the
-   new events from the log, in sync ID order. It hands them to every open `Pull`
-   of the organization in that process. A `Pull` follows the reader only once
+5. Appending an event moves the organization's row in `sync_counters` in the
+   same transaction. The Durable Object is the one writer, so sync IDs only
+   increase and have no gaps.
+6. After the commit, the server wakes the reader of the organization. The
+   reader reads the new events from the log, in sync ID order. It hands them
+   to every open `Pull` of the organization. Each socket that slept closes
+   with code 1012, so its client pulls again. See
+   [the sync socket and sleep](./server.md#the-sync-socket-and-sleep).
+   A `Pull` follows the reader only once
    the reader knows where it starts. So the backlog of the `Pull` and the live
    events leave no event out. Each `Pull` sends only the changes of its loaded groups, and a
    delete of each record that left them. The sender gets its delta too. When
@@ -184,7 +188,7 @@ the same, so loading the local database needs no decode.
 - One `Pull` element holds at most 1,000 deltas, so one decode stays short.
   A page of a snapshot holds at most 1,000 records.
 - A sign-out calls `Sessions.end` with the user. Each of the user's sockets
-  closes with code 4401, in each process of the server, and the client clears
+  closes with code 4401, also while the server sleeps, and the client clears
   its local database. See [the end of a session](#the-end-of-a-session).
 - After a database restore, the server's log can end before a client's last
   sync ID. After a trim, the log can start after it. `Pull` then fails with

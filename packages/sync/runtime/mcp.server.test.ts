@@ -341,3 +341,47 @@ test('tools/call of a read tool gives its data as structuredContent, and isError
     },
   });
 }, 30_000);
+
+test('each method needs an actor, checked before the body is read', async () => {
+  let read = false;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        read = true;
+        controller.enqueue(
+          new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"method":"tools/list"}'),
+        );
+        controller.close();
+      },
+    },
+    // No chunk is pulled before a reader asks for one.
+    { highWaterMark: 0 },
+  );
+  const noToken = Layer.succeed(Actors)({
+    fromHeaders: () => Effect.die(new Error('The request carries no Cloudflare Access token.')),
+  });
+  const exit = await Effect.runPromise(
+    mcp
+      .handle(
+        HttpServerRequest.fromWeb(
+          new Request('http://api.test/mcp', { method: 'POST', body, headers: json }),
+        ),
+      )
+      .pipe(
+        Effect.exit,
+        Effect.provide(
+          Layer.provideMerge(Layer.mergeAll(eventLog([cards]), groups, noToken), DatabaseTest()),
+        ),
+      ),
+  );
+  expect(exit._tag).toBe('Failure');
+  expect(read).toBe(false);
+}, 30_000);
+
+test('a body past 64 KB is HTTP 413, and nothing parses it', async () => {
+  const answer = await run(
+    post(`{"jsonrpc":"2.0","id":1,"method":"ping","pad":"${'x'.repeat(70_000)}"}`),
+  );
+  expect(answer.status).toBe(413);
+  expect(JSON.parse(answer.text)).toMatchObject({ error: { code: -32_600 } });
+}, 30_000);
