@@ -15,6 +15,16 @@
 #     runs the flawed code, and it never ships.
 #   revisit: A fixed some-package ships.
 
+- id: GHSA-ghv9-86vm-4v8m
+  package: cross-spawn
+  reason: >-
+    The fixed cross-spawn 7.1.0 came out on 2026-11-28 at 18:48 UTC, so the
+    3-day minimumReleaseAge in bunfig.toml keeps it out until 2026-12-01 at
+    18:48 UTC. The flaw is command injection on Windows only. Expo's tooling,
+    the React Native debugger and eslint pull it in. It ships in neither
+    Worker, and CI runs on Linux. The owner accepted it on 2026-12-01 until
+    the fix is old enough.
+  revisit: cross-spawn 7.1.x passes the 3-day release age. Then pin it with an override and delete this entry.
 - id: GHSA-g3hv-75wg-m249
   package: minimatch
   reason: >-
