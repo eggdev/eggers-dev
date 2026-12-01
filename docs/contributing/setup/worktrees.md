@@ -2,19 +2,17 @@
 
 Run several tasks in one repository at once, each in its own checkout. Each
 checkout has its own branch, dependencies, ports, data and test output, so the
-tasks do not share state. `clutch worktree` makes and removes the checkouts.
-See [the CLI](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md#worktree).
+tasks do not share state. T3 Code makes a checkout for each lane that it
+starts with a worktree. By hand, use plain git:
 
 ```sh
-mise exec -- bun run clutch worktree new cart-total --issue CL-201
-mise exec -- bun run clutch worktree list
-mise exec -- bun run clutch worktree rm cart-total
-mise exec -- bun run clutch worktree prune --dry-run
+git worktree add ../eggers-dev.worktrees/cart-total -b fix/cart-total origin/main
+cd ../eggers-dev.worktrees/cart-total
+cp ../../eggers-dev/apps/api/.env.local apps/api/   # only when the task needs it
+mise trust --quiet && mise exec -- bun install
 ```
 
-Nothing removes a checkout when its PR merges. `clutch worktree prune` removes
-each one whose PR is merged or closed and that holds no work a PR lacks. Run it
-on a schedule, such as nightly, so finished checkouts do not pile up.
+mise refuses a config file in a new folder until it is trusted.
 
 ## What each checkout has of its own
 
@@ -30,36 +28,14 @@ Port 1355 is shared on purpose. It is the one proxy, and it routes by host
 name. The API's `PORT` default of 4000 and the web app's `DEV_API_URL`
 fallback apply only outside `bun run dev`, which sets both.
 
-## Settings
-
-The `worktree` block of `clutch.yaml` sets where the checkouts go, which
-untracked files to copy, the setup commands, and the check command:
-
-```yaml
-worktree:
-  root: ../clutch.worktrees
-  copy: [.env.local]
-  setup: ['mise trust --quiet', 'mise exec -- bun install']
-  check: mise exec -- bun run validate
-```
-
-Without the block, the checkouts go in `../<repo>.worktrees`, and nothing is
-copied. The setup is the two commands above, and the check is `validate`.
-mise refuses a config file in a new folder until it is trusted.
-`clutch worktree new <slug> --check` runs the check after the setup, and
-exits with its result.
-
 ## Remove a checkout
 
-`clutch worktree rm <slug>` refuses a checkout with uncommitted changes, or
-with commits that neither the base nor a remote branch holds. Push the work,
-or pass `--force` to lose it. It stops that checkout's dev servers first,
-through `bun run dev --stop`, and leaves the other checkouts running. It
-deletes the branch only when the branch is merged into the base.
+Stop that checkout's dev servers first with `mise exec -- bun run dev --stop`,
+which leaves the other checkouts running. Then push or drop its work, and run
+`git worktree remove <path>`.
 
 ## An external database
 
 The database is a SQLite file of the local Durable Object, so each checkout
 has its own. A project with an external database server must give each
-checkout its own database name. `clutch.yaml` has no hook for that yet. Add
-one when a project needs it.
+checkout its own database name.

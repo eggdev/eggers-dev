@@ -86,10 +86,7 @@ so the hook never loops.
 Codex runs a project hook only after you trust it. Open `/hooks` in Codex,
 and trust each hook once.
 
-`check-agent-hooks` fails when the two configs run different hooks. It also
-fails when `.github/CODEOWNERS` drifts from the one-way-door tier of
-`.clutch/risk.yaml`.
-`mise exec -- bun tools/codeowners.ts --write` regenerates it.
+`check-agent-hooks` fails when the two configs run different hooks.
 
 ## Guardrail files
 
@@ -122,19 +119,13 @@ Each escape hatch lives in a guardrail file, so the review sees it:
 | A screenshot baseline replaced with CI's shot                                                     | `bun run visual pull`, which rewrites `__screenshots__/*.png`; the PR body gives the reason        |
 | Pixel noise a screenshot may show without a baseline change                                       | `maxDiffPixelRatio` in `packages/journeys/testing/visual.ts`: 0.1% of the pixels                   |
 | A core journey failure state that the product does not have                                       | `clutch.yaml`, `coreJourneys.<name>.without`, with a reason for each one                           |
-| A sensitive path that its journeys prove                                                          | `.clutch/risk.yaml`, `journeys:` on the rule                                                       |
-| A migration line that loses no data: `DROP CONSTRAINT`, `DEFAULT`, `NOT NULL`, `INDEX`            | `.clutch/risk.yaml`, the migration `lines` rule                                                    |
 | A file that the PR size limit does not count: lockfiles, screenshots, the snapshot of a migration | `tools/check-scope.ts`, `alwaysExcluded`                                                           |
 | A knip ignore or entry                                                                            | `knip.jsonc`                                                                                       |
 | An import exception                                                                               | `primitives.yaml`, `exceptions`                                                                    |
 | A transaction-safe service                                                                        | `primitives.yaml`, `transactionSafe`                                                               |
 | A dependency override                                                                             | `tools/dependency-overrides.yaml`                                                                  |
-| A bypass of the main ruleset                                                                      | `.github/rulesets/main.json`, `bypass_actors`: only the release bot's app                          |
-| Days a project may stay behind a Clutch release                                                   | `clutch.yaml`, `template.grace_days`                                                               |
 | Files whose change alone skips the SAST scan                                                      | `.github/workflows/sast.yml`, the Skip a docs-only pull request step                               |
-| A path kept out of a risk tier                                                                    | `.clutch/risk.yaml`, a rule's `except`                                                             |
 | A zizmor finding the owner accepted                                                               | `# zizmor: ignore[<audit>]` in the workflow                                                        |
-| A file whose old lint violations a ratchet holds                                                  | `.clutch/ratchets.json`: a ratchet that a lint rule reads, such as `design-system-only`            |
 | A flaky test or journey screenshot kept out of the blocking runs                                  | `tools/flaky-tests.json`, with an issue and an expiry                                              |
 | A branch that a workflow pushes with no Git hook                                                  | The install with `--ignore-scripts`, or `core.hooksPath` in the push step, in `.github/workflows/` |
 | A Semgrep false positive                                                                          | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
@@ -157,10 +148,7 @@ change to the `if`, and it does not see a change to the value.
 - Update docs in the same change when a workflow or constraint shifts.
 - Document when to use a new pattern in the change that adds it.
 - Turn on a new rule everywhere at once. Fix each violation in the same change,
-  or in a few short sessions before the rule merges. The one exception is a
-  shrink-only ratchet for a rule that an adopted repository turns on late. Its
-  count for each file may only go down. See
-  [decision 0001](https://github.com/eggdev/clutch/blob/main/docs/contributing/decisions/0001-allow-shrink-only-ratchets.md).
+  or in a few short sessions before the rule merges.
 - On request, the [`pr-recap`](../../.agents/skills/pr-recap/SKILL.md)
   skill writes a PR recap block: the primitives touched, the risk and a diagram.
 

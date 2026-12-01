@@ -303,8 +303,7 @@ files on disk and runs no test. The package generator writes
 writes `runtime/client.ts`, which the test passes to `proveClaims`. A package
 with no client passes `{ contract, localChanges: [] }`.
 
-`clutch sync` ships `claims.ts`, `claim-inputs.ts` and `seeded.ts` to each
-project as managed files. The proof runs on the project's own object pool,
+The proof runs on the project's own object pool,
 so it imports `packages/sync/runtime/pool.ts` and
 `packages/sync/testing/pool-state.ts`.
 `claims.ts` and `claim-inputs.ts` are guardrail files, as a weaker proof
@@ -459,9 +458,7 @@ Any other change of an input kind narrows it, and it is one-way.
 
 A project can still hold `models/` folders and the `defineModel` helpers.
 `check-structure` rejects each such folder, so the project moves every package
-in one branch. The
-[move-to-contracts skill](../../../.agents/skills/move-to-contracts/SKILL.md)
-has the steps. The template keeps no code for the older form.
+in one branch. The repository keeps no code for the older form.
 
 ## Rules
 

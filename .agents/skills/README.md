@@ -8,8 +8,6 @@ global skills or other repositories when maintaining this suite.
 - [deliver](./deliver/SKILL.md): own one task through its authorized destination.
   Its [command index](./deliver/references/commands.md) names the repeatable
   command for each step.
-- [system-review](./system-review/SKILL.md): score how well the project ships with
-  its owner hands off, and pick the next changes.
 - [setup-verification](./setup-verification/SKILL.md): create or maintain the one
   committed verify executor and its journeys. This is the only authoring entry point.
 - verify: execute this project's existing proof and cleanup. The project generates
@@ -19,8 +17,6 @@ global skills or other repositories when maintaining this suite.
   directions in the app, let the owner pick one, build against it, then retire it.
 - [pr-recap](./pr-recap/SKILL.md): on explicit request, explain a PR diff. It adds
   no correctness gate or publication permission.
-- [move-to-contracts](./move-to-contracts/SKILL.md): move a project's packages from
-  `models/` onto contracts in one branch, with its own sync engine kept.
 - kickoff (when installed): define or resume project setup; use recorded
   decisions before asking new questions.
 

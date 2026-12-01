@@ -12,9 +12,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-/** The ratchet in `.clutch/ratchets.json` that holds old call sites. */
-export const ratchetName = 'no-viewport-reads';
-
 /** The global objects that hold the window's fields: `window.innerWidth`, `globalThis.matchMedia`. */
 const globals = new Set(['window', 'globalThis', 'self']);
 /** Window fields that hold a width. */
@@ -169,27 +166,6 @@ function fieldReads(reference, owner) {
   return [];
 }
 
-const ratchets = new Map();
-/**
- * The files of a repository that the ratchet holds, read once a run. Their
- * old call sites stay counted by `clutch ratchet check`, which runs this rule
- * with `REPO_LINT_ALL=1`. See
- * docs/contributing/setup/lint-rules.md#ratchet-a-rule.
- */
-function ratchetedFiles(repositoryRoot) {
-  if (process.env.REPO_LINT_ALL === '1') {
-    return new Set();
-  }
-  if (!ratchets.has(repositoryRoot)) {
-    const file = path.join(repositoryRoot, '.clutch/ratchets.json');
-    const counts = existsSync(file)
-      ? (JSON.parse(readFileSync(file, 'utf-8')).ratchets?.[ratchetName]?.counts ?? {})
-      : {};
-    ratchets.set(repositoryRoot, new Set(Object.keys(counts)));
-  }
-  return ratchets.get(repositoryRoot);
-}
-
 const noViewportReads = {
   meta: {
     type: 'problem',
@@ -214,7 +190,7 @@ const noViewportReads = {
     const repositoryRoot = repositoryOf(filename);
     const file = path.relative(repositoryRoot, filename).split(path.sep).join('/');
     const shell = new Set(context.options[0]?.shell);
-    if (shell.has(file) || isExempt(file) || ratchetedFiles(repositoryRoot).has(file)) {
+    if (shell.has(file) || isExempt(file)) {
       return {};
     }
     const report = (node, read) => context.report({ node, messageId: 'width', data: { read } });

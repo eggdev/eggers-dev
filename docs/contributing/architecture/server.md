@@ -111,7 +111,7 @@ Layer reads it when it builds. Use `Config.String`, `Config.Port`,
 - A write returns the row that the database holds. It ends with
   `.returning()` and `storedRow` from `packages/sync/service/stored-row.ts`.
   When no row comes back, it fails with `RowNotStored`. It never returns its
-  input. The `no-made-up-rows` ratchet fails a new `?? row` in a repo.
+  input. The lint rule `repo-effect/no-made-up-rows` fails a `?? row` in a repo.
 - `apps/api/src/server.ts` runs each package's migrations before the server
   takes a request. See [migrations](../setup/migrations.md).
 

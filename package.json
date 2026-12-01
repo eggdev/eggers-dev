@@ -23,7 +23,6 @@
     "format": "nx run-many -t format",
     "recap:classify": "bun tools/recap/classify-primitives.ts",
     "recap:upsert": "bun tools/recap/upsert-recap-block.ts",
-    "clutch": "bun tools/clutch.ts",
     "pr": "bun tools/github/pr.ts",
     "visual": "bun tools/journeys/visual-pull.ts"
   },
@@ -113,13 +112,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-docs-file-refs.ts"
-        },
-        "cache": false
-      },
-      "check-managed-links": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-managed-links.ts"
         },
         "cache": false
       },
@@ -308,7 +300,6 @@
         "executor": "nx:noop",
         "dependsOn": [
           "check-docs-file-refs",
-          "check-managed-links",
           "check-docs-temporal",
           "check-suppressions",
           "check-terms",
@@ -339,8 +330,7 @@
           "skill-tests",
           "check-guardrail-coverage",
           "check-transaction-safe",
-          "check-journeys",
-          "check-ratchets"
+          "check-journeys"
         ]
       },
       "check-journeys": {
@@ -396,13 +386,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-skills.ts"
-        },
-        "cache": false
-      },
-      "check-ratchets": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts ratchet check"
         },
         "cache": false
       }

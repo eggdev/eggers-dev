@@ -39,7 +39,7 @@ gh variable delete LINUX_RUNNER --repo eggdev/eggers-dev
 
 A `pull_request` or `push` run reads the workflow file of its commit. A
 `workflow_run`, `schedule` or `workflow_dispatch` run reads the file of `main`.
-The job names stay the same, so the ruleset matches the same checks.
+The job names stay the same, so each status keeps its name.
 
 [`.github/actionlint.yaml`](../../../.github/actionlint.yaml) lists the
 `eggers-dev-ci` label, so actionlint accepts it.
@@ -58,7 +58,9 @@ The job names stay the same, so the ruleset matches the same checks.
 
 ### Local CI
 
-[Local CI](../../../apps/local-ci/README.md) is a service on the CI machine. It
+Local CI is a service on the CI machine. Its source lives in the Clutch
+repository (`eggdev/clutch`), not here, and the machine runs its installed
+binary. It
 runs the `validate`, `commits`, `secrets` and `journeys` jobs of each open PR
 with `act`. It posts each result as a commit status with the job's name.
 

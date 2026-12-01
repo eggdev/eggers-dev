@@ -8,8 +8,7 @@ import { declaresAppId } from '@tools/native/build';
 /**
  * The reach rule: the platforms that a change reaches, so the journeys of
  * each one must pass on it. This is the one place that states it. CI reads it
- * to start the native jobs, and the merge judge (CL-441) reads it to know
- * which platforms a PR must pass on.
+ * to start the native jobs.
  *
  * - Every change reaches web. The web journeys run on every PR.
  * - A change reaches native when it touches a native app, a native journey
@@ -17,9 +16,8 @@ import { declaresAppId } from '@tools/native/build';
  *   `tools/native/` or a shared runtime package. A shared runtime package is
  *   a `type:package` package under `packages/`, or a feature that a native
  *   app depends on.
- * - A sensitive path alone does not reach native. Its risk tier decides who
- *   approves it, not which platforms its journeys run on. So a change to the
- *   merge gate or to `.clutch/risk.yaml` runs the web journeys only.
+ * - A sensitive path alone does not reach native, so it runs the web journeys
+ *   only.
  * - A push to the default branch reaches every platform.
  *
  * See docs/principles/proof-gates-code.md#proof-decides-the-rest.
@@ -83,17 +81,18 @@ export function outputsOf(root: string, reach: Reach): Outputs {
   };
 }
 
-/** The changed files, from `clutch risk`. */
+/** The files that differ between the merge base of `base` and `head`, and `head`. */
 async function changesOf(root: string, base: string, head: string): Promise<Array<string>> {
-  const proc = Bun.spawn(
-    [process.execPath, 'tools/clutch.ts', 'risk', '--base', base, '--head', head, '--json'],
-    { cwd: root, stdout: 'pipe', stderr: 'inherit' },
-  );
+  const proc = Bun.spawn(['git', 'diff', '--name-only', `${base}...${head}`], {
+    cwd: root,
+    stdout: 'pipe',
+    stderr: 'inherit',
+  });
   const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
   if (code !== 0) {
-    throw new Error(`clutch risk failed (exit ${code}). Read its output above.`);
+    throw new Error(`git diff failed (exit ${code}). Read its output above.`);
   }
-  return (JSON.parse(out) as { files: Array<{ path: string }> }).files.map((file) => file.path);
+  return out.split('\n').filter(Boolean);
 }
 
 /**

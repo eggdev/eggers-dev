@@ -105,15 +105,14 @@ missing platform does not prevent work that does not depend on it.
   environment. One real task demonstrates phases 3 through 6.
 - **Parallel work:** each worker has isolated code and mutable runtime state,
   including ports, profiles and data. Exercise concurrent instances before
-  enabling concurrent delivery. Use `clutch worktree new` for each worker, and
+  enabling concurrent delivery. Give each worker its own worktree, and
   host delegation when requested. A separate checkout alone does not isolate
   an external database.
 - **Merge or release:** the owner approves each merge, and the session that
   built the PR merges it once its checks are green. Independent review must actually complete on the relevant
   revision; requesting a review is not a passing result.
 
-`clutch worktree` owns task environments. It uses plain git worktrees. T3 or
-another capable host owns requested delegation, scheduling and wakeups. Repository commands own
+Plain git worktrees hold task environments. T3 or another capable host owns requested delegation, scheduling and wakeups. Repository commands own
 repeatable setup and proof. Keep those responsibilities separate so the workflow
 survives a change of host or model.
 

@@ -70,7 +70,7 @@ async function lint(
         'json',
         '.',
       ],
-      { cwd: directory, env: { ...process.env, REPO_LINT_ALL: undefined, ...env } },
+      { cwd: directory, env: { ...process.env, ...env } },
     );
     const result = JSON.parse(run.stdout.toString());
     return result.diagnostics
@@ -158,27 +158,4 @@ test('a date with an argument, a string that names a call, and a comment pass', 
       ].join('\n'),
     }),
   ).toEqual([]);
-});
-
-test('the rule skips the files that the ratchet counts, unless REPO_LINT_ALL is set', async () => {
-  const clock = 'export const at = Date.now();';
-  const files = {
-    '.clutch/ratchets.json': JSON.stringify({
-      schemaVersion: 1,
-      ratchets: {
-        'no-ambient-time': {
-          command: 'bun tools/lint/lint-counts.ts repo-determinism/no-ambient-time',
-          files: '{apps,features,packages}/**/*.{ts,tsx}',
-          counts: { 'features/notes/screens/old.tsx': 1 },
-        },
-      },
-    }),
-    'features/notes/screens/old.tsx': clock,
-    'features/notes/screens/new.tsx': clock,
-  };
-  expect(await lint(files)).toEqual(['features/notes/screens/new.tsx no-ambient-time']);
-  expect(await lint(files, { REPO_LINT_ALL: '1' })).toEqual([
-    'features/notes/screens/new.tsx no-ambient-time',
-    'features/notes/screens/old.tsx no-ambient-time',
-  ]);
 });

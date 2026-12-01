@@ -171,3 +171,24 @@ test('only an edge runs an Effect, and server code fails with tagged errors', as
     ),
   ).toEqual([]);
 });
+
+const made = (fallback: string) =>
+  `export const saved = (rows: Array<{ id: string }>, row: { id: string }) => rows[0] ?? ${fallback};\n`;
+
+test('a repo mapping may not stand in the written row for a missing one', async () => {
+  expect(
+    await lint(
+      {
+        'packages/notes/repo/a.ts': made('row'),
+        'packages/notes/repo/b.ts': made('{ ...row, id: "x" }'),
+        'packages/notes/repo/c.ts': made('row.id'),
+        'packages/notes/repo/d.test.ts': made('row'),
+        'packages/notes/service/e.ts': made('row'),
+      },
+      ['repo-effect'],
+    ),
+  ).toEqual([
+    'packages/notes/repo/a.ts repo-effect/no-made-up-rows',
+    'packages/notes/repo/b.ts repo-effect/no-made-up-rows',
+  ]);
+});

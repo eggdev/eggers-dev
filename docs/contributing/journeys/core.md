@@ -19,8 +19,7 @@ Start each journey from its template in
 ## Rules for every core journey
 
 A journey proves a core journey when its header has `Core: <name>`, with a
-name from this page. `clutch doctor --check` fails when the project adopts a
-core journey and no journey has its `Core:` line. `check-journeys` holds each
+name from this page. `check-journeys` holds each
 `Core:` journey to these rules.
 
 ### Outcomes
@@ -74,9 +73,8 @@ count, because it hides a screen that no button leads to.
 
 ### Budgets
 
-The budgets come from `budgets:` in `clutch.yaml`, which kickoff fills. The
-loader adds no value of its own, so `clutch doctor --check` fails on a budget
-that an adopted core journey needs and that `budgets:` lacks.
+The budgets come from `budgets:` in `clutch.yaml`. The loader adds no value of
+its own.
 
 - `layoutShift`: the cumulative layout shift limit. Kickoff writes 0.01.
 - `clicks`: the clicks or taps to finish each core journey. Kickoff writes 3

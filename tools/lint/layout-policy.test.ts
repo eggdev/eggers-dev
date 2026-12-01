@@ -47,7 +47,7 @@ async function lint(
         'json',
         '.',
       ],
-      { cwd: directory, env: { ...process.env, REPO_LINT_ALL: undefined, ...env } },
+      { cwd: directory, env: { ...process.env, ...env } },
     );
     const result = JSON.parse(run.stdout.toString());
     return result.diagnostics
@@ -203,29 +203,6 @@ test('queries that do not read the width, local names and other fields pass', as
       'features/notes/ui/sizes.ts': 'export const useWindowDimensions = () => 0;',
     }),
   ).toEqual([]);
-});
-
-test('the rule skips the files that the ratchet counts, unless REPO_LINT_ALL is set', async () => {
-  const read = 'export const width = window.innerWidth;';
-  const files = {
-    '.clutch/ratchets.json': JSON.stringify({
-      schemaVersion: 1,
-      ratchets: {
-        'no-viewport-reads': {
-          command: 'bun tools/lint/lint-counts.ts repo-layout/no-viewport-reads',
-          files: '{apps,features,packages}/**/*.{ts,tsx}',
-          counts: { 'features/notes/ui/old.tsx': 1 },
-        },
-      },
-    }),
-    'features/notes/ui/old.tsx': read,
-    'features/notes/ui/new.tsx': read,
-  };
-  expect(await lint(files)).toEqual(['features/notes/ui/new.tsx 1']);
-  expect(await lint(files, { REPO_LINT_ALL: '1' })).toEqual([
-    'features/notes/ui/new.tsx 1',
-    'features/notes/ui/old.tsx 1',
-  ]);
 });
 
 test('readsWidth finds each width feature and no other feature', () => {

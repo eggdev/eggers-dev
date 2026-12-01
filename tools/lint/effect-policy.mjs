@@ -62,9 +62,42 @@ export function isEffectServerCode(filename) {
   );
 }
 
+/** A repo mapping: `repo/` of a product package, outside tests. */
+const isRepoCode = (filename) =>
+  !isTestFile(filename) && /\/packages\/[^/]+\/repo\//u.test(filename);
+
+/** `row`, or an object literal that starts with `...row`. */
+const isRowStandIn = (node) =>
+  (node.type === 'Identifier' && node.name === 'row') ||
+  (node.type === 'ObjectExpression' &&
+    node.properties[0]?.type === 'SpreadElement' &&
+    node.properties[0].argument.type === 'Identifier' &&
+    node.properties[0].argument.name === 'row');
+
 export default {
   meta: { name: 'repo-effect' },
   rules: {
+    'no-made-up-rows': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          row: '`?? row` returns the row that was written when the database returned none, so the caller sees a record that may not exist. Fail with a tagged error instead. See docs/contributing/architecture/server.md.',
+        },
+      },
+      create(context) {
+        if (!isRepoCode(filenameOf(context))) {
+          return {};
+        }
+        return {
+          LogicalExpression(node) {
+            if (node.operator === '??' && isRowStandIn(node.right)) {
+              context.report({ node, messageId: 'row' });
+            }
+          },
+        };
+      },
+    },
     'run-at-edges': {
       meta: {
         type: 'problem',

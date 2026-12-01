@@ -37,9 +37,6 @@
       "path": "./packages/app-build"
     },
     {
-      "path": "./apps/local-ci"
-    },
-    {
       "path": "./features/studio"
     },
     {

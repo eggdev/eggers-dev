@@ -93,15 +93,6 @@
         "vite": "8.3.5",
       },
     },
-    "apps/local-ci": {
-      "name": "@repo/local-ci",
-      "bin": {
-        "local-ci": "src/main.ts",
-      },
-      "dependencies": {
-        "yaml": "2.9.1",
-      },
-    },
     "features/notes": {
       "name": "@features/notes",
       "dependencies": {
@@ -1220,8 +1211,6 @@
     "@repo/jobs": ["@repo/jobs@workspace:packages/jobs"],
 
     "@repo/journeys": ["@repo/journeys@workspace:packages/journeys"],
-
-    "@repo/local-ci": ["@repo/local-ci@workspace:apps/local-ci"],
 
     "@repo/model": ["@repo/model@workspace:packages/model"],
 

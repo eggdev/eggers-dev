@@ -10,7 +10,6 @@ import {
   replacement,
   repositoryOf,
 } from '@tools/lint/component-policy.mjs';
-import { countLines, ruleCode } from '@tools/lint/lint-counts';
 
 const root = path.resolve(import.meta.dir, '../..');
 
@@ -177,43 +176,4 @@ test('the rule skips tests, the design system and elements that it does not wrap
       `,
     }),
   ).toEqual([]);
-});
-
-test('the rule skips the files that the ratchet counts, unless REPO_LINT_ALL is set', async () => {
-  const files = {
-    '.clutch/ratchets.json': JSON.stringify({
-      schemaVersion: 1,
-      ratchets: {
-        'design-system-only': {
-          command: 'bun tools/lint/lint-counts.ts repo-components/design-system-only',
-          files: '**/*.tsx',
-          counts: { 'apps/app/old.tsx': 1 },
-        },
-      },
-    }),
-    'apps/app/old.tsx': 'export function Old() { return <button type="button" />; }',
-    'apps/app/new.tsx': 'export function New() { return <button type="button" />; }',
-  };
-  expect(await lint(files)).toEqual(['apps/app/new.tsx <button> Button']);
-  expect(await lint(files, { REPO_LINT_ALL: '1' })).toEqual([
-    'apps/app/new.tsx <button> Button',
-    'apps/app/old.tsx <button> Button',
-  ]);
-});
-
-test('lint-counts prints one path:count line for each file that breaks the rule', () => {
-  expect(ruleCode('repo-components/design-system-only')).toBe(
-    'repo-components(design-system-only)',
-  );
-  expect(
-    countLines(
-      [
-        { code: 'repo-components(design-system-only)', filename: 'apps/b.tsx' },
-        { code: 'repo-components(design-system-only)', filename: 'apps/a.tsx' },
-        { code: 'repo-classes(no-dark-variant)', filename: 'apps/a.tsx' },
-        { code: 'repo-components(design-system-only)', filename: 'apps/b.tsx' },
-      ],
-      'repo-components/design-system-only',
-    ),
-  ).toEqual(['apps/a.tsx:1', 'apps/b.tsx:2']);
 });

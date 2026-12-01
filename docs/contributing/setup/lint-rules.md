@@ -16,10 +16,7 @@ is in the same file. See [import boundaries](../import-boundaries.md).
    a comment that gives the reason.
 3. **No suppression comments.** A rule is on everywhere or off everywhere. A
    rule with legitimate exceptions is configured or turned off, with the
-   reason. It is never silenced in one file. An adopted repository may ratchet
-   a rule that it turns on late: old violations stay counted per file, and the
-   count may only go down. See
-   [decision 0001](../decisions/0001-allow-shrink-only-ratchets.md). The `check-suppressions` target
+   reason. It is never silenced in one file. The `check-suppressions` target
    rejects each lint and type suppression comment, `@ts-expect-error` too. It
    reads the files that git tracks or would track, so it leaves out a folder
    that git ignores, such as a generated native project.
@@ -114,23 +111,6 @@ and `testing/` folders are exempt.
 A product need that no component covers is a change to the design system: add
 a variant or a component there, then use it. The notes row edits its title in
 place with `TextField variant="inline"`, for example.
-
-### Ratchet a rule
-
-A project that turns this rule on with old call sites ratchets them, as
-[decision 0001](../decisions/0001-allow-shrink-only-ratchets.md) allows. The
-rule skips each file that the `design-system-only` ratchet in
-`.clutch/ratchets.json` counts, and `clutch ratchet check` counts those files
-with [`tools/lint/lint-counts.ts`](../../../tools/lint/lint-counts.ts). That
-script runs oxlint with `REPO_LINT_ALL=1`, so the skip is off, and prints
-`path:count` for one rule. A count may only go down. A file whose count reaches
-0 leaves the ratchet at `clutch ratchet update`, and the rule covers it again.
-
-```sh
-mise exec -- bun run clutch ratchet add design-system-only \
-  --command 'bun tools/lint/lint-counts.ts repo-components/design-system-only' \
-  --files '{apps,features,packages}/**/*.tsx'
-```
 
 ## Feature gates
 
@@ -242,16 +222,6 @@ server files, tests and `testing/` are exempt. A command declares a `now` or
 `new-id` stamp in its input, and the object pool fills it. See
 [local-first sync](../architecture/local-first-sync.md).
 
-A project that takes this rule with old call sites ratchets them, as it does
-for [the design-system rule](#ratchet-a-rule). The rule skips each file that
-the `no-ambient-time` ratchet counts.
-
-```sh
-mise exec -- bun run clutch ratchet add no-ambient-time \
-  --command 'bun tools/lint/lint-counts.ts repo-determinism/no-ambient-time' \
-  --files '{apps,features,packages}/**/*.{ts,tsx}'
-```
-
 ## Layout
 
 The `repo-layout` plugin,
@@ -273,10 +243,6 @@ name fails too, because lint follows no local name. A type cast and `.bind`
 hide nothing. The rule sees a direct name only: it does not follow a value
 through a call, an object or an array. Review flags a read that the rule
 does not see. See [mobile first](../../principles/mobile-first.md).
-
-A project that takes this rule with old call sites ratchets them, as it does
-for [the design-system rule](#ratchet-a-rule). The rule skips each file that
-the `no-viewport-reads` ratchet counts.
 
 ## Formatting
 

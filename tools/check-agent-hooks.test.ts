@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 
 import { checkAgentHooks, configs } from '@tools/check-agent-hooks';
-import { codeownersText } from '@tools/codeowners';
 import { inRepo } from '@tools/testing/in-repo';
 
 const command = (name: string, agent: string) =>
@@ -26,10 +25,9 @@ const valid = {
   '.agents/hooks/guard-guardrails.ts': '',
   '.agents/hooks/end-of-turn.ts': '',
   'tools/guardrail-files.json': JSON.stringify({ patterns: ['nx.json', 'tools/lint/**'] }),
-  '.github/CODEOWNERS': codeownersText(['nx.json', 'tools/lint/**'], ['@owner']),
 };
 
-test('two configs that run the same scripts, and full CODEOWNERS, pass', async () => {
+test('two configs that run the same scripts pass', async () => {
   expect(await inRepo(valid, checkAgentHooks)).toEqual([]);
 });
 
@@ -67,23 +65,6 @@ test('a hook in one config only, a wrong agent, and a missing or unused script f
   ).toEqual([
     '.claude/settings.json: register the PostToolUse after-edit hook that .codex/hooks.json has.',
     '.agents/hooks/after-edit.ts: a hook calls it, but it does not exist.',
-  ]);
-});
-
-test('CODEOWNERS must match the generated file and name an owner', async () => {
-  expect(
-    await inRepo({ ...valid, '.github/CODEOWNERS': '/nx.json @owner\n' }, checkAgentHooks),
-  ).toEqual([
-    '.github/CODEOWNERS: it does not match the one-way-door paths in .clutch/risk.yaml. Run: mise exec -- bun tools/codeowners.ts --write',
-  ]);
-  const extra = `${valid['.github/CODEOWNERS']}/docs/ @owner\n`;
-  expect(await inRepo({ ...valid, '.github/CODEOWNERS': extra }, checkAgentHooks)).toHaveLength(1);
-  expect(await inRepo({ ...valid, '.github/CODEOWNERS': '/nx.json\n' }, checkAgentHooks)).toEqual([
-    '.github/CODEOWNERS names no owner. Add a line such as `/AGENTS.md @owner`.',
-  ]);
-  const { '.github/CODEOWNERS': _, ...withoutOwners } = valid;
-  expect(await inRepo(withoutOwners, checkAgentHooks)).toEqual([
-    '.github/CODEOWNERS: the file is missing. Restore it from Clutch.',
   ]);
 });
 

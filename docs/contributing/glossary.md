@@ -142,12 +142,9 @@ These terms come from the
 
 ## Clutch
 
-| Term       | Meaning                                                                                                                                                                | Do not use                 |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Clutch     | This template repository and its CLI, `clutch`. A project adopts one Clutch commit and pins it in `clutch.yaml`.                                                       | the template (for the CLI) |
-| Capability | A practice that `clutch doctor` detects, listed in the [capability registry](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/registry.yaml). | feature, check (for this)  |
-| Waiver     | A `waived` decision for a capability in `clutch.yaml`. It needs a reason, and it can end with an issue or a date.                                                      | exception, exemption       |
-| Lineage    | `.clutch/lineage.json`: the hash of each managed file at the last sync or install. Sync compares a project file with it.                                               | manifest (for this)        |
+| Term   | Meaning                                                                                                              | Do not use                 |
+| ------ | -------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Clutch | The template repository this one started from. This repository forked from it on purpose, and takes no sync from it. | the template (for the CLI) |
 
 ## Rejected words
 

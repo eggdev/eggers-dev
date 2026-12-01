@@ -24,8 +24,8 @@ Before a one-way change merges:
 1. Prove it with the journeys that its paths name. Add a step to a journey
    that exists before you write a new one. See
    [proof gates code](./proof-gates-code.md).
-   A path in the `one-way-door` tier of `.clutch/risk.yaml` still needs the
-   owner's approval until its journeys exist. A migration that can lose data
+   A sensitive path still needs the owner's approval until its journeys
+   exist. A migration that can lose data
    always needs the owner: one that drops, empties, deletes or retypes stored
    data. A migration also needs its rehearsal, as the
    [rules for stored shapes](#rules-for-stored-shapes)

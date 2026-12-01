@@ -318,8 +318,8 @@ The native jobs run on a PR that reaches native, and on each push to `main`.
   `tools/native/` or a shared runtime package.
 - A shared runtime package is a `type:package` package, or a feature that a
   native app depends on.
-- A sensitive path alone reaches web only. A sensitive path is a file with the
-  tier `one-way-door` in `.clutch/risk.yaml`.
+- A sensitive path alone reaches web only. A sensitive path is auth, billing,
+  roles and access, a migration that can lose data, or credentials.
 
 A repository with no native app runs no native job. CI starts a platform's
 lane only when a native app declares that platform's app ID. The ID is

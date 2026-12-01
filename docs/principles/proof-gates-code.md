@@ -57,7 +57,7 @@ times a day, so a question that can wait goes into the next stop.
 
 ## Proof decides the rest
 
-Every PR runs the core journeys, whatever its risk tier. A cache change in an
+Every PR runs the core journeys, whatever it touches. A cache change in an
 app can break sign-in as surely as a change to auth.
 
 Sensitive paths include auth, billing, roles and access, a migration that can

@@ -13,7 +13,5 @@
 .claude
 .codex
 docs
-factory
 apps/app
-apps/local-ci
 features

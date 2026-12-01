@@ -6,14 +6,14 @@ OIDC. Change a secret only with the owner. `clutch.yaml` records the
 
 ## Secrets and variables
 
-| Name                      | Kind                                | Read by                                                                            | Provider                     | GitHub OIDC                               |
-| ------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------- |
-| `CLAUDE_CODE_OAUTH_TOKEN` | secret                              | `security.yml`                                                                     | Anthropic, Claude plan       | No. A plan token has no OIDC exchange     |
-| `ANTHROPIC_API_KEY`       | secret                              | `security.yml`                                                                     | Anthropic, Claude API        | Yes, through workload identity federation |
-| `CLUTCH_APP_PRIVATE_KEY`  | secret in the `release` environment | `release.yml`, `renovate.yml`, `security.yml`, `flake-hunt.yml`, `clutch-sync.yml` | GitHub App, the release bot  | No. The key signs the app's own login     |
-| `CLUTCH_APP_ID`           | variable                            | the same workflows                                                                 | GitHub App, the release bot  | Not a secret                              |
-| `CLOUDFLARE_API_TOKEN`    | secret                              | `deploy.yml`                                                                       | Cloudflare, the deploy token | No. Wrangler takes an API token only      |
-| `CLOUDFLARE_ACCOUNT_ID`   | secret                              | `deploy.yml`                                                                       | Cloudflare                   | Not a credential                          |
+| Name                      | Kind                                | Read by                                          | Provider                     | GitHub OIDC                               |
+| ------------------------- | ----------------------------------- | ------------------------------------------------ | ---------------------------- | ----------------------------------------- |
+| `CLAUDE_CODE_OAUTH_TOKEN` | secret                              | `security.yml`                                   | Anthropic, Claude plan       | No. A plan token has no OIDC exchange     |
+| `ANTHROPIC_API_KEY`       | secret                              | `security.yml`                                   | Anthropic, Claude API        | Yes, through workload identity federation |
+| `CLUTCH_APP_PRIVATE_KEY`  | secret in the `release` environment | `renovate.yml`, `security.yml`, `flake-hunt.yml` | GitHub App, the release bot  | No. The key signs the app's own login     |
+| `CLUTCH_APP_ID`           | variable                            | the same workflows                               | GitHub App, the release bot  | Not a secret                              |
+| `CLOUDFLARE_API_TOKEN`    | secret                              | `deploy.yml`                                     | Cloudflare, the deploy token | No. Wrangler takes an API token only      |
+| `CLOUDFLARE_ACCOUNT_ID`   | secret                              | `deploy.yml`                                     | Cloudflare                   | Not a credential                          |
 
 The default `github.token` is not in the table. GitHub mints it for each job,
 and it ends with the job. Each job's `permissions` block sets its scope.
@@ -32,9 +32,8 @@ and it ends with the job. Each job's `permissions` block sets its scope.
   `permission-contents: write`. The
   [release bot setup](#the-release-bot) gives the app Contents,
   Pull requests and Workflows read and write. The daily security agent adds read
-  access to the security alerts and write access to advisories. It is on the bypass
-  list of the `main` ruleset, so its token can push the release commit.
-  Protect this key most. It lives in the `release` environment, which only
+  access to the security alerts and write access to advisories. Protect this
+  key most. It lives in the `release` environment, which only
   the default branch may deploy to, so a run on any other branch cannot read
   it. See [the release bot](#the-release-bot).
 
@@ -71,8 +70,8 @@ GitHub App token.
 
 ## The release bot
 
-Self-hosted Renovate, the daily security agent and the nightly flake hunt sign
-in with a GitHub App token, the release bot, so CI runs on the PRs they open.
+Self-hosted Renovate and the daily security agent sign in with a GitHub App
+token, the release bot. So CI runs on the PRs they open.
 A PR from the default token starts no CI. Without the app, these workflows skip
 with a notice. Set the bot up once per repository:
 

@@ -2,35 +2,24 @@
 
 Each step of delivery has one repeatable command. Use it instead of a raw `gh`
 or `git` sequence, so every session does the same thing. Run each one through
-`mise exec --`, so the pinned tools run. `--help` on any `clutch` command prints
-its options, and so does `bun run pr --help`.
+`mise exec --`, so the pinned tools run. `bun run pr --help` prints the pull
+request commands.
 
 ## Start work
 
-| Command                                                                           | Use it when                                         | It replaces                                     |
-| --------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------- |
-| `gh issue list` | You need the next open issue. | Guessing what is open. |
-| `gh issue create --title <title> --body-file <file>` | You file a new issue. The repository is public, so write facts and no secrets. | A note that the next session never reads. |
-| `bun run clutch worktree new <slug> [--issue <id>]`                               | You start a task beside other work in this repository. | `git worktree add`, copying env files and `bun install` by hand. |
-| `bun run clutch worktree list [--json]`                                           | You want each checkout's branch, issue, PR and dirty state. | `git worktree list` and matching branches to PRs by hand. |
-| `bun run clutch worktree rm <slug> [--force]`                                     | A task's checkout is done, or abandoned.            | Stopping its servers and `git worktree remove` by hand. |
-| `bun run clutch worktree prune [--dry-run]`                                       | Checkouts of merged or closed PRs pile up.          | Matching each checkout to its PR and removing it by hand. |
-| `bun run clutch friction add "<text>" [--issue <id>] [--kind <kind>]`           | Something cost you more than 5 minutes.             | A note in a chat that the next session never reads. |
+| Command                                              | Use it when                                                                     | It replaces                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `gh issue list`                                      | You need the next open issue.                                                   | Guessing what is open.                         |
+| `gh issue create --title <title> --body-file <file>` | You file a new issue. The repository is public, so write facts and no secrets.  | A note that the next session never reads.      |
+| `git worktree add <path> -b <branch> origin/main`    | You start a task beside other work in this repository. See [worktrees](../../../../docs/contributing/setup/worktrees.md). | Sharing one checkout between two tasks.        |
 
 ## Check
 
-| Command                                  | Use it when                                    | It replaces                                  |
-| ---------------------------------------- | ---------------------------------------------- | -------------------------------------------- |
-| `bun run validate`                       | Before each push and before you say "done".    | Running checks one by one.                   |
-| `bun run validate --changed`             | While you work, to check only what the change affects. | Waiting for the full `validate` after each edit. |
-| `bun run clutch doctor [--remote]`       | You want each capability's state, or GitHub's. | Reading workflows and settings by hand.      |
-| `bun run clutch doctor --check`          | You changed `clutch.yaml` or a capability.     | Guessing whether a waiver still holds.       |
-| `bun run clutch ratchet check` / `update`  | A ratchet count went up or down.               | Counting old violations by hand.             |
-| `bun run visual pull <pr>`               | The `journeys` check failed on screenshots that you changed on purpose. | Rendering baselines on your machine, which never match CI. |
-| `bun run clutch risk [--base <ref>]`     | You want a change's risk tier before a PR.     | Judging the tier from the file list.         |
-| `bun run clutch labels [--title <title>]` | You want a change's kind, area and size labels, or its size warning, before a PR. | Choosing `kind/`, `area/` and `size/` labels by hand. |
-| `bun run clutch ruleset [--apply]`       | A file in `.github/rulesets/` changed, or you want to know if GitHub matches it. | `gh api` POST or PUT on the rulesets endpoint. |
-| `bun tools/codeowners.ts --write` | The `one-way-door` tier in `.clutch/risk.yaml` changed. | Editing `.github/CODEOWNERS` by hand. |
+| Command                      | Use it when                                                              | It replaces                                                |
+| ---------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `bun run validate`           | Before each push and before you say "done".                              | Running checks one by one.                                 |
+| `bun run validate --changed` | While you work, to check only what the change affects.                   | Waiting for the full `validate` after each edit.           |
+| `bun run visual pull <pr>`   | The `journeys` check failed on screenshots that you changed on purpose.  | Rendering baselines on your machine, which never match CI. |
 
 `validate` prints the output of each failed task inline, so read it there.
 
@@ -39,13 +28,13 @@ its options, and so does `bun run pr --help`.
 See [pull requests](./pull-requests.md) for the rules behind each one. The
 session that opened the PR takes it to green, and then merges it, itself.
 
-| Command                                              | Use it when                                    | It replaces                                 |
-| ---------------------------------------------------- | ---------------------------------------------- | ------------------------------------------- |
+| Command                                              | Use it when                                                  | It replaces                                 |
+| ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
 | `bun run pr open --title <title> --body-file <file>` | You open a PR, or push to one. Add `--force` after a rebase. | `git push` and `gh pr create`.              |
-| `bun run pr status <number>`                         | Before each decision about the PR.             | `gh pr checks` and reading the merge state. |
-| `bun run pr wait <number>`                           | After a push, to wait for the checks.          | A `gh pr checks --watch` or `sleep` loop.   |
-| `bun run pr failures <number>`                       | A check failed.                                | Digging in `gh run view --log`.             |
-| `bun run pr merge <number>`                          | The owner approved and the checks are green.   | `gh pr merge` after checking by hand.       |
+| `bun run pr status <number>`                         | Before each decision about the PR.                           | `gh pr checks` and reading the merge state. |
+| `bun run pr wait <number>`                           | After a push, to wait for the checks.                        | A `gh pr checks --watch` or `sleep` loop.   |
+| `bun run pr failures <number>`                       | A check failed.                                              | Digging in `gh run view --log`.             |
+| `bun run pr merge <number>`                          | The owner approved and the checks are green.                 | `gh pr merge` after checking by hand.       |
 
 ## Deploy
 
@@ -57,7 +46,6 @@ A merge to the default branch ships by deploying, not by a version. See
 - A loop of `gh pr checks` or `sleep`. Use `pr wait`.
 - Digging in `gh run view --log`. Use `pr failures`.
 - `gh pr merge`. Use `pr merge`, which waits for green checks first.
-- `gh api` writes to a ruleset. Use `clutch ruleset --apply`.
 
 The agent shell hook prints a hint when a session runs one of these `gh`
 commands. It never blocks the command.

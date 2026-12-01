@@ -7,7 +7,7 @@
 ## Context
 
 When Clutch releases, the release bot opens one sync PR in each project, on the
-`clutch-sync/latest` branch ([clutch-sync.yml](../../../.github/workflows/clutch-sync.yml)).
+`clutch-sync/latest` branch, from the clutch-sync workflow.
 The sync rule of the bot rule lets it merge
 at the step `bots` only when it changes what `clutch sync` writes, and the
 `clutch / doctor` check proves that the managed files match the release.

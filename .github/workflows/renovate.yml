@@ -59,7 +59,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-workflows: write
-      # Renovate commits as the bot, so the commits job and CODEOWNERS see one author.
+      # Renovate commits as the bot, so the commits job sees one author.
       - name: Find the bot's commit author
         id: author
         if: steps.app.outputs.present == 'true'

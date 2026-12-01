@@ -114,6 +114,6 @@ test('the budgets come from clutch.yaml, and a budget of the wrong type fails th
     clicks: { 'sign-up': 4 },
   });
   expect(await inRepo(yaml("  layoutShift: '0.02'\n"), budgetsOf)).toBe(
-    '`budgets:` in clutch.yaml is not valid. Run `mise exec -- bun run clutch doctor` and fix what it names.',
+    '`budgets:` in clutch.yaml is not valid. `layoutShift` is a number, and each count in `clicks` is a whole number.',
   );
 });

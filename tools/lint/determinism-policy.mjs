@@ -72,30 +72,6 @@ function isClientApp(root, name) {
   return clientApps.get(file);
 }
 
-/** The ratchet in `.clutch/ratchets.json` that holds old call sites. */
-export const ratchetName = 'no-ambient-time';
-
-const ratchets = new Map();
-/**
- * The files of a repository that the ratchet holds, read once a run. Their
- * old call sites stay counted by `clutch ratchet check`, which runs this rule
- * with `REPO_LINT_ALL=1`. See
- * docs/contributing/setup/lint-rules.md#ratchet-a-rule.
- */
-function ratchetedFiles(root) {
-  if (process.env.REPO_LINT_ALL === '1') {
-    return new Set();
-  }
-  if (!ratchets.has(root)) {
-    const file = path.join(root, '.clutch/ratchets.json');
-    const counts = existsSync(file)
-      ? (JSON.parse(readFileSync(file, 'utf-8')).ratchets?.[ratchetName]?.counts ?? {})
-      : {};
-    ratchets.set(root, new Set(Object.keys(counts)));
-  }
-  return ratchets.get(root);
-}
-
 /** The global objects that hold `Date`, `crypto` and the rest: `globalThis.crypto`, `window.crypto`. */
 const globals = new Set(['globalThis', 'window', 'self']);
 
@@ -182,11 +158,7 @@ export default {
       },
       create(context) {
         const filename = filenameOf(context);
-        const root = locate(filename)?.root;
-        if (
-          !isClientCode(filename) ||
-          (root !== undefined && ratchetedFiles(root).has(filename.slice(root.length + 1)))
-        ) {
+        if (!isClientCode(filename)) {
           return {};
         }
         const check = (node) => {

@@ -41,8 +41,8 @@ preparation. Read them in sequence. Missing optional skills do not excuse
 skipping verification, and explicit-only skills keep their invocation policy.
 
 The project's commands own repeatable setup and checks. The agent owns
-investigation and judgment. `clutch worktree` owns task environments. It uses
-plain git worktrees. The host owns scheduling, delegated tasks and
+investigation and judgment. Plain git worktrees hold task environments, as
+[worktrees](./setup/worktrees.md) says. The host owns scheduling, delegated tasks and
 wakeups when those are requested and supported. Delivery works with the
 project's existing tools when T3 is absent.
 

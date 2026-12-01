@@ -111,7 +111,6 @@ owner settles what is done, snoozes what waits and steers what drifts.
 
 Recurring work runs as T3 scheduled tasks, not as memory:
 
-| When         | Task                                                            |
-| ------------ | --------------------------------------------------------------- |
-| Daily, 08:00 | Conductor triage: open PRs, failed checks, open issues          |
-| Daily, 08:00 | `clutch worktree prune --dry-run`. The owner approves the prune |
+| When         | Task                                                   |
+| ------------ | ------------------------------------------------------ |
+| Daily, 08:00 | Conductor triage: open PRs, failed checks, open issues |

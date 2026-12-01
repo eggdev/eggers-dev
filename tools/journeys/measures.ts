@@ -121,8 +121,7 @@ export function writeMeasures(root: string, journey: Journey, runs: Array<Device
 
 /**
  * The quality budgets in `budgets:` of clutch.yaml, as the journey test reads
- * them from `JOURNEY_BUDGETS`. `clutch doctor` checks their shape. A value of
- * the wrong type fails here, so a run never uses a budget that it misread.
+ * them from `JOURNEY_BUDGETS`. A value of the wrong type fails here, so a run never uses a budget that it misread.
  */
 export function budgetsOf(
   root: string,
@@ -140,7 +139,7 @@ export function budgetsOf(
     (clicks !== undefined && (typeof clicks !== 'object' || clicks === null)) ||
     counts.some((count) => !Number.isInteger(count))
   ) {
-    return '`budgets:` in clutch.yaml is not valid. Run `mise exec -- bun run clutch doctor` and fix what it names.';
+    return '`budgets:` in clutch.yaml is not valid. `layoutShift` is a number, and each count in `clicks` is a whole number.';
   }
   return {
     ...(layoutShift === undefined ? {} : { layoutShift }),

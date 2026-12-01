@@ -97,7 +97,7 @@ exists. The owner signs off the list in review, as for any path that
 ## One-way migrations
 
 A migration waits for the owner only when its SQL can lose data: it drops,
-empties, deletes or retypes stored data. `.clutch/risk.yaml` names those lines.
+empties, deletes or retypes stored data. The PR names it in One-way doors.
 Any other migration merges on proof.
 
 Rehearse a one-way migration on a preview with seed data before it merges, and
