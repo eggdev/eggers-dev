@@ -85,6 +85,8 @@ export default defineConfig({
     '.claude/**',
     '.codex/**',
     '.cursor/**',
+    // The throwaway spike of decision 0009, on the branch spike/do-sqlite only.
+    'spikes/**',
     // `one generate-routes` writes this file, and its own disable comment is not ours.
     'apps/app/app/routes.d.ts',
   ],

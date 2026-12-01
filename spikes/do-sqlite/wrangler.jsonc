@@ -1,0 +1,13 @@
+// The spike: an API Worker and one SQLite Durable Object, the owner's space.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "spike-do-sqlite",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "SPACE", "class_name": "Space" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Space"] }],
+  "vars": { "SYNC_ORIGINS": "http://localhost:8799" },
+}

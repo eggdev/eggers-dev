@@ -1,0 +1,8 @@
+// The web Worker of the spike, bound to the API Worker's `Internal` entrypoint.
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "spike-web",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "services": [{ "binding": "API", "service": "spike-do-sqlite", "entrypoint": "Internal" }],
+}

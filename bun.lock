@@ -299,6 +299,20 @@
         "react-dom": "19.2.3",
       },
     },
+    "spikes/do-sqlite": {
+      "name": "spike-do-sqlite",
+      "dependencies": {
+        "@effect/sql-sqlite-bun": "4.0.7",
+        "@effect/sql-sqlite-do": "4.0.7",
+        "@repo/sync": "workspace:*",
+        "drizzle-orm": "1.0.0-rc.5",
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261127.1",
+        "wrangler": "4.156.1",
+      },
+    },
     "tools/generators": {
       "name": "@tools/generators",
       "devDependencies": {
@@ -603,6 +617,10 @@
     "@effect/sql-pg": ["@effect/sql-pg@4.0.7", "", { "peerDependencies": { "effect": "^4.0.7" } }, "sha512-KANrOvBKm3KUvOAgTQz9cWKOwKJW1oHdkJ0rsIldDeO5zot9S4qzOtsQrhafNelbxY9S/F9k4Z+7oiw//oO6bg=="],
 
     "@effect/sql-pglite": ["@effect/sql-pglite@4.0.7", "", { "dependencies": { "@electric-sql/pglite": "^0.5.10" }, "peerDependencies": { "effect": "^4.0.7" } }, "sha512-dBqDQwm82cZZY3feDqR/9Qoqmm2HsVOJ7YhCSkwk0rTMD/ebBMO4ni0OMV8l1dQA0Tf44Hs6LUCnqF1hhsFHeg=="],
+
+    "@effect/sql-sqlite-bun": ["@effect/sql-sqlite-bun@4.0.7", "", { "peerDependencies": { "effect": "^4.0.7" } }, "sha512-XchBQdHrGlEtYaViF1jOynOwxUI6byEssLuu52bBtvNMOxyego7ll060MJy5CBzK5qRryQWP4hDAljakzIxCog=="],
+
+    "@effect/sql-sqlite-do": ["@effect/sql-sqlite-do@4.0.7", "", { "peerDependencies": { "effect": "^4.0.7" } }, "sha512-1CKW0SEMks+xPCsnoCu1gjv84zHT6SpZ/Ey5YV19GBnqG6mSx6kaqF92ZwAHa0bUy22hvzMX006OJgjwbNkVlQ=="],
 
     "@electric-sql/pglite": ["@electric-sql/pglite@0.5.13", "", {}, "sha512-4rZuxK1k07w6sSpJzjMri0B9+HuXuC7V9pxVB51pR0T9KPqXg6TD0mdaEwBA9rkcL4jdht4tGDf/wYzAiGhT7g=="],
 
@@ -2543,6 +2561,8 @@
     "source-map-js": ["source-map-js@1.2.2", "", {}, "sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw=="],
 
     "source-map-support": ["source-map-support@0.5.19", "", { "dependencies": { "buffer-from": "^1.0.0", "source-map": "^0.6.0" } }, "sha512-Wonm7zOCIJzBGQdB+thsPar0kYuCIzYvxZwlBa87yi/Mdjv7Tip2cyVbLj5o0cFPN4EVkuTwb3GDDyUx2DGnGw=="],
+
+    "spike-do-sqlite": ["spike-do-sqlite@workspace:spikes/do-sqlite"],
 
     "split-on-first": ["split-on-first@3.0.0", "", {}, "sha512-qxQJTx2ryR0Dw0ITYyekNQWpz6f8dGd7vffGNflQQ3Iqj9NJ6qiZ7ELpZsJ/QBhIVAiDfXdag3+Gp8RvWa62AA=="],
 
