@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "dd65ff13bb480aaf",
-  "since": null,
+  "digest": "6b3e0863a34cd827",
+  "since": "dd65ff13bb480aaf",
   "breaks": [],
   "records": [
     {
@@ -351,6 +351,57 @@
           "max": 4000
         },
         "roleId": "string",
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "Resume",
+      "contract": "jobs",
+      "fields": {
+        "bankVersion": "string",
+        "id": "string",
+        "lines": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "factIds": {
+                "kind": "list",
+                "of": "string"
+              },
+              "part": {
+                "kind": "enum",
+                "values": ["Action", "Context", "Learning", "Result"]
+              },
+              "text": {
+                "kind": "string",
+                "min": 0,
+                "max": 1000
+              }
+            }
+          }
+        },
+        "problem": {
+          "kind": "enum",
+          "values": [
+            "",
+            "busy",
+            "empty-bank",
+            "key-refused",
+            "no-answer",
+            "no-posting",
+            "not-connected",
+            "refused",
+            "rejected",
+            "too-long",
+            "unreadable"
+          ]
+        },
+        "state": {
+          "kind": "enum",
+          "values": ["failed", "ready", "writing"]
+        },
         "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
@@ -1002,6 +1053,25 @@
       "tool": "none"
     },
     {
+      "name": "jobs/edit-resume",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "id": "string",
+        "index": "integer",
+        "text": {
+          "kind": "string",
+          "min": 0,
+          "max": 1000
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
+      "tool": "none"
+    },
+    {
       "name": "jobs/pull-now",
       "contract": "jobs",
       "input": {
@@ -1053,6 +1123,19 @@
       "access": "organization",
       "permission": null,
       "refuses": [],
+      "tool": "none"
+    },
+    {
+      "name": "jobs/write-resume",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "id": "string"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"],
       "tool": "none"
     },
     {
@@ -1265,6 +1348,13 @@
       }
     },
     {
+      "name": "jobs/write-resume",
+      "contract": "jobs",
+      "payload": {
+        "jobId": "string"
+      }
+    },
+    {
       "name": "notes/count-notes",
       "contract": "notes",
       "payload": {
@@ -1280,6 +1370,140 @@
       "path": "/public/bank",
       "body": "none",
       "says": "The server of the public page reads the bank without what the owner marked Private."
+    },
+    {
+      "name": "chat/ask-public",
+      "contract": "chat",
+      "method": "POST",
+      "path": "/public/chat",
+      "body": {
+        "question": {
+          "kind": "string",
+          "min": 1,
+          "max": 500
+        },
+        "turns": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "answer": {
+                "kind": "string",
+                "min": 1,
+                "max": 2000
+              },
+              "question": {
+                "kind": "string",
+                "min": 1,
+                "max": 500
+              }
+            }
+          }
+        }
+      },
+      "says": "The server of the public page passes on a visitor's question, and streams back the answer from the public bank."
+    },
+    {
+      "name": "chat/ask-studio",
+      "contract": "chat",
+      "method": "POST",
+      "path": "/studio/chat",
+      "body": {
+        "details": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "company": {
+                "kind": "string",
+                "min": 0,
+                "max": 200
+              },
+              "fit": {
+                "kind": "string",
+                "min": 0,
+                "max": 4000
+              },
+              "place": {
+                "kind": "string",
+                "min": 0,
+                "max": 300
+              },
+              "posting": {
+                "kind": "string",
+                "min": 0,
+                "max": 8000
+              },
+              "title": {
+                "kind": "string",
+                "min": 0,
+                "max": 300
+              },
+              "url": {
+                "kind": "string",
+                "min": 0,
+                "max": 2000
+              }
+            }
+          }
+        },
+        "jobs": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "company": {
+                "kind": "string",
+                "min": 0,
+                "max": 200
+              },
+              "score": "integer",
+              "stage": {
+                "kind": "string",
+                "min": 0,
+                "max": 40
+              },
+              "title": {
+                "kind": "string",
+                "min": 0,
+                "max": 300
+              }
+            }
+          }
+        },
+        "message": {
+          "kind": "string",
+          "min": 1,
+          "max": 4000
+        },
+        "turns": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "answer": {
+                "kind": "string",
+                "min": 0,
+                "max": 4000
+              },
+              "said": {
+                "kind": "string",
+                "min": 1,
+                "max": 4000
+              }
+            }
+          }
+        }
+      },
+      "says": "The studio posts the owner's message to the Home chat, and gets a reply and the facts to add."
+    },
+    {
+      "name": "chat/read-public",
+      "contract": "chat",
+      "method": "GET",
+      "path": "/public/chat/status",
+      "body": "none",
+      "says": "The server of the public page reads whether the public chat answers, to show or hide it."
     },
     {
       "name": "notes/import-note",

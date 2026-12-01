@@ -24,13 +24,16 @@
   ],
   "references": [
     {
-      "path": "../../packages/jobs/tsconfig.lib.json"
-    },
-    {
       "path": "../../packages/app-build/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/chat/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/profile/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/jobs/tsconfig.lib.json"
     },
     {
       "path": "../../packages/bank/tsconfig.lib.json"

@@ -1,0 +1,88 @@
+{
+  "type": "base",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "65268f21-1ee9-44c4-9914-fb06690b5747",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_days"
+      ],
+      "writes": [
+        "s|tbl|public.chat_days",
+        "n|tbl|public.chat_days",
+        "e|tbl|public.chat_days",
+        "n|rel|public.chat_days",
+        "n|type|public.chat_days",
+        "n|rel|public.chat_days_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "schema": "public",
+      "name": "chat_days",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "table": "chat_days",
+      "name": "organization_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "chat_days",
+      "name": "day",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "chat_days",
+      "name": "questions",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "chat_days",
+      "name": "chat_days_pkey",
+      "columns": [
+        "organization_id",
+        "day"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    }
+  ]
+}

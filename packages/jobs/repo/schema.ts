@@ -1,3 +1,5 @@
+import type { FitProblem } from '@repo/jobs/contract/problems';
+import type { ResumePart } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -171,3 +173,24 @@ export const jobsFitStatus = pgTable(
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
 );
 export type FitStatusRow = typeof jobsFitStatus.$inferSelect;
+
+export type ResumeLine = {
+  readonly part: ResumePart;
+  readonly text: string;
+  readonly factIds: ReadonlyArray<string>;
+};
+
+export const jobsResumes = pgTable(
+  'jobs_resumes',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    state: text('state').$type<'writing' | 'ready' | 'failed'>().notNull(),
+    problem: text('problem').$type<FitProblem>().notNull().default(''),
+    lines: jsonb('lines').$type<ReadonlyArray<ResumeLine>>().notNull().default([]),
+    bankVersion: text('bank_version').notNull().default(''),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type ResumeRow = typeof jobsResumes.$inferSelect;

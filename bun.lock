@@ -35,6 +35,7 @@
         "@effect/platform-bun": "4.0.7",
         "@repo/access": "workspace:*",
         "@repo/bank": "workspace:*",
+        "@repo/chat": "workspace:*",
         "@repo/identity": "workspace:*",
         "@repo/jobs": "workspace:*",
         "@repo/model": "workspace:*",
@@ -61,6 +62,7 @@
         "@react-navigation/native": "~7.3.16",
         "@repo/access": "workspace:*",
         "@repo/bank": "workspace:*",
+        "@repo/chat": "workspace:*",
         "@repo/design-system": "workspace:*",
         "@repo/jobs": "workspace:*",
         "@repo/notes": "workspace:*",
@@ -120,6 +122,7 @@
     "features/public-page": {
       "name": "@features/public-page",
       "dependencies": {
+        "@repo/chat": "workspace:*",
         "@repo/design-system": "workspace:*",
         "react": "19.2.3",
         "react-native": "0.86.3",
@@ -134,6 +137,7 @@
       "name": "@features/studio",
       "dependencies": {
         "@repo/bank": "workspace:*",
+        "@repo/chat": "workspace:*",
         "@repo/design-system": "workspace:*",
         "@repo/jobs": "workspace:*",
         "@repo/profile": "workspace:*",
@@ -173,6 +177,22 @@
       "dependencies": {
         "@repo/access": "workspace:*",
         "@repo/identity": "workspace:*",
+        "@repo/sync": "workspace:*",
+        "drizzle-orm": "1.0.0-rc.5",
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "drizzle-kit": "1.0.0-rc.5",
+      },
+    },
+    "packages/chat": {
+      "name": "@repo/chat",
+      "dependencies": {
+        "@repo/access": "workspace:*",
+        "@repo/bank": "workspace:*",
+        "@repo/identity": "workspace:*",
+        "@repo/model": "workspace:*",
+        "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.0.7",
@@ -1191,6 +1211,8 @@
     "@repo/app-build": ["@repo/app-build@workspace:packages/app-build"],
 
     "@repo/bank": ["@repo/bank@workspace:packages/bank"],
+
+    "@repo/chat": ["@repo/chat@workspace:packages/chat"],
 
     "@repo/design-system": ["@repo/design-system@workspace:packages/design-system"],
 

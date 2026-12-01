@@ -28,8 +28,9 @@ changes the information".
 
 ## Where the gate is
 
-Access guards `eggers.dev/studio`, `eggers.dev/sync` and all of
-`api.eggers.dev`, except the public read of the profile. Nothing guards
+Access guards `eggers.dev/studio` and each path under it, such as the Home
+chat at `/studio/chat`. It also guards `eggers.dev/sync` and all of
+`api.eggers.dev`, except the public routes that the public page calls. Nothing guards
 `eggers.dev/`. [Deploy](../setup/deploy.md#cloudflare-access) lists both
 Access applications, and the owner's setup creates them.
 
@@ -64,8 +65,8 @@ The journey `stranger-reaches-the-studio`, in
 `features/studio/journeys/stranger-reaches-the-studio.pw.ts`, says
 `Production: only`. It runs on the deployed site after each deploy, with no
 identity. `/` opens. `/studio` and `/studio/bank` answer with the redirect of
-Access, and Access answers each upgrade of the sync socket before the server
-can.
+Access. Access also answers a post to `/studio/chat` and each upgrade of the
+sync socket before the server can.
 
 Only the live site has Access, so the dev servers cannot run this journey.
 `apps/api/src/access.test.ts` proves each answer of the table above on the

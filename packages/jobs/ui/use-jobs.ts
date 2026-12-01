@@ -11,6 +11,8 @@ import {
 } from '@repo/jobs/contract/jobs';
 import type { Fit, Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { noPreferences } from '@repo/jobs/contract/preferences';
+import { resumeRecord } from '@repo/jobs/contract/resume';
+import type { Resume } from '@repo/jobs/contract/resume';
 import { useRecord, useRecords } from '@repo/sync/ui/sync-provider';
 
 /**
@@ -71,4 +73,9 @@ export function useFits(): ReadonlyMap<string, Fit> {
  */
 export function useModelConnected(): boolean | undefined {
   return useRecord(fitStatusRecord, fitStatusId)?.connected;
+}
+
+/** The resume of one job, or undefined before the first is asked for. */
+export function useResume(jobId: string): Resume | undefined {
+  return useRecord(resumeRecord, jobId);
 }

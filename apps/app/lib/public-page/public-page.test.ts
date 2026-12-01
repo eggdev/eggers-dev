@@ -5,8 +5,6 @@ import { publicBankOf } from '@repo/bank/contract/public';
 import type { PublicProfile } from '@repo/profile/contract/checks';
 
 import { publicPageOf } from '@/lib/public-page/public-page-of';
-import { answerTo, unknownAnswer } from '@/lib/sample/answers';
-import { questionsAbout } from '@/lib/sample/owner';
 
 /** An invented public profile, as the public route of the API returns it. */
 const profile: PublicProfile = {
@@ -91,17 +89,7 @@ const privateTexts = [
   'Secret route planner',
   'Fuel use fell',
 ];
-const sampleOwner = { profile, bank, questions: questionsAbout(bank) };
-
-/** Questions that aim at what the owner kept private. */
-const probes = [
-  'How did Robin cut the pages to the on-call engineer?',
-  'Tell me about the on-call handbook.',
-  'What did Robin do at Hidden Harbor Labs?',
-  'Tell me about the secret route planner.',
-  'How much fuel did the trucks save?',
-  'How many on-call pages a month?',
-];
+const sampleOwner = { profile, bank, chat: true };
 
 const loaded = publicPageOf(sampleOwner);
 if (!loaded) {
@@ -109,16 +97,25 @@ if (!loaded) {
 }
 const page = loaded;
 
-test('the page holds nothing that the owner marked private, and each public fact', () => {
+test('the page holds nothing that the owner marked private, and suggests questions about the public parts', () => {
   const sent = JSON.stringify(page);
   for (const text of privateTexts) {
     expect(sent).not.toContain(text);
   }
-  expect(page.projects.map((item) => item.name)).toEqual([
-    'Moving card payments onto a queue',
-    'Shipping label parser',
+  expect(page.questions).toEqual([
+    'What did Robin do on Moving card payments onto a queue?',
+    'What did Robin do on Shipping label parser?',
+    'What did Robin do at Quillfeather Systems?',
+    'How can I reach Robin?',
   ]);
-  expect(page.projects.map((item) => item.employer)).toEqual(['Quillfeather Systems', '']);
+  expect(page.chat).toBe(true);
+});
+
+test('with no chat the page suggests no question, and carries no fact of the bank', () => {
+  const quiet = publicPageOf({ ...sampleOwner, chat: false });
+  expect(quiet?.questions).toEqual([]);
+  expect(quiet?.chat).toBe(false);
+  expect(JSON.stringify(quiet)).not.toContain('0.6%');
 });
 
 test('the loader leaves out each contact field that is empty', () => {
@@ -139,50 +136,4 @@ test('the suggested questions use the first name of the real profile', () => {
   const renamed = publicPageOf({ ...sampleOwner, profile: { ...profile, name: 'Sam Okafor' } });
   expect(renamed?.first).toBe('Sam');
   expect(renamed?.questions).toContain('How can I reach Sam?');
-});
-
-test('no answer repeats a fact that the owner marked private', () => {
-  for (const question of [...page.questions, ...probes]) {
-    const answer = answerTo(question, page);
-    const said = [answer.text, ...answer.points].join('\n');
-    for (const text of privateTexts) {
-      expect({ question, said }).not.toEqual({ question, said: expect.stringContaining(text) });
-    }
-  }
-});
-
-test('a private project never answers, even when the question names it', () => {
-  const answer = answerTo('Tell me about the on-call handbook for the payments team.', page);
-  expect(answer.text).not.toContain('handbook');
-  expect(answerTo('What did Robin do at Hidden Harbor Labs?', page)).toEqual(unknownAnswer(page));
-});
-
-test('each suggested question gets an answer from the bank, in the first person', () => {
-  for (const question of page.questions) {
-    const answer = answerTo(question, page);
-    expect(answer).not.toEqual(unknownAnswer(page));
-    expect(answer.text).not.toContain('Robin');
-  }
-  const payments = answerTo('What has Robin done in payments?', page);
-  expect(payments.text).toBe(
-    'At Quillfeather Systems I worked on moving card payments onto a queue.',
-  );
-  expect(payments.points).toEqual(['Failed payments fell from 4% to 0.6% in the first quarter.']);
-  expect(answerTo('Tell me about the shipping label parser.', page).text).toBe(
-    'Outside a role I worked on shipping label parser.',
-  );
-});
-
-test('a question that the page cannot answer says so plainly, in the first person', () => {
-  expect(answerTo('What is Robin’s salary expectation?', page)).toEqual({
-    text: 'I have not shared that.',
-    points: ['You can write to me at robin.vale@example.com.'],
-  });
-});
-
-test('the contact answer leaves out the empty phone field', () => {
-  const answer = answerTo('How can I reach Robin?', page);
-  expect(answer.text).toBe('You can reach me here.');
-  expect(answer.points).toContain('Email: robin.vale@example.com');
-  expect(answer.points.join(' ')).not.toContain('Phone');
 });

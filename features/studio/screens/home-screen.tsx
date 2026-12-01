@@ -1,10 +1,15 @@
-import { ChatOffline } from '@features/studio/components/agent-footer';
+import { ChatOffline, MessageFull } from '@features/studio/components/agent-footer';
 import { EmptyState } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { useStudio } from '@features/studio/components/studio-source';
-import type { StudioChat } from '@features/studio/components/studio-source';
+import type {
+  CannedAction,
+  ChatMessage as Message,
+  StudioChat,
+} from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
 import type { StudioHref } from '@features/studio/gate';
+import { studioChatLimits } from '@repo/chat/contract/chat';
 import { Button } from '@repo/design-system/ui/button';
 import { ChatInput } from '@repo/design-system/ui/chat-input';
 import { ChatMessage } from '@repo/design-system/ui/chat-message';
@@ -14,23 +19,37 @@ import { Text } from '@repo/design-system/ui/text';
 import { ScrollView, View } from 'react-native';
 
 /**
- * The canned actions of Home. Each one opens the screen where the owner does
- * the task by hand, so it works whether the chat is connected or not.
+ * The canned actions of Home. Each one that the chat runs starts there.
+ * Each other one, and each one while the chat is not connected, opens the
+ * screen where the owner does the task by hand, so it works either way.
  */
 const cannedActions: ReadonlyArray<{
   readonly label: string;
   readonly icon: 'plus' | 'jobs';
+  readonly action: CannedAction;
   readonly href: StudioHref;
 }> = [
-  { label: 'Add a project', icon: 'plus', href: studioPaths.bank },
-  { label: 'Add a job', icon: 'plus', href: studioPaths.addJob },
-  { label: 'Show new jobs', icon: 'jobs', href: studioPaths.jobsAt('found') },
+  { label: 'Add a project', icon: 'plus', action: 'project', href: studioPaths.bank },
+  { label: 'Add a job', icon: 'plus', action: 'job', href: studioPaths.addJob },
+  { label: 'Show new jobs', icon: 'jobs', action: 'new-jobs', href: studioPaths.jobsAt('found') },
 ];
+
+function ActionLabel({ action }: { readonly action: (typeof cannedActions)[number] }) {
+  return (
+    <>
+      <Icon name={action.icon} className="text-fg-muted" />
+      <Text variant="caption" className="font-medium">
+        {action.label}
+      </Text>
+    </>
+  );
+}
 
 /**
  * The input of Home: the canned actions over the full chat input. Send is the
- * primary action. "Add a project" opens the knowledge bank, "Add a job" the
- * form that adds a job, and "Show new jobs" the jobs at Found.
+ * primary action. A canned action that the chat runs, such as "Add a
+ * project", starts in the chat. Each other one opens its screen: the form
+ * that adds a job, or the jobs at Found.
  */
 function HomeFooter({ chat }: { readonly chat: StudioChat | null }) {
   const { Link } = useStudioRouter();
@@ -46,18 +65,27 @@ function HomeFooter({ chat }: { readonly chat: StudioChat | null }) {
           className="-mx-3 grow-0 desktop:mx-0"
           contentContainerClassName="gap-1.5 px-3 py-1.5 desktop:px-0"
         >
-          {cannedActions.map((action) => (
-            <Link key={action.label} href={action.href}>
-              <Button size="compact">
-                <Icon name={action.icon} className="text-fg-muted" />
-                <Text variant="caption" className="font-medium">
-                  {action.label}
-                </Text>
+          {cannedActions.map((action) =>
+            chat?.acts.includes(action.action) ? (
+              <Button
+                key={action.label}
+                size="compact"
+                disabled={chat.busy}
+                onPress={() => chat.act(action.action)}
+              >
+                <ActionLabel action={action} />
               </Button>
-            </Link>
-          ))}
+            ) : (
+              <Link key={action.label} href={action.href}>
+                <Button size="compact">
+                  <ActionLabel action={action} />
+                </Button>
+              </Link>
+            ),
+          )}
         </ScrollView>
         {chat ? null : <ChatOffline />}
+        <MessageFull draft={chat?.draft ?? ''} />
         <ChatInput
           label="Message the studio"
           placeholder="Tell the studio about your work"
@@ -65,10 +93,48 @@ function HomeFooter({ chat }: { readonly chat: StudioChat | null }) {
           onChangeText={(text) => chat?.setDraft(text)}
           onSend={() => chat?.say(chat.draft)}
           disabled={!chat}
+          maxLength={studioChatLimits.message}
           autoComplete="off"
         />
       </View>
     </PanelFooter>
+  );
+}
+
+/** One message of the talk: its text, then each line of what the reply did. */
+function MessageBody({ message }: { readonly message: Message }) {
+  if (message.state === 'waiting') {
+    return (
+      <Text variant="label" tone="muted" role="status" className="font-normal">
+        Thinking…
+      </Text>
+    );
+  }
+  return (
+    <View className="gap-2">
+      <Text
+        variant="label"
+        tone={message.state === 'failed' ? 'muted' : undefined}
+        role={message.state === 'failed' ? 'alert' : undefined}
+        className="font-normal whitespace-pre-line text-pretty"
+      >
+        {message.text}
+      </Text>
+      {message.points && message.points.length > 0 ? (
+        <View role="list" className="gap-1.5">
+          {message.points.map((point) => (
+            <View key={point} role="listitem" className="flex-row gap-2">
+              <Text variant="label" tone="subtle" aria-hidden className="font-normal">
+                –
+              </Text>
+              <Text variant="label" className="min-w-0 flex-1 font-normal text-pretty">
+                {point}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -81,8 +147,9 @@ function Talk({ chat }: { readonly chat: StudioChat }) {
           key={message.id}
           from={message.from}
           name={message.from === 'app' ? 'Studio' : undefined}
+          aria-busy={message.state === 'waiting'}
         >
-          {message.text}
+          {message.from === 'you' ? message.text : <MessageBody message={message} />}
         </ChatMessage>
       ))}
     </View>
@@ -114,7 +181,7 @@ export function HomeScreen() {
           title="Your talk with the studio shows here"
           body={
             chat
-              ? 'Tell the studio about your work. The actions above the input open the knowledge bank, the form that adds a job, and your new jobs.'
+              ? 'Tell the studio about your work, and it adds the facts to your knowledge bank. Or ask about your bank and your jobs. The actions above the input add a project part by part, add a job, and show your new jobs.'
               : 'Tell the studio about your work here once the chat is connected. Until then, the actions above the input open the knowledge bank, the form that adds a job, and your new jobs.'
           }
         />

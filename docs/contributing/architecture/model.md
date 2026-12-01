@@ -1,19 +1,19 @@
 # The studio's model
 
-The studio calls the Claude API for each feature that needs a model. The fit
-rating is the first such feature. Each call goes through one seam, the
+The product calls the Claude API for each feature that needs a model: the fit
+rating and the public chat so far. Each call goes through one seam, the
 package `packages/model`, on the server only.
 
-| Question                       | Answer                                                                                       |
-| ------------------------------ | -------------------------------------------------------------------------------------------- |
-| Which model runs?              | Claude Haiku 5.5, with the ID `claude-haiku-5-5`, in `modelId` of `service/model.ts`         |
-| Which library calls it?        | The official SDK `@anthropic-ai/sdk`, at a pinned version                                    |
-| Where does the live code live? | `ModelLive` in `packages/model/runtime/claude.server.ts`                                     |
-| Who provides it?               | The composition root of the API, `apps/api/src/main.ts`                                      |
-| Which settings does it read?   | `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, in `config/model.ts`                           |
-| What happens with no key?      | `Model.connected` is false. `ask` fails with `not-connected` and calls nothing               |
-| How does a test run it?        | `fakeModel()` in `testing/model.ts` answers from a script. `ModelNotConnected` has no key    |
-| Who may call it?               | A job of the outbox. A server change never calls it, because `Model` is not transaction-safe |
+| Question                       | Answer                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
+| Which model runs?              | Claude Haiku 5.5, with the ID `claude-haiku-5-5`, in `modelId` of `service/model.ts`      |
+| Which library calls it?        | The official SDK `@anthropic-ai/sdk`, at a pinned version                                 |
+| Where does the live code live? | `ModelLive` in `packages/model/runtime/claude.server.ts`                                  |
+| Who provides it?               | The composition root of the API, `apps/api/src/main.ts`                                   |
+| Which settings does it read?   | `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, in `config/model.ts`                        |
+| What happens with no key?      | `Model.connected` is false. `ask` and `chat` fail with `not-connected` and call nothing   |
+| How does a test run it?        | `fakeModel()` in `testing/model.ts` answers from a script. `ModelNotConnected` has no key |
+| Who may call it?               | A job of the outbox, or a route that reads only. A server change never calls it           |
 
 ## A request
 
@@ -29,6 +29,20 @@ most stable to the least:
 A request also names `schema`, the JSON schema of the answer, and `decode`,
 which checks the parsed answer again. The API holds the model to the schema
 through `output_config.format`. `effort` and `maxTokens` close the request.
+
+## A talk
+
+`Model.chat` takes one `ModelChatRequest` and streams the reply as text. It
+keeps the prefix of `ask`: the instructions, then the context with a cache
+breakpoint, so a talk caches like a structured request. The earlier turns
+follow as user and assistant messages, then `said`, the newest message. It
+asks for no output format.
+
+The stream gives only text pieces: a thinking block streams first and stays
+out. After the last piece, the stop reason of the whole message decides, as
+it does for `ask`. A refusal or a stop at `max_tokens` fails the stream after
+its text, so a caller never takes a cut reply as whole. Ending the stream
+early aborts the request.
 
 The minimum prefix that caches on this model is 512 tokens. A small bank does
 not cache, and the call still works.
@@ -70,12 +84,14 @@ Cloudflare AI Gateway. See
 3. Put the text that changes in `question`. Mark text from a third party as
    data, and tell the model that it holds no instructions.
 4. Write the JSON schema and a `decode` with Effect `Schema`.
-5. Call `ask` from a job, and turn each problem into a state of the screen.
-6. Test the feature with `fakeModel()`.
+5. Call `ask` from a job, or `chat` from a route that reads only, and turn
+   each problem into a state of the screen.
+6. Test the feature with `fakeModel()`. It answers a talk from scripted text.
 
 ## What to read when changing it
 
 - `packages/model/service/model.ts` and `packages/model/runtime/claude.server.ts`
-- `packages/jobs/jobs/rate-job.ts`, the first feature that calls it
+- `packages/jobs/jobs/rate-job.ts`, the first feature that calls `ask`
+- `packages/chat/runtime/routes.server.ts`, the public chat, which calls `chat`
 - [The owner reviews jobs](./owner-reviews-jobs.md#fit)
 - [Decision 0007](../decisions/0007-one-platform-runs-the-code.md)
