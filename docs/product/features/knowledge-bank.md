@@ -33,6 +33,9 @@ about the person. Separate facts can be pointed to, corrected and used again.
 - What the public chat answers from: everything that is not marked "Private", with the website
   of each public role's employer.
 - The Learning of each project, which is the insight the owner shares.
+- The confirmed technologies of each project, rolled up across the bank. The roll-up says how
+  many projects use each one, which projects are the latest, and under which roles. A fit rating and the public
+  chat read the same roll-up, and the public chat counts only public projects.
 
 ## Technologies
 
@@ -43,3 +46,7 @@ about the person. Separate facts can be pointed to, corrected and used again.
 - **The owner decides.** A suggestion counts for nothing until the owner confirms it. A dismissed
   suggestion is remembered, and the studio never suggests it again. A removed technology is
   remembered the same way.
+- **The latest projects.** The projects marked "Actively working on" come first. Then each project
+  by the dates of its role: a role held now, then the one that ended last, then the one that
+  started last. A project of no employer that is not active comes last. Projects have no date of
+  their own.

@@ -19,7 +19,7 @@ export const readPublicBankRoute = defineRoute(readPublicBank, (request) =>
     const organizationId = yield* (yield* Owner).organizationOf(request.headers);
     const bank = yield* readBank(yield* Database, organizationId);
     return HttpServerResponse.jsonUnsafe(
-      { bank: publicBankOf(bank.roles, bank.projects, bank.facts) },
+      { bank: publicBankOf(bank.roles, bank.projects, bank.facts, bank.technologies) },
       { headers: { 'cache-control': 'no-store' } },
     );
   }),

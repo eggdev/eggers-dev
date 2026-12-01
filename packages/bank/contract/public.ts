@@ -1,7 +1,7 @@
-import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { ProjectNode } from '@repo/bank/contract/tree';
-import { list, shape } from '@repo/sync/contract/fields';
+import { list, optional, shape } from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 
 /**
@@ -19,6 +19,8 @@ const publicProject = shape({
   result: 'string',
   learning: 'string',
   facts: list('string'),
+  technologies: optional(list('string')),
+  active: 'boolean?',
 });
 
 /**
@@ -26,7 +28,10 @@ const publicProject = shape({
  * and no count, so nothing in it tells what was left out. `projects` holds
  * the projects that belong to no employer. A month is `YYYY-MM` or '', and
  * an empty `end` is a role that the owner holds now. `website` is the
- * employer's `https://` origin, or ''.
+ * employer's `https://` origin, or ''. `technologies` holds the names of the
+ * confirmed technologies of a project, by name, and `active` is its switch
+ * "Actively working on". Both came after the first release, so they are
+ * optional.
  */
 export const publicBankFields = {
   roles: list(
@@ -44,8 +49,26 @@ export const publicBankFields = {
 export type PublicBank = TypeOf<typeof publicBankFields>;
 export type PublicBankProject = PublicBank['projects'][number];
 
-/** A project as a visitor may see it: each part trimmed, and only its public facts with text. */
-function publicProjectOf({ project, facts }: ProjectNode): PublicBankProject {
+/** The names of the confirmed technologies of each project, by name. */
+function confirmedNames(technologies: ReadonlyArray<ProjectTechnology>) {
+  const names = new Map<string, Array<string>>();
+  for (const chip of technologies.filter((item) => item.status === 'confirmed')) {
+    names.set(chip.projectId, [...(names.get(chip.projectId) ?? []), chip.name]);
+  }
+  return (projectId: string) =>
+    (names.get(projectId) ?? []).toSorted((a, b) =>
+      a.localeCompare(b, 'en', { sensitivity: 'base' }),
+    );
+}
+
+/**
+ * A project as a visitor may see it: each part trimmed, only its public
+ * facts with text, and its confirmed technologies.
+ */
+function publicProjectOf(
+  { project, facts }: ProjectNode,
+  namesOf: (projectId: string) => Array<string>,
+): PublicBankProject {
   return {
     name: project.name.trim(),
     context: project.context.trim(),
@@ -56,23 +79,27 @@ function publicProjectOf({ project, facts }: ProjectNode): PublicBankProject {
       .filter((fact) => !fact.private)
       .map((fact) => fact.text.trim())
       .filter((text) => text !== ''),
+    technologies: namesOf(project.id),
+    active: project.active ?? false,
   };
 }
-
-const publicProjectsOf = (nodes: ReadonlyArray<ProjectNode>) =>
-  nodes.filter((node) => !node.project.private).map(publicProjectOf);
 
 /**
  * The bank as a visitor may see it, in the order of the studio. A project
  * whose role is gone, and a fact whose project is gone, are left out with
- * it.
+ * it. A technology goes only with its public project, and only once the
+ * owner confirmed it.
  */
 export function publicBankOf(
   roles: ReadonlyArray<Role>,
   projects: ReadonlyArray<Project>,
   facts: ReadonlyArray<Fact>,
+  technologies: ReadonlyArray<ProjectTechnology> = [],
 ): PublicBank {
   const tree = bankTree(roles, projects, facts);
+  const namesOf = confirmedNames(technologies);
+  const publicProjectsOf = (nodes: ReadonlyArray<ProjectNode>) =>
+    nodes.filter((node) => !node.project.private).map((node) => publicProjectOf(node, namesOf));
   return {
     roles: tree.roles
       .filter((node) => !node.role.private)

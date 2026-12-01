@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 
-import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import type {
+  Fact,
+  Project,
+  ProjectTechnology,
+  Role,
+  TechnologyStatus,
+} from '@repo/bank/contract/bank';
+import { technologyIdOf } from '@repo/bank/contract/bank';
 import { publicBankOf, publicBankFields } from '@repo/bank/contract/public';
 import { bankTree, factCountOf } from '@repo/bank/contract/tree';
 import { matches } from '@repo/sync/contract/fields';
@@ -201,4 +208,69 @@ test('projects and facts keep the order the owner added them, and the count skip
   expect(tree.roles[0]?.projects.map((node) => node.project.id)).toEqual(['p1', 'p2']);
   expect(tree.roles[0]?.projects[0]?.facts.map((item) => item.id)).toEqual(['a', 'b']);
   expect(factCountOf(tree)).toBe(2);
+});
+
+function chip(
+  projectId: string,
+  name: string,
+  status: TechnologyStatus = 'confirmed',
+): ProjectTechnology {
+  const key = name.toLowerCase();
+  return {
+    id: technologyIdOf(projectId, key),
+    projectId,
+    key,
+    name,
+    status,
+    source: 'found',
+    evidence: `We used ${name}.`,
+    createdAt: at,
+    updatedAt: at,
+  };
+}
+
+test('a public project carries its confirmed technologies by name, and its switch "Actively working on"', () => {
+  const bank = publicBankOf(
+    [role('r1')],
+    [project('p1', 'r1', { active: true }), project('p2', '')],
+    [],
+    [
+      chip('p1', 'Vite'),
+      chip('p1', 'astro'),
+      chip('p1', 'Kafka', 'suggested'),
+      chip('p2', 'Rust', 'dismissed'),
+    ],
+  );
+  expect(bank.roles[0]?.projects[0]).toMatchObject({
+    technologies: ['astro', 'Vite'],
+    active: true,
+  });
+  expect(bank.projects[0]).toMatchObject({ technologies: [], active: false });
+  const sent = textOf(bank);
+  for (const leak of ['Kafka', 'Rust', 'We used', 'evidence', 'suggested', 'dismissed']) {
+    expect(sent).not.toContain(leak);
+  }
+  expect(matches(publicBankFields, bank)).toBe(true);
+});
+
+test('the technologies of a private project, or of a project of a private role, stay off the page', () => {
+  const bank = publicBankOf(
+    [role('r1', { private: true }), role('r2')],
+    [project('p1', 'r1'), project('p2', 'r2', { private: true }), project('p3', 'r2')],
+    [],
+    [chip('p1', 'Haskell'), chip('p2', 'Elixir'), chip('p3', 'Go')],
+  );
+  expect(textOf(bank)).not.toContain('Haskell');
+  expect(textOf(bank)).not.toContain('Elixir');
+  expect(bank.roles.flatMap((item) => item.projects.map((node) => node.technologies))).toEqual([
+    ['Go'],
+  ]);
+});
+
+test('a public bank from before the technologies, with no such fields, still matches its fields', () => {
+  const saved = {
+    roles: [],
+    projects: [{ name: 'A', context: '', action: '', result: '', learning: '', facts: [] }],
+  };
+  expect(matches(publicBankFields, saved)).toBe(true);
 });

@@ -140,6 +140,12 @@ profile form: the pause, the save on blur and the status line.
   a dismiss move only a suggestion. A remove moves a confirmed one to
   dismissed, so the search does not suggest it again. Adding it by name again
   confirms it.
+- **The roll-up.** `technologiesOf(projects, roles, technologies)` in
+  `contract/technology-rollup.ts` counts each confirmed technology once per
+  project. It lists the projects the latest first (`latestFirst`), and the
+  roles they belong to. `publicTechnologiesOf` takes the same arguments and
+  leaves out each private project, each project of a private role and each
+  project whose role is gone.
 
 ## What is public
 
@@ -150,11 +156,15 @@ decides what a visitor may get from the bank:
 - A private project hides itself, its four parts and its facts.
 - A private fact hides itself.
 - A fact with no text, and a record whose parent is gone, stay out too.
+- A public project carries the names of its confirmed technologies, by name,
+  and its switch `active`. A suggestion, a dismissed technology and each
+  passage stay out.
 
 `GET /public/bank` on the API answers `{ "bank": { "roles": [...], "projects":
 [...] } }`. Each role holds `employer`, `website`, `title`, `start`, `end` and
 its public `projects`. Each project holds `name`, `context`, `action`, `result`,
-`learning` and `facts`, a list of sentences. `projects` at the top holds the
+`learning`, `facts`, a list of sentences, `technologies`, a list of names, and
+`active`. The last two came later, so a reader takes them as optional. `projects` at the top holds the
 projects of no employer. The answer holds no ID, no mark, no time and no count,
 so nothing in it tells what was left out. It holds no sync data. An empty bank
 answers two empty lists. No shared cache keeps the answer.
