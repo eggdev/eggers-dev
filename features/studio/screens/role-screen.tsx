@@ -82,11 +82,17 @@ function Dates({ role, save }: { readonly role: Role; readonly save: (edit: Role
 /**
  * The employer's website: a field that takes a bare domain or a whole link
  * and saves its origin, and a link to the saved site that opens a new tab.
+ * While the owner types, the link keeps the site it had when the edit
+ * began, and it follows the store once the field shows the store again. So
+ * the link changes when the owner leaves the field, not mid-word, and the
+ * fields under it do not move while the owner types.
  */
 function Website({ role, save }: { readonly role: Role; readonly save: (edit: RoleEdit) => void }) {
   const { ExternalLink } = useStudioRouter();
   const stored = role.website ?? '';
-  const href = webAddressOf(stored);
+  const [atEditStart, setAtEditStart] = useState<string | null>(null);
+  const linked = atEditStart ?? stored;
+  const href = webAddressOf(linked);
   return (
     <View className="gap-1">
       <SavedField
@@ -94,6 +100,7 @@ function Website({ role, save }: { readonly role: Role; readonly save: (edit: Ro
         hint="The employer's site, such as nba.com."
         value={stored}
         save={(website) => save({ website })}
+        onDraft={(text) => setAtEditStart((before) => (text === null ? null : (before ?? stored)))}
         problemOf={websiteProblem}
         storedOf={(text) => websiteOf(text) ?? text.trim()}
         maxLength={bankLimits.website}
@@ -105,7 +112,7 @@ function Website({ role, save }: { readonly role: Role; readonly save: (edit: Ro
       />
       {href ? (
         <ExternalLink href={href} className={cn(externalLink, 'self-start')}>
-          {websiteLabel(stored)}
+          {websiteLabel(linked)}
           <Icon name="arrow-up-right" className="text-fg-muted" />
         </ExternalLink>
       ) : null}

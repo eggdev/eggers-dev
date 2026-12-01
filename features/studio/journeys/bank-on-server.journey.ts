@@ -11,7 +11,7 @@
  * | User action | Expected observation | Proof |
  * | --- | --- | --- |
  * | Open the empty bank | The empty state offers the first role, and axe finds no violation | text assertion, axe check, `bank-empty` screenshots |
- * | Add a role and type its website as a link with a path | The role links to the bare host of the site | text assertion |
+ * | Add a role, type its website as a link with a path, and leave the field | The role links to the bare host of the site | text assertion |
  * | Add a project and a fact | The status line says "All changes saved" | text assertions |
  * | Open the bank in a second browser context | The role, its website's host, the project and its fact count show, so the bank came from the server | text assertions, axe check |
  *
@@ -50,6 +50,7 @@ export const bankOnServer = journey('the knowledge bank is kept on the server', 
   tap(button('Add your first role')),
   fill(field('Employer'), employer),
   fill(field('Website'), 'https://Brambleworks.example/about?ref=cv'),
+  tap(field('Title')),
   see(text(host)),
   tap(button('Add a project')),
   fill(field('Name'), project),
