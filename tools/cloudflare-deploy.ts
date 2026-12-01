@@ -7,14 +7,14 @@
  *    one, the route of the web Worker would take `eggers.dev` over from the
  *    earlier build and serve an API that cannot start.
  * 2. It builds the web client as a Worker, with `WEB_DEPLOY=cloudflare`.
- * 3. It deploys the API Worker and its container from `apps/api/wrangler.jsonc`.
- *    The container runs the migrations at start, before it takes a request.
- * 4. It deploys the web Worker from the build. The new API Worker is live
- *    first, but the container rollout only starts then, so a new client can
- *    meet the old container for up to a minute.
+ * 3. It deploys the API Worker and its Durable Object from
+ *    `apps/api/wrangler.jsonc`. The object runs the migrations when it next
+ *    starts, before it takes a request.
+ * 4. It deploys the web Worker from the build. Its service binding reaches
+ *    the `Internal` entrypoint of the API Worker, which is live by then.
  *
  * `--dry-run` builds both and uploads nothing: Wrangler bundles each Worker
- * and builds the container image. It reads no secret. Wrangler reads `CLOUDFLARE_API_TOKEN` and
+ * and prints its size. It reads no secret. Wrangler reads `CLOUDFLARE_API_TOKEN` and
  * `CLOUDFLARE_ACCOUNT_ID` from the environment. A failed step stops the run,
  * and its exit code fails the deploy. See docs/contributing/setup/deploy.md.
  */

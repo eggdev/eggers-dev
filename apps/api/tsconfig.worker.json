@@ -5,6 +5,11 @@
     "tsBuildInfoFile": "out-tsc/worker/tsconfig.worker.tsbuildinfo",
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["src/worker.ts", "src/forward.ts"],
-  "exclude": ["out-tsc/**", "node_modules/**"]
+  "include": ["src/worker.ts", "src/space.ts", "src/forward.ts", "workerd/caller/*.ts"],
+  "exclude": ["out-tsc/**", "node_modules/**"],
+  "references": [
+    {
+      "path": "./tsconfig.lib.json"
+    }
+  ]
 }

@@ -40,7 +40,7 @@ jobs:
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
       - run: bun install --frozen-lockfile
       - name: Deploy
-        # tools/cloudflare-deploy.ts builds both Workers and the API image, and
+        # tools/cloudflare-deploy.ts builds both Workers, and
         # Wrangler deploys them. The Workers' own secrets live in Cloudflare.
         # See docs/contributing/setup/deploy.md.
         env:

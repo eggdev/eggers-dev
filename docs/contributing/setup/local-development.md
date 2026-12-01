@@ -25,10 +25,10 @@ This is the only way to start the dev servers. It runs
 target through [portless](https://github.com/vercel-labs/portless). Portless
 gives each app a stable name in place of a port:
 
-| App        | Command      | URL                                |
-| ---------- | ------------ | ---------------------------------- |
-| `apps/app` | `one dev`    | `http://app.clutch.localhost:1355` |
-| `apps/api` | `bun dev.ts` | `http://api.clutch.localhost:1355` |
+| App        | Command          | URL                                |
+| ---------- | ---------------- | ---------------------------------- |
+| `apps/app` | `one dev`        | `http://app.clutch.localhost:1355` |
+| `apps/api` | `bun run dev.ts` | `http://api.clutch.localhost:1355` |
 
 The name comes from the root `package.json` name. Each app gets `<app>.<name>`. In a linked Git worktree,
 portless puts the branch name in front, so two checkouts never collide.

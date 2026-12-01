@@ -1,7 +1,7 @@
 import { SyncGroupsFromAccess } from '@repo/access/service/access';
 import type { ServicesOf } from '@repo/sync/commands/server-change.server';
 import { HttpRoutes } from '@repo/sync/runtime/http-routes.server';
-import { JobRunner } from '@repo/sync/runtime/job-runner.server';
+import { jobAlarm, JobRunner } from '@repo/sync/runtime/job-runner.server';
 import { syncSchedules } from '@repo/sync/runtime/jobs.server';
 import { mcpRoute } from '@repo/sync/runtime/mcp.server';
 import { migrateSync } from '@repo/sync/runtime/migrate.server';
@@ -13,6 +13,7 @@ import type { JobServicesOf } from '@repo/sync/service/jobs';
 import type { RouteServicesOf } from '@repo/sync/service/routes';
 import { serverOf } from '@repo/sync/service/server-package.server';
 import { SessionsLive } from '@repo/sync/service/sessions';
+import type { Sessions } from '@repo/sync/service/sessions';
 import type { Wake } from '@repo/sync/service/wake';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerResponse } from 'effect/http';
@@ -61,25 +62,26 @@ const health = Layer.effectDiscard(
   }),
 );
 
+/** The HTTP routes of the API: the sync socket, the routes of the packages, the MCP endpoint and `/health`. */
+const httpRoutes = Layer.mergeAll(
+  // The services of every server change, so a change of any package fits
+  // without a common supertype among them.
+  SyncServer<ServicesOf<typeof serverChanges>>(serverChanges, contracts),
+  HttpRoutes<RouteServicesOf<typeof routes>>(routes, contracts),
+  health,
+);
+
 /**
- * The API without its HTTP server, database driver, actors or the services of
- * its routes. The composition root in `main.ts` provides them; a test
- * provides test versions. Access names the sync groups that each actor may
- * load. The job runner runs the jobs that the outbox holds, and asks for the
- * jobs of each schedule of the sync engine and the packages. The driver also
- * gives the wake, which tells the other processes of the server about each
- * commit and each sign-out.
+ * The API as one Bun process, on the HTTP server that the caller provides,
+ * as the tests run it. It leaves out the database driver, the actors and the
+ * services of the routes; a test provides them. Access names the sync groups
+ * that each actor may load. The job runner runs the jobs that the outbox
+ * holds on a tick, and asks for the jobs of each schedule of the sync engine
+ * and the packages. The driver also gives the wake of the event log and the
+ * sessions.
  */
 export function api<E, R>(database: Layer.Layer<Database | Wake, E, R>) {
-  return HttpRouter.serve(
-    Layer.mergeAll(
-      // The services of every server change, so a change of any package fits
-      // without a common supertype among them.
-      SyncServer<ServicesOf<typeof serverChanges>>(serverChanges, contracts),
-      HttpRoutes<RouteServicesOf<typeof routes>>(routes, contracts),
-      health,
-    ),
-  ).pipe(
+  return HttpRouter.serve(httpRoutes).pipe(
     Layer.provide(RpcSerialization.layerJson),
     Layer.provideMerge(JobRunner<JobServices>(jobs, allSchedules, contracts)),
     Layer.provide(eventLog(contracts)),
@@ -88,6 +90,29 @@ export function api<E, R>(database: Layer.Layer<Database | Wake, E, R>) {
     // The app keeps `Sessions`, so a sign-out can end a user's sockets.
     Layer.provideMerge(SessionsLive),
     // One wake for the event log and the sessions.
+    Layer.provide(Layer.provideMerge(migrated, database)),
+  );
+}
+
+/**
+ * The API in the Durable Object of `space.ts`: the routes with no HTTP server,
+ * for `HttpRouter.toWebHandler`. No timer runs, since a pending timer keeps
+ * the object awake. So the event log rereads nothing on its own, and the
+ * alarm runs the jobs in place of the tick: the object calls `JobAlarm`,
+ * which this layer gives. `sessions` ends the sockets of a user on the
+ * hibernation API, and `committed` runs after each commit that appended.
+ */
+export function spaceApi<E, R>(
+  database: Layer.Layer<Database | Wake, E, R>,
+  host: { readonly sessions: Layer.Layer<Sessions>; readonly committed: Effect.Effect<void> },
+) {
+  return httpRoutes.pipe(
+    Layer.provide(RpcSerialization.layerJson),
+    Layer.provideMerge(jobAlarm<JobServices>(jobs, allSchedules, contracts)),
+    Layer.provide(eventLog(contracts, { rereadEvery: 'never', committed: host.committed })),
+    Layer.provide(OutboxLive),
+    Layer.provide(SyncGroupsFromAccess),
+    Layer.provideMerge(host.sessions),
     Layer.provide(Layer.provideMerge(migrated, database)),
   );
 }

@@ -25,11 +25,18 @@
       "ignoreBinaries": ["actionlint", "zizmor"],
     },
     "apps/api": {
-      // The dev target runs this file with `bun --watch`, which knip cannot read.
-      "entry": ["src/main.ts", "**/*.test.{ts,tsx}"],
+      // The dev target runs dev.ts, and Wrangler loads the stand-in web Worker
+      // of the tests on the real runtime by the `main` of its config. Knip
+      // reads the API Worker's own config.
+      "entry": ["dev.ts", "workerd/caller/worker.ts", "**/*.test.{ts,tsx}"],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
-      // tools/cloudflare-deploy.ts runs Wrangler in this folder through bunx.
-      "ignoreDependencies": ["wrangler"],
+      "ignoreDependencies": [
+        // tools/cloudflare-deploy.ts runs Wrangler in this folder through bunx,
+        // and dev.ts and the tests run node_modules/.bin/wrangler.
+        "wrangler",
+        // `cloudflare:workers` is a module of the Workers runtime, not a package.
+        "cloudflare",
+      ],
     },
     "apps/app": {
       // The One runtime loads the route files under app/ and the native setup
@@ -109,15 +116,12 @@
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
     "packages/sync": {
-      // The entries of packages/*, and the Durable Object driver. The Worker
-      // in apps/api imports it once CL-154 lands. Until then the Bun API runs
-      // on database.bun.server.ts, and nothing imports this file.
+      // The entries of packages/*.
       "entry": [
         "contract/*.ts",
         "runtime/*.native.{ts,tsx}",
         "ui/*.native.{ts,tsx}",
         "**/*.test.{ts,tsx}",
-        "runtime/database.server.ts",
       ],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },

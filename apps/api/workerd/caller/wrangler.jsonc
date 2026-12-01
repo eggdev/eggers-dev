@@ -1,0 +1,14 @@
+// A stand-in for the web Worker in the tests on the real runtime. It is the
+// first config of `wrangler dev`, so it takes each request, and it reaches the
+// API Worker through two service bindings: `API`, as the web Worker binds it,
+// and `ROUTES`, the default entrypoint that the routes of eggers.dev reach.
+{
+  "$schema": "../../../../node_modules/wrangler/config-schema.json",
+  "name": "eggers-dev-api-caller",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "services": [
+    { "binding": "API", "service": "eggers-dev-api", "entrypoint": "Internal" },
+    { "binding": "ROUTES", "service": "eggers-dev-api" },
+  ],
+}

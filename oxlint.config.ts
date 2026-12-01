@@ -364,9 +364,10 @@ export default defineConfig({
       rules: { 'no-extend-native': 'off', 'unicorn/no-array-sort': 'off' },
     },
     {
-      // The Workers runtime loads a worker entry through its default export.
-      files: ['apps/*/src/worker.ts'],
-      rules: { 'import/no-default-export': 'off' },
+      // The Workers runtime loads a worker entry through its default export,
+      // and Wrangler reads each Durable Object class and entrypoint from it.
+      files: ['apps/*/src/worker.ts', 'apps/*/workerd/*/worker.ts'],
+      rules: { 'import/no-default-export': 'off', 'max-classes-per-file': 'off' },
     },
   ],
 });

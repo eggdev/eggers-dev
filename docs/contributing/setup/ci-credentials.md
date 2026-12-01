@@ -40,7 +40,7 @@ and it ends with the job. Each job's `permissions` block sets its scope.
   the default branch may deploy to, so a run on any other branch cannot read
   it. See [the release bot](./releases.md#the-release-bot).
 
-- `CLOUDFLARE_API_TOKEN` deploys both Workers and the API container. Its
+- `CLOUDFLARE_API_TOKEN` deploys both Workers and the Durable Object. Its
   permissions are in [deploy](./deploy.md#the-owners-setup). The Deploy
   workflow runs only on `main`, after a green CI run of a push.
 
