@@ -1,278 +1,65 @@
-# Pull requests and stacks
+# Pull requests
 
-Every pull request in a project follows these rules. The commands below do the
-GitHub steps. Use these commands. Do not hand-write `gh` calls or polling
-loops, so each session and each project does the same thing. The
-[command index](./commands.md) lists every command.
-
-## Set up once per machine
-
-```sh
-mise install
-mise exec -- bun run pr doctor --fix
-```
-
-`mise.toml` pins the GitHub CLI version. `doctor` checks that version, the
-sign-in and the pinned `github/gh-stack` extension. `--fix` installs the
-extension at the pinned version. Run each command below through `mise exec`,
-so the pinned `gh` runs.
+`bun run pr` is a thin layer over `gh` in
+[`tools/github/pr.ts`](../../../../tools/github/pr.ts). Run it through
+`mise exec --`, so the pinned `gh` runs. `bun run pr --help` prints its
+commands.
 
 ## Open a pull request
 
-```sh
-mise exec -- bun run pr open --title "<sentence>" --body-file <file>
-```
+1. Branch from the latest `origin/main`, with a short conventional name such
+   as `fix/job-screen-shift`.
+2. Write the body to a file. Fill every section of
+   `.github/pull_request_template.md`: Intent, Verification and One-way doors.
+   Say `Closes #N` for each issue the PR delivers, so GitHub closes it on the
+   merge.
+3. Run `mise exec -- bun run validate`, and fix what it reports.
+4. Open it:
 
-- Open each PR ready for review. Never open a draft.
-- Write each commit and the PR title as a Conventional Commit:
-  `type(scope)!: subject`, such as `fix(cli): keep the project value`. The
-  `commit-msg` hook checks each commit, and `open` checks the title. `fix` is a
-  patch release, `feat` is a minor one, and `!` marks a breaking change.
-- Each PR carries a changeset in `.changeset/`. `open` writes one from the
-  title when the branch has none. See
-  [releases](../../../../docs/contributing/setup/releases.md).
-- Fill every section of `.github/pull_request_template.md` in the body file.
-- `open` pushes the branch first, so the pre-push checks run.
-- When the branch already has an open PR, `open` replaces its body.
-- After you rebase your own branch, run `open` again with `--force`. It pushes
-  with `--force-with-lease`, which refuses when someone else pushed to the branch.
-- To change only the body, run `bun run pr body <number> <file>`.
-- `open` writes the verification record as the first line of the
-  "Verification" section. See [verification record](#verification-record).
-- `open` asks the release bot to open a new PR. See
-  [who opens the pull request](#who-opens-the-pull-request).
-- The PR body says `Closes #N` for each issue it delivers, so GitHub closes
-  the issue when the PR merges.
+   ```sh
+   mise exec -- bun run pr open --title "<conventional title>" --body-file <file>
+   ```
 
-### Verification record
+`open` refuses a title that is not a conventional commit. It pushes the
+branch, which runs the pre-push hook, then opens the PR against the default
+branch. When the branch already has a PR, it sets that PR's body instead. Run
+it again after each push of new commits. After a rebase of your own branch,
+add `--force`, which pushes with a lease.
 
-`open` builds the record from the receipts of the verify runner, never from
-text that the agent writes. It does these steps:
-
-1. It finds the flows that are due. A flow is due when its `paths` in
-   `.agents/skills/verify/verification.json` match a changed file. Both the
-   map at the base and the map at the head count, so a PR cannot remove a flow
-   for itself. A Markdown file needs no flow. A journey flow with no `paths`
-   covers its feature folder.
-2. It reads each passing receipt under `$DELIVERY_EVIDENCE_ROOT`. Each receipt
-   holds the Git tree id of the files that the flow ran on. A receipt counts
-   when no file that differs between that tree and the head is in the
-   `paths` of its flow. A receipt of a stale run does not count.
-3. It writes one line, and removes each other body line that starts with
-   `Verified: `. `bun run pr body` writes the line too, with no gate.
-
-`open` stops when it cannot find `origin/<base>` or the diff fails. Run
-`git fetch`, or pass the right `--base`.
-
-Run a flow again after a change to a file that it covers. This includes a
-change that a merge with the base brings in.
-
-The line is one of these forms:
-
-- `Verified: notes-sync, installer`: each flow that is due passed.
-- `Verified: docs-only`: the change is Markdown only.
-- `Verified: incomplete (passed: notes-sync; missing: installer)`: some due
-  flows have no receipt.
-- `Verified: incomplete (missing: installer)`: no due flow has a receipt.
-- `Verified: incomplete (no flow covers these files)`: no flow maps the change.
-
-`verification.gate` in `clutch.yaml` sets what a missing flow does. The
-stricter value of the base and the head applies. A value that is not one of
-these three stops `open`.
-
-- `observe`, the default: `open` prints that the gate would block the PR, and
-  goes on. The records are the log.
-- `enforce`: `open` refuses the PR before it commits or pushes, and names the
-  flows to run. `--unverified "<reason>"` lets it through, and adds
-  `; unverified because: <reason>` inside the brackets of the record.
-- `off`: `open` writes the record and does nothing else.
-
-Move the gate from `observe` to `enforce` when the owner has read some weeks of
-records and found no wrong block. To list the merged PRs that are not fully
-verified, run this query. Set the date to the day of the first record. A PR
-from before that day has no record, so the query cannot find it.
-
-```sh
-gh pr list --state merged --limit 200 --search 'merged:>=2026-11-17 in:body "Verified: incomplete"'
-```
-
-### Who opens the pull request
-
-GitHub never lets a PR's author approve it. So that the owner can approve an
-agent's PR, the release bot opens it, and the owner stays the author of each
-commit:
-
-1. The agent commits as the owner, with the owner's git identity and a
-   `Co-Authored-By` trailer that names the agent. The contribution graph
-   credits the owner.
-2. `open` pushes the branch, then runs
-   `gh workflow run open-pr.yml --ref <default branch>` with the head, the base
-   and the title. That workflow mints the bot token in the `release`
-   environment, so the key stays limited to the default branch. It never checks
-   out or runs code from the branch. It only calls the pull request API.
-3. `open` waits up to 3 minutes for the PR, then sets the body as the owner.
-
-When the repository has no `CLUTCH_APP_ID` variable, or the default branch has
-no `open-pr.yml`, or the bot opens no PR in time, `open` opens the PR as the
-user. See [the release bot](../../../../docs/contributing/setup/releases.md#the-release-bot).
-
-### Approval
-
-`.github/CODEOWNERS` lists the path rules of the `one-way-door` tier of
-`.clutch/risk.yaml`, and the main ruleset requires a code owner's approval. So
-GitHub requires the owner's approval on a PR that changes one of those paths.
-No repository role can bypass the ruleset, the owner's admin role included, so
-a one-way-door PR merges only with that approval. The release bot opens each
-agent PR, so the owner approves it on GitHub like any other PR from another author.
-`tools/codeowners.ts` generates the file, and `check-agent-hooks` fails when it
-drifts. After a change to the one-way-door tier, run
-`mise exec -- bun tools/codeowners.ts --write`.
-
-Four kinds of PR wait for the owner without a GitHub approval rule:
-
-- A rule with `lines`, such as a workflow line that gives a write grant. CODEOWNERS cannot express it, so auto-merge holds
-  the PR by its `one-way-door` tier.
-- A PR that weakens a journey or a budget, or removes a screen or a route.
-  Auto-merge holds it, by the comparison in `tools/github/weaker-journeys.ts`.
-- A PR that makes a contract break. Its diff changes `contract.json`, and the
-  snapshot names the break. Auto-merge holds it, whatever its tier, and
-  `pr status` names the break and reports the PR as not ready.
-- A major change. Its title has `!` before the colon, or a changeset in its
-  diff names a major bump. Auto-merge holds it, whatever its tier, and
-  `pr status` names why and reports the PR as not ready.
-
-Do not merge any of these kinds with `pr merge` until the owner says so. A model
-finding holds neither `pr status` nor `pr merge`. The session still answers it.
-
-The owner's approval is the last step. When `automerge.owner` in `clutch.yaml`
-approves the head commit, an `on` run of Auto-merge passes an agent PR at any
-tier, and lifts a weaker journey, a contract break and a major change. The bot rule still holds a bot
-PR, and a PR that a person opened is still refused. The required checks, a
-native journey job that failed or still runs, a draft, the base branch and a
-red `main` still hold any PR (`tools/github/auto-merge-rules.ts`). The
-session that watches the PR sees the approval and runs `bun run pr merge`
-again. A later push needs a new approval, and a later "Request changes" from
-the owner cancels it.
+Keep each PR under the size limit: `check-scope` fails a PR that adds more
+than `pr_size.max` lines of `clutch.yaml`. Deleted lines do not count. Split a
+larger change.
 
 ## Follow a pull request to green
 
 Between open and merge, the session that opened the PR stays with it. It
 answers each review comment, fixes what needs a fix, and reruns a flaky check
-once before it debugs it. No workflow or schedule does this for the session. In T3, the session watches the
-PR, and each change to its checks or reviews starts the next round. Elsewhere,
-`pr wait` blocks until the checks finish.
+once before it debugs it. No workflow or schedule does this for the session.
+In T3, the session watches the PR, and each change to its checks or reviews
+wakes it. Elsewhere, `pr wait` blocks until the checks finish.
 
-| Command                                 | When to use it                                                                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `bun run pr status <number> [--json]`   | Before each decision. It shows the required checks, the agent review's blocking count, the dry-run verdict, the review decision and the mergeable state at the head commit. A PR that a rule still blocks, such as one waiting on a code-owner review, is not ready. |
+| Command                                    | When to use it                                                                                                                                                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run pr status <number> [--json]`      | Before each decision. It shows the checks, the required checks, the review decision and the mergeable state at the head commit.                                                                    |
 | `bun run pr wait <number> [--timeout 30m]` | After a push. It waits until no check is pending and GitHub shows the commit that the checkout has, then prints the status. It exits 0 when the PR is ready, 1 when it is not, and 2 at the timeout. |
-| `bun run pr failures <number>`          | When a check failed. It prints the failed step of each job, and the output of each failed Nx task, without ANSI codes. A job with no log, such as one that never started, gets its check run's annotations instead. |
-| `bun run pr sync <number or branch>` | When GitHub reports the PR as conflicting. It rebases on the PR's base, runs `validate` and pushes with a lease. It stops on a conflict. For a stacked PR whose base was rewritten or merged, it replays only the PR's own commits, even when another clone rewrote the base. On a PR in the middle of a stack, it keeps the PRs above it linked. After a rebase that you finished by hand, it rebases as usual. |
+| `bun run pr failures <number>`             | When a check failed. It prints the failed step of each job, and the output of each failed Nx task, without ANSI codes.                                                                              |
 
-Each command reads the repository from the `origin` remote.
-
-## Stack a pull request on another one
-
-When the work builds on a branch whose PR is still open, the PRs form a stack.
-GitHub stacks are linear. Each branch sits on the branch below it, and each PR
-uses that branch as its base.
-
-1. Find the top branch of the open stack.
-2. Make the new branch from that top branch, even when the new work does not
-   depend on every PR below it.
-3. Run `open` with `--base <top branch>`. It adds the new PR to the top of the
-   stack.
-
-`open` links the whole stack each time: the PRs below, the PR itself and the
-PRs above it. So `open --force` or `sync` on a PR in the middle of a stack
-keeps the PRs above it in the stack. `gh stack link` refuses a list that
-leaves one out.
-
-Never give two open PRs the same base branch, except the default branch. Two PRs
-on one base cannot form a linear stack, and they can conflict in generated
-files. To join such PRs, rebase the second branch onto the first one. Then run
-`open` for it again with the new base.
-
-### One approval round per batch
-
-A push to an approved PR drops the approval, because the ruleset dismisses
-stale reviews. So the owner approves a batch once:
-
-1. Before you ask the owner for approval, put your finished PRs in one stack
-   with `open --base`, so `gh stack` links them bottom to top. Each PR is green,
-   with 0 blocking findings, and its body says `Closes #N` for its issue.
-2. Ask the owner in this session's thread to approve every PR in the stack in
-   one sitting, with each approve link.
-3. Run `bun run pr merge <top> --owner`. It merges the whole stack, bottom
-   up, in one step.
-4. After the approval, push only a sync with the base or a blocking fix.
-   GitHub dismisses the approval only when a push changes the PR's diff. A
-   sync that merges or rebases a moved base, with no conflict, keeps it, as
-   [Clutch's CL-419](https://github.com/eggdev/clutch/blob/main/.clutch/issues/CL-419.md) measured. A conflict that the
-   sync resolves, or a fix, changes the diff and needs a new approval. A
-   `CLEAN` PR merges as it is, since the ruleset does not require an
-   up-to-date branch.
+When GitHub reports the PR as conflicting, rebase on `origin/main`, run
+`validate`, and run `open --force`.
 
 ## Merge
 
-The session that built the PR merges it, as soon as it is ready:
+The owner approves each merge. Once the owner has, and the checks are green,
+the session that built the PR merges it:
 
 ```sh
 mise exec -- bun run pr merge <number>
 ```
 
-`merge` waits for the checks, then dispatches the
-Auto-merge workflow from the default branch. The workflow judges
-the PR with the default branch's rules, under `automerge.mode` and
-`automerge.step` in `clutch.yaml`, and merges it with the release bot's token.
-The bot's merge starts the release and CI on `main`, and the session's own
-token would start neither. When the judge holds the PR, `merge` prints the
-verdict and exits 3. The PR then waits for the owner: finish the work that does not
-depend on the answer, then ask in this session's thread, in the
-[fixed form](../SKILL.md#ask-the-owner), with the approve link that `merge`
-prints. The approval starts the judge again, so the PR merges even when the
-session has ended. A session that still runs sees the merge, and goes on to
-watch `main`.
+`merge` refuses while GitHub reports that the PR needs a review or has changes
+requested, and it names the reviewer. Then it waits for the checks, refuses a
+PR with a failed check, and merges with a merge commit. It prints the merge
+commit.
 
-Add `--owner` only when the owner told this session to merge this PR. `merge`
-then merges with the session's own token, and skips the judge. A PR in a stack
-needs `--owner`, since the judge takes only a PR whose base is the default
-branch.
-
-`merge` refuses while GitHub reports that the PR needs a review
-(`REVIEW_REQUIRED`) or has changes requested, and it names the reviewer. A
-ruleset's code owner review leaves that decision empty, so `merge` also
-refuses a PR that GitHub reports as blocked while a review is still requested.
-The ruleset itself refuses such a merge too, since no repository role bypasses
-it. The check gives the message that names the reviewer.
-
-The owner is `automerge.owner` in `clutch.yaml`, else the
-default owner in `.github/CODEOWNERS`. A dismissed approval, or one on an older
-commit, does not count, and neither does another login's approval.
-
-With `--owner`, for a PR in a stack, `merge` merges every PR from the bottom up
-to that one, with merge commits. When one merge fails, none of them merge. For
-a PR that is not in a stack, it merges that PR with a merge commit. GitHub can
-still count a PR as stacked after the PRs below it merged. When GitHub refuses
-the plain merge for that reason, `merge` merges through the stack.
-
-Each merge to the default branch is a release. `merge` then waits for the run of
-`release.yml` on the merge commit, and prints the released version or the
-failed run. Then it waits for CI's push run on the merge commit, under the
-[auto-revert](../../../../docs/contributing/operations/rollback.md#revert-a-merged-pull-request)
-rules: a red run reruns its failed jobs once, and a second red run starts the
-revert of an auto-merged PR. Each wait lasts up to `--timeout`, 30 minutes by
-default. `merge` exits 0 only when `main` is green at the merge. When it exits
-1 after a revert started, drive the revert PR to the merge before you report
-the task.
-
-The exit code of `merge` says what comes next:
-
-| Exit | Meaning                                 | Next                                                                            |
-| ---- | --------------------------------------- | ------------------------------------------------------------------------------- |
-| 0    | Merged, released, and `main` is green.  | Report the task done.                                                           |
-| 1    | `merge` refused before it merged, the release failed, or `main` went red. | Read the output. When a revert started, take the revert PR to green and merge it. |
-| 3    | The judge holds the PR for the owner.   | Finish the work that does not depend on the answer. Ask in this session's thread, in the fixed form, with the approve link. The approval merges the PR. |
-
-The PR body says `Closes #N`, so the merge closes the issue. When a PR closes
-without a merge, its issue stays open.
+The session that merged a PR owns `main` after it. When CI fails on `main`,
+see [rollback](../../../../docs/contributing/operations/rollback.md#revert-a-merged-pull-request).

@@ -74,8 +74,6 @@ budgets:
   # The Home chat reply lists the first fact that the studio added. No core
   # journey is adopted, so no clicks budget applies.
   timeToValue: { event: first-fact-added, seconds: 60 }
-verification:
-  gate: observe
 pr_size:
   max: 1000
   exclude: []

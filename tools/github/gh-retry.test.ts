@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { fakeClock } from '@tools/github/fake-run';
 import { isRead, isTransient, withRetry } from '@tools/github/gh-retry';
-import type { Result, Run } from '@tools/github/stack';
+import type { Result, Run } from '@tools/github/run';
 
 /** A runner that answers each call in turn, and keeps the commands it ran. The last answer repeats. */
 function sequence(answers: Array<Partial<Result>>) {

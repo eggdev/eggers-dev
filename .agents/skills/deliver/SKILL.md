@@ -58,10 +58,8 @@ next stop, and ask once for each decision, and once for each head that needs an 
 question at the end of its reply, and the coordinator asks once.
 
 When the session has no question tool, such as when the owner does not run T3,
-open one issue in the same form:
-`mise exec -- bun run pr ask --title "<the question>" --body-file <file>`. It
-labels the issue `needs-owner` and assigns the owner. It refuses a section with
-no text. Read the answer on the issue, and close it with `gh issue close <n>`.
+open one GitHub issue in the same form with `gh issue create`, assigned to the
+owner. Read the answer on the issue, and close it with `gh issue close <n>`.
 
 When a change needs the owner's hand test, say so in the PR and ask the owner
 to test it after it deploys, with its link. The merge does not wait for that test.
@@ -122,9 +120,7 @@ Run verify's mapped proof and the required repository gate. Record criterion,
 revision, environment, expected/observed result and evidence. Changed relevant
 source, app build or backend invalidates previous proof. A test selection that
 runs nothing is not success. Run each flow that the change maps to before the
-commit, so its receipt matches the tree that `pr open` pushes. `pr open` writes
-the record from those receipts. See
-[verification record](./references/pull-requests.md#verification-record).
+commit, and write what ran and its result in the PR's Verification section.
 
 Classify failures as product defect, harness gap or prerequisite. Correct
 in-scope defects and rerun the affected path. Stop repeating an unchanged
@@ -143,9 +139,8 @@ policy. A working preview deployment is not permission to retain a local server.
 Continue through already authorized commit, PR, merge and release actions.
 Use the repeatable command for each step from [commands](./references/commands.md),
 never a hand-rolled `gh` or `git` sequence.
-Open, stack and merge PRs with the commands in
-[pull requests](./references/pull-requests.md): ready for review, never a draft,
-and in one linear stack when a PR builds on another open PR.
+Open and merge PRs with the commands in
+[pull requests](./references/pull-requests.md): ready for review, never a draft.
 Verify the actual destination, not only submission or a build job.
 
 A PR destination makes this session own the PR through its merge. No workflow
@@ -156,20 +151,14 @@ or schedule finishes it later:
    its checks or reviews wakes the session. Elsewhere, `bun run pr wait`
    blocks until the checks finish. Fix a real failure, and rerun a flaky check
    once before you debug it.
-3. `bun run pr merge <number>` dispatches the auto-merge judge. The judge
-   decides whether the PR merges now or waits for the owner's approval. An
-   open PR authorizes this step, because the judge applies the repository's
-   auto-merge rules. `--owner` needs the owner's word.
-4. `pr merge` waits for the release and for CI on `main`. When `main` goes
-   red, it starts the revert, and this session drives the revert PR to the
-   merge too.
+3. Once the owner approves the merge, `bun run pr merge <number>` merges it.
+4. When CI goes red on `main` after the merge, this session reverts or fixes
+   forward, as
+   [rollback](../../../docs/contributing/operations/rollback.md#revert-a-merged-pull-request)
+   says.
 
 Delegated children return their result to the parent rather than watching
 independently.
-
-For a Linear issue, deliver-linear owns intake, status and its configured review
-gates; this skill owns implementation. A Todo transition grants a PR; the merge
-follows the repository's auto-merge rules, through `pr merge`.
 
 Mark done only when the destination and required proof exist. Missing proof
 stays failed/unverified with its prerequisite. Owner review is a state only

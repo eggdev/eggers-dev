@@ -129,10 +129,7 @@ Each escape hatch lives in a guardrail file, so the review sees it:
 | An import exception                                                                               | `primitives.yaml`, `exceptions`                                                                    |
 | A transaction-safe service                                                                        | `primitives.yaml`, `transactionSafe`                                                               |
 | A dependency override                                                                             | `tools/dependency-overrides.yaml`                                                                  |
-| The owner's approval, which lifts the tier, a weaker journey, a contract break and major changes  | `clutch.yaml`, `automerge.owner`, read in `tools/github/auto-merge-rules.ts` (`ownerApproved`)     |
-| A merge on the owner's word, which skips the auto-merge judge but not the checks                  | `tools/github/merge.ts`, `pr merge --owner`                                                        |
 | A bypass of the main ruleset                                                                      | `.github/rulesets/main.json`, `bypass_actors`: only the release bot's app                          |
-| Files a Clutch sync PR may change past the lineage                                                | `tools/github/bot-rule.ts`, `syncExtras`                                                           |
 | Days a project may stay behind a Clutch release                                                   | `clutch.yaml`, `template.grace_days`                                                               |
 | Files whose change alone skips the SAST scan                                                      | `.github/workflows/sast.yml`, the Skip a docs-only pull request step                               |
 | A path kept out of a risk tier                                                                    | `.clutch/risk.yaml`, a rule's `except`                                                             |
@@ -148,7 +145,6 @@ Each escape hatch lives in a guardrail file, so the review sees it:
 | Files kept out of the PR size count                                                               | `clutch.yaml`, `pr_size.exclude`                                                                   |
 | Which app a web journey drives, with several web apps                                             | `clutch.yaml`, `journeys.webApp`                                                                   |
 | Lockfiles, snapshots and `.clutch/` out of the size count                                         | `apps/cli/src/labels/compute.ts`, `sizeExcluded` (a guardrail file)                                |
-| A revert rehearsal kept out of the revert metric and the tighten issue                            | The `drill` label on the reverted PR, in its timeline; `tools/github/revert.ts`                    |
 | The iOS lane of CI, which is off until a repository turns it on                                   | `.github/workflows/ci.yml`, the `if` of `native-ios`: the variable `CLUTCH_IOS_LANE`               |
 
 The value of `CLUTCH_IOS_LANE` is a GitHub setting, not a file. The review sees a

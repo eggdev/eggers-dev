@@ -120,8 +120,8 @@ Ask in this session's thread, with the screenshots and the letters, as
 [ask the owner](../deliver/SKILL.md#ask-the-owner) says. The goal is
 the screen's job. The options are the letters. Say what each direction changes
 for users, give your pick, and invite the owner to say what to change. The answer arrives in the
-thread. When no person can answer there, use `bun run pr ask`, and read the
-owner's reply on that issue.
+thread. When no person can answer there, open a GitHub issue for the owner,
+and read the reply on that issue.
 
 Do not ask again before the answer arrives. Finish other work before you ask,
 because the question tool holds the turn.

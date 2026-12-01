@@ -77,36 +77,17 @@ original PR in the body. Take it through the checks and merge it like any
 other PR. When a later change touches the same lines, the revert conflicts, so
 fix forward instead.
 
-The session that merged a PR owns `main` after it. When CI fails on the merge
-commit, rerun the failed jobs once, so a flaky test reverts nothing. When the
-rerun fails too, revert the PR or fix forward.
+The session that merged a PR owns `main` after it. When the merge commit goes
+red, rerun the failed jobs once before you act. When the rerun fails too,
+revert the PR or fix forward.
 
 #### After a failed production proof
 
 The [Deploy workflow](../../../.github/workflows/deploy.yml) runs the core
 journeys on production after each deploy. `tools/deploy.ts prove` runs them once
-more on a failure, so one flaky run reverts nothing. After a second failure, the
-deploy is red, and the job applies the same rules to the deployed commit:
-
-1. It finds the merged PR. A release commit blames the merge before it.
-2. When auto-merge merged that PR, or it is an agent's PR, the job starts its
-   revert as above. It asks no one.
-3. A revert that already started is left alone. It asks no one again.
-
-The job asks the owner one `needs-owner` question in each of these cases. The
-question says why no revert started.
-
-- A person merged the PR.
-- The PR is itself a revert: a `revert/<number>` branch, or a title that starts
-  with "revert". A second revert would loop.
-- The commit is not the merge of a PR.
-- The last finished deploy before it failed. Production was already broken, so
-  no single PR broke it.
-- The revert could not start, such as when a GitHub call failed.
-
-The revert PR merges as the revert section above says. Its merge deploys like
-any other, and the core journeys run on production again. When that proof fails
-too, the job asks the owner, because the PR is a revert.
+more on a failure. After a second failure,
+the deploy is red, and the session that merged the deployed PR reverts it or
+fixes forward, as above.
 
 When `main` is red after a merge, the session drives the revert or fix PR to
 the merge before it reports the task.

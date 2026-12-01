@@ -1,4 +1,4 @@
-import type { Run } from '@tools/github/stack';
+import type { Run } from '@tools/github/run';
 import type { Check } from '@tools/github/status';
 
 const ansi = new RegExp(String.raw`${String.fromCodePoint(27)}\[[0-9;]*[A-Za-z]`, 'gu');

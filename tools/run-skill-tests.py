@@ -11,7 +11,7 @@ if __name__ == '__main__':
         sys.exit('Skill helpers require Python 3.11+; install it before running validate.')
     root = Path(__file__).resolve().parent.parent
     suite = unittest.TestSuite()
-    for directory in ['tools/verification', '.agents/skills/deliver-linear/scripts']:
+    for directory in ['tools/verification']:
         suite.addTests(unittest.TestLoader().discover(str(root / directory), pattern='test_*.py'))
     print(f'Skill helper tests: Python {sys.version.split()[0]}, {suite.countTestCases()} cases', flush=True)
     if not suite.countTestCases():

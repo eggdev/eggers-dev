@@ -32,7 +32,7 @@ Everything else merges at the step `medium` once every check passes. A
 model's finding holds no merge. That covers product code, docs, agent skills,
 check scripts, lint config and other workflows. Two guards make it safe:
 
-- A deterministic check, [weaker-journeys.ts](../../../tools/github/weaker-journeys.ts),
+- A deterministic check, weaker-journeys,
   finds a change that weakens a journey or a budget, whatever its path.
   Auto-merge leaves that PR for Brendan.
 - When `main` turns red after an auto-merged PR, the Auto-revert workflow opens

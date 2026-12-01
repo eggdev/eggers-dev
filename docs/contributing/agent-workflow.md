@@ -108,15 +108,8 @@ missing platform does not prevent work that does not depend on it.
   enabling concurrent delivery. Use `clutch worktree new` for each worker, and
   host delegation when requested. A separate checkout alone does not isolate
   an external database.
-- **Triggered delivery:** configure [`deliver-linear`](../../.agents/skills/deliver-linear/SKILL.md)
-  with the actual project, status identifiers, integration base and destination.
-  Exercise duplicate and stale events, claims, resume and failure reporting.
-  Verify signed ingress, the evidence receipt and the required checks before
-  enabling the route. A prepared or disabled route is not live dispatch.
-- **Merge or release:** Auto-merge merges an agent PR when its risk tier allows.
-  The owner merges one-way-door PRs, PRs that weaken a journey, contract breaks
-  and major changes. Each merge to `main` is a release, and the release
-  follows it. Independent review must actually complete on the relevant
+- **Merge or release:** the owner approves each merge, and the session that
+  built the PR merges it once its checks are green. Independent review must actually complete on the relevant
   revision; requesting a review is not a passing result.
 
 `clutch worktree` owns task environments. It uses plain git worktrees. T3 or

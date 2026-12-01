@@ -36,8 +36,8 @@ Each store is on exactly one of these lists.
 ## A path counts only after a drill
 
 A recovery path is a guess until a drill restores real data from it. Each drill
-is an issue from the recovery drill form: the store, the backup it used, the
-steps, the time it took and what failed. Until a drill proves a path, treat
+is an issue that names the store, the backup it used, the steps, the time it
+took and what failed. Until a drill proves a path, treat
 its recovery target as unmet.
 
 - Drill each backed-up store after its setup, and again after a change to its

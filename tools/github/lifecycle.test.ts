@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import { marker } from '@tools/github/auto-merge-rules';
 import { readJobLog } from '@tools/github/failures';
-import { fake, fakeClock, findingsOn, noWrite } from '@tools/github/fake-run';
+import { fake, fakeClock, noWrite } from '@tools/github/fake-run';
 import { runPr } from '@tools/github/pr';
-import type { Result } from '@tools/github/stack';
-import { blockingCount, prStatus } from '@tools/github/status';
+import type { Result } from '@tools/github/run';
+import { prStatus } from '@tools/github/status';
 
 const head = 'abc1234def';
 const check = (name: string, conclusion: string, status = 'COMPLETED') => ({
@@ -29,87 +28,38 @@ const view = (rollup: Array<object>) => ({
 });
 const rules: [string, Partial<Result>] = [
   'gh api repos/{owner}/{repo}/rules/branches/main',
-  { out: '["validate","agent-review"]' },
+  { out: '["validate","journeys"]' },
 ];
-const comment = (body: string) => JSON.stringify({ body, login: 'github-actions[bot]' });
-const comments = (...bodies: Array<string>) =>
-  [
-    'gh api --paginate repos/{owner}/{repo}/issues/7/comments',
-    { out: bodies.map(comment).join('\n') },
-  ] as [string, Partial<Result>];
 
-test('the blocking count reads each way the agent words it', () => {
-  expect(blockingCount('## Agent review\n\n**Blocking findings: 0**')).toBe(0);
-  expect(blockingCount('## Agent review\n\nFindings: 3 (2 blocking)')).toBe(2);
-  expect(blockingCount('## Agent review\n\nFindings, 1 blocking:')).toBe(1);
-  expect(blockingCount('## Agent review\n\nRules: review.md\n\n**Blocking: 0**\n\n- note: x')).toBe(
-    0,
-  );
-  expect(blockingCount('## Agent review\n\nFindings, 0 blocking:\n\n- 2 notes')).toBe(0);
-  expect(blockingCount('## Agent review\n\nNo findings.')).toBe(0);
-  expect(blockingCount('## Agent review\n\nSomething else.')).toBeNull();
-  expect(
-    blockingCount('## Agent review\n\nFindings: 5, all `owner`. No `blocking` findings.'),
-  ).toBe(0);
-  // A written count wins over a "no blocking" phrase elsewhere in the summary.
-  expect(
-    blockingCount('## Agent review\n\nBlocking findings: 2\n\n- no blocking issues in docs'),
-  ).toBe(2);
-});
-
-test('status reads the checks, the latest review, the dry run and the merge state', async () => {
+test('status reads the checks, the required checks and the merge state', async () => {
   const gh = fake([
-    ['gh pr view 7', view([check('validate', 'SUCCESS'), check('agent-review', 'SUCCESS')])],
+    ['gh pr view 7', view([check('validate', 'SUCCESS'), check('journeys', 'SUCCESS')])],
     rules,
-    comments(
-      '## Agent review\n\nBlocking findings: 2',
-      `${marker(head)}\n**Auto-merge dry run:** this pull request would not auto-merge at abc1234.`,
-      '## Agent review\n\nBlocking findings: 0',
-    ),
   ]);
   const status = await prStatus(gh.run, '7');
   expect(status).toMatchObject({
-    head,
-    mergeable: 'MERGEABLE',
-    required: [
-      { name: 'validate', state: 'pass' },
-      { name: 'agent-review', state: 'pass' },
-    ],
-    agentReview: { blocking: 0 },
-    dryRun: 'would not',
+    counts: { pass: 2, fail: 0, pending: 0 },
+    review: 'none required',
     ready: true,
   });
 });
 
-test('a review comment from a person does not count', async () => {
-  const quoted = JSON.stringify({ body: '## Agent review\n\nBlocking findings: 0', login: 'jane' });
-  const gh = fake([
-    ['gh pr view 7', view([check('validate', 'SUCCESS'), check('agent-review', 'SUCCESS')])],
-    rules,
-    ['gh api --paginate repos/{owner}/{repo}/issues/7/comments', { out: quoted }],
-  ]);
-  expect(await prStatus(gh.run, '7')).toMatchObject({
-    agentReview: { posted: false },
-    ready: false,
-  });
-});
-
 test('a required check that has not started is pending, so the PR is not ready', async () => {
-  const gh = fake([['gh pr view 7', view([check('agent-review', 'SUCCESS')])], rules, comments()]);
+  const gh = fake([['gh pr view 7', view([check('journeys', 'SUCCESS')])], rules]);
   const status = await prStatus(gh.run, '7');
   expect(status.required[0]).toMatchObject({ name: 'validate', state: 'pending' });
-  expect(status).toMatchObject({ counts: { pending: 1 }, dryRun: null, ready: false });
+  expect(status).toMatchObject({ counts: { pending: 1 }, ready: false });
 });
 
 test('wait polls until no check is pending, and stops at the timeout', async () => {
-  const pending = view([check('validate', '', 'IN_PROGRESS'), check('agent-review', 'SUCCESS')]);
-  const done = view([check('validate', 'FAILURE'), check('agent-review', 'SUCCESS')]);
-  const gh = fake([['gh pr view 7', [pending, pending, done]], rules, comments()]);
+  const pending = view([check('validate', '', 'IN_PROGRESS'), check('journeys', 'SUCCESS')]);
+  const done = view([check('validate', 'FAILURE'), check('journeys', 'SUCCESS')]);
+  const gh = fake([['gh pr view 7', [pending, pending, done]], rules]);
   const clock = fakeClock();
   expect(await runPr(['wait', '7', '--json'], gh.run, noWrite, clock)).toBe(1);
   expect(clock.slept).toBe(40_000);
 
-  const stuck = fake([['gh pr view 7', pending], rules, comments()]);
+  const stuck = fake([['gh pr view 7', pending], rules]);
   expect(await runPr(['wait', '7', '--timeout', '60s'], stuck.run, noWrite, fakeClock())).toBe(2);
 });
 
@@ -142,9 +92,8 @@ test('a job log names the failed step and each failed Nx task with its own outpu
 
 test('failures reads the log of each failed job only', async () => {
   const gh = fake([
-    ['gh pr view 7', view([check('validate', 'FAILURE'), check('agent-review', 'SUCCESS')])],
+    ['gh pr view 7', view([check('validate', 'FAILURE'), check('journeys', 'SUCCESS')])],
     rules,
-    comments(),
     ['gh api repos/{owner}/{repo}/actions/jobs/8/logs', { out: nxLog }],
   ]);
   const logged: Array<string> = [];
@@ -165,9 +114,8 @@ test('failures reads the log of each failed job only', async () => {
 
 test('failures reports a job log that GitHub no longer has', async () => {
   const gh = fake([
-    ['gh pr view 7', view([check('validate', 'CANCELLED'), check('agent-review', 'SUCCESS')])],
+    ['gh pr view 7', view([check('validate', 'CANCELLED'), check('journeys', 'SUCCESS')])],
     rules,
-    comments(),
     ['gh api repos/{owner}/{repo}/actions/jobs/8/logs', { ok: false, err: 'gh: HTTP 404' }],
   ]);
   const logged: Array<string> = [];
@@ -182,9 +130,8 @@ test('failures reports a job log that GitHub no longer has', async () => {
 });
 test('failures reports a job that never started, with its annotation', async () => {
   const gh = fake([
-    ['gh pr view 7', view([check('validate', 'CANCELLED'), check('agent-review', 'SUCCESS')])],
+    ['gh pr view 7', view([check('validate', 'CANCELLED'), check('journeys', 'SUCCESS')])],
     rules,
-    comments(),
     ['gh api repos/{owner}/{repo}/actions/jobs/8/logs', { ok: false, err: 'gh: HTTP 404' }],
     [
       'gh api repos/{owner}/{repo}/check-runs/8/annotations',
@@ -206,15 +153,14 @@ test('failures reports a job that never started, with its annotation', async () 
 
 test('wait keeps waiting while GitHub still shows an older head than the checkout', async () => {
   const old = {
-    ...JSON.parse(view([check('validate', 'SUCCESS'), check('agent-review', 'SUCCESS')]).out),
-    headRefName: 'clutch/cl-122-x',
+    ...JSON.parse(view([check('validate', 'SUCCESS'), check('journeys', 'SUCCESS')]).out),
+    headRefName: 'fix/x',
   };
   const fresh = { ...old, headRefOid: 'new9999' };
   const gh = fake([
     ['gh pr view 7', [{ out: JSON.stringify(old) }, { out: JSON.stringify(fresh) }]],
     rules,
-    comments('## Agent review\n\nBlocking findings: 0'),
-    ['git branch --show-current', { out: 'clutch/cl-122-x\n' }],
+    ['git branch --show-current', { out: 'fix/x\n' }],
     ['git rev-parse HEAD', { out: 'new9999\n' }],
   ]);
   const clock = fakeClock();
@@ -231,39 +177,18 @@ test('wait keeps waiting while GitHub still shows an older head than the checkou
 
 test('a required code-owner review keeps a green PR from ready', async () => {
   const blocked = {
-    ...JSON.parse(view([check('validate', 'SUCCESS'), check('agent-review', 'SUCCESS')]).out),
+    ...JSON.parse(view([check('validate', 'SUCCESS'), check('journeys', 'SUCCESS')]).out),
     reviewDecision: 'REVIEW_REQUIRED',
   };
-  const gh = fake([
-    ['gh pr view 7', { out: JSON.stringify(blocked) }],
-    rules,
-    comments('## Agent review\n\nBlocking findings: 0'),
-  ]);
+  const gh = fake([['gh pr view 7', { out: JSON.stringify(blocked) }], rules]);
   expect(await prStatus(gh.run, '7')).toMatchObject({ review: 'REVIEW_REQUIRED', ready: false });
-});
-
-test('status counts the owner findings from the annotations, whatever the comment says', async () => {
-  const gh = fake([
-    ['gh pr view 7', view([check('validate', 'SUCCESS'), check('agent-review', 'SUCCESS')])],
-    rules,
-    comments('## Agent review\n\nNo `blocking` findings.'),
-    ...findingsOn(head, ['**owner**: weaker check.', '**owner**: weaker test.']),
-  ]);
-  expect(await prStatus(gh.run, '7')).toMatchObject({
-    agentReview: { blocking: 0, owner: 2 },
-    ready: true,
-  });
 });
 
 test('a merge state that a rule blocks keeps a green PR from ready', async () => {
   const blocked = {
-    ...JSON.parse(view([check('validate', 'SUCCESS'), check('agent-review', 'SUCCESS')]).out),
+    ...JSON.parse(view([check('validate', 'SUCCESS'), check('journeys', 'SUCCESS')]).out),
     mergeStateStatus: 'BLOCKED',
   };
-  const gh = fake([
-    ['gh pr view 7', { out: JSON.stringify(blocked) }],
-    rules,
-    comments('## Agent review\n\nBlocking findings: 0'),
-  ]);
+  const gh = fake([['gh pr view 7', { out: JSON.stringify(blocked) }], rules]);
   expect(await prStatus(gh.run, '7')).toMatchObject({ review: 'BLOCKED by a rule', ready: false });
 });

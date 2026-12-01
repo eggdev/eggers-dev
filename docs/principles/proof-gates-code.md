@@ -60,35 +60,18 @@ times a day, so a question that can wait goes into the next stop.
 Every PR runs the core journeys, whatever its risk tier. A cache change in an
 app can break sign-in as surely as a change to auth.
 
-A sensitive path in `.clutch/risk.yaml` can name its journeys under `journeys:`.
-When each one exists on the default branch, its path leaves the owner's hold and
-CODEOWNERS. Sensitive paths include auth, billing, roles and access, a migration
-that can lose data, and credentials. A change to a sensitive path merges when:
-
-1. each journey that its paths name passes on the PR head, on each platform
-   that the change reaches
-2. the PR weakens no journey or budget, and removes no screen or route, as
-   `tools/github/weaker-journeys.ts` compares them
-
-A change reaches web when it touches the web app or anything it imports. It
+Sensitive paths include auth, billing, roles and access, a migration that can
+lose data, and credentials. A change to one merges when each journey that it
+reaches passes on the PR head, on each platform that the change reaches. A
+change reaches web when it touches the web app or anything it imports. It
 reaches native when it touches a native app, a native journey, `tools/native/`
-or a shared runtime package. A sensitive path alone reaches web only, so a
-change to the merge gate runs no native journey.
+or a shared runtime package.
 
-The judge reads its rules from the default branch. A PR that changes the journey
-kit holds for the owner, so a PR cannot weaken what proves it. When a PR changes a journey, its own copy must pass,
-and a check compares the named outcomes of the two copies. A renamed button
-or a moved field passes that check. A removed or changed outcome, or a looser
-budget, entry or platform, is a weaker journey, and it goes to the owner.
-For a data journey, a `*.journey.ts` file, the check compares each step but a
-`tap`, a `fill` and a `submit`. A lost step is a weaker journey: a `see`, and
-also an `offline(true)`. So is a step that expects or sets something else, or
-that moves into `webOnly`. A new label in a `tap`, `fill` or `submit` step
-passes. A journey that moves to another form, such as
-from `*.pw.ts` to `*.journey.ts`, goes to the owner too. A
-PR that removes a screen or a route goes to the owner too. So a PR cannot weaken the proof or the gate
-that judges it. A path stays held for the owner until its journeys exist. The required
-`journeys` check proves them on each PR.
+A PR can weaken a journey or a budget, or remove a screen or a route. It then
+says so in its One-way doors section, and the owner decides. A removed or changed
+outcome, or a looser budget, entry or platform, is a weaker journey. A renamed
+button or a moved field is not. The required `journeys` check proves the
+journeys on each PR.
 
 A migration also needs its rehearsal on a branch of the production database.
 A journey cannot show that a copy survives or rolls back. See
@@ -145,9 +128,8 @@ Each journey proves its outcome as the weakest real user meets it:
   merge.
 - A skipped deploy is red.
 - The core journeys run on production after each deploy. A second failure marks
-  the deploy red. When auto-merge merged the change, its revert starts with no
-  person. Otherwise one `needs-owner` question names the commit. See
-  [auto-revert](../contributing/operations/rollback.md#revert-a-merged-pull-request).
+  the deploy red, and the session that merged reverts or fixes forward. See
+  [rollback](../contributing/operations/rollback.md#revert-a-merged-pull-request).
 
 ## Example
 

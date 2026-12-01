@@ -70,8 +70,7 @@ merging until it is green.
 - Each lane runs in its own worktree, with its own portless host and
   Durable Object data in `.data/`. See [worktrees](./docs/contributing/setup/worktrees.md).
 - Nothing reaches `main` without a PR linked to its thread.
-- Lanes push and open PRs. **Only the owner says merge.** `automerge` stays
-  off in `clutch.yaml`.
+- Lanes push and open PRs. **Only the owner says merge.**
 - The owner approves first: installs outside a package, merges, deletes,
   migrations on a shared database, deploys, and money.
 - No agent reads or asks for a secret in chat. Secrets live in 1Password.

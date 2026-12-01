@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { comparing, shotName } from '@repo/journeys/testing/visual';
-import type { Run } from '@tools/github/stack';
+import type { Run } from '@tools/github/run';
 import { copyShots, isBaseline, pull } from '@tools/journeys/visual-pull';
 
 function folder() {

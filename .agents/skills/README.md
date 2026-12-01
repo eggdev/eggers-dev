@@ -8,8 +8,6 @@ global skills or other repositories when maintaining this suite.
 - [deliver](./deliver/SKILL.md): own one task through its authorized destination.
   Its [command index](./deliver/references/commands.md) names the repeatable
   command for each step.
-- [deliver-linear](./deliver-linear/SKILL.md): claim and dispatch a Linear issue,
-  then apply its status and review gates around deliver.
 - [system-review](./system-review/SKILL.md): score how well the project ships with
   its owner hands off, and pick the next changes.
 - [setup-verification](./setup-verification/SKILL.md): create or maintain the one

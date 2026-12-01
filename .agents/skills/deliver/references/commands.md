@@ -39,27 +39,13 @@ its options, and so does `bun run pr --help`.
 See [pull requests](./pull-requests.md) for the rules behind each one. The
 session that opened the PR takes it to green, and then merges it, itself.
 
-| Command                                                  | Use it when                                          | It replaces                                     |
-| -------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
-| `bun run pr doctor [--fix]`                              | Once on each machine.                                | Installing `gh` and its extensions by hand.     |
-| `bun run pr open --title <title> --body-file <file>`     | You open a PR, or push to one. Add `--force` after a rebase. Add `--unverified "<reason>"` when a due verify flow cannot run. | `git push` and `gh pr create`. |
-| `bun run pr body <number> <file>`                        | Only the PR description changes.                     | A REST PATCH of the body. `gh pr edit` fails on Projects (classic). |
-| `bun run pr status <number>`                             | Before each decision about the PR.                   | `gh pr checks` and reading review comments.     |
-| `bun run pr wait <number>`                               | After a push, to wait for the checks.                | A `gh pr checks --watch` or `sleep` loop.       |
-| `bun run pr failures <number>`                           | A check failed.                                      | Digging in `gh run view --log`.                 |
-| `bun run pr sync <number>`                               | The base moved.            | A manual rebase, validate and push. |
-| `bun run pr merge <number> [--owner]`                    | The PR is ready. It dispatches the auto-merge judge, waits for the merge, the release and CI on `main`, and starts the revert when `main` goes red. `--owner` only on the owner's word. | `gh pr merge`, `gh stack merge` and watching `main` by hand. |
-| `bun run pr revert <number>`                             | A merged PR must come out. It starts the Revert workflow and names the revert PR. | A hand-made `git revert` and PR.                |
-| `bun run pr ask --title TEXT --body-file FILE` | The owner must decide and no T3 thread can reach them. It opens one `needs-owner` issue in the fixed question form. | A PR comment or a review request. |
-
-## Measure
-
-| Command                                       | Use it when                                         | It replaces                          |
-| --------------------------------------------- | --------------------------------------------------- | ------------------------------------ |
-| `bun run clutch metrics [--since 30d] [--json]` | You want flow numbers or the dry-run agreement streak. | Counting PRs and reactions by hand. |
-| `bun run clutch metrics --verdicts [--json]` | You want the dry-run verdicts the owner has not graded yet, with reasons and links. | Searching PR comments for verdicts. |
-The owner grades each verdict with a 👍 or a 👎 on its comment. Do not add
-reactions for the owner.
+| Command                                              | Use it when                                    | It replaces                                 |
+| ---------------------------------------------------- | ---------------------------------------------- | ------------------------------------------- |
+| `bun run pr open --title <title> --body-file <file>` | You open a PR, or push to one. Add `--force` after a rebase. | `git push` and `gh pr create`.              |
+| `bun run pr status <number>`                         | Before each decision about the PR.             | `gh pr checks` and reading the merge state. |
+| `bun run pr wait <number>`                           | After a push, to wait for the checks.          | A `gh pr checks --watch` or `sleep` loop.   |
+| `bun run pr failures <number>`                       | A check failed.                                | Digging in `gh run view --log`.             |
+| `bun run pr merge <number>`                          | The owner approved and the checks are green.   | `gh pr merge` after checking by hand.       |
 
 ## Release
 
@@ -71,13 +57,12 @@ changeset from the PR title, and the release workflow does the rest. See
 | -------------------------------------- | -------------------------------------------- | ------------------------------------ |
 | `bun run clutch sync --check`          | You want to know if a project is behind.     | Comparing files with the template.   |
 | `bun run clutch sync`                  | You move a project to the latest release.    | Copying template files by hand.      |
-| `bun run pr revert <number>`, or the `revert` label on a merged PR | A merged PR must come out. | A hand-made `git revert` and PR. |
 
 ## Do not hand-roll
 
 - A loop of `gh pr checks` or `sleep`. Use `pr wait`.
 - Digging in `gh run view --log`. Use `pr failures`.
-- `gh pr merge` or `gh stack merge`. Use `pr merge`, which handles stacks.
+- `gh pr merge`. Use `pr merge`, which waits for green checks first.
 - `gh api` writes to a ruleset. Use `clutch ruleset --apply`.
 
 The agent shell hook prints a hint when a session runs one of these `gh`

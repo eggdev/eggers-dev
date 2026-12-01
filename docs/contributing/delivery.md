@@ -51,14 +51,9 @@ For repository-specific proof, use the committed
 [`setup-verification`](../../.agents/skills/setup-verification/SKILL.md) creates
 or maintains that executor and its journeys. The executor and tools work without
 the authoring skill. Each repository has one verify entry point, including
-monorepos; platform and flow are selections inside it. For signed Linear Todo
-events, follow [`deliver-linear`](../../.agents/skills/deliver-linear/SKILL.md).
-Linear holds the authoritative task, and its actual status UUIDs map to the
-execution stages. Todo authorizes build, verification and a PR. The required
-checks must pass at the tested head before the
-PR is declared ready. Auto-merge then decides the merge by risk tier. The owner
-merges one-way-door PRs, PRs that weaken a journey, contract breaks and major
-changes. Each merge is a release.
+monorepos; platform and flow are selections inside it. The required checks
+must pass at the tested head before the PR is declared ready. The owner
+approves each merge.
 
 ## Pull requests
 
@@ -73,10 +68,8 @@ review. A PR that builds on another open PR joins its linear GitHub stack.
 and reach the states needed for review. Each acceptance criterion needs an
 observed result at the tested revision. Automated tests, runtime exercises and
 craft reviews answer different questions; none substitutes for all the others.
-Running the app end to end matters more than tests. `pr open` writes a
-verification record on each PR from the verify receipts. The gate in
-`clutch.yaml` starts in `observe` mode. See
-[verification record](../../.agents/skills/deliver/references/pull-requests.md#verification-record).
+Running the app end to end matters more than tests. The PR's Verification
+section names what ran and its result.
 
 A UI review produces findings. The agent fixes confirmed defects inside the
 brief and rechecks their behavior. Unrelated improvements stay in the queue.
