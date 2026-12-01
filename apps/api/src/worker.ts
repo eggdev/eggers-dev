@@ -35,16 +35,24 @@ export class Space extends DurableObject<Env> {
 }
 
 /**
- * The class of the earlier Cloudflare Container, empty. It stays until the
- * owner deletes the Container and adds a migration with
- * `deleted_classes: ["Api"]`: a deploy with no `Api` class would fail, and
- * one that deletes it deletes its objects. Nothing binds it or calls it. See
- * the cutover in docs/contributing/setup/deploy.md.
+ * The class of the earlier Cloudflare Container, empty. It stays until a PR
+ * adds a migration with `deleted_classes: ["Api"]`: a deploy with no `Api`
+ * class would fail, and one that deletes it deletes its objects. Nothing
+ * binds it or calls it. See
+ * docs/contributing/setup/deploy.md#only-if-you-deployed-the-container-build.
  */
 export class Api extends DurableObject<Env> {}
 
+/**
+ * Where Cloudflare creates the object: eastern North America, near the owner.
+ * The hint counts only when the object is first made. After that the object
+ * stays where it is for good, so a change here moves nothing. See
+ * docs/contributing/setup/deploy.md#where-the-object-lives.
+ */
+const spaceLocation = 'enam';
+
 /** The one object: the product has one owner, so one space. */
-const space = (env: Env) => env.SPACE.getByName('owner');
+const space = (env: Env) => env.SPACE.getByName('owner', { locationHint: spaceLocation });
 
 /**
  * The entrypoint of the service binding `API` of the web Worker. The server

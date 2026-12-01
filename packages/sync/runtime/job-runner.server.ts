@@ -23,7 +23,7 @@ function contextOf(job: JobRow, log: EventLog['Service']): JobContext {
   return {
     jobId: job.id,
     organizationId: job.organizationId,
-    attempt: job.attempts + 1,
+    attempt: job.attempts,
     commit: (write) =>
       job.organizationId === null
         ? Effect.die(new Error(`The job ${job.id} has no organization, so it cannot commit.`))
@@ -34,7 +34,9 @@ function contextOf(job: JobRow, log: EventLog['Service']): JobContext {
 /**
  * Claims the due jobs and runs each one. A success marks it done. A failure
  * records the error and asks for the job again later, or marks it `failed`
- * after the last attempt. Returns how many jobs ran.
+ * after the last attempt. A job claimed past its last attempt, because each
+ * run stopped before it could fail, is marked `failed` and does not run.
+ * Returns how many jobs it claimed.
  */
 export function runDueJobs<R>(jobs: ReadonlyArray<RunnableJob<R>>, limit = 20) {
   const byName = new Map(jobs.map((job) => [job.name, job]));
@@ -49,6 +51,16 @@ export function runDueJobs<R>(jobs: ReadonlyArray<RunnableJob<R>>, limit = 20) {
       limit,
     );
     for (const row of claimed) {
+      if (row.attempts > maxAttempts) {
+        yield* failJob(
+          db,
+          row,
+          `The job stopped its run ${maxAttempts} times before it could finish or fail.`,
+          null,
+          new Date(now),
+        );
+        continue;
+      }
       const job = byName.get(row.name);
       const outcome = job
         ? yield* job.execute(row.payload, contextOf(row, log)).pipe(Effect.exit)
@@ -60,12 +72,12 @@ export function runDueJobs<R>(jobs: ReadonlyArray<RunnableJob<R>>, limit = 20) {
         const error = outcome
           ? Cause.pretty(outcome.cause)
           : `This server has no job named ${row.name}.`;
-        const last = row.attempts + 1 >= maxAttempts;
+        const last = row.attempts >= maxAttempts;
         yield* failJob(
           db,
           row,
           error,
-          last ? null : new Date(at + retryWait(row.attempts)),
+          last ? null : new Date(at + retryWait(row.attempts - 1)),
           new Date(at),
         );
       }
@@ -193,6 +205,9 @@ export function jobAlarm<R>(
       const db = yield* Database;
       // The interval of each schedule that this life of the object asked for.
       const asked = new Map<string, number>();
+      // After a run that failed, the next alarm waits a minute, so a fault
+      // that stays does not wake the object again at once, forever.
+      let notBefore = 0;
       const slotOf = (schedule: JobSchedule<R>, now: number) =>
         Math.floor(now / Duration.toMillis(schedule.every));
       const run = Effect.gen(function* () {
@@ -210,7 +225,17 @@ export function jobAlarm<R>(
         }
       }).pipe(
         Effect.provideContext(services),
-        Effect.catchCause((cause) => Effect.logError('A job alarm failed', cause)),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            notBefore = 0;
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.gen(function* () {
+            notBefore = (yield* Clock.currentTimeMillis) + Duration.toMillis(alarmRetry);
+            yield* Effect.logError('A job alarm failed', cause);
+          }),
+        ),
       );
       const nextAt = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
@@ -231,7 +256,7 @@ export function jobAlarm<R>(
         });
         const times = [...slots, ...(job === undefined ? [] : [job])];
         // A job that is due already gives now.
-        return times.length > 0 ? Math.max(now, Math.min(...times)) : undefined;
+        return times.length > 0 ? Math.max(now, notBefore, Math.min(...times)) : undefined;
       });
       return JobAlarm.of({ run, nextAt });
     }),

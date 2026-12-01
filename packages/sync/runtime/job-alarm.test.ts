@@ -174,7 +174,7 @@ test('run never fails: a failed job and a dying job wait for their retry', async
   expect(next).toBe(10 * hour + 1000);
 });
 
-test('run never fails when the database does not answer, and nextAt tries again in a minute', async () => {
+test('run never fails when the database does not answer, and the next alarm waits a minute', async () => {
   // Every call on this database throws.
   const down = Layer.merge(
     Layer.succeed(Database)(
@@ -198,7 +198,8 @@ test('run never fails when the database does not answer, and nextAt tries again 
     }),
     { schedules: [hourly], database: down },
   );
-  expect(next).toBe(10 * hour);
+  // The schedule was never asked for, but a run that failed holds the alarm off for a minute.
+  expect(next).toBe(10 * hour + minute);
   const later = await run(
     Effect.gen(function* () {
       const { nextAt } = yield* alarm;

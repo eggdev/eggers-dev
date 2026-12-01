@@ -63,7 +63,9 @@ both from its secrets.
 `deploy:` in `clutch.yaml` names this command and `https://eggers.dev`. The
 [Deploy workflow](../../../.github/workflows/deploy.yml) runs it through
 `bun tools/deploy.ts run` after each green CI run of a push to `main`, one
-run at a time. A failed step fails the deploy.
+run at a time. A failed step fails the deploy. Actions is off on this
+repository until step 8 of [the owner's setup](#the-owners-setup), so until
+then the owner deploys by hand.
 
 `bun tools/deploy.ts prove` then runs each journey with a `Production:` line
 on `https://eggers.dev`, and once more on a failure. Each one only reads, and
@@ -114,15 +116,15 @@ Access is the gate of the studio. The app has no sign-in screen. See
 Each value lives in 1Password, in the vault of the project. The repository
 holds only the names.
 
-| Name                    | Where it is set                       | What it is                                                      |
-| ----------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it             |
-| `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                             |
-| `ANTHROPIC_API_KEY`     | Secret of the Worker `eggers-dev-api` | The key of the Claude API                                       |
-| `ANTHROPIC_BASE_URL`    | Secret of the Worker `eggers-dev-api` | The AI Gateway address for Anthropic, with the gateway ID in it |
-| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `https://<team>.cloudflareaccess.com`   |
-| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`       |
-| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                |
+| Name                    | Where it is set                       | What it is                                                                        |
+| ----------------------- | ------------------------------------- | --------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it                               |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                                               |
+| `ANTHROPIC_API_KEY`     | Secret of the Worker `eggers-dev-api` | The key of the Claude API                                                         |
+| `ANTHROPIC_BASE_URL`    | Secret of the Worker `eggers-dev-api` | The AI Gateway address for Anthropic, with the gateway ID in it                   |
+| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://` |
+| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`                         |
+| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                                  |
 
 The Durable Object reads the secrets and the variables of the API Worker
 with Effect `Config`. The deploy token never reaches a runtime. See
@@ -138,9 +140,9 @@ mise exec -- bun tools/cloudflare-deploy.ts --dry-run
 
 # The web Worker, with the API Worker behind its service binding, at port 18787.
 cd apps/app && WEB_DEPLOY=cloudflare mise exec -- bun run build:web
-cd dist/worker && mise exec -- bunx wrangler dev -c wrangler.json -c ../../../api/wrangler.jsonc \
-  --port 18787 --persist-to "$(mktemp -d)" --var SITE_ORIGIN:http://localhost:18787 \
-  --var NODE_ENV:development --var API_IDENTITY:dev
+cd dist/worker && NODE_ENV=development API_IDENTITY=dev mise exec -- bunx wrangler dev \
+  -c wrangler.json -c ../../../api/wrangler.jsonc --port 18787 --persist-to "$(mktemp -d)" \
+  --var SITE_ORIGIN:http://localhost:18787
 
 # The production proof, against that Worker.
 mise exec -- bun run journey --production http://localhost:18787
@@ -153,6 +155,9 @@ and the read of the API through the binding, not the gate.
 device with `/studio Expected: 302, Received: 200`, and that failure is the
 expected one: with no Access in front, the studio opens. `API_IDENTITY=dev`
 gives the local API the development actors in place of the Access check.
+A `--var` reaches only the first config, the web Worker. The API Worker takes
+`NODE_ENV` and `API_IDENTITY` from the environment, since its config names
+secrets.
 
 ## The owner's setup
 
@@ -209,9 +214,10 @@ the owner does them. Store each value in 1Password as you make it.
    mise exec -- bunx wrangler secret put ACCESS_OWNER_EMAIL
    ```
 
-7. **First deploy, by hand.** Run it on the CI machine, from a clean clone
-   at the commit to ship, such as the merge of the deploy PR. Paste each
-   value from 1Password at its prompt.
+7. **First deploy, by hand.** Actions is off on this repository, so a merge
+   deploys nothing. This step is the first deploy. Run it on the CI machine,
+   from a clean clone at the commit to ship, such as the merge of the deploy
+   PR. Paste each value from 1Password at its prompt.
 
    ```sh
    git clone https://github.com/eggdev/eggers-dev.git && cd eggers-dev
@@ -229,55 +235,32 @@ the owner does them. Store each value in 1Password as you make it.
    with no sign-in. Open `https://eggers.dev/studio` and see the sign-in of
    Access. Sign in as the owner, and see the studio connect.
 
+   The route `eggers.dev/*` takes `eggers.dev` over from the live
+   `eggers-site` at once. The public page stays empty until the owner fills
+   the profile in the studio.
+
 8. **Deploys from the workflow.** Turn on Actions for the repository, and
    point the Linux jobs at the CI machine, as
    [CI runners](./ci-runners.md#pick-the-machine) says. From then on, each
    green push to `main` deploys and proves itself, with the repository
    secrets of step 4.
 
-## Cutover from the Container build
+## Where the object lives
+
+Cloudflare creates the Durable Object on its first request, in eastern North
+America: `spaceLocation` in `apps/api/src/worker.ts` passes the hint `enam`.
+The object then stays in that place for good. A later change of the hint
+moves nothing, and no deploy moves the object.
+
+## Only if you deployed the Container build
 
 The build before decision 0009 ran the API in a Cloudflare Container, with
-its data in a Postgres database at Neon. The API had the custom domain
-`api.eggers.dev`. Production held no data, so nothing moves. Each step below
-is a one-way door, so only the owner takes it, by hand, in this order.
-
-**Before the first deploy of the Durable Object:**
-
-1. In Zero Trust > Access > Applications > `Eggers.dev studio`, add the
-   destination `eggers.dev/mcp`. The API checks the Access token on each MCP
-   call and refuses a call with none, but Access is the gate of each studio
-   path.
-2. Check that the deploy token has Workers Scripts Edit and Workers Routes
-   Edit. The deploy needs neither Containers Edit nor DNS Edit.
-
-**Deploy.** Merge the move. The Deploy workflow deploys the API Worker with
-the class `Space`, then the web Worker with its service binding. Check the
-proof of the workflow, and open the public page and the studio as step 7 of
-[the owner's setup](#the-owners-setup) says.
-
-**After the proof passes:**
-
-3. **The Container.** Delete the container application of `eggers-dev-api`
-   in Workers & Pages > Containers, or with
-   `mise exec -- bunx wrangler containers list` and
-   `mise exec -- bunx wrangler containers delete <id>` in `apps/api`.
-4. **The class `Api`.** The API Worker still exports an empty class `Api`, so
-   no deploy deletes it by accident. In one PR, delete that class from
-   `apps/api/src/worker.ts` and add the migration
-   `{ "tag": "v3", "deleted_classes": ["Api"] }` to `apps/api/wrangler.jsonc`.
-   Its deploy deletes the objects of the class.
-5. **The database secret.** Delete the secret of the old connection string:
-   `mise exec -- bunx wrangler secret delete DATABASE_URL` in `apps/api`.
-   Delete its item in 1Password.
-6. **Neon.** Delete the project `eggers-dev` in the Neon console. Close the
-   account when nothing else uses it, and delete its login in 1Password.
-7. **`api.eggers.dev`.** In Workers & Pages > `eggers-dev-api` > Settings >
-   Domains & Routes, delete the custom domain `api.eggers.dev` if it is
-   listed. The config does not name it.
-8. **The Bypass application.** In Zero Trust > Access > Applications, delete
-   `Eggers.dev public API`, and remove the destination `api.eggers.dev` from
-   `Eggers.dev studio`.
+Postgres at Neon and the host name `api.eggers.dev`. If you deployed it,
+delete five parts after the first deploy. They are its container
+application, the secret `DATABASE_URL`, the Neon project, the custom domain
+`api.eggers.dev` and the Access application `Eggers.dev public API`. In
+either case, the empty class `Api` in `apps/api/src/worker.ts` can go later,
+in one PR that adds the migration `{ "tag": "v3", "deleted_classes": ["Api"] }`.
 
 ## The earlier build
 

@@ -11,6 +11,7 @@ import { pullBoards, pullBoardsDaily } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { readJobs } from '@repo/jobs/repo/jobs';
+import { JobBoards } from '@repo/jobs/service/job-boards';
 import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
 import type { FakePosting } from '@repo/jobs/testing/fixtures';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
@@ -19,7 +20,7 @@ import { askForScheduledJobs, runDueJobs } from '@repo/sync/runtime/job-runner.s
 import { Database } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 
 const org = testActor.organizationId;
 const fernwick = 'https://boards.greenhouse.io/fernwick';
@@ -319,4 +320,78 @@ test('the server refuses an unsupported board, a second watch of one board, and 
   expect(outcome[0]).toContain('Greenhouse, Lever or Ashby');
   expect(outcome[1]).toContain('You watch this job board already.');
   expect(outcome[2]).toContain('This job is in your list already.');
+});
+
+test('a large board commits in parts under the row limit of the log', async () => {
+  const boards = fakeBoards();
+  // 150 postings at the cap of 20,000 characters: some 3 MB, past the 2 MB of one row.
+  const many = Array.from({ length: 150 }, (_, index) => ({
+    id: String(1000 + index),
+    title: `Platform Engineer ${index}`,
+    place: 'Remote',
+    html: `<p>${'Run the platform. '.repeat(1200)}</p>`,
+  }));
+  boards.answer(fernwick, greenhouseJson('fernwick', many));
+  const after = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addCompanyServer, {
+        id: 'c1',
+        name: 'Fernwick',
+        boardUrl: fernwick,
+        at: nextAt(),
+      });
+      yield* runJobs;
+      return yield* stored;
+    }).pipe(Effect.provide(JobsTest(boards))),
+  );
+  expect(after.companies[0]).toMatchObject({
+    lastProblem: '',
+    lastPostingCount: 150,
+    lastKeptCount: 150,
+  });
+  expect(after.jobs).toHaveLength(150);
+  // The jobs hold more than one row of the log could.
+  expect(after.jobs.reduce((sum, job) => sum + job.posting.length, 0)).toBeGreaterThan(2_500_000);
+}, 60_000);
+
+test('a pull that fails for one company keeps its problem, and the other companies go on', async () => {
+  const boards = fakeBoards();
+  boards.answer(fernwick, greenhouseJson('fernwick', [platform]));
+  boards.answer(ottermile, leverJson('ottermile', [data]));
+  // The read of one board dies, as a fault past the read would.
+  const live = Effect.runSync(
+    Effect.gen(function* () {
+      return yield* JobBoards;
+    }).pipe(Effect.provide(boards.layer)),
+  );
+  const dying = Layer.succeed(JobBoards)({
+    readBoard: (board) =>
+      board.provider === 'lever'
+        ? Effect.die(new Error('The parser broke.'))
+        : live.readBoard(board),
+    readPosting: live.readPosting,
+  });
+  const after = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addCompanyServer, {
+        id: 'c1',
+        name: 'Fernwick',
+        boardUrl: fernwick,
+        at: nextAt(),
+      });
+      yield* act(addCompanyServer, {
+        id: 'c2',
+        name: 'Ottermile',
+        boardUrl: ottermile,
+        at: nextAt(),
+      });
+      yield* runJobs;
+      return yield* stored;
+    }).pipe(Effect.provide(JobsTest({ ...boards, layer: dying }))),
+  );
+  const [fern, otter] = after.companies;
+  expect(fern).toMatchObject({ lastProblem: '', lastPostingCount: 1 });
+  expect(otter?.lastProblem).toBe('unreadable');
+  expect(otter?.lastReadAt).not.toBe('');
+  expect(after.jobs.map((job) => job.title)).toEqual(['Platform Engineer']);
 });

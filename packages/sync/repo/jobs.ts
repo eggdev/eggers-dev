@@ -1,7 +1,7 @@
 import { outboxJobs } from '@repo/sync/repo/schema';
 import type { JobRow } from '@repo/sync/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { and, eq, inArray, lt, lte, min, or } from 'drizzle-orm';
+import { and, eq, inArray, lt, lte, min, or, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /** A job to write in the outbox. */
@@ -31,13 +31,16 @@ const due = (now: Date) =>
 /**
  * Claims up to `limit` due jobs and marks them running until `lockedUntil`.
  * A running job whose lock ended, because its server stopped, is due again.
+ * The claim counts the attempt, so a job that stops its run before it fails,
+ * such as one that ends the invocation, still uses up its attempts. Each
+ * returned row holds the count with this attempt.
  * One object claims, so the claim needs no row lock: one statement picks the
  * due jobs in a subquery and marks them, with no list of IDs to bind.
  */
 export function claimJobs(db: DrizzleDatabase, now: Date, lockedUntil: Date, limit: number) {
   return db
     .update(outboxJobs)
-    .set({ status: 'running', lockedUntil })
+    .set({ status: 'running', lockedUntil, attempts: sql`${outboxJobs.attempts} + 1` })
     .where(
       inArray(
         outboxJobs.id,
@@ -90,8 +93,9 @@ export function finishJob(db: DrizzleDatabase, id: string, now: Date) {
 }
 
 /**
- * Records a failed attempt. The job runs again at `retryAt`, or stays
- * `failed` when `retryAt` is `null`, for a person to read `last_error`.
+ * Records a failed attempt, which the claim counted. The job runs again at
+ * `retryAt`, or stays `failed` when `retryAt` is `null`, for a person to read
+ * `last_error`.
  */
 export function failJob(
   db: DrizzleDatabase,
@@ -106,14 +110,12 @@ export function failJob(
       retryAt
         ? {
             status: 'pending',
-            attempts: job.attempts + 1,
             runAt: retryAt,
             lockedUntil: null,
             lastError: error,
           }
         : {
             status: 'failed',
-            attempts: job.attempts + 1,
             lockedUntil: null,
             lastError: error,
             finishedAt: now,
