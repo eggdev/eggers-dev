@@ -24,7 +24,7 @@ How to run, check and ship the project. Open only the page you need.
   scope, and the OIDC decision
 - [Releases](./releases.md): changesets, the version and `CHANGELOG.md`
 - [Deploy](./deploy.md): the Workers, the Durable Object, the secrets, the
-  owner's setup, the cutover and the rollback
+  owner's setup, where the object lives and the rollback
 - [Previews](./previews.md): a preview for each PR, flow checks, and the name
   guard on destructive automation
 - [Migrations](./migrations.md): Drizzle Kit, where migrations live, and why a

@@ -47,10 +47,9 @@
     "bindings": [{ "name": "SPACE", "class_name": "Space" }],
   },
   "migrations": [
-    // The class of the earlier Container. worker.ts keeps an empty `Api`
-    // until the owner deletes the Container: a deploy that drops the class
-    // deletes its objects, a one-way door. See the cutover in
-    // docs/contributing/setup/deploy.md.
+    // The class of the earlier Container. worker.ts keeps an empty `Api`: a
+    // deploy that drops the class deletes its objects, a one-way door. See
+    // docs/contributing/setup/deploy.md#only-if-you-deployed-the-container-build.
     { "tag": "v1", "new_sqlite_classes": ["Api"] },
     { "tag": "v2", "new_sqlite_classes": ["Space"] },
   ],
