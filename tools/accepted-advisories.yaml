@@ -21,6 +21,15 @@
     No release has a fix. Nx's tooling pulls it in. Only build tools on a
     developer machine or in CI run it, and it ships in no app and no server.
   revisit: A fixed minimatch ships.
+- id: GHSA-c859-jr93-m5j4
+  package: minimatch
+  reason: >-
+    The fix is 11.0.8, and no 10.x release has it. Nx and @nx/devkit pin
+    minimatch to exactly 10.2.5, and eslint and @expo/fingerprint ask for
+    ^10.2.2, so neither bun audit fix nor an override can move that copy. Only
+    build tools on a developer machine or in CI run it, and it ships in
+    neither Worker. The 11.x copy under glob is on 11.0.8.
+  revisit: Nx depends on minimatch 11.0.8 or later, or a fixed 10.x ships.
 - id: GHSA-rmxm-3fg6-px4f
   package: '@hono/node-server'
   reason: >-
