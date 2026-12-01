@@ -190,7 +190,10 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
-      <FitPanel job={job} />
+      {/* The fit panel loads after the job, so its space is held to keep the page from shifting. */}
+      <View className="min-h-48 gap-4">
+        <FitPanel job={job} />
+      </View>
       {own ? <OwnFields job={job} track={saving.track} /> : null}
       {own ? null : (
         <View className="gap-3">
