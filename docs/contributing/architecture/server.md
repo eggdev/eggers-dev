@@ -10,7 +10,7 @@ Bun.
 | Which language does server code use? | Effect, from the `effect` package, version 4.0.7                                                |
 | How is a service declared?           | `Context.Service<Self, Shape>()('package/Name')`, in `service/`                                 |
 | How is a service built?              | A Layer: `Layer.succeed(Tag)(value)` or `Layer.effect(Tag)(effect)`                             |
-| Who selects each Layer?              | The composition root, `apps/api/src/main.ts`                                                    |
+| Who selects each Layer?              | The composition root, `apps/api/src/space.ts`                                                   |
 | Who runs an Effect?                  | Only an edge: `runtime/`, an app or a test                                                      |
 | How does code fail?                  | With a tagged error, `Schema.TaggedError`                                                       |
 | How does code read configuration?    | Effect `Config`, in `config/`                                                                   |
@@ -100,9 +100,8 @@ Layer reads it when it builds. Use `Config.String`, `Config.Port`,
 - Drizzle `1.0.0-rc.5` defines the tables and writes the queries. It runs
   through the Effect drivers `drizzle-orm/effect-sqlite-do` and
   `drizzle-orm/effect-sqlite-bun`.
-- `DatabaseDurableObject` runs on the SQLite storage of the Durable Object.
-  `DatabaseSqliteFile` in `packages/sync/runtime/database.bun.server.ts` runs
-  the API under Bun on one SQLite file in `.data/`.
+- `DatabaseDurableObject` runs on the SQLite storage of the Durable Object,
+  in production and in `wrangler dev`, where the file stays in `.data/`.
 - `DatabaseTest` in `packages/sync/testing/database.ts` gives each test a
   `bun:sqlite` database in memory.
 - No repo knows which driver runs. Each gives the same `Database` service.
@@ -306,7 +305,7 @@ them in the note import route.
 
 ## What to read when changing it
 
-- `apps/api/src/main.ts` and `apps/api/src/server.ts`
+- `apps/api/src/space.ts` and `apps/api/src/server.ts`
 - `packages/sync/service/event-log.ts` and `packages/sync/runtime/server.server.ts`
 - `packages/sync/commands/server-change.server.ts`, which builds each server half
 - [Contract](./contract.md)

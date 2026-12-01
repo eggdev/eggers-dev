@@ -1,0 +1,181 @@
+import { JobBoardsLive } from '@repo/jobs/service/job-boards';
+import { ModelLive } from '@repo/model/runtime/claude.server';
+import { WebhookSignatureLive } from '@repo/notes/service/webhook-signature';
+import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
+import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
+import { JobAlarm } from '@repo/sync/runtime/job-runner.server';
+import { SocketUpgrade } from '@repo/sync/service/socket-upgrade';
+import { ConfigProvider, Context, Effect, Layer } from 'effect';
+import { HttpRouter } from 'effect/http';
+
+import { identity } from '@/identity';
+import { spaceApi } from '@/server';
+import type { Space } from '@/worker';
+
+/**
+ * The bindings of the API Worker, as `apps/api/wrangler.jsonc` and its
+ * secrets name them. Each string is a setting that Effect `Config` reads.
+ */
+export type Env = {
+  readonly SPACE: DurableObjectNamespace<Space>;
+  readonly [setting: string]: unknown;
+};
+
+/** The RPC client's ping and the server's pong, as `RpcSerialization.layerJson` writes them. */
+const ping = '{"_tag":"Ping"}';
+const pong = '{"_tag":"Pong"}';
+
+/**
+ * In development, the earliest time of the next alarm, which a test sets
+ * with `POST /dev/alarm`, so a job waits while the object sleeps. It lives in
+ * storage, since the object forgets its memory when it sleeps.
+ */
+const alarmHoldKey = 'dev/alarm-not-before';
+
+/** How many times this isolate built the object. `GET /dev/space` shows it, so a test sees that the object slept. */
+let builds = 0;
+
+/** The string bindings of the Worker, as the settings of Effect `Config`. */
+function settingsOf(env: Env): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  );
+}
+
+/**
+ * The owner's space: the logic of the Durable Object that `worker.ts`
+ * declares. It holds every table in its SQLite storage, the sync sockets on
+ * the hibernation API, and one alarm, which runs the jobs.
+ *
+ * It builds the API once for each life of the object. The build runs the
+ * migrations before the first request and the first alarm. The runtime
+ * answers the RPC client's ping while the object sleeps, so a ping does not
+ * wake it. After a sleep each open socket has no session in memory: a commit
+ * closes it with code 1012, and its client connects again.
+ */
+export function openSpace(ctx: DurableObjectState, env: Env) {
+  builds += 1;
+  const build = builds;
+  const development = env.NODE_ENV === 'development';
+  ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(ping, pong));
+  const sockets = hibernationSockets(ctx);
+
+  // The job alarm of the API, once the API is built. `committed` runs only
+  // after a commit, so after the build.
+  let jobAlarm: JobAlarm['Service'] | undefined;
+  const capture = Layer.effectDiscard(
+    Effect.gen(function* () {
+      jobAlarm = yield* JobAlarm;
+    }),
+  );
+
+  /** Sets the one alarm of the object to the next job or the next slot of a schedule. */
+  const arm = Effect.gen(function* () {
+    const next = jobAlarm ? yield* jobAlarm.nextAt : undefined;
+    if (next === undefined) {
+      return yield* Effect.promise(() => ctx.storage.deleteAlarm());
+    }
+    const hold = development
+      ? yield* Effect.promise(() => ctx.storage.get<number>(alarmHoldKey))
+      : 0;
+    yield* Effect.promise(() => ctx.storage.setAlarm(Math.max(next, hold ?? 0, Date.now())));
+  }).pipe(Effect.catchCause((cause) => Effect.logError('The alarm could not be set', cause)));
+
+  const committed = Effect.andThen(sockets.closeAsleep, arm);
+
+  const { handler } = HttpRouter.toWebHandler(
+    Layer.provideMerge(
+      capture,
+      spaceApi(DatabaseDurableObject(ctx.storage), {
+        sessions: sockets.SessionsLive,
+        committed,
+      }),
+    ).pipe(
+      Layer.provide(identity),
+      Layer.provide(WebhookSignatureLive),
+      Layer.provide(JobBoardsLive),
+      Layer.provide(ModelLive),
+      Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: settingsOf(env) }))),
+    ),
+    { disableLogger: true },
+  );
+
+  // The object builds the API at once, so the migrations run and the alarm
+  // is set before the first request. Each request and the alarm wait for it.
+  // The build runs outside `blockConcurrencyWhile`: inside it, the build
+  // never ended on workerd, and the runtime reset the object after 30
+  // seconds. A failed build resets the object, so the next request builds it
+  // again.
+  const ready = (async () => {
+    try {
+      const health = await handler(new Request('http://space/health'));
+      if (!health.ok) {
+        throw new Error(`The API did not start: ${health.status} ${await health.text()}`);
+      }
+      await Effect.runPromise(arm);
+    } catch (error) {
+      ctx.abort(`The API did not start: ${String(error)}`);
+      throw error;
+    }
+  })();
+
+  /** The routes that only development has, for the tests on the real runtime. */
+  async function devRoute(request: Request): Promise<Response | undefined> {
+    const url = new URL(request.url);
+    if (url.pathname === '/dev/space' && request.method === 'GET') {
+      return Response.json({
+        build,
+        open: ctx.getWebSockets().length,
+        alarm: await ctx.storage.getAlarm(),
+      });
+    }
+    if (url.pathname === '/dev/alarm' && request.method === 'POST') {
+      const at = Date.now() + Number(url.searchParams.get('in') ?? '0');
+      await ctx.storage.put(alarmHoldKey, at);
+      await ctx.storage.setAlarm(at);
+      return Response.json({ alarm: at });
+    }
+    return undefined;
+  }
+
+  return {
+    async fetch(request: Request): Promise<Response> {
+      await ready;
+      const dev = development ? await devRoute(request) : undefined;
+      if (dev) {
+        return dev;
+      }
+      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+        return handler(request);
+      }
+      // The sync route runs until its socket closes, so the 101 goes out
+      // when the route upgrades. A refusal, such as 403 or 500, goes out as
+      // it is.
+      const pair = new WebSocketPair();
+      const upgraded = Promise.withResolvers<null>();
+      const upgrade = (tags: ReadonlyArray<string>) =>
+        Effect.suspend(() => {
+          upgraded.resolve(null);
+          return sockets.accept(pair[1], tags);
+        });
+      const refused = handler(request, Context.make(SocketUpgrade, upgrade));
+      const first = await Promise.race([refused, upgraded.promise]);
+      return first ?? new Response(null, { status: 101, webSocket: pair[0] });
+    },
+    message: (socket: WebSocket, data: string | ArrayBuffer) => sockets.message(socket, data),
+    closed: (socket: WebSocket, code: number, reason: string) =>
+      sockets.closed(socket, code, reason),
+    /** Runs the due jobs, then sets the next alarm. It never throws, so the runtime does not retry it. */
+    async alarm() {
+      await ready;
+      if (development) {
+        await ctx.storage.delete(alarmHoldKey);
+      }
+      await Effect.runPromise(
+        Effect.andThen(jobAlarm?.run ?? Effect.void, arm).pipe(
+          Effect.catchCause((cause) => Effect.logError('The alarm failed', cause)),
+        ),
+      );
+    },
+  };
+}

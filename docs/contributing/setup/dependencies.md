@@ -8,14 +8,15 @@ How the repository checks its npm dependencies. Both checks run in
 Each dependency is pinned to an exact version in its `package.json`. An
 upgrade is a reviewed change. These are the template's core pins:
 
-| Package                                                                  | Version    |
-| ------------------------------------------------------------------------ | ---------- |
-| `effect`, `@effect/platform-bun`, `@effect/sql-pg`, `@effect/sql-pglite` | 4.0.7      |
-| `drizzle-orm`, `drizzle-kit`                                             | 1.0.0-rc.5 |
-| `react`, `react-dom`                                                     | 19.3.1     |
-| `vite`                                                                   | 8.3.5      |
-| `@tanstack/react-router`                                                 | 1.170.46   |
-| `tailwindcss`, `@tailwindcss/vite`                                       | 4.3.3      |
+| Package                                                                             | Version    |
+| ----------------------------------------------------------------------------------- | ---------- |
+| `effect`, `@effect/sql-sqlite-do`, `@effect/sql-sqlite-bun`, `@effect/platform-bun` | 4.0.7      |
+| `wrangler`                                                                          | 4.156.1    |
+| `drizzle-orm`, `drizzle-kit`                                                        | 1.0.0-rc.5 |
+| `react`, `react-dom`                                                                | 19.3.1     |
+| `vite`                                                                              | 8.3.5      |
+| `@tanstack/react-router`                                                            | 1.170.46   |
+| `tailwindcss`, `@tailwindcss/vite`                                                  | 4.3.3      |
 
 [Renovate](#renovate) opens the upgrade PRs.
 

@@ -84,5 +84,5 @@ No PDF dependency or remote service is added.
 
 `packages/jobs/commands/edit-resume.test.ts`, `jobs/write-resume.test.ts` and
 `contract/resume-grounding.test.ts` prove these rules with the scripted fake
-model and PGlite. `features/studio/components/resume-export.test.ts` proves the
+model and SQLite in memory. `features/studio/components/resume-export.test.ts` proves the
 grouped export.

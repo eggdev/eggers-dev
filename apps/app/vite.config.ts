@@ -84,10 +84,20 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rolldownOptions: {
+      // The Workers runtime gives this module to the server render, which
+      // reads the service binding to the API there. See
+      // lib/public-page/read-public.ts.
+      external: ['cloudflare:workers'],
+    },
+  },
   optimizeDeps: {
     // Vite finds these only when a page first imports them, then bundles
     // again and reloads the page. Bundling them at start avoids the reload.
     include: [...styledComponentModules, '@react-navigation/native'],
+    // A module of the Workers runtime, which the dev server never loads.
+    exclude: ['cloudflare:workers'],
   },
   plugins: [
     tailwindcss(),

@@ -52,8 +52,8 @@ The job names stay the same, so the ruleset matches the same checks.
   on these ARM64 runners.
 - `native-android` runs only when a native app declares `android.package`. No
   app declares it yet, so CI skips the job.
-- The deploy workflow uses the same `runs-on`. Its job builds the API image
-  for `linux/amd64` with the container's own Docker. See
+- The deploy workflow uses the same `runs-on`. Its job bundles both Workers
+  with Wrangler, and builds no image. See
   [deploy](./deploy.md#how-a-deploy-ships).
 
 ### Local CI
@@ -88,8 +88,8 @@ scripts. Each runner slot is a systemd user unit on the CI machine.
   `.env.local` and no other agent's dev stack.
 - Each container has its own network namespace. A port that a job opens never
   meets the machine's own servers.
-- Each container runs its own Docker daemon. It runs the `postgres` service of
-  the `validate` job, and each `uses: docker://` step, such as the Semgrep scan.
+- Each container runs its own Docker daemon. It runs each `uses: docker://`
+  step, such as the Semgrep scan.
 - A job never reaches the host's Docker daemon or its containers.
 - The image holds what the workflows take from the hosted image: `git`, `jq`,
   `yq`, `gh`, `python3`, `node`, `npm`, `zstd`, `sudo` and Docker.
@@ -161,8 +161,8 @@ A job uses the image like this:
 - `bun install --frozen-lockfile` still runs in each job. It copies the cached
   packages and downloads only what the cache lacks.
 
-The `postgres` service image and the Semgrep image are not in the runner image.
-The job's own Docker daemon pulls them.
+The Semgrep image is not in the runner image. The job's own Docker daemon
+pulls it.
 
 Root owns each cached Bun file, so Bun copies it. A hard link to a file of an
 image layer forces a slow copy of that file.

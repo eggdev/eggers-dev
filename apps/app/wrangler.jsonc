@@ -8,16 +8,18 @@
   "name": "eggers-dev",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
-  // Every path of eggers.dev. The API Worker's eggers.dev/sync* is more
-  // specific, so the sync socket goes to the API.
+  // Every path of eggers.dev. The API Worker's routes, such as
+  // eggers.dev/sync*, are more specific, so they go to the API.
   "routes": [{ "pattern": "eggers.dev/*", "zone_name": "eggers.dev" }],
+  // The server render of the public page reads the API through the
+  // `Internal` entrypoint of the API Worker, with no public host name. See
+  // lib/public-page/read-public.ts.
+  "services": [{ "binding": "API", "service": "eggers-dev-api", "entrypoint": "Internal" }],
   "vars": {
     // One streams a server render by default, and then leaves out the native
     // web styles of the head, so the public page shifts when its script
     // loads. A buffered render keeps them.
     "ONE_BUFFERED_SSR": "1",
-    // The server render of the public page reads the API here.
-    "API_ORIGIN": "https://api.eggers.dev",
     // The origin of the canonical link, the sitemap and robots.txt.
     "SITE_ORIGIN": "https://eggers.dev",
   },

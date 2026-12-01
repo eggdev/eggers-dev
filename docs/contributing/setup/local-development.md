@@ -25,18 +25,23 @@ This is the only way to start the dev servers. It runs
 target through [portless](https://github.com/vercel-labs/portless). Portless
 gives each app a stable name in place of a port:
 
-| App        | Command                   | URL                                |
-| ---------- | ------------------------- | ---------------------------------- |
-| `apps/app` | `one dev`                 | `http://app.clutch.localhost:1355` |
-| `apps/api` | `bun --watch src/main.ts` | `http://api.clutch.localhost:1355` |
+| App        | Command          | URL                                |
+| ---------- | ---------------- | ---------------------------------- |
+| `apps/app` | `one dev`        | `http://app.clutch.localhost:1355` |
+| `apps/api` | `bun run dev.ts` | `http://api.clutch.localhost:1355` |
 
 The name comes from the root `package.json` name. Each app gets `<app>.<name>`. In a linked Git worktree,
 portless puts the branch name in front, so two checkouts never collide.
 
-The API keeps Postgres in the process with PGlite, in `apps/api/.data/pglite`,
-so it needs no database server. It runs the migrations before it takes a
-request. The web app sends `/sync` to the API, so the browser has one origin.
-Delete `apps/api/.data/` to start from an empty database.
+The API runs as in production. [`apps/api/dev.ts`](../../../apps/api/dev.ts)
+starts `wrangler dev`, which runs the API Worker and its Durable Object on
+the local Workers runtime. It reloads them when a file changes. The object
+keeps its SQLite file in `.data/durable-object` of the checkout, so it needs
+no database server. It runs the migrations before it takes a request. It
+runs with the development identity, and its alarm runs the jobs, as in
+production. The web app sends `/sync`, `/mcp` and `/studio/chat` to the API,
+so the browser has one origin. Its server render reads the API at
+`DEV_API_URL`. Delete `.data/durable-object` to start from an empty database.
 
 ## One copy of each server
 

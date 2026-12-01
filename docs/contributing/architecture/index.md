@@ -99,13 +99,13 @@ feature folder with other parts. The
 
 ## Source of truth in code
 
-| File                           | Starts                                                          |
-| ------------------------------ | --------------------------------------------------------------- |
-| `apps/app/lib/boot.ts`         | The composition root: local database, object pool, render, sync |
-| `apps/app/app/_layout+ssg.tsx` | The root layout and the web document                            |
-| `apps/app/lib/packages.ts`     | The client half of each package, written by `nx sync`           |
-| `apps/api/src/main.ts`         | The API composition root: database driver, actor, HTTP server   |
-| `apps/api/src/packages.ts`     | The server half of each package, written by `nx sync`           |
+| File                           | Starts                                                               |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `apps/app/lib/boot.ts`         | The composition root: local database, object pool, render, sync      |
+| `apps/app/app/_layout+ssg.tsx` | The root layout and the web document                                 |
+| `apps/app/lib/packages.ts`     | The client half of each package, written by `nx sync`                |
+| `apps/api/src/space.ts`        | The API composition root: database driver, actor, the Durable Object |
+| `apps/api/src/packages.ts`     | The server half of each package, written by `nx sync`                |
 
 <!-- kickoff: One line for each other entry point, router and composition root: the file and what it starts. -->
 

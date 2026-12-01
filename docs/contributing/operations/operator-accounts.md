@@ -20,8 +20,9 @@ For each vendor, record:
 
 ### Cloudflare
 
-- **Owns:** the zone `eggers.dev`, both Workers, the API container, Access
-  and the AI Gateway. See [deploy](../setup/deploy.md).
+- **Owns:** the zone `eggers.dev`, both Workers, the Durable Object that
+  holds every record of production, Access and the AI Gateway. See
+  [deploy](../setup/deploy.md).
 - **Secret names:** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, held
   by CI. `ANTHROPIC_BASE_URL`, a runtime secret of the Worker
   `eggers-dev-api`.
@@ -30,14 +31,6 @@ For each vendor, record:
   Gateway.
 - **Recovery:** Password manager: the login and the recovery codes of the
   Cloudflare account.
-
-### Neon
-
-- **Owns:** the Postgres database of production.
-- **Secret names:** `DATABASE_URL`, a runtime secret of the Worker
-  `eggers-dev-api`.
-- **Configured in:** the Neon console, project `eggers-dev`.
-- **Recovery:** Password manager: the login of the Neon account.
 
 ### Anthropic
 

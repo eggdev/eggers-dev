@@ -94,10 +94,8 @@ primitives:
         imports: ^idb(?:/|$)
       - vendor: SQLite through op-sqlite
         imports: ^@op-engineering/op-sqlite(?:/|$)
-      - vendor: PGlite
-        imports: ^(?:@electric-sql/pglite|@effect/sql-pglite)(?:/|$)
-      - vendor: Postgres driver
-        imports: ^@effect/sql-pg(?:/|$)
+      - vendor: SQLite in a Durable Object
+        imports: ^@effect/sql-sqlite-do(?:/|$)
     transactionSafe:
       - sync/Outbox
 

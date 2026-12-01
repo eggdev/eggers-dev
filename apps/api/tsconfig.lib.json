@@ -5,9 +5,10 @@
     "tsBuildInfoFile": "out-tsc/lib/tsconfig.lib.tsbuildinfo",
     "types": ["bun"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "dev.ts"],
   "exclude": [
     "src/worker.ts",
+    "src/space.ts",
     "**/*.test.ts",
     "**/*.test.tsx",
     "src/test/**",

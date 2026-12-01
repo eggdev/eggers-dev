@@ -44,7 +44,7 @@ export class Actors extends Context.Service<
 The sync server gets the actor and does not know which vendor signs people
 in. `runtime/dev.server.ts` builds the service for local development. A project
 adds a Live Layer for its sign-in vendor in `runtime/`, and the composition root
-in `apps/api/src/main.ts` selects it.
+in `apps/api/src/space.ts` selects it.
 
 ## Related
 

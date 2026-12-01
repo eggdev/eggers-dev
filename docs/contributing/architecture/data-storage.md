@@ -129,7 +129,6 @@ every request.
 ## What to read when changing it
 
 - `packages/sync/runtime/database.server.ts`: the Durable Object driver
-- `packages/sync/runtime/database.bun.server.ts`: the SQLite file of the API under Bun
 - `packages/sync/service/database.ts`: the `Database` type and the helpers for the 100-parameter limit
 - `repo/schema.ts` and `repo/migrations/` of each package
 - [Server](./server.md#database) and [migrations](../setup/migrations.md)

@@ -48,9 +48,8 @@ test('a deploy whose steps all pass exits 0', async () => {
   ).toBe(0);
 });
 
-test('the required secrets come from the config of the API Worker, all six of them', async () => {
+test('the required secrets come from the config of the API Worker, all five of them', async () => {
   expect(requiredSecrets(await Bun.file('apps/api/wrangler.jsonc').text())).toEqual([
-    'DATABASE_URL',
     'ANTHROPIC_API_KEY',
     'ANTHROPIC_BASE_URL',
     'ACCESS_TEAM_DOMAIN',
@@ -68,8 +67,8 @@ test('a Worker that holds each required secret passes the check', () => {
 });
 
 test('a missing secret stops the deploy, and the message names each one', () => {
-  const problem = secretsProblem(listed(['A']), ['A', 'ACCESS_AUD', 'DATABASE_URL']);
-  expect(problem).toContain('lacks the secrets ACCESS_AUD, DATABASE_URL');
+  const problem = secretsProblem(listed(['A']), ['A', 'ACCESS_AUD', 'ANTHROPIC_API_KEY']);
+  expect(problem).toContain('lacks the secrets ACCESS_AUD, ANTHROPIC_API_KEY');
   expect(secretsProblem('[]', ['A'])).toContain('lacks the secrets A');
 });
 

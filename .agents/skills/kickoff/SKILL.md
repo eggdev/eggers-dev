@@ -166,7 +166,7 @@ each product no.
 
 The template already decides the stack. Do not ask about it, and do not write
 a decision record for it: Effect on the server, Effect Schema, Drizzle with
-Postgres, the sync engine in `packages/sync`, React with React Compiler, and
+SQLite in a Cloudflare Durable Object, the sync engine in `packages/sync`, React with React Compiler, and
 the tiers and sections. The architecture pages describe each one. Ask only
 which [profile](../../../docs/contributing/architecture/client.md#profiles)
 each client app uses.

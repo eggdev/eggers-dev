@@ -31,8 +31,9 @@ mise exec -- bun run dev
 - `http://app.clutch.localhost:1355` opens the app in a browser: One, React
   and React Native for Web. The notes example shows the sync engine. Open it in two
   tabs, and an edit in one shows in the other.
-- `http://api.clutch.localhost:1355` is the API: Bun and Effect, with
-  Postgres in the process through PGlite. It needs no database server.
+- `http://api.clutch.localhost:1355` is the API: Effect in a Cloudflare
+  Worker and one Durable Object with SQLite, on the local Workers runtime of
+  `wrangler dev`. It needs no database server.
 - `bun run dev` uses servers that already run and starts only the missing ones.
   `bun run dev --check` shows which run.
 - `mise exec -- bun run validate` runs every check.

@@ -40,8 +40,9 @@ invariant "nothing private reaches the public page".
   and why. A text that streamed before the failure is not kept.
 - **Too many questions.** A visitor may ask 10 questions in 10 minutes. All
   visitors together may ask 120 questions in an hour, and 300 in a UTC day.
-  Postgres keeps the daily count, so it holds when the API restarts. A
-  question past a limit gets a sentence that says to try again later.
+  The database keeps the windows and the daily count, so they hold when the
+  API sleeps or restarts. A question past a limit gets a sentence that says
+  to try again later.
 - **Offline.** The public page reads the server, and the public chat needs the
   server for each answer. A question that cannot reach the server gets the
   sentence "The chat could not be reached. Check the connection and try
@@ -51,11 +52,13 @@ invariant "nothing private reaches the public page".
 
 1. The browser posts the question and the earlier turns to `POST /public/chat`
    on the server of the page, `apps/app/app/public/chat+api.ts`.
-2. That server passes it on to `POST /public/chat` of the API, and names the
-   visitor by the address that Cloudflare gives.
+2. That server passes it on to `POST /public/chat` of the API, through the
+   service binding of the web Worker. It names the visitor by the address
+   that Cloudflare gives.
 3. The API, in `packages/chat`, counts the question against the visitor's
-   window and the window of all visitors, in memory. Before it calls the
-   model, it counts the call against the daily cap in Postgres. It reads the bank through
+   window and the window of all visitors, in the `chat_questions` table.
+   Before it calls the model, it counts the call against the daily cap in
+   the `chat_days` table. It reads the bank through
    `publicBankOf` and the profile through `publicProfileOf`, plus the voice
    for the tone, and calls `Model.chat`.
 4. The answer streams back as lines of JSON: each piece of text, then `done`
