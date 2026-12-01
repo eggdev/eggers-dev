@@ -1,6 +1,6 @@
 # 0001: Allow shrink-only ratchets for adopted repositories
 
-- **Status:** amended by [0002](./0002-merge-most-prs-with-no-human.md)
+- **Status:** superseded by [0011](./0011-fork-from-clutch-with-a-minimal-process.md)
 - **Date:** 2026-11-02
 
 ## Context

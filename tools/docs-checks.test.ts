@@ -56,7 +56,8 @@ test('decisions need a known status that names a later record, a revisit-if, the
         '## Historical',
         '- [0002](./0002-cache.md)',
       ].join('\n'),
-      'docs/contributing/decisions/0001-poll.md': decision('superseded by [0003](./0003-push.md)'),
+      'docs/contributing/decisions/0001-poll.md':
+        decision('superseded by [0003](./0003-push.md)') + ' word'.repeat(500),
       'docs/contributing/decisions/0002-cache.md': decision(
         'amended by [0003](./0003-push.md), [0001](./0001-poll.md)',
       ),

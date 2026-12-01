@@ -13,9 +13,7 @@ decisions, or an architecture page.
 
 ## When to add a record
 
-The template docs describe the baseline that every project starts with. Do not
-write a record for a template default. Write one only for a project's own
-departure from the baseline, or for its own no.
+Write a record for a departure from the baseline, or for a no.
 
 Write one after you decide not to build something that the next agent would
 otherwise propose again. Also write one before you go through a
@@ -52,16 +50,17 @@ A record amended more than once lists each amending record:
 
 ## Steering list
 
-- [0001](./0001-allow-shrink-only-ratchets.md): a repository may keep a shrink-only ratchet baseline for a rule it adopts. No other baseline of old violations.
-- [0002](./0002-merge-most-prs-with-no-human.md): 80% of PRs merge with no human. No person reviews a change outside the hard core unless a deterministic check finds a weaker journey or budget.
 - [0004](./0004-no-design-canvas-tool-for-proposals.md): no design canvas tool, such as Pencil or Paper. Design proposals render in the app, on the real design system.
-- [0005](./0005-the-owner-signs-off-what-cannot-be-paid-back.md): the owner signs off a major change, a contract break, a credential, auth, access, identity and a migration that can lose data. Other changes merge on proof, and the owner pays a problem back.
-- [0006](./0006-no-cap-on-the-blocking-checks.md): no cap on the blocking checks, no not-doing list and no monthly target for checks. A check stays only when it stops a real mistake, and in a session a rule changes on the owner's word.
 - [0008](./0008-render-the-public-page-on-each-request.md): no build-time render and no shared cache for the public page. The server renders it for each request, so a profile edit shows on the next load.
 - [0009](./0009-durable-object-sqlite.md): no database server and no container. One Durable Object holds every table in SQLite, the sync socket and the alarm. No Neon, no Postgres and no D1.
 - [0010](./0010-workers-ai-default-model.md): no model key by default. Workers AI answers through the Worker's `AI` binding, and the Claude API is a second provider that `MODEL_PROVIDER` picks.
+- [0011](./0011-fork-from-clutch-with-a-minimal-process.md): no Clutch sync and no process machinery past the minimum: GitHub Issues, `validate`, four CI checks, owner-approved merges and decision records.
 
 ## Historical
 
+- [0001](./0001-allow-shrink-only-ratchets.md): a repository could keep a shrink-only ratchet baseline. Record 0011 supersedes it, and the ratchets are gone.
+- [0002](./0002-merge-most-prs-with-no-human.md): most PRs merged with no human. Record 0011 supersedes it, and the owner approves each merge.
+- [0005](./0005-the-owner-signs-off-what-cannot-be-paid-back.md): the owner signed off what could not be paid back, and other changes merged on proof. Record 0011 supersedes it.
+- [0006](./0006-no-cap-on-the-blocking-checks.md): no cap on the blocking checks and no not-doing list. Record 0011 supersedes it.
 - [0003](./0003-a-pure-clutch-sync-takes-owner-findings-as-approved-upstream.md): a pure Clutch sync's owner findings held no PR. Record 0005 supersedes it, and no model finding holds a merge.
 - [0007](./0007-one-platform-runs-the-code.md): Cloudflare ran the code, with the API in a Container, and Neon was only Postgres. Record 0009 supersedes it, and the data lives in a Durable Object.

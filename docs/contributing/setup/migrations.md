@@ -89,8 +89,7 @@ A reset that the owner approves may delete merged migrations, such as the move
 to one SQLite baseline of [decision 0009](../decisions/0009-durable-object-sqlite.md).
 `tools/migration-resets.json` lists each deleted path, with the reason and the
 decision. A listed path passes when it is deleted, and fails while it still
-exists. The owner signs off the list in review, as for any path that
-[decision 0005](../decisions/0005-the-owner-signs-off-what-cannot-be-paid-back.md) holds.
+exists. The owner signs off the list in review, as a one-way door.
 
 ## One-way migrations
 

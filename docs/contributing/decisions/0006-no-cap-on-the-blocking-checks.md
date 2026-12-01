@@ -1,6 +1,6 @@
 # 0006: No cap on the blocking checks, no not-doing list and no monthly target
 
-- **Status:** accepted
+- **Status:** superseded by [0011](./0011-fork-from-clutch-with-a-minimal-process.md)
 - **Date:** 2026-11-13
 
 ## Context

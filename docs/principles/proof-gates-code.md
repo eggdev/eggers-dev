@@ -34,8 +34,9 @@ The owner stops for three product reasons:
 
 What cannot be paid back also stays with the owner. That is a credential, auth
 until its journeys exist, a workflow grant and the owner's login.
-So do a major change and a contract break. See
-[decision record 0005](../contributing/decisions/0005-the-owner-signs-off-what-cannot-be-paid-back.md).
+So do a major change and a contract break. The owner approves each merge, as
+[decision record 0011](../contributing/decisions/0011-fork-from-clutch-with-a-minimal-process.md)
+says.
 Ask before you build, never after.
 
 ## Reach the owner in a T3 thread

@@ -118,8 +118,6 @@ change to the `if`, and it does not see a change to the value.
 - Document when to use a new pattern in the change that adds it.
 - Turn on a new rule everywhere at once. Fix each violation in the same change,
   or in a few short sessions before the rule merges.
-- On request, the [`pr-recap`](../../.agents/skills/pr-recap/SKILL.md)
-  skill writes a PR recap block: the primitives touched, the risk and a diagram.
 
 ## Keep docs from drifting
 

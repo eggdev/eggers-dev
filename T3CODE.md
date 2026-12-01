@@ -111,6 +111,7 @@ owner settles what is done, snoozes what waits and steers what drifts.
 
 Recurring work runs as T3 scheduled tasks, not as memory:
 
-| When         | Task                                                   |
-| ------------ | ------------------------------------------------------ |
-| Daily, 08:00 | Conductor triage: open PRs, failed checks, open issues |
+| When         | Task                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------- |
+| Daily, 08:00 | Conductor triage: open PRs, failed checks, open issues                                  |
+| Weekly, Mon  | Upkeep: `bun outdated`, `audit-prod` and a short `audit-codebase` pass, filed as issues |

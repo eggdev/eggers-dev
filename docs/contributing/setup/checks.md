@@ -87,7 +87,7 @@ tests the workflow and dependency checks.
 A check stays only when it stops a mistake that an agent makes for real. The
 pull request of a new check target names the check that it replaces, or it
 says why none can go. No check covers these two rules, so review keeps them.
-See [decision record 0006](../decisions/0006-no-cap-on-the-blocking-checks.md).
+See [decision record 0011](../decisions/0011-fork-from-clutch-with-a-minimal-process.md).
 
 | Target                       | Rejects                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

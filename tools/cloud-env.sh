@@ -3,7 +3,7 @@
 # container or a cloud agent's VM. It installs one pinned mise, the tools
 # that mise.toml pins, and the packages. It is safe to run again.
 # .devcontainer/devcontainer.json and .cursor/environment.json run it. See
-# docs/contributing/capabilities/cloud-agent-vm.md.
+# https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/cloud-agent-vm.md.
 set -euo pipefail
 
 # Older than 3 days, like every other dependency. The installer checks the

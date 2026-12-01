@@ -21,8 +21,6 @@
     "journey": "bun tools/journeys/run.ts",
     "verify": "bun tools/journeys/verify.ts",
     "format": "nx run-many -t format",
-    "recap:classify": "bun tools/recap/classify-primitives.ts",
-    "recap:upsert": "bun tools/recap/upsert-recap-block.ts",
     "pr": "bun tools/github/pr.ts",
     "visual": "bun tools/journeys/visual-pull.ts"
   },

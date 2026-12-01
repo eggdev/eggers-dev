@@ -15,7 +15,8 @@ Inspect the checkout before editing. Use [task records](./references/task-record
 for one authoritative brief, evidence and resume point; do not invent a ticket.
 
 Extract outcome, acceptance criteria, exclusions, destination and permissions.
-An issue that the owner gave to an agent ends merged to `main`. Any other unspecified
+An issue that the owner gave to an agent ends merged to `main`, once the owner
+approves the merge. Any other unspecified
 destination means a verified local result, not merge or release.
 A plain task request does not authorize an unattended queue.
 

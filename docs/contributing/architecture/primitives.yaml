@@ -27,8 +27,7 @@
 # Kickoff adds the product primitives, and fills `languages` and `invariants`.
 # Kickoff gives each invariant the journey that proves it.
 #
-# Risk levels. A PR names the highest level that applies. See
-# .agents/skills/pr-recap/SKILL.md.
+# Risk levels. A PR names the highest level that applies.
 #   composes (low):   wires existing primitives together. Their behavior stays.
 #   extends (medium): changes the behavior or the interface of a primitive.
 #   adds (high):      adds, removes or reshapes a primitive. Update this file

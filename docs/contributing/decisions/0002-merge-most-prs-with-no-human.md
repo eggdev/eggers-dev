@@ -1,6 +1,6 @@
 # 0002: Merge most PRs with no human, and tighten only on evidence
 
-- **Status:** amended by [0003](./0003-a-pure-clutch-sync-takes-owner-findings-as-approved-upstream.md), [0005](./0005-the-owner-signs-off-what-cannot-be-paid-back.md)
+- **Status:** superseded by [0011](./0011-fork-from-clutch-with-a-minimal-process.md)
 - **Date:** 2026-11-02
 
 ## Context
