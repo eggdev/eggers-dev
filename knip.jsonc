@@ -71,6 +71,8 @@
         // `one build` imports the Cloudflare plugin when WEB_DEPLOY=cloudflare
         // sets `deploy` in vite.config.ts.
         "@cloudflare/vite-plugin",
+        // `cloudflare:workers` is a module of the Workers runtime, not a package.
+        "cloudflare",
       ],
     },
     "tools/generators": {

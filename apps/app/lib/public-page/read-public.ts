@@ -16,11 +16,9 @@ import { siteOrigin } from '@/lib/public-page/site-origin';
  */
 
 /**
- * How long the page waits for one answer of the API. A deployed API sleeps
- * when no one uses it, and its first answer after a wake takes a few seconds:
- * the container starts, Bun starts, and the API connects to Postgres and
- * checks its migrations. So the first visitor after a sleep still gets the
- * page.
+ * How long the page waits for one answer of the API. The API's Durable Object
+ * sleeps when no one uses it, and its first answer after a wake builds the
+ * API and checks its migrations. A slow answer still gets the page.
  */
 const readTimeout = 10_000;
 
@@ -33,12 +31,28 @@ const passingStatuses = new Set([502, 503, 504]);
 /** How long one answer of the public chat may take, from the question to its last piece. */
 const answerTimeout = 90_000;
 
+/** One call to the API: a path of the API and the request to send there. */
+type ApiCall = (path: string, init: RequestInit) => Promise<Response>;
+
 /**
- * The origin of the API. A deploy sets `API_ORIGIN`. The dev command sets
- * `DEV_API_URL` for the dev server, so local development needs neither.
+ * How the server reaches the API. The dev command sets `DEV_API_URL` to the
+ * portless URL of the API. The deployed web Worker has the service binding
+ * `API` to the `Internal` entrypoint of the API Worker, which
+ * `apps/app/wrangler.jsonc` names, so the API needs no public host name.
+ * Anywhere else the page has no API.
  */
-function apiOrigin(): string | undefined {
-  return process.env.API_ORIGIN ?? process.env.DEV_API_URL;
+async function apiCall(): Promise<ApiCall | undefined> {
+  const dev = process.env.DEV_API_URL;
+  if (dev) {
+    return (path, init) => fetch(new URL(path, dev), init);
+  }
+  // Only the Workers runtime has the module `cloudflare:workers`.
+  if (globalThis.navigator?.userAgent !== 'Cloudflare-Workers') {
+    return undefined;
+  }
+  const { env } = await import('cloudflare:workers');
+  const binding = env.API;
+  return binding && ((path, init) => binding.fetch(new URL(path, 'http://api'), init));
 }
 
 /** The value of one cookie of a request. */
@@ -66,11 +80,12 @@ function devHeaders(request: Request | undefined): Record<string, string> {
  * wait. Any other status is final too.
  */
 async function answerOf(
-  url: URL,
+  call: ApiCall,
+  path: string,
   request: Request | undefined,
 ): Promise<Response | 'retry' | null> {
   try {
-    const response = await fetch(url, {
+    const response = await call(path, {
       headers: { accept: 'application/json', ...devHeaders(request) },
       signal: AbortSignal.timeout(readTimeout),
     });
@@ -85,27 +100,26 @@ async function answerOf(
 
 /**
  * The body of one public route of the API, under its key, or `unavailable`.
- * A failed answer that may pass gets one more try, after half a second. A
- * missing origin, an API that is down, a slow API or another status each read
- * as `unavailable`.
+ * A failed answer that may pass gets one more try, after half a second. No
+ * API, an API that is down, a slow API or another status each read as
+ * `unavailable`.
  */
 async function readPublic(
   request: Request | undefined,
   path: string,
   key: string,
 ): Promise<unknown> {
-  const origin = apiOrigin();
-  if (!origin) {
+  const call = await apiCall();
+  if (!call) {
     return 'unavailable';
   }
-  const url = new URL(path, origin);
-  let answer = await answerOf(url, request);
+  let answer = await answerOf(call, path, request);
   if (answer === 'retry') {
     // The server render runs in a Worker too, so this waits with a timer, not with Bun.
     await new Promise((resolve) => {
       setTimeout(resolve, retryAfter);
     });
-    answer = await answerOf(url, request);
+    answer = await answerOf(call, path, request);
   }
   if (answer === null || answer === 'retry') {
     return 'unavailable';
@@ -207,8 +221,8 @@ function requestProblem(request: Request): Response | undefined {
  * other header of the visitor.
  */
 export async function forwardQuestion(request: Request): Promise<Response> {
-  const origin = apiOrigin();
-  if (!origin) {
+  const call = await apiCall();
+  if (!call) {
     return refused(503, 'The chat is not connected.');
   }
   const problem = requestProblem(request);
@@ -221,7 +235,7 @@ export async function forwardQuestion(request: Request): Promise<Response> {
   }
   const visitor = request.headers.get('cf-connecting-ip');
   try {
-    const answer = await fetch(new URL('/public/chat', origin), {
+    const answer = await call('/public/chat', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
