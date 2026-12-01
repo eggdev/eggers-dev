@@ -32,7 +32,10 @@ export const bankRoles = sqliteTable(
 
 export type RoleRow = typeof bankRoles.$inferSelect;
 
-/** The projects. An empty `role_id` is a project that belongs to no employer. */
+/**
+ * The projects. An empty `role_id` is a project that belongs to no employer.
+ * `is_active` is the switch "Actively working on".
+ */
 export const bankProjects = sqliteTable(
   'bank_projects',
   {
@@ -44,6 +47,7 @@ export const bankProjects = sqliteTable(
     action: text('action').notNull().default(''),
     result: text('result').notNull().default(''),
     learning: text('learning').notNull().default(''),
+    active: integer('is_active', { mode: 'boolean' }).notNull().default(false),
     private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
     createdAt: at('created_at').notNull(),
     updatedAt: at('updated_at').notNull(),
@@ -75,3 +79,32 @@ export const bankFacts = sqliteTable(
 );
 
 export type FactRow = typeof bankFacts.$inferSelect;
+
+/**
+ * The technologies of each project. The ID is `<project_id>:<key>`, so a
+ * project holds each key once. `status` is `confirmed`, `suggested` or
+ * `dismissed`, and a dismissed row stays, so the server never suggests that
+ * key again. `source` is `owner` or `found`. `evidence` is the passage of
+ * the project's text that names a found one, or ''.
+ */
+export const bankProjectTechnologies = sqliteTable(
+  'bank_project_technologies',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    projectId: text('project_id').notNull(),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    status: text('status', { enum: ['confirmed', 'suggested', 'dismissed'] }).notNull(),
+    source: text('source', { enum: ['owner', 'found'] }).notNull(),
+    evidence: text('evidence').notNull().default(''),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.id] }),
+    index('bank_project_technologies_project').on(table.organizationId, table.projectId),
+  ],
+);
+
+export type TechnologyRow = typeof bankProjectTechnologies.$inferSelect;

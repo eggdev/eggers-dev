@@ -1,14 +1,19 @@
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
+import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
+import { confirmTechnologyServer } from '@repo/bank/commands/confirm-technology.server';
 import { deleteFactServer } from '@repo/bank/commands/delete-fact.server';
 import { deleteProjectServer } from '@repo/bank/commands/delete-project.server';
 import { deleteRoleServer } from '@repo/bank/commands/delete-role.server';
+import { dismissTechnologyServer } from '@repo/bank/commands/dismiss-technology.server';
 import { editFactServer } from '@repo/bank/commands/edit-fact.server';
 import { editProjectServer } from '@repo/bank/commands/edit-project.server';
 import { editRoleServer } from '@repo/bank/commands/edit-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
+import { removeTechnologyServer } from '@repo/bank/commands/remove-technology.server';
 import { bankContract } from '@repo/bank/contract/bank';
+import { findTechnologiesOf } from '@repo/bank/jobs/find-technologies';
 import { migrations } from '@repo/bank/repo/migrations';
 import { readPublicBankRoute } from '@repo/bank/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -38,8 +43,12 @@ export const bankServer = serverPackage(bankContract, {
     editFactServer,
     deleteFactServer,
     markPrivateServer,
+    addTechnologyServer,
+    confirmTechnologyServer,
+    dismissTechnologyServer,
+    removeTechnologyServer,
   ],
-  jobs: [],
+  jobs: [findTechnologiesOf],
   routes: [readPublicBankRoute],
   migrate: migrateBank,
 });

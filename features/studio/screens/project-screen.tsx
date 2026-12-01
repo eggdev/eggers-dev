@@ -4,15 +4,17 @@ import { FormSection, PrivateSwitch, factsLabel } from '@features/studio/compone
 import { FactList } from '@features/studio/components/fact-list';
 import { EmptyState, detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
+import { TechnologySection } from '@features/studio/components/technology-parts';
 import { studioPaths } from '@features/studio/gate';
 import { bankLimits, deleteProject, editProject } from '@repo/bank/contract/bank';
 import type { Project } from '@repo/bank/contract/bank';
 import { projectsIn } from '@repo/bank/contract/tree';
-import { useBank } from '@repo/bank/ui/use-bank';
+import { useBank, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { Select } from '@repo/design-system/ui/select';
+import { Switch } from '@repo/design-system/ui/switch';
 import { Text } from '@repo/design-system/ui/text';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId } from 'react';
@@ -27,16 +29,17 @@ const parts = [
 ] as const;
 
 type ProjectEdit = Partial<
-  Pick<Project, 'roleId' | 'name' | 'context' | 'action' | 'result' | 'learning'>
+  Pick<Project, 'roleId' | 'name' | 'context' | 'action' | 'result' | 'learning' | 'active'>
 >;
 
 /**
- * One project: its name, its role, its four parts, its "Private" mark, its
- * facts as a list that the owner edits in place, and a delete that names
- * what goes with it. Each field saves on its own, as in the profile form.
+ * One project: its name, its role, its four parts, its switch "Actively
+ * working on", its "Private" mark, its facts as a list that the owner edits
+ * in place, its technologies, and a delete that names what goes with it. Each field saves on its own, as in the profile form.
  */
 export function ProjectScreen({ id }: { readonly id: string }) {
   const tree = useBank();
+  const technologies = useTechnologies();
   const { Link, PlaceScreen, navigate } = useStudioRouter();
   const saving = useSaving();
   const edit = useCommand(editProject);
@@ -127,6 +130,12 @@ export function ProjectScreen({ id }: { readonly id: string }) {
             multiline
           />
         ))}
+        <Switch
+          label="Actively working on"
+          hint="Puts this project first among your latest work, such as a personal project you work on now."
+          checked={project.active ?? false}
+          onCheckedChange={(active) => save({ active })}
+        />
         <PrivateSwitch
           record="project"
           id={project.id}
@@ -144,6 +153,13 @@ export function ProjectScreen({ id }: { readonly id: string }) {
           projectId={project.id}
           facts={facts}
           hiddenByParent={hiddenByParent}
+          track={saving.track}
+        />
+      </FormSection>
+      <FormSection title="Technologies">
+        <TechnologySection
+          projectId={project.id}
+          technologies={technologies.filter((item) => item.projectId === project.id)}
           track={saving.track}
         />
       </FormSection>

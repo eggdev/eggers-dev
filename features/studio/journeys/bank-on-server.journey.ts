@@ -1,5 +1,5 @@
 /**
- * bank-on-server: The owner adds a role with its website, a project and a fact, and a second browser with no local data shows the same bank.
+ * bank-on-server: The owner adds a role with its website, a project with a fact and a technology, and a second browser with no local data shows the same bank.
  * State: retained
  * Contract: docs/contributing/architecture/owner-keeps-the-bank.md
  * Actor and platform: the dev actor in the studio, then the same owner in a second browser context with no local data, web
@@ -13,7 +13,9 @@
  * | Open the empty bank | The empty state offers the first role, and axe finds no violation | text assertion, axe check, `bank-empty` screenshots |
  * | Add a role, type its website as a link with a path, and leave the field | The role links to the bare host of the site | text assertion |
  * | Add a project and a fact | The status line says "All changes saved" | text assertions |
+ * | Type "next" in "Add a technology" and pick Next.js | Next.js shows as a confirmed chip with its remove | button assertion |
  * | Open the bank in a second browser context | The role, its website's host, the project and its fact count show, so the bank came from the server | text assertions, axe check |
+ * | Open the project in the second context | Next.js shows as a confirmed chip | button assertion |
  *
  * Failure condition: the second browser shows an empty bank after the first one said "All changes saved".
  * Driver: `mise exec -- bun run journey bank-on-server`
@@ -58,10 +60,15 @@ export const bankOnServer = journey('the knowledge bank is kept on the server', 
   fill(field('Fact 1'), 'The wait for a test fell from 40 minutes to 6.'),
   tap(field('Name')),
   see(saved),
+  fill(field('Add a technology'), 'next'),
+  tap(button('Add Next.js')),
+  see(button('Remove Next.js')),
   webOnly(onSecond(open('/studio/bank')), oneDevice),
   webOnly(onSecond(see(text(employer))), oneDevice),
   webOnly(onSecond(see(text(host))), oneDevice),
   webOnly(onSecond(see(text(project))), oneDevice),
   webOnly(onSecond(see(text('1 fact'))), oneDevice),
   webOnly(onSecond(accessible('bank with a role')), axe),
+  webOnly(onSecond(tap(text(project))), oneDevice),
+  webOnly(onSecond(see(button('Remove Next.js'))), oneDevice),
 ]);
