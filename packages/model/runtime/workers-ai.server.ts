@@ -53,6 +53,17 @@ export function failureOf(error: unknown): ModelFailed {
   return failed('no-answer', code ? `Workers AI answered with code ${code}.` : 'No answer came.');
 }
 
+/**
+ * The text of one stream event. Workers AI sends a token that reads as a
+ * number, such as `3`, as a JSON number, so a number is text too.
+ */
+function pieceOf(response: unknown): string {
+  if (typeof response === 'string') {
+    return response;
+  }
+  return typeof response === 'number' && Number.isFinite(response) ? String(response) : '';
+}
+
 /** One answer of Workers AI, or one event of its stream. JSON mode may give `response` parsed. */
 const Answer = Schema.Struct({
   response: Schema.optional(Schema.Unknown),
@@ -201,7 +212,7 @@ export function chatWith(
       Stream.map((raw) => {
         const answer = answerOf(raw);
         last = { ...last, ...answer, usage: answer?.usage ?? last?.usage };
-        return typeof answer?.response === 'string' ? answer.response : '';
+        return pieceOf(answer?.response);
       }),
       Stream.filter((piece) => piece !== ''),
       Stream.onEnd(Effect.suspend(() => ended(last, request.maxTokens))),
