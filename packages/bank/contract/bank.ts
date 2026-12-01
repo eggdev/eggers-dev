@@ -25,6 +25,10 @@ export const bankLimits = {
   name: 200,
   part: 4000,
   fact: 500,
+  /** The name and the key of a technology, such as "Cloudflare Workers". */
+  technology: 60,
+  /** The passage of a project's text that names a technology the server found. */
+  evidence: 300,
 } as const;
 
 /** A month as the bank stores it: `YYYY-MM`, such as `2024-03`, or '' for none. */
