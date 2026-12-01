@@ -8,9 +8,13 @@
   "name": "eggers-dev",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
-  // Every path of eggers.dev. The API Worker's routes, such as
+  // eggers.dev is this Worker's custom domain, which holds the DNS record of
+  // the host. The route covers every path. The API Worker's routes, such as
   // eggers.dev/sync*, are more specific, so they go to the API.
-  "routes": [{ "pattern": "eggers.dev/*", "zone_name": "eggers.dev" }],
+  "routes": [
+    { "pattern": "eggers.dev", "custom_domain": true },
+    { "pattern": "eggers.dev/*", "zone_name": "eggers.dev" },
+  ],
   // The server render of the public page reads the API through the
   // `Internal` entrypoint of the API Worker, with no public host name. See
   // lib/public-page/read-public.ts.

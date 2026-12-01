@@ -237,9 +237,8 @@ the owner does them. Store each value in 1Password as you make it.
    with no sign-in. Open `https://eggers.dev/studio` and see the sign-in of
    Access. Sign in as the owner, and see the studio connect.
 
-   The route `eggers.dev/*` takes `eggers.dev` over from the live
-   `eggers-site` at once. The public page stays empty until the owner fills
-   the profile in the studio.
+   The public page stays empty until the owner fills the profile in the
+   studio at `https://eggers.dev/studio`.
 
 8. **Deploys from the workflow.** Turn on Actions for the repository, and
    point the Linux jobs at the CI machine, as
@@ -290,21 +289,12 @@ application, the secret `DATABASE_URL`, the Neon project, the custom domain
 either case, the empty class `Api` in `apps/api/src/worker.ts` can go later,
 in one PR that adds the migration `{ "tag": "v3", "deleted_classes": ["Api"] }`.
 
-## The earlier build
+## The host name
 
-The earlier build of Eggers.dev still runs in the same account. The Worker
-`eggers-site` holds `eggers.dev` as a custom domain, and the Worker
-`eggers-studio` holds `studio.eggers.dev`, with its container and the R2
-buckets `eggers-studio-data` and `eggers-site-content`.
-
-- A route runs in front of a custom domain on the same host name. So once
-  the web Worker deploys, its route `eggers.dev/*` takes every request, and
-  `eggers-site` gets none. The custom domain of `eggers-site` keeps the DNS
-  record of `eggers.dev`, which the route needs.
-- The deploy leaves `eggers-site`, `eggers-studio`, `studio.eggers.dev` and
-  both R2 buckets as they are. Deleting them is the owner's call. Before you
-  delete `eggers-site`, add a proxied `AAAA` record for `eggers.dev` that
-  points to `100::`, or the route has no host name to run on.
+`eggers.dev` is a custom domain of the web Worker `eggers-dev`. The custom
+domain holds the DNS record of the host. The route `eggers.dev/*` covers each
+path, and the routes of the API Worker are more specific. No other Worker in
+the account serves `eggers.dev` or a studio host name.
 
 ## Rollback
 
@@ -330,10 +320,3 @@ See [rollback](../operations/rollback.md) for how to choose a path.
 
 - Each rollback keeps the database as it is. Roll back the API only when no
   migration of the bad build changed a table that the old code reads.
-
-- **Back to the earlier site.** In the dashboard, open Workers & Pages >
-  `eggers-dev` > Settings > Domains & Routes, and delete the route
-  `eggers.dev/*`. Every request then reaches `eggers-site` again. Delete the
-  routes `eggers.dev/sync*`, `eggers.dev/studio/chat*` and `eggers.dev/mcp*`
-  of `eggers-dev-api` too. A later deploy adds each route back, so stop the
-  Deploy workflow first: disable it in the Actions tab.
