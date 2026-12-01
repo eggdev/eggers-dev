@@ -61,6 +61,7 @@ A record amended more than once lists each amending record:
 - [0006](./0006-no-cap-on-the-blocking-checks.md): no cap on the blocking checks, no not-doing list and no monthly target for checks. A check stays only when it stops a real mistake, and in a session a rule changes on the owner's word.
 - [0008](./0008-render-the-public-page-on-each-request.md): no build-time render and no shared cache for the public page. The server renders it for each request, so a profile edit shows on the next load.
 - [0009](./0009-durable-object-sqlite.md): no database server and no container. One Durable Object holds every table in SQLite, the sync socket and the alarm. No Neon, no Postgres and no D1.
+- [0010](./0010-workers-ai-default-model.md): no model key by default. Workers AI answers through the Worker's `AI` binding, and the Claude API is a second provider that `MODEL_PROVIDER` picks.
 
 ## Historical
 

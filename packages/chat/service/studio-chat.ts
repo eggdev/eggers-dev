@@ -306,7 +306,7 @@ export function studioFailureReason(problem: ModelProblem): string {
       return 'The model declined this message.';
     }
     case 'key-refused': {
-      return 'The model refused the key of the studio. Check ANTHROPIC_API_KEY.';
+      return 'The model refused the account of the studio. Check MODEL_PROVIDER and its settings.';
     }
     default: {
       return 'The model gave no usable reply. Send the message again.';

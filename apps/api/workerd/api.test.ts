@@ -153,6 +153,7 @@ beforeAll(async () => {
   runtime = await startRuntime({
     NODE_ENV: 'development',
     API_IDENTITY: 'dev',
+    MODEL_PROVIDER: 'anthropic',
     ANTHROPIC_API_KEY: 'test-key',
     ANTHROPIC_BASE_URL: claude.url,
   });

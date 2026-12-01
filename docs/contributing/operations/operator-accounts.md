@@ -21,11 +21,12 @@ For each vendor, record:
 ### Cloudflare
 
 - **Owns:** the zone `eggers.dev`, both Workers, the Durable Object that
-  holds every record of production, Access and the AI Gateway. See
+  holds every record of production, Access, Workers AI and the AI Gateway.
+  Workers AI runs the model through the binding `AI`, with no key. See
   [deploy](../setup/deploy.md).
 - **Secret names:** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, held
-  by CI. `ANTHROPIC_BASE_URL`, a runtime secret of the Worker
-  `eggers-dev-api`.
+  by CI. With the optional Claude API, `ANTHROPIC_BASE_URL`, a runtime secret
+  of the Worker `eggers-dev-api`.
 - **Configured in:** `apps/app/wrangler.jsonc`, `apps/api/wrangler.jsonc`,
   `.github/workflows/deploy.yml`, and the dashboard for Access and the AI
   Gateway.
@@ -34,8 +35,9 @@ For each vendor, record:
 
 ### Anthropic
 
-- **Owns:** the Claude API key that the studio's model and the public chat
-  use, through the AI Gateway.
+- **Owns:** the Claude API key of the optional second model provider, used
+  through the AI Gateway only when `MODEL_PROVIDER` is `anthropic`. See
+  [deploy](../setup/deploy.md#optional-the-claude-api).
 - **Secret names:** `ANTHROPIC_API_KEY`, a runtime secret of the Worker
   `eggers-dev-api`.
 - **Configured in:** the Anthropic console.

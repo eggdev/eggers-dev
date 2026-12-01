@@ -1,5 +1,7 @@
 import { JobBoardsLive } from '@repo/jobs/service/job-boards';
-import { ModelLive } from '@repo/model/runtime/claude.server';
+import { ModelLive } from '@repo/model/runtime/model.server';
+import { AiBinding } from '@repo/model/service/ai-binding';
+import type { WorkersAi } from '@repo/model/service/ai-binding';
 import { WebhookSignatureLive } from '@repo/notes/service/webhook-signature';
 import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
 import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
@@ -15,9 +17,11 @@ import type { Space } from '@/worker';
 /**
  * The bindings of the API Worker, as `apps/api/wrangler.jsonc` and its
  * secrets name them. Each string is a setting that Effect `Config` reads.
+ * `AI` is the Workers AI binding, which the model reads through `AiBinding`.
  */
 export type Env = {
   readonly SPACE: DurableObjectNamespace<Space>;
+  readonly AI?: WorkersAi;
   readonly [setting: string]: unknown;
 };
 
@@ -95,6 +99,7 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
       Layer.provide(WebhookSignatureLive),
       Layer.provide(JobBoardsLive),
       Layer.provide(ModelLive),
+      Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: settingsOf(env) }))),
     ),
     { disableLogger: true },

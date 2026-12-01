@@ -41,9 +41,11 @@ say what is built.
 | Static analysis                 | Auto, as `sast: auto` in `clutch.yaml`. It runs CodeQL on a public repository.    |
 
 Cloudflare runs all the code and holds all the data: an API Worker and one
-Durable Object with SQLite. The model is Claude Haiku, called through the
-Cloudflare AI Gateway. See
-[decision 0009](./decisions/0009-durable-object-sqlite.md).
+Durable Object with SQLite. The model is Llama 4 Scout on Cloudflare Workers
+AI, called through the Cloudflare AI Gateway, and Claude Haiku is the optional
+second provider. See
+[decision 0009](./decisions/0009-durable-object-sqlite.md) and
+[decision 0010](./decisions/0010-workers-ai-default-model.md).
 
 ## Owner
 

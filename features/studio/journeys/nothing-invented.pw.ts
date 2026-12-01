@@ -4,7 +4,7 @@
  * Contract: docs/contributing/architecture/owner-reviews-jobs.md
  * Actor and platform: the dev actor in the studio, web
  * Entry: a cold deep link to `/studio/bank`, then `/studio/jobs/add`
- * Prerequisites: the dev servers, from `mise exec -- bun run dev`. A rating runs only when `apps/api/.env.local` holds `ANTHROPIC_API_KEY`.
+ * Prerequisites: the dev servers, from `mise exec -- bun run dev`. A rating runs only when the dev servers opt in with `MODEL_PROVIDER=workers-ai`. By default the model is off.
  * Isolation and cleanup: each run gets an organization of its own through the development identity. Delete `.data/` to drop them all.
  * Budget: 120 s
  *
