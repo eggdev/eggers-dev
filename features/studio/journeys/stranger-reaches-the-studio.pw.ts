@@ -13,7 +13,7 @@
  * | --- | --- | --- |
  * | Request `/` with no cookie | 200, with no redirect to a sign-in | status assertion |
  * | Request `/studio` and `/studio/bank` with no cookie | Cloudflare Access answers 302 to its own sign-in at `*.cloudflareaccess.com`, so no studio file reaches the stranger | status and location assertions |
- * | Ask to open the sync socket at the page origin, and at the API's own address | Access answers each upgrade with 302, 401 or 403, never 101 | status assertions |
+ * | Ask to open the sync socket, and call `/mcp`, at the site | Access answers each with 302, 401 or 403, never 101 or 200 | status assertions |
  * | Post a message to the Home chat at `/studio/chat` | Access answers 302, 401 or 403 | status assertion |
  *
  * Failure condition: a studio path answers anything but the Access redirect, or an upgrade of the sync socket answers 101, for a request with no Access identity.
@@ -23,17 +23,6 @@
  */
 import { expect } from '@playwright/test';
 import { test } from '@repo/journeys/testing/test';
-
-/**
- * The API's own address, which the server render of `/` reads: the `api.`
- * subdomain of the site, as `apps/api/wrangler.jsonc` names it. Access
- * guards it too.
- */
-const apiOriginOf = (site: string) => {
-  const url = new URL(site);
-  url.hostname = `api.${url.hostname}`;
-  return url.origin;
-};
 
 /** The answers of Access to a request with no identity: its sign-in, or a refusal. */
 const refusals = [302, 401, 403];
@@ -49,6 +38,7 @@ const upgrade = {
 
 test('a stranger is refused at the studio and the sync socket, and the public page stays open', async ({
   baseURL,
+  page,
   playwright,
 }) => {
   const stranger = await playwright.request.newContext({ baseURL });
@@ -63,12 +53,17 @@ test('a stranger is refused at the studio and the sync socket, and the public pa
   }
   // An upgrade that the server accepted would answer 101. Access answers first.
   const site = baseURL ?? '';
-  for (const url of [new URL('/sync', site).href, `${apiOriginOf(site)}/sync`]) {
-    const response = await stranger.get(url, { headers: upgrade, maxRedirects: 0 });
-    expect(refusals, url).toContain(response.status());
-  }
+  const sync = await stranger.get(new URL('/sync', site).href, {
+    headers: upgrade,
+    maxRedirects: 0,
+  });
+  expect(refusals, '/sync').toContain(sync.status());
+  const mcp = await stranger.post(new URL('/mcp', site).href, { data: {}, maxRedirects: 0 });
+  expect(refusals, '/mcp').toContain(mcp.status());
   // The Home chat goes to the API Worker, under the studio's Access destination.
   const chat = await stranger.post('/studio/chat', { data: { message: 'hi' }, maxRedirects: 0 });
   expect(refusals, '/studio/chat').toContain(chat.status());
   await stranger.dispose();
+  // The harness checks the last page shown, so the journey ends on the public page a stranger may open.
+  await page.goto('/');
 });

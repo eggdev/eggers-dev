@@ -1,45 +1,37 @@
 /**
- * public-reads-pass-access: A visitor's page reads the public routes of the API at its own address, and Cloudflare Access lets each read through with no sign-in.
+ * public-reads-pass-access: A visitor's page reads the public chat status at the site, and Cloudflare Access lets the read through with no sign-in.
  * State: retained
  * Contract: docs/contributing/setup/deploy.md
  * Actor and platform: a visitor with no session and no Access cookie, web
- * Entry: the public read routes of `api.<site>`, which the server of `/` calls
- * Prerequisites: a deployed site behind Cloudflare Access. Run by its ID, it runs against the `deploy.url` of clutch.yaml, and the Deploy workflow runs it after each deploy.
+ * Entry: `GET /public/chat` of the site, which the web Worker answers through its service binding to the API
+ * Prerequisites: a deployed site behind Cloudflare Access. Run by its ID, it runs against the `deploy.url` of clutch.yaml.
  * Isolation and cleanup: it only reads. It never posts a question, so it costs no model call. It writes nothing.
  * Production: only
  * Budget: 30 s
  *
  * | User action | Expected observation | Proof |
  * | --- | --- | --- |
- * | Read the chat status, the profile and the bank of `api.<site>` with no cookie | Each answers 200 with JSON, not a redirect of Access | status and body assertions |
+ * | Read the chat status of the site with no cookie | It answers 200 with JSON, not a redirect of Access | status and body assertions |
  *
- * Failure condition: Access answers a public read with its sign-in or a refusal, so the server of `/` cannot read it.
+ * Failure condition: Access answers the public read with its sign-in or a refusal, so the page cannot tell whether the chat is open.
  * Driver: `mise exec -- bun run journey public-reads-pass-access`
  * Evidence: the Playwright list output, and a trace in `test-results/journeys/` on failure
- * Limits: only a deployed site has Access. It does not post to `/public/chat`, which the Bypass application also covers, because each question calls the model.
+ * Limits: only a deployed site has Access. It does not post a question, because each question calls the model.
  */
 import { expect } from '@playwright/test';
 import { test } from '@repo/journeys/testing/test';
 
-/** The API's own address: the `api.` subdomain of the site, as `apps/api/wrangler.jsonc` names it. */
-const apiOriginOf = (site: string) => {
-  const url = new URL(site);
-  url.hostname = `api.${url.hostname}`;
-  return url.origin;
-};
-
-test('the public reads of the API pass Access with no sign-in', async ({ baseURL, playwright }) => {
-  const visitor = await playwright.request.newContext();
-  const api = apiOriginOf(baseURL ?? '');
-  const reads: Array<[string, string]> = [
-    ['/public/chat/status', 'connected'],
-    ['/public/profile', 'profile'],
-    ['/public/bank', 'bank'],
-  ];
-  for (const [path, key] of reads) {
-    const response = await visitor.get(`${api}${path}`, { maxRedirects: 0 });
-    expect(response.status(), path).toBe(200);
-    expect(Object.keys(await response.json()), path).toContain(key);
-  }
+test('the public chat status passes Access with no sign-in', async ({
+  baseURL,
+  page,
+  playwright,
+}) => {
+  const visitor = await playwright.request.newContext({ baseURL });
+  const status = await visitor.get('/public/chat', { maxRedirects: 0 });
+  expect(status.status()).toBe(200);
+  expect(status.headers()['content-type'] ?? '').toContain('application/json');
+  await status.json();
   await visitor.dispose();
+  // The harness checks the last page shown, so the journey ends on the page that makes this read.
+  await page.goto('/');
 });
