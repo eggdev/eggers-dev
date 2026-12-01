@@ -104,7 +104,7 @@ export function ProfileScreen() {
         <ProfileField
           field="voice"
           label="Voice"
-          hint="How the public chat should sound: your words, your tone, a few examples. It is not shown on your public page."
+          hint="How the public chat should sound: your words, your tone, a few examples. Visitors do not see it on your page, but the public chat reads it, so write nothing here that you would not say in public."
           value={profile.voice}
           save={save}
           autoComplete="off"

@@ -12,13 +12,13 @@
  * | --- | --- | --- |
  * | Give the profile a name | The status line says "All changes saved", so `/` shows a page | text assertion |
  * | Add a role, a project and two facts | The status line says "All changes saved" | text assertions |
- * | Mark the second fact private | `GET /public/bank` and the server HTML of `/` hold the first fact and never the second | `serverText` assertions |
+ * | Mark the second fact private | `GET /public/bank` holds the first fact and never the second, and the server HTML of `/` never holds the second | `serverText` assertions |
  * | Mark the project private | Neither fact and not the project are in either response, and the role still is | `serverText` assertions |
  *
  * Failure condition: a response with no session holds a fact after the studio said "All changes saved" for its "Private" mark.
  * Driver: `mise exec -- bun run journey private-stays-private`
  * Evidence: the Playwright list output, and a trace in `test-results/journeys/` on failure
- * Limits: the server HTML of `/` holds the bank only while the public chat answers, which is the development build. A production build reads no bank for `/`, so there the API read proves the rule. A private role is proven by the unit tests of `publicBankOf` in `packages/bank/contract/public.test.ts`. The public chat itself is proven by `apps/app/lib/public-page/public-page.test.ts`.
+ * Limits: the server HTML of `/` holds no fact in any build: the page reads the bank only for the names in its suggested questions, and only while the public chat answers. So the API read proves the rule for facts. A private role is proven by the unit tests of `publicBankOf` in `packages/bank/contract/public.test.ts`. The public chat reads the bank on the server of the API; `packages/chat/runtime/routes.server.test.ts` proves that no private role, project or fact reaches its prompt.
  */
 import { journey } from '@repo/journeys/testing/journey';
 import {
@@ -63,7 +63,7 @@ export const privateStaysPrivate = journey('nothing marked private reaches a pub
   tap(button('Fact 2 is private')),
   see(saved),
   serverText('/public/bank', { api: true, holds: [project, publicFact], lacks: [privateFact] }),
-  serverText('/', { holds: [publicFact], lacks: [privateFact] }),
+  serverText('/', { lacks: [privateFact] }),
   tap(field('Private')),
   see(saved),
   serverText('/public/bank', {

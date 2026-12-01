@@ -1,25 +1,16 @@
-import type {
-  AskPublicChat,
-  PublicPage,
-} from '@features/public-page/components/public-page-source';
+import type { PublicPage } from '@features/public-page/components/public-page-source';
 
 import { publicPageOf } from '@/lib/public-page/public-page-of';
-import type { OwnerInformation } from '@/lib/public-page/public-page-of';
-import { readBank, readProfile } from '@/lib/public-page/read-public';
+import { readBank, readChatStatus, readProfile } from '@/lib/public-page/read-public';
 
 /*
- * The source of the public page. The profile and the bank are real in each
- * build: the loader reads both from the API for each request. The public
- * chat is not built yet, so a development build answers with canned replies
- * from the real public bank, and a production build hides the chat. The
- * page uses the bank only for the chat, so a production build does not read
- * it, and the page data holds none of it. `import.meta.env.DEV` is false in
- * a production build, so the bundler drops each sample import, and no
- * sample text ships.
+ * The source of the public page. Each build reads the same things: the
+ * loader reads the profile, the public bank and whether the public chat
+ * answers from the API, for each request. The public chat answers on the
+ * server of the API, from the public bank, through the chat route of this
+ * app. With no model key the chat does not answer, and the page hides it.
+ * No canned answer exists in any build.
  */
-
-/** Whether the public chat answers. Only the canned replies of a development build answer yet. */
-const chatConnected = import.meta.env.DEV;
 
 /** How long a visitor waits before trying again, when the profile cannot be read. */
 const retryAfterSeconds = 30;
@@ -46,24 +37,21 @@ function unavailable(): Response {
 const noBank = { roles: [], projects: [] };
 
 /**
- * The bank and the questions beside the profile, for the chat. With no chat,
- * there are none. A bank that cannot be read leaves the chat with nothing to
- * answer from: the page still shows the profile, and the chat answers each
- * question with "I have not shared that" and the contact details.
+ * The public bank for the questions that the page suggests, and whether the
+ * chat answers. With no chat, the page reads no bank. A bank that cannot be
+ * read leaves the page with no suggested question; the chat still answers
+ * from the bank on the server of the API.
  */
-async function bankOf(request?: Request): Promise<Omit<OwnerInformation, 'profile'>> {
-  if (!chatConnected) {
-    return { bank: noBank, questions: () => [] };
+async function chatOf(request?: Request) {
+  const chat = await readChatStatus(request);
+  if (!chat) {
+    return { chat, bank: noBank };
   }
-  const [read, { questionsAbout }] = await Promise.all([
-    readBank(request),
-    import('@/lib/sample/owner'),
-  ]);
+  const read = await readBank(request);
   if (read === 'unavailable') {
-    console.error('The public page could not read the bank, so its chat has no facts.');
+    console.error('The public page could not read the bank, so it suggests no question.');
   }
-  const bank = read === 'unavailable' ? noBank : read;
-  return { bank, questions: questionsAbout(bank) };
+  return { chat, bank: read === 'unavailable' ? noBank : read };
 }
 
 /**
@@ -71,17 +59,9 @@ async function bankOf(request?: Request): Promise<Omit<OwnerInformation, 'profil
  * no name. It throws the 503 page when the profile cannot be read.
  */
 export async function readPublicPage(request?: Request): Promise<PublicPage | null> {
-  const [profile, bank] = await Promise.all([readProfile(request), bankOf(request)]);
+  const [profile, chat] = await Promise.all([readProfile(request), chatOf(request)]);
   if (profile === 'unavailable') {
     throw unavailable();
   }
-  return profile ? publicPageOf({ profile, ...bank }) : null;
+  return profile ? publicPageOf({ profile, ...chat }) : null;
 }
-
-/** The public chat, or null while it is not connected. */
-export const askPublicChat: AskPublicChat | null = chatConnected
-  ? async (question, page) => {
-      const { answerTo } = await import('@/lib/sample/answers');
-      return answerTo(question, page);
-    }
-  : null;

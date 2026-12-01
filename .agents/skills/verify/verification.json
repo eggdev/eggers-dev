@@ -93,6 +93,7 @@
         "packages/bank/**",
         "packages/jobs/**",
         "packages/model/**",
+        "packages/chat/**",
         "packages/design-system/**",
         "packages/app-build/**",
         "packages/journeys/**",
@@ -236,6 +237,7 @@
       "paths": [
         "features/studio/**",
         "features/public-page/**",
+        "packages/chat/**",
         "packages/bank/**",
         "packages/identity/**",
         "packages/sync/**",
@@ -386,6 +388,33 @@
           "run",
           "journey",
           "public-reads-pass-access"
+        ]
+      ]
+    },
+    "public-chat": {
+      "platform": "web",
+      "role": "the dev actor in the studio, then a visitor with no session in a second browser context, against the dev servers with no model key",
+      "paths": [
+        "features/public-page/**",
+        "packages/chat/**",
+        "apps/app/lib/public-page/**",
+        "apps/app/app/public/**"
+      ],
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "public-chat"
         ]
       ]
     }

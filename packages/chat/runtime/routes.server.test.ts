@@ -1,0 +1,162 @@
+import { expect, test } from 'bun:test';
+
+import { readPublicChatRoute, askPublicRouteWith } from '@repo/chat/runtime/routes.server';
+import { emptyBankAnswer } from '@repo/chat/service/public-chat';
+import { visitorLimit } from '@repo/chat/service/visitor-limit';
+import { ask, fill, textOf, withChat } from '@repo/chat/testing/public-chat';
+import { testActor } from '@repo/identity/testing/actor';
+import type { Model } from '@repo/model/service/model';
+import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
+import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
+import { Database } from '@repo/sync/service/database';
+import { Effect } from 'effect';
+import type { Layer } from 'effect';
+import { HttpServerRequest, HttpServerResponse } from 'effect/http';
+
+/** Runs a test with a fresh database and the given model. */
+const run = <A, E>(...args: Parameters<typeof withChat<A, E>>) =>
+  Effect.runPromise(withChat(...args));
+
+const at = '2026-11-21T12:00:00.000Z';
+
+/** The words of each private part, which no prompt and no answer may hold. */
+const secrets = ['Lanternfish', 'Cobalt Ledger', 'churn number of 41%', 'Mirelight'];
+
+test('a private role, project or fact never reaches the prompt, and the answer streams with done', async () => {
+  const model = fakeModel();
+  model.answer({
+    text: 'At Quillfeather Systems I shipped the payments queue. Failed payments fell to 0.6%.',
+  });
+  const route = askPublicRouteWith({ windows: visitorLimit() });
+  const answer = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* ask(route, {
+        question: 'What did Robin do on Lanternfish and at Cobalt Ledger?',
+        turns: [],
+      });
+    }),
+  );
+  expect(answer.status).toBe(200);
+  expect(answer.headers.get('cache-control')).toBe('no-store');
+  expect(textOf(answer)).toBe(
+    'At Quillfeather Systems I shipped the payments queue. Failed payments fell to 0.6%.',
+  );
+  expect(answer.events.at(-1)).toEqual({ type: 'done', known: true });
+  const [talk] = model.chats;
+  expect(talk?.context).toContain('Failed payments fell to 0.6%.');
+  expect(talk?.context).toContain('Quillfeather Systems');
+  expect(talk?.context).toContain('Says "shipped" a lot.');
+  expect(talk?.context).toContain('robin@example.com');
+  const prompt = `${talk?.instructions}\n${talk?.context}`;
+  for (const secret of secrets) {
+    expect(prompt).not.toContain(secret);
+  }
+});
+
+test('an answer the bank cannot give is marked unknown, and the earlier turns reach the model quoted in order', async () => {
+  const model = fakeModel();
+  model.answer({ text: 'I have not shared that. You can ask me directly.' });
+  const answer = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* ask(askPublicRouteWith({ windows: visitorLimit() }), {
+        question: 'What is your salary?',
+        turns: [
+          {
+            question: 'Where do you work?',
+            answer: 'At Quillfeather Systems.',
+          },
+        ],
+      });
+    }),
+  );
+  expect(answer.events.at(-1)).toEqual({ type: 'done', known: false });
+  expect(model.chats[0]?.turns).toEqual([]);
+  expect(model.chats[0]?.said).toBe(
+    [
+      '<talk>',
+      'Visitor: Where do you work?',
+      'Answer: At Quillfeather Systems.',
+      '</talk>',
+      '',
+      "The visitor's new question: What is your salary?",
+    ].join('\n'),
+  );
+});
+
+test('with an empty bank the chat says it does not know without calling the model', async () => {
+  const model = fakeModel();
+  const answer = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* editProfileServer.run(
+        { name: 'Robin Vale', at },
+        { db: yield* Database, actor: testActor },
+      );
+      return yield* ask(askPublicRouteWith({ windows: visitorLimit() }), {
+        question: 'Hi?',
+        turns: [],
+      });
+    }),
+  );
+  expect(textOf(answer)).toBe(emptyBankAnswer);
+  expect(answer.events.at(-1)).toEqual({ type: 'done', known: false });
+  expect(model.chats).toHaveLength(0);
+});
+
+test('a failed answer ends with a reason for the visitor that never quotes the model', async () => {
+  const model = fakeModel();
+  model.answer({ text: 'At Quillfeather I', failsWith: 'too-long' }, { problem: 'busy' });
+  const route = askPublicRouteWith({ windows: visitorLimit() });
+  const [cut, busy] = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return [
+        yield* ask(route, { question: 'Tell me everything.', turns: [] }),
+        yield* ask(route, { question: 'And again?', turns: [] }),
+      ];
+    }),
+  );
+  expect(cut.events.at(-1)).toEqual({
+    type: 'failed',
+    reason: 'The answer ran too long. Ask a narrower question.',
+  });
+  expect(busy.events).toEqual([
+    {
+      type: 'failed',
+      reason: 'Too many questions are coming in right now. Try again in a minute.',
+    },
+  ]);
+});
+
+test('with no model key the chat refuses before it reads anything', async () => {
+  const answer = await run(
+    ModelNotConnected,
+    ask(askPublicRouteWith({ windows: visitorLimit() }), { question: 'Hi?', turns: [] }),
+  );
+  expect(answer.status).toBe(503);
+  expect(JSON.parse(answer.body)).toEqual({
+    reason: 'The chat is not connected.',
+  });
+});
+
+/** Reads the status of the chat with one model. */
+const status = (model: Layer.Layer<Model>) =>
+  Effect.runPromise(
+    readPublicChatRoute
+      .handle(HttpServerRequest.fromWeb(new Request('http://api.test/public/chat/status')))
+      .pipe(
+        Effect.map((response) => HttpServerResponse.toWeb(response)),
+        Effect.flatMap((response) => Effect.promise(() => response.json())),
+        Effect.provide(model),
+      ),
+  );
+
+test('the status says whether the chat answers, and reads no information', async () => {
+  expect(await status(fakeModel().layer)).toEqual({ connected: true });
+  expect(await status(ModelNotConnected)).toEqual({ connected: false });
+});

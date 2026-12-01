@@ -3,10 +3,11 @@ import { PublicPageScreen } from '@features/public-page/screens/public-page-scre
 import { Head, Link, setResponseHeaders, useLoader } from 'one';
 import type { ComponentProps } from 'react';
 
+import { askPublicChat } from '@/lib/public-page/ask-public-chat';
 import { seoOf } from '@/lib/public-page/seo';
 import type { PageHead } from '@/lib/public-page/seo';
 import { siteOrigin } from '@/lib/public-page/site-origin';
-import { askPublicChat, readPublicPage } from '@/lib/public-page/source';
+import { readPublicPage } from '@/lib/public-page/source';
 
 /**
  * The public page, at `/`. The `+ssr` suffix renders it on the server for

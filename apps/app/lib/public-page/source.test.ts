@@ -68,21 +68,76 @@ test('an API error or an answer that is not a public profile gives the 503 page 
   expect(misshapen?.status).toBe(503);
 });
 
-test('with no chat, as in a production build, the page carries no bank', async () => {
-  const bank = {
-    roles: [
-      {
-        employer: 'Quillfeather Systems',
-        title: 'Staff engineer',
-        start: '2021-03',
-        end: '',
-        projects: [],
-      },
-    ],
-    projects: [],
-  };
-  started.push(api({ profile, bank }));
+/** A stand-in API that answers each path with its own body. */
+function routes(bodies: Readonly<Record<string, unknown>>) {
+  const server = Bun.serve({
+    port: 0,
+    fetch: (request) => {
+      const body = bodies[new URL(request.url).pathname];
+      return body === undefined ? new Response('', { status: 404 }) : Response.json(body);
+    },
+  });
+  process.env.API_ORIGIN = server.url.origin;
+  return server;
+}
+
+const bank = {
+  roles: [
+    {
+      employer: 'Quillfeather Systems',
+      title: 'Staff engineer',
+      start: '2021-03',
+      end: '',
+      projects: [],
+    },
+  ],
+  projects: [],
+};
+
+test('with the chat not connected, the page hides it and carries no bank', async () => {
+  started.push(
+    routes({
+      '/public/profile': { profile },
+      '/public/bank': { bank },
+      '/public/chat/status': { connected: false },
+    }),
+  );
   const page = await readPublicPage();
-  expect(page).toMatchObject({ name: 'Robin Vale', projects: [], questions: [] });
+  expect(page).toMatchObject({ name: 'Robin Vale', chat: false, questions: [] });
   expect(JSON.stringify(page)).not.toContain('Quillfeather');
+});
+
+test('with the chat connected, the page shows it with questions about the public bank', async () => {
+  started.push(
+    routes({
+      '/public/profile': { profile },
+      '/public/bank': { bank },
+      '/public/chat/status': { connected: true },
+    }),
+  );
+  expect(await readPublicPage()).toMatchObject({
+    chat: true,
+    questions: ['What did Robin do at Quillfeather Systems?', 'How can I reach Robin?'],
+  });
+});
+
+test('a chat status that cannot be read hides the chat, and the page still shows', async () => {
+  started.push(routes({ '/public/profile': { profile } }));
+  expect(await readPublicPage()).toMatchObject({ name: 'Robin Vale', chat: false });
+});
+
+test('no file of the app or a feature imports a sample module, so no canned answer or reply can ship', async () => {
+  const root = new URL('../../../../', import.meta.url).pathname;
+  const files = [
+    ...new Bun.Glob('features/*/{components,screens}/**/*.{ts,tsx}').scanSync(root),
+    ...new Bun.Glob('apps/app/{app,lib}/**/*.{ts,tsx}').scanSync(root),
+  ];
+  expect(files.length).toBeGreaterThan(10);
+  const importing = await Promise.all(
+    files.map(async (file) => {
+      const text = await Bun.file(`${root}${file}`).text();
+      return text.includes('lib/sample') ? file : '';
+    }),
+  );
+  expect(importing.filter((file) => file !== '' && !file.endsWith('source.test.ts'))).toEqual([]);
 });

@@ -1,8 +1,11 @@
+import { ContactList } from '@features/public-page/components/contact-list';
+import type { ContactLink } from '@features/public-page/components/contact-list';
 import type {
-  Answer,
   AskPublicChat,
+  ChatTurn,
   PublicPage,
 } from '@features/public-page/components/public-page-source';
+import { publicChatLimits } from '@repo/chat/contract/public-chat';
 import { Button } from '@repo/design-system/ui/button';
 import { ChatInput } from '@repo/design-system/ui/chat-input';
 import { ChatMessage } from '@repo/design-system/ui/chat-message';
@@ -11,8 +14,19 @@ import { Text } from '@repo/design-system/ui/text';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 
-/** One question of a visitor, with the answer that the chat gave. */
-type Turn = { readonly id: number; readonly question: string; readonly answer: Answer };
+/**
+ * One question of a visitor and its answer, as it streams in. `waiting` has
+ * no text yet. `unknown` is an answer that the bank cannot give, which shows
+ * the contact details. `failed` shows why no answer came, in place of any
+ * text that streamed before the failure.
+ */
+type Turn = {
+  readonly id: number;
+  readonly question: string;
+  readonly answer: string;
+  readonly state: 'waiting' | 'streaming' | 'known' | 'unknown' | 'failed';
+  readonly reason: string;
+};
 
 /** The side padding of the column, and its width: one reading column on each screen. */
 export const column = 'mx-auto w-full max-w-xl px-5';
@@ -31,48 +45,109 @@ function showNewest() {
   });
 }
 
-function AnswerBody({ answer }: { readonly answer: Answer }) {
-  return (
-    <View className="gap-2">
-      <Text variant="body" className="text-pretty">
-        {answer.text}
+/** Whether the contact details hold anything to show. */
+const hasContact = (page: PublicPage) => Object.keys(page.contact).length > 0;
+
+function AnswerBody({
+  turn,
+  page,
+  Link,
+}: {
+  readonly turn: Turn;
+  readonly page: PublicPage;
+  readonly Link: ContactLink;
+}) {
+  if (turn.state === 'waiting') {
+    return (
+      <Text variant="body" tone="muted" role="status">
+        Writing an answer…
       </Text>
-      {answer.points.length > 0 ? (
-        <View role="list" className="gap-1.5">
-          {answer.points.map((point) => (
-            <View key={point} role="listitem" className="flex-row gap-2">
-              <Text variant="body" tone="subtle" aria-hidden>
-                –
-              </Text>
-              <Text variant="body" className="min-w-0 flex-1 text-pretty">
-                {point}
-              </Text>
-            </View>
-          ))}
+    );
+  }
+  if (turn.state === 'failed') {
+    return (
+      <Text variant="body" tone="muted" role="alert" className="text-pretty">
+        No answer came. {turn.reason}
+      </Text>
+    );
+  }
+  return (
+    <View className="gap-3">
+      <Text variant="body" className="whitespace-pre-line text-pretty">
+        {turn.answer.trim()}
+      </Text>
+      {turn.state === 'unknown' && hasContact(page) ? (
+        <View className="gap-1.5">
+          <Text variant="caption" tone="muted">
+            You can ask {page.first} directly:
+          </Text>
+          <ContactList contact={page.contact} Link={Link} />
         </View>
       ) : null}
     </View>
   );
 }
 
+/** The earlier turns that the model may read: each answer that ended, cut to the limit. */
+const earlierTurns = (turns: ReadonlyArray<Turn>): ReadonlyArray<ChatTurn> =>
+  turns
+    .filter((turn) => turn.state === 'known' || turn.state === 'unknown')
+    .map((turn) => ({
+      question: turn.question,
+      answer: turn.answer.slice(0, publicChatLimits.answer),
+    }));
+
 /**
  * The state of the public chat: the turns so far, the draft, and `ask`,
- * which adds a turn once the answer arrives.
+ * which adds a turn and fills it as the answer streams in. One answer
+ * streams at a time, and one talk holds at most the questions of
+ * `publicChatLimits`.
  */
-export function usePublicChat(page: PublicPage, askChat: AskPublicChat) {
+export function usePublicChat(askChat: AskPublicChat) {
   const [turns, setTurns] = useState<ReadonlyArray<Turn>>([]);
   const [draft, setDraft] = useState('');
+  const last = turns.at(-1);
+  const busy = last?.state === 'waiting' || last?.state === 'streaming';
+  // A failed turn got no answer, so it does not count toward the questions of a talk.
+  const answered = turns.filter((turn) => turn.state !== 'failed');
+  const full = answered.length >= publicChatLimits.questions;
   const ask = async (question: string) => {
     const text = question.trim();
-    if (!text) {
+    if (!text || busy || full) {
       return;
     }
+    const id = turns.length;
+    const earlier = earlierTurns(turns);
+    const change = (update: (turn: Turn) => Turn) =>
+      setTurns((previous) => previous.map((turn) => (turn.id === id ? update(turn) : turn)));
     setDraft('');
-    const answer = await askChat(text, page);
-    setTurns((previous) => [...previous, { id: previous.length, question: text, answer }]);
+    setTurns((previous) => [
+      ...previous,
+      { id, question: text, answer: '', state: 'waiting', reason: '' },
+    ]);
+    showNewest();
+    const end = await askChat({
+      question: text,
+      turns: earlier,
+      onText: (piece) =>
+        change((turn) => ({ ...turn, answer: turn.answer + piece, state: 'streaming' })),
+    });
+    change((turn) =>
+      'failed' in end
+        ? { ...turn, state: 'failed', reason: end.failed }
+        : { ...turn, state: end.known ? 'known' : 'unknown' },
+    );
     showNewest();
   };
-  return { turns, draft, setDraft, ask, asked: new Set(turns.map((turn) => turn.question)) };
+  return {
+    turns,
+    draft,
+    setDraft,
+    ask,
+    busy,
+    full,
+    asked: new Set(answered.map((turn) => turn.question)),
+  };
 }
 
 type PublicChatState = ReturnType<typeof usePublicChat>;
@@ -84,9 +159,11 @@ type PublicChatState = ReturnType<typeof usePublicChat>;
 export function PublicChat({
   page,
   chat,
+  Link,
 }: {
   readonly page: PublicPage;
   readonly chat: PublicChatState;
+  readonly Link: ContactLink;
 }) {
   return (
     <View className="gap-6 border-t border-line pt-10">
@@ -101,7 +178,7 @@ export function PublicChat({
           <View key={question} role="listitem">
             <Button
               size="small"
-              disabled={chat.asked.has(question)}
+              disabled={chat.asked.has(question) || chat.busy || chat.full}
               onPress={() => chat.ask(question)}
             >
               <Text variant="label" className="font-normal">
@@ -116,12 +193,21 @@ export function PublicChat({
           {chat.turns.map((turn) => (
             <View key={turn.id} className="gap-4">
               <ChatMessage from="you">{turn.question}</ChatMessage>
-              <ChatMessage from="app" name={`${page.first}, written by AI`}>
-                <AnswerBody answer={turn.answer} />
+              <ChatMessage
+                from="app"
+                name={`${page.first}, written by AI`}
+                aria-busy={turn.state === 'waiting' || turn.state === 'streaming'}
+              >
+                <AnswerBody turn={turn} page={page} Link={Link} />
               </ChatMessage>
             </View>
           ))}
         </View>
+      ) : null}
+      {chat.full ? (
+        <Text variant="caption" tone="muted" role="status" className="text-pretty">
+          That is the most questions for one visit. To ask more, reach {page.first} directly.
+        </Text>
       ) : null}
     </View>
   );
@@ -144,6 +230,8 @@ export function PublicChatInput({
           value={chat.draft}
           onChangeText={(text) => chat.setDraft(text)}
           onSend={() => chat.ask(chat.draft)}
+          disabled={chat.full}
+          maxLength={publicChatLimits.question}
           autoComplete="off"
           enterKeyHint="send"
         />
