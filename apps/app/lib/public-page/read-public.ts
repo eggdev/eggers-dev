@@ -232,14 +232,14 @@ export async function forwardQuestion(request: Request): Promise<Response> {
       body,
       signal: AbortSignal.timeout(answerTimeout),
     });
-    const retryAfter = answer.headers.get('retry-after');
+    const wait = answer.headers.get('retry-after');
     return new Response(answer.body, {
       status: answer.status,
       headers: {
         'content-type': answer.headers.get('content-type') ?? 'application/json',
         'cache-control': 'no-store',
         'x-robots-tag': 'noindex',
-        ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+        ...(wait ? { 'retry-after': wait } : {}),
       },
     });
   } catch {
