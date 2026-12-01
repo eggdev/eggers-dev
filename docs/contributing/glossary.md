@@ -1,11 +1,8 @@
 # Glossary
 
 Each term has one meaning in this repository. Use the term in the first
-column. Do not use the words in the last column for the same idea.
-
-[`check-terms`](./setup/checks.md#checks) reads the
-[rejected words](#rejected-words) table and rejects those words in
-contributor docs. The other columns guide the writer, and no check reads them.
+column. Do not use the words in the last column for the same idea. No check
+reads this page.
 
 ## Writing
 
@@ -13,8 +10,7 @@ Docs follow ASD-STE100 Simplified Technical English, but not every rule.
 
 - Use one word for one idea. Use the term from this page every time.
 - Use active voice and the simple present tense.
-- Write one idea in each sentence. Keep a sentence in `docs/` to 25 words or
-  fewer. `check-sentences` rejects a longer one.
+- Write one idea in each sentence, and keep sentences short.
 - Keep a technical term when it is the right one. Define it once, here.
 - Do not use an em dash.
 
@@ -121,10 +117,8 @@ These terms come from the
 | Journey            | A test that proves one user goal through the real app. It is a `.pw.ts`, a `.maestro.yaml` or a `.journey.ts` file in `features/<name>/journeys/`.  | end-to-end test (for one file), scenario |
 | Verify flow        | A flow in `.agents/skills/verify/verification.json` that `verify.py` runs and keeps evidence for. Each journey is one.                              | test suite (for this)                    |
 | Agent hook         | A script in `.agents/hooks/` that Claude Code and Codex run before or after a tool call, or at the end of a turn.                                   | plugin (for this)                        |
-| Guardrail file     | A file that configures a check, a lint rule, a hook or a budget. `tools/guardrail-files.json` lists them.                                           | config (alone)                           |
 | Decision record    | A short page in `decisions/` that states one project decision, its reason and when to revisit it.                                                   | ADR (in prose), design doc               |
 | One-way door       | A change that a later change cannot undo, such as a stored shape. See [two-way doors](../principles/two-way-doors.md).                              | irreversible change                      |
-| Kickoff slot       | An HTML comment that kickoff replaces with a fact about one project.                                                                                | placeholder, TODO                        |
 | Device host        | The one adapter that drives a simulator, an emulator or a native build. `DEVICE_HOST` names it. See [native builds](./setup/native.md#device-host). | device runner                            |
 | Native fingerprint | A hash of each input that goes into a native binary. `native:build` builds only when it changes.                                                    | build hash                               |
 
@@ -148,8 +142,8 @@ These terms come from the
 
 ## Rejected words
 
-`check-terms` rejects each word in the first column, as a whole word and in
-any case. Inline code and code blocks are skipped.
+Do not use a word in the first column, as a whole word and in any case.
+Inline code and code blocks may.
 
 | Word          | Use instead                                             |
 | ------------- | ------------------------------------------------------- |

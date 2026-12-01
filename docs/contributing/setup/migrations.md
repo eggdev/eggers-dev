@@ -47,8 +47,6 @@ runs them, with the migrator of `drizzle-orm/effect-sqlite-do`, on the Durable
 Object and on `bun:sqlite` alike. Each package keeps its own migrations table,
 `__migrations_<name>`. It takes no lock: one object holds the database.
 
-<!-- kickoff: The command that dry-runs a migration against a copy of production data. -->
-
 ## Only drizzle-kit writes migrations
 
 Never write a migration by hand, and never edit one. Change `repo/schema.ts`,

@@ -34,16 +34,12 @@ tenants with the same logical name land on different records.
 Each tenant-scoped test covers both paths: the owner succeeds, and another
 tenant is denied.
 
-<!-- kickoff: The isolation invariant from project intent, and any store that is not tenant-scoped, with the reason. -->
-
 ## Data inventory
 
 One inventory lists every store that holds tenant data. Deletion and export both
 read it, so they always cover the same data. Each table that grows needs a
 retention rule or a written exemption in the inventory. No check covers this
 rule. Review it in each change that adds a table.
-
-<!-- kickoff: The file that holds the inventory, and a table: Store, What it holds, Retention, Exported. -->
 
 ## Frozen storage contracts
 
@@ -100,8 +96,6 @@ retention. Its rows are never dropped. A client can send a waiting
 transaction again after any time, and the row makes the server apply it
 once. A row costs about 200 bytes with its index.
 
-<!-- kickoff: Each other frozen contract: each key format, object name and stored JSON shape, with the file that defines it. -->
-
 ## SQLite in a Durable Object
 
 The columns follow one map. JSON is `text({ mode: 'json' })`, and a list is a
@@ -133,8 +127,6 @@ every request.
 - `packages/sync/service/database.ts`: the `Database` type and the helpers for the 100-parameter limit
 - `repo/schema.ts` and `repo/migrations/` of each package
 - [Server](./server.md#database) and [migrations](../setup/migrations.md)
-
-<!-- kickoff: The file that holds the inventory. -->
 
 - [Normalized source of truth](../../principles/normalized-source-of-truth.md)
 - [Soft delete](./soft-delete.md): what delete does, and when data goes for good

@@ -64,20 +64,9 @@ scripts are in `.agents/hooks/`, and their logic is in `tools/agent-hooks/`.
 
 | Hook                | Runs                                            | Does                                                                                                                                                                                                                              |
 | ------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `guard-guardrails`  | Before an edit                                  | Asks a person before an edit to a guardrail file                                                                                                                                                                                  |
 | `guard-dev-servers` | Before a shell command or a simulator tool call | Refuses a command that starts a dev server, a simulator or a native build directly. Hints at the `bun run pr` command that replaces a raw `gh pr checks`, `gh pr merge`, `gh stack merge` or `gh run view --log`, and lets it run |
 | `after-edit`        | After an edit                                   | Lints the edited files, and sends each problem back to the agent                                                                                                                                                                  |
 | `end-of-turn`       | When the agent ends its turn                    | Runs the typecheck, the lint and the repository checks on a changed tree                                                                                                                                                          |
-
-A guardrail file configures a check, a lint rule, a budget or an agent hook.
-[`tools/guardrail-files.json`](../../tools/guardrail-files.json) lists them.
-The guard starts when kickoff deletes `KICKOFF.md`.
-
-- In Claude Code, the guard shows the user a permission prompt.
-- Codex cannot ask from a hook. `guard-guardrails` refuses the edit, and the
-  agent asks the user.
-- A shell command that writes a file does not trigger the guard. Review is the
-  control that catches it.
 
 The end-of-turn hook prints nothing when the checks pass. On a failure, the
 agent continues and fixes it. A turn that the hook already continued ends,
@@ -88,29 +77,14 @@ and trust each hook once.
 
 `check-agent-hooks` fails when the two configs run different hooks.
 
-## Guardrail files
+## Escape hatches
 
-A guardrail file configures a check, a lint rule, a budget, a test rule or an
-agent hook. A loosened guardrail lets drift in, so a person reviews each
-change that loosens one.
+A file that configures a check, a lint rule, a budget, a test rule or an agent
+hook is a guardrail. A loosened guardrail lets drift in, so a change that
+loosens one says so in its PR body, and the owner reviews it. A change that
+makes one stronger merges like any other.
 
-- [`tools/guardrail-files.json`](../../tools/guardrail-files.json) lists them.
-  A change that makes one weaker says so in its PR body. A change that makes
-  one stronger merges like any other. See
-  [decision record 0002](https://github.com/eggdev/clutch/blob/main/docs/contributing/decisions/0002-merge-most-prs-with-no-human.md).
-- The list itself is not in the one-way-door tier. A change to it merges as
-  any other change, see [decision record 0005](./decisions/0005-the-owner-signs-off-what-cannot-be-paid-back.md).
-- In a session, a change to a guardrail file comes from the owner, or the
-  owner allows the session to make it. See
-  [decision record 0006](./decisions/0006-no-cap-on-the-blocking-checks.md).
-- `check-guardrail-coverage` finds the tool scripts that the root targets,
-  the lint config and the hook configs run. It follows their `@tools/`
-  imports, and reads each file path in them. It fails when no guardrail
-  pattern covers a file that one of them reads.
-- A file that tooling reads but that sets no rule goes under `exempt`, with
-  the reason.
-
-Each escape hatch lives in a guardrail file, so the review sees it:
+Each escape hatch lives in a file, so the review sees it:
 
 | Escape hatch                                                                                      | Where it lives                                                                                     |
 | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -130,16 +104,12 @@ Each escape hatch lives in a guardrail file, so the review sees it:
 | A branch that a workflow pushes with no Git hook                                                  | The install with `--ignore-scripts`, or `core.hooksPath` in the push step, in `.github/workflows/` |
 | A Semgrep false positive                                                                          | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
 | A Semgrep rule off for the whole repository                                                       | `sast.yml`, `--exclude-rule`                                                                       |
-| A file that tooling reads but sets no rule                                                        | `tools/guardrail-files.json`, `exempt`                                                             |
 | Files kept out of the PR size count                                                               | `clutch.yaml`, `pr_size.exclude`                                                                   |
 | Which app a web journey drives, with several web apps                                             | `clutch.yaml`, `journeys.webApp`                                                                   |
-| Lockfiles, snapshots and `.clutch/` out of the size count                                         | `apps/cli/src/labels/compute.ts`, `sizeExcluded` (a guardrail file)                                |
 | The iOS lane of CI, which is off until a repository turns it on                                   | `.github/workflows/ci.yml`, the `if` of `native-ios`: the variable `CLUTCH_IOS_LANE`               |
 
 The value of `CLUTCH_IOS_LANE` is a GitHub setting, not a file. The review sees a
 change to the `if`, and it does not see a change to the value.
-
-<!-- kickoff: The GitHub handle or team that owns the guardrail files. Replace @eggdev with it in .github/CODEOWNERS; tools/codeowners.ts keeps it when it regenerates the file. -->
 
 ## Working agreements
 
@@ -157,10 +127,9 @@ change to the `if`, and it does not see a change to the value.
 The checks in `tools/` catch most drift on each change. They find:
 
 - missing file references
-- changelog language
+- enforcement claims that name no real check
 - decision record numbering
 - the `AGENTS.md` budget
-- leftover kickoff slots
 - workflow references
 - undocumented dependency overrides
 

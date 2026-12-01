@@ -83,8 +83,6 @@ plain HTTP needs no trusted certificate. For HTTPS, run
 `PORTLESS_PORT=443` before the dev command. Trust adds a local certificate
 authority to your system, so a person does it, never an agent.
 
-<!-- kickoff: How to start each other app and local service, with the command and the URL. -->
-
 A start command for each other app or service must be safe to run again, in
 the same way. Add it as an Nx `dev` target, so the dev command starts it.
 
@@ -95,7 +93,3 @@ so a replacement session can restore the same review environment.
 UI checks use the real browser or native app. They never read a rendered
 string in place of the interface. Follow [verification setup](./verification.md)
 for platform access and criterion evidence.
-
-## Configuration
-
-<!-- kickoff: Configuration: where each secret lives, the example file to copy, and which values a fresh clone needs. -->

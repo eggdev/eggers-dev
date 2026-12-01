@@ -12,8 +12,6 @@ and [fail loudly](../../principles/fail-loudly.md).
 | What does an unknown error get? | `500` with `internal_error`. The message hides the internals |
 | Which errors reach the tracker? | Server errors (`5xx`) only. A caller error is the caller's   |
 
-<!-- kickoff: The file that defines the error codes and the function that turns an error into a response. -->
-
 ## Rules
 
 - **One shape.** `code` is stable `snake_case` that a client can branch on.
@@ -49,8 +47,6 @@ and [fail loudly](../../principles/fail-loudly.md).
 | 415    | `unsupported_media_type`            |
 | 429    | `rate_limited` (with `Retry-After`) |
 | 500    | `internal_error`                    |
-
-<!-- kickoff: The product's own codes, one row each, such as `limit_reached` for a plan limit. Delete this slot when the product adds none. -->
 
 ## What to read when changing it
 

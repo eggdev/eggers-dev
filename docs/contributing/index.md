@@ -63,7 +63,7 @@ on those pages; this list only points at them.
 
 **Review a pull request**
 
-1. [Harness engineering](./harness-engineering.md#guardrail-files): the
+1. [Harness engineering](./harness-engineering.md#escape-hatches): the
    guardrail files and the escape hatches.
 
 **Add a migration**
@@ -101,16 +101,12 @@ on those pages; this list only points at them.
 - [Server](./architecture/server.md) and [client](./architecture/client.md):
   how Effect code and React code are written
 
-<!-- kickoff: The three to five architecture pages that agents open most, one line each with when to open it. -->
-
 ## Code and tooling
 
 - [Import boundaries](./import-boundaries.md): tiers, sections, server code,
   vendor owners, aliases, re-exports and test imports, with the lint rule for
   each
 - [Nx](./setup/nx.md) and [checks](./setup/checks.md)
-
-<!-- kickoff: A list of module READMEs, one link each. Write it when the first module exists. Delete this slot if kickoff ends before that. -->
 
 ## Writing docs
 

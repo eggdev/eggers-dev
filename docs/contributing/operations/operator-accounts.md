@@ -16,8 +16,6 @@ For each vendor, record:
 | Configured in | The file, workflow or dashboard page that sets it               |
 | Recovery      | How to get access back: login, recovery codes, support contact  |
 
-<!-- kickoff: One section for each vendor account, with the four fields above. Include the domain registrar, the host, the source host, email, payments and the error tracker. -->
-
 ### Cloudflare
 
 - **Owns:** the zone `eggers.dev`, both Workers, the Durable Object that
@@ -50,8 +48,6 @@ account logins, recovery codes, registrar details and secret values.
 
 Each item on this page names what the password manager records. Use the form
 `Password manager: <what is recorded>`. Never write the value.
-
-<!-- kickoff: The password manager the owner uses, and a numbered list of what it records for each vendor. -->
 
 ## Runtime tokens
 

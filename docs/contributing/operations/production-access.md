@@ -18,8 +18,6 @@ An agent may hold one analytics credential. It is read-only, and it reads only
 aggregates: counts, rates and trends with no customer content and no personal
 data. It cannot reach the production database, object storage or a secret.
 
-<!-- kickoff: The analytics source, the credential name and what it can read. Delete this slot when the project has no analytics source. -->
-
 ## Production query workflows
 
 A question that aggregates cannot answer runs as a CI workflow:
@@ -34,8 +32,6 @@ A question that aggregates cannot answer runs as a CI workflow:
    no counts.
 5. The requester opens the sealed output on their machine and keeps it out of
    the repository.
-
-<!-- kickoff: The production query workflows, one line each: the file, what it reads and who may start it. Delete this slot when there is none. -->
 
 ## Rules
 

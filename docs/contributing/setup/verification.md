@@ -23,7 +23,6 @@ helpers also need Python 3.11+, Git, `ps` and `pgrep`.
 
 The local gate is `mise exec -- bun run validate`. It includes Python helper
 regressions and skill-discovery contracts as well as runtime tests, lint and types.
-A green gate while KICKOFF.md exists does not establish that kickoff has closed.
 
 ## Journeys
 

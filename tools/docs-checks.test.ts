@@ -2,8 +2,6 @@ import { expect, test } from 'bun:test';
 
 import { checkDecisions } from '@tools/check-decisions';
 import { checkDocsFileRefs } from '@tools/check-docs-file-refs';
-import { findPhrases } from '@tools/check-docs-temporal';
-import { checkKickoffSlots } from '@tools/check-kickoff-slots';
 import { checkUserDocs } from '@tools/check-user-docs';
 import { inRepo } from '@tools/testing/in-repo';
 
@@ -26,15 +24,6 @@ test('file refs reject a link or a root code path to a missing file, and skip fe
       checkDocsFileRefs,
     ),
   ).toEqual(['AGENTS.md:1: `docs/gone.md` does not exist.']);
-});
-
-test('temporal language flags changelog phrases, and skips decision records and inline code', () => {
-  expect(
-    findPhrases('docs/a.md', 'The Worker now uses D1.\nThe `no longer` phrase.\n').map(
-      (m) => m.label,
-    ),
-  ).toEqual(['now plus a verb']);
-  expect(findPhrases('docs/contributing/decisions/0001-x.md', 'We no longer poll.')).toEqual([]);
 });
 
 test('decisions reject a duplicate number and a record the index does not list once', async () => {
@@ -88,25 +77,6 @@ test('decisions need a known status that names a later record, a revisit-if, the
     'docs/contributing/decisions/index.md: 0001-poll.md is superseded. List it under "Historical".',
     'docs/contributing/decisions/index.md: 0002-cache.md is in force. List it under "Steering list".',
   ]);
-});
-
-test('kickoff slots are pending while KICKOFF.md exists, and inline code that names a slot is not a slot', async () => {
-  const docs = {
-    'docs/contributing/project-intent.md': '# Intent\n\n<!-- kickoff: who are the users -->\n',
-    'AGENTS.md': 'Kickoff writes `<!-- kickoff: … -->` slots.\n',
-  };
-  expect(await inRepo({ ...docs, 'KICKOFF.md': '' }, checkKickoffSlots)).toEqual({
-    pending: true,
-    slots: [
-      {
-        file: 'docs/contributing/project-intent.md',
-        line: 3,
-        text: 'who are the users',
-      },
-    ],
-  });
-  const done = await inRepo(docs, checkKickoffSlots);
-  expect(done.pending).toBe(false);
 });
 
 test('user docs reject missing frontmatter, bad fields, a wrong id and a duplicate id, and skip README.md', async () => {

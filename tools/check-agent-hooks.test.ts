@@ -16,15 +16,14 @@ function config(agent: string, pairs: Array<[string, string]>) {
 }
 
 const pairs: Array<[string, string]> = [
-  ['PreToolUse', 'guard-guardrails'],
+  ['PreToolUse', 'guard-dev-servers'],
   ['Stop', 'end-of-turn'],
 ];
 const valid = {
   [configs.claude]: config('claude', pairs),
   [configs.codex]: config('codex', pairs),
-  '.agents/hooks/guard-guardrails.ts': '',
+  '.agents/hooks/guard-dev-servers.ts': '',
   '.agents/hooks/end-of-turn.ts': '',
-  'tools/guardrail-files.json': JSON.stringify({ patterns: ['nx.json', 'tools/lint/**'] }),
 };
 
 test('two configs that run the same scripts pass', async () => {
@@ -36,10 +35,10 @@ test('a hook in one config only, a wrong agent, and a missing or unused script f
     await inRepo(
       {
         ...valid,
-        [configs.codex]: config('codex', [['PreToolUse', 'guard-guardrails']]),
+        [configs.codex]: config('codex', [['PreToolUse', 'guard-dev-servers']]),
         [configs.claude]: JSON.stringify({
           hooks: {
-            PreToolUse: [{ hooks: [{ command: command('guard-guardrails', 'claude') }] }],
+            PreToolUse: [{ hooks: [{ command: command('guard-dev-servers', 'claude') }] }],
             Stop: [{ hooks: [{ command: command('end-of-turn', 'codex') }] }],
             PostToolUse: [{ hooks: [{ command: 'echo done' }] }],
           },
@@ -68,14 +67,11 @@ test('a hook in one config only, a wrong agent, and a missing or unused script f
   ]);
 });
 
-/** A config that runs guard-guardrails, guard-dev-servers with `matcher`, and end-of-turn. */
+/** A config that runs guard-dev-servers with `matcher`, and end-of-turn. */
 const both = (agent: string, matcher: string) =>
   JSON.stringify({
     hooks: {
-      PreToolUse: [
-        { hooks: [{ command: command('guard-guardrails', agent) }] },
-        { matcher, hooks: [{ command: command('guard-dev-servers', agent) }] },
-      ],
+      PreToolUse: [{ matcher, hooks: [{ command: command('guard-dev-servers', agent) }] }],
       Stop: [{ hooks: [{ command: command('end-of-turn', agent) }] }],
     },
   });

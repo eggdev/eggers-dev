@@ -17,8 +17,6 @@ global skills or other repositories when maintaining this suite.
   directions in the app, let the owner pick one, build against it, then retire it.
 - [pr-recap](./pr-recap/SKILL.md): on explicit request, explain a PR diff. It adds
   no correctness gate or publication permission.
-- kickoff (when installed): define or resume project setup; use recorded
-  decisions before asking new questions.
 
 Review-process gardening needs separately configured scope, retention and
 execution. Copying these skills does not activate a background workflow.

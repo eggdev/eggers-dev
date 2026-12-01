@@ -173,7 +173,7 @@ casts in apps, features and packages. `as const` stays allowed.
   the source.
 - Each other escape hatch lives in a guardrail file, and its PR says so, so the
   owner decides. See
-  [guardrail files](../harness-engineering.md#guardrail-files).
+  [guardrail files](../harness-engineering.md#escape-hatches).
 
 ## Test files
 

@@ -11,8 +11,6 @@ How to operate production. Open only the page you need.
 | [Disaster recovery](./disaster-recovery.md) | Data is lost, or a store needs a restore drill       |
 | [Security](../security.md)                  | You change auth, headers, logs or deploy permissions |
 
-<!-- kickoff: One row for each project runbook, such as a data migration or a disaster recovery page. Delete this slot when there is none. -->
-
 ## Runbook shape
 
 A runbook is a page for one operation on production. Each runbook has these

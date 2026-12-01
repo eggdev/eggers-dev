@@ -11,15 +11,12 @@ evidence belong in the [delivery record](./delivery.md#one-record-per-task).
 
 ## 1. Define the project
 
-Use [`kickoff`](../../.agents/skills/kickoff/SKILL.md) for a new project or a
-template installation. Survey existing code before the interview. Settle users,
-goals, hard invariants, journeys and material choices with the owner. Preserve
-working behavior and record rejected choices that another agent might reopen.
+[Project intent](./project-intent.md) defines the project: users, goals, hard
+invariants and journeys. Change it with the owner, and record rejected choices
+that another agent might reopen in a decision record.
 
 Exit: project intent, journey descriptions, module ownership and decisions give
-the next agent enough context to make routine choices. Kickoff owns its numbered
-interview phases; these lifecycle phases do not change the installer stages.
-The template itself retains its kickoff slots until used for a product.
+the next agent enough context to make routine choices.
 
 ## 2. Establish a runnable baseline
 

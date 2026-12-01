@@ -8,7 +8,7 @@ test('docs-only covers Markdown, the docs folder and license texts, and nothing 
     [
       'docs/a.json',
       'AGENTS.md',
-      '.agents/skills/kickoff/SKILL.md',
+      '.agents/skills/deliver/SKILL.md',
       'LICENSE',
       'packages/x/NOTICE.txt',
     ].every(isDocsOnly),

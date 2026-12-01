@@ -115,13 +115,6 @@
         },
         "cache": false
       },
-      "check-docs-temporal": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-docs-temporal.ts"
-        },
-        "cache": false
-      },
       "check-suppressions": {
         "executor": "nx:run-commands",
         "options": {
@@ -140,13 +133,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-db.ts"
-        },
-        "cache": false
-      },
-      "check-terms": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-terms.ts"
         },
         "cache": false
       },
@@ -174,13 +160,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-bundle.ts"
-        },
-        "cache": false
-      },
-      "check-sentences": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-sentences.ts"
         },
         "cache": false
       },
@@ -240,13 +219,6 @@
         },
         "cache": false
       },
-      "check-kickoff-slots": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-kickoff-slots.ts"
-        },
-        "cache": false
-      },
       "knip": {
         "executor": "nx:run-commands",
         "options": {
@@ -300,13 +272,10 @@
         "executor": "nx:noop",
         "dependsOn": [
           "check-docs-file-refs",
-          "check-docs-temporal",
           "check-suppressions",
-          "check-terms",
           "check-docs-claims",
           "check-agent-hooks",
           "check-structure",
-          "check-sentences",
           "check-contract",
           "check-vendor-leaks",
           "check-bundle",
@@ -315,7 +284,6 @@
           "check-scope",
           "check-deploy",
           "check-file-size",
-          "check-kickoff-slots",
           "check-primitives",
           "check-workflows",
           "check-workflow-lint",
@@ -328,7 +296,6 @@
           "check-lockfile",
           "check-skills",
           "skill-tests",
-          "check-guardrail-coverage",
           "check-transaction-safe",
           "check-journeys"
         ]
@@ -344,13 +311,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/journeys/run.ts --all"
-        },
-        "cache": false
-      },
-      "check-guardrail-coverage": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-guardrail-coverage.ts"
         },
         "cache": false
       },

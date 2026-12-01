@@ -337,7 +337,3 @@ run the iOS journeys through a [device host](./setup/native.md#device-host).
 A project that ships Android adds its package, then
 fills the build line of `native-android` in `.github/workflows/ci.yml`. Until it
 does, that line fails.
-
-<!-- kickoff: The build step of the native-ios and native-android jobs: how CI builds the app for the simulator and the emulator, and installs it. -->
-
-<!-- kickoff: The end-to-end runner for each selected platform, the command to run the suite and one file, the health route, and the infrastructure failures that CI may retry. -->

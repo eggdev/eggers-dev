@@ -26,8 +26,6 @@ After the journey, pick the lightest type that can prove the behavior wrong.
 | Integration | The behavior depends on the real local runtime of a vendor: queries, storage, sockets | The code under test never touches the runtime                            |
 | End-to-end  | A journey through the real app. See [end-to-end testing](./end-to-end-testing.md)     | An edge case, copy, or anything a faster test covers                     |
 
-<!-- kickoff: The test runner and the file suffix for each type, and the command that runs one file of each type. -->
-
 ## Test rules
 
 A test proves the behavior that a user or a caller sees. A test that only

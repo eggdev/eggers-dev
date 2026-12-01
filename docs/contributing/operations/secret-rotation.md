@@ -7,8 +7,6 @@ How to replace a key without data loss or a forced sign-out you did not plan.
 | Secret | Purpose | Impact of rotation |
 | ------ | ------- | ------------------ |
 
-<!-- kickoff: One row for each key: its name (never the value), what it signs or encrypts, and what a rotation breaks. -->
-
 ## One key for each purpose
 
 Each purpose has its own key. Session signing, token signing and data

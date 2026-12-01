@@ -75,19 +75,3 @@ test('a discovery link to another skill cannot silently shadow the local executo
     'deliver: Claude discovery must resolve to this local skill',
   );
 });
-
-test('kickoff exposes unresolved items while its manifest is still pending', () => {
-  using files = fixture();
-  writeFileSync(path.join(files.root, 'KICKOFF.md'), '# Kickoff');
-  writeFileSync(path.join(files.root, 'AGENTS.md'), '<!-- kickoff: Need one owner decision -->');
-  const command = path.join(import.meta.dir, 'check-kickoff-slots.ts');
-  const result = Bun.spawnSync([process.execPath, command, '--json'], { cwd: files.root });
-  expect(result.exitCode).toBe(0);
-  const output = JSON.parse(result.stdout.toString());
-  expect(output.pending).toBe(true);
-  expect(output.slots).toContainEqual({
-    file: 'AGENTS.md',
-    line: 1,
-    text: 'Need one owner decision',
-  });
-});

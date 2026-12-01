@@ -11,8 +11,6 @@ purge removes it for good.
 | Who can read a deleted record?    | Only the repo that owns the record, for restore and purge |
 | When does the record go for good? | When the purge runs after the window                      |
 
-<!-- kickoff: The restore window, and each kind of data that skips soft delete, with the reason (for example logs, or a legal duty to erase at once). -->
-
 This page applies
 [one door for each decision](../../principles/one-door-for-each-decision.md).
 
@@ -35,7 +33,5 @@ This page applies
   data gone now, the purge runs for that record at once, and the audit says why.
 
 ## What to read when changing it
-
-<!-- kickoff: The helper that filters live reads, the check that enforces it, and the purge job. -->
 
 - [Data storage](./data-storage.md)

@@ -10,35 +10,15 @@ type: reference
 What the product stores about you, who can see it, how long it is kept, and how
 to get it or remove it.
 
-## Who is responsible for your data
-
-<!-- kickoff: The data controller: the person or company, the service it runs, and a contact address. -->
-
 ## What the product stores
 
 The app keeps a copy of your organization's records on your device, so it
 works offline and opens at once. Signing out deletes that copy.
 
-<!-- kickoff: A table: Data, Why the product needs it, Where it lives. Build it from the data inventory in docs/contributing/architecture/data-storage.md. -->
-
-## Who can see your data
-
-<!-- kickoff: Who sees what, from the "who sees what" invariants in docs/contributing/project-intent.md: the other members of your organization, each role, and anyone you share with. -->
-
-## What an admin can never see
-
-<!-- kickoff: The explicit list of data that no admin of your organization and no operator can see, such as passwords and private drafts. -->
-
 ## How long the product keeps data
 
 When you delete something, you can restore it for 30 days. After that, it is
-removed for good. Some data has its own retention period:
-
-<!-- kickoff: A table: Data, How long it is kept, Why. Match the restore window in docs/contributing/architecture/soft-delete.md and the retention rules in the data inventory. -->
-
-## Service providers
-
-<!-- kickoff: Each vendor that processes your data, what it processes and where. Build the list from the vendors in docs/contributing/architecture/primitives.yaml. -->
+removed for good.
 
 ## Your choices and rights
 
@@ -47,8 +27,6 @@ removed for good. Some data has its own retention period:
 - **Delete.** You can delete your account. Your data is removed after the
   restore window. When you ask for it, or the law needs it, it is removed at
   once.
-
-<!-- kickoff: Where in the product a user exports and deletes, and the rights that the product's market adds. -->
 
 ## Operator access
 

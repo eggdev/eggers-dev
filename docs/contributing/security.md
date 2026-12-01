@@ -68,8 +68,6 @@ queries, logging or deploy configuration.
     content.** Production data questions run as reviewed query workflows. See
     [production access](./operations/production-access.md).
 
-<!-- kickoff: Project rules. A numbered list that continues from 17. Each rule is one bold sentence, then the file or check that enforces it. Include the CSRF design, the tenant key name and the auth surfaces. -->
-
 When a rule can be a check, add the check. See
 [harness engineering](./harness-engineering.md) and [checks](./setup/checks.md).
 A change that weakens a rule is a one-way door. See
@@ -81,8 +79,6 @@ The daily security agent (`.github/workflows/security.yml`) reads the
 project's logs for signs of abuse. It runs `bun run security-logs` when
 `package.json` has that script. The script prints the last day of logs and
 changes nothing. Without it, the agent skips the logs.
-
-<!-- kickoff: The log source for the security agent, such as the host's log drain, and the read-only command that the security-logs script in package.json runs. Delete this section when the project has no logs yet. -->
 
 ## Accepted risks
 
@@ -102,8 +98,6 @@ Example:
     body, which a cross-site form cannot send.
   - Revisit if: a mutating endpoint accepts a form post, or a cookie uses
     `SameSite=None`.
-
-<!-- kickoff: The accepted risks for this product, in the format above. Ask the owner for each one. Delete the example if it does not apply. -->
 
 To add an accepted risk, get the owner's approval in the PR. To remove one, fix
 the risk and delete the entry in the same change.

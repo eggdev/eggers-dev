@@ -38,8 +38,6 @@ Each line names the facts behind it. This journey proves the hard invariant
 - **Offline.** The job opens with the resume that the device holds. A new
   resume needs the server.
 
-<!-- kickoff: When the owner adds or corrects a fact after the resume exists, does the resume change, or does the owner ask for a new one? -->
-
 ## Proves
 
 When the model is connected, the journey `nothing-invented` writes the resume

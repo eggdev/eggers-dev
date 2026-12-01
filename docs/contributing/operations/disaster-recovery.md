@@ -18,8 +18,6 @@ is above the restored log gets `ServerBehind`. It drops its confirmed records
 and loads again from sync ID 0. It keeps its pending transactions and sends
 them again, so a write that the restore lost applies again.
 
-<!-- kickoff: A table: Store, Recovery point (the most data it may lose, such as 24 hours), Recovery time (how long a restore may take), Recovery path. One row for each store in the runtime map. -->
-
 ## What comes back
 
 Each store is on exactly one of these lists.
@@ -30,8 +28,6 @@ Each store is on exactly one of these lists.
    [normalized source of truth](../../principles/normalized-source-of-truth.md).
 3. **Accepted loss.** The owner accepts that this data can go, such as local
    logs. The entry says what users lose.
-
-<!-- kickoff: The three lists, one line for each store, with the command or backup that brings it back. -->
 
 ## A path counts only after a drill
 
@@ -46,8 +42,6 @@ its recovery target as unmet.
 - A production restore follows a drill of the same path. An incident restore
   with no proven path is a one-way door. See
   [two-way and one-way doors](../../principles/two-way-doors.md).
-
-<!-- kickoff: The link to the latest drill issue for each backed-up store. -->
 
 ## Separate credentials
 

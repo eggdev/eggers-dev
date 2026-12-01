@@ -19,17 +19,11 @@ async function app(tags: Array<string>) {
   await writeFile(path.join(root, 'apps/web/package.json'), JSON.stringify({ nx: { tags } }));
 }
 
-test('a project past kickoff with an app and no deploy fails the check', async () => {
+test('a project with an app and no deploy fails the check', async () => {
   await app(['platform:web']);
   await writeFile(path.join(root, 'clutch.yaml'), 'mode: doctor\n');
   expect(deployProblem(root)).toContain('names no `deploy:`');
   await writeFile(path.join(root, 'clutch.yaml'), configured);
-  expect(deployProblem(root)).toBeNull();
-});
-
-test('the template, before kickoff, needs no deploy', async () => {
-  await app(['platform:web']);
-  await writeFile(path.join(root, 'KICKOFF.md'), '# Kickoff\n');
   expect(deployProblem(root)).toBeNull();
 });
 

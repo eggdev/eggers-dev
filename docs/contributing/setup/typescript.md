@@ -34,8 +34,6 @@ Add a check target that runs the generator again and compares the output with
 the committed file. Then a stale copy fails on every machine. The template has
 no generated types, so it has no such target.
 
-<!-- kickoff: Each type generator: the command, the file it writes, and the Nx target and check that keep it current. Delete this slot when the project has no generator. -->
-
 ## A new project
 
 The [generators](./nx.md#generators) write the tsconfig files of a package or a

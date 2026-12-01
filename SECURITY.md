@@ -1,7 +1,5 @@
 # Security policy
 
-<!-- kickoff: confirm or change the response times and the supported branch for this project -->
-
 ## Report a vulnerability
 
 Report it privately through GitHub: open the repository's **Security** tab and

@@ -16,8 +16,6 @@ health endpoint each show it.
 | Only the UI is bad                         | Path A on the web service                         |
 | The deploy changed stored data or a secret | Path B                                            |
 
-<!-- kickoff: Replace the rows with the symptoms for this deployment. Name each service and the health URL that shows its SHA. -->
-
 ## 2. Choose the path
 
 | Path                 | What it does                                           | Time         |
@@ -49,8 +47,6 @@ If one is false, use Path B. Migrations only move forward. See
    fails. Start with the public service.
 5. Check health after each service. Do not wait for the end.
 6. Keep the freeze until Path B lands the same code on the main branch.
-
-<!-- kickoff: The commands to list versions, roll back one service and read its health, and the rollback order of the services. -->
 
 ## 4. Path B: forward fix
 

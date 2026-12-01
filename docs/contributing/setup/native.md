@@ -41,8 +41,6 @@ hosts:
   also builds. It runs the `prebuild:native` script of the app, then compiles a
   debug build for any simulator. A build needs no booted device.
 
-<!-- kickoff: The device host of this project: the machine that runs the simulators, how an agent session reaches it, and the DEVICE_HOST name. Add the adapter to `hosts` in tools/native/device-host.ts, with tests that use a fake. -->
-
 To run a Maestro flow on the booted device:
 
 ```sh

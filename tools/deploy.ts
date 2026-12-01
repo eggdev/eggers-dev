@@ -13,7 +13,7 @@ import { parse } from 'yaml';
  * - `prove` runs the core journeys on production, and runs them once more on
  *   a failure. A second failure marks the deploy red, and the session that
  *   merged reverts the PR or fixes forward.
- * - `check` fails a project past kickoff with a shippable app and no deploy.
+ * - `check` fails a project with a shippable app and no deploy.
  *
  * See docs/principles/proof-gates-code.md#a-gate-with-no-proof-fails.
  */
@@ -27,9 +27,9 @@ export function deployOf(root: string) {
   return (parse(readFileSync(file, 'utf-8')) as { deploy?: Deploy } | null)?.deploy ?? null;
 }
 
-/** The problem with a project past kickoff that ships an app and names no deploy, or null. */
+/** The problem with a project that ships an app and names no deploy, or null. */
 export function deployProblem(root: string) {
-  if (existsSync(path.join(root, 'KICKOFF.md')) || deployOf(root)) {
+  if (deployOf(root)) {
     return null;
   }
   const apps = path.join(root, 'apps');

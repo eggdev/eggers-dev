@@ -11,8 +11,6 @@ failure marks the deploy red. See
 [where journeys run](./verification.md#where-journeys-run) and
 [after a failed production proof](../operations/rollback.md#after-a-failed-production-proof).
 
-<!-- kickoff: The hosting for previews, the preview URL pattern, the workflow that deploys it, and what each preview gets of its own (database, storage, mail). Delete this page when the hosting cannot run previews, and say so in local-development.md. -->
-
 ## A healthy preview proves nothing about a flow
 
 A green health check shows that the preview started. It does not show that a
@@ -31,5 +29,3 @@ script that reads the wrong variable from deleting production.
 - Cleanup runs again safely. A resource that is already gone is a success.
 - A cleanup run reports one failure for all resources that it could not delete.
   It never stops at the first one.
-
-<!-- kickoff: The name guard function and the check that rejects a delete call without it. Until the check exists, agent review flags an unguarded delete. -->

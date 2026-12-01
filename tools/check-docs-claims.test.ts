@@ -9,7 +9,7 @@ const enforcers: Enforcers = {
     'check-file-size',
     'no-reexports',
     'repo-imports/no-reexports',
-    'guard-guardrails',
+    'guard-dev-servers',
   ]),
   root: '/nowhere',
 };
@@ -34,7 +34,7 @@ test('a named enforcer that does not exist fails, and one that exists passes', (
   ]);
   expect(problems('`check-file-size` rejects a file over its budget.\n')).toEqual([]);
   expect(problems('`repo-imports/no-reexports` rejects each `export ... from`.\n')).toEqual([]);
-  expect(problems('Codex cannot ask. `guard-guardrails` refuses the edit.\n')).toEqual([]);
+  expect(problems('Codex cannot ask. `guard-dev-servers` refuses the command.\n')).toEqual([]);
 });
 
 test('plain words for real targets back a claim, and prose that only mentions a test passes', () => {
@@ -58,9 +58,9 @@ test('the check reads targets, lint rules and hooks from the repository', async 
       {
         'package.json': JSON.stringify({ nx: { targets: { 'check-file-size': {} } } }),
         'oxlint.config.ts': "export default { rules: { 'repo-imports/no-reexports': 'error' } };",
-        '.agents/hooks/guard-guardrails.ts': '',
+        '.agents/hooks/guard-dev-servers.ts': '',
         'docs/contributing/a.md':
-          '`check-file-size` rejects big files. `no-reexports` rejects re-exports. `guard-guardrails` refuses edits.\n\nA check rejects a missing helper.\n',
+          '`check-file-size` rejects big files. `no-reexports` rejects re-exports. `guard-dev-servers` refuses edits.\n\nA check rejects a missing helper.\n',
       },
       checkDocsClaims,
     ),

@@ -5,10 +5,6 @@ This folder describes how the system works. Read
 [decision records](../decisions/index.md) before you propose a new primitive,
 surface or storage home.
 
-## Runtime map
-
-<!-- kickoff: A table: Unit, Public surface, Owns, Binds. One row for each deployed thing (app, API, worker, queue) and each store (database, object storage, cache). Binds names the other units and stores that this unit calls. -->
-
 ## Modules
 
 The [primitives registry](./primitives.yaml) is the list of primitives. Each
@@ -21,8 +17,6 @@ has no file.
 
 The registry never records dependencies between primitives. Nx derives them
 from the imports. Run `mise exec -- bun nx graph` to see them.
-
-<!-- kickoff: Two or three sentences: the primitives of the product and how they fit together. The registry holds the full list. -->
 
 The import rules are in [import boundaries](../import-boundaries.md).
 
@@ -105,8 +99,6 @@ feature folder with other parts. The
 | `apps/api/src/space.ts`        | The API composition root: database driver, actor, the Durable Object |
 | `apps/api/src/packages.ts`     | The server half of each package, written by `nx sync`                |
 
-<!-- kickoff: One line for each other entry point, router and composition root: the file and what it starts. -->
-
 ## Pages
 
 - [Server](./server.md): Effect services, Layers, edges, errors, SQL and the
@@ -151,8 +143,6 @@ The user journeys walk each user through the screens, one page each:
   change how the studio writes a resume
 - [A stranger reaches the studio](./stranger-reaches-the-studio.md): open it
   before you change Cloudflare Access or a studio command
-
-<!-- kickoff: One link for each package with real rules, such as the daily pull of job boards and the model work, with when to open it. -->
 
 ## Page shape
 

@@ -26,8 +26,6 @@ The template ships the native row. `apps/app` uses One with Expo and React Nativ
 It styles with NativeWind 5 and Tailwind 4.3.3, on the web, iOS and Android. The
 kickoff profile picks the row. See [client profiles](./client.md#profiles).
 
-<!-- kickoff: For a native profile, the Tailwind binding for React Native and its version. Delete this slot for a web-only project. -->
-
 ## Roles
 
 These names are the same in every project. A project sets their values. It

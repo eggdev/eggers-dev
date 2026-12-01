@@ -1,12 +1,11 @@
-# <!-- kickoff: product name --> agent index
+# Eggers.dev agent index
 
-<!-- kickoff: One sentence: what the product is and who it is for. -->
+Eggers.dev holds one body of information about its owner: a public page for visitors, and a studio where the owner adds to it.
 
 `mise exec -- bun run validate` runs every check. Run it before you say a change is done.
 
 This file is a map, not the docs. Open the page that owns the task:
 
-- Not defined yet: read [KICKOFF.md](./KICKOFF.md) first. In the template repository, work on the starter and tooling is allowed. In a project, run kickoff first, and ask the owner before product work while `KICKOFF.md` exists.
 - Project intent: [docs/contributing/project-intent.md](./docs/contributing/project-intent.md)
 - Contributor documentation map:
   [docs/contributing/index.md](./docs/contributing/index.md)

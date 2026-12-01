@@ -52,8 +52,6 @@ A record amended more than once lists each amending record:
 
 ## Steering list
 
-<!-- kickoff: One line for each record that kickoff wrote: the number as a link, then the no in one sentence. -->
-
 - [0001](./0001-allow-shrink-only-ratchets.md): a repository may keep a shrink-only ratchet baseline for a rule it adopts. No other baseline of old violations.
 - [0002](./0002-merge-most-prs-with-no-human.md): 80% of PRs merge with no human. No person reviews a change outside the hard core unless a deterministic check finds a weaker journey or budget.
 - [0004](./0004-no-design-canvas-tool-for-proposals.md): no design canvas tool, such as Pencil or Paper. Design proposals render in the app, on the real design system.

@@ -9,8 +9,6 @@ type: reference
 
 ## Contact support
 
-<!-- kickoff: How users reach support: the support page URL, the support email, and what to include in the first message. -->
-
 Find the heading that matches what you see. If none matches, contact support.
 
 ## How each entry reads
@@ -31,8 +29,6 @@ in again.
 3. If the error comes back in less than an hour, contact support with the time
    you saw it.
 ```
-
-<!-- kickoff: The entries, one H2 each, in the shape above. Start with the problems support sees most. -->
 
 ## For support and agents: what to ask the user for
 
