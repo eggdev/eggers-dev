@@ -33,3 +33,13 @@ about the person. Separate facts can be pointed to, corrected and used again.
 - What the public chat answers from: everything that is not marked "Private", with the website
   of each public role's employer.
 - The Learning of each project, which is the insight the owner shares.
+
+## Technologies
+
+- **Found, never invented.** The studio finds a technology only where the project's text or its
+  facts name it. It finds the name or a known alias, such as "Postgres" for PostgreSQL. A short word
+  that is also plain English, such as "go", needs its case and a context, such as "in Go". Each
+  suggestion keeps the passage that names it.
+- **The owner decides.** A suggestion counts for nothing until the owner confirms it. A dismissed
+  suggestion is remembered, and the studio never suggests it again. A removed technology is
+  remembered the same way.

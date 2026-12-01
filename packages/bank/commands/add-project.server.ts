@@ -1,11 +1,13 @@
 import { addProject } from '@repo/bank/contract/bank';
+import { queueTechnologies } from '@repo/bank/jobs/find-technologies';
 import { findRole, projectChange, projectToRow, saveProject } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
 /**
  * Writes a new project in a role of the actor's organization, or in no
- * role when `roleId` is ''. A role that does not exist is refused.
+ * role when `roleId` is ''. A role that does not exist is refused. A project
+ * with text asks for a search of its technologies.
  */
 export const addProjectServer = serverChange(addProject, {
   run: (input, { db, actor, refuse }) =>
@@ -27,6 +29,14 @@ export const addProjectServer = serverChange(addProject, {
         createdAt: now,
         updatedAt: now,
       };
-      return [projectChange(yield* saveProject(db, projectToRow(project, actor.organizationId)))];
+      const saved = yield* saveProject(db, projectToRow(project, actor.organizationId));
+      if (
+        [project.name, project.context, project.action, project.result, project.learning].some(
+          (part) => part.trim() !== '',
+        )
+      ) {
+        yield* queueTechnologies(db, actor.organizationId, project.id);
+      }
+      return [projectChange(saved)];
     }),
 });

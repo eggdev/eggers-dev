@@ -2,6 +2,7 @@ import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { oneOf, optional, text } from '@repo/sync/contract/fields';
+import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
@@ -351,6 +352,15 @@ export const removeTechnology = command('bank/remove-technology', {
 });
 
 /**
+ * Finds the technologies in the text and the facts of one project, and
+ * writes each new one as a suggestion. A change to the text or the facts
+ * asks for it, after a pause, so a run of edits asks once.
+ */
+export const findTechnologiesJob = job('bank/find-technologies', {
+  payload: { projectId: 'string' },
+});
+
+/**
  * The public read of the bank: what a visitor may know, and nothing else.
  * The public page calls it from the server for each request.
  */
@@ -380,6 +390,6 @@ export const bankContract = defineContract('bank', {
     removeTechnology,
   ],
   loads: [],
-  jobs: [],
+  jobs: [findTechnologiesJob],
   routes: [readPublicBank],
 });

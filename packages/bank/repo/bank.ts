@@ -224,6 +224,14 @@ export function projectIdsOf(db: DrizzleDatabase, organizationId: string, roleId
     .pipe(Effect.map((rows) => rows.map((row) => row.id)));
 }
 
+/** The facts of one project. */
+export function factsOfProject(db: DrizzleDatabase, organizationId: string, projectId: string) {
+  return db
+    .select()
+    .from(bankFacts)
+    .where(and(eq(bankFacts.organizationId, organizationId), eq(bankFacts.projectId, projectId)));
+}
+
 /** Every role, project, fact and technology of an organization, as records. */
 export function readBank(db: DrizzleDatabase, organizationId: string) {
   return Effect.all({

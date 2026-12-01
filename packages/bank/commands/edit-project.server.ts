@@ -1,4 +1,5 @@
 import { editProject } from '@repo/bank/contract/bank';
+import { queueTechnologies } from '@repo/bank/jobs/find-technologies';
 import {
   findProject,
   findRole,
@@ -10,9 +11,13 @@ import {
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
+/** The fields of a project whose words the search of technologies reads. */
+const textParts = ['name', 'context', 'action', 'result', 'learning'] as const;
+
 /**
  * Writes the fields of a project that the input names. A move to a role
- * that does not exist is refused.
+ * that does not exist is refused. A change to its words asks for a search
+ * of its technologies.
  */
 export const editProjectServer = serverChange(editProject, {
   run: (input, { db, actor, refuse }) =>
@@ -39,6 +44,10 @@ export const editProjectServer = serverChange(editProject, {
         active: input.active ?? current.active ?? false,
         updatedAt: now,
       };
-      return [projectChange(yield* saveProject(db, projectToRow(next, actor.organizationId)))];
+      const saved = yield* saveProject(db, projectToRow(next, actor.organizationId));
+      if (textParts.some((part) => next[part] !== current[part])) {
+        yield* queueTechnologies(db, actor.organizationId, next.id);
+      }
+      return [projectChange(saved)];
     }),
 });
