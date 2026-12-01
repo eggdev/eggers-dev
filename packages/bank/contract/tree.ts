@@ -1,4 +1,4 @@
-import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 
 /**
  * The bank as a tree: each role with its projects, and each project with its
@@ -90,17 +90,25 @@ export function factCountOf(tree: BankTree): number {
  * latest change. An edit, an add or a delete changes it. A fit rating keeps
  * the mark of the bank it read, so the studio can tell that the bank changed
  * since. The studio and the server both compute it, from the same records.
+ *
+ * A fit rating reads the confirmed technologies too, so it passes them: the
+ * mark then counts them, and a confirmed, removed or dismissed technology
+ * changes it. A suggestion does not count. A resume reads no technology and
+ * passes none, so its mark stays as it was.
  */
 export function bankVersionOf(
   roles: ReadonlyArray<Role>,
   projects: ReadonlyArray<Project>,
   facts: ReadonlyArray<Fact>,
+  technologies?: ReadonlyArray<ProjectTechnology>,
 ): string {
+  const confirmed = technologies?.filter((chip) => chip.status === 'confirmed') ?? [];
   let lastChange = '';
-  for (const item of [...roles, ...projects, ...facts]) {
+  for (const item of [...roles, ...projects, ...facts, ...confirmed]) {
     if (item.updatedAt > lastChange) {
       lastChange = item.updatedAt;
     }
   }
-  return `${roles.length}.${projects.length}.${facts.length}:${lastChange}`;
+  const counts = [roles.length, projects.length, facts.length];
+  return `${(technologies ? [...counts, confirmed.length] : counts).join('.')}:${lastChange}`;
 }

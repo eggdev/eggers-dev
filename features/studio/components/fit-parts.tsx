@@ -1,6 +1,7 @@
 import { timeLabel } from '@features/studio/components/job-parts';
 import { SectionTitle } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
+import { PostingTechnologies } from '@features/studio/components/technology-parts';
 import { studioPaths } from '@features/studio/gate';
 import { factRecord } from '@repo/bank/contract/bank';
 import { useBankVersion } from '@repo/bank/ui/use-bank';
@@ -16,7 +17,8 @@ import { View } from 'react-native';
 
 /*
  * The fit rating on the job screen: the score, the recommendation and the
- * summary, the strengths with the bank's own facts, the gaps, and each state
+ * summary, the posting's technologies matched with the bank, the strengths
+ * with the bank's own facts, the gaps, and each state
  * of a rating that is not done. The layout is the one of the app shell
  * proposal, on real records.
  */
@@ -178,6 +180,24 @@ function Strengths({ fit }: { readonly fit: Fit }) {
   );
 }
 
+/**
+ * The technologies that the posting names, matched with the confirmed ones
+ * of the bank. A rating made before the match existed has none, and shows
+ * nothing.
+ */
+function Technologies({ fit }: { readonly fit: Fit }) {
+  const technologies = fit.technologies ?? [];
+  if (technologies.length === 0) {
+    return null;
+  }
+  return (
+    <View className="gap-3">
+      <SectionTitle>Technologies</SectionTitle>
+      <PostingTechnologies technologies={technologies} />
+    </View>
+  );
+}
+
 /** The gaps: what the job asks for that the bank does not show. */
 function Gaps({ fit }: { readonly fit: Fit }) {
   if (fit.gaps.length === 0) {
@@ -294,7 +314,7 @@ export function FitPanel({ job }: { readonly job: Job }) {
   const fit = useFit(job.id);
   const connected = useModelConnected() !== false;
   const factCount = useRecords(factRecord).filter((fact) => fact.text.trim() !== '').length;
-  const bankVersion = useBankVersion();
+  const bankVersion = useBankVersion({ technologies: true });
   const { Link } = useStudioRouter();
   const rated = fit !== undefined && fit.score > 0 && fit.state !== 'failed';
   const inputs = { job, fit, connected, factCount, rated };
@@ -323,6 +343,7 @@ export function FitPanel({ job }: { readonly job: Job }) {
               ) : undefined
             }
           />
+          <Technologies fit={fit} />
           <Strengths fit={fit} />
           <Gaps fit={fit} />
         </>

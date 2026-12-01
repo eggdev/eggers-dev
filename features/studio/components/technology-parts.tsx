@@ -302,3 +302,89 @@ export function TechnologySummary({ uses }: { readonly uses: ReadonlyArray<Techn
     </View>
   );
 }
+
+/** One technology of a posting, matched with the bank: `count` 0 is one the bank lacks. */
+type PostingTechnology = {
+  readonly key: string;
+  readonly name: string;
+  readonly count: number;
+};
+
+const projectsLabel = (count: number) => (count === 1 ? '1 project' : `${count} projects`);
+
+/**
+ * The technologies of a posting on its fit rating: first the ones in the
+ * bank, each with the number of projects that use it, then the ones the bank
+ * lacks, as dashed chips under their own label. It shows nothing for a
+ * posting that names none. It shows with the rest of the rating, so it moves
+ * nothing below it as it appears.
+ */
+export function PostingTechnologies({
+  technologies,
+}: {
+  readonly technologies: ReadonlyArray<PostingTechnology>;
+}) {
+  if (technologies.length === 0) {
+    return null;
+  }
+  const matched = technologies.filter((technology) => technology.count > 0);
+  const missing = technologies.filter((technology) => technology.count === 0);
+  return (
+    <View className="gap-3">
+      {matched.length > 0 ? (
+        <View className="gap-2">
+          <Text variant="caption" tone="subtle">
+            In your bank
+          </Text>
+          <View
+            role="list"
+            aria-label="Technologies in your bank"
+            className="flex-row flex-wrap gap-2"
+          >
+            {matched.map((technology) => (
+              <View
+                role="listitem"
+                key={technology.key}
+                aria-label={`${technology.name}, ${projectsLabel(technology.count)}`}
+                className={cn(chip, 'gap-2 border-line bg-surface pr-3')}
+              >
+                <Text variant="caption" className="font-medium">
+                  {technology.name}
+                </Text>
+                <Text variant="caption" tone="subtle" className="tabular-nums">
+                  {projectsLabel(technology.count)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {missing.length > 0 ? (
+        <View className="gap-2">
+          <Text variant="caption" tone="subtle">
+            Not in your bank
+          </Text>
+          <View
+            role="list"
+            aria-label="Technologies not in your bank"
+            className="flex-row flex-wrap gap-2"
+          >
+            {missing.map((technology) => (
+              <View
+                role="listitem"
+                key={technology.key}
+                aria-label={`${technology.name}, not in your bank`}
+                className={cn(chip, 'gap-1.5 border-dashed border-line-strong bg-transparent pr-3')}
+              >
+                <Icon name="x" className="text-fg-subtle" />
+                <Text variant="caption" tone="muted" className="font-medium">
+                  {technology.name}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}

@@ -155,7 +155,10 @@ profile form: the pause, the save on blur and the status line.
   project. It lists the projects the latest first (`latestFirst`), and the
   roles they belong to. `publicTechnologiesOf` takes the same arguments and
   leaves out each private project, each project of a private role and each
-  project whose role is gone.
+  project whose role is gone; `publicProjectsOf` picks those projects. The
+  fit rating reads `technologiesOf` of the whole bank, and the public chat
+  reads `publicTechnologySummaryOf` of `contract/public-technologies.ts`,
+  which counts with `publicTechnologiesOf`.
 
 ## What is public
 

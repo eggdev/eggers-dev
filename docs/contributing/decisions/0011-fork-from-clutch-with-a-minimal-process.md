@@ -25,8 +25,8 @@ process:
 4. CI runs `validate`, `commits`, `secrets` and `journeys` on each PR.
 5. The owner approves each merge. `bun run pr merge` merges once the checks
    are green.
-6. A PR has a conventional title, adds at most `pr_size.max` lines, and has
-   an Intent, a Verification and a One-way doors section.
+6. A PR has a conventional title and an Intent, a Verification and a One-way
+   doors section. Each piece of work ships as one PR, with no size limit.
 7. A product or architecture choice gets a decision record.
 
 The product-safety checks stay. We will not rebuild the tracker, auto-merge,

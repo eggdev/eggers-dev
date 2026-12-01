@@ -20,7 +20,15 @@ const run = <A, E>(...args: Parameters<typeof withChat<A, E>>) =>
 const at = '2026-11-21T12:00:00.000Z';
 
 /** The words of each private part, which no prompt and no answer may hold. */
-const secrets = ['Lanternfish', 'Cobalt Ledger', 'churn number of 41%', 'Mirelight'];
+const secrets = [
+  'Lanternfish',
+  'Cobalt Ledger',
+  'churn number of 41%',
+  'Mirelight',
+  'Ledger sync',
+  'Elixir',
+  'Haskell',
+];
 
 test('a private role, project or fact never reaches the prompt, and the answer streams with done', async () => {
   const model = fakeModel();
@@ -49,9 +57,33 @@ test('a private role, project or fact never reaches the prompt, and the answer s
   expect(talk?.context).toContain('Quillfeather Systems');
   expect(talk?.context).toContain('Says "shipped" a lot.');
   expect(talk?.context).toContain('robin@example.com');
+  // The technology summary counts the public project only.
+  expect(talk?.context).toContain('- Next.js: 1 project. Latest: "Payments queue".');
   const prompt = `${talk?.instructions}\n${talk?.context}`;
   for (const secret of secrets) {
     expect(prompt).not.toContain(secret);
+  }
+});
+
+test("a question that names a private project's technology gets no count of it", async () => {
+  const model = fakeModel();
+  model.answer({ text: 'I have not shared that. You can ask me directly.' });
+  await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* ask(askPublicRouteWith({ windows: visitorLimit() }), {
+        question: 'How many projects has Robin used Elixir, Haskell or Next.js on?',
+        turns: [],
+      });
+    }),
+  );
+  const context = model.chats[0]?.context ?? '';
+  expect(context).toContain('- Next.js: 1 project.');
+  expect(context).toContain('- Elixir: no public project lists it.');
+  expect(context).toContain('- Haskell: no public project lists it.');
+  for (const secret of ['Lanternfish', 'Ledger sync', 'Elixir: 1', 'Haskell: 1', 'Next.js: 2']) {
+    expect(context).not.toContain(secret);
   }
 });
 

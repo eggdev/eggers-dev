@@ -30,6 +30,10 @@ export const jobsLimits = {
   fitSummary: 600,
   fitLine: 300,
   fitLines: 6,
+  /** The most technologies of one posting that a rating matches. */
+  fitTechnologies: 30,
+  /** The latest projects that a rating keeps for each matched technology. */
+  fitTechnologyProjects: 3,
 } as const;
 
 /** The stages of a job, in the order the owner moves a job through them. */
@@ -169,6 +173,10 @@ const fitLine = text({ max: jobsLimits.fitLine });
  * sentence. `bankVersion` is `bankVersionOf` of the bank the rating read, so
  * the studio can tell that the bank changed since. A new rating keeps the
  * fields of the last one while it runs.
+ * `technologies` matches each technology of the posting with the owner's
+ * confirmed ones, private projects too: `count` projects use it, 0 when the
+ * bank lacks it, and `projectIds` are the latest of them. It came after the
+ * first release, so read a missing one as none.
  */
 export const fitRecord = record('Fit', {
   fields: {
@@ -180,6 +188,9 @@ export const fitRecord = record('Fit', {
     summary: text({ max: jobsLimits.fitSummary }),
     strengths: list(shape({ text: fitLine, factIds: list('string') })),
     gaps: list(fitLine),
+    technologies: optional(
+      list(shape({ key: 'string', name: 'string', count: 'integer', projectIds: list('string') })),
+    ),
     bankVersion: 'string',
     requestedAt: 'string',
     ratedAt: 'string',

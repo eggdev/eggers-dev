@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "9c7cd7ddf417f7a9",
-  "since": "0b0415c998aa1e15",
+  "digest": "6d74b8b3d508865f",
+  "since": "9c7cd7ddf417f7a9",
   "breaks": [],
   "records": [
     {
@@ -83,6 +83,24 @@
           "kind": "string",
           "min": 0,
           "max": 600
+        },
+        "technologies": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "count": "integer",
+                "key": "string",
+                "name": "string",
+                "projectIds": {
+                  "kind": "list",
+                  "of": "string"
+                }
+              }
+            }
+          }
         }
       },
       "groups": ["org:{organizationId}"]

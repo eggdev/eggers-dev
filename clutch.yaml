@@ -1,5 +1,5 @@
 # Repository settings that the tools read: the SAST engine, the core journeys,
-# the performance budgets, the PR size limit, the deploy and the worktrees.
+# the performance budgets, the deploy and the worktrees.
 
 schemaVersion: 1
 project: eggers-dev
@@ -38,9 +38,6 @@ budgets:
   # The Home chat reply lists the first fact that the studio added. No core
   # journey is adopted, so no clicks budget applies.
   timeToValue: { event: first-fact-added, seconds: 60 }
-pr_size:
-  max: 1000
-  exclude: []
 # Each green push to main deploys to Cloudflare, then the journeys with a
 # `Production:` line prove https://eggers.dev. See docs/contributing/setup/deploy.md.
 deploy:

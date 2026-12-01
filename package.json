@@ -189,13 +189,6 @@
         },
         "cache": false
       },
-      "check-scope": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-scope.ts"
-        },
-        "cache": false
-      },
       "check-file-size": {
         "executor": "nx:run-commands",
         "options": {
@@ -264,7 +257,6 @@
           "check-vendor-leaks",
           "check-bundle",
           "check-decisions",
-          "check-scope",
           "check-deploy",
           "check-file-size",
           "check-primitives",

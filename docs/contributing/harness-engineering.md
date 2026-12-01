@@ -86,26 +86,24 @@ makes one stronger merges like any other.
 
 Each escape hatch lives in a file, so the review sees it:
 
-| Escape hatch                                                                                      | Where it lives                                                                                     |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| An override that turns a lint rule off                                                            | `oxlint.config.ts`                                                                                 |
-| A raised file-size budget                                                                         | `tools/file-size-budgets.json`                                                                     |
-| A screenshot baseline replaced with CI's shot                                                     | `bun run visual pull`, which rewrites `__screenshots__/*.png`; the PR body gives the reason        |
-| Pixel noise a screenshot may show without a baseline change                                       | `maxDiffPixelRatio` in `packages/journeys/testing/visual.ts`: 0.1% of the pixels                   |
-| A core journey failure state that the product does not have                                       | `clutch.yaml`, `coreJourneys.<name>.without`, with a reason for each one                           |
-| A file that the PR size limit does not count: lockfiles, screenshots, the snapshot of a migration | `tools/check-scope.ts`, `alwaysExcluded`                                                           |
-| A knip ignore or entry                                                                            | `knip.jsonc`                                                                                       |
-| An import exception                                                                               | `primitives.yaml`, `exceptions`                                                                    |
-| A transaction-safe service                                                                        | `primitives.yaml`, `transactionSafe`                                                               |
-| A dependency override                                                                             | `tools/dependency-overrides.yaml`                                                                  |
-| Files whose change alone skips the SAST scan                                                      | `.github/workflows/sast.yml`, the Skip a docs-only pull request step                               |
-| A zizmor finding the owner accepted                                                               | `# zizmor: ignore[<audit>]` in the workflow                                                        |
-| A branch that a workflow pushes with no Git hook                                                  | The install with `--ignore-scripts`, or `core.hooksPath` in the push step, in `.github/workflows/` |
-| A Semgrep false positive                                                                          | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
-| A Semgrep rule off for the whole repository                                                       | `sast.yml`, `--exclude-rule`                                                                       |
-| Files kept out of the PR size count                                                               | `clutch.yaml`, `pr_size.exclude`                                                                   |
-| Which app a web journey drives, with several web apps                                             | `clutch.yaml`, `journeys.webApp`                                                                   |
-| The iOS lane of CI, which is off until a repository turns it on                                   | `.github/workflows/ci.yml`, the `if` of `native-ios`: the variable `CLUTCH_IOS_LANE`               |
+| Escape hatch                                                    | Where it lives                                                                                     |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| An override that turns a lint rule off                          | `oxlint.config.ts`                                                                                 |
+| A raised file-size budget                                       | `tools/file-size-budgets.json`                                                                     |
+| A screenshot baseline replaced with CI's shot                   | `bun run visual pull`, which rewrites `__screenshots__/*.png`; the PR body gives the reason        |
+| Pixel noise a screenshot may show without a baseline change     | `maxDiffPixelRatio` in `packages/journeys/testing/visual.ts`: 0.1% of the pixels                   |
+| A core journey failure state that the product does not have     | `clutch.yaml`, `coreJourneys.<name>.without`, with a reason for each one                           |
+| A knip ignore or entry                                          | `knip.jsonc`                                                                                       |
+| An import exception                                             | `primitives.yaml`, `exceptions`                                                                    |
+| A transaction-safe service                                      | `primitives.yaml`, `transactionSafe`                                                               |
+| A dependency override                                           | `tools/dependency-overrides.yaml`                                                                  |
+| Files whose change alone skips the SAST scan                    | `.github/workflows/sast.yml`, the Skip a docs-only pull request step                               |
+| A zizmor finding the owner accepted                             | `# zizmor: ignore[<audit>]` in the workflow                                                        |
+| A branch that a workflow pushes with no Git hook                | The install with `--ignore-scripts`, or `core.hooksPath` in the push step, in `.github/workflows/` |
+| A Semgrep false positive                                        | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
+| A Semgrep rule off for the whole repository                     | `sast.yml`, `--exclude-rule`                                                                       |
+| Which app a web journey drives, with several web apps           | `clutch.yaml`, `journeys.webApp`                                                                   |
+| The iOS lane of CI, which is off until a repository turns it on | `.github/workflows/ci.yml`, the `if` of `native-ios`: the variable `CLUTCH_IOS_LANE`               |
 
 The value of `CLUTCH_IOS_LANE` is a GitHub setting, not a file. The review sees a
 change to the `if`, and it does not see a change to the value.

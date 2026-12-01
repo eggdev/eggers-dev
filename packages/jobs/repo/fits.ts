@@ -44,6 +44,12 @@ function fitToRecord(row: FitRow): Fit {
       factIds: [...strength.factIds],
     })),
     gaps: row.gaps,
+    technologies: row.technologies.map((technology) => ({
+      key: technology.key,
+      name: technology.name,
+      count: technology.count,
+      projectIds: [...technology.projectIds],
+    })),
     bankVersion: row.bankVersion,
     requestedAt: row.requestedAt.toISOString(),
     ratedAt: iso(row.ratedAt),
