@@ -210,7 +210,7 @@ test('a package, a command and a feature pass lint, the structure check and the 
   expect(tree.listChanges().map((change) => change.path)).not.toContain('apps/api/src/packages.ts');
   expect(tree.listChanges().map((change) => change.path)).not.toContain('apps/app/lib/packages.ts');
   expect(tree.read('packages/billing/repo/schema.ts', 'utf-8')).toContain(
-    "export const invoiceRecords = pgTable('invoice', {",
+    "export const invoiceRecords = sqliteTable('invoice', {",
   );
   expect(tree.exists('packages/billing/repo/invoice.test.ts')).toBe(true);
   expect(tree.children('packages/billing/repo/migrations')).toEqual(['.gitkeep']);
@@ -353,7 +353,7 @@ test('a record gets a table only in a package with repo/, and only drizzle-kit w
   recordGenerator(tree, { package: 'ledger', name: 'account', group: 'org' });
   recordGenerator(tree, { package: 'drafts', name: 'draft', group: 'org' });
   expect(tree.read('packages/ledger/repo/schema.ts', 'utf-8')).toContain(
-    "export const accountRecords = pgTable('account', {",
+    "export const accountRecords = sqliteTable('account', {",
   );
   expect(tree.exists('packages/ledger/repo/account.ts')).toBe(true);
   expect(tree.exists('packages/drafts/repo')).toBe(false);

@@ -1,14 +1,19 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
- * Only drizzle-kit writes migrations. For each package with a
+ * Only drizzle-kit writes migrations, for SQLite. For each package with a
  * `drizzle.config.ts`, this check rejects:
  *
+ * - a config whose dialect is not `sqlite`: the Durable Object holds every
+ *   table in SQLite
  * - a schema change with no migration, from `drizzle-kit check`
  * - an entry in `repo/migrations/` that drizzle-kit did not write: each one is
  *   a `<14-digit timestamp>_<name>/` folder with `migration.sql` and
  *   `snapshot.json`, and nothing else
+ * - a `repo/migrations.ts` that does not import the `migration.sql` of each
+ *   folder, or imports anything else. A Worker has no file system, so a
+ *   migration that this file leaves out never reaches the bundle.
  *
  * See docs/contributing/setup/migrations.md.
  */
@@ -58,39 +63,125 @@ export function layoutProblems(root: string, folder: string): Array<string> {
   return problems;
 }
 
+/** A config that does not say `dialect: 'sqlite'`. */
+export function dialectProblems(root: string, folder: string): Array<string> {
+  const config = readFileSync(path.join(root, folder, 'drizzle.config.ts'), 'utf-8');
+  return /dialect:\s*['"]sqlite['"]/u.test(config)
+    ? []
+    : [
+        `${folder}/drizzle.config.ts: set \`dialect: 'sqlite'\`. Every table lives in the SQLite of the Durable Object.`,
+      ];
+}
+
+/** The migration folders of a package, oldest first. */
+const migrationFolders = (root: string, folder: string) =>
+  readdirSync(path.join(root, folder, 'repo', 'migrations'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && folderName.test(entry.name))
+    .map((entry) => entry.name)
+    .toSorted();
+
+/**
+ * What `repo/migrations.ts` gets wrong: it must import the `migration.sql` of
+ * each migration folder, and nothing else.
+ */
+export function bundleProblems(root: string, folder: string): Array<string> {
+  const file = `${folder}/repo/migrations.ts`;
+  const name = path.basename(folder);
+  const wanted = migrationFolders(root, folder).map(
+    (migration) => `@repo/${name}/repo/migrations/${migration}/migration.sql`,
+  );
+  const fix = `It imports each \`migration.sql\` as text, \`import <name> from '@repo/${name}/repo/migrations/<folder>/migration.sql'\`, and exports them by folder name in \`migrations\`.`;
+  if (!existsSync(path.join(root, file))) {
+    return [`${file} is missing. ${fix}`];
+  }
+  const text = readFileSync(path.join(root, file), 'utf-8');
+  const imported = [...text.matchAll(/^import\s(?:[^'"]*?\sfrom\s)?['"]([^'"]+)['"]/gmu)].map(
+    (match) => match[1] ?? '',
+  );
+  return [
+    ...wanted
+      .filter((specifier) => !imported.includes(specifier))
+      .map(
+        (specifier) => `${file}: does not import ${specifier}, so the Worker never runs it. ${fix}`,
+      ),
+    ...imported
+      .filter((specifier) => !wanted.includes(specifier))
+      .map(
+        (specifier) =>
+          `${file}: imports ${specifier}, but it imports only the migrations of \`repo/migrations/\`. ${fix}`,
+      ),
+  ];
+}
+
 type CheckOutput = {
   status?: string;
   warnings?: Array<{ kind?: string; message?: string }>;
   errors?: Array<{ message?: string }>;
+  statements?: Array<unknown>;
 };
 
-/** What `drizzle-kit check` says about one package, as problems. */
-export function drizzleProblems(root: string, folder: string): Array<string> {
-  const run = Bun.spawnSync(
-    [path.join(root, 'node_modules/.bin/drizzle-kit'), 'check', '--output', 'json'],
-    { cwd: path.join(root, folder) },
-  );
+/** Runs drizzle-kit in a package with JSON output, and reads its last line. */
+function drizzleKit(root: string, folder: string, args: Array<string>) {
+  const run = Bun.spawnSync([path.join(root, 'node_modules/.bin/drizzle-kit'), ...args], {
+    cwd: path.join(root, folder),
+  });
   const text = run.stdout.toString().trim();
-  let output: CheckOutput;
   try {
-    output = JSON.parse(text.split('\n').at(-1) ?? '');
+    const output: CheckOutput = JSON.parse(text.split('\n').at(-1) ?? '');
+    return { output };
   } catch {
-    return [`${folder}: drizzle-kit check failed. ${run.stderr.toString().trim() || text}`];
+    return {
+      failed: `${folder}: drizzle-kit ${args[0]} failed. ${run.stderr.toString().trim() || text}`,
+    };
   }
-  const notes = [...(output.warnings ?? []), ...(output.errors ?? [])].map(
-    (note) =>
-      `${folder}: ${note.message ?? 'drizzle-kit check found a problem.'} Run \`mise exec -- bun nx run @repo/${path.basename(folder)}:db-generate\`, and commit the migration.`,
+}
+
+/**
+ * What drizzle-kit says about one package, as problems. `check` reads the
+ * migrations folder. For SQLite it does not compare the schema with the
+ * migrations, so a dry run of `generate` does: any statement it plans is a
+ * schema change with no migration.
+ */
+export function drizzleProblems(root: string, folder: string): Array<string> {
+  const fix = `Run \`mise exec -- bun nx run @repo/${path.basename(folder)}:db-generate\`, and commit the migration.`;
+  const checked = drizzleKit(root, folder, ['check', '--output', 'json']);
+  if (checked.failed !== undefined) {
+    return [checked.failed];
+  }
+  const notes = [...(checked.output.warnings ?? []), ...(checked.output.errors ?? [])].map(
+    (note) => `${folder}: ${note.message ?? 'drizzle-kit check found a problem.'} ${fix}`,
   );
-  if (output.status !== 'ok' && !notes.length) {
-    notes.push(`${folder}: drizzle-kit check returned \`${output.status}\`.`);
+  if (checked.output.status !== 'ok' && !notes.length) {
+    notes.push(`${folder}: drizzle-kit check returned \`${checked.output.status}\`.`);
   }
-  return notes;
+  if (notes.length) {
+    return notes;
+  }
+  const planned = drizzleKit(root, folder, ['generate', '--explain', '--output', 'json']);
+  if (planned.failed !== undefined) {
+    return [planned.failed];
+  }
+  const statements = planned.output.statements?.length ?? 0;
+  if (planned.output.status === 'no_changes' || statements === 0) {
+    return [];
+  }
+  const newest = migrationFolders(root, folder).at(-1);
+  return [
+    `${folder}: The schema differs from the migrations${newest ? `. The newest migration is ${newest}` : ''}, by ${statements} statement${statements === 1 ? '' : 's'}. ${fix}`,
+  ];
 }
 
 export function checkDb(root: string): Array<string> {
   return databasePackages(root).flatMap((folder) => {
+    const config = dialectProblems(root, folder);
+    if (config.length) {
+      return config;
+    }
     const layout = layoutProblems(root, folder);
-    return layout.length ? layout : drizzleProblems(root, folder);
+    if (layout.length) {
+      return layout;
+    }
+    return [...bundleProblems(root, folder), ...drizzleProblems(root, folder)];
   });
 }
 

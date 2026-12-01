@@ -63,3 +63,57 @@ test('a repository with no origin/main has no merged migrations', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('a reset in the reviewed list may delete merged migrations, and a listed path that still exists fails', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'migrations-'));
+  try {
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'config', 'user.email', 'test@example.com');
+    git(root, 'config', 'user.name', 'Test');
+    await write(root, 'packages/a/migrations/0001.sql', 'create table a;');
+    await write(root, 'packages/a/migrations/0002.sql', 'create table b;');
+    await write(root, 'packages/a/migrations/0003.sql', 'create table c;');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'base');
+    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+    git(root, 'rm', '-q', 'packages/a/migrations/0001.sql', 'packages/a/migrations/0002.sql');
+    await write(root, 'packages/a/migrations/1000.sql', 'create table base;');
+    await write(
+      root,
+      'tools/migration-resets.json',
+      JSON.stringify({
+        resets: [
+          {
+            reason: 'A new database.',
+            decision: 'docs/decisions/0009.md',
+            paths: ['packages/a/migrations/0001.sql', 'packages/a/migrations/0003.sql'],
+          },
+        ],
+      }),
+    );
+    git(root, 'add', '-A');
+
+    // 0001 is listed and deleted. 0002 is deleted but not listed. 0003 is listed but kept.
+    expect(checkMigrations(root, findBase(root))).toEqual([
+      'packages/a/migrations/0003.sql is in tools/migration-resets.json, but it still exists. The list names only the migrations that a reset deleted.',
+      'packages/a/migrations/0002.sql is deleted. It reached main, so it never changes.',
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a reset list with no reason is refused', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'migrations-'));
+  try {
+    await write(
+      root,
+      'tools/migration-resets.json',
+      JSON.stringify({ resets: [{ reason: ' ', decision: 'd', paths: [] }] }),
+    );
+    expect(() => checkMigrations(root, null)).toThrow('each reason and decision filled in');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

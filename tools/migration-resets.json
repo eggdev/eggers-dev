@@ -1,0 +1,26 @@
+{
+  "resets": [
+    {
+      "reason": "Decision 0009 moved every table from Postgres to the SQLite of one Durable Object. No production data existed, so one SQLite baseline for each package replaced the 16 Postgres migrations. The owner approved the reset on 2026-11-30.",
+      "decision": "docs/contributing/decisions/0009-durable-object-sqlite.md",
+      "paths": [
+        "packages/access/repo/migrations/20261028234643_spaces/migration.sql",
+        "packages/bank/repo/migrations/20261121160531_closed_stick/migration.sql",
+        "packages/chat/repo/migrations/20261130232937_chat_days/migration.sql",
+        "packages/jobs/repo/migrations/20261121165122_sloppy_silverclaw/migration.sql",
+        "packages/jobs/repo/migrations/20261121195752_fixed_sabretooth/migration.sql",
+        "packages/jobs/repo/migrations/20261130201919_woozy_ezekiel_stane/migration.sql",
+        "packages/notes/repo/migrations/20261028201416_init/migration.sql",
+        "packages/notes/repo/migrations/20261028234650_note_spaces/migration.sql",
+        "packages/notes/repo/migrations/20261029003900_space_note_counts/migration.sql",
+        "packages/profile/repo/migrations/20261121143930_low_cable/migration.sql",
+        "packages/profile/repo/migrations/20261121153130_mature_sue_storm/migration.sql",
+        "packages/sync/repo/migrations/20261028201248_init/migration.sql",
+        "packages/sync/repo/migrations/20261028234119_event_groups/migration.sql",
+        "packages/sync/repo/migrations/20261029003623_outbox/migration.sql",
+        "packages/sync/repo/migrations/20261120162818_record_state/migration.sql",
+        "packages/sync/repo/migrations/20261120191229_applied_transactions/migration.sql"
+      ]
+    }
+  ]
+}
