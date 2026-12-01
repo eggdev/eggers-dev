@@ -17,10 +17,11 @@ export const WakeSignal = Schema.Union([
 export type WakeSignal = typeof WakeSignal.Type;
 
 /**
- * The wake between the processes of one server, such as two API processes
- * and a job runner over one database. It carries no delta: a process that
- * hears `commit` reads the new events from the log itself, so the order comes
- * from the log. A process never hears its own signals.
+ * The wake between the processes of one server over one database. It carries
+ * no delta: a process that hears `commit` reads the new events from the log
+ * itself, so the order comes from the log. A process never hears its own
+ * signals. The Durable Object is the only process over its SQLite, so its one
+ * layer, `WakeLocal`, sends nothing and hears nothing.
  */
 export class Wake extends Context.Service<
   Wake,
@@ -29,8 +30,7 @@ export class Wake extends Context.Service<
     readonly send: (signal: WakeSignal) => Effect.Effect<void, unknown>;
     /**
      * Tells each other process when `tx`, a database transaction, commits.
-     * Postgres sends the signal with the commit, and drops it on a rollback.
-     * So a commit that succeeds always sends it, and a failed one never does.
+     * A commit that succeeds sends it, and a failed one never does.
      */
     readonly sendOnCommit: (
       tx: DrizzleDatabase,

@@ -87,7 +87,7 @@ function chosenGroup(options: RecordOptions): GroupChoice {
   return parseGroup(options.group);
 }
 
-const tableImports = "import { pgTable, text, timestamp } from 'drizzle-orm/pg-core';\n";
+const tableImports = "import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';\n";
 
 /** The declaration of a record in the contract: the record, and its type. */
 function recordDeclaration(
@@ -140,12 +140,12 @@ export function addTable(
   const table = [
     '',
     `/** The owner records of ${title}. Each one belongs to one organization. */`,
-    `export const ${tableName} = pgTable('${name.fileName.replaceAll('-', '_')}', {`,
-    "  id: text('id').primaryKey(),",
+    `export const ${tableName} = sqliteTable('${name.fileName.replaceAll('-', '_')}', {`,
+    "  id: text('id').primaryKey().notNull(),",
     "  organizationId: text('organization_id').notNull(),",
     ...groupColumn,
-    "  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),",
-    "  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),",
+    "  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),",
+    "  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),",
     '});',
     '',
     `export type ${name.className}Row = typeof ${tableName}.$inferSelect;`,

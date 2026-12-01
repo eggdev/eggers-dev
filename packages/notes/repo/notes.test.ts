@@ -14,7 +14,7 @@ const note = {
   updatedAt: '2026-10-28T12:30:00.000Z',
 };
 
-test('a row written to Postgres reads back as the same record, only in its organization', async () => {
+test('a row written to the database reads back as the same record, only in its organization', async () => {
   const [mine, theirs] = await Effect.runPromise(
     Effect.gen(function* () {
       const db = yield* Database;

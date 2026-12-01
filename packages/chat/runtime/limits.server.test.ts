@@ -117,7 +117,7 @@ test('an answer that goes quiet fails with a reason instead of hanging', async (
   ]);
 });
 
-test('the daily cap counts each question that reaches the model in Postgres, so a new process still refuses past it', async () => {
+test('the daily cap counts each question that reaches the model in the database, so the object still refuses past it after a sleep', async () => {
   const model = fakeModel();
   model.answer({ text: 'One.' }, { text: 'Two.' });
   const question = { question: 'What did you ship?', turns: [] };
@@ -126,7 +126,7 @@ test('the daily cap counts each question that reaches the model in Postgres, so 
     Effect.gen(function* () {
       yield* fill;
       const first = yield* ask(askPublicRouteWith({ windows: visitorLimit(), daily: 2 }), question);
-      // A restart: a new route, with fresh windows in memory, on the same database.
+      // A sleep: the object builds a new route, on the same database.
       const restarted = askPublicRouteWith({ windows: visitorLimit(), daily: 2 });
       const second = yield* ask(restarted, question, '198.51.100.4');
       const third = yield* ask(restarted, question, '198.51.100.9');

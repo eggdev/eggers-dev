@@ -1,14 +1,14 @@
-import { boolean, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /** One link of the contact details, as the `links` column stores it. */
 export type StoredLink = { readonly label: string; readonly url: string };
 
 /**
  * The profile of each organization: one row, with the ID `profile`. An
- * empty field is ''. `links` holds the links in the order the owner keeps.
- * `show_in_search` starts on, also for a row from before the column.
+ * empty field is ''. `links` holds the links in the order the owner keeps,
+ * as JSON. `show_in_search` starts on.
  */
-export const profiles = pgTable(
+export const profiles = sqliteTable(
   'profiles',
   {
     id: text('id').notNull(),
@@ -20,12 +20,12 @@ export const profiles = pgTable(
     email: text('email').notNull().default(''),
     phone: text('phone').notNull().default(''),
     place: text('place').notNull().default(''),
-    links: jsonb('links').$type<ReadonlyArray<StoredLink>>().notNull().default([]),
+    links: text('links', { mode: 'json' }).$type<ReadonlyArray<StoredLink>>().notNull().default([]),
     searchTitle: text('search_title').notNull().default(''),
     searchDescription: text('search_description').notNull().default(''),
     previewImage: text('preview_image').notNull().default(''),
-    showInSearch: boolean('show_in_search').notNull().default(true),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),
+    showInSearch: integer('show_in_search', { mode: 'boolean' }).notNull().default(true),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
 );

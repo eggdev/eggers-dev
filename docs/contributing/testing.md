@@ -172,40 +172,32 @@ test('fetches from a disposable server', async () => {
 Put setup builders and Test Layers in `packages/<name>/testing/`, and call them
 inside each test. Do not hide setup in `beforeEach`. Examples:
 
-- `packages/sync/testing/database.ts` gives each test its own PGlite
-  database. A process migrates once for each list of migrations, and each test
-  loads that dump, so a test does not pay for the migrations.
+- `packages/sync/testing/database.ts` gives each test its own SQLite
+  database in memory, on `bun:sqlite`, migrated with the list it is given.
+  It is the engine of the Durable Object, not a fake.
 - `packages/sync/testing/render-warm.tsx` renders a screen with a warm object
   pool and fails on any network call.
 - `packages/notes/testing/notes.ts` runs the notes commands through the Test
   Layers.
 
-## Real Postgres
+## The limits of the Durable Object
 
-Most tests of the sync engine run on PGlite, a Postgres in the process. A few
-paths need a real Postgres server: `LISTEN` and `NOTIFY` between two
-processes, a dropped connection, and two processes that start at once. Their
-tests are in files named `*.postgres.test.ts`. They read the server from
-`SYNC_TEST_DATABASE_URL`, and never from `DATABASE_URL`, so a test cannot
-touch your database. Each test creates its own database on the server and
-drops it at the end. A run that the test runner stops early can leave a
-`sync_test_*` database behind.
+The server's tables live in the SQLite of one Durable Object. `bun:sqlite`
+binds 32,766 parameters in one statement and takes a row of a gigabyte. The
+object binds 100, and a string or blob holds 2 MB. So the driver of
+`DatabaseTest()` checks each statement before `bun:sqlite` runs it. A statement
+with more than 100 parameters, or a value over 2 MB, dies there. It dies with
+the error that the object gives: `too many SQL variables` or `string or blob
+too big`. A unit test
+then fails where production would. `packages/sync/testing/database.test.ts`
+proves the guard. The guard finds only the statements that a test runs, so a
+test of each multi-row write gives it more rows than one statement takes.
 
-Without the variable, the tests skip, and each file prints one line that says
-why. To run them, start a throwaway server and name it:
+A test may wrap Drizzle's query logger, such as to hold a query. It builds on
+`limitGuard` of the same file, so the guard still runs.
 
-```sh
-docker run --rm -d --name sync-test-postgres -e POSTGRES_PASSWORD=sync-test -p 55432:5432 postgres:17.6
-SYNC_TEST_DATABASE_URL=postgres://postgres:sync-test@localhost:55432/postgres \
-  mise exec -- bun test $(git ls-files '*.postgres.test.ts' | sed 's#^#./#')
-docker stop sync-test-postgres
-```
-
-CI runs them in the job `validate`, against a Postgres service, with
-`SYNC_TEST_POSTGRES_REQUIRED=1`. A missing server then fails each file. The
-step `sync tests on a real Postgres server` also fails when it finds no such
-file, when a test skips, or when no test passes.
-`packages/sync/testing/postgres.ts` holds the helpers.
+The database has one writer and no second process, so no test runs two
+servers over one database.
 
 ## Split a test file
 

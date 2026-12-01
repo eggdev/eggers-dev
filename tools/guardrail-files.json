@@ -13,6 +13,7 @@
     "tools/lint/**",
     "tools/check-*.ts",
     "tools/file-size-budgets.json",
+    "tools/migration-resets.json",
     "tools/dependency-overrides.yaml",
     "tools/server-rendered-routes.yaml",
     "tools/guardrail-files.json",

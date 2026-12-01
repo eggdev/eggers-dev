@@ -89,7 +89,7 @@ test('the head is the newest sync ID of an organization, or 0', async () => {
   expect(heads).toEqual([0, 2, 0]);
 });
 
-test('an event stores the groups of its changes, and a GIN index covers them', async () => {
+test('an event stores the groups of its changes as a JSON array that json_each reads', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const log = yield* EventLog;
@@ -98,14 +98,15 @@ test('an event stores the groups of its changes, and a GIN index covers them', a
         Effect.succeed([change('a', ['space:x']), change('b', ['space:x', 'user:u'])]),
       );
       const events = yield* db.select({ groups: syncEvents.groups }).from(syncEvents);
-      const indexes = yield* db.execute(
-        sql`select indexdef from pg_indexes where indexname = 'sync_events_groups'`,
+      const found = yield* db.all<{ syncId: number }>(
+        sql`select sync_id as syncId from sync_events
+          where exists (select 1 from json_each(sync_events.groups) where value = 'user:u')`,
       );
-      return { events, indexes: JSON.stringify(indexes) };
+      return { events, found };
     }).pipe(Effect.provide(Layer.provideMerge(eventLog([cards]), DatabaseTest()))),
   );
   expect(result.events[0]?.groups.toSorted()).toEqual(['space:x', 'user:u']);
-  expect(result.indexes).toContain('USING gin');
+  expect(result.found).toEqual([{ syncId: 1 }]);
 });
 
 test('a change with no groups fails the commit, so no event reaches no one', async () => {

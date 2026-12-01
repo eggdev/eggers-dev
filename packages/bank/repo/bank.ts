@@ -3,9 +3,10 @@ import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import { bankFacts, bankProjects, bankRoles } from '@repo/bank/repo/schema';
 import type { FactRow, ProjectRow, RoleRow } from '@repo/bank/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
+import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, eq, getTableName, inArray } from 'drizzle-orm';
+import { and, eq, getTableName } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -165,7 +166,7 @@ export function deleteRoles(
   }
   return db
     .delete(bankRoles)
-    .where(and(eq(bankRoles.organizationId, organizationId), inArray(bankRoles.id, [...ids])))
+    .where(and(eq(bankRoles.organizationId, organizationId), inJson(bankRoles.id, ids)))
     .returning();
 }
 
@@ -180,7 +181,7 @@ export function deleteProjects(
   }
   return db
     .delete(bankProjects)
-    .where(and(eq(bankProjects.organizationId, organizationId), inArray(bankProjects.id, [...ids])))
+    .where(and(eq(bankProjects.organizationId, organizationId), inJson(bankProjects.id, ids)))
     .returning();
 }
 
@@ -196,10 +197,7 @@ export function deleteFactsOf(
   return db
     .delete(bankFacts)
     .where(
-      and(
-        eq(bankFacts.organizationId, organizationId),
-        inArray(bankFacts.projectId, [...projectIds]),
-      ),
+      and(eq(bankFacts.organizationId, organizationId), inJson(bankFacts.projectId, projectIds)),
     )
     .returning();
 }

@@ -318,7 +318,7 @@ test('a job that the message names reaches the model with its whole detail, quot
           company: 'Harbor Labs',
           place: 'Remote',
           url: 'https://jobs.example.com/1',
-          posting: 'We need Go and Postgres.',
+          posting: 'We need Go and SQLite.',
           fit: 'Fit 7 of 10. Strength: led a payments queue.',
         },
       ],
@@ -326,7 +326,7 @@ test('a job that the message names reaches the model with its whole detail, quot
   );
   const question = model.requests[0]?.question ?? '';
   expect(question).toContain('Job in detail: Staff Engineer at Harbor Labs');
-  expect(question).toContain('Posting: We need Go and Postgres.');
+  expect(question).toContain('Posting: We need Go and SQLite.');
   expect(question).toContain('Fit: Fit 7 of 10. Strength: led a payments queue.');
   expect(question.indexOf('Posting:')).toBeLessThan(question.indexOf('</jobs>'));
 });

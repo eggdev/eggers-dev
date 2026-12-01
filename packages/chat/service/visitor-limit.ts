@@ -1,25 +1,20 @@
+import { takeQuestion } from '@repo/chat/repo/questions';
+import type { Windows } from '@repo/chat/repo/questions';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
+import { Effect } from 'effect';
+
 /**
  * How many questions the public chat takes. Each answer costs a model call,
  * and anyone may ask, so two windows bound it: one for each visitor, and one
- * for all visitors together, which bounds the cost of the model. The counts
- * live in the memory of the API process: decision 0007 rules out a second
- * store. A restart forgets them, which only lets a visitor ask again.
+ * for all visitors together, which bounds the cost of the model. The
+ * `chat_questions` table holds the windows, since the Durable Object forgets
+ * its memory each time it sleeps.
  */
-export type LimitSettings = {
-  /** The most questions of one visitor in one window. */
-  readonly perVisitor: number;
-  readonly visitorWindowMs: number;
-  /** The most questions of all visitors together in one window. */
-  readonly overall: number;
-  readonly overallWindowMs: number;
-  /** The most visitors that the limit keeps in memory. */
-  readonly visitors: number;
-};
+export type LimitSettings = Windows;
 
 /**
  * The most questions that go to the model on one UTC day, from all
- * visitors. Postgres keeps the count, so it holds when the API restarts or
- * sleeps, which the windows in memory do not.
+ * visitors. The `chat_days` table keeps the count.
  */
 export const dailyQuestions = 300;
 
@@ -28,7 +23,6 @@ export const publicChatLimit: LimitSettings = {
   visitorWindowMs: 10 * 60_000,
   overall: 120,
   overallWindowMs: 60 * 60_000,
-  visitors: 10_000,
 };
 
 /** The verdict on one question: taken, or refused with the seconds until the next one may come. */
@@ -40,58 +34,37 @@ export type Verdict =
       readonly who: 'visitor' | 'all';
     };
 
-/** The times of the questions that are still inside a window, oldest first. */
-const within = (times: ReadonlyArray<number>, now: number, windowMs: number) =>
-  times.filter((time) => now - time < windowMs);
-
 const secondsUntil = (oldest: number, now: number, windowMs: number) =>
   Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
 
-/** A sliding window of questions, for each visitor and for all of them. */
+/**
+ * The name of a visitor in the table: the SHA-256 of its key, so the table
+ * holds no address.
+ */
+const hashOf = (visitor: string) =>
+  Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitor))).pipe(
+    Effect.map((digest) =>
+      Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(''),
+    ),
+  );
+
+/** A sliding window of questions, for each visitor and for all of them, in the database. */
 export function visitorLimit(settings: LimitSettings = publicChatLimit) {
-  const visitors = new Map<string, ReadonlyArray<number>>();
-  let overall: ReadonlyArray<number> = [];
-
-  /** Forgets each visitor with no question left inside the window. */
-  const prune = (now: number) => {
-    for (const [visitor, times] of visitors) {
-      if (within(times, now, settings.visitorWindowMs).length === 0) {
-        visitors.delete(visitor);
-      }
-    }
-  };
-
   return {
     /** Takes one question of `visitor` at `now`, or refuses it. */
-    take(visitor: string, now: number): Verdict {
-      overall = within(overall, now, settings.overallWindowMs);
-      const [firstOverall] = overall;
-      if (firstOverall !== undefined && overall.length >= settings.overall) {
-        return {
-          taken: false,
-          who: 'all',
-          retryAfterSeconds: secondsUntil(firstOverall, now, settings.overallWindowMs),
-        };
-      }
-      const times = within(visitors.get(visitor) ?? [], now, settings.visitorWindowMs);
-      const [firstOwn] = times;
-      if (firstOwn !== undefined && times.length >= settings.perVisitor) {
-        return {
-          taken: false,
-          who: 'visitor',
-          retryAfterSeconds: secondsUntil(firstOwn, now, settings.visitorWindowMs),
-        };
-      }
-      if (!visitors.has(visitor) && visitors.size >= settings.visitors) {
-        prune(now);
-        if (visitors.size >= settings.visitors) {
-          return { taken: false, who: 'all', retryAfterSeconds: 60 };
+    take: (db: DrizzleDatabase, visitor: string, now: number) =>
+      Effect.gen(function* () {
+        const taken = yield* takeQuestion(db, yield* hashOf(visitor), now, settings);
+        if (taken.taken) {
+          return { taken: true } satisfies Verdict;
         }
-      }
-      visitors.set(visitor, [...times, now]);
-      overall = [...overall, now];
-      return { taken: true };
-    },
+        const windowMs = taken.who === 'all' ? settings.overallWindowMs : settings.visitorWindowMs;
+        return {
+          taken: false,
+          who: taken.who,
+          retryAfterSeconds: secondsUntil(taken.oldest, now, windowMs),
+        } satisfies Verdict;
+      }),
   };
 }
 

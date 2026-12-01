@@ -81,8 +81,8 @@ const timed = (pieces: Stream.Stream<string, ModelFailed>, duration: Duration.In
  * Nothing private, and no job, fit rating, resume or Home chat message, can
  * reach the prompt. With no model key it refuses, and the page hides the
  * chat. Each question counts against the visitor's window and the window of
- * all visitors in memory, and each call of the model against the daily cap in
- * Postgres, so the cost of the model stays bounded across restarts.
+ * all visitors, and each call of the model against the daily cap, all in the
+ * database, so the cost of the model stays bounded while the object sleeps.
  */
 /** The streamed answer: each line of `PublicChatEvent`, as the model writes it. */
 const answerOf = (pieces: Stream.Stream<string, ModelFailed>, quietFor: Duration.Input) =>
@@ -91,7 +91,7 @@ const answerOf = (pieces: Stream.Stream<string, ModelFailed>, quietFor: Duration
     headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
   });
 
-/** The limits of one public chat route: the windows in memory, the daily cap and the quiet timeout. */
+/** The limits of one public chat route: the windows, the daily cap and the quiet timeout. */
 type RouteLimits = {
   readonly windows: VisitorLimit;
   readonly daily?: number;
@@ -125,7 +125,8 @@ export function askPublicRouteWith({
         );
       }
       const now = yield* Clock.currentTimeMillis;
-      const verdict = windows.take(visitorOf(request.headers), now);
+      const db = yield* Database;
+      const verdict = yield* windows.take(db, visitorOf(request.headers), now);
       if (!verdict.taken) {
         return refusal(
           429,
@@ -136,7 +137,6 @@ export function askPublicRouteWith({
         );
       }
       const organizationId = yield* (yield* Owner).organizationOf(request.headers);
-      const db = yield* Database;
       const records = yield* bankRecordsOf(db, organizationId);
       const profile = yield* profileRecordOf(db, organizationId);
       if (!profile || profile.name.trim() === '') {
@@ -162,7 +162,7 @@ export function askPublicRouteWith({
   );
 }
 
-/** The public chat of the API process, with the limit that it keeps in memory. */
+/** The public chat of the API, with the limits of `publicChatLimit`. */
 export const askPublicRoute = askPublicRouteWith({ windows: visitorLimit() });
 
 /** Whether the public chat answers. It reads no information, only whether the model has a key. */

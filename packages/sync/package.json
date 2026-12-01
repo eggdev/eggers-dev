@@ -3,9 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@effect/sql-pg": "4.0.7",
-    "@effect/sql-pglite": "4.0.7",
-    "@electric-sql/pglite": "0.5.13",
+    "@effect/sql-sqlite-bun": "4.0.7",
+    "@effect/sql-sqlite-do": "4.0.7",
     "@op-engineering/op-sqlite": "19.0.2",
     "@repo/identity": "workspace:*",
     "drizzle-orm": "1.0.0-rc.5",
@@ -14,6 +13,7 @@
     "react": "19.2.3"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261127.1",
     "@happy-dom/global-registrator": "21.0.4",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
