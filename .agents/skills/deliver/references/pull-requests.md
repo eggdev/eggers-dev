@@ -41,14 +41,8 @@ mise exec -- bun run pr open --title "<sentence>" --body-file <file>
   "Verification" section. See [verification record](#verification-record).
 - `open` asks the release bot to open a new PR. See
   [who opens the pull request](#who-opens-the-pull-request).
-- `open` marks the branch's issue `done` in the PR head, before it pushes. A
-  merge can come as soon as the checks pass, so the merged default branch must
-  already say `done`. A branch with no issue id is left alone. The first open
-  has no PR number yet, so it sets `done` without the PR link. The next `open`
-  adds the link.
-- `bun run pr ready <id> <number>` is optional. It adds the PR link to the
-  issue, once the PR exists. It makes no commit when the issue already says
-  `done` with that link.
+- The PR body says `Closes #N` for each issue it delivers, so GitHub closes
+  the issue when the PR merges.
 
 ### Verification record
 
@@ -179,14 +173,9 @@ PR, and each change to its checks or reviews starts the next round. Elsewhere,
 | `bun run pr findings <number> [--check]` | After the checks finish, and after each new review. It lists every agent review finding from every head, and which ones the `## Review disposition` comment answers. See [answer each finding](#answer-each-finding). |
 | `bun run pr babysit <number>`           | At the start of each babysit round. It prints the round's plan: each open thread, each unanswered comment, each failed check, and the sync that the branch needs. It keeps the plan in the git directory. |
 | `bun run pr babysit <number> --answers <file> [--pushed <sha>] [--sync merge]` | After you decide, fix, validate and push. It replies in each thread, resolves the answered ones, reruns each flaky check once, writes the disposition and the `## Babysit log`, and says when to ask the owner in the session's thread. `--stuck "<why>"` logs a round that a cap or a conflict stopped. |
-| `bun run pr sync <number, branch or id>` | When GitHub reports the PR as conflicting. It rebases on the PR's base, takes the base's copy of `.clutch/TRACKER.md` if an older branch still committed it, runs `validate` and pushes with a lease. It stops on any other conflict. For a stacked PR whose base was rewritten or merged, it replays only the PR's own commits, even when another clone rewrote the base. On a PR in the middle of a stack, it keeps the PRs above it linked. After a rebase that you finished by hand, it rebases as usual. |
-| `bun run pr ready <id> <number>`        | Optional, once the PR exists. It adds the PR link to the issue's `done` record, commits only the issue file as `chore(tracker): mark <id> done`, and pushes. It makes no commit when the issue already says `done` with that link. The release regenerates `.clutch/TRACKER.md` on `main`. |
+| `bun run pr sync <number or branch>` | When GitHub reports the PR as conflicting. It rebases on the PR's base, runs `validate` and pushes with a lease. It stops on a conflict. For a stacked PR whose base was rewritten or merged, it replays only the PR's own commits, even when another clone rewrote the base. On a PR in the middle of a stack, it keeps the PRs above it linked. After a rebase that you finished by hand, it rebases as usual. |
 
-Each command reads the repository from the `origin` remote. `sync` takes an
-issue id, such as `CL-117`, and finds the branch with the prefix that
-`pr.branchPrefix` in `clutch.yaml` names. The default is `clutch/cl-`. `sync`
-and `ready` change the tracker through `tools/clutch.ts`, so they run the
-release binary in a project.
+Each command reads the repository from the `origin` remote.
 
 ### Answer each finding
 
@@ -255,7 +244,7 @@ stale reviews. So the owner approves a batch once:
 
 1. Before you ask the owner for approval, put your finished PRs in one stack
    with `open --base`, so `gh stack` links them bottom to top. Each PR is green,
-   with 0 blocking findings and its head already marks the issue `done`.
+   with 0 blocking findings, and its body says `Closes #N` for its issue.
 2. Ask the owner in this session's thread to approve every PR in the stack in
    one sitting, with each approve link.
 3. Run `bun run pr merge <top> --owner`. It merges the whole stack, bottom

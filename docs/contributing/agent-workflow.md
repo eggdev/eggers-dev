@@ -119,9 +119,8 @@ missing platform does not prevent work that does not depend on it.
   follows it. Independent review must actually complete on the relevant
   revision; requesting a review is not a passing result.
 
-`clutch worktree` owns task environments. It uses plain git worktrees. Sprig is
-a possible later backend. See `.clutch/issues/CL-901.md`. T3 or another capable
-host owns requested delegation, scheduling and wakeups. Repository commands own
+`clutch worktree` owns task environments. It uses plain git worktrees. T3 or
+another capable host owns requested delegation, scheduling and wakeups. Repository commands own
 repeatable setup and proof. Keep those responsibilities separate so the workflow
 survives a change of host or model.
 

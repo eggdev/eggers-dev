@@ -86,7 +86,7 @@ does not switch branches or replace product configuration. See [the CLI](https:/
 | `docs/contributing/import-boundaries.md`   | `docs/contributing/decisions/0001-*` and later                        |
 | `tools/`                                   | `docs/contributing/setup/local-development.md`                        |
 | `.agents/skills/kickoff/`                  | `AGENTS.md`, `README.md`                                              |
-| `.agents/skills/deliver/`                  | Delivery records in the project's tracker or `.clutch/issues/`        |
+| `.agents/skills/deliver/`                  | Delivery records in GitHub Issues                                     |
 
 A universal page never states a fact about one product. It links to the
 project page that owns the fact: the owner, the issue tracker, the journeys,

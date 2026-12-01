@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 
 import { babysit } from '@tools/github/babysit-session';
 import { openAsBot } from '@tools/github/bot-open';
-import { markBranchDone, ready, recordForkPoint, sync } from '@tools/github/branch';
+import { recordForkPoint, sync } from '@tools/github/branch';
 import { failures, renderFailures } from '@tools/github/failures';
 import { prFindings, renderFindings, unanswered } from '@tools/github/findings';
 import {
@@ -49,8 +49,7 @@ export const usage = [
   '       bun run pr failures <number>',
   '       bun run pr findings <number> [--check]',
   '       bun run pr babysit <number> [--answers FILE [--pushed SHA] [--sync merge] | --stuck TEXT]',
-  '       bun run pr sync <number | branch | CL-id>',
-  '       bun run pr ready <CL-id> <number>',
+  '       bun run pr sync <number | branch>',
   '       bun run pr merge <number> [--owner] [--timeout 30m]',
   '       bun run pr revert <number> [--timeout 15m]',
   '       bun run pr ask --title TEXT --body-file FILE',
@@ -218,10 +217,7 @@ async function open(run: Run, options: OpenOptions, write: Write, clock: Clock) 
   }
   await recordVerification(run, root, { base, bodyFile, reason: options.unverified, gate: true });
   await ensureChangeset(run, write, base, branch, title);
-  // The PR's link is known only once the PR exists, so a first open marks the issue done without it.
   const existing = await prWithHead(run, branch);
-  // Before the push: a merge can come as soon as the checks pass, so the head must already say done.
-  await markBranchDone(run, root, branch, existing?.url);
   // After a rebase the branch needs a forced push. The lease refuses it when someone else pushed.
   const push = [
     'git',
@@ -359,8 +355,7 @@ export async function runPr(
       },
     ],
     babysit: [1, ([n]) => babysit(run, n, { ...values, now: new Date(clock.now()).toISOString() })],
-    sync: [1, ([target]) => sync(run, root, target, (options) => open(run, options, write, clock))],
-    ready: [2, ([id, number]) => ready(run, root, id, number)],
+    sync: [1, ([target]) => sync(run, target, (options) => open(run, options, write, clock))],
     merge: [1, ([n]) => merge(run, n, clock, waits('30m'), { owner: values.owner === true })],
     revert: [1, ([n]) => revert(run, n, clock, waits('15m'))],
     ask: [0, () => ask(run, values.title, values['body-file'])],

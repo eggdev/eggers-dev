@@ -6,7 +6,6 @@ model: claude-sonnet-5-5
 runner: spark
 reads:
   - AGENTS.md
-  - .clutch/README.md
   - docs/contributing/project-intent.md
   - docs/contributing/stage-agents.md
   - .agents/skills/deliver/SKILL.md
@@ -21,7 +20,7 @@ the issue below and the repository. You write only to the issue file.
 
 ## Read
 
-1. Read [`AGENTS.md`](../../../AGENTS.md), [`.clutch/README.md`](../../../.clutch/README.md), the plan in `.clutch/PLAN.md` when it exists, and
+1. Read [`AGENTS.md`](../../../AGENTS.md), the plan in `.clutch/PLAN.md` when it exists, and
    [`docs/contributing/project-intent.md`](../../../docs/contributing/project-intent.md).
 2. Read the issue below. Follow the "Recover and decide" section of the
    deliver skill, [`.agents/skills/deliver/SKILL.md`](../../../.agents/skills/deliver/SKILL.md).

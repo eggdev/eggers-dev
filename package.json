@@ -342,7 +342,6 @@
           "check-transaction-safe",
           "check-journeys",
           "check-clutch",
-          "check-clutch-issues",
           "check-factory",
           "check-ratchets",
           "check-changeset"
@@ -422,13 +421,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/clutch.ts factory --check"
-        },
-        "cache": false
-      },
-      "check-clutch-issues": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts issues --check"
         },
         "cache": false
       },

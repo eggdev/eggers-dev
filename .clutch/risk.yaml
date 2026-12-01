@@ -4,7 +4,7 @@
 # does not match that rule. A rule with `lines` matches a file only when one of
 # its added or removed lines matches, in upper or lower case. Auto-merge reads
 # the tier, so this file is part of the merge gate. See apps/cli/README.md#risk.
-#   low:          docs, tests and tracker files.
+#   low:          docs and tests.
 #   medium:       everything else: product code, the code and rules of the
 #                 merge gate, decision records and policy docs, agent skills,
 #                 check scripts, lint config and workflows. Auto-merge takes
@@ -104,5 +104,3 @@ rules:
       - '**/*.test.ts'
       - '**/*.test.tsx'
       - .changeset/*.md
-      - .clutch/issues/**
-      - .clutch/TRACKER.md

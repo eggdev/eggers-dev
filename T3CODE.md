@@ -4,10 +4,17 @@ The owner talks to one conductor thread on the desktop or the phone. The
 conductor plans, splits, delegates, checks and asks the owner to merge. It
 writes code only when a piece is too small to hand off. Lanes do the work.
 
-The repository rules still come first: [AGENTS.md](./AGENTS.md), the
-[deliver skill](./.agents/skills/deliver/SKILL.md) and the
-[run-lanes skill](./.agents/skills/run-lanes/SKILL.md). This page adds who
-does what, and the owner's gates.
+The repository rules still come first: [AGENTS.md](./AGENTS.md) and the
+[deliver skill](./.agents/skills/deliver/SKILL.md). This page adds who does
+what, how lanes run, and the owner's gates.
+
+## Tasks
+
+Tasks live in [GitHub Issues](https://github.com/eggdev/eggers-dev/issues).
+The repository is public, so an issue holds facts and no secrets. The conductor
+files and links them with the T3 issue tools (`create_issue`, `link_issue`,
+`set_issue_state`), or with `gh issue create`. A lane's PR body says
+`Closes #N`, and GitHub closes the issue when the PR merges.
 
 ## Org chart
 
@@ -35,6 +42,28 @@ worktree`, and the target model named. A brief always has these parts:
 
 Two lanes never own one file. When they must both change it, the second waits
 for the first merge.
+
+Split the work by the files each issue changes, not by topic. Put issues that
+depend on each other in one lane, in order. Three lanes is a good start: more
+lanes mean more rebases on `main`. Keep the rules the same in every brief, and
+change only the issues, the boundaries and the design notes.
+
+## Steer the lanes
+
+- Answer a lane's question in one message, with the decision and its reason.
+- Send new work as a follow-up brief with the same rules. Name the issues, and
+  say what the new brief replaces.
+- To hold a PR, say so plainly: "Open the PR, but do not merge it."
+- Do not poll a lane. Each lane reports when it finishes or when it is blocked.
+- A lane does not ask the owner. It puts the owner's decisions at the end of
+  its reply, and picks a default for a minor choice. The conductor collects
+  them, asks the owner once, and relays each answer in the owner's words.
+
+Each PR can pass CI alone and still break `main` together with another one.
+Before a merge, a lane checks whether `main` moved since its last green run,
+and when it did, rebases and waits for the new runs to pass. When `main` turns
+red anyway, the conductor names one lane to fix it, and the other lanes stop
+merging until it is green.
 
 ## Gates
 
@@ -86,7 +115,7 @@ Recurring work runs as T3 scheduled tasks, not as memory:
 
 | When         | Task                                                            |
 | ------------ | --------------------------------------------------------------- |
-| Daily, 08:00 | Conductor triage: open PRs, failed checks, `clutch issues next` |
+| Daily, 08:00 | Conductor triage: open PRs, failed checks, open issues          |
 | Daily, 08:00 | `clutch worktree prune --dry-run`. The owner approves the prune |
 
 Gardening (`gardening.yml`) and the digest (`weekly-digest.yml`) are GitHub

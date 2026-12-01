@@ -26,8 +26,7 @@ Follow [one-way doors](../principles/two-way-doors.md) at the affected action.
 
 The [task-record procedure](../../.agents/skills/deliver/references/task-records.md)
 owns the brief, states, ready queue, evidence and resume format. Keep status in
-the existing tracker, with `.clutch/issues/` as the fallback when no writable
-tracker is available. Architecture docs describe the system, not task progress.
+GitHub Issues. Architecture docs describe the system, not task progress.
 
 The brief records the outcome, exclusions, criteria, references, dependencies
 and destination. Capture decisions from the conversation instead of giving
@@ -43,8 +42,7 @@ skipping verification, and explicit-only skills keep their invocation policy.
 
 The project's commands own repeatable setup and checks. The agent owns
 investigation and judgment. `clutch worktree` owns task environments. It uses
-plain git worktrees. Sprig is a possible later backend. See
-`.clutch/issues/CL-901.md`. The host owns scheduling, delegated tasks and
+plain git worktrees. The host owns scheduling, delegated tasks and
 wakeups when those are requested and supported. Delivery works with the
 project's existing tools when T3 is absent.
 

@@ -15,7 +15,7 @@ Inspect the checkout before editing. Use [task records](./references/task-record
 for one authoritative brief, evidence and resume point; do not invent a ticket.
 
 Extract outcome, acceptance criteria, exclusions, destination and permissions.
-An issue with `owner: agent` ends merged to `main`. Any other unspecified
+An issue that the owner gave to an agent ends merged to `main`. Any other unspecified
 destination means a verified local result, not merge or release.
 A plain task request does not authorize an unattended queue.
 
@@ -63,8 +63,8 @@ open one issue in the same form:
 labels the issue `needs-owner` and assigns the owner. It refuses a section with
 no text. Read the answer on the issue, and close it with `gh issue close <n>`.
 
-When the issue says `hand_test: yes`, ask the owner to test it after it deploys,
-with its link. The merge does not wait for that test.
+When a change needs the owner's hand test, say so in the PR and ask the owner
+to test it after it deploys, with its link. The merge does not wait for that test.
 
 After the owner answers, write the answer into the issue or project intent, so
 no agent asks again. Then merge on proof. A held path still needs the owner's
@@ -111,9 +111,9 @@ procedure to test a usage sketch or prototype before committing to it. A
 settled direction proceeds to implementation without another planning gate.
 
 Build your pick of a new visible feature. Do not wait for a design choice.
-State `hand_test:` in the issue, and the owner looks after it deploys. After
-kickoff, a new feature folder also needs a `goal:` in the issue that names a
-user goal of [project intent](../../../docs/contributing/project-intent.md). Use a
+Say in the PR whether the owner should hand test it after it deploys. A new
+feature serves a user goal of
+[project intent](../../../docs/contributing/project-intent.md). Use a
 [design proposal](../design-proposal/SKILL.md) only when the owner asks for options.
 
 ## Verify and finalize

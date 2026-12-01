@@ -52,7 +52,7 @@ second provider. See
 Brendan Eggers owns the product. An agent reaches the owner in a thread of the
 T3 project `eggers-dev`.
 
-Work that is not done lives in [`.clutch/issues/`](../../.clutch/README.md).
+Work that is not done lives in [GitHub Issues](https://github.com/eggdev/eggers-dev/issues).
 Docs never hold status.
 
 ## Who this is for
@@ -166,8 +166,8 @@ names it. See [test the workflow](../principles/test-the-workflow.md).
 ## Agent guidance
 
 - Read this file before you add a screen, field, role or flow.
-- Name the user. Each feature serves a goal from this page, and its issue states
-  it in `goal:`. If you cannot name one, ask the [owner](#owner) before you build.
+- Name the user. Each feature serves a goal from this page, and its issue names
+  it. If you cannot name one, ask the [owner](#owner) before you build.
 - Check each change against the hard invariants. Prove a change that touches
   one with its journey. Ask the owner only to change what an invariant says.
 - Use the present tense only for behavior that exists in the repository. Keep

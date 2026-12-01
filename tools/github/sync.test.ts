@@ -36,21 +36,10 @@ const syncAnswers = (
     ['git -c core.editor=true rebase --continue', { ok: true }],
     ['git diff --name-only --diff-filter=U', conflicted],
     ['git diff --name-only --diff-filter=A', { out: '.changeset/x.md' }],
-    // A sync that opens the PR marks its issue done, so the tracker answers too.
-    [
-      'bun tools/clutch.ts issues --json',
-      {
-        out: JSON.stringify({
-          issues: [
-            { id: 'CL-117', status: 'in_progress', pr: '', file: '.clutch/issues/CL-117.md' },
-          ],
-        }),
-      },
-    ],
   ]);
 
-test('sync takes the base copy of a conflicted tracker, validates and pushes with a lease', async () => {
-  const gh = syncAnswers([{ ok: false, err: 'CONFLICT' }], [{ out: '.clutch/TRACKER.md\n' }]);
+test('sync rebases, validates and pushes with a lease', async () => {
+  const gh = syncAnswers([{ ok: true }], []);
   const logged: Array<string> = [];
   const original = console.log;
   console.log = (text: string) => logged.push(text);
@@ -62,24 +51,17 @@ test('sync takes the base copy of a conflicted tracker, validates and pushes wit
   const order = [
     'git fetch --prune origin',
     'git rebase origin/main',
-    'git checkout --ours -- .clutch/TRACKER.md',
-    'git add .clutch/TRACKER.md',
-    'git -c core.editor=true rebase --continue',
     'bun run validate',
     'git push --set-upstream --force-with-lease origin HEAD',
   ];
   const positions = order.map((call) => gh.calls.indexOf(call));
   expect(positions.every((position) => position !== -1)).toBe(true);
   expect(positions).toEqual(positions.toSorted((a, b) => a - b));
-  expect(gh.calls).not.toContain('bun tools/clutch.ts issues --write');
   expect(logged).toContain('https://github.com/o/r/pull/7');
 });
 
-test('sync stops on a conflict outside the tracker', async () => {
-  const gh = syncAnswers(
-    [{ ok: false, err: 'CONFLICT' }],
-    [{ out: '.clutch/TRACKER.md\ntools/github/pr.ts\n' }],
-  );
+test('sync stops on a conflict', async () => {
+  const gh = syncAnswers([{ ok: false, err: 'CONFLICT' }], [{ out: 'tools/github/pr.ts\n' }]);
   await expect(runPr(['sync', '7'], gh.run, noWrite)).rejects.toThrow(
     'The rebase stopped on tools/github/pr.ts.',
   );

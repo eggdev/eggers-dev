@@ -9,10 +9,8 @@ its options, and so does `bun run pr --help`.
 
 | Command                                                                           | Use it when                                         | It replaces                                     |
 | --------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------- |
-| `bun run clutch issues next [--stack]`                                            | You need the next unblocked issue.                  | Reading `TRACKER.md` by eye.                    |
-| `bun run clutch issues new --phase <P> --title <title> [--range CL-NNN..CL-NNN]` | You file a new issue, or a lane has a reserved range. | Picking the next id by hand.                    |
-| `bun run clutch issues set <id> <status> [--pr <url>]`                            | An issue starts, waits or goes to review.           | Editing frontmatter by hand.                    |
-| `bun run clutch issues --write`                                                   | You want to read the table locally. Do not commit it: the release writes it on `main`. | Reading every issue file.                       |
+| `gh issue list` | You need the next open issue. | Guessing what is open. |
+| `gh issue create --title <title> --body-file <file>` | You file a new issue. The repository is public, so write facts and no secrets. | A note that the next session never reads. |
 | `bun run clutch worktree new <slug> [--issue <id>]`                               | You start a task beside other work in this repository. | `git worktree add`, copying env files and `bun install` by hand. |
 | `bun run clutch worktree list [--json]`                                           | You want each checkout's branch, issue, PR and dirty state. | `git worktree list` and matching branches to PRs by hand. |
 | `bun run clutch worktree rm <slug> [--force]`                                     | A task's checkout is done, or abandoned.            | Stopping its servers and `git worktree remove` by hand. |
@@ -46,7 +44,7 @@ the merge, itself.
 | Command                                                  | Use it when                                          | It replaces                                     |
 | -------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
 | `bun run pr doctor [--fix]`                              | Once on each machine.                                | Installing `gh` and its extensions by hand.     |
-| `bun run pr open --title <title> --body-file <file>`     | You open a PR, or push to one. It marks the branch's issue `done` in the PR head before the push. Add `--force` after a rebase. Add `--unverified "<reason>"` when a due verify flow cannot run. | `git push`, `gh pr create` and `clutch issues set ... done`. |
+| `bun run pr open --title <title> --body-file <file>`     | You open a PR, or push to one. Add `--force` after a rebase. Add `--unverified "<reason>"` when a due verify flow cannot run. | `git push` and `gh pr create`. |
 | `bun run pr body <number> <file>`                        | Only the PR description changes.                     | A REST PATCH of the body. `gh pr edit` fails on Projects (classic). |
 | `bun run pr status <number>`                             | Before each decision about the PR.                   | `gh pr checks` and reading review comments.     |
 | `bun run pr wait <number>`                               | After a push, to wait for the checks.                | A `gh pr checks --watch` or `sleep` loop.       |
@@ -54,8 +52,7 @@ the merge, itself.
 | `bun run pr findings <number> [--check]` | The checks finished. Answer each agent review finding, from every head, in one `## Review disposition` comment. | Reading only the latest review, which can drop an older finding. |
 | `bun run pr babysit <number>`                            | A babysit round starts. It prints and keeps the round's plan. | Reading every thread, comment and check by hand. |
 | `bun run pr babysit <number> --answers <file>`           | You decided, fixed, validated and pushed. It replies, resolves, reruns flaky checks, logs and says when to ask the owner in the session's thread. | Replying and resolving each thread by hand. |
-| `bun run pr sync <number>`                               | The base moved, or the tracker conflicts.            | A manual rebase, tracker fix, validate and push. |
-| `bun run pr ready <id> <number>`                         | Optional, once the PR exists: it adds the PR link to the issue. | `clutch issues set ... done`, commit and push.  |
+| `bun run pr sync <number>`                               | The base moved.            | A manual rebase, validate and push. |
 | `bun run pr merge <number> [--owner]`                    | The PR is ready. It dispatches the auto-merge judge, waits for the merge, the release and CI on `main`, and starts the revert when `main` goes red. `--owner` only on the owner's word. | `gh pr merge`, `gh stack merge` and watching `main` by hand. |
 | `bun run pr revert <number>`                             | A merged PR must come out. It starts the Revert workflow and names the revert PR. | A hand-made `git revert` and PR.                |
 | `bun run pr ask --title TEXT --body-file FILE` | The owner must decide and no T3 thread can reach them. It opens one `needs-owner` issue in the fixed question form. | A PR comment or a review request. |
@@ -86,9 +83,7 @@ changeset from the PR title, and the release workflow does the rest. See
 - A loop of `gh pr checks` or `sleep`. Use `pr wait`.
 - Digging in `gh run view --log`. Use `pr failures`.
 - `gh pr merge` or `gh stack merge`. Use `pr merge`, which handles stacks.
-- Committing `TRACKER.md` in a PR. The release writes it on `main`.
 - `gh api` writes to a ruleset. Use `clutch ruleset --apply`.
-- Guessing the next issue id. Use `clutch issues new`.
 
 The agent shell hook prints a hint when a session runs one of these `gh`
 commands. It never blocks the command.

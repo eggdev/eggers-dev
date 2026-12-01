@@ -18,7 +18,7 @@ checks both, in `validate`.
 ## When to propose
 
 Propose only when the owner asks for options. Otherwise build your pick and
-state `hand_test:` in the issue, as the deliver skill says.
+say in the PR whether the owner should hand test it, as the deliver skill says.
 
 | Change                                                                  | Propose?                     |
 | ----------------------------------------------------------------------- | ---------------------------- |

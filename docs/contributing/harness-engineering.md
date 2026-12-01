@@ -117,43 +117,43 @@ change that loosens one.
 
 Each escape hatch lives in a guardrail file, so the review sees it:
 
-| Escape hatch                                                                                                   | Where it lives                                                                                     |
-| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| An override that turns a lint rule off                                                                         | `oxlint.config.ts`                                                                                 |
-| A raised file-size budget                                                                                      | `tools/file-size-budgets.json`                                                                     |
-| A screenshot baseline replaced with CI's shot                                                                  | `bun run visual pull`, which rewrites `__screenshots__/*.png`; the PR body gives the reason        |
-| Pixel noise a screenshot may show without a baseline change                                                    | `maxDiffPixelRatio` in `packages/journeys/testing/visual.ts`: 0.1% of the pixels                   |
-| A core journey failure state that the product does not have                                                    | `clutch.yaml`, `coreJourneys.<name>.without`, with a reason for each one                           |
-| A sensitive path that its journeys prove                                                                       | `.clutch/risk.yaml`, `journeys:` on the rule                                                       |
-| A migration line that loses no data: `DROP CONSTRAINT`, `DEFAULT`, `NOT NULL`, `INDEX`                         | `.clutch/risk.yaml`, the migration `lines` rule                                                    |
-| A file that the PR size limit does not count: the tracker, lockfiles, screenshots, the snapshot of a migration | `tools/check-scope.ts`, `alwaysExcluded`                                                           |
-| A knip ignore or entry                                                                                         | `knip.jsonc`                                                                                       |
-| An import exception                                                                                            | `primitives.yaml`, `exceptions`                                                                    |
-| A transaction-safe service                                                                                     | `primitives.yaml`, `transactionSafe`                                                               |
-| A dependency override                                                                                          | `tools/dependency-overrides.yaml`                                                                  |
-| Agent review of a PR that a bot opened                                                                         | `agent-review.yml`, `allowed_bots`                                                                 |
-| The owner's approval, which lifts the tier, a weaker journey, a contract break and major changes               | `clutch.yaml`, `automerge.owner`, read in `tools/github/auto-merge-rules.ts` (`ownerApproved`)     |
-| A merge on the owner's word, which skips the auto-merge judge but not the checks                               | `tools/github/merge.ts`, `pr merge --owner`                                                        |
-| A bypass of the main ruleset                                                                                   | `.github/rulesets/main.json`, `bypass_actors`: only the release bot's app                          |
-| Files a Clutch sync PR may change past the lineage                                                             | `tools/github/bot-rule.ts`, `syncExtras`                                                           |
-| Days a project may stay behind a Clutch release                                                                | `clutch.yaml`, `template.grace_days`                                                               |
-| Files whose change alone skips the SAST scan                                                                   | `.github/workflows/sast.yml`, the Skip a docs-only pull request step                               |
-| A path kept out of a risk tier                                                                                 | `.clutch/risk.yaml`, a rule's `except`                                                             |
-| A zizmor finding the owner accepted                                                                            | `# zizmor: ignore[<audit>]` in the workflow                                                        |
-| A file whose old lint violations a ratchet holds                                                               | `.clutch/ratchets.json`: a ratchet that a lint rule reads, such as `design-system-only`            |
-| A flaky test or journey screenshot kept out of the blocking runs                                               | `tools/flaky-tests.json`, with an issue and an expiry                                              |
-| A branch that a workflow pushes with no Git hook                                                               | The install with `--ignore-scripts`, or `core.hooksPath` in the push step, in `.github/workflows/` |
-| A Semgrep false positive                                                                                       | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
-| A Semgrep rule off for the whole repository                                                                    | `sast.yml`, `--exclude-rule`                                                                       |
-| A file that tooling reads but sets no rule                                                                     | `tools/guardrail-files.json`, `exempt`                                                             |
-| A release range that needs no changeset                                                                        | `tools/check-changeset.ts`, `onlyReleases`                                                         |
-| A changeset written for a Renovate PR                                                                          | `renovate.json`, `postUpgradeTasks`                                                                |
-| A fleet repository that the release bot cannot read                                                            | `weekly-digest.yml`, `continue-on-error` on the token step, then a notice                          |
-| Files kept out of the PR size count                                                                            | `clutch.yaml`, `pr_size.exclude`                                                                   |
-| Which app a web journey drives, with several web apps                                                          | `clutch.yaml`, `journeys.webApp`                                                                   |
-| Lockfiles, snapshots and `.clutch/` out of the size count                                                      | `apps/cli/src/labels/compute.ts`, `sizeExcluded` (a guardrail file)                                |
-| A revert rehearsal kept out of the revert metric and the tighten issue                                         | The `drill` label on the reverted PR, in its timeline; `tools/github/revert.ts`                    |
-| The iOS lane of CI, which is off until a repository turns it on                                                | `.github/workflows/ci.yml`, the `if` of `native-ios`: the variable `CLUTCH_IOS_LANE`               |
+| Escape hatch                                                                                      | Where it lives                                                                                     |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| An override that turns a lint rule off                                                            | `oxlint.config.ts`                                                                                 |
+| A raised file-size budget                                                                         | `tools/file-size-budgets.json`                                                                     |
+| A screenshot baseline replaced with CI's shot                                                     | `bun run visual pull`, which rewrites `__screenshots__/*.png`; the PR body gives the reason        |
+| Pixel noise a screenshot may show without a baseline change                                       | `maxDiffPixelRatio` in `packages/journeys/testing/visual.ts`: 0.1% of the pixels                   |
+| A core journey failure state that the product does not have                                       | `clutch.yaml`, `coreJourneys.<name>.without`, with a reason for each one                           |
+| A sensitive path that its journeys prove                                                          | `.clutch/risk.yaml`, `journeys:` on the rule                                                       |
+| A migration line that loses no data: `DROP CONSTRAINT`, `DEFAULT`, `NOT NULL`, `INDEX`            | `.clutch/risk.yaml`, the migration `lines` rule                                                    |
+| A file that the PR size limit does not count: lockfiles, screenshots, the snapshot of a migration | `tools/check-scope.ts`, `alwaysExcluded`                                                           |
+| A knip ignore or entry                                                                            | `knip.jsonc`                                                                                       |
+| An import exception                                                                               | `primitives.yaml`, `exceptions`                                                                    |
+| A transaction-safe service                                                                        | `primitives.yaml`, `transactionSafe`                                                               |
+| A dependency override                                                                             | `tools/dependency-overrides.yaml`                                                                  |
+| Agent review of a PR that a bot opened                                                            | `agent-review.yml`, `allowed_bots`                                                                 |
+| The owner's approval, which lifts the tier, a weaker journey, a contract break and major changes  | `clutch.yaml`, `automerge.owner`, read in `tools/github/auto-merge-rules.ts` (`ownerApproved`)     |
+| A merge on the owner's word, which skips the auto-merge judge but not the checks                  | `tools/github/merge.ts`, `pr merge --owner`                                                        |
+| A bypass of the main ruleset                                                                      | `.github/rulesets/main.json`, `bypass_actors`: only the release bot's app                          |
+| Files a Clutch sync PR may change past the lineage                                                | `tools/github/bot-rule.ts`, `syncExtras`                                                           |
+| Days a project may stay behind a Clutch release                                                   | `clutch.yaml`, `template.grace_days`                                                               |
+| Files whose change alone skips the SAST scan                                                      | `.github/workflows/sast.yml`, the Skip a docs-only pull request step                               |
+| A path kept out of a risk tier                                                                    | `.clutch/risk.yaml`, a rule's `except`                                                             |
+| A zizmor finding the owner accepted                                                               | `# zizmor: ignore[<audit>]` in the workflow                                                        |
+| A file whose old lint violations a ratchet holds                                                  | `.clutch/ratchets.json`: a ratchet that a lint rule reads, such as `design-system-only`            |
+| A flaky test or journey screenshot kept out of the blocking runs                                  | `tools/flaky-tests.json`, with an issue and an expiry                                              |
+| A branch that a workflow pushes with no Git hook                                                  | The install with `--ignore-scripts`, or `core.hooksPath` in the push step, in `.github/workflows/` |
+| A Semgrep false positive                                                                          | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
+| A Semgrep rule off for the whole repository                                                       | `sast.yml`, `--exclude-rule`                                                                       |
+| A file that tooling reads but sets no rule                                                        | `tools/guardrail-files.json`, `exempt`                                                             |
+| A release range that needs no changeset                                                           | `tools/check-changeset.ts`, `onlyReleases`                                                         |
+| A changeset written for a Renovate PR                                                             | `renovate.json`, `postUpgradeTasks`                                                                |
+| A fleet repository that the release bot cannot read                                               | `weekly-digest.yml`, `continue-on-error` on the token step, then a notice                          |
+| Files kept out of the PR size count                                                               | `clutch.yaml`, `pr_size.exclude`                                                                   |
+| Which app a web journey drives, with several web apps                                             | `clutch.yaml`, `journeys.webApp`                                                                   |
+| Lockfiles, snapshots and `.clutch/` out of the size count                                         | `apps/cli/src/labels/compute.ts`, `sizeExcluded` (a guardrail file)                                |
+| A revert rehearsal kept out of the revert metric and the tighten issue                            | The `drill` label on the reverted PR, in its timeline; `tools/github/revert.ts`                    |
+| The iOS lane of CI, which is off until a repository turns it on                                   | `.github/workflows/ci.yml`, the `if` of `native-ios`: the variable `CLUTCH_IOS_LANE`               |
 
 The value of `CLUTCH_IOS_LANE` is a GitHub setting, not a file. The review sees a
 change to the `if`, and it does not see a change to the value.
