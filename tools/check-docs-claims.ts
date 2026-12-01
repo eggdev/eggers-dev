@@ -137,7 +137,6 @@ export function findClaims(file: string, content: string, enforcers: Enforcers):
 }
 
 export const principlesIndex = 'docs/principles/index.md';
-const reviewPage = 'docs/contributing/review.md';
 const reviewOnly = 'Review only';
 
 const cellsOf = (row: string) =>
@@ -151,12 +150,11 @@ const cellsOf = (row: string) =>
 /**
  * The principles index maps each principle page to what holds it. Each page
  * needs a row. Each `Held by` cell names enforcers that exist, or says
- * `Review only`, and the review page then links the principle.
+ * `Review only`.
  */
 export function findPrincipleGaps(
   pages: ReadonlyArray<string>,
   index: string,
-  review: string,
   enforcers: Enforcers,
 ): Array<string> {
   const problems: Array<string> = [];
@@ -180,13 +178,7 @@ export function findPrincipleGaps(
     const where = `${principlesIndex}:${number + 1}: ${page}`;
     const cell = heldBy === -1 ? '' : (cells[heldBy] ?? '');
     const names = [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
-    if (cell === reviewOnly) {
-      if (!review.includes(`principles/${page}`)) {
-        problems.push(
-          `${where} is \`${reviewOnly}\`, so ${reviewPage} needs its rule and a link to its page.`,
-        );
-      }
-    } else if (!names.length) {
+    if (cell !== reviewOnly && !names.length) {
       problems.push(
         `${where} has an empty \`Held by\` cell. Name the check, lint rule or test that holds it, in backticks, or write \`${reviewOnly}\`.`,
       );
@@ -216,12 +208,7 @@ async function checkPrinciples(root: string, enforcers: Enforcers): Promise<Arra
       pages.push(file);
     }
   }
-  return findPrincipleGaps(
-    pages.toSorted(),
-    index,
-    await readText(path.join(root, reviewPage)),
-    enforcers,
-  );
+  return findPrincipleGaps(pages.toSorted(), index, enforcers);
 }
 
 export async function checkDocsClaims(root: string): Promise<Array<string>> {

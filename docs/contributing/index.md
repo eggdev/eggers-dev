@@ -63,8 +63,7 @@ on those pages; this list only points at them.
 
 **Review a pull request**
 
-1. [Review](./review.md): the rules and the finding levels.
-2. [Harness engineering](./harness-engineering.md#guardrail-files): the
+1. [Harness engineering](./harness-engineering.md#guardrail-files): the
    guardrail files and the escape hatches.
 
 **Add a migration**
@@ -81,17 +80,11 @@ on those pages; this list only points at them.
 
 - [Agent workflow](./agent-workflow.md): lifecycle phases, exit conditions and
   readiness for bounded, parallel and triggered work
-- [Stage agents](./stage-agents.md): the hand-off contract of the `triage`,
-  `spec`, `implement`, `review` and `verify` agents in one lane run
 - [Delivery](./delivery.md): carry a feature, fix or refactor through review,
   verification and its authorized destination; resume from its task record
 - [Setup](./setup/index.md): local services, configuration, checks
-- [Harness engineering](./harness-engineering.md): the agent-first loop, agent hooks, how to
-  turn a repeated lesson into a check, and weekly gardening
-- [Review](./review.md): the review rules that no check catches yet, and when
-  a finding holds a PR for the owner
-- [Agent review](./agent-review.md): how the agent review job runs on each PR,
-  visual review, and the labels each PR carries
+- [Harness engineering](./harness-engineering.md): the agent-first loop, agent hooks, and how to
+  turn a repeated lesson into a check
 - [Testing](./testing.md) and [end-to-end testing](./end-to-end-testing.md):
   journeys first, which test type to write, console output
 - [Journeys](./setup/verification.md#journeys): add a journey, run it, and
@@ -116,8 +109,6 @@ on those pages; this list only points at them.
   vendor owners, aliases, re-exports and test imports, with the lint rule for
   each
 - [Nx](./setup/nx.md) and [checks](./setup/checks.md)
-- [Capabilities](./capabilities/index.md): the practices that `clutch doctor`
-  checks, and how to adopt or waive each one
 
 <!-- kickoff: A list of module READMEs, one link each. Write it when the first module exists. Delete this slot if kickoff ends before that. -->
 

@@ -54,8 +54,7 @@ If one is false, use Path B. Migrations only move forward. See
 
 ## 4. Path B: forward fix
 
-1. Open a revert PR or a fix PR against the main branch. To revert a merged
-   PR, add the `revert` label to it. See
+1. Open a revert PR or a fix PR against the main branch. See
    [revert a merged pull request](#revert-a-merged-pull-request).
 2. Merge it when CI passes.
 3. Watch the deploy workflow until it ends.
@@ -66,63 +65,21 @@ deploy an old SHA by hand.
 
 ### Revert a merged pull request
 
-Run `bun run pr revert <number>`, or add the `revert` label to the merged PR.
-Either one starts the [Revert workflow](../../../.github/workflows/revert.yml)
-on the default branch, because only that branch may use the release bot's key.
-`pr revert` then waits for the revert PR and names it. That run:
+Revert the merge commit on a branch, and open a pull request:
 
-1. Reverts its merge commit on a `revert/<number>` branch, with `-m 1` for a
-   merge commit.
-2. Commits it as `revert: <original title>`, cut to one 72-character line, with
-   a patch changeset.
-3. Pushes the branch and opens the revert PR with the release bot token, so CI
-   runs on it. The PR links the original.
-4. Comments on the original PR, and asks for the reason for the revert.
+```sh
+git switch -c revert/<number> origin/main
+git revert -m 1 <merge commit>
+```
 
-The session that started the revert drives the revert PR like its own: it
-babysits it, then runs `bun run pr merge` on it. When auto-merge merged the
-original PR, and the revert is low or medium risk, the judge passes the revert
-PR once its checks pass. It may merge while `main` is red, because it is the
-fix. Otherwise the owner approves it first. When a later change
-touches the same lines, the revert conflicts. The workflow then comments on the
-original PR and opens nothing, so revert it by hand or fix forward. Without the
-release bot, the default token opens the PR, and CI does not start on it.
+Title it `revert: <original title>`, cut to one 72-character line, and link the
+original PR in the body. Take it through the checks and merge it like any
+other PR. When a later change touches the same lines, the revert conflicts, so
+fix forward instead.
 
-### Auto-revert
-
-The session that merged a PR owns `main` after it. `bun run pr merge` waits for
-the release, then for CI's push run on the merge commit, and applies the rules
-below to it. The
-[Auto-revert workflow](../../../.github/workflows/auto-revert.yml) applies the
-same rules when CI fails on a push to the default branch. It is the net for a
-session that stopped before CI finished. Both may act on the same failure: a
-rerun or a revert that already started is left alone. The rules judge main the
-same way auto-merge and the red-main metric do: by the required checks of the
-default branch. Main is red when a required check fails, and green when every required
-check that ran passed. A check that is not required, such as a deploy job, does
-not make main red here.
-
-1. When the previous push run did not pass every required check, the branch was
-   already red, so it does nothing. When no required check failed on the
-   commit, it does nothing and logs the checks that failed.
-2. On the first attempt, it reruns the failed jobs once, so a flaky test does
-   not revert a PR.
-3. When the rerun fails too, it finds the merged PR. A red release commit
-   blames the merge before it.
-4. When auto-merge merged that PR, it adds the `revert` label, starts the
-   Revert workflow and comments on the PR. First it tries to create the
-   `revert` label, which the Labels workflow also makes. This job may lack the
-   permission to create it, so a project that has never run the Labels
-   workflow needs that workflow to run once. An agent's PR, on a
-   `clutch/cl-NNN` branch, is reverted the same way, even when its session
-   merged it with `pr merge --owner`. Any other PR that a person merged gets
-   no automatic revert: the person fixes forward or adds the label.
-
-A project with a live deploy can add its deploy job to `autoRevert.watch` in
-`clutch.yaml`, such as `production`. Those checks count as required for
-auto-revert only, so a failed health check reverts the PR that broke it. Neither
-auto-merge nor the red-main metric reads the list. See
-[clutch.yaml](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md#clutchyaml).
+The session that merged a PR owns `main` after it. When CI fails on the merge
+commit, rerun the failed jobs once, so a flaky test reverts nothing. When the
+rerun fails too, revert the PR or fix forward.
 
 #### After a failed production proof
 
@@ -151,21 +108,8 @@ The revert PR merges as the revert section above says. Its merge deploys like
 any other, and the core journeys run on production again. When that proof fails
 too, the job asks the owner, because the PR is a revert.
 
-The revert PR merges as the revert section above says. When `pr merge` reports
-a red `main` after a merge, the session drives the revert PR to the merge before
-it reports the task. After a merge that the owner made, it tells the owner and
-offers `pr revert` or a forward fix.
-
-### Tighten after a revert
-
-When the Revert workflow reverts a PR that auto-merge merged, it also files a
-`risk-tighten` issue, unless the PR is a drill. The issue lists the PR's files with their risk tiers.
-It proposes to tighten the path that broke: a one-way-door rule in
-`.clutch/risk.yaml`, or a check that catches the break. `clutch metrics` lists
-the open `risk-tighten` issues under Watch, so the weekly digest shows them.
-Close one with the reason when the path did not cause the break. The next
-weekly gardening pass adds the regression test that would have caught the break,
-and writes the re-land plan in its PR body.
+When `main` is red after a merge, the session drives the revert or fix PR to
+the merge before it reports the task.
 
 ## 5. After any rollback
 
@@ -185,10 +129,6 @@ rehearsal.
 - [ ] The health SHA of each service matches the main branch head.
 - [ ] You can find each secret that a check needs without a chat or an issue.
 - [ ] The last deploy passes the Path A safety checks.
-
-To rehearse a revert, add the `drill` label to the merged PR before you add
-`revert`. The revert PR gets `drill` too, and no `risk-tighten` issue is filed.
-A drill does not count toward the revert metric.
 
 ## Related
 

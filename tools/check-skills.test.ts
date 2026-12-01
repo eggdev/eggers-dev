@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -90,39 +90,4 @@ test('kickoff exposes unresolved items while its manifest is still pending', () 
     line: 1,
     text: 'Need one owner decision',
   });
-});
-
-test('the babysit-pr skill keeps its contract, its decisions, its caps and its pr commands', () => {
-  const root = path.resolve(import.meta.dir, '..');
-  expect(checkSkills(root).filter((error) => error.startsWith('babysit-pr'))).toEqual([]);
-  const text = readFileSync(path.join(root, '.agents/skills/babysit-pr/SKILL.md'), 'utf-8');
-  for (const command of [
-    'pr wait',
-    'pr status',
-    'pr failures',
-    'pr open',
-    'pr babysit',
-    'pr merge',
-  ]) {
-    expect(text).toContain(`bun run ${command}`);
-  }
-  for (const word of [
-    '`must-fix`',
-    '`cheap-fix`',
-    '`no-change`',
-    '`owner`',
-    '`flaky`',
-    'Never weaken a check',
-    'at most 2 times',
-    'at most 8 rounds',
-    '## Babysit log',
-    'No workflow or\nschedule babysits',
-    'Sync by merge',
-    '--sync merge',
-    'resolves each thread',
-  ]) {
-    expect(text).toContain(word);
-  }
-  // It reaches every project, so it names no Clutch-only file, issue or PR.
-  expect(text).not.toMatch(/\.clutch\/PLAN\.md|\bCL-\d{3}\b|#\d{2,}\b/u);
 });

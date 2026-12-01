@@ -88,8 +88,7 @@ python3 tools/verification/verify.py --config .agents/skills/verify/verification
 
 Each web journey also calls `accessible(page, 'where')` from
 `@repo/journeys/testing/a11y` after each step that renders a page. It fails on
-any axe violation. See
-[accessibility checks](../capabilities/a11y-checks.md).
+any axe violation.
 
 ### Verify report
 

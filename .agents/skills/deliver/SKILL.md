@@ -152,9 +152,10 @@ A PR destination makes this session own the PR through its merge. No workflow
 or schedule finishes it later:
 
 1. `bun run pr open` opens the PR.
-2. [babysit-pr](../babysit-pr/SKILL.md) rounds take it to ready. In T3,
-   register the PR and watch it, so each change to its checks or reviews
-   starts the next round. Elsewhere, `bun run pr wait` blocks between rounds.
+2. Take it to green. In T3, register the PR and watch it, so each change to
+   its checks or reviews wakes the session. Elsewhere, `bun run pr wait`
+   blocks until the checks finish. Fix a real failure, and rerun a flaky check
+   once before you debug it.
 3. `bun run pr merge <number>` dispatches the auto-merge judge. The judge
    decides whether the PR merges now or waits for the owner's approval. An
    open PR authorizes this step, because the judge applies the repository's
@@ -165,9 +166,6 @@ or schedule finishes it later:
 
 Delegated children return their result to the parent rather than watching
 independently.
-
-When a lane runs the work as stage agents, follow the hand-off contract in
-[stage agents](../../../docs/contributing/stage-agents.md).
 
 For a Linear issue, deliver-linear owns intake, status and its configured review
 gates; this skill owns implementation. A Todo transition grants a PR; the merge

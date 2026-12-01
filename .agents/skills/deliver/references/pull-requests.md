@@ -156,12 +156,9 @@ the owner cancels it.
 
 ## Follow a pull request to green
 
-Between open and merge, the session that opened the PR stays with it and runs
-the [babysit-pr](../../babysit-pr/SKILL.md) skill. Each round syncs the PR with
-its base by merge, answers every review thread and comment, fixes what needs a
-fix, resolves each answered thread and keeps a `## Babysit log` comment. The
-open review thread does not hold a merge. No
-workflow or schedule does this for the session. In T3, the session watches the
+Between open and merge, the session that opened the PR stays with it. It
+answers each review comment, fixes what needs a fix, and reruns a flaky check
+once before it debugs it. No workflow or schedule does this for the session. In T3, the session watches the
 PR, and each change to its checks or reviews starts the next round. Elsewhere,
 `pr wait` blocks until the checks finish.
 
@@ -170,50 +167,9 @@ PR, and each change to its checks or reviews starts the next round. Elsewhere,
 | `bun run pr status <number> [--json]`   | Before each decision. It shows the required checks, the agent review's blocking count, the dry-run verdict, the review decision and the mergeable state at the head commit. A PR that a rule still blocks, such as one waiting on a code-owner review, is not ready. |
 | `bun run pr wait <number> [--timeout 30m]` | After a push. It waits until no check is pending and GitHub shows the commit that the checkout has, then prints the status. It exits 0 when the PR is ready, 1 when it is not, and 2 at the timeout. |
 | `bun run pr failures <number>`          | When a check failed. It prints the failed step of each job, and the output of each failed Nx task, without ANSI codes. A job with no log, such as one that never started, gets its check run's annotations instead. |
-| `bun run pr findings <number> [--check]` | After the checks finish, and after each new review. It lists every agent review finding from every head, and which ones the `## Review disposition` comment answers. See [answer each finding](#answer-each-finding). |
-| `bun run pr babysit <number>`           | At the start of each babysit round. It prints the round's plan: each open thread, each unanswered comment, each failed check, and the sync that the branch needs. It keeps the plan in the git directory. |
-| `bun run pr babysit <number> --answers <file> [--pushed <sha>] [--sync merge]` | After you decide, fix, validate and push. It replies in each thread, resolves the answered ones, reruns each flaky check once, writes the disposition and the `## Babysit log`, and says when to ask the owner in the session's thread. `--stuck "<why>"` logs a round that a cap or a conflict stopped. |
 | `bun run pr sync <number or branch>` | When GitHub reports the PR as conflicting. It rebases on the PR's base, runs `validate` and pushes with a lease. It stops on a conflict. For a stacked PR whose base was rewritten or merged, it replays only the PR's own commits, even when another clone rewrote the base. On a PR in the middle of a stack, it keeps the PRs above it linked. After a rebase that you finished by hand, it rebases as usual. |
 
 Each command reads the repository from the `origin` remote.
-
-### Answer each finding
-
-When the checks finish, the PR is not done until each agent review finding
-has an answer. Agent review posts one inline comment for each finding, and it
-reviews each new head again. A later review can leave out an older finding
-that no fix resolved, so read every head, not only the last one:
-
-```sh
-mise exec -- bun run pr findings <number>
-```
-
-It lists each finding by level and file, with its comment ids and the heads
-that raised it. It marks each one that the latest `## Review disposition`
-comment answers. Post or edit that one comment, with one line for each finding:
-
-```markdown
-## Review disposition
-
-- blocking `docs/a.md` (4458028676): fixed in 443119f
-- owner `tools/x.ts` (4458080057, 4458124128): waits for the owner: approve the hatch
-- note `ci.yml` (4458028977): not fixed: it says the check got stronger
-```
-
-A line answers a finding when it names one of its comment ids, or its path and
-its level. A `blocking` finding must not merge until it is fixed, so only
-`fixed in <sha>` answers it. `pr findings <number> --check` exits 1 while a finding has no line,
-and `pr merge` refuses the PR until it passes. A new push can bring new
-findings, so run it again after each review. Auto-merge does not read the
-disposition yet. CL-416 adds that.
-
-After the owner approves a PR, do not push a fix for a new `owner` or `note`
-finding. The push dismisses the approval, as
-[one approval round per batch](#one-approval-round-per-batch) says. Answer the
-finding as `not fixed: after the owner's approval`, and file the fix as an
-issue. Only a `blocking` finding or a `DIRTY` merge state justifies a push and
-a new approval. The [weekly digest](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/factory-observability.md#weekly-digest)
-lists each `owner` finding of a merged pull request.
 
 ## Stack a pull request on another one
 
@@ -266,7 +222,7 @@ mise exec -- bun run pr merge <number>
 ```
 
 `merge` waits for the checks, then dispatches the
-[Auto-merge workflow](#auto-merge) from the default branch. The workflow judges
+Auto-merge workflow from the default branch. The workflow judges
 the PR with the default branch's rules, under `automerge.mode` and
 `automerge.step` in `clutch.yaml`, and merges it with the release bot's token.
 The bot's merge starts the release and CI on `main`, and the session's own
@@ -290,10 +246,6 @@ refuses a PR that GitHub reports as blocked while a review is still requested.
 The ruleset itself refuses such a merge too, since no repository role bypasses
 it. The check gives the message that names the reviewer.
 
-`merge` also refuses a PR while an agent review finding, from any head, has no
-line in its `## Review disposition` comment. See
-[answer each finding](#answer-each-finding).
-
 The owner is `automerge.owner` in `clutch.yaml`, else the
 default owner in `.github/CODEOWNERS`. A dismissed approval, or one on an older
 commit, does not count, and neither does another login's approval.
@@ -307,7 +259,7 @@ the plain merge for that reason, `merge` merges through the stack.
 Each merge to the default branch is a release. `merge` then waits for the run of
 `release.yml` on the merge commit, and prints the released version or the
 failed run. Then it waits for CI's push run on the merge commit, under the
-[auto-revert](../../../../docs/contributing/operations/rollback.md#auto-revert)
+[auto-revert](../../../../docs/contributing/operations/rollback.md#revert-a-merged-pull-request)
 rules: a red run reruns its failed jobs once, and a second red run starts the
 revert of an auto-merged PR. Each wait lasts up to `--timeout`, 30 minutes by
 default. `merge` exits 0 only when `main` is green at the merge. When it exits
@@ -319,122 +271,8 @@ The exit code of `merge` says what comes next:
 | Exit | Meaning                                 | Next                                                                            |
 | ---- | --------------------------------------- | ------------------------------------------------------------------------------- |
 | 0    | Merged, released, and `main` is green.  | Report the task done.                                                           |
-| 1    | `merge` refused before it merged, the release failed, or `main` went red. | Read the output. When a revert started, babysit the revert PR and merge it.     |
+| 1    | `merge` refused before it merged, the release failed, or `main` went red. | Read the output. When a revert started, take the revert PR to green and merge it. |
 | 3    | The judge holds the PR for the owner.   | Finish the work that does not depend on the answer. Ask in this session's thread, in the fixed form, with the approve link. The approval merges the PR. |
 
-The default branch takes no direct pushes, so a task cannot become `done`
-after its merge. The PR head makes it so: `open` commits the task as `done`
-before it pushes, and the merge makes that true. When a PR closes without a
-merge, set its task back to `todo` in the next branch.
-
-## Auto-merge
-
-The Auto-merge workflow (`.github/workflows/auto-merge.yml`) judges one pull
-request of this repository, never a fork's. No schedule starts it. It runs
-when `pr merge` dispatches it, when the owner approves a head, and when CI or
-agent review completes on an agent's `clutch/` PR, a `revert/` PR or a bot's
-`renovate/`, `gardening/` or `clutch-sync/` PR. A green agent PR merges with no
-session. A session that is still working keeps its PR a draft. When CI turns
-green on the default branch, each open agent PR is judged again, since a red `main` may
-have held it. An agent PR is one that the release
-bot opens, so its author is a bot. The workflow also judges a PR on a
-`clutch/cl-NNN-<slug>` branch, which an agent makes, as a fallback for a project
-whose release bot is not set up. A bot PR's branch starts with `renovate/`,
-`gardening/`, `clutch-sync/` or `revert/`, and its author is a bot. Any other
-PR is a person's. The workflow logs that it is not judged, and it posts no
-comment on it.
-
-`automerge.step` in `clutch.yaml` sets how far auto-merge reaches. Each step
-takes the PRs of the steps before it:
-
-| Step     | Takes                                                                                         |
-| -------- | --------------------------------------------------------------------------------------------- |
-| `bots`   | Bot PRs that pass the bot rule, and the revert PRs below.                                     |
-| `low`    | Also agent PRs that `clutch risk` gives `low`.                                                |
-| `medium` | Also agent PRs that it gives `medium`. |
-
-The revert rule: a `revert/<number>` PR, which the Revert workflow opens, merges
-at every step. It merges when auto-merge merged PR `<number>` and the revert's
-own `clutch risk` tier is `low` or `medium`. It may merge while `main` is red,
-because it is the fix. A revert of a PR that a person merged waits for a person.
-See [auto-revert](../../../../docs/contributing/operations/rollback.md#auto-revert).
-
-A person tightens a path from its `risk-tighten` issue.
-
-The bot rule:
-
-- A Renovate PR may change only versions: `package.json` dependency versions,
-  pinned action SHAs in workflows, tool versions in `mise.toml`, the lockfile
-  and its own changeset. Each package the lockfile adds must come from the npm
-  registry, or from a workspace folder of this repository. Renovate already
-  waits out the 3-day release age.
-- A gardening PR's `clutch risk` tier must be `low` or `medium`. A gardening
-  PR that adds a line to `docs/contributing/review.md`, or changes a file that
-  `tools/guardrail-files.json` lists, proposes a rule. It waits for the owner:
-  the gardening pass proposes a rule, and the owner approves a new rule. The
-  owner's approval of the head lifts this hold, and no other part of the bot
-  rule. A PR that only deletes a rule needs no approval (`tools/github/bot-rule.ts`).
-- A Clutch sync PR, which `clutch-sync.yml` opens, may change only what
-  `clutch sync` writes: the managed files that its `.clutch/lineage.json`
-  lists, the lineage, its changeset, `clutch.yaml`, the merged files such as
-  `package.json`, the TypeScript configs and the lockfile. The lockfile rule is
-  the same as Renovate's. Sync also adds a new seed file under an
-  `add_on_sync` entry, such as the factory tree. The bot rule does not accept
-  that file yet (CL-518), so a person merges that PR. The `clutch / doctor` check, which the project's CI
-  runs and no ruleset requires, proves that the managed files match the release.
-
-At each step, the PR also needs all of these:
-
-- It is open, not a draft, and its base is the default branch. A stacked PR
-  waits.
-- The latest run of each required check of the default branch succeeded on its head commit. Only runs that the GitHub
-  Actions app reported count, as in the main ruleset. A run with the same name
-  from another app or token counts for nothing.
-- No required check is red on the default branch's latest commit. A red
-  `main` stops every auto-merge until it is green again, except a revert PR.
-- The PR weakens no journey or budget, and removes no screen or route, by the
-  comparison in `tools/github/weaker-journeys.ts`. The owner's approval of the
-  head lifts this.
-- Its diff makes no contract break. A PR whose diff changes `contract.json`,
-  and whose snapshot names a break, waits for the owner. The owner's approval
-  of the head lifts this.
-- It is not a major change. A PR with `!` in its title, or with a changeset
-  that names a major bump, waits for the owner's sign-off. The owner's
-  approval of the head lifts this.
-- No native journey job failed or is running on its head.
-
-The workflow runs only from the default branch, with the default branch's
-rules, so a PR cannot change the rules that judge it. It refuses a fork's PR,
-because the run gets this repository's token. `automerge.mode` decides what it
-does:
-
-- `off` prints the verdict in the job summary.
-- `dry-run` comments its verdict at the step, once for each head commit of an
-  open, ready agent PR: "would auto-merge", or "would not auto-merge" with the
-  reasons. It waits until every required check has finished. The comment asks
-  the owner to react 👍 when they agree and 👎 when they do not. `clutch
-  metrics` counts those reactions as `dryRunAgreement`.
-- `on` runs `gh pr merge --auto --merge` with the release bot token, for a
-  PR that may merge at the step, and comments that the merge is queued. A
-  separate `merge` job does that in the `release` environment, which holds the
-  bot's key and admits only the default branch. The merge is pinned to the
-  judged head commit. GitHub merges it with a merge commit once the required
-  checks pass, and `pr merge` waits for that. A merge made with
-  the default token starts no workflow, so the bot's token keeps the release
-  and CI running on `main`. Each agent PR also gets the dry-run verdict for the
-  next step, so the owner can grade it before that step turns on. At the last
-  step, `medium`, there is no next step, so `on` posts no verdict.
-
-The `gh` reads of these scripts are retried on a transient GitHub error (a 5xx,
-a timeout or a reset connection), up to 3 tries. A write is never retried,
-because a 5xx on a write may have taken effect.
-
-To stop one queued merge, run `gh pr merge --disable-auto <number>`. To stop
-every merge that the judge would make, set `automerge.mode` to `dry-run`.
-
-### Grade the verdicts
-
-The owner grades each dry-run verdict on its PR: 👍 when they agree and 👎 when
-they do not. `clutch metrics --verdicts` lists each verdict that the owner has
-not graded yet, with its reasons and a link. `clutch metrics` counts the owner's
-reactions as `dryRunAgreement`, and ignores anyone else's.
+The PR body says `Closes #N`, so the merge closes the issue. When a PR closes
+without a merge, its issue stays open.

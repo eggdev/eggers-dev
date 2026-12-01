@@ -191,8 +191,8 @@ casts in apps, features and packages. `as const` stays allowed.
 - Product code narrows instead. It decodes with a schema at the boundary, or
   checks a record with the `is` check of its record in `contract/`, or types
   the source.
-- Each other escape hatch lives in a guardrail file. Agent review gives a new
-  hatch an `owner` finding, so the owner decides. See
+- Each other escape hatch lives in a guardrail file, and its PR says so, so the
+  owner decides. See
   [guardrail files](../harness-engineering.md#guardrail-files).
 
 ## Test files

@@ -75,9 +75,8 @@ Never skip a hook with `--no-verify`. When `pre-commit` or `pre-push` fails,
 fix what it found. When a hook is wrong, fix the hook in its own change.
 
 A workflow that pushes a branch runs no Git hook. The release, security,
-Clutch sync, revert, flake hunt and gardening workflows install with
-`--ignore-scripts`, so the hooks stay off. The gardening workflow also turns
-them off before its push, because its `validate` step installs again. CI runs
+Clutch sync and flake hunt workflows install with `--ignore-scripts`, so the
+hooks stay off. CI runs
 the same checks on the pull request of that branch. The
 [escape hatch table](../harness-engineering.md#guardrail-files) lists this.
 
@@ -126,9 +125,7 @@ See [decision record 0006](../decisions/0006-no-cap-on-the-blocking-checks.md).
 | `check-guardrail-coverage`   | A file that a check, a lint plugin or a hook reads, with no pattern in `tools/guardrail-files.json`. See [guardrail files](../harness-engineering.md#guardrail-files)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `check-transaction-safe`     | A service that marks itself transaction-safe when `primitives.yaml` does not list it. See [server](../architecture/server.md#services-in-a-server-change)                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `check-journeys`             | A shipped feature with no journey for its platform, a journey header with missing lines, or an unregistered journey. See [journeys](./verification.md#journeys)                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `check-clutch`               | A capability that `clutch.yaml` adopts but the repository lacks, a core gap with no waiver, an expired waiver, or a capability below `.clutch/doctor-baseline.json`. Run `bun run clutch doctor` to see why                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `check-ratchets`             | A count in `.clutch/ratchets.json` that went up, or that went down while the baseline did not. Run `bun run clutch ratchet check`, then fix the new violation or run `bun run clutch ratchet update`                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `check-factory`              | A factory tree file with an unknown key, a bad value or an empty prompt. Also a runner, an agent or a model name with no file. A `factory.root` that names a missing folder fails. A project with no tree at `factory/` passes. Also a "Ready for the factory" section in `.clutch/README.md` that disagrees with `factory.intake`. See [factory tree](../architecture/factory-tree.md)                                                                                                                                                                                                                                |
 | `check-changeset`            | A change outside `.clutch/` with no changeset in `.changeset/`. A release range that only consumes changesets needs none. See [releases](./releases.md). Run `bun run pr open`, which writes one                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `check-db`                   | A schema change with no migration, or a migration that drizzle-kit did not write. See [migrations](./migrations.md#only-drizzle-kit-writes-migrations)                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `check-lockfile`             | A `bun.lock` that does not match the manifests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -346,38 +343,11 @@ Two more jobs repeat checks that a local hook also runs, because
 PR's commits with gitleaks. The `commits` job checks each PR commit message
 with the `commit-msg` rule in [Git hooks](#git-hooks).
 
-The [Labels workflow](../../../.github/workflows/labels.yml) labels each PR
-`risk/low`, `risk/medium`, `risk/high` or `risk/one-way-door` from the paths it
-touches. It runs `clutch risk` from the base branch, with the rules in
-`.clutch/risk.yaml`. See [risk](https://github.com/eggdev/clutch/blob/main/apps/cli/README.md#risk). The
-`one-way-door` tier holds only what cannot be paid back. That is credentials,
-auth until its journeys exist, and a migration that can lose data. It is also a
-workflow line that gives a grant, and the `owner:` line of `clutch.yaml`. It also holds two lists that each
-project fills: its billing code, and its infra, deploy and secrets paths. The
-merge judge holds a major change and a contract break for the owner too. See
-[decision record 0005](../decisions/0005-the-owner-signs-off-what-cannot-be-paid-back.md).
-
-The [Labels workflow](../../../.github/workflows/labels.yml) runs `clutch labels`
-on each PR. It sets `kind/<type>` from the title and `area/<part>` for each
-workspace package or top folder the PR touches. It also sets `size/S` to
-`size/XL` by the changed lines. Above `pr_size.max` added lines, `check-scope`
-fails the PR, so it splits. See
-[labels](../agent-review.md#labels).
-
 <!-- kickoff: The globs of the project's payment and billing code, as the paths of the billing rule in .clutch/risk.yaml. Leave the list empty when the product bills nothing. -->
 
 <!-- kickoff: The globs of the project's deploy config, infrastructure code and secret handling, as the paths of the infra, deploy and secrets rule in .clutch/risk.yaml. Leave the list empty when the project has none. -->
 
-The [Auto-merge workflow](../../../.github/workflows/auto-merge.yml) runs when
-`bun run pr merge <number>` dispatches it from the session that built the PR.
-It also runs when the owner approves a head, and when CI completes on an agent's
-`clutch/` PR, a `revert/` PR or a bot PR. No schedule starts it. It judges a pull request of this repository,
-never a fork's, and logs a person's as not judged.
-An agent's PR is one that a bot opens. A bot's PR is on a `renovate/`,
-`gardening/`, `clutch-sync/` or `revert/` branch. It acts on `automerge.mode`
-and `automerge.step` in `clutch.yaml`. Its `merge` job enables GitHub's
-auto-merge with the release bot, in the `release` environment. See
-[auto-merge](../../../.agents/skills/deliver/references/pull-requests.md#auto-merge).
+Each workflow follows these rules:
 
 - Each job names its runner image, `ubuntu-26.04`, not `ubuntu-latest`. A
   new image then arrives in a reviewed PR, not on GitHub's schedule.
@@ -415,8 +385,7 @@ auto-merge with the release bot, in the `release` environment. See
 
 ## CI failure explainer
 
-The session that owns a pull request explains its own red checks. In each
-[babysit](../../../.agents/skills/babysit-pr/SKILL.md) round,
+The session that owns a pull request explains its own red checks.
 `bun run pr failures <number>` prints the failed step of each failed job, and
 the output of each failed Nx task. The session reads it, classifies the
 failure and fixes it on the branch. No workflow waits for CI to comment later.
@@ -424,4 +393,4 @@ failure and fixes it on the branch. No workflow waits for CI to comment later.
 A red default branch after a merge belongs to the session that merged.
 `pr merge` watches CI on the merge commit. It reruns a failure once, and it
 starts the revert on a second one. See
-[rollback](../operations/rollback.md#auto-revert).
+[rollback](../operations/rollback.md#revert-a-merged-pull-request).

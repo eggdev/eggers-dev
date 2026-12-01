@@ -77,7 +77,7 @@ A change that weakens a rule is a one-way door. See
 
 ## Logs
 
-The [daily security agent](./capabilities/security-agent-loop.md) reads the
+The daily security agent (`.github/workflows/security.yml`) reads the
 project's logs for signs of abuse. It runs `bun run security-logs` when
 `package.json` has that script. The script prints the last day of logs and
 changes nothing. Without it, the agent skips the logs.

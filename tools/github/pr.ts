@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { babysit } from '@tools/github/babysit-session';
 import { openAsBot } from '@tools/github/bot-open';
 import { recordForkPoint, sync } from '@tools/github/branch';
 import { failures, renderFailures } from '@tools/github/failures';
@@ -48,7 +47,6 @@ export const usage = [
   '       bun run pr wait <number> [--timeout 30m] [--json]',
   '       bun run pr failures <number>',
   '       bun run pr findings <number> [--check]',
-  '       bun run pr babysit <number> [--answers FILE [--pushed SHA] [--sync merge] | --stuck TEXT]',
   '       bun run pr sync <number | branch>',
   '       bun run pr merge <number> [--owner] [--timeout 30m]',
   '       bun run pr revert <number> [--timeout 15m]',
@@ -284,10 +282,6 @@ export async function runPr(
       help: { type: 'boolean' },
       check: { type: 'boolean' },
       owner: { type: 'boolean' },
-      answers: { type: 'string' },
-      pushed: { type: 'string' },
-      sync: { type: 'string' },
-      stuck: { type: 'string' },
       unverified: { type: 'string' },
     },
   });
@@ -354,7 +348,6 @@ export async function runPr(
         return values.check === true && unanswered(found).length > 0 ? 1 : 0;
       },
     ],
-    babysit: [1, ([n]) => babysit(run, n, { ...values, now: new Date(clock.now()).toISOString() })],
     sync: [1, ([target]) => sync(run, target, (options) => open(run, options, write, clock))],
     merge: [1, ([n]) => merge(run, n, clock, waits('30m'), { owner: values.owner === true })],
     revert: [1, ([n]) => revert(run, n, clock, waits('15m'))],

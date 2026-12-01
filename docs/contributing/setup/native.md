@@ -148,9 +148,8 @@ them to the same hook:
 Codex has no such tools.
 
 A shell script that runs one of these commands does not trigger the hook.
-Agent review is the control that holds. A change that weakens the gate in
-`tools/native/` gets an `owner` finding, and auto-merge leaves it for the
-owner.
+Review is the control that holds. A change that weakens the gate in
+`tools/native/` says so in its PR, and the owner decides.
 
 ## CI
 

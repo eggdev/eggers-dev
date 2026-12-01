@@ -37,9 +37,7 @@ its options, and so does `bun run pr --help`.
 ## The pull request loop
 
 See [pull requests](./pull-requests.md) for the rules behind each one. The
-[babysit-pr](../../babysit-pr/SKILL.md) skill strings them into rounds that
-take a PR to green. The session that opened the PR runs each round, and then
-the merge, itself.
+session that opened the PR takes it to green, and then merges it, itself.
 
 | Command                                                  | Use it when                                          | It replaces                                     |
 | -------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
@@ -49,9 +47,6 @@ the merge, itself.
 | `bun run pr status <number>`                             | Before each decision about the PR.                   | `gh pr checks` and reading review comments.     |
 | `bun run pr wait <number>`                               | After a push, to wait for the checks.                | A `gh pr checks --watch` or `sleep` loop.       |
 | `bun run pr failures <number>`                           | A check failed.                                      | Digging in `gh run view --log`.                 |
-| `bun run pr findings <number> [--check]` | The checks finished. Answer each agent review finding, from every head, in one `## Review disposition` comment. | Reading only the latest review, which can drop an older finding. |
-| `bun run pr babysit <number>`                            | A babysit round starts. It prints and keeps the round's plan. | Reading every thread, comment and check by hand. |
-| `bun run pr babysit <number> --answers <file>`           | You decided, fixed, validated and pushed. It replies, resolves, reruns flaky checks, logs and says when to ask the owner in the session's thread. | Replying and resolving each thread by hand. |
 | `bun run pr sync <number>`                               | The base moved.            | A manual rebase, validate and push. |
 | `bun run pr merge <number> [--owner]`                    | The PR is ready. It dispatches the auto-merge judge, waits for the merge, the release and CI on `main`, and starts the revert when `main` goes red. `--owner` only on the owner's word. | `gh pr merge`, `gh stack merge` and watching `main` by hand. |
 | `bun run pr revert <number>`                             | A merged PR must come out. It starts the Revert workflow and names the revert PR. | A hand-made `git revert` and PR.                |

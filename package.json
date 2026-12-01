@@ -341,8 +341,6 @@
           "check-guardrail-coverage",
           "check-transaction-safe",
           "check-journeys",
-          "check-clutch",
-          "check-factory",
           "check-ratchets",
           "check-changeset"
         ]
@@ -403,24 +401,10 @@
         },
         "cache": false
       },
-      "check-clutch": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts doctor --check"
-        },
-        "cache": false
-      },
       "check-ratchets": {
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/clutch.ts ratchet check"
-        },
-        "cache": false
-      },
-      "check-factory": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/clutch.ts factory --check"
         },
         "cache": false
       },

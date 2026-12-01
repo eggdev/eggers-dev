@@ -85,7 +85,7 @@ for pending operations when supported. A Markdown record cannot run idle work.
 
 ## 7. Improve from evidence
 
-Follow [gardening](./harness-engineering.md#weekly-gardening). Use task records
+Follow [promote learning into enforcement](./harness-engineering.md#promote-learning-into-enforcement). Use task records
 and review comments to find recurring interventions, rework and verification
 failures. Separate a product defect, a driver defect and an inaccurate feature
 map before choosing a correction.

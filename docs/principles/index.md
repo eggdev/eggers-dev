@@ -10,9 +10,8 @@ owns the fact.
 
 The `Held by` column names the check, lint rule or test that holds each
 principle. A note in brackets says when it holds only part of the principle.
-`Review only` means that no check holds the principle yet, and
-[review](../contributing/review.md#principles-that-no-check-holds) holds its
-rule. `check-docs-claims` keeps this column true: each principle page needs a
+`Review only` means that no check holds the principle yet, so a reviewer holds
+it. `check-docs-claims` keeps this column true: each principle page needs a
 row, and each name in a cell must exist.
 
 ## Speed

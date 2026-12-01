@@ -65,7 +65,7 @@ with `act`. It posts each result as a commit status with the job's name.
 - Its block for this repository is in `~/.config/local-ci/config.yaml`.
 - `sast` is left out. It is CodeQL, which needs GitHub Actions.
 - Workflows that start on `workflow_run`, `schedule` or `push` do not run. So
-  release, deploy, gardening and the digest wait for Actions.
+  release and deploy wait for Actions.
 
 Local CI gives a job only the `vars` of its config, so leave `LINUX_RUNNER` out
 of them. The expression then gives `ubuntu-26.04`, a label that Local CI runs.

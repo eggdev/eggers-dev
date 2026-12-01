@@ -90,12 +90,8 @@ ruleset, the release push then fails, so set the bot up before the ruleset. Set 
 1. Create a private GitHub App with no webhook. Give it the repository
    permissions Contents, Pull requests and Workflows, each read and write.
    Renovate needs Workflows to update action pins. See
-   [Renovate](./dependencies.md#renovate). For the weekly digest, also give it
-   Administration and Actions, each read only. See
-   [weekly digest](../capabilities/factory-observability.md#weekly-digest).
-   The
-   [daily security agent](../capabilities/security-agent-loop.md) needs four
-   more. Give it Code scanning alerts, Dependabot alerts and Secret scanning
+   [Renovate](./dependencies.md#renovate). The daily security agent
+   (`.github/workflows/security.yml`) needs four more. Give it Code scanning alerts, Dependabot alerts and Secret scanning
    alerts, each read only. Give it Repository security advisories, read and
    write.
 2. Install the app on the repository.

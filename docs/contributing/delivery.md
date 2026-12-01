@@ -55,7 +55,7 @@ monorepos; platform and flow are selections inside it. For signed Linear Todo
 events, follow [`deliver-linear`](../../.agents/skills/deliver-linear/SKILL.md).
 Linear holds the authoritative task, and its actual status UUIDs map to the
 execution stages. Todo authorizes build, verification and a PR. The required
-checks and [agent review](./review.md) must pass at the tested head before the
+checks must pass at the tested head before the
 PR is declared ready. Auto-merge then decides the merge by risk tier. The owner
 merges one-way-door PRs, PRs that weaken a journey, contract breaks and major
 changes. Each merge is a release.
@@ -97,7 +97,7 @@ Use request-to-destination time, routine owner interventions and post-review
 rework from task records to find the next bottleneck. Keep useful product
 discussion distinct from prompts to restart, review again or continue.
 
-During [gardening](./harness-engineering.md#weekly-gardening), compare those
+Now and then, compare those
 records with review comments. Fix one recurring cause with the strongest cheap
 guardrail. Measure the same signals on the next tasks; more automation earns
 its place by reducing delivery time or owner effort without increasing rework.

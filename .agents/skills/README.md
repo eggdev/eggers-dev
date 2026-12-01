@@ -17,9 +17,6 @@ global skills or other repositories when maintaining this suite.
 - verify: execute this project's existing proof and cleanup. The project generates
   `.agents/skills/verify/SKILL.md`, so sync does not ship it.
 - [audit-codebase](./audit-codebase/SKILL.md): investigate code risks and report findings.
-- [babysit-pr](./babysit-pr/SKILL.md): drive one open PR to green: classify each
-  failure, rerun a flaky job once, fix real ones, answer findings, ask the owner
-  after 3 failed fixes of one check.
 - [design-proposal](./design-proposal/SKILL.md): show today's screen next to 2 or 3
   directions in the app, let the owner pick one, build against it, then retire it.
 - [pr-recap](./pr-recap/SKILL.md): on explicit request, explain a PR diff. It adds

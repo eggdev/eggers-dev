@@ -71,8 +71,8 @@ test('the check reads targets, lint rules and hooks from the repository', async 
 
 const principlesTable = (rows: string) =>
   `| Principle | When to open it | Held by |\n| --- | --- | --- |\n${rows}`;
-const gaps = (pages: Array<string>, rows: string, review = '') =>
-  findPrincipleGaps(pages, principlesTable(rows), review, enforcers);
+const gaps = (pages: Array<string>, rows: string) =>
+  findPrincipleGaps(pages, principlesTable(rows), enforcers);
 
 test('each principle page needs a row, and the message names the page', () => {
   expect(gaps(['a.md', 'b.md'], '| [A](./a.md) | Always | `check-file-size` |\n')).toEqual([
@@ -97,18 +97,13 @@ test('a table with no Held by column leaves each of its rows empty', () => {
     findPrincipleGaps(
       ['a.md'],
       '| Principle | When |\n| --- | --- |\n| [A](./a.md) | Always |\n',
-      '',
       enforcers,
     ),
   ).toHaveLength(1);
 });
 
-test('a Review only principle needs its rule on the review page', () => {
-  const row = '| [A](./a.md) | Always | Review only |\n';
-  expect(gaps(['a.md'], row)).toEqual([
-    'docs/principles/index.md:3: a.md is `Review only`, so docs/contributing/review.md needs its rule and a link to its page.',
-  ]);
-  expect(gaps(['a.md'], row, 'See [a](../principles/a.md).')).toEqual([]);
+test('a Review only principle needs no enforcer', () => {
+  expect(gaps(['a.md'], '| [A](./a.md) | Always | Review only |\n')).toEqual([]);
 });
 
 test('the check reads the principles index and its pages from the repository', async () => {

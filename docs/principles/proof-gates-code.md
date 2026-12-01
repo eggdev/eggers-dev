@@ -147,7 +147,7 @@ Each journey proves its outcome as the weakest real user meets it:
 - The core journeys run on production after each deploy. A second failure marks
   the deploy red. When auto-merge merged the change, its revert starts with no
   person. Otherwise one `needs-owner` question names the commit. See
-  [auto-revert](../contributing/operations/rollback.md#auto-revert).
+  [auto-revert](../contributing/operations/rollback.md#revert-a-merged-pull-request).
 
 ## Example
 

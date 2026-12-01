@@ -76,9 +76,8 @@ The guard starts when kickoff deletes `KICKOFF.md`.
 - In Claude Code, the guard shows the user a permission prompt.
 - Codex cannot ask from a hook. `guard-guardrails` refuses the edit, and the
   agent asks the user.
-- A shell command that writes a file does not trigger the guard. Agent review
-  is the control that reports it. A change that weakens a guardrail file gets an
-  advisory `owner` finding, and the session must answer it.
+- A shell command that writes a file does not trigger the guard. Review is the
+  control that catches it.
 
 The end-of-turn hook prints nothing when the checks pass. On a failure, the
 agent continues and fixes it. A turn that the hook already continued ends,
@@ -99,9 +98,8 @@ agent hook. A loosened guardrail lets drift in, so a person reviews each
 change that loosens one.
 
 - [`tools/guardrail-files.json`](../../tools/guardrail-files.json) lists them.
-  Agent review gives a change that makes one weaker an advisory `owner` finding.
-  The [weekly digest](https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/factory-observability.md#weekly-digest) lists each `owner` finding of a merged pull request. A change that makes one stronger
-  merges like any other. See
+  A change that makes one weaker says so in its PR body. A change that makes
+  one stronger merges like any other. See
   [decision record 0002](https://github.com/eggdev/clutch/blob/main/docs/contributing/decisions/0002-merge-most-prs-with-no-human.md).
 - The list itself is not in the one-way-door tier. A change to it merges as
   any other change, see [decision record 0005](./decisions/0005-the-owner-signs-off-what-cannot-be-paid-back.md).
@@ -131,7 +129,6 @@ Each escape hatch lives in a guardrail file, so the review sees it:
 | An import exception                                                                               | `primitives.yaml`, `exceptions`                                                                    |
 | A transaction-safe service                                                                        | `primitives.yaml`, `transactionSafe`                                                               |
 | A dependency override                                                                             | `tools/dependency-overrides.yaml`                                                                  |
-| Agent review of a PR that a bot opened                                                            | `agent-review.yml`, `allowed_bots`                                                                 |
 | The owner's approval, which lifts the tier, a weaker journey, a contract break and major changes  | `clutch.yaml`, `automerge.owner`, read in `tools/github/auto-merge-rules.ts` (`ownerApproved`)     |
 | A merge on the owner's word, which skips the auto-merge judge but not the checks                  | `tools/github/merge.ts`, `pr merge --owner`                                                        |
 | A bypass of the main ruleset                                                                      | `.github/rulesets/main.json`, `bypass_actors`: only the release bot's app                          |
@@ -148,7 +145,6 @@ Each escape hatch lives in a guardrail file, so the review sees it:
 | A file that tooling reads but sets no rule                                                        | `tools/guardrail-files.json`, `exempt`                                                             |
 | A release range that needs no changeset                                                           | `tools/check-changeset.ts`, `onlyReleases`                                                         |
 | A changeset written for a Renovate PR                                                             | `renovate.json`, `postUpgradeTasks`                                                                |
-| A fleet repository that the release bot cannot read                                               | `weekly-digest.yml`, `continue-on-error` on the token step, then a notice                          |
 | Files kept out of the PR size count                                                               | `clutch.yaml`, `pr_size.exclude`                                                                   |
 | Which app a web journey drives, with several web apps                                             | `clutch.yaml`, `journeys.webApp`                                                                   |
 | Lockfiles, snapshots and `.clutch/` out of the size count                                         | `apps/cli/src/labels/compute.ts`, `sizeExcluded` (a guardrail file)                                |
@@ -186,10 +182,8 @@ The checks in `tools/` catch most drift on each change. They find:
 - workflow references
 - undocumented dependency overrides
 
-[Review](./review.md) holds the rules that no check catches yet. An agent
-reviews each PR against it in `.github/workflows/agent-review.yml`. Agent
-review is the one reviewer. When a check covers a rule, delete the rule from
-`review.md`.
+A reviewer holds the rules that no check catches yet. When a rule repeats in
+review, turn it into a check.
 
 Record follow-up work as an issue. Leftovers from a migration follow
 [delete what is off the common path](../principles/delete-off-the-common-path.md).
@@ -198,90 +192,6 @@ Remove them in the same change when safe. Otherwise, open an issue with the
 field is a criterion that a person can prove true or false. A code comment is
 never the only record of a leftover. Report a bug with the
 [bug form](../../.github/ISSUE_TEMPLATE/bug.yml), one bug in each issue.
-
-## Weekly gardening
-
-Once a week, `.github/workflows/gardening.yml` runs an agent for one short
-pass. The agent edits files only. The workflow commits the edits to a
-`gardening/<date>` branch and opens one pull request. It never pushes to the
-default branch, and it skips the week while a gardening PR is open. The
-workflow commits and pushes with the Git hooks off, because the job has no
-browser for the journeys of the `pre-push` hook. It runs `validate` before the
-commit, and CI runs the journeys on the PR. The PR
-opens with the release bot's token when the `CLUTCH_APP_ID` variable is set. A PR that the default token opens starts no
-CI or agent review. See [the release bot](./setup/releases.md#the-release-bot).
-The agent runs on the model that the `CLUTCH_AGENT_MODEL` repository variable
-names, or on `claude-haiku-5-5` when it is unset. The workflow adds a
-changeset from the PR title, and agent review reviews the PR like any other.
-`clutch metrics --verdicts` lists each auto-merge dry-run verdict that the
-owner has not graded. See
-[grade the verdicts](../../.agents/skills/deliver/references/pull-requests.md#grade-the-verdicts).
-The pass:
-
-1. Read the review comments of the week's merged PRs, and the reverts. Find a
-   mistake that repeats. Read delivery records for repeated owner
-   interventions and rework.
-2. Turn a repeated mistake into a candidate rule only with evidence. The same
-   mistake occurs in at least 2 PRs, as review comments or reverts. It has a
-   trigger that you can read from a diff. Name both PRs and the trigger. A
-   week with no such repeat needs no rule.
-3. Make 3 independent attempts to disprove each candidate, one for each angle.
-   Use one subagent for each attempt. Drop the candidate when one attempt
-   succeeds.
-   - Find merged PRs of the last 30 days that the rule flags, though they were
-     right.
-   - Find a check, a lint rule or a review rule that already covers the
-     mistake.
-   - Argue that the pattern is not a mistake, or that a cheaper fix removes its
-     cause.
-4. Add each candidate that survives to [`review.md`](./review.md), in the form
-   that its section "Add or remove a rule" asks for. Add it only when no
-   check, lint rule or type can hold the rule. When one can, propose that
-   guardrail in the PR body, as
-   [promote learning into enforcement](#promote-learning-into-enforcement)
-   says.
-   The PR body has a section "Candidate rules". For each candidate, it gives
-   the rule text, the trigger, the 2 PRs and the result of each attempt. A
-   dropped candidate is listed too.
-5. Delete stale guidance from `docs/contributing/`, and tighten unclear steps.
-6. Delete each rule from [`review.md`](./review.md) that a check covers.
-7. Close each cleanup issue whose "Ready when" criterion is true, in the PR
-   that removes the leftover.
-8. Take the reverts first. For each revert of the week, a merged PR whose head
-   branch starts with `revert/`, add a regression test. Its test fails on the
-   reverted change and passes on `main`. Name the reverted PR in a comment above
-   it. List each revert under "Reverts" in the body, with its test and a 2-3 line
-   re-land plan.
-9. Read the week's friction with `clutch friction list --since 7d --json`,
-   and [`tools/flaky-tests.json`](../../tools/flaky-tests.json) for tests that
-   expire within 7 days. Read the `## Babysit log` comment of each merged PR
-   of the week. A line with `reran as flaky` names a flaky test, as the
-   [babysit skill](../../.agents/skills/babysit-pr/SKILL.md) says. Fix at most
-   3 items in all, the reverts from step 8
-   included, and the ones that cost the most or repeat. A fixed friction entry
-   leaves `.clutch/friction.jsonl` in the same PR, and the body names it by its
-   `at` time. An expiring flaky test is fixed or deleted, as
-   [flaky tests](./testing.md#flaky-tests) says. Either way, it leaves the quarantine.
-10. Find the stale design proposals in `docs/design/proposals/`, as
-    `bun tools/check-proposals.ts --stale` lists them. An `adopted` record whose
-    issue is `done` becomes `current`, and its prototype goes. List each
-    `proposed` record older than 14 days in the PR body, as waiting for the
-    owner. See the [design-proposal](../../.agents/skills/design-proposal/SKILL.md)
-    skill.
-11. Run `mise exec -- bun run validate`, and fix what it reports. The
-    `check-changeset` target fails in that run, because the workflow writes the
-    changeset later, from the PR title. The pass writes no changeset. The
-    workflow formats the edits and runs `validate` again before the commit.
-    When it fails, the job fails and opens no PR.
-
-A gardening PR that adds a rule to `review.md`, or changes a guardrail file,
-waits for the owner's approval of its head. A PR that only deletes a rule can
-merge with no person. See
-[auto-merge](../../.agents/skills/deliver/references/pull-requests.md#auto-merge).
-
-Many small cleanups cost less than one large rewrite.
-
-<!-- kickoff: The day of the gardening pass, as the cron line in .github/workflows/gardening.yml, and the person who reviews its pull requests, as the GARDENING_REVIEWER repository variable. -->
 
 ## References
 
