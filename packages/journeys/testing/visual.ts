@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -46,23 +45,6 @@ export const shotName = (name: string, width: Width, scheme: Scheme) =>
  */
 export function comparing(env: Record<string, string | undefined> = process.env) {
   return env.VISUAL_COMPARE === '1' || env.GITHUB_ACTIONS === 'true';
-}
-
-/**
- * The snap names that `tools/flaky-tests.json` quarantines for the journey
- * file `file`. `tools/flaky.ts` owns the registry, but a package may not import
- * `tools/`, so this reads the same file and the same `file` and `name` fields. A quarantined shot is still compared and kept, but a change
- * warns instead of failing. See docs/contributing/testing.md#flaky-tests.
- */
-function quarantinedSnaps(file: string, root = process.cwd()): Set<string> {
-  let text: string;
-  try {
-    text = readFileSync(path.join(root, 'tools/flaky-tests.json'), 'utf-8');
-  } catch {
-    return new Set();
-  }
-  const tests: Array<{ file?: string; name?: string }> = JSON.parse(text).tests ?? [];
-  return new Set(tests.filter((entry) => entry.file === file).map((entry) => entry.name ?? ''));
 }
 
 type SnapOptions = {
@@ -125,9 +107,6 @@ function widthOf(info: ReturnType<typeof test.info>): Width {
 async function shoot(page: Page, name: string, options: SnapOptions) {
   const info = test.info();
   const width = widthOf(info);
-  const quarantine = quarantinedSnaps(
-    path.relative(process.cwd(), info.file).split(path.sep).join('/'),
-  );
   const wasDark = await page.evaluate<boolean>(
     "document.documentElement.classList.contains('dark')",
   );
@@ -141,27 +120,7 @@ async function shoot(page: Page, name: string, options: SnapOptions) {
       // Locally every shot is kept to look at. In CI only a changed or a new
       // one, so the artifact holds exactly what `visual pull` should copy.
       let keep = true;
-      // A quarantine covers a flaky diff, not a missing baseline, so a missing one still fails.
-      if (comparing() && quarantine.has(name) && existsSync(info.snapshotPath(file))) {
-        try {
-          expect(shot).toMatchSnapshot(file, { maxDiffPixelRatio });
-          keep = false;
-        } catch (error) {
-          // Only a pixel diff is the flake the quarantine covers. A size change is a
-          // layout change, and any other error is real, so both still fail.
-          if (
-            !/pixels \(ratio [\d.]+ of all image pixels\) are different/u.test(
-              error instanceof Error ? error.message : '',
-            )
-          ) {
-            throw error;
-          }
-          info.annotations.push({
-            type: 'warning',
-            description: `${file} differs from its baseline, but ${name} is quarantined in tools/flaky-tests.json.`,
-          });
-        }
-      } else if (comparing()) {
+      if (comparing()) {
         const before = info.errors.length;
         // Soft, so one run reports every changed shot, and `visual pull` gets them all.
         expect

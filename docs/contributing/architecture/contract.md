@@ -239,27 +239,13 @@ run and the input.
 `validate` and CI on a PR keep seed 532 and 40 runs. A PR must fail only for
 its own change. A new seed there could fail a PR for an old defect.
 
-The `claims` job of the nightly [flake hunt](../../../.github/workflows/flake-hunt.yml)
-picks a new seed each night. It runs `bun tools/claims-hunt.ts`, which runs
-each package's proof file with that seed and 20000 runs of each command.
-`proofFiles` in `tools/contract-claims.ts` finds the files, so a new package
-with a contract joins with no workflow edit. The job prints the seed first,
-and writes it to the step summary, also when it passes. It takes a few
-seconds.
-
-A claim that breaks on a new input is a defect, not a flaky test, so the job
-fails. The error annotation and the step summary name the package, the
-command, the claim and the line to run it again, such as
+To try new inputs, run a proof file with another seed and many runs, such as
 `CLAIMS_SEED=<seed> CLAIMS_RUNS=20000 mise exec -- bun test --timeout 600000 <file>`.
-The line carries the time limit of the hunt. The default limit of `bun test`
-is 5 seconds, and it can end a long run before the failing input.
+The default limit of `bun test` is 5 seconds, and it can end a long run before
+the failing input. A claim that breaks on a new input is a defect, not a flaky
+test:
 
-The job also fails a proof that passed with another seed or run count. A
-`seed` or `runs` option in the proof file wins over the variables, and a
-skipped test proves nothing. Then the night tested no new input for that
-package. When the job fails:
-
-1. Run the printed line. It tries the same inputs again.
+1. Run the same line again. It tries the same inputs again.
 2. Fix the defect in the command or in its contract.
 3. Add the failing input as a named test of the command, so each blocking
    run tries it.

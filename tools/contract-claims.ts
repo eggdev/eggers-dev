@@ -37,26 +37,6 @@ function provesClaims(root: string, name: string): boolean {
   return testFiles(path.join(root, 'packages', name)).some(callsProof);
 }
 
-/**
- * Each test file that proves the claims of a package contract, sorted, from
- * the root. The engine in `packages/sync` has no contract, so its own proof
- * tests are not in the list. The nightly hunt in tools/claims-hunt.ts runs
- * these files, so a new package with a contract joins it with no edit.
- */
-export function proofFiles(root: string): Array<string> {
-  const packages = path.join(root, 'packages');
-  if (!existsSync(packages)) {
-    return [];
-  }
-  return readdirSync(packages, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name !== 'sync')
-    .flatMap((entry) => testFiles(path.join(packages, entry.name)))
-    .filter(callsProof)
-    .map((file) => path.relative(root, file))
-    .toSorted();
-}
-
-/** A package folder name in camel case, as the generator names its exports: `demo-pad` is `demoPad`. */
 const camelCase = (name: string) =>
   name.replaceAll(/[-_]+(.)/gu, (_, letter: string) => letter.toUpperCase());
 

@@ -1,6 +1,6 @@
 ---
 name: design-proposal
-description: Create, iterate, adopt and retire a design proposal - today's screen next to 2 or 3 directions, built on the project's real components and tokens, rendered in the app at phone and desktop widths, for the owner to pick one. Use when the owner asks for options on a new visible feature or a material UI change, when the owner answers a proposal, when the build of an adopted proposal ships, and when gardening lists a stale proposal. Skip it for a routine change.
+description: Create, iterate, adopt and retire a design proposal - today's screen next to 2 or 3 directions, built on the project's real components and tokens, rendered in the app at phone and desktop widths, for the owner to pick one. Use when the owner asks for options on a new visible feature or a material UI change, when the owner answers a proposal, and when the build of an adopted proposal ships. Skip it for a routine change.
 ---
 
 # Design proposals
@@ -12,8 +12,8 @@ against, and its screenshots are the baseline for visual review. So the design
 stays true from the prototype to the merge.
 
 Each proposal is one record, `docs/design/proposals/<slug>.md`, plus one
-prototype file that renders it in the app. `bun tools/check-proposals.ts`
-checks both, in `validate`.
+prototype file that renders it in the app. No check reads them, so keep the
+record and its prototype in step by hand.
 
 ## When to propose
 
@@ -106,13 +106,12 @@ the owner as a new direction.
 ## Retire
 
 - **The build shipped.** In the PR that finishes the last build issue, set
-  `status: current` and delete the prototype file. `check-proposals` fails
-  when a current record still has its prototype.
+  `status: current` and delete the prototype file. A current record has no
+  prototype.
 - **Replaced or dropped.** Set `status: historical` and say why in `retired`,
   such as "replaced by checkout-v2.md". Delete the prototype file.
-- **Stale.** `bun tools/check-proposals.ts --stale` lists a proposal with no
-  choice after 14 days, and an adoption whose issue is done. Weekly gardening
-  reads the same list. Ask once more, or retire it, or mark it current.
+- **Stale.** A proposal with no choice after 14 days, or an adoption whose
+  issue is closed, is stale. Ask once more, or retire it, or mark it current.
 
 ## Ask the owner
 

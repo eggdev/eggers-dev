@@ -184,13 +184,6 @@
         },
         "cache": false
       },
-      "check-proposals": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-proposals.ts"
-        },
-        "cache": false
-      },
       "check-deploy": {
         "executor": "nx:run-commands",
         "options": {
@@ -230,13 +223,6 @@
         "executor": "nx:run-commands",
         "options": {
           "command": "bun tools/check-user-docs.ts"
-        },
-        "cache": false
-      },
-      "check-flaky-tests": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "bun tools/check-flaky-tests.ts"
         },
         "cache": false
       },
@@ -280,14 +266,12 @@
           "check-vendor-leaks",
           "check-bundle",
           "check-decisions",
-          "check-proposals",
           "check-scope",
           "check-deploy",
           "check-file-size",
           "check-primitives",
           "check-workflows",
           "check-workflow-lint",
-          "check-flaky-tests",
           "check-dependency-overrides",
           "check-user-docs",
           "knip",

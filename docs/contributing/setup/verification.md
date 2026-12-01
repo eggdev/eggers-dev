@@ -140,9 +140,8 @@ you to look at. `snap` compares when `GITHUB_ACTIONS` is `true`, or when you set
 `VISUAL_COMPARE=1`, such as on a machine that renders like CI. It does not read
 `CI`, which `validate` sets on a laptop too. In CI, `snap` compares each shot with its baseline, allowing
 0.1% of the pixels to differ. A missing or changed baseline fails the
-`journeys` check. A screenshot that changes on the same code goes in the
-[flaky-test quarantine](../testing.md#flaky-tests) by its snap name. It then
-warns instead of failing, until its issue fixes it. The job uploads each changed or new shot, at its baseline
+`journeys` check. A screenshot that changes on the same code is a flaky test,
+as [flaky tests](../testing.md#flaky-tests) says. The job uploads each changed or new shot, at its baseline
 path, as the `visual-screenshots` artifact.
 
 To change a screen on purpose:
@@ -165,12 +164,10 @@ web flow. Replace the draft goal with the real one before the feature ships.
 Journeys need a browser and the dev servers, so `validate` does not run them.
 They run in these places:
 
-- The pre-push hook runs the `journeys` target when a push changes code.
 - CI runs `bun run journey --all` in the `journeys` job. The job caches
   Chromium for each Playwright version.
-- The nightly flake hunt runs `bun run journey --hunt 20`. Each web journey
-  runs 20 times on each device with no retry, and the step summary counts the
-  first runs that failed. See
+- `bun run journey --hunt 20` runs each web journey 20 times on each device
+  with no retry, and counts the first runs that failed. See
   [flake hunt](../end-to-end-testing.md#flake-hunt).
 
 A web journey runs against the web app. `journeys.webApp` in `clutch.yaml`

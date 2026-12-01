@@ -6,7 +6,6 @@ import {
   parseArgs,
   parseTimings,
   timingReport,
-  withQuarantine,
   withTimings,
 } from '@tools/test-budget';
 import { inRepo } from '@tools/testing/in-repo';
@@ -31,31 +30,6 @@ test('the arguments need a positive budget, a separator and a command', () => {
   expect(() => parseArgs(['0', '--', 'bun'])).toThrow('Usage');
   expect(() => parseArgs(['60', 'bun', 'test'])).toThrow('Usage');
   expect(() => parseArgs(['60', '--'])).toThrow('Usage');
-});
-
-test('a bun test run leaves out the quarantined tests, and any other command is unchanged', () => {
-  const flaky = [
-    {
-      file: 'tools/a.test.ts',
-      name: 'slow one',
-      issue: 'CL-128',
-      since: '2026-11-01',
-      until: '2026-11-20',
-      reason: 'x',
-    },
-  ];
-  expect(withQuarantine(['bun', 'test', 'tools'], flaky)).toEqual([
-    'bun',
-    'test',
-    'tools',
-    '--test-name-pattern',
-    '^(?!(?:.* )?(?:slow one)$)',
-  ]);
-  expect(withQuarantine(['bun', 'test', 'tools'], [])).toEqual(['bun', 'test', 'tools']);
-  expect(withQuarantine(['python3', 'tools/run-skill-tests.py'], flaky)).toEqual([
-    'python3',
-    'tools/run-skill-tests.py',
-  ]);
 });
 
 test('a bun test run writes a JUnit report of its times, unless it sets a reporter', () => {

@@ -100,7 +100,6 @@ Each escape hatch lives in a file, so the review sees it:
 | A dependency override                                                                             | `tools/dependency-overrides.yaml`                                                                  |
 | Files whose change alone skips the SAST scan                                                      | `.github/workflows/sast.yml`, the Skip a docs-only pull request step                               |
 | A zizmor finding the owner accepted                                                               | `# zizmor: ignore[<audit>]` in the workflow                                                        |
-| A flaky test or journey screenshot kept out of the blocking runs                                  | `tools/flaky-tests.json`, with an issue and an expiry                                              |
 | A branch that a workflow pushes with no Git hook                                                  | The install with `--ignore-scripts`, or `core.hooksPath` in the push step, in `.github/workflows/` |
 | A Semgrep false positive                                                                          | `nosemgrep: rule-id -- reason` on the line, which `check-suppressions` enforces                    |
 | A Semgrep rule off for the whole repository                                                       | `sast.yml`, `--exclude-rule`                                                                       |

@@ -164,7 +164,7 @@ today's screen next to 2 or 3 directions, built from the components and roles
 on this page. It renders in the app at phone and desktop widths. The owner
 picks one direction, and the build PRs follow it. See the
 [design-proposal](../../../.agents/skills/design-proposal/SKILL.md) skill.
-The records live in `docs/design/proposals/`, and `check-proposals` checks them.
+The records live in `docs/design/proposals/`.
 
 ## What to read when changing it
 

@@ -1,15 +1,14 @@
 # The proposal record
 
 Copy this into `docs/design/proposals/<slug>.md`. The slug names the screen,
-such as `change-order-approval`. `bun tools/check-proposals.ts` reads the
-frontmatter.
+such as `change-order-approval`.
 
 ```md
 ---
 title: Change order approval
 status: proposed # proposed | adopted | current | historical
 date: 2026-11-03 # the day the proposal opened
-issue: CL-218 # the issue for the work
+issue: '#218' # the GitHub issue for the work
 screen: features/change-order-approval/screens/approval-screen.tsx
 prototype: apps/app/lib/gallery/proposals/change-order-approval.tsx
 gallery: /gallery/proposals # the route that shows the directions

@@ -2,16 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { bunTests, excludePattern, quarantined } from '@tools/flaky';
-import type { FlakyTest } from '@tools/flaky';
-
 /**
  * Runs a test command and fails when it takes longer than its budget. A slow
  * suite slows every push. It is often the first sign of a test that reaches the
  * network or builds too much setup.
- *
- * A `bun test` command leaves out each test in the flaky-test quarantine,
- * `tools/flaky-tests.json`. `tools/run-quarantined.ts` runs those on their own.
  *
  * When the budget fails, and with `--report`, it lists the 10 slowest test files
  * and the 10 slowest tests. Bun writes their times to a JUnit report, which the
@@ -51,15 +45,6 @@ export function parseArgs(args: Array<string>): {
 }
 
 const isBunTest = (command: Array<string>) => command[0] === 'bun' && command[1] === 'test';
-
-/** `command` with a `-t` pattern that leaves out the quarantined tests, when it is a `bun test` run. */
-export function withQuarantine(command: Array<string>, tests: ReadonlyArray<FlakyTest>) {
-  const pattern = excludePattern(tests);
-  if (!pattern || !isBunTest(command)) {
-    return command;
-  }
-  return [...command, '--test-name-pattern', pattern];
-}
 
 /** `command` with a JUnit report written to `junitFile`, when it is a `bun test` run that sets no reporter. */
 export function withTimings(command: Array<string>, junitFile: string): Array<string> {
@@ -140,21 +125,14 @@ export function timingReport(timings: Timings | null, limit = 10): string {
 
 if (import.meta.main) {
   const { budgetSeconds, command: plain, report } = parseArgs(Bun.argv.slice(2));
-  const tests = bunTests(quarantined(process.cwd()));
-  const quarantine = withQuarantine(plain, tests);
-  if (quarantine !== plain) {
-    console.log(
-      `Quarantined, run by run-quarantined: ${tests.map((test) => test.name).join('; ')}`,
-    );
-  }
   const dir = mkdtempSync(path.join(tmpdir(), 'test-budget-'));
   const junitFile = path.join(dir, 'junit.xml');
-  const command = withTimings(quarantine, junitFile);
+  const command = withTimings(plain, junitFile);
   const start = performance.now();
   const run = Bun.spawnSync(command, { stdout: 'inherit', stderr: 'inherit' });
   const elapsed = performance.now() - start;
   const timings =
-    command !== quarantine && existsSync(junitFile)
+    command !== plain && existsSync(junitFile)
       ? parseTimings(readFileSync(junitFile, 'utf-8'))
       : null;
   rmSync(dir, { recursive: true, force: true });
