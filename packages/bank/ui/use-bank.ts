@@ -1,4 +1,5 @@
-import { factRecord, projectRecord, roleRecord } from '@repo/bank/contract/bank';
+import { factRecord, projectRecord, roleRecord, technologyRecord } from '@repo/bank/contract/bank';
+import type { ProjectTechnology } from '@repo/bank/contract/bank';
 import { bankTree, bankVersionOf, factCountOf } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
 import { useRecords } from '@repo/sync/ui/sync-provider';
@@ -20,4 +21,9 @@ export function useFactCount(): number {
 /** The mark of the state of the bank, which a fit rating keeps to tell that the bank changed since. */
 export function useBankVersion(): string {
   return bankVersionOf(useRecords(roleRecord), useRecords(projectRecord), useRecords(factRecord));
+}
+
+/** Each technology of each project, in every state. The screens show the confirmed and the suggested ones. */
+export function useTechnologies(): ReadonlyArray<ProjectTechnology> {
+  return useRecords(technologyRecord);
 }
