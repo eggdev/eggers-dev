@@ -23,7 +23,7 @@ on a schedule, such as nightly, so finished checkouts do not pile up.
 | Dependencies and git hooks | `node_modules`, installed by the setup         | Each checkout runs `bun install`.                                                                                                        |
 | Dev servers                | `http://<branch>.<app>.localhost:1355`         | Portless runs one proxy on port 1355 and gives each server its own port. In a linked worktree it adds the branch name to each host name. |
 | Dev run record and lock    | `.data/dev.lock`, `.data/dev-run.json`         | Both are in the checkout. `dev --stop` stops only the servers of its own checkout.                                                       |
-| Local database             | `apps/api/.data/pglite`                        | PGlite keeps its files in the checkout. Tests use in-memory PGlite.                                                                      |
+| Local database             | `.data/durable-object`                         | The Durable Object of `wrangler dev` keeps its SQLite file in the checkout. Tests use SQLite in memory.                                  |
 | Journey output             | `test-results/journeys`, `test-results/visual` | Playwright writes in the checkout. Each journey runs against its own checkout's dev servers.                                             |
 
 Port 1355 is shared on purpose. It is the one proxy, and it routes by host
@@ -59,7 +59,7 @@ deletes the branch only when the branch is merged into the base.
 
 ## An external database
 
-The template's database is PGlite, so each checkout has its own. A project
-with an external database, such as a Postgres server, must give each checkout
-its own database name. `clutch.yaml` has no hook for that yet. Add one when a
-project needs it.
+The database is a SQLite file of the local Durable Object, so each checkout
+has its own. A project with an external database server must give each
+checkout its own database name. `clutch.yaml` has no hook for that yet. Add
+one when a project needs it.

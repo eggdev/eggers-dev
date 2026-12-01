@@ -20,19 +20,22 @@ changes the information".
 1. **Cloudflare Access.** The stranger opens `/studio`, or any path under it.
    Cloudflare Access sends them to its own sign-in. The stranger has no
    identity that Access accepts, so no studio file loads.
-2. **A direct request.** The stranger opens the sync socket, at
-   `eggers.dev/sync` or at `api.eggers.dev/sync`. Access refuses it. A
+2. **A direct request.** The stranger opens the sync socket at
+   `eggers.dev/sync`, or calls `eggers.dev/mcp`. Access refuses it. A
    request that reaches the API around Access carries no valid Access token,
-   so the server refuses the upgrade before any command runs.
+   so the server refuses the upgrade before any command runs. The API has no
+   other host name.
 3. **The bank.** The bank, the profile and the jobs do not change.
 
 ## Where the gate is
 
 Access guards `eggers.dev/studio` and each path under it, such as the Home
-chat at `/studio/chat`. It also guards `eggers.dev/sync` and all of
-`api.eggers.dev`, except the public routes that the public page calls. Nothing guards
-`eggers.dev/`. [Deploy](../setup/deploy.md#cloudflare-access) lists both
-Access applications, and the owner's setup creates them.
+chat at `/studio/chat`. It also guards `eggers.dev/sync` and
+`eggers.dev/mcp`. Nothing guards `eggers.dev/`. The server render of the
+public page reads the public routes of the API through a service binding,
+inside Cloudflare. That binding reaches no path outside `/public/`.
+[Deploy](../setup/deploy.md#cloudflare-access) lists the Access application,
+and the owner's setup creates it.
 
 ## Rules the journey holds
 
@@ -51,10 +54,11 @@ Access applications, and the owner's setup creates them.
   | No token, a token that does not verify, or keys of the team that cannot be read | A server fault: the upgrade answers 500 | Keeps its data, and tries again          |
 
 - A clock up to 30 seconds from the clock of Access still passes.
-- The deployed image sets `API_IDENTITY=cloudflare-access`, so production
-  never uses the development actors, which trust the `x-dev-*` headers and
-  cookies. A production process with no `API_IDENTITY`, with another
-  value, or with a missing Access setting refuses to start.
+- The API Worker sets `NODE_ENV=production` and
+  `API_IDENTITY=cloudflare-access`, so production never uses the development
+  actors, which trust the `x-dev-*` headers and cookies. In production, an
+  API with no `API_IDENTITY`, with another value, or with a missing Access
+  setting does not build, and each request fails.
 - The app has no sign-in code. A refusal is not a screen of the app.
 - A request from the public page never writes. The public routes of the API
   only read, and each write goes through a command on the sync socket.

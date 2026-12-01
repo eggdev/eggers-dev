@@ -38,8 +38,8 @@ for the first merge.
 
 ## Gates
 
-- Each lane runs in its own worktree, with its own portless host and PGlite
-  data. See [worktrees](./docs/contributing/setup/worktrees.md).
+- Each lane runs in its own worktree, with its own portless host and
+  Durable Object data in `.data/`. See [worktrees](./docs/contributing/setup/worktrees.md).
 - Nothing reaches `main` without a PR linked to its thread.
 - Lanes push and open PRs. **Only the owner says merge.** `automerge` stays
   off in `clutch.yaml`.
