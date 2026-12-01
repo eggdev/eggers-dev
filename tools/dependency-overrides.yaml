@@ -52,3 +52,20 @@
     with PostCSS. react-native-css-interop asks for ~1.27.0, and One's
     NativeWind 4 path that uses it stays off.
   revisit: NativeWind 5 ships a stable release that names a lightningcss range.
+
+- package: miniflare
+  reason: >-
+    A nested override that gives miniflare ws 8.23.0, above GHSA-37g9-w4hg-h9qr
+    (memory exhaustion through unbounded pong replies, ws 8.0.0 to 8.22.x).
+    Wrangler's miniflare pins ws to exactly 8.21.0, and no miniflare release
+    pins a fixed ws. 8.23.0 is a minor release of the same major line, and it
+    is past the 3-day minimumReleaseAge.
+  revisit: The miniflare that wrangler uses depends on ws 8.23.0 or later.
+
+- package: '@cloudflare/vite-plugin'
+  reason: >-
+    A nested override that gives the plugin ws 8.23.0, above
+    GHSA-37g9-w4hg-h9qr. Every release up to 1.70.2 pins ws to exactly 8.22.0.
+    8.23.0 is a minor release of the same major line, and it is past the 3-day
+    minimumReleaseAge.
+  revisit: '@cloudflare/vite-plugin depends on ws 8.23.0 or later.'
