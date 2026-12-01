@@ -41,6 +41,7 @@ test('the public read answers empty lists, then only what is not private, with n
         {
           id: 'role-a',
           employer: 'Quillfeather Systems',
+          website: 'Quillfeather.example/about',
           title: 'Staff engineer',
           start: '2022-03',
           at,
@@ -70,6 +71,7 @@ test('the public read answers empty lists, then only what is not private, with n
       roles: [
         {
           employer: 'Quillfeather Systems',
+          website: 'https://quillfeather.example',
           title: 'Staff engineer',
           start: '2022-03',
           end: '',

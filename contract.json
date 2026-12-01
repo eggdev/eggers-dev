@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "6b3e0863a34cd827",
-  "since": "dd65ff13bb480aaf",
+  "digest": "0b0415c998aa1e15",
+  "since": "6b3e0863a34cd827",
   "breaks": [],
   "records": [
     {
@@ -433,7 +433,15 @@
           "min": 0,
           "max": 160
         },
-        "updatedAt": "string"
+        "updatedAt": "string",
+        "website": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        }
       },
       "groups": ["org:{organizationId}"]
     },
@@ -648,6 +656,14 @@
             "min": 0,
             "max": 160
           }
+        },
+        "website": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
         }
       },
       "waits": "local",
@@ -800,6 +816,14 @@
             "kind": "string",
             "min": 0,
             "max": 160
+          }
+        },
+        "website": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
           }
         }
       },

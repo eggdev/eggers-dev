@@ -7,7 +7,7 @@ import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { addRole } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
-import { datesLabel } from '@repo/bank/contract/checks';
+import { datesLabel, websiteLabel } from '@repo/bank/contract/checks';
 import { factCountOf, projectsIn } from '@repo/bank/contract/tree';
 import { useBank } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
@@ -53,10 +53,15 @@ function ProjectRow({ hit }: { readonly hit: ProjectHit }) {
   );
 }
 
-/** The row of a role: the employer, the title and the dates. It opens the role. */
+/**
+ * The row of a role: the employer, its website's host, the title and the
+ * dates. It opens the role. The row is a link, so the host is plain text:
+ * the role screen links to the site.
+ */
 function RoleRow({ role }: { readonly role: Role }) {
   const { Link } = useStudioRouter();
   const employer = role.employer.trim();
+  const host = websiteLabel(role.website ?? '');
   const details = [role.title.trim(), datesLabel(role)].filter(Boolean).join(', ');
   return (
     <Link href={studioPaths.role(role.id)}>
@@ -71,6 +76,11 @@ function RoleRow({ role }: { readonly role: Role }) {
           >
             {employer || 'Untitled role'}
           </Text>
+          {host ? (
+            <Text variant="caption" tone="subtle" numberOfLines={1}>
+              {host}
+            </Text>
+          ) : null}
           {details ? (
             <Text variant="caption" tone="muted" className="text-pretty">
               {details}

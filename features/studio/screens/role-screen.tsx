@@ -7,14 +7,20 @@ import {
   factsLabel,
   projectsLabel,
 } from '@features/studio/components/bank-parts';
-import { EmptyState, PrivateMark, detailColumn } from '@features/studio/components/parts';
-import { useStudioRouter } from '@features/studio/components/studio-router';
+import {
+  EmptyState,
+  PrivateMark,
+  detailColumn,
+  externalLink,
+} from '@features/studio/components/parts';
+import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { addProject, bankLimits, deleteRole, editRole } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
-import { datesProblem } from '@repo/bank/contract/checks';
+import { datesProblem, websiteLabel, websiteOf, websiteProblem } from '@repo/bank/contract/checks';
 import { useBank } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
+import { cn } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { List, ListLink } from '@repo/design-system/ui/list';
@@ -27,7 +33,7 @@ import { View } from 'react-native';
 const back = { label: 'Knowledge bank', href: studioPaths.bank } as const;
 
 /** The edit of one role: the fields that change. */
-type RoleEdit = Partial<Pick<Role, 'employer' | 'title' | 'start' | 'end'>>;
+type RoleEdit = Partial<Pick<Role, 'employer' | 'website' | 'title' | 'start' | 'end'>>;
 
 /**
  * The dates of a role: the start, whether the owner works there now, and the
@@ -74,9 +80,51 @@ function Dates({ role, save }: { readonly role: Role; readonly save: (edit: Role
 }
 
 /**
- * One role: its employer, title and dates, its "Private" mark, its projects,
- * and a delete that names what goes with it. Each field saves on its own, as
- * in the profile form. A new role opens with the employer field ready.
+ * The employer's website: a field that takes a bare domain or a whole link
+ * and saves its origin, and a link to the saved site that opens a new tab.
+ * While the owner types, the link keeps the site it had when the edit
+ * began, and it follows the store once the field shows the store again. So
+ * the link changes when the owner leaves the field, not mid-word, and the
+ * fields under it do not move while the owner types.
+ */
+function Website({ role, save }: { readonly role: Role; readonly save: (edit: RoleEdit) => void }) {
+  const { ExternalLink } = useStudioRouter();
+  const stored = role.website ?? '';
+  const [atEditStart, setAtEditStart] = useState<string | null>(null);
+  const linked = atEditStart ?? stored;
+  const href = webAddressOf(linked);
+  return (
+    <View className="gap-1">
+      <SavedField
+        label="Website"
+        hint="The employer's site, such as nba.com."
+        value={stored}
+        save={(website) => save({ website })}
+        onDraft={(text) => setAtEditStart((before) => (text === null ? null : (before ?? stored)))}
+        problemOf={websiteProblem}
+        storedOf={(text) => websiteOf(text) ?? text.trim()}
+        maxLength={bankLimits.website}
+        inputMode="url"
+        autoComplete="url"
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+      />
+      {href ? (
+        <ExternalLink href={href} className={cn(externalLink, 'self-start')}>
+          {websiteLabel(linked)}
+          <Icon name="arrow-up-right" className="text-fg-muted" />
+        </ExternalLink>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * One role: its employer and the employer's website, its title and dates,
+ * its "Private" mark, its projects, and a delete that names what goes with
+ * it. Each field saves on its own, as in the profile form. A new role opens
+ * with the employer field ready.
  */
 export function RoleScreen({ id }: { readonly id: string }) {
   const tree = useBank();
@@ -139,6 +187,7 @@ export function RoleScreen({ id }: { readonly id: string }) {
           autoCapitalize="words"
           autoFocus={blank}
         />
+        <Website role={role} save={save} />
         <SavedField
           label="Title"
           hint="Your title there, such as Staff engineer."

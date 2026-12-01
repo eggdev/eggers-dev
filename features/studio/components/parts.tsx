@@ -1,10 +1,24 @@
+import { cn, focusRing } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 /** The column of a detail screen: a readable line length, centered in the panel. */
 export const detailColumn = 'mx-auto w-full max-w-xl gap-8 px-4 py-6 desktop:px-0 desktop:py-10';
+
+/**
+ * The classes of a link that leaves the studio, such as a job posting or an
+ * employer's website: underlined text with its arrow, 44 px high, as a
+ * contact link is.
+ */
+export const externalLink = cn(
+  'flex h-11 flex-row items-center gap-1.5 rounded-control px-1 font-sans text-label font-medium text-fg underline decoration-line-strong underline-offset-4 active:text-fg-muted',
+  Platform.select({
+    web: 'transition-control duration-(--speed-quick) ease-out hover:decoration-fg',
+  }),
+  focusRing,
+);
 
 /** The "Private" mark: kept off the public page and out of the public chat. */
 export function PrivateMark() {

@@ -18,6 +18,7 @@ export function roleToRecord(row: RoleRow): Role {
   return {
     id: row.id,
     employer: row.employer,
+    website: row.website,
     title: row.title,
     start: row.start,
     end: row.end,
@@ -30,6 +31,7 @@ export function roleToRecord(row: RoleRow): Role {
 export function roleToRow(record: Role, organizationId: string): RoleRow {
   return {
     ...record,
+    website: record.website ?? '',
     organizationId,
     createdAt: new Date(record.createdAt),
     updatedAt: new Date(record.updatedAt),

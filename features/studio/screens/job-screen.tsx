@@ -3,12 +3,16 @@ import { SavedField, SaveStatus, useSaving } from '@features/studio/components/a
 import { FormSection } from '@features/studio/components/bank-parts';
 import { FitPanel } from '@features/studio/components/fit-parts';
 import { StageSelect, dayLabel, jobLine } from '@features/studio/components/job-parts';
-import { EmptyState, SectionTitle, detailColumn } from '@features/studio/components/parts';
+import {
+  EmptyState,
+  SectionTitle,
+  detailColumn,
+  externalLink,
+} from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { ResumeScreen } from '@features/studio/screens/resume-screen';
 import { Button } from '@repo/design-system/ui/button';
-import { cn, focusRing } from '@repo/design-system/ui/cn';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { Icon } from '@repo/design-system/ui/icon';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
@@ -19,18 +23,9 @@ import type { Job } from '@repo/jobs/contract/jobs';
 import { useJobs } from '@repo/jobs/ui/use-jobs';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 const back = { label: 'Jobs', href: studioPaths.jobs } as const;
-
-/** The link that opens a posting: underlined text with its arrow, 44 px high, as a contact link is. */
-const postingLink = cn(
-  'flex h-11 flex-row items-center gap-1.5 rounded-control px-1 font-sans text-label font-medium text-fg underline decoration-line-strong underline-offset-4 active:text-fg-muted',
-  Platform.select({
-    web: 'transition-control duration-(--speed-quick) ease-out hover:decoration-fg',
-  }),
-  focusRing,
-);
 
 /** Why a link cannot be kept, as a sentence, or undefined. */
 const linkProblem = (text: string) =>
@@ -183,7 +178,7 @@ export function JobScreen({ id }: { readonly id: string }) {
             <StageSelect job={job} id={stageId} track={saving.track} />
           </View>
           {link ? (
-            <ExternalLink href={link} className={postingLink}>
+            <ExternalLink href={link} className={externalLink}>
               Open the posting
               <Icon name="arrow-up-right" className="text-fg-muted" />
             </ExternalLink>

@@ -70,12 +70,13 @@ export function hasPublicWork(bank: PublicBank): boolean {
 
 /**
  * The context of the public chat: the public profile, the voice and the
- * public bank, in the order of the studio. The same information gives the
- * same text, so the prefix caches across visitors.
+ * public bank, in the order of the studio. A role names its employer's
+ * website after the employer, as a link of the profile does. The same
+ * information gives the same text, so the prefix caches across visitors.
  */
 export function publicContextOf(profile: PublicProfile, voice: string, bank: PublicBank): string {
   const roles = bank.roles.flatMap((role) => [
-    `Role: ${role.title || 'untitled'} at ${role.employer || 'an unnamed employer'}${monthsOf(role) ? `, ${monthsOf(role)}` : ''}`,
+    `Role: ${role.title || 'untitled'} at ${role.employer || 'an unnamed employer'}${role.website ? ` (${role.website})` : ''}${monthsOf(role) ? `, ${monthsOf(role)}` : ''}`,
     ...role.projects.flatMap((project) => projectLines(project, '  ')),
   ]);
   const outside =

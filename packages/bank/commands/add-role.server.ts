@@ -1,13 +1,14 @@
 import { addRole } from '@repo/bank/contract/bank';
-import { datesProblem } from '@repo/bank/contract/checks';
+import { datesProblem, notAWebsite, websiteOf } from '@repo/bank/contract/checks';
 import { roleChange, roleToRow, saveRole } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
 /**
  * Writes a new role in the actor's organization. The server checks the
- * dates with the checks that the studio runs. A repeat of the same run
- * writes the same role, since the pool stamped its ID.
+ * dates and the website with the checks that the studio runs, and stores
+ * the website as its origin. A repeat of the same run writes the same
+ * role, since the pool stamped its ID.
  */
 export const addRoleServer = serverChange(addRole, {
   run: (input, { db, actor, refuse }) =>
@@ -17,10 +18,15 @@ export const addRoleServer = serverChange(addRole, {
       if (problem) {
         return yield* refuse('invalid-value', problem);
       }
+      const website = websiteOf(input.website ?? '');
+      if (website === undefined) {
+        return yield* refuse('invalid-value', notAWebsite);
+      }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const role = {
         id: input.id,
         employer: input.employer ?? '',
+        website,
         title: input.title ?? '',
         ...dates,
         private: false,

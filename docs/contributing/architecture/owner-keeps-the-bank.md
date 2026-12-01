@@ -18,15 +18,18 @@ journey proves the hard invariant "nothing private reaches the public page".
 
 1. **The knowledge bank.** The list shows each role, newest first, with its
    projects and the fact count of each. A role held now comes first. Projects
-   of no employer follow, under "No employer". "Add a role" is the one action
-   of the header. A lock and the word "Private" mark each private role and
+   of no employer follow, under "No employer". A role with a website shows
+   its host, such as `nba.com`, under the employer. "Add a role" is the one
+   action of the header. A lock and the word "Private" mark each private role and
    project.
 2. **Search.** A field over the list filters it on the device, 200 ms after
    the last key. It looks at each employer, title, project name and fact. A
    fact that matches shows under its project. A search with no match says so,
    and offers "Clear search".
-3. **A role.** The owner edits the employer, the title, the start and the end.
-   A month and a year make a date: the month is a select, and the year is a
+3. **A role.** The owner edits the employer, its website, the title, the
+   start and the end. The website takes a bare domain, such as `nba.com`, or
+   a whole link, and saves its `https://` origin. Under the field, the host
+   links to the site in a new tab. A month and a year make a date: the month is a select, and the year is a
    field of four digits. The switch "I work here now" stands for a role with no
    end. The role lists its projects, with "Add a project".
 4. **A project.** The owner edits the name, the role and the four parts. Each
@@ -48,8 +51,8 @@ journey proves the hard invariant "nothing private reaches the public page".
 
 - **Empty.** The list says why it is empty, and offers "Add your first role".
   A role with no project says "No projects yet".
-- **Error.** A date that is not a month, or an end before the start, shows a
-  sentence under the field. The field does not save it. The server runs the
+- **Error.** A date that is not a month, an end before the start, or a
+  website that is not one, shows a sentence under the field. The field does not save it. The server runs the
   same checks, and the status line then says why.
 - **Offline.** An edit shows at once and waits on the device. The status line
   says "Offline. Changes are kept on this device." The "Private" mark stays
@@ -64,11 +67,14 @@ The bank is three records of the organization group, in
 
 | Record    | Fields                                                                          |
 | --------- | ------------------------------------------------------------------------------- |
-| `Role`    | `employer`, `title`, `start` and `end` as `YYYY-MM` or '', `private`            |
+| `Role`    | `employer`, `website`, `title`, `start` and `end` as `YYYY-MM` or '', `private` |
 | `Project` | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning` |
 | `Fact`    | `projectId`, `text`, `private`                                                  |
 
-An empty `end` is a role that the owner holds now. Each record also has
+An empty `end` is a role that the owner holds now. `website` is the
+employer's `https://` origin, such as `https://nba.com`, or ''. It came after
+the first release, so it is optional on the record. A role that a device
+saved before it reads as having none. Each record also has
 `createdAt` and `updatedAt`. Inside a parent, records keep the order the owner
 added them. The tables are `bank_roles`, `bank_projects` and `bank_facts`,
 keyed by the organization and the ID.
@@ -84,8 +90,12 @@ Each command takes plain values and names its record by ID, so the Home chat
 can run the same commands. None offers an agent tool. An edit names only the
 fields that change. A delete of a role removes its projects and their facts
 in one transaction, and a delete of a project removes its facts. The checks
-of a date are in `packages/bank/contract/checks.ts`, and the studio and the
-server both run them.
+of a date and of a website are in `packages/bank/contract/checks.ts`, and the
+studio and the server both run them. `websiteOf` takes a bare domain or a
+whole link. It lowercases the host, and drops the path, the query and the
+fragment. It refuses any text that is not a web host, such as a mail address
+or a bare word. It refuses an IP address, and a host with a user or a port.
+An empty website clears it.
 
 The nine commands that show at once keep their local changes in one module,
 `packages/bank/commands/bank.ts`. Each such module loads before the first
@@ -107,8 +117,8 @@ decides what a visitor may get from the bank:
 - A fact with no text, and a record whose parent is gone, stay out too.
 
 `GET /public/bank` on the API answers `{ "bank": { "roles": [...], "projects":
-[...] } }`. Each role holds `employer`, `title`, `start`, `end` and its public
-`projects`. Each project holds `name`, `context`, `action`, `result`,
+[...] } }`. Each role holds `employer`, `website`, `title`, `start`, `end` and
+its public `projects`. Each project holds `name`, `context`, `action`, `result`,
 `learning` and `facts`, a list of sentences. `projects` at the top holds the
 projects of no employer. The answer holds no ID, no mark, no time and no count,
 so nothing in it tells what was left out. It holds no sync data. An empty bank

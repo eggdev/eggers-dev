@@ -1,5 +1,5 @@
 /**
- * bank-on-server: The owner adds a role, a project and a fact, and a second browser with no local data shows the same bank.
+ * bank-on-server: The owner adds a role with its website, a project and a fact, and a second browser with no local data shows the same bank.
  * State: retained
  * Contract: docs/contributing/architecture/owner-keeps-the-bank.md
  * Actor and platform: the dev actor in the studio, then the same owner in a second browser context with no local data, web
@@ -11,8 +11,9 @@
  * | User action | Expected observation | Proof |
  * | --- | --- | --- |
  * | Open the empty bank | The empty state offers the first role, and axe finds no violation | text assertion, axe check, `bank-empty` screenshots |
- * | Add a role, a project and a fact | The status line says "All changes saved" | text assertions |
- * | Open the bank in a second browser context | The role, the project and its fact count show, so the bank came from the server | text assertions, axe check |
+ * | Add a role, type its website as a link with a path, and leave the field | The role links to the bare host of the site | text assertion |
+ * | Add a project and a fact | The status line says "All changes saved" | text assertions |
+ * | Open the bank in a second browser context | The role, its website's host, the project and its fact count show, so the bank came from the server | text assertions, axe check |
  *
  * Failure condition: the second browser shows an empty bank after the first one said "All changes saved".
  * Driver: `mise exec -- bun run journey bank-on-server`
@@ -35,6 +36,7 @@ import {
 } from '@repo/journeys/testing/steps';
 
 const employer = 'Brambleworks';
+const host = 'brambleworks.example';
 const project = 'A shared build cache';
 const saved = text('All changes saved');
 const axe = 'axe reads a web page';
@@ -47,6 +49,9 @@ export const bankOnServer = journey('the knowledge bank is kept on the server', 
   shot('bank-empty'),
   tap(button('Add your first role')),
   fill(field('Employer'), employer),
+  fill(field('Website'), 'https://Brambleworks.example/about?ref=cv'),
+  tap(field('Title')),
+  see(text(host)),
   tap(button('Add a project')),
   fill(field('Name'), project),
   tap(button('Add a fact')),
@@ -55,6 +60,7 @@ export const bankOnServer = journey('the knowledge bank is kept on the server', 
   see(saved),
   webOnly(onSecond(open('/studio/bank')), oneDevice),
   webOnly(onSecond(see(text(employer))), oneDevice),
+  webOnly(onSecond(see(text(host))), oneDevice),
   webOnly(onSecond(see(text(project))), oneDevice),
   webOnly(onSecond(see(text('1 fact'))), oneDevice),
   webOnly(onSecond(accessible('bank with a role')), axe),

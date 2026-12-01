@@ -6,7 +6,11 @@ import {
   monthLabel,
   monthOf,
   monthProblem,
+  notAWebsite,
   partsOf,
+  websiteLabel,
+  websiteOf,
+  websiteProblem,
 } from '@repo/bank/contract/checks';
 
 test('a month is YYYY-MM, and an empty one is not set yet', () => {
@@ -35,4 +39,61 @@ test('dates read in words, with "now" for a role held now', () => {
   expect(datesLabel({ start: '2021-03', end: '' })).toBe('March 2021 to now');
   expect(datesLabel({ start: '2018-01', end: '2022-06' })).toBe('January 2018 to June 2022');
   expect(datesLabel({ start: '', end: '2022-06' })).toBe('');
+});
+
+test('a website saves as the https origin of a bare domain or a whole link', () => {
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    ['nba.com', 'https://nba.com'],
+    ['  NBA.com  ', 'https://nba.com'],
+    ['nba.com/teams?season=2024#top', 'https://nba.com'],
+    ['https://www.NBA.com/', 'https://www.nba.com'],
+    ['http://careers.nba.com/jobs/12', 'https://careers.nba.com'],
+    ['HTTPS://nba.com.', 'https://nba.com'],
+    ['nba.co.uk', 'https://nba.co.uk'],
+    ['xn--mnchen-3ya.de', 'https://xn--mnchen-3ya.de'],
+  ];
+  for (const [typed, stored] of cases) {
+    expect(websiteOf(typed)).toBe(stored);
+    expect(websiteProblem(typed)).toBeUndefined();
+  }
+  // A stored website saves as itself, so an edit of another field keeps it.
+  expect(websiteOf('https://nba.com')).toBe('https://nba.com');
+});
+
+test('an empty website clears it', () => {
+  expect(websiteOf('')).toBe('');
+  expect(websiteOf('   ')).toBe('');
+  expect(websiteProblem('')).toBeUndefined();
+});
+
+test('a text that is not a web host is refused with a sentence', () => {
+  for (const typed of [
+    'nba',
+    'localhost',
+    'nba.c',
+    'nba.123',
+    '127.0.0.1',
+    'nba..com',
+    '-nba.com',
+    'nba com',
+    'me@nba.com',
+    'https://me@nba.com',
+    'nba.com:8080',
+    'mailto:me@nba.com',
+    'ftp://nba.com',
+    ['javascript', 'alert(1)'].join(':'),
+    'https://',
+    `${`${'a'.repeat(60)}.`.repeat(5)}com`,
+    `${'a'.repeat(64)}.com`,
+  ]) {
+    expect(websiteOf(typed)).toBeUndefined();
+    expect(websiteProblem(typed)).toBe(notAWebsite);
+  }
+});
+
+test('a website is labelled by its bare host', () => {
+  expect(websiteLabel('https://nba.com')).toBe('nba.com');
+  expect(websiteLabel('https://www.nba.com')).toBe('nba.com');
+  expect(websiteLabel('https://careers.nba.com')).toBe('careers.nba.com');
+  expect(websiteLabel('')).toBe('');
 });

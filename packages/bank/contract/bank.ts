@@ -19,6 +19,8 @@ import { route } from '@repo/sync/contract/route';
 /** The longest value of each text. The fields below, the checks and the screens read them. */
 export const bankLimits = {
   employer: 120,
+  /** As long as a job's link may be. A stored website is an origin, so it is shorter. */
+  website: 500,
   title: 160,
   name: 200,
   part: 4000,
@@ -27,6 +29,13 @@ export const bankLimits = {
 
 /** A month as the bank stores it: `YYYY-MM`, such as `2024-03`, or '' for none. */
 const month = text({ max: 7 });
+
+/**
+ * The employer's website. A command takes a bare domain or a whole link, and
+ * the bank stores its `https://` origin, such as `https://nba.com`, or ''
+ * for none. See `websiteOf` in `checks.ts`.
+ */
+const website = text({ max: bankLimits.website });
 
 const roleFields = {
   employer: text({ max: bankLimits.employer }),
@@ -49,12 +58,14 @@ const factText = text({ max: bankLimits.fact });
  * A role: a time of work at one employer. An empty `start` is not set yet.
  * An empty `end` means the owner works there now. A role that the owner
  * marked "Private" keeps itself, its projects and their facts off the public
- * page. Dates are ISO strings.
+ * page. Dates are ISO strings. `website` came after the first release, so a
+ * record that a device saved before it has none: read a missing one as ''.
  */
 export const roleRecord = record('Role', {
   fields: {
     id: 'string',
     ...roleFields,
+    website: optional(website),
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
@@ -101,12 +112,13 @@ export type BankKind = 'role' | 'project' | 'fact';
 /**
  * Adds a role. A field left out starts empty, and the role starts as one
  * that the owner holds now. It shows at once. The server refuses a month
- * that is not one, or an end before the start.
+ * that is not one, an end before the start, or a website that is not one.
  */
 export const addRole = command('bank/add-role', {
   input: {
     id: 'new-id',
     employer: optional(roleFields.employer),
+    website: optional(website),
     title: optional(roleFields.title),
     start: optional(month),
     end: optional(month),
@@ -121,12 +133,13 @@ export const addRole = command('bank/add-role', {
 /**
  * Changes the fields of a role that the input names. A field left out keeps
  * its value, so two edits of two fields both stand. An `end` of '' makes it
- * a role that the owner holds now.
+ * a role that the owner holds now, and a `website` of '' clears it.
  */
 export const editRole = command('bank/edit-role', {
   input: {
     id: 'string',
     employer: optional(roleFields.employer),
+    website: optional(website),
     title: optional(roleFields.title),
     start: optional(month),
     end: optional(month),
