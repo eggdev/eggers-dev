@@ -36,13 +36,23 @@ journey proves the hard invariant "nothing private reaches the public page".
    part has a hint that says what it is for. The facts follow as a list. "Add
    a fact" adds an empty fact with the focus in it. Enter in a fact with text
    adds the next one.
-5. **The owner edits.** Each field saves after a pause of 500 ms, and when it
+5. **Technologies.** A section on a project shows its confirmed
+   technologies as chips, each with a remove. A field adds one by name, and
+   offers the catalog names that start with what the owner types. Enter adds
+   the first offer, or the typed name when the catalog has none. The
+   suggestions show apart as dashed chips, each with a confirm and a dismiss.
+   A hover, a focus or a long press on one shows the passage that names it.
+   The space of the suggestions keeps its height for one row, so nothing
+   below moves when they arrive. The switch "Actively working on" is in the
+   project form. A role lists the confirmed technologies of its projects,
+   each with its count of projects.
+6. **The owner edits.** Each field saves after a pause of 500 ms, and when it
    loses the focus, as in the profile form. It has no Save button. A line at
    the top says "Saving…", then "All changes saved".
-6. **"Private".** A switch on a role or a project, and a toggle on each fact,
+7. **"Private".** A switch on a role or a project, and a toggle on each fact,
    set the mark. The mark waits for the server, so the control shows its new
    state as pending until the server answers.
-7. **Delete.** A delete stands apart at the foot of a role or a project, in
+8. **Delete.** A delete stands apart at the foot of a role or a project, in
    the quiet style. A press turns it into a question that names what goes,
    such as "Delete this project and its 5 facts?", with "Delete" and "Keep".
    The focus moves to "Keep". A fact has the same delete, in its row.
