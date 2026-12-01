@@ -116,15 +116,15 @@ Access is the gate of the studio. The app has no sign-in screen. See
 Each value lives in 1Password, in the vault of the project. The repository
 holds only the names.
 
-| Name                    | Where it is set                       | What it is                                                      |
-| ----------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it             |
-| `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                             |
-| `ANTHROPIC_API_KEY`     | Secret of the Worker `eggers-dev-api` | The key of the Claude API                                       |
-| `ANTHROPIC_BASE_URL`    | Secret of the Worker `eggers-dev-api` | The AI Gateway address for Anthropic, with the gateway ID in it |
-| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `https://<team>.cloudflareaccess.com`   |
-| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`       |
-| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                |
+| Name                    | Where it is set                       | What it is                                                                        |
+| ----------------------- | ------------------------------------- | --------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it                               |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                                               |
+| `ANTHROPIC_API_KEY`     | Secret of the Worker `eggers-dev-api` | The key of the Claude API                                                         |
+| `ANTHROPIC_BASE_URL`    | Secret of the Worker `eggers-dev-api` | The AI Gateway address for Anthropic, with the gateway ID in it                   |
+| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://` |
+| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`                         |
+| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                                  |
 
 The Durable Object reads the secrets and the variables of the API Worker
 with Effect `Config`. The deploy token never reaches a runtime. See

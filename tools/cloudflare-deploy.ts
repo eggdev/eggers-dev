@@ -39,6 +39,16 @@ export function requiredSecrets(config: string): Array<string> {
   );
 }
 
+/** The form of each secret value, for the message of a missing one. */
+const secretFormats: Readonly<Record<string, string>> = {
+  ACCESS_TEAM_DOMAIN:
+    'the team domain from Zero Trust > Settings, as `<team>.cloudflareaccess.com` or `https://<team>.cloudflareaccess.com`',
+  ACCESS_AUD: 'the Application Audience (AUD) tag of the application `Eggers.dev studio`',
+  ACCESS_OWNER_EMAIL: "the owner's email, the one that the studio application allows",
+  ANTHROPIC_BASE_URL:
+    'the AI Gateway address, `https://gateway.ai.cloudflare.com/v1/<account ID>/eggers-dev/anthropic`',
+};
+
 /**
  * The problem with the secrets of the API Worker, from the JSON that
  * `wrangler secret list` prints, or null when it holds each required one.
@@ -51,9 +61,15 @@ export function secretsProblem(listed: string, required: ReadonlyArray<string>):
     return `\`wrangler secret list\` printed no JSON list of secrets, so the deploy stopped:\n${listed.slice(0, 500)}`;
   }
   const missing = required.filter((name) => !names.includes(name));
+  const formats = missing.flatMap((name) =>
+    secretFormats[name] ? [`${name} is ${secretFormats[name]}.`] : [],
+  );
   return missing.length === 0
     ? null
-    : `The API Worker eggers-dev-api lacks the secrets ${missing.join(', ')}, so nothing deployed. Set each one with \`wrangler secret put\` in apps/api. See docs/contributing/setup/deploy.md#the-owners-setup.`;
+    : [
+        `The API Worker eggers-dev-api lacks the secrets ${missing.join(', ')}, so nothing deployed. Set each one with \`wrangler secret put\` in apps/api. See docs/contributing/setup/deploy.md#the-owners-setup.`,
+        ...formats,
+      ].join('\n');
 }
 
 /** The steps of a deploy, in order. */

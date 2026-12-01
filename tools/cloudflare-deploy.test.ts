@@ -70,6 +70,9 @@ test('a missing secret stops the deploy, and the message names each one', () => 
   const problem = secretsProblem(listed(['A']), ['A', 'ACCESS_AUD', 'ANTHROPIC_API_KEY']);
   expect(problem).toContain('lacks the secrets ACCESS_AUD, ANTHROPIC_API_KEY');
   expect(secretsProblem('[]', ['A'])).toContain('lacks the secrets A');
+  expect(secretsProblem('[]', ['ACCESS_TEAM_DOMAIN'])).toContain(
+    'ACCESS_TEAM_DOMAIN is the team domain from Zero Trust > Settings, as `<team>.cloudflareaccess.com`',
+  );
 });
 
 test('output that is not a JSON list of secrets stops the deploy too', () => {
