@@ -1,19 +1,43 @@
 # The studio's model
 
-The product calls the Claude API for each feature that needs a model: the fit
-rating and the public chat so far. Each call goes through one seam, the
-package `packages/model`, on the server only.
+The product calls a model for each feature that needs one: the fit rating,
+the resume and both chats. Each call goes through one seam, the package
+`packages/model`, on the server only. Cloudflare Workers AI answers by
+default, and the Claude API is the second provider. See
+[decision 0010](../decisions/0010-workers-ai-default-model.md).
 
 | Question                       | Answer                                                                                    |
 | ------------------------------ | ----------------------------------------------------------------------------------------- |
-| Which model runs?              | Claude Haiku 5.5, with the ID `claude-haiku-5-5`, in `modelId` of `service/model.ts`      |
-| Which library calls it?        | The official SDK `@anthropic-ai/sdk`, at a pinned version                                 |
-| Where does the live code live? | `ModelLive` in `packages/model/runtime/claude.server.ts`                                  |
+| Which model runs?              | Llama 4 Scout on Workers AI, in `workersAiModel` of `service/model.ts`                    |
+| Which library calls it?        | None: the Worker's `AI` binding. Claude, in `claudeModel`, uses `@anthropic-ai/sdk`       |
+| Where does the live code live? | `ModelLive` in `runtime/model.server.ts`, which picks the provider                        |
 | Who provides it?               | The composition root of the API, `apps/api/src/space.ts`                                  |
-| Which settings does it read?   | `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, in `config/model.ts`                        |
-| What happens with no key?      | `Model.connected` is false. `ask` and `chat` fail with `not-connected` and call nothing   |
+| Which settings does it read?   | `MODEL_PROVIDER`, `AI_GATEWAY_ID` and the Claude settings, in `config/model.ts`           |
+| What if it is not connected?   | `Model.connected` is false. `ask` and `chat` fail with `not-connected` and call nothing   |
 | How does a test run it?        | `fakeModel()` in `testing/model.ts` answers from a script. `ModelNotConnected` has no key |
 | Who may call it?               | A job of the outbox, or a route that reads only. A server change never calls it           |
+
+## Workers AI
+
+`MODEL_PROVIDER` picks the provider: `workers-ai`, the default, `anthropic`
+or `off`. Workers AI needs only the binding `AI`, which `space.ts` provides
+as `AiBinding`. Without it, the model is not connected.
+
+- The instructions are the system message. The context and the question are
+  one user message, in that order. Workers AI has no cache breakpoint and no
+  thinking, so it ignores `effort`.
+- `ask` uses JSON mode, `response_format` with the schema. JSON mode may
+  give `response` parsed already. `decode` checks it again.
+- `chat` reads the Server-Sent Events of `stream: true`, up to `[DONE]`.
+- A `length` finish, or as many output tokens as `maxTokens`, is `too-long`.
+- The code of an error decides its problem. The daily neuron limit (3036),
+  the capacity limit (3040) and a gateway rate limit are `busy`. A schema
+  that JSON mode could not meet is `unreadable`. The binding does not retry.
+- `AI_GATEWAY_ID` routes each call through that AI Gateway. Without it, the
+  call skips the gateway.
+
+The sections below hold for both providers. The cache breakpoint, thinking,
+`stop_reason` and the SDK are Claude's.
 
 ## A request
 
@@ -70,11 +94,11 @@ not cache, and the call still works.
 
 ## Settings
 
-`ANTHROPIC_API_KEY` is the key. Development reads it from
-`apps/api/.env.local`, which git ignores. Production keeps it in the deploy
-secret store. `ANTHROPIC_BASE_URL` is optional. Production points it at
-Cloudflare AI Gateway. See
-[environment variables](../setup/environment-variables.md).
+`ANTHROPIC_API_KEY` is the Claude key, and only `MODEL_PROVIDER=anthropic`
+reads it. `ANTHROPIC_BASE_URL` is optional and can point Claude at the AI
+Gateway. A dev run calls no model: `apps/api/dev.ts` sets
+`MODEL_PROVIDER=off` unless the developer opts in. See
+[environment variables](../setup/environment-variables.md#the-model-in-development).
 
 ## Add a feature that calls the model
 
@@ -90,7 +114,7 @@ Cloudflare AI Gateway. See
 
 ## What to read when changing it
 
-- `packages/model/service/model.ts` and `packages/model/runtime/claude.server.ts`
+- `packages/model/service/model.ts` and `packages/model/runtime/workers-ai.server.ts`
 - `packages/jobs/jobs/rate-job.ts`, the first feature that calls `ask`
 - `packages/chat/runtime/routes.server.ts`, the public chat, which calls `chat`
 - [The owner reviews jobs](./owner-reviews-jobs.md#fit)

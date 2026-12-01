@@ -11,7 +11,7 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
 | Web Worker     | `eggers-dev`              | Route `eggers.dev/*`                                                            | `apps/app/wrangler.jsonc` |
 | API Worker     | `eggers-dev-api`          | Routes `eggers.dev/sync*`, `eggers.dev/studio/chat*` and `eggers.dev/mcp*`      | `apps/api/wrangler.jsonc` |
 | Durable Object | class `Space`, one object | Reached only through the API Worker. It holds every table in its SQLite storage | `apps/api/src/space.ts`   |
-| Model gateway  | AI Gateway `eggers-dev`   | `gateway.ai.cloudflare.com`                                                     | `ANTHROPIC_BASE_URL`      |
+| Model          | Workers AI                | The binding `AI` of the API Worker, through AI Gateway `eggers-dev`             | `apps/api/wrangler.jsonc` |
 
 - The web Worker is One's server build. It renders `/` on each request, and
   serves the studio's files. One merges `apps/app/wrangler.jsonc` into
@@ -50,7 +50,8 @@ both Workers. Wrangler reads `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` from the environment, and the Deploy workflow passes
 both from its secrets.
 
-1. It checks that the API Worker holds each secret that its config requires.
+1. It checks that the API Worker holds each secret that its config requires,
+   and the Claude secrets when `MODEL_PROVIDER` is `anthropic`.
 2. It builds the web client as a Worker.
 3. It deploys the API Worker and its Durable Object. Wrangler bundles the
    Worker, every package and each migration in one script. No image builds,
@@ -120,15 +121,15 @@ holds only the names.
 | ----------------------- | ------------------------------------- | --------------------------------------------------------------------------------- |
 | `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it                               |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                                               |
-| `ANTHROPIC_API_KEY`     | Secret of the Worker `eggers-dev-api` | The key of the Claude API                                                         |
-| `ANTHROPIC_BASE_URL`    | Secret of the Worker `eggers-dev-api` | The AI Gateway address for Anthropic, with the gateway ID in it                   |
 | `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://` |
 | `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`                         |
 | `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                                  |
 
 The Durable Object reads the secrets and the variables of the API Worker
 with Effect `Config`. The deploy token never reaches a runtime. See
-[operator accounts](../operations/operator-accounts.md).
+[operator accounts](../operations/operator-accounts.md). The model needs no
+secret: Workers AI answers through the binding `AI`. Only the optional
+[Claude API](#optional-the-claude-api) adds two.
 
 ## Run the production build on your machine
 
@@ -140,9 +141,9 @@ mise exec -- bun tools/cloudflare-deploy.ts --dry-run
 
 # The web Worker, with the API Worker behind its service binding, at port 18787.
 cd apps/app && WEB_DEPLOY=cloudflare mise exec -- bun run build:web
-cd dist/worker && NODE_ENV=development API_IDENTITY=dev mise exec -- bunx wrangler dev \
+cd dist/worker && NODE_ENV=development API_IDENTITY=dev MODEL_PROVIDER=off mise exec -- bunx wrangler dev \
   -c wrangler.json -c ../../../api/wrangler.jsonc --port 18787 --persist-to "$(mktemp -d)" \
-  --var SITE_ORIGIN:http://localhost:18787
+  --local --var SITE_ORIGIN:http://localhost:18787
 
 # The production proof, against that Worker.
 mise exec -- bun run journey --production http://localhost:18787
@@ -156,31 +157,34 @@ device with `/studio Expected: 302, Received: 200`, and that failure is the
 expected one: with no Access in front, the studio opens. `API_IDENTITY=dev`
 gives the local API the development actors in place of the Access check.
 A `--var` reaches only the first config, the web Worker. The API Worker takes
-`NODE_ENV` and `API_IDENTITY` from the environment, since its config names
-secrets.
+`NODE_ENV`, `API_IDENTITY` and `MODEL_PROVIDER` from the environment, since
+its config names secrets. `--local` keeps the binding `AI` from calling
+Cloudflare, and `MODEL_PROVIDER=off` turns the model off.
 
 ## The owner's setup
 
 Do these steps in order, once. Each one changes an outside account, so only
 the owner does them. Store each value in 1Password as you make it.
 
-1. **Anthropic.** Create an API key for the product. Save it as
-   `Eggers.dev / ANTHROPIC_API_KEY`.
-2. **AI Gateway.** In the Cloudflare dashboard, open AI > AI Gateway and
-   create the gateway `eggers-dev`. Save its Anthropic address as
-   `Eggers.dev / ANTHROPIC_BASE_URL`:
-   `https://gateway.ai.cloudflare.com/v1/<account ID>/eggers-dev/anthropic`.
-3. **Cost backstops.** The public chat stops at 300 questions a day. These
-   two limits hold even when that code fails. A question costs about 1.5
-   cents, but that is an estimate. Check it against the Anthropic usage page
-   after the first week, and move both values with it.
-   - In the Anthropic console, set a monthly spend limit on the workspace of
-     the key: 150 US dollars. 300 questions a day at 1.5 cents is 4.50 a day,
-     or 135 a month, and the rest covers the studio.
+1. **AI Gateway.** In the Cloudflare dashboard, open AI > AI Gateway and
+   create the gateway `eggers-dev`. `AI_GATEWAY_ID` in
+   `apps/api/wrangler.jsonc` names it, and each Workers AI call goes through
+   it, so its logs show each call and its cost.
+2. **Cost backstops.** Workers AI needs no key and no account of its own.
+   Its free tier is 10,000 neurons a day. A public question costs about 250
+   to 300 neurons, with the profile as its context. So the free tier covers
+   roughly 30 to 40 public questions a day. That is an estimate. Check it
+   against the gateway logs after the first week. Past the free tier, Workers
+   Paid bills each 1,000 neurons. On the Free plan a call past it fails, and
+   the chat says that the model is busy. The public chat still stops at 300
+   questions a day, about 24 US dollars a month at most past the free tier.
    - In the gateway `eggers-dev`, turn on rate limiting: 120 requests in 10
-     minutes, with a sliding window. That passes the busiest hour of the
-     public chat and a burst of fit ratings after the daily pull. Raise it
-     when the logs show ratings refused with 429.
+     minutes, with a sliding window. That limit holds even when the code of
+     the daily cap fails. It passes the busiest hour of the public chat and a
+     burst of fit ratings after the daily pull. Raise it when the logs show
+     ratings refused as busy.
+3. **Optional: the Claude API.** Skip this step unless the model should be
+   Claude. See [the Claude API](#optional-the-claude-api).
 4. **Deploy token.** The repository already has `CLOUDFLARE_API_TOKEN` and
    `CLOUDFLARE_ACCOUNT_ID` from the earlier build. Check that the token has
    each permission below, or create a token with them and replace the secret.
@@ -207,8 +211,6 @@ the owner does them. Store each value in 1Password as you make it.
 
    ```sh
    cd apps/api
-   mise exec -- bunx wrangler secret put ANTHROPIC_API_KEY
-   mise exec -- bunx wrangler secret put ANTHROPIC_BASE_URL
    mise exec -- bunx wrangler secret put ACCESS_TEAM_DOMAIN
    mise exec -- bunx wrangler secret put ACCESS_AUD
    mise exec -- bunx wrangler secret put ACCESS_OWNER_EMAIL
@@ -244,6 +246,32 @@ the owner does them. Store each value in 1Password as you make it.
    [CI runners](./ci-runners.md#pick-the-machine) says. From then on, each
    green push to `main` deploys and proves itself, with the repository
    secrets of step 4.
+
+## Optional: the Claude API
+
+Workers AI is the default model. Claude Haiku is the second provider, which
+one setting picks. See
+[decision 0010](../decisions/0010-workers-ai-default-model.md).
+
+1. **Anthropic.** Create an API key for the product. Save it as
+   `Eggers.dev / ANTHROPIC_API_KEY`. Save the Anthropic address of the
+   gateway as `Eggers.dev / ANTHROPIC_BASE_URL`:
+   `https://gateway.ai.cloudflare.com/v1/<account ID>/eggers-dev/anthropic`.
+2. **Spend limit.** In the Anthropic console, set a monthly spend limit on
+   the workspace of the key: 150 US dollars. A question costs about 1.5
+   cents. So 300 questions a day is 4.50 a day, or 135 a month, and the rest
+   covers the studio.
+3. **Secrets.** Set both secrets of the API Worker:
+
+   ```sh
+   cd apps/api
+   mise exec -- bunx wrangler secret put ANTHROPIC_API_KEY
+   mise exec -- bunx wrangler secret put ANTHROPIC_BASE_URL
+   ```
+
+4. **Switch.** In a PR, set `MODEL_PROVIDER` to `anthropic` in
+   `apps/api/wrangler.jsonc`. The deploy then refuses to run without both
+   secrets.
 
 ## Where the object lives
 

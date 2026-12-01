@@ -4,7 +4,7 @@
  * Contract: docs/contributing/architecture/visitor-asks-a-question.md
  * Actor and platform: the dev actor in the studio, then a visitor in a second browser context with no session, web
  * Entry: a cold deep link to `/studio/profile`, then `/` on the second device
- * Prerequisites: the dev servers, from `mise exec -- bun run dev`, with no `ANTHROPIC_API_KEY`
+ * Prerequisites: the dev servers, from `mise exec -- bun run dev`, which turns the model off with `MODEL_PROVIDER=off`
  * Isolation and cleanup: each run gets an organization of its own through the development identity. Delete `.data/` to drop them all.
  * Budget: 45 s
  *
@@ -15,9 +15,9 @@
  * | Read `GET /public/chat/status` of the API | It says that the chat is not connected | `serverText` assertion |
  *
  * Failure condition: the public page shows a chat while the model has no key.
- * Driver: `ANTHROPIC_API_KEY= mise exec -- bun run journey public-chat`
+ * Driver: `mise exec -- bun run journey public-chat`
  * Evidence: the Playwright list output, and a trace in `test-results/journeys/` on failure
- * Limits: the journeys run with no model key, so this proves the hidden chat. The answers, the limits and that nothing private reaches the prompt are proven by the tests of `packages/chat/runtime/`. The stream in the browser is proven by `apps/app/lib/public-page/ask-public-chat.test.ts`.
+ * Limits: the journeys run with the model off, so this proves the hidden chat. The answers, the limits and that nothing private reaches the prompt are proven by the tests of `packages/chat/runtime/`. The stream in the browser is proven by `apps/app/lib/public-page/ask-public-chat.test.ts`.
  */
 import { journey } from '@repo/journeys/testing/journey';
 import {

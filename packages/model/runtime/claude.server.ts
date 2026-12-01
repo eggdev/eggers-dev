@@ -12,7 +12,7 @@ import Anthropic, {
   RateLimitError,
 } from '@anthropic-ai/sdk';
 import { modelSettings } from '@repo/model/config/model';
-import { Model, modelId } from '@repo/model/service/model';
+import { Model, claudeModel as modelId } from '@repo/model/service/model';
 import type {
   ModelAnswer,
   ModelChatRequest,
@@ -23,7 +23,7 @@ import { ModelFailed } from '@repo/model/types/model-failed';
 import { Effect, Layer, Option, Redacted, Stream } from 'effect';
 
 /**
- * The live model: the Claude API through the official SDK. The SDK retries a
+ * The Claude model: the Claude API through the official SDK. The SDK retries a
  * rate limit, an overload and a dropped connection by itself, twice, with a
  * growing wait. Nothing here logs a prompt or an answer: both hold the
  * owner's career information. A log line holds only counts and codes.
@@ -316,7 +316,7 @@ function modelWith(client: Anthropic | undefined) {
  * not connected: each feature then says so, and nothing calls the API. The
  * SDK's own log is off, so it never writes a request body.
  */
-export const ModelLive = Layer.unwrap(
+export const ClaudeLive = Layer.unwrap(
   modelSettings.pipe(
     Effect.map(({ apiKey, baseUrl }) =>
       modelWith(

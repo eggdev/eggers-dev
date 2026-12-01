@@ -48,14 +48,25 @@ test('a deploy whose steps all pass exits 0', async () => {
   ).toBe(0);
 });
 
-test('the required secrets come from the config of the API Worker, all five of them', async () => {
+test('the required secrets come from the config of the API Worker: the three of Access, and no model key with Workers AI', async () => {
   expect(requiredSecrets(await Bun.file('apps/api/wrangler.jsonc').text())).toEqual([
-    'ANTHROPIC_API_KEY',
-    'ANTHROPIC_BASE_URL',
     'ACCESS_TEAM_DOMAIN',
     'ACCESS_AUD',
     'ACCESS_OWNER_EMAIL',
   ]);
+});
+
+/** A config of the API Worker with this model provider and one required secret. */
+const configWith = (provider: string) =>
+  JSON.stringify({ vars: { MODEL_PROVIDER: provider }, secrets: { required: ['ACCESS_AUD'] } });
+
+test('with MODEL_PROVIDER anthropic, the Claude secrets are required too', () => {
+  expect(requiredSecrets(configWith('anthropic'))).toEqual([
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_BASE_URL',
+    'ACCESS_AUD',
+  ]);
+  expect(requiredSecrets(configWith('workers-ai'))).toEqual(['ACCESS_AUD']);
 });
 
 /** The JSON that `wrangler secret list` prints for these secret names. */

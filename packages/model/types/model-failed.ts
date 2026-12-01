@@ -4,12 +4,12 @@ import { Schema } from 'effect';
  * The reasons a model call can fail, in the words a screen turns into a
  * sentence:
  *
- * - `not-connected`: no key is set, so nothing called the API;
+ * - `not-connected`: no provider, binding or key is set, so nothing was called;
  * - `refused`: the model declined the request;
  * - `too-long`: the answer did not fit in its token limit;
- * - `busy`: the API is rate limited or overloaded, after the SDK's retries;
+ * - `busy`: the API is rate limited, overloaded or out of its daily allocation;
  * - `no-answer`: the API did not answer, or failed on its side;
- * - `key-refused`: the API refused the key or its permissions;
+ * - `key-refused`: the API refused the key, the account or its permissions;
  * - `rejected`: the API rejected the request itself;
  * - `unreadable`: the answer was not in the shape that was asked for.
  */

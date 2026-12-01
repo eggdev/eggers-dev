@@ -28,13 +28,20 @@
     // Each studio request must carry the owner's Cloudflare Access token.
     // See apps/api/src/access.ts.
     "API_IDENTITY": "cloudflare-access",
+    // `workers-ai` through the `AI` binding, or `anthropic`, which needs the
+    // Claude secrets. See docs/contributing/decisions/0010-workers-ai-default-model.md.
+    "MODEL_PROVIDER": "workers-ai",
+    // The AI Gateway of each Workers AI call. A blank value skips it.
+    "AI_GATEWAY_ID": "eggers-dev",
   },
+  // Workers AI, the default model, with no key.
+  "ai": { "binding": "AI" },
   // Each value lives in 1Password, and the owner sets each one once with
-  // `wrangler secret put`. See docs/contributing/setup/deploy.md.
+  // `wrangler secret put`. See docs/contributing/setup/deploy.md. With
+  // MODEL_PROVIDER `anthropic`, the deploy also requires ANTHROPIC_API_KEY
+  // and ANTHROPIC_BASE_URL.
   "secrets": {
     "required": [
-      "ANTHROPIC_API_KEY",
-      "ANTHROPIC_BASE_URL",
       // The Cloudflare Access application in front of the studio. The API
       // checks its token on each socket and call. See apps/api/src/access.ts.
       "ACCESS_TEAM_DOMAIN",

@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import { devModelFlags, devProvider } from '@/dev-model';
+
 /**
  * The `dev` command of the API: the Worker and its Durable Object on the
  * local Workers runtime, through `wrangler dev`. `tools/dev.ts` starts it
@@ -11,9 +13,10 @@ import path from 'node:path';
  * - The development identity: `NODE_ENV=development` and `API_IDENTITY=dev`.
  * - Wrangler takes each variable and secret that `wrangler.jsonc` names from
  *   the environment first, then from `apps/api/.env.local`. So
- *   `SYNC_ORIGINS`, which `tools/dev.ts` computes, reaches the Worker, and
- *   `ANTHROPIC_API_KEY=` turns the model off for one run. No value goes on
- *   the command line, where `ps` would show it.
+ *   `SYNC_ORIGINS`, which `tools/dev.ts` computes, reaches the Worker. No
+ *   value goes on the command line, where `ps` would show it.
+ * - The model is off, with `MODEL_PROVIDER=off`, unless the caller opts in
+ *   with `MODEL_PROVIDER=workers-ai`. See `src/dev-model.ts`.
  *
  * Wrangler runs in a process group of its own, and a stop signal reaches the
  * whole group, so no workerd process outlives the run.
@@ -24,7 +27,13 @@ const root = path.join(import.meta.dirname, '../..');
 export function devEnv(
   env: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
-  return { ...env, NODE_ENV: 'development', API_IDENTITY: 'dev', WRANGLER_SEND_METRICS: 'false' };
+  return {
+    ...env,
+    NODE_ENV: 'development',
+    API_IDENTITY: 'dev',
+    MODEL_PROVIDER: devProvider(env),
+    WRANGLER_SEND_METRICS: 'false',
+  };
 }
 
 /** The command line of `wrangler dev` for this checkout. */
@@ -39,6 +48,7 @@ export function devCommand(env: Record<string, string | undefined>): Array<strin
     '--persist-to',
     path.join(root, '.data/durable-object'),
     '--show-interactive-dev-session=false',
+    ...devModelFlags(env),
   ];
 }
 

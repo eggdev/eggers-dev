@@ -53,7 +53,9 @@ export type Runtime = {
  * The config of the API Worker, as `apps/api/wrangler.jsonc` has it, with
  * `vars` over its variables. `wrangler dev` gives `--var` only to the first
  * config, the caller, so the settings of the API go in its own config. The
- * test has no secrets, so the config names none.
+ * test has no secrets, so the config names none. It has no `AI` binding
+ * either: that binding always calls Cloudflare, which needs a login and costs
+ * neurons. So the model is off unless `vars` names a provider.
  */
 function apiConfig(vars: Record<string, string>): string {
   const config = Bun.JSONC.parse(readFileSync(nodePath.join(apiFolder, 'wrangler.jsonc'), 'utf-8'));
@@ -65,8 +67,9 @@ function apiConfig(vars: Record<string, string>): string {
     ...config,
     // The settings are variables here, and a name may not be both.
     secrets: undefined,
+    ai: undefined,
     main: nodePath.join(apiFolder, 'src/worker.ts'),
-    vars: { ...(typeof own === 'object' ? own : {}), ...vars },
+    vars: { ...(typeof own === 'object' ? own : {}), MODEL_PROVIDER: 'off', ...vars },
   });
 }
 

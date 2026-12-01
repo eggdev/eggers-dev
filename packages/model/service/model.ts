@@ -2,10 +2,13 @@ import type { ModelFailed } from '@repo/model/types/model-failed';
 import type { Effect, Option, Stream } from 'effect';
 import { Context } from 'effect';
 
-/** The one model the product calls: Claude Haiku 5.5. Decision 0007 records the choice. */
-export const modelId = 'claude-haiku-5-5';
+/** The default model: Llama 4 Scout on Workers AI. Decision 0010 records the choice. */
+export const workersAiModel = '@cf/meta/llama-4-scout-17b-16e-instruct';
 
-/** How much the model thinks before it answers. Thinking is adaptive on this model. */
+/** The model of the second provider, the Claude API, with `MODEL_PROVIDER=anthropic`. */
+export const claudeModel = 'claude-haiku-5-5';
+
+/** How much the model thinks before it answers. Claude reads it. Workers AI has no such setting. */
 type Effort = 'low' | 'medium' | 'high';
 
 /**
@@ -60,12 +63,12 @@ export type ModelChatRequest = {
 };
 
 /**
- * The model, on the server only. `connected` is false when no key is set;
+ * The model, on the server only. `connected` is false with no binding or key;
  * then `ask` and `chat` fail with `not-connected` and call nothing. `chat`
  * streams the pieces of a reply as the model writes them. It fails at the
  * end when the model stopped for a reason other than the end of its turn, so
  * a reply cut off at its limit, or refused, is never taken as whole. The live Layer is
- * in `runtime/claude.server.ts`, and `testing/model.ts` gives a scripted fake,
+ * in `runtime/model.server.ts`, and `testing/model.ts` gives a scripted fake,
  * so no test calls the API.
  */
 export class Model extends Context.Service<

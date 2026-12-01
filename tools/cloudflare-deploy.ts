@@ -3,7 +3,8 @@
  * and the Deploy workflow runs that after each green push to `main`.
  *
  * 1. It checks that the API Worker holds each secret that
- *    `apps/api/wrangler.jsonc` requires, before anything deploys. Without
+ *    `apps/api/wrangler.jsonc` requires, before anything deploys. With
+ *    `MODEL_PROVIDER` `anthropic`, the Claude secrets are required too. Without
  *    one, the route of the web Worker would take `eggers.dev` over from the
  *    earlier build and serve an API that cannot start.
  * 2. It builds the web client as a Worker, with `WEB_DEPLOY=cloudflare`.
@@ -32,11 +33,21 @@ const webConfig = 'dist/worker/wrangler.json';
 /** The config of the API Worker, which names its required secrets. */
 const apiConfig = 'apps/api/wrangler.jsonc';
 
-/** The secrets that the API Worker requires, from `secrets.required` of its config. */
+/** The secrets of the Claude API, which only `MODEL_PROVIDER=anthropic` needs. */
+const claudeSecrets = ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'];
+
+/**
+ * The secrets that the API Worker requires: `secrets.required` of its config,
+ * and the Claude secrets when its `MODEL_PROVIDER` is `anthropic`. Workers AI,
+ * the default, needs no secret.
+ */
 export function requiredSecrets(config: string): Array<string> {
-  return (
-    (Bun.JSONC.parse(config) as { secrets?: { required?: Array<string> } }).secrets?.required ?? []
-  );
+  const parsed = Bun.JSONC.parse(config) as {
+    secrets?: { required?: Array<string> };
+    vars?: { MODEL_PROVIDER?: string };
+  };
+  const required = parsed.secrets?.required ?? [];
+  return parsed.vars?.MODEL_PROVIDER === 'anthropic' ? [...claudeSecrets, ...required] : required;
 }
 
 /** The form of each secret value, for the message of a missing one. */
