@@ -59,8 +59,8 @@ export function checkScope(
 if (import.meta.main) {
   if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
     const root = process.cwd();
-    // GitHub reports a stacked PR's base as the default branch, so CI passes the
-    // PR's own base commit and head. Otherwise the check counts the whole stack.
+    // CI passes the PR's own base commit and head, so the check counts only this
+    // PR's lines.
     const base = process.env.SCOPE_BASE ?? findBase(root, process.env.CHECK_BASE);
     const head = process.env.SCOPE_HEAD ?? null;
     const config = parse(readFileSync(path.join(root, 'clutch.yaml'), 'utf-8')) as {

@@ -16,5 +16,4 @@ global skills or other repositories when maintaining this suite.
 - [design-proposal](./design-proposal/SKILL.md): show today's screen next to 2 or 3
   directions in the app, let the owner pick one, build against it, then retire it.
 
-Review-process gardening needs separately configured scope, retention and
-execution. Copying these skills does not activate a background workflow.
+Copying these skills does not activate a background workflow.

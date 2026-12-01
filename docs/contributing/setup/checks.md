@@ -18,8 +18,7 @@ prints one line.
 runs Nx for `validate`, `check` (`--quick`) and the pre-push hook. It passes
 `--outputStyle=static-failures-only`. Without it, Nx 23 picks the `summary`
 style when an AI agent runs it. That style prints only the path of each failing
-task's log under `~/.nx`. Clutch syncs `tools/`, so a project gets a change to
-the list or the flags without a decision on its `package.json` scripts.
+task's log under `~/.nx`.
 
 | List              | In                  | A failure                                |
 | ----------------- | ------------------- | ---------------------------------------- |
@@ -71,9 +70,8 @@ Lint fixes run before formatting, because a lint fix can leave code unformatted.
 Never skip a hook with `--no-verify`. When `pre-commit` or `pre-push` fails,
 fix what it found. When a hook is wrong, fix the hook in its own change.
 
-A workflow that pushes a branch runs no Git hook. The release, security,
-Clutch sync and flake hunt workflows install with `--ignore-scripts`, so the
-hooks stay off. CI runs
+A workflow that pushes a branch runs no Git hook. The security workflow
+installs with `--ignore-scripts`, so the hooks stay off. CI runs
 the same checks on the pull request of that branch. The
 [escape hatch table](../harness-engineering.md#escape-hatches) lists this.
 

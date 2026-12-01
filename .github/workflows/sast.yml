@@ -94,7 +94,7 @@ jobs:
           echo "engine=$ENGINE" >> "$GITHUB_OUTPUT"
       # A pull request that changes only Markdown and images
       # leaves every scanned file as the base has it, and the base was scanned
-      # on its push. Changesets and tracker issues are Markdown too. GitHub lists at most 300 files,
+      # on its push. GitHub lists at most 300 files,
       # so a longer list always scans.
       - name: Skip a docs-only pull request
         id: scope

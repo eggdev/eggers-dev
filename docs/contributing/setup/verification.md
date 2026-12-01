@@ -201,7 +201,7 @@ build, served bundle and backend identity need their adapter checks independentl
 
 Tests establish session transitions and helper behavior. They do not establish
 physical device cleanup, T3 attachment, a driver-enforced lease, a remote archive,
-webhook authentication or a running gardening workflow. The fallback refuses
+or webhook authentication. The fallback refuses
 native-labelled execution until that integration exists.
 
 Ordinary review resources are released. A live session needs an explicit request

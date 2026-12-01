@@ -62,11 +62,11 @@ Claude Code and Codex run the same hook scripts while an agent works. The
 scripts are in `.agents/hooks/`, and their logic is in `tools/agent-hooks/`.
 `.claude/settings.json` and `.codex/hooks.json` call them.
 
-| Hook                | Runs                                            | Does                                                                                                                                                                                                                              |
-| ------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `guard-dev-servers` | Before a shell command or a simulator tool call | Refuses a command that starts a dev server, a simulator or a native build directly. Hints at the `bun run pr` command that replaces a raw `gh pr checks`, `gh pr merge`, `gh stack merge` or `gh run view --log`, and lets it run |
-| `after-edit`        | After an edit                                   | Lints the edited files, and sends each problem back to the agent                                                                                                                                                                  |
-| `end-of-turn`       | When the agent ends its turn                    | Runs the typecheck, the lint and the repository checks on a changed tree                                                                                                                                                          |
+| Hook                | Runs                                            | Does                                                                                                                                                                                                            |
+| ------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `guard-dev-servers` | Before a shell command or a simulator tool call | Refuses a command that starts a dev server, a simulator or a native build directly. Hints at the `bun run pr` command that replaces a raw `gh pr checks`, `gh pr merge` or `gh run view --log`, and lets it run |
+| `after-edit`        | After an edit                                   | Lints the edited files, and sends each problem back to the agent                                                                                                                                                |
+| `end-of-turn`       | When the agent ends its turn                    | Runs the typecheck, the lint and the repository checks on a changed tree                                                                                                                                        |
 
 The end-of-turn hook prints nothing when the checks pass. On a failure, the
 agent continues and fixes it. A turn that the hook already continued ends,
