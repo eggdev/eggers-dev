@@ -24,12 +24,17 @@ import { localChange } from '@repo/sync/contract/command';
  * children of a record, so a project of a deleted role stays in the pool
  * until the server deletes it a moment later. `bankTree` leaves such a
  * project out, so the screen never shows it.
+ *
+ * A website shows as the input names it. The role screen sends the origin
+ * that the server stores, and the server's answer replaces any other text.
+ * `websiteOf` stays out of this module, which loads before each first paint.
  */
 
 export const addRoleLocal = localChange(addRole, (draft, input) => {
   draft.put(roleRecord, {
     id: input.id,
     employer: input.employer ?? '',
+    website: input.website ?? '',
     title: input.title ?? '',
     start: input.start ?? '',
     end: input.end ?? '',
@@ -45,6 +50,7 @@ export const editRoleLocal = localChange(editRole, (draft, input) => {
     draft.put(roleRecord, {
       ...current,
       employer: input.employer ?? current.employer,
+      website: input.website ?? current.website ?? '',
       title: input.title ?? current.title,
       start: input.start ?? current.start,
       end: input.end ?? current.end,

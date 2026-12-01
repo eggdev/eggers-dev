@@ -20,6 +20,7 @@ import {
   projectRecord,
   roleRecord,
 } from '@repo/bank/contract/bank';
+import { notAWebsite } from '@repo/bank/contract/checks';
 import { bankTree } from '@repo/bank/contract/tree';
 import { readBank } from '@repo/bank/repo/bank';
 import { bankClient } from '@repo/bank/runtime/client';
@@ -190,4 +191,62 @@ test('the private mark sets one record, and an unknown record is refused', async
   expect(stored.facts.map((item) => item.private)).toEqual([false, false]);
   expect(stored.roles[0]?.private).toBe(false);
   expect(refused).toMatchObject({ code: 'not-found' });
+});
+
+test('a role saves its website as an origin, an edit can change it, and an empty one clears it', async () => {
+  const [added, changed, kept, cleared] = await server(
+    Effect.gen(function* () {
+      const ctx = yield* context;
+      const read = () =>
+        readBank(ctx.db, testActor.organizationId).pipe(
+          Effect.map((bank) => bank.roles[0]?.website),
+        );
+      yield* addRoleServer.run({ id: 'r1', employer: 'NBA', website: 'NBA.com', at }, ctx);
+      const first = yield* read();
+      yield* editRoleServer.run(
+        { id: 'r1', website: 'https://careers.nba.com/jobs/12?ref=x', at },
+        ctx,
+      );
+      const second = yield* read();
+      yield* editRoleServer.run({ id: 'r1', title: 'Engineer', at }, ctx);
+      const third = yield* read();
+      yield* editRoleServer.run({ id: 'r1', website: '', at }, ctx);
+      return [first, second, third, yield* read()];
+    }),
+  );
+  expect(added).toBe('https://nba.com');
+  expect(changed).toBe('https://careers.nba.com');
+  expect(kept).toBe('https://careers.nba.com');
+  expect(cleared).toBe('');
+});
+
+test('the server refuses a website that is not one, and keeps the stored one', async () => {
+  const [onAdd, onEdit, stored] = await server(
+    Effect.gen(function* () {
+      const ctx = yield* seed;
+      yield* editRoleServer.run({ id: 'r1', website: 'quillfeather.example', at }, ctx);
+      return [
+        yield* addRoleServer
+          .run({ id: 'r2', website: 'mailto:me@nba.com', at }, ctx)
+          .pipe(Effect.flip),
+        yield* editRoleServer.run({ id: 'r1', website: 'localhost', at }, ctx).pipe(Effect.flip),
+        yield* readBank(ctx.db, testActor.organizationId),
+      ];
+    }),
+  );
+  expect(onAdd).toMatchObject({ code: 'invalid-value', reason: notAWebsite });
+  expect(onEdit).toMatchObject({ code: 'invalid-value', reason: notAWebsite });
+  expect(stored.roles.map((item) => [item.id, item.website])).toEqual([
+    ['r1', 'https://quillfeather.example'],
+  ]);
+});
+
+test('the local change shows the website at once, an edit of another field keeps it, and an empty one clears it', () => {
+  const pool = createPool(bankClient.localChanges, bankClient.contract);
+  const roleId = pool.runStamped(addRole, { website: 'https://nba.com', at }).input?.id ?? '';
+  expect(pool.get(roleRecord, roleId)?.website).toBe('https://nba.com');
+  pool.run(editRole, { id: roleId, employer: 'NBA', at });
+  expect(pool.get(roleRecord, roleId)?.website).toBe('https://nba.com');
+  pool.run(editRole, { id: roleId, website: '', at });
+  expect(pool.get(roleRecord, roleId)?.website).toBe('');
 });

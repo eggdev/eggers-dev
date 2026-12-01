@@ -1,0 +1,1 @@
+ALTER TABLE `bank_roles` ADD `website` text DEFAULT '' NOT NULL;

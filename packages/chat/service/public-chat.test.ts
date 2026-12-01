@@ -35,15 +35,24 @@ const project = {
   facts: ['Failed payments fell to 0.6%.'],
 };
 
-test('the context holds the profile, the voice and the bank in a fixed order, and leaves out empty parts', () => {
+test('the context holds the profile, the voice and the bank in a fixed order, with each website, and leaves out empty parts', () => {
   const bank = {
     roles: [
       {
         employer: 'Quillfeather Systems',
+        website: 'https://quillfeather.example',
         title: 'Staff engineer',
         start: '2022-03',
         end: '',
         projects: [project],
+      },
+      {
+        employer: 'Brambleworks',
+        website: '',
+        title: 'Engineer',
+        start: '2018-01',
+        end: '2022-02',
+        projects: [],
       },
     ],
     projects: [{ ...project, name: 'Garden sensor' }],
@@ -62,11 +71,12 @@ test('the context holds the profile, the voice and the bank in a fixed order, an
     'Not written. Write plainly and warmly.',
     '',
     "The person's knowledge bank: only what they made public.",
-    'Role: Staff engineer at Quillfeather Systems, 2022-03 to now',
+    'Role: Staff engineer at Quillfeather Systems (https://quillfeather.example), 2022-03 to now',
     '  Project: Payments queue',
     '    Context: Payments failed at night.',
     '    Result: Failures fell.',
     '    Fact: Failed payments fell to 0.6%.',
+    'Role: Engineer at Brambleworks, 2018-01 to 2022-02',
     'Projects outside any employer:',
     '  Project: Garden sensor',
     '    Context: Payments failed at night.',

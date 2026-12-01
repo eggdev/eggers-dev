@@ -25,12 +25,14 @@ const publicProject = shape({
  * The fields of the public bank. It holds no ID, no "Private" mark, no time
  * and no count, so nothing in it tells what was left out. `projects` holds
  * the projects that belong to no employer. A month is `YYYY-MM` or '', and
- * an empty `end` is a role that the owner holds now.
+ * an empty `end` is a role that the owner holds now. `website` is the
+ * employer's `https://` origin, or ''.
  */
 export const publicBankFields = {
   roles: list(
     shape({
       employer: 'string',
+      website: 'string',
       title: 'string',
       start: 'string',
       end: 'string',
@@ -76,6 +78,7 @@ export function publicBankOf(
       .filter((node) => !node.role.private)
       .map((node) => ({
         employer: node.role.employer.trim(),
+        website: node.role.website ?? '',
         title: node.role.title.trim(),
         start: node.role.start,
         end: node.role.end,

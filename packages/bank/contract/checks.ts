@@ -93,3 +93,63 @@ export function datesLabel(dates: Dates): string {
   }
   return `${start} to ${dates.end ? monthLabel(dates.end) : 'now'}`;
 }
+
+/** The longest host name that DNS allows. */
+const longestHost = 253;
+
+const hostLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const topLabel = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/u;
+
+/**
+ * The scheme, the host and whatever follows it, of a bare domain or a whole
+ * link. The host part holds no `/`, `?`, `#` or space; it may still hold a
+ * user or a port, which `websiteOf` refuses.
+ */
+const linkShape = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/?#\s]+)(?:[/?#]\S*)?$/iu;
+
+/**
+ * The website of an employer as the bank stores it: the `https://` origin of
+ * a bare domain or a whole link, with the host in lower case and no path,
+ * query or fragment. `nba.com/teams?x=1` gives `https://nba.com`. An empty
+ * text gives '', which clears the website. Anything that is not a web host,
+ * such as a mail address, a bare word or an IP address, gives undefined.
+ */
+export function websiteOf(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return '';
+  }
+  const match = linkShape.exec(trimmed);
+  const scheme = match?.[1]?.toLowerCase();
+  if (!match || (scheme !== undefined && scheme !== 'https' && scheme !== 'http')) {
+    return undefined;
+  }
+  const host = (match[2] ?? '').toLowerCase().replace(/\.$/u, '');
+  const labels = host.split('.');
+  const top = labels.at(-1) ?? '';
+  if (
+    host.length > longestHost ||
+    labels.length < 2 ||
+    !labels.every((label) => hostLabel.test(label)) ||
+    !topLabel.test(top)
+  ) {
+    return undefined;
+  }
+  return `https://${host}`;
+}
+
+/** The sentence of a website that `websiteOf` refuses. */
+export const notAWebsite = "This is not a website. Write the employer's site, such as nba.com.";
+
+/** Why a text cannot be saved as the employer's website, as a sentence, or undefined. */
+export function websiteProblem(text: string): string | undefined {
+  return websiteOf(text) === undefined ? notAWebsite : undefined;
+}
+
+/**
+ * The host of a stored website without `https://` or a leading `www.`, such
+ * as `nba.com`, to label a link to it. An empty website gives ''.
+ */
+export function websiteLabel(website: string): string {
+  return website.replace(/^https?:\/\//u, '').replace(/^www\./u, '');
+}

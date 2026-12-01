@@ -125,7 +125,26 @@ test('the projection holds no ID, no mark, no time and no count of what it left 
     'projects',
     'start',
     'title',
+    'website',
   ]);
+});
+
+test('a public role carries its website, and a private role keeps its website off the page', () => {
+  const bank = publicBankOf(
+    [
+      role('r1', { employer: 'NBA', website: 'https://nba.com' }),
+      role('r2', { private: true, employer: 'Hidden Works', website: 'https://hidden.example' }),
+      role('r3', { start: '2010-01', end: '2012-01' }),
+    ],
+    [],
+    [],
+  );
+  expect(bank.roles.map((item) => [item.employer, item.website])).toEqual([
+    ['NBA', 'https://nba.com'],
+    ['Employer r3', ''],
+  ]);
+  expect(textOf(bank)).not.toContain('hidden.example');
+  expect(matches(publicBankFields, bank)).toBe(true);
 });
 
 test('a project of no employer is public on its own, and an orphan is never public', () => {

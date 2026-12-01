@@ -9,13 +9,17 @@ const at = (name: string) => integer(name, { mode: 'timestamp_ms' });
  * is `YYYY-MM` or ''. A delete removes the row: the bank keeps no history.
  */
 
-/** The roles. An empty `end` is a role that the owner holds now. */
+/**
+ * The roles. An empty `end` is a role that the owner holds now. `website` is
+ * the `https://` origin of the employer, such as `https://nba.com`, or ''.
+ */
 export const bankRoles = sqliteTable(
   'bank_roles',
   {
     id: text('id').notNull(),
     organizationId: text('organization_id').notNull(),
     employer: text('employer').notNull().default(''),
+    website: text('website').notNull().default(''),
     title: text('title').notNull().default(''),
     start: text('start').notNull().default(''),
     end: text('end').notNull().default(''),
