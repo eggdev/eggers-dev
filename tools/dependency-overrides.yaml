@@ -13,6 +13,14 @@
 #     Pins 0.28.2, above GHSA-xxxx-xxxx-xxxx. Vite pulls in an older copy.
 #   revisit: Vite depends on esbuild 0.28.2 or later.
 
+- package: cross-spawn
+  reason: >-
+    Pins 7.1.0, above GHSA-ghv9-86vm-4v8m (command injection on Windows when
+    spawning batch files, in cross-spawn 7.0.x). Expo's tooling, the React
+    Native debugger and eslint ask for ^7.0.6. 7.1.0 is the newest release past
+    the 3-day minimumReleaseAge.
+  revisit: Every package that pulls cross-spawn asks for 7.1 or later.
+
 - package: glob
   reason: >-
     Pins 14.0.6, above GHSA-qxr8-q827-836c (ignore patterns lack the
