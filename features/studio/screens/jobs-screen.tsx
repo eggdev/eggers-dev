@@ -18,7 +18,7 @@ import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
 /** How long the search waits after the last key before it filters. */
 const searchPause = 200;
@@ -54,9 +54,10 @@ const emptyFilter: Record<string, { title: string; body: string }> = {
 /**
  * Jobs: every job the daily pull found and every job the owner added, the
  * newest first. The stage filter lives in the address, so a view can be
- * linked to and the Back button keeps it. The stage of each job changes
- * from its row. When the last read of a board failed, one quiet line says so
- * and opens the watching screen.
+ * linked to and the Back button keeps it. The stages wrap onto a second row
+ * on a narrow screen, so every stage and its count stays in view. The stage
+ * of each job changes from its row. When the last read of a board failed,
+ * one quiet line says so and opens the watching screen.
  */
 export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
   const jobs = useJobs();
@@ -98,13 +99,12 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
         </View>
       }
       bar={
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="min-h-10 shrink-0 grow-0 border-b border-line"
-          contentContainerClassName="items-center px-2.5 py-1.5 desktop:px-3.5"
-        >
-          <Nav variant="top" aria-label="Job stages">
+        <View className="min-h-10 shrink-0 justify-center border-b border-line px-2.5 py-1.5 desktop:px-3.5">
+          <Nav
+            variant="top"
+            aria-label="Job stages"
+            className="flex-wrap gap-y-1 pointer-coarse:gap-y-3"
+          >
             {jobFilters.map((item) => (
               <Link key={item.id} href={studioPaths.jobsAt(item.id)} replace>
                 <NavItem
@@ -115,7 +115,7 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
               </Link>
             ))}
           </Nav>
-        </ScrollView>
+        </View>
       }
       footer={<AgentFooter placeholder="Ask about these jobs…" />}
       contentClassName="pb-8"
