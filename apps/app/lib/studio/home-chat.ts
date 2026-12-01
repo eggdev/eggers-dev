@@ -6,11 +6,11 @@ import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
-import { useFits, useJobs, useModelConnected } from '@repo/jobs/ui/use-jobs';
+import { useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useStampedCommand } from '@repo/sync/ui/sync-provider';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
-import { askStudioChat } from '@/lib/studio/ask-studio-chat';
+import { askStudioChat, chatStatus, subscribeChatStatus } from '@/lib/studio/ask-studio-chat';
 import { detailsOf, jobsOf, linkOf, newJobsReply, postingJob } from '@/lib/studio/home-jobs';
 
 /**
@@ -23,7 +23,7 @@ import { detailsOf, jobsOf, linkOf, newJobsReply, postingJob } from '@/lib/studi
  * "Add a job" adds the pasted posting, and "Show new jobs" lists the newest
  * jobs with their fit. A message that names a job sends that job's whole
  * stored detail with it. Nothing is canned: with no model key the chat is
- * not connected, as the fit status of the jobs says.
+ * not connected.
  */
 
 /** The parts of a project, in the order that the chat asks for them. */
@@ -178,9 +178,9 @@ export function useHomeChat(): Studio {
   const [messages, setMessages] = useState<ReadonlyArray<ChatMessage>>([]);
   const [draft, setDraft] = useState('');
   const [flow, setFlow] = useState<Flow>(talk);
-  // The server checks the model each minute and writes the answer to the pool. Before its first
-  // check the chat stays open, and a message without a key says that it is not connected.
-  const connected = useModelConnected();
+  // The chat opens once the server says that the model has a key. Until then the input says
+  // that it is not connected, as it stays with no key, so the screen does not shift.
+  const connected = useSyncExternalStore(subscribeChatStatus, chatStatus, chatStatus);
   const busy = messages.at(-1)?.state === 'waiting';
 
   /** Adds messages to the end of the talk, each with the next ID. */
@@ -383,6 +383,6 @@ export function useHomeChat(): Studio {
   };
 
   return {
-    chat: connected === false ? null : { messages, draft, setDraft, say, act, acts, busy },
+    chat: connected === true ? { messages, draft, setDraft, say, act, acts, busy } : null,
   };
 }

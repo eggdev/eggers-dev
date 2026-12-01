@@ -55,3 +55,40 @@ export async function askStudioChat(message: StudioMessage): Promise<StudioReply
     return unreachable;
   }
 }
+
+/** Whether the model has a key, once the server said; undefined until then. */
+let connected: boolean | undefined;
+const listeners = new Set<() => void>();
+let asked = false;
+
+/** Asks the server once whether the model has a key, and tells each listener. */
+async function askStatus() {
+  try {
+    const response = await fetch('/public/chat', { headers: { accept: 'application/json' } });
+    const body: unknown = await response.json();
+    const value: unknown =
+      typeof body === 'object' && body !== null ? Reflect.get(body, 'connected') : undefined;
+    connected = value === true;
+  } catch {
+    connected = false;
+  }
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+/**
+ * Subscribes to whether the model has a key, for `useSyncExternalStore`. The
+ * first subscriber asks the server, once for the life of the page.
+ */
+export function subscribeChatStatus(listener: () => void): () => void {
+  listeners.add(listener);
+  if (!asked) {
+    asked = true;
+    void askStatus();
+  }
+  return () => listeners.delete(listener);
+}
+
+/** The status that the server gave, or undefined before it answered. */
+export const chatStatus = (): boolean | undefined => connected;
