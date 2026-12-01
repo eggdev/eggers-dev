@@ -62,34 +62,40 @@ journey proves the hard invariant "nothing private reaches the public page".
 
 ## How it works
 
-The bank is three records of the organization group, in
-`packages/bank/contract/bank.ts`. Each one has a "Private" mark, `private`.
+The bank is four records of the organization group, in
+`packages/bank/contract/bank.ts`. A role, a project and a fact each have a
+"Private" mark, `private`.
 
-| Record    | Fields                                                                          |
-| --------- | ------------------------------------------------------------------------------- |
-| `Role`    | `employer`, `website`, `title`, `start` and `end` as `YYYY-MM` or '', `private` |
-| `Project` | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning` |
-| `Fact`    | `projectId`, `text`, `private`                                                  |
+| Record              | Fields                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `Role`              | `employer`, `website`, `title`, `start` and `end` as `YYYY-MM` or '', `private`           |
+| `Project`           | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning`, `active` |
+| `Fact`              | `projectId`, `text`, `private`                                                            |
+| `ProjectTechnology` | `projectId`, `key`, `name`, `status`, `source`, `evidence`                                |
 
 An empty `end` is a role that the owner holds now. `website` is the
 employer's `https://` origin, such as `https://nba.com`, or ''. It came after
 the first release, so it is optional on the record. A role that a device
-saved before it reads as having none. Each record also has
+saved before it reads as having none. `active` is the switch "Actively
+working on", and a project saved before it reads as not active. Each record also has
 `createdAt` and `updatedAt`. Inside a parent, records keep the order the owner
-added them. The tables are `bank_roles`, `bank_projects` and `bank_facts`,
-keyed by the organization and the ID.
+added them. The tables are `bank_roles`, `bank_projects`, `bank_facts` and
+`bank_project_technologies`, keyed by the organization and the ID.
 
-Ten commands write the bank, and the studio runs each one on the sync socket:
+Fourteen commands write the bank, and the studio runs each one on the sync socket:
 
 - `bank/add-role`, `bank/edit-role` and `bank/delete-role`
 - `bank/add-project`, `bank/edit-project` and `bank/delete-project`
 - `bank/add-fact`, `bank/edit-fact` and `bank/delete-fact`
 - `bank/mark-private`, which waits for the server
+- `bank/add-technology`, `bank/confirm-technology`, `bank/dismiss-technology`
+  and `bank/remove-technology`
 
 Each command takes plain values and names its record by ID, so the Home chat
 can run the same commands. None offers an agent tool. An edit names only the
 fields that change. A delete of a role removes its projects and their facts
-in one transaction, and a delete of a project removes its facts. The checks
+in one transaction. A delete of a project removes its facts and its
+technologies. The checks
 of a date and of a website are in `packages/bank/contract/checks.ts`, and the
 studio and the server both run them. `websiteOf` takes a bare domain or a
 whole link. It lowercases the host, and drops the path, the query and the
@@ -97,7 +103,7 @@ fragment. It refuses any text that is not a web host, such as a mail address
 or a bare word. It refuses an IP address, and a host with a user or a port.
 An empty website clears it.
 
-The nine commands that show at once keep their local changes in one module,
+The thirteen commands that show at once keep their local changes in one module,
 `packages/bank/commands/bank.ts`. Each such module loads before the first
 paint of every page. A delete removes only the record it names on the device.
 `bankTree` in `contract/tree.ts` leaves out a project whose role is gone, and
@@ -105,6 +111,21 @@ a fact whose project is gone, until the server removes them too.
 
 The studio forms share `features/studio/components/autosave.tsx` with the
 profile form: the pause, the save on blur and the status line.
+
+## Technologies
+
+`ProjectTechnology` holds one technology of one project. Its ID is
+`<projectId>:<key>`, so a project holds each key once. `status` is
+`confirmed`, `suggested` or `dismissed`, and `source` is `owner` or `found`.
+`evidence` is the passage of the project's text that names a found one.
+
+- **The catalog.** `contract/catalog.ts` lists about 200 known technologies,
+  each with a key, a display name, a kind and its aliases. A typed name takes
+  its catalog entry by name or alias, in any case. A name the catalog lacks
+  keeps its spelling, with the key of `technologyKeyOf`.
+- **The commands.** The owner adds a technology as confirmed. A confirm and
+  a dismiss move only a suggestion. A remove moves a confirmed one to
+  dismissed, so the bank remembers it. Adding it by name again confirms it.
 
 ## What is public
 
