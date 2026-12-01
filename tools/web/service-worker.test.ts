@@ -4,10 +4,12 @@ import { inRepo } from '@tools/testing/in-repo';
 import {
   builtFiles,
   pageFor,
+  precache,
   precacheList,
   serviceWorkerSource,
   syncChunks,
   syncChunksMarker,
+  unredirected,
   withSyncChunks,
 } from '@tools/web/service-worker';
 import type { Manifest } from '@tools/web/service-worker';
@@ -81,4 +83,53 @@ test('the build writes the sync chunks into the boot script, and needs the marke
     '<script>const syncChunks = ["/assets/transport-e.js"];</script>',
   );
   expect(() => withSyncChunks('<script></script>', [])).toThrow('Restore it from the template');
+});
+
+test('a page that came through a redirect is cached and served as a plain copy', async () => {
+  const plain = new Response('page');
+  expect(await unredirected(plain)).toBe(plain);
+  const copy = await unredirected({
+    redirected: true,
+    status: 200,
+    statusText: 'OK',
+    headers: new Headers({ 'content-type': 'text/html' }),
+    blob: () => Promise.resolve(new Blob(['studio'])),
+  });
+  expect(copy.redirected).toBe(false);
+  expect(copy.headers.get('content-type')).toBe('text/html');
+  expect(await new Response(await copy.blob()).text()).toBe('studio');
+  const source = serviceWorkerSource(['/studio/index.html']);
+  expect(source).toContain('cached ? unredirected(cached) : fetch(event.request)');
+  expect(source).toContain('precache(cache, urls)');
+});
+
+/** A fake network: a studio page that Access refuses, a missing file, and files that answer. */
+function fakeGet(url: string) {
+  if (url === '/studio/index.html') {
+    return Promise.reject(new TypeError('Access sends a stranger to its sign-in'));
+  }
+  const missing = url === '/missing.js';
+  return Promise.resolve(new Response(missing ? null : 'file', { status: missing ? 404 : 200 }));
+}
+
+test('a file that fails to cache leaves the rest of the build cached', async () => {
+  const stored: Array<string> = [];
+  const cache = {
+    put: (url: string) => {
+      stored.push(url);
+      return Promise.resolve();
+    },
+  };
+  const results = await precache(
+    cache,
+    ['/assets/a.js', '/studio/index.html', '/missing.js', '/notes.html'],
+    fakeGet,
+  );
+  expect(results.map((result) => result.status)).toEqual([
+    'fulfilled',
+    'rejected',
+    'rejected',
+    'fulfilled',
+  ]);
+  expect(stored).toEqual(['/assets/a.js', '/notes.html']);
 });

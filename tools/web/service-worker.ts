@@ -82,9 +82,56 @@ export function pageFor(urls: ReadonlyArray<string>, pathname: string): string {
   );
 }
 
+/** The parts of a fetched response that a plain copy needs. */
+type Fetched = Pick<Response, 'redirected' | 'status' | 'statusText' | 'headers' | 'blob'>;
+
+/** Where the worker keeps a page: the Cache API in the browser. */
+type PageCache = { readonly put: (url: string, response: Response) => Promise<void> };
+
 /**
- * The service worker. It caches the build on install and deletes the caches of
- * older builds on activate. A request for a build file gets the cached copy
+ * The response without its redirect. Workers Assets answers `/notes.html` with
+ * a redirect to `/notes`, so a cached page carries `redirected`. A browser
+ * refuses a redirected response for a navigation and shows ERR_FAILED, so the
+ * worker stores and serves a plain copy. The worker runs the source of this
+ * function.
+ */
+export async function unredirected<R extends Fetched>(response: R): Promise<R | Response> {
+  if (!response.redirected) {
+    return response;
+  }
+  return new Response(await response.blob(), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
+/**
+ * Caches each file of the build that answers 200, as a plain copy. A file that
+ * fails, such as a studio page that Cloudflare Access sends to its sign-in,
+ * stays out, and the rest still cache. The worker runs the source of this
+ * function.
+ */
+export function precache(
+  cache: PageCache,
+  urls: ReadonlyArray<string>,
+  get: (url: string) => Promise<Response> = fetch,
+) {
+  return Promise.allSettled(
+    urls.map(async (url) => {
+      const response = await get(url);
+      if (!response.ok) {
+        throw new Error(`${url} answered ${response.status}`);
+      }
+      const copy = await unredirected(response);
+      await cache.put(url, copy);
+    }),
+  );
+}
+
+/**
+ * The service worker. It caches the build on install, as plain copies, and
+ * deletes the caches of older builds on activate. A request for a build file gets the cached copy
  * first. A navigation gets the cached page of its path, such as `/notes.html`
  * for `/notes`, or the home page when the path has no page. Every other
  * request, such as the sync socket, goes to the network.
@@ -95,8 +142,10 @@ export function serviceWorkerSource(urls: ReadonlyArray<string>): string {
 const cacheName = 'build-${version}';
 const urls = ${JSON.stringify(urls)};
 const pageFor = ${pageFor.toString()};
+const unredirected = ${unredirected.toString()};
+const precache = ${precache.toString()};
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(urls)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(cacheName).then((cache) => precache(cache, urls)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -110,7 +159,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
   const key = event.request.mode === 'navigate' ? pageFor(urls, url.pathname) : url.pathname;
   if (!urls.includes(key)) return;
-  event.respondWith(caches.match(key).then((cached) => cached ?? fetch(event.request)));
+  event.respondWith(caches.match(key).then((cached) => (cached ? unredirected(cached) : fetch(event.request))));
 });
 `;
 }
