@@ -1,18 +1,20 @@
 # Server
 
 How server code is written. All server code uses Effect 4. The API app,
-`apps/api`, runs on Bun and serves the sync protocol over one WebSocket.
+`apps/api`, runs in one Cloudflare Durable Object, the owner's space. It
+serves the sync protocol over one WebSocket. Its tests run the same layers on
+Bun.
 
-| Question                             | Answer                                                                                            |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| Which language does server code use? | Effect, from the `effect` package, version 4.0.7                                                  |
-| How is a service declared?           | `Context.Service<Self, Shape>()('package/Name')`, in `service/`                                   |
-| How is a service built?              | A Layer: `Layer.succeed(Tag)(value)` or `Layer.effect(Tag)(effect)`                               |
-| Who selects each Layer?              | The composition root, `apps/api/src/main.ts`                                                      |
-| Who runs an Effect?                  | Only an edge: `runtime/`, an app or a test                                                        |
-| How does code fail?                  | With a tagged error, `Schema.TaggedError`                                                         |
-| How does code read configuration?    | Effect `Config`, in `config/`                                                                     |
-| Which database runs?                 | Postgres through Effect SQL and Drizzle. PGlite runs it in the process for development and tests. |
+| Question                             | Answer                                                                                          |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Which language does server code use? | Effect, from the `effect` package, version 4.0.7                                                |
+| How is a service declared?           | `Context.Service<Self, Shape>()('package/Name')`, in `service/`                                 |
+| How is a service built?              | A Layer: `Layer.succeed(Tag)(value)` or `Layer.effect(Tag)(effect)`                             |
+| Who selects each Layer?              | The composition root, `apps/api/src/main.ts`                                                    |
+| Who runs an Effect?                  | Only an edge: `runtime/`, an app or a test                                                      |
+| How does code fail?                  | With a tagged error, `Schema.TaggedError`                                                       |
+| How does code read configuration?    | Effect `Config`, in `config/`                                                                   |
+| Which database runs?                 | SQLite in the Durable Object, through Effect SQL and Drizzle. Tests run `bun:sqlite` in memory. |
 
 ## Services and Layers
 
@@ -56,6 +58,10 @@ rollback undoes all of its work.
   root must provide each one. A missing one fails the typecheck of the app.
 - A vendor call goes in a job, which runs after the commit. See
   [jobs and the outbox](#jobs-and-the-outbox).
+- A storage transaction of a Durable Object closes the input gate of the
+  object. No other request or socket message reaches the object until the
+  transaction ends. So a vendor call inside one would stop every request of
+  the product while it waits.
 
 Each server change also declares its access rule. See
 [one door for each write](./authorization.md#one-door-for-each-write).
@@ -92,13 +98,15 @@ Layer reads it when it builds. Use `Config.String`, `Config.Port`,
 | Migrations | `repo/migrations/` of each package, run in order at start |
 
 - Drizzle `1.0.0-rc.5` defines the tables and writes the queries. It runs
-  through the Effect drivers `drizzle-orm/effect-pglite` and
-  `drizzle-orm/effect-postgres`.
-- `DatabasePglite` keeps Postgres in the process, in `.data/pglite`. Local
-  development needs no database server.
-- `DatabasePostgres` connects to a Postgres server. The composition root uses
-  it when `DATABASE_URL` is set.
-- No repo knows which driver runs. Both give the same `Database` service.
+  through the Effect drivers `drizzle-orm/effect-sqlite-do` and
+  `drizzle-orm/effect-sqlite-bun`.
+- `DatabaseDurableObject` runs on the SQLite storage of the Durable Object.
+  `DatabaseSqliteFile` in `packages/sync/runtime/database.bun.server.ts` runs
+  the API under Bun on one SQLite file in `.data/`.
+- `DatabaseTest` in `packages/sync/testing/database.ts` gives each test a
+  `bun:sqlite` database in memory.
+- No repo knows which driver runs. Each gives the same `Database` service.
+  See [data storage](./data-storage.md) for the limits of SQLite.
 - A repo maps each row to its public record. A record type comes from the
   contract, never from a table. A round-trip test proves the mapping.
 - A write returns the row that the database holds. It ends with
@@ -122,6 +130,38 @@ listed contract has no server change. `serverOf(packages)` gives both lists from
 `apps/api/src/packages.ts`. Each package lists its server changes in
 `runtime/server.server.ts`. The event log and the flow of a write are on the
 [local-first sync page](./local-first-sync.md).
+
+## The sync socket and sleep
+
+The Durable Object sleeps after about 10 idle seconds, and its memory goes.
+Its sockets stay open while it sleeps.
+
+- The object accepts each socket on the WebSocket hibernation API.
+  `hibernationSockets` in `packages/sync/runtime/hibernation.server.ts` gives
+  the RPC server an Effect socket over it. The runtime calls
+  `webSocketMessage` on the object, and the object puts the frame in the
+  inbox of the socket.
+- The request in the object has no upgrade of its own. The object puts its
+  own upgrade in `SocketUpgrade`, from
+  `packages/sync/service/socket-upgrade.ts`. The sync route calls it with the
+  user ID of the actor, which tags the socket. Under Bun, `SocketUpgrade` is
+  empty, and the route calls `request.upgrade`.
+- The runtime answers the 5-second ping of the RPC client with a pong, through
+  `setWebSocketAutoResponse`, and the object stays asleep. Without it, the
+  object never sleeps.
+- After a sleep, a socket is open with no inbox, no RPC client and no `Pull`
+  stream. Its next message closes it with code 1012. After each commit,
+  `closeAsleep` closes each such socket with 1012 too, since its client would
+  miss the delta. The client connects again and pulls from its last sync ID.
+  A push that was lost is sent again, and its transaction ID applies it once.
+- `Sessions.end` finds the sockets of the user by their tag. So it closes
+  them with code 4401, also while the object sleeps.
+- No timer may run in the object, because a pending timer keeps it awake. The
+  object builds the event log with `rereadEvery: 'never'`, and it runs its
+  jobs on its alarm. See [the alarm](#the-alarm).
+
+`packages/sync/runtime/hibernation.server.test.ts`,
+`socket-upgrade.server.test.ts` and `no-timer.server.test.ts` hold this.
 
 ## The event log
 
@@ -159,7 +199,7 @@ count over many rows. `packages/sync/service/jobs.ts` defines the parts.
 | `job`            | Declares a job in the package contract: its name and the fields of its payload                 |
 | `defineJob`      | Gives the code of a declared job: its `run`, with the payload type of the declaration          |
 | `Outbox.enqueue` | Writes a job in the transaction it is given, so the job exists only if the transaction commits |
-| `JobRunner`      | Claims due jobs after the commit and runs them. The server app starts it                       |
+| `JobAlarm`       | Claims due jobs after the commit and runs them, on the alarm of the Durable Object             |
 | `defineSchedule` | Asks for a job at each interval                                                                |
 
 - `Outbox` is transaction-safe, so a server change may use it.
@@ -169,17 +209,18 @@ count over many rows. `packages/sync/service/jobs.ts` defines the parts.
   thing that the job is about, such as `notes/count:<note ID>`.
 - A failed job runs again after 1 s, 2 s, 4 s and so on, up to five minutes.
   After five attempts it stays `failed`, with its error in `last_error`.
-- The runner claims jobs with `FOR UPDATE SKIP LOCKED`, so two servers never
-  run one job at once. A claimed job stays locked for five minutes. A server
-  that stops frees its jobs when the lock ends.
+- The object is the one claimer, so a claim takes no row lock. A claimed job
+  stays locked for five minutes in `locked_until`. A run that stops frees its
+  jobs when the lock ends.
 - `run` must be safe to repeat, because a job can run again after a failure.
 - `context.commit` writes records as the system actor, keyed by the job ID.
   Each client of their sync groups gets a delta.
 - Each package declares its jobs in its contract, and lists their code in the
   `jobs` of `runtime/server.server.ts`. `serverOf` gives the list to `JobRunner`,
   with the contracts.
-- `JobRunner` stops at start when a contract declares a job that no list
-  lists. `packages/sync/runtime/job-runner.test.ts` tests it.
+- `JobAlarm` and `JobRunner` stop at start when a contract declares a job
+  that no list lists. `packages/sync/runtime/job-runner.test.ts` and
+  `job-alarm.test.ts` test it.
 - Each interval of a schedule has one job ID, so two servers run it once.
   `sync/sweep-jobs` deletes done jobs after seven days, once an hour.
   `sync/trim-log` trims the event log once an hour, when
@@ -198,6 +239,31 @@ count over many rows. `packages/sync/service/jobs.ts` defines the parts.
 `packages/notes/jobs/count-notes.ts` shows the pattern. `create-note.server.ts`
 asks for it in its transaction, and the job commits the note count of the
 space.
+
+### The alarm
+
+One Durable Object has one alarm. `JobAlarm` in
+`packages/sync/runtime/job-runner.server.ts` runs the jobs on it, in place of
+a cron and a tick.
+
+- The object runs `run` in its `alarm`. It arms the alarm at `nextAt` in its
+  constructor, after each commit, and at the end of each alarm.
+- `nextAt` is the earliest of three times. They are the `run_at` of a
+  pending job, the `locked_until` of a running job, and the start of the next
+  interval of each schedule. A schedule that this life of the object has not
+  asked for yet is due at once. So an interval that began while the object
+  slept still runs.
+- `run` asks for the scheduled jobs of the interval. Each interval has one
+  job ID, so an interval runs once. Then it claims and runs one due job at a
+  time, until none is due.
+- One alarm has 15 minutes. So `run` stops claiming after 10 minutes, and a
+  job that is still due makes `nextAt` now.
+- `run` never fails, and it logs each failure. When `nextAt` cannot read the
+  database, it gives a minute from now.
+- `JobRunner` runs the jobs of a Bun server, as the tests run it. It claims
+  due jobs every 500 ms.
+
+`packages/sync/runtime/job-alarm.test.ts` holds this, on a `TestClock`.
 
 ## System writes, routes and webhooks
 
