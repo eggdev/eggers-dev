@@ -1,6 +1,6 @@
 # 0007: No second platform runs code
 
-- **Status:** accepted
+- **Status:** superseded by [0009](./0009-durable-object-sqlite.md)
 - **Date:** 2026-11-20
 
 ## Context
