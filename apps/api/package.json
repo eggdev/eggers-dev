@@ -12,7 +12,8 @@
     "@repo/notes": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",
-    "effect": "4.0.7"
+    "effect": "4.0.7",
+    "jose": "6.2.18"
   },
   "devDependencies": {
     "@cloudflare/containers": "0.3.7",

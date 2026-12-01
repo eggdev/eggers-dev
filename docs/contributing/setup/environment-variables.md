@@ -58,6 +58,10 @@ startup with an error that names the variable.
 | `SITE_ORIGIN`         | Deployed | No     | The public origin, for the canonical link and the sitemap         |
 | `ONE_BUFFERED_SSR`    | Deployed | No     | `1` buffers the server render, so it keeps the native web styles  |
 | `WEB_DEPLOY`          | No       | No     | `cloudflare` builds the web client as a Cloudflare Worker         |
+| `API_IDENTITY`        | Deployed | No     | `cloudflare-access` checks Access tokens. The image sets it       |
+| `ACCESS_TEAM_DOMAIN`  | Deployed | Yes    | The Cloudflare Access team domain that signs the tokens           |
+| `ACCESS_AUD`          | Deployed | Yes    | The audience tag of the studio's Access application               |
+| `ACCESS_OWNER_EMAIL`  | Deployed | Yes    | The owner's email, the one identity the API accepts               |
 
 <!-- kickoff: One row for each other variable that exists at kickoff. -->
 

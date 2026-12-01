@@ -5,8 +5,12 @@ import { Cause, ConfigProvider, Effect, Exit, Layer } from 'effect';
 
 import { identity } from '@/identity';
 
-/** The actor of a request with no headers, under `env`, or the message of the failed start. */
-async function actorUnder(env: Record<string, string>) {
+/**
+ * The actor of a request with no headers under `env`, or the text of the
+ * failed start. Access settings that a test names need no network: with no
+ * token, the check fails before it reads the team's keys.
+ */
+async function startUnder(env: Record<string, string>) {
   const exit = await Effect.runPromiseExit(
     Effect.gen(function* () {
       return yield* (yield* Actors).fromHeaders({});
@@ -23,11 +27,29 @@ async function actorUnder(env: Record<string, string>) {
   return failure instanceof Error ? failure.message : String(failure);
 }
 
-test('outside production the API has the development actors', async () => {
-  expect(await actorUnder({})).toEqual({ userId: 'user-dev', organizationId: 'org-dev' });
-  expect(await actorUnder({ NODE_ENV: 'development' })).toMatchObject({ userId: 'user-dev' });
+const production = { NODE_ENV: 'production' };
+const access = {
+  ACCESS_TEAM_DOMAIN: 'https://team.example.test/',
+  ACCESS_AUD: 'aud-studio-test',
+  ACCESS_OWNER_EMAIL: 'avery@example.test',
+};
+
+test('outside production the API defaults to the development actors, and production must name them', async () => {
+  expect(await startUnder({})).toEqual({ userId: 'user-dev', organizationId: 'org-dev' });
+  expect(await startUnder(production)).toContain('API_IDENTITY');
+  expect(await startUnder({ ...production, API_IDENTITY: 'dev' })).toMatchObject({
+    userId: 'user-dev',
+  });
 });
 
-test('a production process refuses to start with the development actors', async () => {
-  expect(await actorUnder({ NODE_ENV: 'production' })).toContain('no production identity');
+test('an unknown API_IDENTITY refuses to start, so a typo never opens production', async () => {
+  expect(await startUnder({ ...production, API_IDENTITY: 'cloudfare' })).toContain(
+    'Set it to `cloudflare-access` or `dev`',
+  );
+});
+
+test('cloudflare-access needs its settings, and refuses a request with no token', async () => {
+  const mode = { ...production, API_IDENTITY: 'cloudflare-access' };
+  expect(await startUnder(mode)).toContain('ACCESS_');
+  expect(await startUnder({ ...mode, ...access })).toContain('no Cloudflare Access token');
 });

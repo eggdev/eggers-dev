@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:
 import path from 'node:path';
 
 import { missingJourneys } from '@tools/check-journeys';
+import { deployOf } from '@tools/deploy';
 import { devApps, isUp, urlOf } from '@tools/dev';
 import type { DevApp } from '@tools/dev';
 import { unprovenCore } from '@tools/journeys/core-proof';
@@ -17,7 +18,7 @@ import {
 } from '@tools/journeys/measures';
 import type { DeviceRun } from '@tools/journeys/measures';
 import { nativeMain } from '@tools/journeys/native';
-import { productionJourneys } from '@tools/journeys/production';
+import { deployOnly, productionField, productionJourneys } from '@tools/journeys/production';
 import { webAppOf } from '@tools/journeys/web-app';
 import type { Platform } from '@tools/native/device-host';
 
@@ -203,13 +204,24 @@ function collect(root: string, selected: ReadonlyArray<Journey>, dir: string) {
   return { runsOf: (journey: Journey) => runs.get(journey.id) ?? [], failed };
 }
 
-/** The journeys that `id` selects: one by its ID, or each web journey for `--all` and `--hunt`. */
-function select(all: ReadonlyArray<Journey>, id: string | undefined): Array<Journey> | string {
-  if (id === '--production' || id === '--hunt') {
-    return all.filter((item) => item.platform === 'web');
+/**
+ * The journeys that `id` selects: one by its ID, or each web journey for
+ * `--all` and `--hunt`. Those two leave out each `Production: only` journey,
+ * which needs a deployed site.
+ */
+function select(
+  root: string,
+  all: ReadonlyArray<Journey>,
+  id: string | undefined,
+  productionUrl: string | undefined,
+): Array<Journey> | string {
+  if (id === '--production') {
+    return productionUrl
+      ? all.filter((item) => item.platform === 'web')
+      : '--production needs the URL to prove.';
   }
-  if (id === '--all') {
-    return all.filter((item) => item.platform === 'web');
+  if (id === '--all' || id === '--hunt') {
+    return all.filter((item) => item.platform === 'web' && productionField(root, item) !== 'only');
   }
   const journey = all.find((item) => item.id === id);
   if (journey === undefined) {
@@ -282,6 +294,18 @@ function runProduction(root: string, found: ReadonlyArray<Journey>, url: string,
   return runJourneys(root, selected, url, budgets, sink);
 }
 
+/** Runs one `Production: only` journey against the `deploy.url` of clutch.yaml. */
+function runOnDeploy(root: string, journey: Journey, sink: Sink) {
+  const url = deployOf(root)?.url;
+  if (url) {
+    return runProduction(root, [journey], url, sink);
+  }
+  sink.error(
+    `\`${journey.id}\` says \`Production: only\`, and clutch.yaml names no \`deploy.url\` to run it on.`,
+  );
+  return 1;
+}
+
 /** Runs the selected journeys. Returns the exit code. Exported for the runner's tests. */
 export async function main(
   root: string,
@@ -290,17 +314,17 @@ export async function main(
   productionUrl?: string,
   repeat?: number,
 ): Promise<number> {
-  const found = select(journeys(root), id);
+  const found = select(root, journeys(root), id, productionUrl);
   if (typeof found === 'string') {
     sink.error(found);
     return 1;
   }
+  const onDeploy = deployOnly(root, found, id);
+  if (onDeploy) {
+    return runOnDeploy(root, onDeploy, sink);
+  }
   if (id === '--hunt' && !(Number.isInteger(repeat) && (repeat ?? 0) > 0)) {
     sink.error('--hunt needs a whole number of runs, such as `--hunt 20`.');
-    return 1;
-  }
-  if (id === '--production' && !productionUrl) {
-    sink.error('--production needs the URL to prove.');
     return 1;
   }
   if (productionUrl) {

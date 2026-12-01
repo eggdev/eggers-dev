@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { deploy, deploySteps } from '@tools/cloudflare-deploy';
+import { deploy, deploySteps, requiredSecrets, secretsProblem } from '@tools/cloudflare-deploy';
 import type { Step } from '@tools/cloudflare-deploy';
 
 const line = (step: Step) => `(${step.cwd}) ${step.command.join(' ')}`;
@@ -46,4 +46,33 @@ test('a deploy whose steps all pass exits 0', async () => {
       () => null,
     ),
   ).toBe(0);
+});
+
+test('the required secrets come from the config of the API Worker, all six of them', async () => {
+  expect(requiredSecrets(await Bun.file('apps/api/wrangler.jsonc').text())).toEqual([
+    'DATABASE_URL',
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_BASE_URL',
+    'ACCESS_TEAM_DOMAIN',
+    'ACCESS_AUD',
+    'ACCESS_OWNER_EMAIL',
+  ]);
+});
+
+/** The JSON that `wrangler secret list` prints for these secret names. */
+const listed = (names: Array<string>) =>
+  JSON.stringify(names.map((name) => ({ name, type: 'secret_text' })));
+
+test('a Worker that holds each required secret passes the check', () => {
+  expect(secretsProblem(listed(['A', 'B', 'EXTRA']), ['A', 'B'])).toBeNull();
+});
+
+test('a missing secret stops the deploy, and the message names each one', () => {
+  const problem = secretsProblem(listed(['A']), ['A', 'ACCESS_AUD', 'DATABASE_URL']);
+  expect(problem).toContain('lacks the secrets ACCESS_AUD, DATABASE_URL');
+  expect(secretsProblem('[]', ['A'])).toContain('lacks the secrets A');
+});
+
+test('output that is not a JSON list of secrets stops the deploy too', () => {
+  expect(secretsProblem('You are not signed in.', ['A'])).toContain('printed no JSON list');
 });

@@ -11,6 +11,9 @@ type Env = {
   readonly ANTHROPIC_API_KEY: string;
   readonly ANTHROPIC_BASE_URL: string;
   readonly SYNC_ORIGINS: string;
+  readonly ACCESS_TEAM_DOMAIN: string;
+  readonly ACCESS_AUD: string;
+  readonly ACCESS_OWNER_EMAIL: string;
 };
 
 /**
@@ -30,6 +33,9 @@ export class Api extends Container<Env> {
       ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
       ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL,
       SYNC_ORIGINS: env.SYNC_ORIGINS,
+      ACCESS_TEAM_DOMAIN: env.ACCESS_TEAM_DOMAIN,
+      ACCESS_AUD: env.ACCESS_AUD,
+      ACCESS_OWNER_EMAIL: env.ACCESS_OWNER_EMAIL,
     };
   }
 }

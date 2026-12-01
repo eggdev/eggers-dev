@@ -21,6 +21,9 @@ FROM oven/bun:1.4.2-slim@sha256:cb3bbbb08e13a4a2ff400f24c7a2a1d5efa83f6ef8544d52
 COPY --from=install /repo /repo
 WORKDIR /repo/apps/api
 ENV NODE_ENV=production
+# Each studio request must carry the owner's Cloudflare Access token. See
+# apps/api/src/access.ts.
+ENV API_IDENTITY=cloudflare-access
 ENV PORT=4000
 EXPOSE 4000
 USER bun

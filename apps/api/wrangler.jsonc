@@ -24,7 +24,16 @@
   // Each value lives in 1Password, and the owner sets each one once with
   // `wrangler secret put`. See docs/contributing/setup/deploy.md.
   "secrets": {
-    "required": ["DATABASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"],
+    "required": [
+      "DATABASE_URL",
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_BASE_URL",
+      // The Cloudflare Access application in front of the studio. The API
+      // checks its token on each socket and call. See apps/api/src/access.ts.
+      "ACCESS_TEAM_DOMAIN",
+      "ACCESS_AUD",
+      "ACCESS_OWNER_EMAIL",
+    ],
   },
   "containers": [
     {

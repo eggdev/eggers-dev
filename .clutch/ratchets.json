@@ -14,9 +14,7 @@
     "invariants-without-journey": {
       "command": "bun tools/check-primitives.ts --count",
       "files": "docs/contributing/architecture/primitives.yaml",
-      "counts": {
-        "docs/contributing/architecture/primitives.yaml": 1
-      }
+      "counts": {}
     }
   }
 }
