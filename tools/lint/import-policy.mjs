@@ -159,7 +159,9 @@ const repoTarget = (value) => value.match(/^@repo\/([^/]+)\//u)?.[1];
 /** Adds each `@repo/<name>` import under `directory` to `edges`. */
 function collectEdges(directory, edges) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name.startsWith('.')) {
+    // Build output is not source: tsgo can name a type of a dependency
+    // through another package's path in a declaration file.
+    if (entry.name === 'node_modules' || entry.name === 'out-tsc' || entry.name.startsWith('.')) {
       continue;
     }
     const entryPath = path.join(directory, entry.name);

@@ -114,11 +114,12 @@ The object has limits that a repo must keep:
 | Limit                              | What a repo does                                                                                                                                                                     |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | One statement binds 100 parameters | A multi-row insert goes through `inChunks` with `rowsPerInsert(table)`. A list of unknown length goes in as one JSON parameter: `inJson` or `overlapsJson` of `service/database.ts`. |
-| One string or blob holds 2 MB      | A row stays small. An event holds the changes of one transaction.                                                                                                                    |
+| One row holds 2 MB                 | A row stays small. An event holds the changes of one transaction, so a large write, such as the first pull of a big job board, commits in parts.                                     |
 | One object holds 10 GB             | The trim and the retention rules above keep the log in bounds.                                                                                                                       |
 
-`DatabaseTest()` refuses a statement with more than 100 parameters or a value
-over 2 MB, so a unit test fails where the object would.
+`DatabaseTest()` refuses a statement with more than 100 parameters. It
+refuses a value or a row over 2 MB too, so a unit test fails where the object
+would.
 `packages/sync/testing/database.test.ts` proves it.
 
 The object is the only writer, and it runs one transaction at a time. So a repo

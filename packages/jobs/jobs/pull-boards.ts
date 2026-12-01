@@ -29,7 +29,7 @@ import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
-import { Clock, Effect } from 'effect';
+import { Cause, Clock, Effect } from 'effect';
 
 /** How many boards one pull reads at once. A slow board never holds up the others. */
 const boardsAtOnce = 4;
@@ -59,41 +59,91 @@ function changes(job: JobRow, fields: ReturnType<typeof boardFields>, companyId:
 }
 
 /**
- * Writes what one read of a board gave, in one transaction:
+ * The most bytes of the changes that one commit of a pull writes. The commit
+ * is one row of the event log, and a Durable Object holds at most 2 MB in a
+ * row, so a large board commits in several parts.
+ */
+const commitBudget = 1_000_000;
+
+/** What a change of one job costs in the event log, besides its own fields. */
+const changeOverhead = 512;
+
+const encoder = new TextEncoder();
+
+/** The bytes that a job with these fields takes in a change. */
+function sizeOfJob(fields: {
+  readonly title: string;
+  readonly place: string;
+  readonly posting: string;
+  readonly url: string;
+}) {
+  return (
+    encoder.encode(fields.title + fields.place + fields.posting + fields.url).length +
+    changeOverhead
+  );
+}
+
+/**
+ * Splits `items` into parts whose sizes add up to at most `budget`, in order.
+ * An item past the budget gets a part of its own.
+ */
+export function partsOf<T>(
+  items: ReadonlyArray<T>,
+  sizeOf: (item: T) => number,
+  budget = commitBudget,
+) {
+  const parts: Array<Array<T>> = [];
+  let size = 0;
+  for (const item of items) {
+    const itemSize = sizeOf(item);
+    const last = parts.at(-1);
+    if (last && size + itemSize <= budget) {
+      last.push(item);
+      size += itemSize;
+    } else {
+      parts.push([item]);
+      size = itemSize;
+    }
+  }
+  return parts;
+}
+
+type Keyed = { readonly posting: Posting; readonly key: string };
+
+/** One part of a pull: the changes it writes in the transaction it is given. */
+type PartWrite = (
+  tx: DrizzleDatabase,
+  current: CompanyRow,
+) => Effect.Effect<ReadonlyArray<Change>, unknown>;
+
+/** A part that writes nothing, so a read with no postings and no gone jobs still keeps its counts. */
+const noPart: PartWrite = () => Effect.succeed([]);
+
+/**
+ * Writes the postings of one part of a read:
  *
  * - a posting the organization holds updates its job, and is listed again;
  *   its stage stays as the owner set it, so a closed job stays closed;
  * - a new posting that suits the preferences becomes a job at Found, unless
- *   the owner deleted its job before;
- * - a job of this company whose posting left the board is no longer listed,
- *   and stays, since the owner may have applied;
- * - the company keeps the time of the read and its counts.
+ *   the owner deleted its job before.
  */
-function writeRead(
+function writePostings(
   db: DrizzleDatabase,
   company: CompanyRow,
-  board: Board,
-  postings: ReadonlyArray<Posting>,
+  keyed: ReadonlyArray<Keyed>,
   preferences: PreferenceLists,
   at: Date,
 ) {
   return Effect.gen(function* () {
     const { organizationId } = company;
-    const keyed = postings.map((posting) => ({
-      posting,
-      key: postingKeyOf(board, posting.postingId),
-    }));
     const keys = keyed.map((item) => item.key);
     const held = new Map(
       (yield* jobsByPosting(db, organizationId, keys)).map((job) => [job.postingKey, job]),
     );
     const dismissed = yield* dismissedAmong(db, organizationId, keys);
     const written: Array<Change> = [];
-    let kept = 0;
     for (const { posting, key } of keyed) {
       const fields = boardFields(posting, company);
-      const fits = suits({ ...posting, company: company.name }, preferences);
-      kept += fits ? 1 : 0;
       const job = held.get(key);
       if (job) {
         // A job added from a link keeps its own company name; a pulled one follows the watched company.
@@ -103,7 +153,7 @@ function writeRead(
           const row = { ...job, ...fields, company: name, companyId, listed: true, updatedAt: at };
           written.push(jobChange(yield* saveJob(db, row)));
         }
-      } else if (fits && !dismissed.has(key)) {
+      } else if (suits({ ...posting, company: company.name }, preferences) && !dismissed.has(key)) {
         const row: JobRow = {
           id: `pull:${key}`,
           organizationId,
@@ -122,43 +172,115 @@ function writeRead(
         written.push(jobChange(yield* saveJob(db, row)));
       }
     }
-    const onBoard = new Set(keys);
-    for (const job of yield* jobsOfCompany(db, organizationId, company.id)) {
-      if (job.listed && !onBoard.has(job.postingKey)) {
-        written.push(jobChange(yield* saveJob(db, { ...job, listed: false, updatedAt: at })));
-      }
-    }
-    const read = {
-      ...company,
-      lastReadAt: at,
-      lastPostingCount: postings.length,
-      lastKeptCount: kept,
-      lastProblem: '',
-    };
-    written.push(companyChange(yield* saveCompany(db, read)));
     return written;
   });
 }
 
 /**
- * Reads the board of one watched company and commits what it gave. A board
- * that cannot be read changes only its company: the time and the problem.
- * The jobs it gave before stay. The commit is keyed by the run and the
- * company, so a run that repeats commits each company once.
+ * Marks the jobs of `ids` as no longer listed, when they are still listed
+ * and their posting left the board. Each job stays, since the owner may have
+ * applied.
  */
-function pullCompany(
-  organizationId: string,
-  companyId: string,
-  run: string,
-  preferences: PreferenceLists,
+function unlistGone(
+  db: DrizzleDatabase,
+  company: CompanyRow,
+  onBoard: ReadonlySet<string>,
+  ids: ReadonlySet<string>,
+  at: Date,
 ) {
+  return Effect.gen(function* () {
+    const written: Array<Change> = [];
+    for (const job of yield* jobsOfCompany(db, company.organizationId, company.id)) {
+      if (ids.has(job.id) && job.listed && !onBoard.has(job.postingKey)) {
+        written.push(jobChange(yield* saveJob(db, { ...job, listed: false, updatedAt: at })));
+      }
+    }
+    return written;
+  });
+}
+
+/**
+ * The parts of what one read of a board gave, each one commit under the
+ * budget: the postings, then the jobs whose posting left the board. `read`
+ * gives the company with the time of the read and its counts, which the
+ * last part keeps.
+ */
+function partsOfRead(
+  db: DrizzleDatabase,
+  company: CompanyRow,
+  board: Board,
+  postings: ReadonlyArray<Posting>,
+  preferences: PreferenceLists,
+  at: Date,
+) {
+  return Effect.gen(function* () {
+    const keyed = postings.map((posting) => ({
+      posting,
+      key: postingKeyOf(board, posting.postingId),
+    }));
+    const kept = postings.filter((posting) =>
+      suits({ ...posting, company: company.name }, preferences),
+    ).length;
+    const onBoard = new Set(keyed.map((item) => item.key));
+    const gone = (yield* jobsOfCompany(db, company.organizationId, company.id)).filter(
+      (job) => job.listed && !onBoard.has(job.postingKey),
+    );
+    const writes: Array<PartWrite> = [
+      ...partsOf(keyed, (item) => sizeOfJob(boardFields(item.posting, company))).map(
+        (part): PartWrite =>
+          (tx, current) =>
+            writePostings(tx, current, part, preferences, at),
+      ),
+      ...partsOf(gone, sizeOfJob).map(
+        (part): PartWrite =>
+          (tx, current) =>
+            unlistGone(tx, current, onBoard, new Set(part.map((job) => job.id)), at),
+      ),
+    ];
+    const read = (current: CompanyRow): CompanyRow => ({
+      ...current,
+      lastReadAt: at,
+      lastPostingCount: postings.length,
+      lastKeptCount: kept,
+      lastProblem: '',
+    });
+    return { writes: writes.length > 0 ? writes : [noPart], read };
+  });
+}
+
+/**
+ * Commits one part of the pull of a company, keyed by the run, the company
+ * and the part, so a run that repeats commits each part once. It writes
+ * nothing when the owner removed the company, or changed its link, while
+ * the board was read.
+ */
+function commitPart(company: CompanyRow, key: string, write: PartWrite) {
+  return commitAsSystem(company.organizationId, key, (tx) =>
+    Effect.gen(function* () {
+      const current = yield* findCompany(tx, company.organizationId, company.id);
+      if (!current || current.boardUrl !== company.boardUrl) {
+        return [];
+      }
+      return yield* write(tx, current);
+    }),
+  );
+}
+
+/** Keeps the time of a pull that failed, and its problem. The jobs it gave before stay. */
+function saveProblem(company: CompanyRow, key: string, problem: CompanyRow['lastProblem']) {
+  return commitPart(company, key, (tx, current) =>
+    Effect.gen(function* () {
+      const row = { ...current, lastReadAt: yield* now, lastProblem: problem };
+      return [companyChange(yield* saveCompany(tx, row))];
+    }),
+  );
+}
+
+/** Reads the board of a company, and commits what it gave in parts, or the problem of the read. */
+function readAndCommit(company: CompanyRow, key: string, preferences: PreferenceLists) {
   return Effect.gen(function* () {
     const boards = yield* JobBoards;
     const db = yield* Database;
-    const company = yield* findCompany(db, organizationId, companyId);
-    if (!company) {
-      return;
-    }
     const board = boardOf(company.boardUrl);
     const notBoard = new BoardUnread({
       problem: 'unreadable',
@@ -167,26 +289,59 @@ function pullCompany(
     const read = yield* (board ? boards.readBoard(board) : Effect.fail(notBoard)).pipe(
       Effect.result,
     );
-    if (read._tag === 'Failure') {
+    if (read._tag === 'Failure' || !board) {
+      const problem = read._tag === 'Failure' ? read.failure : notBoard;
       yield* Effect.logWarning(
-        `The job board of ${company.name} could not be read: ${read.failure.detail}`,
+        `The job board of ${company.name} could not be read: ${problem.detail}`,
+      );
+      yield* saveProblem(company, `${key}:0`, problem.problem);
+      return;
+    }
+    const parts = yield* partsOfRead(db, company, board, read.success, preferences, yield* now);
+    for (const [index, write] of parts.writes.entries()) {
+      const last = index === parts.writes.length - 1;
+      yield* commitPart(company, `${key}:${index}`, (tx, current) =>
+        Effect.gen(function* () {
+          const written = yield* write(tx, current);
+          return last
+            ? [...written, companyChange(yield* saveCompany(tx, parts.read(current)))]
+            : written;
+        }),
       );
     }
-    yield* commitAsSystem(organizationId, `jobs/pull:${run}:${companyId}`, (tx) =>
-      Effect.gen(function* () {
-        const current = yield* findCompany(tx, organizationId, companyId);
-        // The owner may have removed the company, or changed its link, while the board was read.
-        if (!current || current.boardUrl !== company.boardUrl) {
-          return [];
-        }
-        const at = yield* now;
-        if (read._tag === 'Failure' || !board) {
-          const lastProblem = read._tag === 'Failure' ? read.failure.problem : 'unreadable';
-          const row = { ...current, lastReadAt: at, lastProblem };
-          return [companyChange(yield* saveCompany(tx, row))];
-        }
-        return yield* writeRead(tx, current, board, read.success, preferences, at);
-      }),
+  });
+}
+
+/**
+ * Reads the board of one watched company and commits what it gave, in parts
+ * under the budget of one commit. A board that cannot be read changes only
+ * its company: the time and the problem. A pull that fails after the read,
+ * such as a commit that the database refuses, keeps a problem on its company
+ * too, so the other companies go on. A run that repeats after a failure
+ * commits only the parts that did not commit before, by their keys.
+ */
+function pullCompany(
+  organizationId: string,
+  companyId: string,
+  run: string,
+  preferences: PreferenceLists,
+) {
+  return Effect.gen(function* () {
+    const db = yield* Database;
+    const company = yield* findCompany(db, organizationId, companyId);
+    if (!company) {
+      return;
+    }
+    const key = `jobs/pull:${run}:${companyId}`;
+    yield* readAndCommit(company, key, preferences).pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterrupts(cause)
+          ? Effect.failCause(cause)
+          : Effect.gen(function* () {
+              yield* Effect.logError(`The pull of ${company.name} failed`, cause);
+              yield* saveProblem(company, `${key}:failed`, 'unreadable');
+            }),
+      ),
     );
   });
 }

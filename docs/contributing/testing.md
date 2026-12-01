@@ -184,11 +184,11 @@ inside each test. Do not hide setup in `beforeEach`. Examples:
 
 The server's tables live in the SQLite of one Durable Object. `bun:sqlite`
 binds 32,766 parameters in one statement and takes a row of a gigabyte. The
-object binds 100, and a string or blob holds 2 MB. So the driver of
-`DatabaseTest()` checks each statement before `bun:sqlite` runs it. A statement
-with more than 100 parameters, or a value over 2 MB, dies there. It dies with
-the error that the object gives: `too many SQL variables` or `string or blob
-too big`. A unit test
+object binds 100, and a row holds 2 MB. So the driver of `DatabaseTest()`
+checks each statement before `bun:sqlite` runs it. A statement with more than
+100 parameters, or a value or a row over 2 MB, dies there. It dies with the
+error that the object gives: `too many SQL variables` or `string or blob too
+big`, or with `row too big`. A unit test
 then fails where production would. `packages/sync/testing/database.test.ts`
 proves the guard. The guard finds only the statements that a test runs, so a
 test of each multi-row write gives it more rows than one statement takes.

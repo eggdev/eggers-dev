@@ -78,6 +78,17 @@ test('the test database refuses a value over 2 MB, as a Durable Object does', as
   expect(defectOf(exit)).toContain('string or blob too big');
 });
 
+test('the test database refuses a row over 2 MB, even when each of its values is smaller', async () => {
+  const half = 'x'.repeat(1024 * 1024 + 1);
+  const exit = await run(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      return yield* db.get(sql`select length(${half}) + length(${half}) as size`);
+    }),
+  );
+  expect(defectOf(exit)).toContain('row too big');
+});
+
 test('a commit of 200 changes stays under the limit: the record state goes in chunks', async () => {
   const exit = await run(
     Effect.gen(function* () {
