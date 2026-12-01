@@ -156,6 +156,21 @@ test('a talk streams the text of its events, across chunk boundaries, up to [DON
   });
 });
 
+test('a token that Workers AI sends as a JSON number streams as text', async () => {
+  const body = [
+    event({ response: 'I used it on ' }),
+    event({ response: 3 }),
+    event({ response: ' projects, and ' }),
+    event({ response: 0.5 }),
+    event({ response: ' of them in 2026.' }),
+    'data: [DONE]\n\n',
+  ];
+  const outcome = await collect(fakeAi(sse(body).stream).ai);
+  expect(outcome._tag === 'Success' ? [...outcome.success].join('') : outcome).toBe(
+    'I used it on 3 projects, and 0.5 of them in 2026.',
+  );
+});
+
 test('a talk cut off at its limit, refused, or answered with no stream or a broken event fails', async () => {
   const atLimit = [event({ response: 'I led' }), event({ usage: { completion_tokens: 800 } })];
   expect(await collect(fakeAi(sse(atLimit).stream).ai)).toMatchObject(failure('too-long'));
