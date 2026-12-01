@@ -13,6 +13,14 @@
 #     Pins 0.28.2, above GHSA-xxxx-xxxx-xxxx. Vite pulls in an older copy.
 #   revisit: Vite depends on esbuild 0.28.2 or later.
 
+- package: glob
+  reason: >-
+    Pins 14.0.6, above GHSA-qxr8-q827-836c (ignore patterns lack the
+    braceExpandMax limit, a moderate advisory for glob 13.0.5 to 14.0.5).
+    @expo/fingerprint, under expo, asks for ^13.0.0, and no 13.x release has
+    the fix. Version 14 keeps the same API and Node engines.
+  revisit: '@expo/fingerprint depends on glob 14.0.6 or later, or a fixed 13.x ships.'
+
 - package: undici
   reason: >-
     Pins 7.30.1, above GHSA-2m5v-pch6-74hx (TLS certificate validation bypass

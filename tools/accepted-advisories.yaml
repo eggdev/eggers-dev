@@ -15,13 +15,6 @@
 #     runs the flawed code, and it never ships.
 #   revisit: A fixed some-package ships.
 
-- id: GHSA-3g3m-2fjr-6pw4
-  package: glob
-  reason: >-
-    No release has a fix. Expo's fingerprint tool and CLI pull it in. Only
-    build tools on a developer machine or in CI run it, and it ships in no
-    app and no server.
-  revisit: A fixed glob ships.
 - id: GHSA-g3hv-75wg-m249
   package: minimatch
   reason: >-
