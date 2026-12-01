@@ -4,7 +4,6 @@ import { askPublic, askStudio, readPublicChat, studioChatLimits } from '@repo/ch
 import { isUnknown, publicChatLimits } from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 import { countQuestion } from '@repo/chat/repo/days';
-import { boundedText, maxBodyBytes } from '@repo/chat/runtime/body.server';
 import {
   emptyBankAnswer,
   failureReason,
@@ -25,6 +24,7 @@ import { Model } from '@repo/model/service/model';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import { publicProfileOf } from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
+import { boundedText, maxBodyBytes } from '@repo/sync/service/body.server';
 import { Database } from '@repo/sync/service/database';
 import { bodyOf, defineRoute } from '@repo/sync/service/routes';
 import { Clock, Effect, Stream } from 'effect';

@@ -6,6 +6,7 @@ import type { Contract } from '@repo/sync/contract/define';
 import { route } from '@repo/sync/contract/route';
 import { agentTools } from '@repo/sync/runtime/tools.server';
 import type { AgentTools, ToolResult } from '@repo/sync/runtime/tools.server';
+import { boundedText, maxBodyBytes } from '@repo/sync/service/body.server';
 import type { EventLog } from '@repo/sync/service/event-log';
 import { defineRoute } from '@repo/sync/service/routes';
 import type { Route } from '@repo/sync/service/routes';
@@ -110,19 +111,12 @@ function toolResultOf(result: ToolResult) {
  * comes from the actor and the request ID, so a repeat of the request commits
  * once. A refused call is a result with `isError`, not a JSON-RPC error.
  */
-function callTool<R>(
-  tools: AgentTools<R>,
-  id: RpcId,
-  params: unknown,
-  headers: Readonly<Record<string, string | undefined>>,
-) {
+function callTool<R>(tools: AgentTools<R>, id: RpcId, params: unknown, actor: Actor) {
   return Effect.gen(function* () {
     const call = callOf(params);
     if (!call) {
       return failure(id, -32_602, 'tools/call needs the name of a tool.');
     }
-    const actors = yield* Actors;
-    const actor: Actor = yield* actors.fromHeaders(headers);
     const result = yield* tools.call(call.name, call.input, actor, `${actor.userId}:${String(id)}`);
     return answer(id, toolResultOf(result));
   });
@@ -133,7 +127,8 @@ function callTool<R>(
  * one POST and answers with JSON. It lists the tools that `contracts` declare
  * and runs each call through `changes`, as the sync socket does. A notification
  * gets 202 and no body. It takes a request only from an origin that
- * `SYNC_ORIGINS` allows, and only as `application/json`. See
+ * `SYNC_ORIGINS` allows, only as `application/json`, only with an actor, and
+ * only up to 64 KB. See
  * docs/contributing/architecture/mcp.md.
  */
 export function mcpRoute<R>(
@@ -162,7 +157,13 @@ export function mcpRoute<R>(
       if (!(request.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
         return failure(null, -32_600, 'Send the request as application/json.', 415);
       }
-      const text = yield* request.text;
+      // Each method needs an actor, checked before the body is read, so a
+      // request with no identity costs no read and learns nothing.
+      const actor: Actor = yield* (yield* Actors).fromHeaders(request.headers);
+      const text = yield* boundedText(request);
+      if (text === 'too-large') {
+        return failure(null, -32_600, `A request is at most ${maxBodyBytes / 1024} KB.`, 413);
+      }
       const decoded = yield* Effect.try((): unknown => JSON.parse(text)).pipe(Effect.option);
       if (Option.isNone(decoded)) {
         return failure(null, -32_700, 'The body is not JSON.', 400);
@@ -192,7 +193,7 @@ export function mcpRoute<R>(
           return answer(id, { tools: listed });
         }
         case 'tools/call': {
-          return yield* callTool(tools, id, message.params, request.headers);
+          return yield* callTool(tools, id, message.params, actor);
         }
         default: {
           return failure(id, -32_601, `The method ${message.method} is not supported.`);
