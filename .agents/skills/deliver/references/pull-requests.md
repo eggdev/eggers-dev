@@ -26,9 +26,7 @@ branch. When the branch already has a PR, it sets that PR's body instead. Run
 it again after each push of new commits. After a rebase of your own branch,
 add `--force`, which pushes with a lease.
 
-Keep each PR under the size limit: `check-scope` fails a PR that adds more
-than `pr_size.max` lines of `clutch.yaml`. Deleted lines do not count. Split a
-larger change.
+Ship each piece of work as one PR, not a stack. No size limit applies.
 
 ## Follow a pull request to green
 

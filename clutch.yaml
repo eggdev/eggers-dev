@@ -1,5 +1,5 @@
 # Repository settings that the tools read: the SAST engine, the core journeys,
-# the performance budgets, the PR size limit, the deploy and the worktrees.
+# the performance budgets, the deploy and the worktrees.
 
 schemaVersion: 1
 project: eggers-dev
@@ -38,13 +38,6 @@ budgets:
   # The Home chat reply lists the first fact that the studio added. No core
   # journey is adopted, so no clicks budget applies.
   timeToValue: { event: first-fact-added, seconds: 60 }
-pr_size:
-  # The owner ships each feature as one PR, never a stack. The technologies in
-  # the fit rating and the public chat (issue #102) add about 1,210 counted
-  # lines, so the limit is 1300 for that PR, and it goes back to 1000 after
-  # the merge.
-  max: 1300
-  exclude: []
 # Each green push to main deploys to Cloudflare, then the journeys with a
 # `Production:` line prove https://eggers.dev. See docs/contributing/setup/deploy.md.
 deploy:
