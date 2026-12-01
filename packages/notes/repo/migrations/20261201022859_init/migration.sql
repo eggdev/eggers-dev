@@ -1,5 +1,5 @@
 CREATE TABLE `notes` (
-	`id` text PRIMARY KEY,
+	`id` text PRIMARY KEY NOT NULL,
 	`organization_id` text NOT NULL,
 	`space_id` text DEFAULT 'general' NOT NULL,
 	`title` text NOT NULL,

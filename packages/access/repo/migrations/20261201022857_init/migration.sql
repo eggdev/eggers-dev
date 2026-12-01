@@ -7,7 +7,7 @@ CREATE TABLE `space_memberships` (
 );
 --> statement-breakpoint
 CREATE TABLE `spaces` (
-	`id` text PRIMARY KEY,
+	`id` text PRIMARY KEY NOT NULL,
 	`organization_id` text NOT NULL,
 	`name` text NOT NULL,
 	`created_at` integer NOT NULL,

@@ -1,5 +1,5 @@
 CREATE TABLE `sync_jobs` (
-	`id` text PRIMARY KEY,
+	`id` text PRIMARY KEY NOT NULL,
 	`organization_id` text,
 	`name` text NOT NULL,
 	`payload` text NOT NULL,
@@ -13,7 +13,7 @@ CREATE TABLE `sync_jobs` (
 );
 --> statement-breakpoint
 CREATE TABLE `sync_counters` (
-	`organization_id` text PRIMARY KEY,
+	`organization_id` text PRIMARY KEY NOT NULL,
 	`next_sync_id` integer NOT NULL
 );
 --> statement-breakpoint
