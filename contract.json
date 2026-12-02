@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "digest": "753414078db49d73",
-  "since": "f6479a010feabc05",
-  "breaks": [],
+  "digest": "13a8fa1080457374",
+  "since": "753414078db49d73",
+  "breaks": ["record-field-changed:Resume.lines"],
   "records": [
     {
       "name": "Fact",
@@ -505,13 +505,40 @@
           "of": {
             "kind": "shape",
             "fields": {
+              "basis": {
+                "kind": "optional",
+                "of": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 16
+                }
+              },
+              "checking": "boolean?",
               "factIds": {
                 "kind": "list",
                 "of": "string"
               },
               "part": {
                 "kind": "enum",
-                "values": ["Action", "Context", "Learning", "Result"]
+                "values": ["Action", "Context", "Learning", "Result", "Summary"]
+              },
+              "refused": {
+                "kind": "optional",
+                "of": {
+                  "kind": "shape",
+                  "fields": {
+                    "reason": {
+                      "kind": "string",
+                      "min": 0,
+                      "max": 300
+                    },
+                    "text": {
+                      "kind": "string",
+                      "min": 0,
+                      "max": 1000
+                    }
+                  }
+                }
               },
               "text": {
                 "kind": "string",
@@ -1395,6 +1422,13 @@
       "contract": "jobs",
       "input": {
         "at": "now",
+        "factIds": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": "string"
+          }
+        },
         "id": "string",
         "index": "integer",
         "text": {

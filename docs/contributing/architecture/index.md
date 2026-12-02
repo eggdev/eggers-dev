@@ -125,6 +125,8 @@ feature folder with other parts. The
   styling checks
 - [The studio's model](./model.md): the one seam to Workers AI and the Claude
   API, its settings, and how a feature calls it
+- [The resume check](./resume-check.md): how each resume line is held to its
+  facts, and what a refused line becomes
 
 The user journeys walk each user through the screens, one page each:
 

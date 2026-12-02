@@ -11,6 +11,8 @@ import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import type { Model } from '@repo/model/service/model';
 import { ModelNotConnected } from '@repo/model/testing/model';
+import { profileContract } from '@repo/profile/contract/profile';
+import { profileTables } from '@repo/profile/testing/profile';
 import { eventLog } from '@repo/sync/service/event-log';
 import { OutboxLive } from '@repo/sync/service/jobs';
 import { DatabaseTest } from '@repo/sync/testing/database';
@@ -92,16 +94,16 @@ export function fakeBoards(): FakeBoards & { readonly layer: Layer.Layer<JobBoar
 export const JobBoardsTest = (boards = fakeBoards()) => boards.layer;
 
 /**
- * A fresh in-memory database with the jobs and bank tables, the `SyncGroups`
+ * A fresh in-memory database with the jobs, bank and profile tables, the `SyncGroups`
  * seam that the access rule of a server change reads, the outbox, the event
  * log that a job commits through, the invented boards and a model. The model
  * is not connected unless a test passes a fake one from `@repo/model`.
  */
 export const JobsTest = (boards = fakeBoards(), model: Layer.Layer<Model> = ModelNotConnected) =>
   Layer.provideMerge(
-    Layer.mergeAll(eventLog([jobsContract, bankContract]), boards.layer, model),
+    Layer.mergeAll(eventLog([jobsContract, bankContract, profileContract]), boards.layer, model),
     Layer.provideMerge(
       Layer.mergeAll(SyncGroupsFromAccess, OutboxLive),
-      DatabaseTest(accessTables, bankTables, migrateJobs),
+      DatabaseTest(accessTables, bankTables, profileTables, migrateJobs),
     ),
   );

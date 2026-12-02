@@ -1,36 +1,68 @@
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { command } from '@repo/sync/contract/command';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
-import { list, oneOf, shape, text } from '@repo/sync/contract/fields';
+import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
-/** The four parts of a resume bullet, in the order the resume shows them. */
-export const resumeParts = ['Context', 'Action', 'Result', 'Learning'] as const;
+/**
+ * The parts of a resume line. `Summary` is a line of the summary at the top,
+ * from the profile's headline and pitch. The other four are the parts of a
+ * project, and the experience bullets use Context, Action and Result. A
+ * resume leaves Learning out: learning belongs in an interview, and outcomes
+ * on the resume. A resume written before that may still hold a Learning
+ * line, and the screen and the exports skip it.
+ */
+export const resumeParts = ['Summary', 'Context', 'Action', 'Result', 'Learning'] as const;
 export type ResumePart = (typeof resumeParts)[number];
 
+/** The parts that the writer may give an experience bullet. */
+export const bulletParts = ['Context', 'Action', 'Result'] as const;
+
 /**
- * The longest resume line, the most lines one resume holds, and how long a
- * run may stay `writing` before it counts as stopped and may start again.
+ * The longest resume line, the most bullets and summary lines one resume
+ * holds, and how long a run may stay `writing` before it counts as stopped
+ * and may start again.
  */
-export const resumeLimits = { line: 1000, lines: 24, stoppedAfterMs: 5 * 60 * 1000 } as const;
+export const resumeLimits = {
+  line: 1000,
+  lines: 24,
+  summary: 3,
+  reason: 300,
+  basis: 16,
+  stoppedAfterMs: 5 * 60 * 1000,
+} as const;
 
 /**
  * One resume line: its part, its text, and the IDs of the bank facts behind
- * it. Each cited fact holds the text as a passage; `resume-grounding.ts` holds
- * the rule, and the server and screen both run it.
+ * it. A Summary line may name no fact: its sources are the profile's
+ * headline and pitch. `resume-grounding.ts` holds the check.
+ *
+ * - `refused`: the line the studio or the owner wrote, and why the check
+ *   refused it. The line then holds the fact as the owner wrote it.
+ * - `checking`: the owner's reworded edit waits for the model's check. The
+ *   exports leave it out until the check ends.
+ * - `basis`: the hash of the sources that the check read, so the screen can
+ *   tell that a source changed since.
+ *
+ * The three came with reworded lines, so a line from before them has none.
  */
 export const resumeLineField = shape({
   part: oneOf(...resumeParts),
   text: text({ max: resumeLimits.line }),
   factIds: list('string'),
+  refused: optional(
+    shape({ text: text({ max: resumeLimits.line }), reason: text({ max: resumeLimits.reason }) }),
+  ),
+  checking: 'boolean?',
+  basis: optional(text({ max: resumeLimits.basis })),
 });
 
 /**
  * The resume of one job, with the ID of the job. Only the server writes it:
- * the outbox from the posting, the fit rating and the bank, and the edit
- * command from the owner's shortened passages. `bankVersion` is the bank the
+ * the outbox from the posting, the fit rating, the profile and the bank, and
+ * the edit command from the owner's lines. `bankVersion` is the bank the
  * resume read, so the studio can tell that the bank changed since. A new run
  * keeps the lines of the last one while it writes, and a failed run keeps
  * them too.
@@ -48,6 +80,16 @@ export const resumeRecord = record('Resume', {
 });
 export type Resume = RowOf<typeof resumeRecord>;
 
+/** One line as the server stores it. */
+export type ResumeLine = {
+  readonly part: ResumePart;
+  readonly text: string;
+  readonly factIds: ReadonlyArray<string>;
+  readonly refused?: { readonly text: string; readonly reason: string } | null;
+  readonly checking?: boolean | null;
+  readonly basis?: string | null;
+};
+
 /**
  * Asks the server to write the resume of a rated job, or to write it again.
  * The server marks it as writing and writes it after the commit. The model
@@ -61,16 +103,30 @@ export const writeResume = command('jobs/write-resume', {
 });
 
 /**
- * Saves the owner's edit of one line, by its index in `lines`. The server
- * refuses text that does not start a sentence of a fact the line cites. The
- * other lines stay as they are, hidden ones too.
+ * Saves the owner's line by its index in `lines`; the index just past the
+ * last line adds a line, which names its facts in `factIds`. The server
+ * refuses a line that states a number, a name or a date its sources do not
+ * hold. A line that quotes the start of a sentence of a cited fact is saved
+ * at once. A reworded line is saved as `checking`, and the model's check
+ * after the commit keeps it or refuses it. The other lines stay as they are,
+ * hidden ones too.
  */
 export const editResume = command('jobs/edit-resume', {
-  input: { id: 'string', index: 'integer', text: text({ max: resumeLimits.line }), at: 'now' },
+  input: {
+    id: 'string',
+    index: 'integer',
+    text: text({ max: resumeLimits.line }),
+    factIds: optional(list('string')),
+    at: 'now',
+  },
   waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
-/** Writes the resume of one job with the model. */
+/**
+ * Writes the resume of one job with the model, when the resume is
+ * `writing`. Otherwise it checks the owner's reworded lines that wait as
+ * `checking`.
+ */
 export const writeResumeJob = job('jobs/write-resume', { payload: { jobId: 'string' } });

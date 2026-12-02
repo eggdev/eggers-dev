@@ -6,13 +6,16 @@ import { testActor } from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editResumeServer } from '@repo/jobs/commands/edit-resume.server';
+import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { findResume, saveResume } from '@repo/jobs/repo/resumes';
 import type { ResumeRow } from '@repo/jobs/repo/schema';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
-import { fakeModel } from '@repo/model/testing/model';
+import { fakeModel, ModelNotConnected } from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
+import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
 import { Database } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
+import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
 const org = testActor.organizationId;
@@ -28,6 +31,8 @@ function act<R>(change: ServerChange<R>, input: object) {
     );
   });
 }
+
+const runJobs = runDueJobs<JobServicesOf<[typeof writeResumes]>>([writeResumes]);
 
 /** A project with two facts, a job, and a ready resume that quotes both facts. */
 const seed = (state: ResumeRow['state'] = 'ready') =>
@@ -77,7 +82,7 @@ const readResume = Effect.gen(function* () {
   return yield* findResume(yield* Database, org, 'j1');
 });
 
-test('an edit shortens one line and keeps the others, with normalized text and kept citations', async () => {
+test('a quote of a fact is saved at once, with normalized text, its quoted facts and the hash of its sources', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seed();
@@ -90,23 +95,34 @@ test('an edit shortens one line and keeps the others, with normalized text and k
       return yield* readResume;
     }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
   );
-  expect(result?.lines).toEqual([
-    { part: 'Result', text: 'Cut the queue backlog by 40 percent.', factIds: ['f-backlog'] },
-    { part: 'Action', text: 'Wrote the on-call guide', factIds: ['f-guide'] },
-  ]);
+  expect(result?.lines[0]).toEqual({
+    part: 'Result',
+    text: 'Cut the queue backlog by 40 percent.',
+    factIds: ['f-backlog'],
+  });
+  expect(result?.lines[1]).toMatchObject({
+    part: 'Action',
+    text: 'Wrote the on-call guide',
+    factIds: ['f-guide'],
+  });
+  expect(result?.lines[1]?.basis).toMatch(/^[0-9a-z]+$/u);
+  expect(result?.lines[1]?.checking).toBeUndefined();
 });
 
-test('an edit that invents, cuts into a sentence or names no line is refused, and nothing changes', async () => {
+test('an edit that adds a number or a name, or names no line, is refused with the reason, and nothing changes', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seed();
       const before = yield* readResume;
       const attempts = [
         { index: 0, text: 'CEO at Invented Corp' },
-        { index: 0, text: 'queue backlog by 40 percent.' },
+        { index: 0, text: 'Cut the queue backlog by 60 percent.' },
         { index: 0, text: 'Cut the queue backlog by 4' },
-        { index: 0, text: 'It took one quarter.' },
+        { index: 0, text: 'Cut the backlog on Kubernetes' },
+        { index: 0, text: '   ' },
         { index: 7, text: 'Wrote the on-call guide' },
+        { index: 2, text: 'Wrote the on-call guide' },
+        { index: 2, text: 'Wrote the guide', factIds: ['missing'] },
       ];
       const outcomes = [];
       for (const attempt of attempts) {
@@ -117,14 +133,101 @@ test('an edit that invents, cuts into a sentence or names no line is refused, an
       return { before, after: yield* readResume, outcomes };
     }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
   );
-  expect(result.outcomes.map((outcome) => outcome._tag)).toEqual([
-    'Failure',
-    'Failure',
-    'Failure',
-    'Success',
-    'Failure',
-  ]);
-  expect(result.after?.lines[1]).toEqual(result.before?.lines[1]);
+  expect(result.outcomes.every((outcome) => outcome._tag === 'Failure')).toBe(true);
+  const reasons = result.outcomes.map((outcome) =>
+    outcome._tag === 'Failure' ? String((outcome.failure as { reason?: string }).reason) : '',
+  );
+  expect(reasons[0]).toContain('“CEO”');
+  expect(reasons[1]).toContain('“60%”');
+  expect(reasons[3]).toContain('“Kubernetes”');
+  expect(result.after).toEqual(result.before);
+});
+
+test('a reworded edit waits for the model check, which keeps a supported line and turns a refused one into its fact', async () => {
+  const model = fakeModel();
+  model.answer(
+    { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } },
+    { json: { checks: [{ line: 1, verdict: 'adds', phrase: 'every engineer' }] } },
+  );
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seed();
+      yield* act(editResumeServer, {
+        id: 'j1',
+        index: 0,
+        text: 'Reduced the queue backlog 40% in one quarter',
+        at: nextAt(),
+      });
+      const waiting = yield* readResume;
+      yield* runJobs;
+      const kept = yield* readResume;
+      yield* act(editResumeServer, {
+        id: 'j1',
+        index: 1,
+        text: 'Wrote the on-call guide that every engineer uses',
+        at: nextAt(),
+      });
+      yield* runJobs;
+      return { waiting, kept, refused: yield* readResume };
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  expect(result.waiting?.lines[0]).toMatchObject({
+    text: 'Reduced the queue backlog 40% in one quarter',
+    checking: true,
+  });
+  expect(result.kept?.lines[0]).toMatchObject({
+    text: 'Reduced the queue backlog 40% in one quarter',
+    factIds: ['f-backlog'],
+  });
+  expect(result.kept?.lines[0]?.checking).toBeFalsy();
+  expect(result.kept?.lines[0]?.basis).toBeTruthy();
+  expect(result.refused?.lines[1]).toMatchObject({
+    text: 'Wrote the on-call guide that new engineers use.',
+    factIds: ['f-guide'],
+    refused: {
+      text: 'Wrote the on-call guide that every engineer uses',
+      reason: 'The facts behind this line do not say “every engineer”.',
+    },
+  });
+  expect(String(model.requests[0]?.question)).toContain('Cut the queue backlog by 40 percent.');
+});
+
+test('with no model, a reworded edit is refused after the commit, and its fact takes its place', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seed();
+      yield* act(editResumeServer, {
+        id: 'j1',
+        index: 1,
+        text: 'Wrote an on-call guide for new engineers',
+        at: nextAt(),
+      });
+      yield* runJobs.pipe(Effect.provide(ModelNotConnected));
+      return yield* readResume;
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+  );
+  expect(result?.lines[1]).toMatchObject({
+    text: 'Wrote the on-call guide that new engineers use.',
+    refused: { text: 'Wrote an on-call guide for new engineers' },
+  });
+});
+
+test('the owner adds a line from a fact at the index past the last line', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seed();
+      yield* act(editResumeServer, {
+        id: 'j1',
+        index: 2,
+        text: 'It took one quarter.',
+        factIds: ['f-backlog'],
+        at: nextAt(),
+      });
+      return yield* readResume;
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+  );
+  expect(result?.lines).toHaveLength(3);
+  expect(result?.lines[2]).toMatchObject({ text: 'It took one quarter.', factIds: ['f-backlog'] });
 });
 
 test('a resume that is writing cannot be edited, and deleting the job deletes the resume', async () => {

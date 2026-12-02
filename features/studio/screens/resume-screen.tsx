@@ -2,33 +2,45 @@ import { SavedField } from '@features/studio/components/autosave';
 import { fitProblemSentences } from '@features/studio/components/fit-parts';
 import { SectionTitle } from '@features/studio/components/parts';
 import {
-  factTextsOf,
+  groundingFrom,
   headerOf,
-  printResume,
+  resumeDocumentOf,
+  resumeHeadings,
   resumeSections,
-  resumeText,
-  roleHeading,
+  roleDetail,
+  skillsOf,
 } from '@features/studio/components/resume-export';
-import type { ResumeEntry } from '@features/studio/components/resume-export';
-import { shareText } from '@features/studio/components/share-text';
+import type { ResumeEntry, ResumeSources } from '@features/studio/components/resume-export';
+import {
+  CoveragePanel,
+  ResumeExport,
+  SameCompanyNote,
+} from '@features/studio/components/resume-parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { factRecord } from '@repo/bank/contract/bank';
 import type { Fact } from '@repo/bank/contract/bank';
-import { useBank, useBankVersion } from '@repo/bank/ui/use-bank';
+import { useBank, useBankVersion, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
-import { editResume, resumeLimits, writeResume } from '@repo/jobs/contract/resume';
+import type { Fit, Job } from '@repo/jobs/contract/jobs';
+import { editResume, resumeLimits, resumeRecord, writeResume } from '@repo/jobs/contract/resume';
 import type { Resume } from '@repo/jobs/contract/resume';
-import { citedLine } from '@repo/jobs/contract/resume-grounding';
-import { useFit, useModelConnected, useResume } from '@repo/jobs/ui/use-jobs';
+import { claimProblem } from '@repo/jobs/contract/resume-claims';
+import { useFit, useJobs, useModelConnected, useResume } from '@repo/jobs/ui/use-jobs';
 import { useProfile } from '@repo/profile/ui/use-profile';
 import { usePendingCommand, useRecords } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 /** The bank's own sentences behind one line, shown on request, each with a link to its project. */
-function CitedFacts({ factIds }: { readonly factIds: ReadonlyArray<string> }) {
+function CitedFacts({
+  factIds,
+  summary,
+}: {
+  readonly factIds: ReadonlyArray<string>;
+  readonly summary: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { Link } = useStudioRouter();
   const facts = useRecords(factRecord);
@@ -45,6 +57,11 @@ function CitedFacts({ factIds }: { readonly factIds: ReadonlyArray<string> }) {
       </Button>
       {open ? (
         <View role="group" aria-label="Facts behind this line" className="gap-2">
+          {summary ? (
+            <Text variant="caption" tone="muted">
+              Your profile headline and pitch.
+            </Text>
+          ) : null}
           {cited.map((fact) => (
             <View key={fact.id} className="gap-1 border-l-2 border-line pl-3">
               <Text variant="caption">{fact.text}</Text>
@@ -61,23 +78,31 @@ function CitedFacts({ factIds }: { readonly factIds: ReadonlyArray<string> }) {
   );
 }
 
-/** One line: a field that saves only this line by its index, or plain text while a rewrite runs. */
+type Save = (input: { id: string; index: number; text: string }) => void;
+
+/**
+ * One line: a field that saves only this line by its index, or plain text
+ * while a rewrite runs. The field runs the rules that need no model as the
+ * owner types; the server runs them again with the model's check. A line
+ * the check refused says what was refused and why.
+ */
 function ResumeLine({
   id,
   entry,
   label,
   editable,
-  facts,
+  sourcesOf,
   save,
 }: {
   readonly id: string;
   readonly entry: ResumeEntry;
   readonly label: string;
   readonly editable: boolean;
-  readonly facts: ReadonlyMap<string, string>;
-  readonly save: (input: { id: string; index: number; text: string }) => void;
+  readonly sourcesOf: ReturnType<typeof groundingFrom>['sourcesOf'];
+  readonly save: Save;
 }) {
   const { line, index } = entry;
+  const sources = sourcesOf(line) ?? [];
   return (
     <View role="listitem" className="gap-2">
       {editable ? (
@@ -86,11 +111,7 @@ function ResumeLine({
           multiline
           maxLength={resumeLimits.line}
           value={line.text}
-          problemOf={(value) =>
-            citedLine({ ...line, text: value }, facts, 'prefix')
-              ? undefined
-              : 'Keep the start of a sentence from a fact this line cites.'
-          }
+          problemOf={(value) => claimProblem(value, sources) ?? undefined}
           save={(text) => save({ id, index, text })}
         />
       ) : (
@@ -98,81 +119,86 @@ function ResumeLine({
           {line.text}
         </Text>
       )}
-      <CitedFacts factIds={line.factIds} />
+      {line.refused ? (
+        <Text variant="caption" tone="muted">
+          {`The check refused “${line.refused.text}”: ${line.refused.reason} This line is your fact as you wrote it.`}
+        </Text>
+      ) : null}
+      <CitedFacts factIds={line.factIds} summary={line.part === 'Summary'} />
     </View>
   );
 }
 
-/** Copy and Print / Save as PDF on the web, the share sheet on a phone. */
-function ResumeExport({ text, print }: { readonly text: string; readonly print: () => boolean }) {
-  const [message, setMessage] = useState('');
+/** The lines still waiting for the model's check, which the resume shows once the check ends. */
+function CheckingLines({ resume }: { readonly resume: Resume }) {
+  const waiting = resume.lines.filter((line) => line.checking);
+  if (waiting.length === 0) {
+    return null;
+  }
   return (
-    <View className="gap-2">
-      <View className="flex-row flex-wrap gap-2">
-        {Platform.OS === 'web' ? (
-          <>
-            <Button
-              size="small"
-              onPress={async () => {
-                try {
-                  await navigator.clipboard.writeText(text);
-                  setMessage('Resume copied.');
-                } catch {
-                  setMessage('The browser could not copy. Select the text and copy it.');
-                }
-              }}
-            >
-              Copy text
-            </Button>
-            <Button
-              size="small"
-              onPress={() =>
-                setMessage(
-                  print()
-                    ? 'Choose Save as PDF in the print dialog.'
-                    : 'Allow pop-ups to open the print dialog.',
-                )
-              }
-            >
-              Print / Save as PDF
-            </Button>
-          </>
-        ) : (
-          <Button size="small" onPress={() => shareText(text)}>
-            Share
-          </Button>
-        )}
-      </View>
-      {message ? (
-        <Text role="status" variant="caption">
-          {message}
+    <View role="status" className="gap-1">
+      {waiting.map((line) => (
+        <Text key={line.text} variant="caption" tone="muted">
+          {`Checking “${line.text}” against its facts…`}
         </Text>
-      ) : null}
+      ))}
     </View>
   );
 }
 
 /**
- * The resume: the profile header, then each role, project and line from the
- * bank, each line with its facts. Only lines the current bank supports show,
- * copy or print. Edits change one line at a time, so a hidden line stays.
+ * The resume: the header from the profile, then Summary, Experience,
+ * Projects and Skills, each line with its facts, then the exports and the
+ * posting's keyword coverage. Only lines the current bank supports show or
+ * export. Edits change one line at a time, so a hidden line stays.
  */
-function ResumeDocument({ id, resume }: { readonly id: string; readonly resume: Resume }) {
-  const tree = useBank();
-  const bankVersion = useBankVersion();
-  const profile = useProfile();
+function ResumeDocument({
+  job,
+  resume,
+  fit,
+}: {
+  readonly job: Job;
+  readonly resume: Resume;
+  readonly fit: Fit | undefined;
+}) {
+  const sources: ResumeSources = {
+    tree: useBank(),
+    technologies: useTechnologies(),
+    profile: useProfile(),
+  };
+  const bankVersion = useBankVersion({ technologies: true });
   const edit = usePendingCommand(editResume);
-  const facts = factTextsOf(tree);
-  const sections = resumeSections(resume.lines, tree);
-  const { name, contact } = headerOf(profile);
+  const sections = resumeSections(resume.lines, sources);
+  const postingKeys = (fit?.technologies ?? []).map((technology) => technology.key) ?? [];
+  const skills = skillsOf(sections, sources, postingKeys);
+  const document = resumeDocumentOf(sources.profile, sections, skills);
+  const { sourcesOf } = groundingFrom(sources);
+  const { name, contact } = headerOf(sources.profile);
   const editable = resume.state !== 'writing';
   const numberOf = new Map(
-    sections
-      .flatMap((section) => section.projects.flatMap((node) => node.entries))
-      .map((entry, at) => [entry.index, at + 1]),
+    [
+      ...sections.summary,
+      ...[...sections.roles, ...sections.projects].flatMap((section) => section.entries),
+    ].map((entry, at) => [entry.index, at + 1]),
   );
+  const lines = (entries: ReadonlyArray<ResumeEntry>, listLabel: string) => (
+    <View role="list" aria-label={listLabel} className="gap-4">
+      {entries.map((entry) => (
+        <ResumeLine
+          key={`line-${String(entry.index)}`}
+          id={job.id}
+          entry={entry}
+          label={`${entry.line.part} ${String(numberOf.get(entry.index) ?? '')}`}
+          editable={editable}
+          sourcesOf={sourcesOf}
+          save={edit.run}
+        />
+      ))}
+    </View>
+  );
+  const empty = sections.summary.length + sections.roles.length + sections.projects.length === 0;
   return (
-    <View className="gap-4">
+    <View className="gap-5">
       {resume.bankVersion === bankVersion ? null : (
         <Text role="status" variant="caption" tone="muted">
           Your bank changed since this resume. Lines it no longer supports are hidden. Write the
@@ -181,72 +207,88 @@ function ResumeDocument({ id, resume }: { readonly id: string; readonly resume: 
       )}
       <View className="gap-1">
         {name ? <Text variant="label">{name}</Text> : null}
-        {contact ? (
+        {contact.length > 0 ? (
           <Text variant="caption" tone="muted" selectable>
-            {contact}
+            {contact.join(' | ')}
           </Text>
         ) : null}
       </View>
       {editable ? (
         <Text variant="caption" tone="muted">
-          Edit a line by shortening it from the start of its sentence. To add information, update
-          the bank first.
+          Reword a line toward the posting. The studio checks it against its facts and refuses any
+          number, name, title, date or technology they do not hold. To add information, update the
+          bank first.
         </Text>
       ) : null}
-      {sections.map(({ role, projects }) => {
-        const { title, dates } = roleHeading(role);
-        return (
-          <View key={role?.id ?? 'outside'} className="gap-3">
-            <View>
-              <Text variant="label">{title}</Text>
-              {dates ? (
-                <Text variant="caption" tone="muted">
-                  {dates}
-                </Text>
-              ) : null}
-            </View>
-            {projects.map(({ project, entries }) => (
-              <View key={project.id} className="gap-3">
+      <CheckingLines resume={resume} />
+      {sections.summary.length > 0 ? (
+        <View className="gap-3">
+          <Text variant="label">{resumeHeadings.summary}</Text>
+          {lines(sections.summary, 'Lines of the summary')}
+        </View>
+      ) : null}
+      {sections.roles.length > 0 ? (
+        <View className="gap-4">
+          <Text variant="label">{resumeHeadings.experience}</Text>
+          {sections.roles.map(({ role, entries }) => (
+            <View key={role.id} className="gap-3">
+              <View>
                 <Text variant="caption" className="font-medium">
-                  {project.name.trim() || 'Untitled project'}
+                  {role.title.trim() || 'Untitled role'}
                 </Text>
-                <View
-                  role="list"
-                  aria-label={`Lines of ${project.name.trim() || 'a project'}`}
-                  className="gap-4"
-                >
-                  {entries.map((entry) => (
-                    <ResumeLine
-                      key={`line-${entry.index}`}
-                      id={id}
-                      entry={entry}
-                      label={`${entry.line.part} ${numberOf.get(entry.index) ?? ''}`}
-                      editable={editable}
-                      facts={facts}
-                      save={edit.run}
-                    />
-                  ))}
-                </View>
+                <Text variant="caption" tone="muted">
+                  {roleDetail(role)}
+                </Text>
               </View>
-            ))}
-          </View>
-        );
-      })}
+              {lines(entries, `Lines of ${role.title.trim() || 'a role'}`)}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {sections.projects.length > 0 ? (
+        <View className="gap-4">
+          <Text variant="label">{resumeHeadings.projects}</Text>
+          {sections.projects.map(({ project, entries }) => (
+            <View key={project.id} className="gap-3">
+              <Text variant="caption" className="font-medium">
+                {project.name.trim() || 'Untitled project'}
+              </Text>
+              {lines(entries, `Lines of ${project.name.trim() || 'a project'}`)}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {skills.length > 0 ? (
+        <View className="gap-2">
+          <Text variant="label">{resumeHeadings.skills}</Text>
+          <Text variant="caption" selectable>
+            {skills.map((skill) => skill.name).join(', ')}
+          </Text>
+        </View>
+      ) : null}
       {edit.refused ? (
         <Text role="alert" tone="danger" variant="caption">
           {edit.refused.reason}
         </Text>
       ) : null}
-      {sections.length === 0 ? (
+      {empty ? (
         <Text variant="caption">
           No line of this resume is supported by the bank now. Add facts and write it again.
         </Text>
       ) : (
-        <ResumeExport
-          text={resumeText(profile, sections)}
-          print={() => printResume(profile, sections)}
-        />
+        <ResumeExport document={document} company={job.company} />
       )}
+      {fit?.state === 'rated' && editable ? (
+        <CoveragePanel
+          fit={fit}
+          sections={sections}
+          skills={skills}
+          tree={sources.tree}
+          add={(factId, text) =>
+            edit.run({ id: job.id, index: resume.lines.length, text, factIds: [factId] })
+          }
+        />
+      ) : null}
     </View>
   );
 }
@@ -297,13 +339,17 @@ function ResumeStatus({
 export function ResumeScreen({ id }: { readonly id: string }) {
   const resume = useResume(id);
   const fit = useFit(id);
+  const jobs = useJobs();
+  const resumes = useRecords(resumeRecord);
   const connected = useModelConnected() !== false;
   const write = usePendingCommand(writeResume);
   const rated = fit?.state === 'rated';
+  const job = jobs.find((item) => item.id === id);
   return (
     <View className="gap-4 border-t border-line pt-6" aria-label="Resume">
       <SectionTitle>Resume</SectionTitle>
       <ResumeStatus resume={resume} rated={rated} connected={connected} />
+      {job ? <SameCompanyNote job={job} jobs={jobs} resumes={resumes} /> : null}
       {connected && rated ? (
         <Button
           size="small"
@@ -319,7 +365,9 @@ export function ResumeScreen({ id }: { readonly id: string }) {
           {write.refused.reason}
         </Text>
       ) : null}
-      {resume && resume.lines.length > 0 ? <ResumeDocument id={id} resume={resume} /> : null}
+      {job && resume && resume.lines.length > 0 ? (
+        <ResumeDocument job={job} resume={resume} fit={fit} />
+      ) : null}
     </View>
   );
 }

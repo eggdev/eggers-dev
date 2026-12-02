@@ -9,13 +9,15 @@
     "@repo/jobs": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",
+    "fflate": "0.8.3",
     "react": "19.2.3",
     "react-native": "0.86.3"
   },
   "devDependencies": {
     "@repo/journeys": "workspace:*",
     "@types/react": "19.2.18",
-    "react-native-css": "3.1.0-rc.0"
+    "react-native-css": "3.1.0-rc.0",
+    "unpdf": "2.2.1"
   },
   "nx": {
     "tags": [
