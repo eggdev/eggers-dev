@@ -153,7 +153,8 @@ test('Hacker News reads the new top-level comments once, keeps those whose title
   ]);
   const ottermile = result.first.find((job) => job.postingKey === 'hn:1001');
   expect(ottermile).toMatchObject({
-    source: 'hn',
+    source: 'link',
+    foundBy: 'hn',
     url: 'https://news.ycombinator.com/item?id=1001',
     workplace: 'Remote',
     place: 'REMOTE (US & EU)',
@@ -221,7 +222,7 @@ test('one posting found by the catalog, Hacker News, X and a watched board shows
     }).pipe(Effect.provide(JobsTest(boards, undefined, { hn, x, catalog }))),
   );
   // Hacker News found both first: the Quillfeather comment by its board link, Ottermile by name.
-  expect(result.before.map((job) => [job.source, job.postingKey]).toSorted()).toEqual([
+  expect(result.before.map((job) => [job.foundBy, job.postingKey]).toSorted()).toEqual([
     ['hn', 'ashby:quillfeather:5f1c2d3e'],
     ['hn', 'hn:2002'],
   ]);
@@ -259,7 +260,8 @@ test('an X post that links to a posting becomes that posting, read from its boar
   );
   expect(jobs).toHaveLength(1);
   expect(jobs[0]).toMatchObject({
-    source: 'x',
+    source: 'link',
+    foundBy: 'x',
     postingKey: 'lever:ottermile:aa11',
     company: 'Ottermile Maps',
     title: 'Senior Frontend Engineer',

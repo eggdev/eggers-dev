@@ -45,7 +45,7 @@ const linkProblem = (text: string) =>
 /** Where a job came from, in words. */
 function sourceLine(job: Job): string {
   const found = dayLabel(job.foundAt);
-  switch (job.source) {
+  switch (job.foundBy || job.source) {
     case 'pull': {
       return `Found by the hourly pull on ${found}.`;
     }
@@ -178,7 +178,7 @@ export function JobScreen({ id }: { readonly id: string }) {
   }
   const title = job.title.trim();
   // A job of a board, from the pull or the catalog, takes its fields from the board.
-  const own = job.source !== 'pull' && job.source !== 'catalog';
+  const own = job.source !== 'pull';
   const posting = job.posting.trim();
   const link = webAddressOf(job.url);
   return (

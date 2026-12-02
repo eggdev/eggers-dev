@@ -30,14 +30,15 @@ const router: StudioRouter = {
 const at = '2026-12-01T12:00:00.000Z';
 
 /** A job that a source found, with the fields every job has. */
-const found = (id: string, source: string, company: string, postingKey: string, url: string) => ({
+const found = (id: string, foundBy: string, company: string, postingKey: string, url: string) => ({
   id,
   company,
   title: 'Senior Frontend Engineer',
   place: 'Remote',
   posting: 'Own the booking screens.',
   url,
-  source,
+  source: foundBy === 'catalog' ? 'pull' : 'link',
+  foundBy,
   postingKey,
   companyId: '',
   stage: 'Found',

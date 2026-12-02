@@ -111,13 +111,13 @@ export const preferencesRecord = record('JobPreferences', {
 });
 export type Preferences = RowOf<typeof preferencesRecord>;
 
-/** Where a job came from. `contract/sources.ts` holds the sources past the watched companies. */
-export const jobSources = ['pull', 'link', 'typed', ...sourceIds] as const;
-
 /**
  * A job. `source` says where it came from: the hourly pull, a link the owner
- * pasted, fields the owner typed, or one of the sources that find jobs past
- * the watched companies: the board catalog, Hacker News or X. A job of
+ * pasted, or fields the owner typed. `foundBy` names the source past the
+ * watched companies that found it, or '' for none: the board catalog,
+ * Hacker News or X (`contract/sources.ts`). It came after the first release
+ * as an optional field, so an installed build still reads the job: a
+ * catalog job as `pull`, a job of Hacker News or X as `link`. A job of
  * Hacker News or X without a board link has the key `hn:<comment ID>` or
  * `x:<post ID>`. `postingKey` names the posting on its
  * board as `<board>:<board name>:<posting ID>`, or '' for a typed job, so a
@@ -136,7 +136,8 @@ export const jobRecord = record('Job', {
     place: text({ max: jobsLimits.place }),
     posting: text({ max: jobsLimits.posting }),
     url: link,
-    source: oneOf(...jobSources),
+    source: oneOf('pull', 'link', 'typed'),
+    foundBy: optional(oneOf('', ...sourceIds)),
     postingKey: 'string',
     companyId: 'string',
     stage,
@@ -369,8 +370,9 @@ export const readPostingJob = job('jobs/read-posting', { payload: { jobId: 'stri
 export const rateJobJob = job('jobs/rate', { payload: { jobId: 'string', asked: 'boolean' } });
 
 /**
- * Rates the newest jobs that a pull found since `since`, at most 25 of them
- * and 100 in a day, two at a time. A job with a rating already is left alone.
+ * Rates the jobs that a pull or a source found since `since`, the freshest
+ * and best title matches first, at most 25 of them and 100 in a day, two at
+ * a time. A job with a rating already is left alone.
  */
 export const rateNewJobsJob = job('jobs/rate-new', { payload: { since: 'string' } });
 

@@ -262,7 +262,7 @@ export function SourcesPanel({
         {sources.map((source) => {
           const status = sourceStatus(
             source,
-            jobs.filter((job) => job.source === source.id).length,
+            jobs.filter((job) => job.foundBy === source.id).length,
             hasTitleWords,
             now,
           );
@@ -308,8 +308,8 @@ export function WatchFromJob({
 }) {
   const companies = useCompanies();
   const add = useCommand(addCompany);
-  const board = job.source === 'pull' ? undefined : boardOfJob(job);
-  if (!board || !['catalog', 'hn', 'x'].includes(job.source)) {
+  const board = job.foundBy ? boardOfJob(job) : undefined;
+  if (!board) {
     return null;
   }
   const boardUrl = boardUrlOf(board);

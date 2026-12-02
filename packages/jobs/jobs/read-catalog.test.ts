@@ -103,7 +103,7 @@ test('the catalog reads 50 boards a run, 4 at once at most, each board once a da
   expect(result.jobs).toHaveLength(count + 2);
   expect(
     result.jobs.every(
-      (job) => job.source === 'catalog' && job.title === 'Senior Frontend Engineer',
+      (job) => job.foundBy === 'catalog' && job.title === 'Senior Frontend Engineer',
     ),
   ).toBe(true);
   expect(result.jobs.find((job) => job.postingKey === 'ashby:quillfeather:501')?.company).toBe(
@@ -185,5 +185,10 @@ test('a catalog posting that left its board is no longer listed, and watching it
   ]);
   const listed = result.watched.filter((job) => job.postingKey === 'ashby:quillfeather:501');
   expect(listed).toHaveLength(1);
-  expect(listed[0]).toMatchObject({ source: 'pull', companyId: 'c9', company: 'Quillfeather' });
+  expect(listed[0]).toMatchObject({
+    source: 'pull',
+    foundBy: '',
+    companyId: 'c9',
+    company: 'Quillfeather',
+  });
 }, 30_000);

@@ -66,7 +66,7 @@ test('a job the catalog finds reaches the client with its source, and watching i
           boardUrl: board ? boardUrlOf(board) : '',
           at,
         });
-        yield* until(() => pool.get(jobRecord, found?.id ?? '')?.source === 'pull');
+        yield* until(() => pool.get(jobRecord, found?.id ?? '')?.foundBy === '');
         return {
           found,
           source,
@@ -81,7 +81,8 @@ test('a job the catalog finds reaches the client with its source, and watching i
     ),
   );
   expect(outcome.found).toMatchObject({
-    source: 'catalog',
+    source: 'pull',
+    foundBy: 'catalog',
     company: 'Quillfeather',
     title: 'Senior Frontend Engineer',
     postingKey: 'ashby:quillfeather:5f1c',
