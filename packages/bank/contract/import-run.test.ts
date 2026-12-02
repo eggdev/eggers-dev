@@ -20,20 +20,16 @@ type Input = {
   readonly text?: string;
   readonly projectId?: string;
   readonly key?: string;
+  readonly private?: boolean;
 };
 
 /**
  * A bank of records by ID, and writers that put each add there as the pool
- * shows it at once. `refuse` names the inputs that the pool refuses, and
- * `markFails` the marks that the server will refuse. Each run notes its call.
+ * shows it at once. `refuse` names the inputs that the pool refuses. Each
+ * run notes its call, with "private" when its input asks for the mark.
  */
-function fakeBank(
-  options: {
-    readonly refuse?: (input: Input) => boolean;
-    readonly markFails?: (id: string) => boolean;
-  } = {},
-) {
-  const held = new Map<string, { private: boolean; status?: string }>();
+function fakeBank(options: { readonly refuse?: (input: Input) => boolean } = {}) {
+  const held = new Map<string, { id: string; private: boolean; status?: string }>();
   const calls: Array<string> = [];
   let transactions = 0;
   const add =
@@ -47,10 +43,12 @@ function fakeBank(
       }
       const id =
         kind === 'technology' ? `${input.projectId}:${input.key}` : (input.id ?? 'pool-id');
-      calls.push(`${kind} ${id}`);
+      calls.push(`${kind} ${id}${input.private ? ' private' : ''}`);
       held.set(
         id,
-        kind === 'technology' ? { private: false, status: 'confirmed' } : { private: false },
+        kind === 'technology'
+          ? { id, private: false, status: 'confirmed' }
+          : { id, private: input.private ?? false },
       );
       return { transactionId, input: { ...input, id } };
     };
@@ -61,21 +59,12 @@ function fakeBank(
     technology: add('technology'),
     education: add('education'),
     certification: add('certification'),
-    markPrivate: (mark) => {
-      transactions += 1;
-      calls.push(`private ${mark.record} ${mark.id}`);
-      const record = held.get(mark.id);
-      if (record && !options.markFails?.(mark.id)) {
-        record.private = true;
-      }
-      return `t${transactions}`;
-    },
   };
   const heldOf = (step: ImportStep): Held => held.get(step.id);
   return { held, calls, writers, heldOf };
 }
 
-test('a run leaves the first ID to the pool, marks each private item after its add, and skips what is under a refused parent', () => {
+test('a run leaves the first ID to the pool, adds each private item as private, and skips what is under a refused parent', () => {
   const block = blockWith({
     role: null,
     projects: [
@@ -93,17 +82,14 @@ test('a run leaves the first ID to the pool, marks each private item after its a
     'pool-id-002',
   ]);
   expect(bank.calls).toEqual([
-    'project pool-id',
-    'private project pool-id',
-    'fact pool-id-001',
-    'private fact pool-id-001',
+    'project pool-id private',
+    'fact pool-id-001 private',
     'refused project',
     'education pool-id-004',
-    'certification pool-id-005',
-    'private certification pool-id-005',
+    'certification pool-id-005 private',
   ]);
-  // Each step keeps its transactions: a private item has its add and its mark.
-  expect(sent.get('p0')).toHaveLength(2);
+  // Each step is one transaction, a private one included.
+  expect(sent.get('p0')).toHaveLength(1);
   expect(sent.get('e0')).toHaveLength(1);
 });
 
@@ -118,25 +104,19 @@ test('when the pool refuses the first add, nothing else runs', () => {
   expect(runImport(preview, new Set(), bank.writers).steps).toEqual([]);
 });
 
-test('a private item whose mark the server refuses is not added, and a retry sends only the mark', () => {
-  const bank = fakeBank({ markFails: () => true });
+test('a private item goes in "Private" in the one transaction that adds it', () => {
   const certification = blockWith({ role: null, projects: [], education: [] });
-  const certificationPreview = previewImport(certification, empty, onBank);
-  const run = runImport(certificationPreview, defaultTicks(certificationPreview), bank.writers);
+  const preview = previewImport(certification, empty, onBank);
+  const bank = fakeBank();
+  const run = runImport(preview, defaultTicks(preview), bank.writers);
   const [step] = run.steps;
-  expect(step).toMatchObject({ kind: 'certification', private: true });
-  // While the server has not answered the mark, the item is sending, not added.
-  const waiting = new Set(run.sent.get('c0'));
-  expect(stepStates(run, bank.heldOf, waiting).get('c0')).toBe('sending');
-  // The server answered and refused the mark: the record is in the bank, public, so it is not added.
-  expect(stepStates(run, bank.heldOf, new Set()).get('c0')).toBe('missing');
-  const fixed = fakeBank();
-  for (const [id, record] of bank.held) {
-    fixed.held.set(id, record);
-  }
-  const again = retryImport(run.steps, fixed.writers, fixed.heldOf);
-  expect(fixed.calls).toEqual([`private certification ${step?.id}`]);
-  expect(stepStates(again, fixed.heldOf, new Set()).get('c0')).toBe('added');
+  expect(step?.kind === 'certification' && step.input.private).toBe(true);
+  expect(bank.calls).toEqual(['certification pool-id private']);
+  expect(run.sent.get('c0')).toHaveLength(1);
+  expect(bank.held.get('pool-id')?.private).toBe(true);
+  // While the server has not answered, the item is sending; then it is added.
+  expect(stepStates(run, bank.heldOf, new Set(run.sent.get('c0'))).get('c0')).toBe('sending');
+  expect(stepStates(run, bank.heldOf, new Set()).get('c0')).toBe('added');
 });
 
 test('a retry after a partial failure adds only what is missing, under the original parents, and nothing twice', () => {

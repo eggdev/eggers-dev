@@ -9,19 +9,17 @@ import type { ImportPreview, ProjectPreview, Ticks } from '@repo/bank/contract/i
  * bank's own commands. See `import-plan.ts` for the preview and its ticks.
  */
 
-/** The plain fields of a role's command, as the bank stores them. */
-type RoleInput = Omit<ImportRole, 'private'>;
-type ProjectInput = Omit<ProjectPreview['value'], 'private'> & {
-  readonly roleId: string;
-};
-type EducationInput = Omit<ImportEducation, 'private'>;
-type CertificationInput = Omit<ImportCertification, 'private'>;
+/** The fields of a role's command, as the bank stores them, with its "Private" mark. */
+type RoleInput = ImportRole;
+type ProjectInput = ProjectPreview['value'] & { readonly roleId: string };
+type EducationInput = ImportEducation;
+type CertificationInput = ImportCertification;
 
 /**
  * One command of an Add, in order. `id` is the record's ID, and `parent` the
- * key of the step whose record it needs. `private` asks for a "Private" mark
- * after the add, since an add writes a public record. `label` names the item
- * in the report.
+ * key of the step whose record it needs. The input carries `private`, so a
+ * private item is written "Private" in the transaction that adds it, and no
+ * public read ever sees it. `label` names the item in the report.
  */
 export type ImportStep = {
   readonly key: string;
@@ -31,13 +29,11 @@ export type ImportStep = {
   | {
       readonly kind: 'role';
       readonly input: RoleInput & { readonly id: string };
-      readonly private: boolean;
     }
   | {
       readonly kind: 'project';
       readonly parent: string | undefined;
       readonly input: ProjectInput & { readonly id: string };
-      readonly private: boolean;
     }
   | {
       readonly kind: 'fact';
@@ -46,8 +42,8 @@ export type ImportStep = {
         readonly id: string;
         readonly projectId: string;
         readonly text: string;
+        readonly private: boolean;
       };
-      readonly private: boolean;
     }
   | {
       readonly kind: 'technology';
@@ -61,22 +57,14 @@ export type ImportStep = {
   | {
       readonly kind: 'education';
       readonly input: EducationInput & { readonly id: string };
-      readonly private: boolean;
     }
   | {
       readonly kind: 'certification';
       readonly input: CertificationInput & { readonly id: string };
-      readonly private: boolean;
     }
 );
 
 export type ImportKind = ImportStep['kind'];
-
-/** Splits the "Private" mark from the fields that a command takes. */
-function split<T extends { readonly private: boolean }>(value: T): [Omit<T, 'private'>, boolean] {
-  const { private: mark, ...fields } = value;
-  return [fields, mark];
-}
 
 /**
  * The commands of an Add, for the ticked items, in the order of the block:
@@ -115,7 +103,7 @@ export function importSteps(
   const steps: Array<ImportStep> = [];
   let roleId = preview.home?.id ?? '';
   if (role) {
-    const [fields, mark] = split(role.value);
+    const fields = role.value;
     const id = take();
     roleId = id;
     steps.push({
@@ -124,11 +112,10 @@ export function importSteps(
       id,
       label: fields.employer,
       input: { id, ...fields },
-      private: mark,
     });
   }
   for (const project of projects) {
-    const [fields, mark] = split(project.value);
+    const fields = project.value;
     const id = take();
     steps.push({
       kind: 'project',
@@ -137,7 +124,6 @@ export function importSteps(
       label: fields.name,
       parent: role ? roleKey : undefined,
       input: { id, roleId, ...fields },
-      private: mark,
     });
     for (const fact of ticked(project.facts)) {
       const factId = take();
@@ -147,8 +133,12 @@ export function importSteps(
         id: factId,
         label: fact.value.text,
         parent: project.key,
-        input: { id: factId, projectId: id, text: fact.value.text },
-        private: fact.value.private,
+        input: {
+          id: factId,
+          projectId: id,
+          text: fact.value.text,
+          private: fact.value.private,
+        },
       });
     }
     for (const technology of ticked(project.technologies)) {
@@ -163,7 +153,7 @@ export function importSteps(
     }
   }
   for (const school of education) {
-    const [fields, mark] = split(school.value);
+    const fields = school.value;
     const id = take();
     steps.push({
       kind: 'education',
@@ -171,11 +161,10 @@ export function importSteps(
       id,
       label: fields.school,
       input: { id, ...fields },
-      private: mark,
     });
   }
   for (const certification of certifications) {
-    const [fields, mark] = split(certification.value);
+    const fields = certification.value;
     const id = take();
     steps.push({
       kind: 'certification',
@@ -183,7 +172,6 @@ export function importSteps(
       id,
       label: fields.name,
       input: { id, ...fields },
-      private: mark,
     });
   }
   return steps;

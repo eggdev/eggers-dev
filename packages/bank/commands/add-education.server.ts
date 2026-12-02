@@ -21,7 +21,7 @@ export const addEducationServer = serverChange(addEducation, {
         field: input.field ?? '',
         ...dates,
         honors: input.honors ?? '',
-        private: false,
+        private: input.private ?? false,
         createdAt: now,
         updatedAt: now,
       };

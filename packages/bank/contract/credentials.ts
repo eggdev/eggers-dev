@@ -64,7 +64,8 @@ export const certificationRecord = record('Certification', {
 export type Certification = RowOf<typeof certificationRecord>;
 
 /**
- * Adds a school. A field left out starts empty. The server refuses a month
+ * Adds a school. A field left out starts empty. `private` true writes it
+ * "Private" in the same transaction; left out, it starts public. The server refuses a month
  * that is not one, or an end before the start.
  */
 export const addEducation = command('bank/add-education', {
@@ -76,6 +77,7 @@ export const addEducation = command('bank/add-education', {
     start: optional(monthText),
     end: optional(monthText),
     honors: optional(educationFields.honors),
+    private: optional('boolean'),
     at: 'now',
   },
   waits: 'local',
@@ -109,7 +111,8 @@ export const deleteEducation = command('bank/delete-education', {
 });
 
 /**
- * Adds a certification. A field left out starts empty. The server refuses a
+ * Adds a certification. A field left out starts empty. `private` true writes
+ * it "Private" in the same transaction; left out, it starts public. The server refuses a
  * year or a month that is not one, and a link that is not a web address.
  */
 export const addCertification = command('bank/add-certification', {
@@ -120,6 +123,7 @@ export const addCertification = command('bank/add-certification', {
     year: optional(yearText),
     expires: optional(monthText),
     link: optional(certificationFields.link),
+    private: optional('boolean'),
     at: 'now',
   },
   waits: 'local',

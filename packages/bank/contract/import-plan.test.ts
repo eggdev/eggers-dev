@@ -199,11 +199,21 @@ test('the commands of an Add keep the order of the block, with IDs given out in 
   const [roleStep, first, factA] = steps;
   expect(roleStep).toMatchObject({
     kind: 'role',
-    private: false,
-    input: { employer: 'Quillby', website: 'https://www.quillby.example', end: '2022-08' },
+    input: {
+      employer: 'Quillby',
+      website: 'https://www.quillby.example',
+      end: '2022-08',
+      private: false,
+    },
   });
   expect(first).toMatchObject({ parent: roleKey, input: { roleId: roleStep?.id, name: 'First' } });
-  expect(factA).toMatchObject({ parent: 'p0', input: { projectId: first?.id, text: 'A.' } });
+  expect(factA).toMatchObject({
+    parent: 'p0',
+    input: { projectId: first?.id, text: 'A.', private: false },
+  });
+  // A private item carries its mark in its add.
+  expect(steps[4]).toMatchObject({ kind: 'fact', input: { text: 'C.', private: true } });
+  expect(steps[5]).toMatchObject({ kind: 'project', input: { name: 'Second', private: true } });
   expect(steps.find((step) => step.label === 'PostgreSQL')).toMatchObject({
     input: { key: 'postgresql', name: 'PostgreSQL' },
   });

@@ -6,13 +6,11 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
-import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import {
   addFact,
   addProject,
   addRole,
   factRecord,
-  markPrivate,
   projectRecord,
   roleRecord,
 } from '@repo/bank/contract/bank';
@@ -21,6 +19,7 @@ import { defaultTicks, previewImport } from '@repo/bank/contract/import-plan';
 import { runImport } from '@repo/bank/contract/import-run';
 import { importSteps } from '@repo/bank/contract/import-steps';
 import type { ImportStep } from '@repo/bank/contract/import-steps';
+import { publicBankOf } from '@repo/bank/contract/public';
 import { addTechnology } from '@repo/bank/contract/technology-commands';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import { readBank } from '@repo/bank/repo/bank';
@@ -91,7 +90,6 @@ test('on the device, an import shows at once in the order of the block', () => {
     technology: stamped(addTechnology),
     education: stamped(addEducation),
     certification: stamped(addCertification),
-    markPrivate: (mark) => pool.run(markPrivate, { ...mark, at }),
   });
   expect([...failed]).toEqual([]);
   const all = <Row extends RecordRow>(model: Model<Row>) =>
@@ -101,7 +99,7 @@ test('on the device, an import shows at once in the order of the block', () => {
   expect(shape(tree)).toEqual(expected);
 });
 
-test('on the server, every command takes the import, private marks hold, and technologies are confirmed', async () => {
+test('on the server, every command takes the import, private items are private, and technologies are confirmed', async () => {
   // The ID that the pool made for the first record: any UUID.
   const steps = stepsOfTheBlock('0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10');
   const bank = await Effect.runPromise(
@@ -121,9 +119,6 @@ test('on the server, every command takes the import, private marks hold, and tec
           yield* addEducationServer.run({ ...step.input, at }, ctx);
         } else {
           yield* addCertificationServer.run({ ...step.input, at }, ctx);
-        }
-        if ('private' in step && step.private) {
-          yield* markPrivateServer.run({ record: step.kind, id: step.id, private: true, at }, ctx);
         }
       }
       return yield* readBank(ctx.db, testActor.organizationId);
@@ -152,4 +147,107 @@ test('on the server, every command takes the import, private marks hold, and tec
   expect(bank.certifications).toMatchObject([
     { name: 'Cloud Architect', link: 'https://credly.example/badges/1', private: true },
   ]);
+});
+
+/** The public bank as `GET /public/bank` answers it, as JSON. */
+const publicNow = Effect.gen(function* () {
+  const bank = yield* readBank(yield* Database, testActor.organizationId);
+  return JSON.stringify(
+    publicBankOf(bank.roles, bank.projects, bank.facts, bank.technologies, bank),
+  );
+});
+
+test('an item added with private true is never in the public bank, not even right after its add', async () => {
+  const reads = await Effect.runPromise(
+    Effect.gen(function* () {
+      const ctx = { db: yield* Database, actor: testActor };
+      const seen: Array<string> = [];
+      yield* addRoleServer.run({ id: 'r1', employer: 'Hidden Role Co', private: true, at }, ctx);
+      seen.push(yield* publicNow);
+      yield* addProjectServer.run({ id: 'p0', roleId: '', name: 'Open project', at }, ctx);
+      yield* addProjectServer.run(
+        { id: 'p1', roleId: '', name: 'Hidden project', private: true, at },
+        ctx,
+      );
+      seen.push(yield* publicNow);
+      yield* addFactServer.run(
+        { id: 'f1', projectId: 'p0', text: 'A hidden fact.', private: true, at },
+        ctx,
+      );
+      seen.push(yield* publicNow);
+      yield* addEducationServer.run({ id: 'e1', school: 'Hidden School', private: true, at }, ctx);
+      seen.push(yield* publicNow);
+      yield* addCertificationServer.run(
+        { id: 'c1', name: 'Hidden Certificate', private: true, at },
+        ctx,
+      );
+      seen.push(yield* publicNow);
+      const bank = yield* readBank(ctx.db, testActor.organizationId);
+      return { seen, bank };
+    }).pipe(Effect.provide(BankTest())),
+  );
+  // Each read comes right after one add, the commit boundary where a later mark would have left a window.
+  for (const read of reads.seen) {
+    for (const hidden of [
+      'Hidden Role Co',
+      'Hidden project',
+      'A hidden fact.',
+      'Hidden School',
+      'Hidden Certificate',
+    ]) {
+      expect(read).not.toContain(hidden);
+    }
+  }
+  expect(reads.seen.at(-1)).toContain('Open project');
+  expect(
+    [
+      ...reads.bank.roles,
+      ...reads.bank.facts,
+      ...reads.bank.education,
+      ...reads.bank.certifications,
+    ].every((item) => item.private),
+  ).toBe(true);
+  expect(reads.bank.projects.map((item) => [item.name, item.private])).toEqual(
+    expect.arrayContaining([
+      ['Open project', false],
+      ['Hidden project', true],
+    ]),
+  );
+});
+
+test('an add that names no private mark, as each form sends it, writes a public record as before', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const ctx = { db: yield* Database, actor: testActor };
+      yield* addRoleServer.run({ id: 'r1', employer: 'Open Role Co', at }, ctx);
+      yield* addProjectServer.run({ id: 'p1', roleId: 'r1', name: 'Open project', at }, ctx);
+      yield* addFactServer.run({ id: 'f1', projectId: 'p1', text: 'An open fact.', at }, ctx);
+      yield* addEducationServer.run({ id: 'e1', school: 'Open School', at }, ctx);
+      yield* addCertificationServer.run({ id: 'c1', name: 'Open Certificate', at }, ctx);
+      const bank = yield* readBank(ctx.db, testActor.organizationId);
+      return { bank, read: yield* publicNow };
+    }).pipe(Effect.provide(BankTest())),
+  );
+  const { bank, read } = result;
+  expect(
+    [...bank.roles, ...bank.projects, ...bank.facts, ...bank.education, ...bank.certifications].map(
+      (item) => item.private,
+    ),
+  ).toEqual([false, false, false, false, false]);
+  for (const open of [
+    'Open Role Co',
+    'Open project',
+    'An open fact.',
+    'Open School',
+    'Open Certificate',
+  ]) {
+    expect(read).toContain(open);
+  }
+  // On the device the same adds show as public at once.
+  const pool = createPool(bankClient.localChanges, bankClient.contract);
+  const role = pool.runStamped(addRole, { employer: 'Open Role Co', at }).input?.id ?? '';
+  const hidden =
+    pool.runStamped(addRole, { employer: 'Hidden', private: true, at }).input?.id ?? '';
+  expect(pool.get(roleRecord, role)?.private).toBe(false);
+  expect(pool.get(roleRecord, hidden)?.private).toBe(true);
 });

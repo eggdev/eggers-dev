@@ -32,7 +32,7 @@ export const addRoleServer = serverChange(addRole, {
         location: input.location ?? '',
         legalName: input.legalName ?? '',
         ...dates,
-        private: false,
+        private: input.private ?? false,
         createdAt: now,
         updatedAt: now,
       };

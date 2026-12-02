@@ -28,7 +28,7 @@ export const addProjectServer = serverChange(addProject, {
         partners: input.partners ?? '',
         reach: input.reach ?? '',
         active: false,
-        private: false,
+        private: input.private ?? false,
         createdAt: now,
         updatedAt: now,
       };

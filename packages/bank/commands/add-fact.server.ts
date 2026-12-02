@@ -20,7 +20,7 @@ export const addFactServer = serverChange(addFact, {
         id: input.id,
         projectId: input.projectId,
         text: input.text ?? '',
-        private: false,
+        private: input.private ?? false,
         createdAt: now,
         updatedAt: now,
       };

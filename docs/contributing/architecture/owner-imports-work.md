@@ -120,8 +120,7 @@ prompt and the studio.
 6. **Report.** Add opens the new or matched role, or the bank when the
    block has no role, with a report. An item whose transactions the server
    has not answered shows under "Sending…". Once the server answered, an
-   item in the bank, with its "Private" mark when it is private, shows under
-   "Added", and any other under "Not added". "Try again" runs only the items
+   item in the bank shows under "Added", and any other under "Not added". "Try again" runs only the items
    that are not added, and "Back to the import" opens the pasted text. When
    the role of the report is not in the bank, such as one that the server
    refused, the report shows on the bank and on the screen that says the
@@ -163,8 +162,10 @@ prompt and the studio.
 - **Commands.** `runImport` in `contract/import-run.ts` runs the bank's own
   commands as the owner through the sync engine, as the forms and the Home
   chat do: `bank/add-role`, `bank/add-project`, `bank/add-fact`,
-  `bank/add-technology`, `bank/add-education` and `bank/add-certification`,
-  then `bank/mark-private` right after the add of each private item. A
+  `bank/add-technology`, `bank/add-education` and `bank/add-certification`.
+  A private item goes in with `private: true` on its add, so the server
+  writes it "Private" in the transaction that adds it, and no public read
+  ever sees it. A
   technology that the owner imports is confirmed, as `bank/add-technology`
   stores each one the owner adds. The server checks each command again.
 - **Order.** The commands run in the order of the block: the role, each
@@ -180,16 +181,8 @@ prompt and the studio.
   that is not in the bank.
 - **A retry adds nothing twice.** The report keeps the steps of the Add,
   with their IDs and parents. `retryImport` runs them again, and a step
-  whose record the bank holds, with its mark, counts as done. An item that
-  is in the bank without its "Private" mark gets only the mark. So a fact
-  that failed goes in under the project that went in before it, and no
+  whose record the bank holds counts as done. So a fact that failed goes in under the project that went in before it, and no
   project, school or certification goes in twice.
-- **Private items, a known gap.** An add command writes a public record, so
-  a private item is an add, then `bank/mark-private` right after it, in its
-  own transaction. The server applies each transaction on its own, and a
-  long import goes in more than one push, so a public read between the two
-  can see the item. A mark that the server refuses leaves the item out of
-  "Added". Closing the gap needs a `private` input on the add commands.
 
 ## What to read when changing it
 

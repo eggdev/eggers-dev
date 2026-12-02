@@ -3,7 +3,6 @@ import {
   addProject,
   addRole,
   factRecord,
-  markPrivate,
   projectRecord,
   roleRecord,
 } from '@repo/bank/contract/bank';
@@ -12,7 +11,7 @@ import { addCertification, addEducation } from '@repo/bank/contract/credentials'
 import type { HeldOf, ImportWriters } from '@repo/bank/contract/import-run';
 import { addTechnology } from '@repo/bank/contract/technology-commands';
 import { useCredentials, useTechnologies } from '@repo/bank/ui/use-bank';
-import { useCommand, useRecords, useStampedRun } from '@repo/sync/ui/sync-provider';
+import { useRecords, useStampedRun } from '@repo/sync/ui/sync-provider';
 
 /*
  * The two hooks that an import needs from the object pool: its commands, run
@@ -28,8 +27,7 @@ export function useImportWriters(): ImportWriters {
   const technology = useStampedRun(addTechnology);
   const education = useStampedRun(addEducation);
   const certification = useStampedRun(addCertification);
-  const mark = useCommand(markPrivate);
-  return { role, project, fact, technology, education, certification, markPrivate: mark };
+  return { role, project, fact, technology, education, certification };
 }
 
 /** The records of one kind by ID. */

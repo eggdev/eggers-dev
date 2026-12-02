@@ -135,7 +135,11 @@ Twenty-three commands write the bank, and the studio runs each one on the sync s
   and `bank/dismiss-suggestion`
 
 Each command takes plain values and names its record by ID, so the Home chat
-can run the same commands. An edit names only the
+can run the same commands. The add of a role, a project, a fact, a school
+and a certification takes an optional `private`. With `true`, the server
+and the device write the record "Private" in the transaction that adds it,
+so no public read ever sees it; the import sends it for each private item.
+Left out, as each form leaves it, the record starts public. An edit names only the
 fields that change. A delete of a role removes its projects and their facts
 in one transaction. A delete of a project removes its facts, its
 technologies and its suggestions. The checks of a date, a year, a website and

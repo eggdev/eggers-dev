@@ -220,13 +220,16 @@ export type BankKind = (typeof bankKinds)[number];
 
 /**
  * Adds a role. A field left out starts empty, and the role starts as one
- * that the owner holds now. It shows at once. The server refuses a month
+ * that the owner holds now. `private` true writes it "Private" in the same
+ * transaction, so no public read ever sees it; left out, it starts public.
+ * It shows at once. The server refuses a month
  * that is not one, an end before the start, or a website that is not one.
  */
 export const addRole = command('bank/add-role', {
   input: {
     id: 'new-id',
     ...roleInput,
+    private: optional('boolean'),
     at: 'now',
   },
   waits: 'local',
@@ -260,13 +263,15 @@ export const deleteRole = command('bank/delete-role', {
 
 /**
  * Adds a project to a role, or to no employer with a `roleId` of ''. A part
- * left out starts empty. The server refuses a role that does not exist.
+ * left out starts empty. `private` true writes it "Private" in the same
+ * transaction; left out, it starts public. The server refuses a role that does not exist.
  */
 export const addProject = command('bank/add-project', {
   input: {
     id: 'new-id',
     roleId: 'string',
     ...projectInput,
+    private: optional('boolean'),
     at: 'now',
   },
   waits: 'local',
@@ -300,9 +305,19 @@ export const deleteProject = command('bank/delete-project', {
   refuses: [],
 });
 
-/** Adds a fact to a project. The server refuses a project that does not exist. */
+/**
+ * Adds a fact to a project. `private` true writes it "Private" in the same
+ * transaction; left out, it starts public. The server refuses a project that
+ * does not exist.
+ */
 export const addFact = command('bank/add-fact', {
-  input: { id: 'new-id', projectId: 'string', text: optional(factText), at: 'now' },
+  input: {
+    id: 'new-id',
+    projectId: 'string',
+    text: optional(factText),
+    private: optional('boolean'),
+    at: 'now',
+  },
   waits: 'local',
   access: 'organization',
   refuses: [],
