@@ -6,7 +6,6 @@ import {
   ApplicationPanel,
   NotesField,
   PostingDetails,
-  showsApplication,
 } from '@features/studio/components/job-application';
 import { ContactsPanel } from '@features/studio/components/job-contacts';
 import { StageSelect, dayLabel, jobLine } from '@features/studio/components/job-parts';
@@ -129,12 +128,11 @@ function ReadNote({ job }: { readonly job: Job }) {
 
 /**
  * One job: its title, company and place, what the board says about it, its
- * stage, the link to its posting, the application once the owner applied,
- * its fit rating, its contacts and notes, and the posting as plain text. A
- * job the owner added has fields to edit; a pulled job takes its fields from
- * its board. Delete asks first, and the posting is remembered so a later pull
- * does not add it again. The header names the company, since the page shows
- * the title in large type; with no company it says "Job".
+ * stage, the link to its posting, its fit rating and resume, the application,
+ * its contacts and notes, and the posting as plain text. A job the owner added has fields to edit; a pulled job takes its
+ * fields from its board. Delete asks first, and the posting is remembered so
+ * a later pull does not add it again. The header names the company, since
+ * the page shows the title in large type; with no company it says "Job".
  */
 export function JobScreen({ id }: { readonly id: string }) {
   const jobs = useJobs();
@@ -207,12 +205,12 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
-      {showsApplication(job) ? <ApplicationPanel job={job} now={now} track={saving.track} /> : null}
       {/* The fit panel loads after the job, so its space is held to keep the page from shifting. */}
       <View className="min-h-48 gap-4">
         <FitPanel job={job} />
       </View>
       <ResumeScreen id={job.id} />
+      <ApplicationPanel job={job} now={now} track={saving.track} />
       <ContactsPanel jobId={job.id} track={saving.track} />
       <FormSection title="Notes">
         <NotesField job={job} track={saving.track} />

@@ -99,12 +99,11 @@ const wayOptions = [
 const isWay = (value: string): value is HowApplied | '' =>
   value === '' || howApplied.some((way) => way === value);
 
-/** Whether the screen shows the application: the job reached Applied or went past it. */
-export function showsApplication(job: Job): boolean {
-  return Boolean(job.appliedAt) || job.stage === 'Applied' || job.stage === 'Interviewing';
-}
-
-/** The follow-up: its day, whether it is due, "Mark done", or a way to set one. */
+/**
+ * The follow-up: its day, and one row under it that says whether it is due,
+ * with "Mark follow-up done", or offers "Follow up in a week" when none is
+ * set. The row keeps its height in each state, so nothing below it moves.
+ */
 function FollowUp({
   job,
   now,
@@ -118,50 +117,41 @@ function FollowUp({
   }) => void;
 }) {
   const due = followUpDue(job, now);
-  if (!job.followUpAt) {
-    return job.stage === 'Applied' ? (
-      <View className="gap-2">
-        <Text variant="caption" tone="muted">
-          No follow-up set. One short note about a week after applying is enough.
-        </Text>
-        <Button
-          size="small"
-          className="self-start"
-          onPress={() => save({ followUpInDays: followUpDays })}
-        >
-          Follow up in a week
-        </Button>
-      </View>
-    ) : null;
-  }
   return (
     <View className="gap-3">
       <SavedField
         label="Follow up on"
-        hint="A date, such as 2026-12-08. Clear it when you need no follow-up."
+        hint="A date, such as 2026-12-08. Moving the job to Applied sets one a week later."
         value={dateText(job.followUpAt)}
         problemOf={dateProblem}
         save={(text) => save({ followUpAt: text.trim() === '' ? '' : (timeOfDate(text) ?? '') })}
         inputMode="numeric"
         autoComplete="off"
       />
-      <View className="flex-row flex-wrap items-center gap-3">
+      <View className="min-h-11 flex-row items-center gap-3">
         {due ? (
           <Text variant="caption" tone="danger" className="font-medium" role="status">
             Follow-up due
           </Text>
         ) : null}
-        <Button size="small" onPress={() => save({ followUpAt: '' })}>
-          Mark follow-up done
-        </Button>
+        {job.followUpAt ? (
+          <Button size="small" onPress={() => save({ followUpAt: '' })}>
+            Mark follow-up done
+          </Button>
+        ) : (
+          <Button size="small" onPress={() => save({ followUpInDays: followUpDays })}>
+            Follow up in a week
+          </Button>
+        )}
       </View>
     </View>
   );
 }
 
 /**
- * How and when the owner applied, and the follow-up, once the job reached
- * Applied. The way to apply starts as "Not set", and the screen asks for it.
+ * How and when the owner applied, and the follow-up. It shows at every
+ * stage with the same fields, so a stage change fills them in and moves
+ * nothing on the page. The way to apply starts as "Not set".
  */
 export function ApplicationPanel({
   job,
@@ -184,6 +174,9 @@ export function ApplicationPanel({
     <FormSection title="Application">
       <View className="gap-1.5">
         <FieldLabel htmlFor={wayId}>How I applied</FieldLabel>
+        <Text variant="caption" tone="muted" className="text-pretty">
+          The Applications summary shows which way gets answers.
+        </Text>
         <Select
           id={wayId}
           value={job.appliedVia ?? ''}
@@ -195,15 +188,10 @@ export function ApplicationPanel({
             }
           }}
         />
-        {job.appliedVia ? null : (
-          <Text variant="caption" tone="muted">
-            Set it, so the Applications summary can show which way gets answers.
-          </Text>
-        )}
       </View>
       <SavedField
         label="Applied on"
-        hint="A date, such as 2026-12-08."
+        hint="A date, such as 2026-12-08. Moving the job to Applied sets it."
         value={dateText(job.appliedAt)}
         problemOf={dateProblem}
         save={(text) => save({ appliedAt: text.trim() === '' ? '' : (timeOfDate(text) ?? '') })}

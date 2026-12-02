@@ -55,11 +55,13 @@ contacts and notes. The owner edits every part of jobs by hand, with no chat.
    the job: Found, Saved, Applied, Interviewing or Closed.
 9. **One job.** It shows its facts, what the board says (the age, the
    deadline, the workplace, the kind of employment, the team and the pay),
-   its stage, and a link that opens the posting in a tab of its own. Once the
-   job reached Applied, the Application section follows: "How I applied",
-   "Applied on", and the follow-up with "Mark follow-up done". Its fit
-   rating, its resume, its contacts, its notes and the posting as plain text
-   follow.
+   its stage, and a link that opens the posting in a tab of its own. Its fit
+   rating and its resume follow, then the Application section: "How I
+   applied", "Applied on", and the follow-up with "Mark follow-up done" or
+   "Follow up in a week". The section shows at every stage with the same
+   fields and rows, so a stage change fills them in and moves nothing on
+   the page. The contacts, the notes and the posting as plain text close
+   the page.
 10. **Applications.** `/studio/jobs/applications`, from the line above the
     list, shows the follow-ups that are due with "Mark done", the jobs at
     each stage, how many applications reached Interviewing, overall and by
@@ -92,8 +94,9 @@ a job" opens the form. "Show new jobs" opens the list at Found.
   the owner types its fields.
 - **Offline.** The list opens with what the device holds. A stage change
   waits in the queue. The pull runs on the server.
-- **No application yet.** The job shows no Application section until it
-  reaches Applied. Applications says so when no job reached it.
+- **No application yet.** The Application section is empty until the job
+  reaches Applied, which sets the day and the follow-up. Applications says
+  so when no job reached it.
 
 ## Applications
 
