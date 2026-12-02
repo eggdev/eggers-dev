@@ -25,9 +25,10 @@ const otherHeading =
 const preferredInline =
   /\b(?:a plus|is a bonus|bonus points|nice to have|preferred|would be great|is an advantage|an advantage)\b/iu;
 
-/** A line of a posting without its bullet and its spaces. */
+/** A line of a posting without its bullet and its spaces, with straight quotes. */
 const cleanLine = (line: string) =>
   line
+    .replaceAll(/[‘’]/gu, "'")
     .replace(/^\s*(?:[-*•·▪◦–—]|\d+[.)])\s*/u, '')
     .replaceAll(/\s+/gu, ' ')
     .trim();

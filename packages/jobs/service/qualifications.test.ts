@@ -33,6 +33,13 @@ test("a posting's headings split its required and preferred lines, and an inline
       'Kafka knowledge is a plus.',
     ],
   });
+  // A heading with a curly apostrophe, as a board's HTML writes it, counts too.
+  expect(
+    postingSectionsOf('What you’ll bring\n- Go in production\nAbout the team\n- Ten people'),
+  ).toEqual({
+    required: ['Go in production'],
+    preferred: [],
+  });
   expect(postingSectionsOf('We build maps. You will love it here.')).toEqual({
     required: [],
     preferred: [],

@@ -173,7 +173,7 @@ function QualificationGroup({
             key={item.text}
             role="listitem"
             aria-label={`${item.text}: ${statusWords[item.status]}`}
-            className="flex-row gap-3"
+            className="flex-row items-start gap-3"
           >
             <StatusMark status={item.status} />
             <View className="min-w-0 flex-1 gap-1.5">
