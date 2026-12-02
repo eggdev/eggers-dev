@@ -49,19 +49,19 @@ const disabledLabels: Record<Variant, string> = {
   danger: 'text-danger',
 };
 
-// Each size reaches 44 px on a touch screen. With a mouse, `small` is 36 px,
-// and `compact` and `icon` are 28 px, the size of an action in a panel bar.
-// On native the smaller sizes reach 44 px through their hit area.
+// Each size reaches 44 px on a touch screen. With a mouse, `small`,
+// `compact` and `icon` are 36 px. On native the smaller sizes reach 44 px
+// through their hit area.
 const sizes: Record<Size, string | undefined> = {
   default: 'h-11 px-4',
   small: Platform.select({ web: 'h-9 px-3 pointer-coarse:h-11', default: 'h-9 px-3' }),
   // On a touch screen a compact button draws 32 px, and an invisible edge
   // brings its target to 44 px, so a 44 px bar still has room around it.
   compact: Platform.select({
-    web: 'relative h-7 gap-1.5 px-2.5 pointer-coarse:h-8 pointer-coarse:before:absolute pointer-coarse:before:-inset-1.5',
+    web: 'relative h-9 gap-1.5 px-2.5 pointer-coarse:h-8 pointer-coarse:before:absolute pointer-coarse:before:-inset-1.5',
     default: 'h-9 gap-1.5 px-2.5',
   }),
-  icon: Platform.select({ web: 'size-8 pointer-coarse:size-11', default: 'size-9' }),
+  icon: Platform.select({ web: 'size-9 pointer-coarse:size-11', default: 'size-9' }),
 };
 
 /** The extra hit area that brings the smaller sizes to 44 px on native. */
