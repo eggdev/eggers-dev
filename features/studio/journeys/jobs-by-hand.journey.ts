@@ -1,27 +1,31 @@
 /**
- * jobs-by-hand: The owner adds two jobs by hand, saves one and closes the other, a second browser shows the same jobs, and no public response holds a job.
+ * jobs-by-hand: The owner adds two jobs by hand, applies for one and closes the other, tracks the application with its follow-up and a contact, a second browser shows the same jobs, and no public response holds a job.
  * State: retained
  * Contract: docs/contributing/architecture/owner-reviews-jobs.md
  * Actor and platform: the dev actor in the studio, then the same owner in a second browser context, and the public reads of `/` and `GET /public/bank` with no session, web
  * Entry: a cold deep link to `/studio/jobs`
  * Prerequisites: the dev servers, from `mise exec -- bun run dev`
  * Isolation and cleanup: each run gets an organization of its own through the development identity. Delete `.data/` to drop them all.
- * Budget: 90 s
+ * Budget: 120 s
  *
  * | User action | Expected observation | Proof |
  * | --- | --- | --- |
  * | Open Jobs with no job | The empty state points to watching and to "Add a job", and axe finds no violation | text assertion, axe check, `jobs-empty` screenshots |
  * | Paste a link the studio cannot read, type the fields and add the job | The form says it keeps the typed fields, and the job opens with the company in its header | text and heading assertions |
- * | Set the stage to Saved on the job | The status line says "All changes saved", and the job shows under Saved | text assertions |
+ * | Set the stage to Saved on the job | The status line says "All changes saved" | text assertions |
+ * | Set the stage to Applied, and "How I applied" to Referral | The Application section shows, and the status line says "All changes saved" | text assertions |
+ * | Move the follow-up to a day that has passed | The job says the follow-up is due, and the list marks it "Follow-up due" with "1 follow-up due" | text assertions |
+ * | Add a contact with Enter in its email | The contact shows with "Not contacted yet", and "Contacted today" marks it | text assertions |
+ * | Open Applications | It counts 1 application, lists the due follow-up, and "Mark done" clears it | text assertions, `job-applications` screenshots |
  * | Add a second job and close it from the list | It shows under Closed and not under All | text assertions |
  * | Open Jobs in a second browser context | Both jobs show at their stages, so they came from the server | text assertions |
- * | Read `/` and `GET /public/bank` | Neither holds a title or a company of a job | `serverText` assertions |
- * | Delete the saved job | It is gone from the list | text assertion |
+ * | Read `/` and `GET /public/bank` | Neither holds a title, a company or a contact of a job | `serverText` assertions |
+ * | Delete the applied job | It is gone from the list | text assertion |
  *
- * Failure condition: the second browser misses a job or its stage, or a public response holds a job.
+ * Failure condition: the second browser misses a job or its stage, the follow-up is not marked due, a contact does not show, or a public response holds a job or a contact.
  * Driver: `mise exec -- bun run journey jobs-by-hand`
  * Evidence: the Playwright list output, the screenshots in `test-results/visual/`, and a trace and the axe report in `test-results/journeys/` on failure
- * Limits: a journey cannot serve a job board, so the daily pull, a second pull that keeps a closed job closed and adds no copy, and the failure states of a board are proven by `packages/jobs/jobs/pull-boards.test.ts` and `apps/api/src/job-pull.test.ts`, with invented boards.
+ * Limits: a journey cannot serve a job board, so the hourly pull, a second pull that keeps a closed job closed and adds no copy, and the failure states of a board are proven by `packages/jobs/jobs/pull-boards.test.ts` and `apps/api/src/job-pull.test.ts`, with invented boards. The posting times and details of each board, and the cap on ratings, are proven by `packages/jobs/jobs/pull-details.test.ts` and `packages/jobs/jobs/rate-cap.test.ts`.
  */
 import { journey } from '@repo/journeys/testing/journey';
 import {
@@ -37,6 +41,7 @@ import {
   see,
   serverText,
   shot,
+  submit,
   tap,
   text,
   webOnly,
@@ -45,7 +50,8 @@ import {
 const saved = text('All changes saved');
 const first = 'Staff Engineer, Maps';
 const second = 'Platform Engineer';
-const jobWords = [first, second, 'Quillby', 'Fernwick'];
+const contact = 'Kai Moreno';
+const jobWords = [first, second, 'Quillby', 'Fernwick', contact, 'kai@quillby.example'];
 const axe = 'axe reads a web page';
 const oneDevice = 'a native run has one device';
 
@@ -74,6 +80,30 @@ export const jobsByHand = journey('the owner keeps jobs by hand, and no job is p
   see(heading('Quillby', 1)),
   choose(field('Stage'), 'Saved'),
   see(saved),
+  choose(field('Stage'), 'Applied'),
+  see(heading('Application', 2)),
+  choose(field('How I applied'), 'Referral'),
+  see(saved),
+  fill(field('Follow up on'), '2026-01-05'),
+  tap(field('Applied on')),
+  see(text('Follow-up due')),
+  tap(button('Add a contact')),
+  fill(field('Contact name'), contact),
+  fill(field('Contact email'), 'kai@quillby.example'),
+  // Enter in a field of the form adds the contact.
+  submit(field('Contact email')),
+  see(text(contact)),
+  see(text('Recruiter · Not contacted yet')),
+  tap(button('Contacted today')),
+  gone(text('Recruiter · Not contacted yet')),
+  open('/studio/jobs'),
+  see(text('Follow-up due')),
+  see(text('1 follow-up due')),
+  open('/studio/jobs/applications'),
+  see(text('1 application tracked')),
+  shot('job-applications'),
+  tap(button(`Mark the follow-up of ${first} done`)),
+  see(text('No follow-up is due. A job you move to Applied gets one a week later.')),
   open('/studio/jobs/add'),
   fill(field('Title'), second),
   fill(field('Company'), 'Fernwick'),
@@ -84,7 +114,7 @@ export const jobsByHand = journey('the owner keeps jobs by hand, and no job is p
   gone(text(second)),
   open('/studio/jobs?stage=closed'),
   see(text(second)),
-  webOnly(onSecond(open('/studio/jobs?stage=saved')), oneDevice),
+  webOnly(onSecond(open('/studio/jobs?stage=applied')), oneDevice),
   webOnly(onSecond(see(text(first))), oneDevice),
   webOnly(onSecond(open('/studio/jobs?stage=closed')), oneDevice),
   webOnly(onSecond(see(text(second))), oneDevice),
