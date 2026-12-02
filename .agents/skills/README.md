@@ -16,5 +16,7 @@ global skills or other repositories when maintaining this suite.
 - [design-proposal](./design-proposal/SKILL.md): show today's screen next to 2 or 3
   directions in the app, let the owner pick one, build against it, then retire it.
 - [ats-systems](./ats-systems/SKILL.md): how Greenhouse, Lever, Workday, Ashby and iCIMS parse, screen, rank and publish, from their own docs.
+- [big-org-recruiter](./big-org-recruiter/SKILL.md): judge a resume, story or job fit by the
+  hiring guidance of Google, Amazon, Meta, Apple, Netflix, Stripe and Microsoft, cited by page.
 
 Copying these skills does not activate a background workflow.
