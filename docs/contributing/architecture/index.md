@@ -139,6 +139,8 @@ The user journeys walk each user through the screens, one page each:
   change the profile or how the public page reads it
 - [The owner keeps the knowledge bank](./owner-keeps-the-bank.md): open it
   before you change the bank screens, its commands or what is public of it
+- [The owner imports mined work](./owner-imports-work.md): open it before you
+  change the bank-import block, its checks or the import screen
 - [A visitor asks a question](./visitor-asks-a-question.md): open it before
   you change the public page or the public chat
 - [The owner reviews jobs](./owner-reviews-jobs.md): open it before you change

@@ -52,12 +52,6 @@ const minedRole = { ...minedBlock.role, website: 'https://www.quillby.example' }
 const blockWith = (fields: Record<string, unknown>) =>
   blockOf(JSON.stringify({ ...structuredClone(minedBlock), ...fields }));
 
-/** IDs that count up, so a test can tell the order they were made in. */
-function countingIds(prefix = 'id') {
-  let made = 0;
-  return () => `${prefix}-${String(++made).padStart(3, '0')}`;
-}
-
 test('on an empty bank, every item without a problem is ticked, except a fact that waits on its question', () => {
   const preview = previewImport(blockOf(mined), empty, onBank);
   expect(preview.role?.match).toBeUndefined();
@@ -88,7 +82,7 @@ test('a role with the same employer, in any case and spacing, and the same start
   const ticks = defaultTicks(preview);
   expect(ticks.has(roleKey)).toBe(false);
   expect(canTick(preview, ticks, roleKey)).toBe(false);
-  const steps = importSteps(preview, ticks, countingIds());
+  const steps = importSteps(preview, ticks, 'base');
   expect(steps.map((step) => step.kind)).not.toContain('role');
   const added = steps.find((step) => step.kind === 'project');
   expect(added?.kind === 'project' && added.input.roleId).toBe('r1');
@@ -124,7 +118,7 @@ test('on a role screen the projects go to that role, and the block role, schools
   ]);
   expect(preview.projects[0]?.exists).toBe(true);
   const ticks = setTick(preview, defaultTicks(preview), 'p0', true);
-  const steps = importSteps(preview, ticks, countingIds());
+  const steps = importSteps(preview, ticks, 'base');
   expect(steps.map((step) => step.kind)).toEqual(['project', 'fact', 'technology', 'technology']);
   expect(steps[0]?.kind === 'project' && steps[0].input.roleId).toBe('r9');
 });
@@ -172,11 +166,7 @@ test('a block with no role adds its projects to no employer, and matches names t
   const tree = bankTree([], [project({ roleId: '', name: 'route planner rewrite' })], []);
   const preview = previewImport(block, tree, onBank);
   expect(preview.projects[0]?.exists).toBe(true);
-  const steps = importSteps(
-    preview,
-    setTick(preview, defaultTicks(preview), 'p0', true),
-    countingIds(),
-  );
+  const steps = importSteps(preview, setTick(preview, defaultTicks(preview), 'p0', true), 'base');
   expect(steps[0]?.kind === 'project' && steps[0].input.roleId).toBe('');
   expect(steps[0]?.kind === 'project' && steps[0].parent).toBeUndefined();
 });
@@ -189,9 +179,7 @@ test('the commands of an Add keep the order of the block, with IDs given out in 
     ],
   });
   const preview = previewImport(block, empty, onBank);
-  // Each new ID sorts before the last one, so the plan must sort them.
-  let made = 1000;
-  const steps = importSteps(preview, defaultTicks(preview), () => `id-${made--}`);
+  const steps = importSteps(preview, defaultTicks(preview), 'f3a9');
   expect(steps.map((step) => `${step.kind}:${step.label}`)).toEqual([
     'role:Quillby',
     'project:First',
@@ -204,8 +192,11 @@ test('the commands of an Add keep the order of the block, with IDs given out in 
     'education:Fernwick University',
     'certification:Cloud Architect',
   ]);
+  // The pool's ID goes to the first record, and each later one derives from it, in order.
   const ids = steps.filter((step) => step.kind !== 'technology').map((step) => step.id);
+  expect(ids.slice(0, 3)).toEqual(['f3a9', 'f3a9-001', 'f3a9-002']);
   expect(ids).toEqual(ids.toSorted((a, b) => a.localeCompare(b)));
+  expect(steps[7]?.id).toBe('f3a9-005:postgresql');
   const [roleStep, first, factA] = steps;
   expect(roleStep).toMatchObject({
     kind: 'role',
@@ -223,38 +214,64 @@ test('the commands of an Add keep the order of the block, with IDs given out in 
   expect(countsLabel([])).toBe('');
 });
 
-test('a run marks each private item after its add, and skips what is under a refused parent', () => {
-  const block = blockWith({
-    role: null,
-    projects: [
-      { name: 'Refused', facts: [{ text: 'Lost.' }], technologies: ['Kafka'] },
-      { name: 'Kept', private: true, facts: [{ text: 'Secret.', private: true }] },
-    ],
-  });
-  const preview = previewImport(block, empty, onBank);
-  const steps = importSteps(preview, defaultTicks(preview), countingIds());
+/** Writers that stamp an ID where the input leaves it open, and note each call. */
+function noting(refuse: (input: { readonly name?: string }) => boolean = () => false) {
   const calls: Array<string> = [];
-  const ok = (kind: string) => (input: { readonly id?: string; readonly projectId?: string }) => {
-    calls.push(`${kind} ${input.id ?? input.projectId}`);
-    return input;
-  };
+  const ok =
+    (kind: string) =>
+    (input: { readonly id?: string; readonly name?: string; readonly projectId?: string }) => {
+      if (refuse(input)) {
+        return;
+      }
+      const id = input.id ?? 'pool-id';
+      calls.push(`${kind} ${kind === 'technology' ? input.projectId : id}`);
+      return { ...input, id };
+    };
   const writers: ImportWriters = {
     role: ok('role'),
-    project: (input) => (input.name === 'Refused' ? undefined : ok('project')(input)),
+    project: ok('project'),
     fact: ok('fact'),
     technology: ok('technology'),
     education: ok('education'),
     certification: ok('certification'),
     markPrivate: (mark) => calls.push(`private ${mark.record} ${mark.id}`),
   };
-  const failed = runImport(steps, writers);
-  expect([...failed]).toEqual(['p0', 'p0.f0', 'p0.t0']);
-  const kept = steps.find((step) => step.label === 'Kept')?.id;
-  const secret = steps.find((step) => step.label === 'Secret.')?.id;
-  expect(calls.slice(0, 4)).toEqual([
-    `project ${kept}`,
-    `private project ${kept}`,
-    `fact ${secret}`,
-    `private fact ${secret}`,
+  return { calls, writers };
+}
+
+test('a run leaves the first ID to the pool, marks each private item after its add, and skips what is under a refused parent', () => {
+  const block = blockWith({
+    role: null,
+    projects: [
+      { name: 'Kept', private: true, facts: [{ text: 'Secret.', private: true }] },
+      { name: 'Refused', facts: [{ text: 'Lost.' }], technologies: ['Kafka'] },
+    ],
+  });
+  const preview = previewImport(block, empty, onBank);
+  const { calls, writers } = noting((input) => input.name === 'Refused');
+  const { steps, failed } = runImport(preview, defaultTicks(preview), writers);
+  expect([...failed]).toEqual(['p1', 'p1.f0', 'p1.t0']);
+  expect(steps.map((step) => step.id).slice(0, 3)).toEqual([
+    'pool-id',
+    'pool-id-001',
+    'pool-id-002',
   ]);
+  expect(calls).toEqual([
+    'project pool-id',
+    'private project pool-id',
+    'fact pool-id-001',
+    'private fact pool-id-001',
+    'education pool-id-004',
+    'certification pool-id-005',
+    'private certification pool-id-005',
+  ]);
+});
+
+test('when the pool refuses the first add, nothing else runs', () => {
+  const preview = previewImport(blockOf(mined), empty, onBank);
+  const { calls, writers } = noting((input) => input.name === undefined);
+  const { steps, failed } = runImport(preview, defaultTicks(preview), writers);
+  expect(calls).toEqual([]);
+  expect(failed.size).toBe(steps.length);
+  expect(runImport(preview, new Set(), writers).steps).toEqual([]);
 });

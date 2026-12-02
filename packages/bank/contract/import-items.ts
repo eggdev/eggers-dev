@@ -21,15 +21,15 @@ import type {
 import { bankLimits } from '@repo/bank/contract/limits';
 import { technologyOf } from '@repo/bank/contract/technologies';
 
-/** A fact for the bank, or one that waits for the owner's answer to its question. */
-export const importTiers = ['bank', 'bank+question'] as const;
-export type ImportTier = (typeof importTiers)[number];
-
 /*
  * The checks of each item of a bank-import block, with the bank's own
  * limits and checks. `readImport` in `import.ts` reads the block and calls
  * them. Each check gives the item as the bank stores it, and its problems.
  */
+
+/** A fact for the bank, or one that waits for the owner's answer to its question. */
+export const importTiers = ['bank', 'bank+question'] as const;
+export type ImportTier = (typeof importTiers)[number];
 
 export type Fields = Readonly<Record<string, unknown>>;
 

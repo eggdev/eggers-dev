@@ -19,9 +19,11 @@ journey proves the hard invariant "nothing private reaches the public page".
 1. **The knowledge bank.** The list shows each role, newest first, with its
    projects and the fact count of each. A role held now comes first. Projects
    of no employer follow, under "No employer". A role with a website shows
-   its host, such as `nba.com`, under the employer. "Add a role" is the one
-   action of the header. A lock and the word "Private" mark each private role and
-   project.
+   its host, such as `nba.com`, under the employer. "Add a role" and
+   "Import" are the actions of the header. "Import" pastes a block that an
+   agent mined from an old repository: see
+   [the owner imports mined work](./owner-imports-work.md). A lock and the
+   word "Private" mark each private role and project.
 2. **Search.** A field over the list filters it on the device, 200 ms after
    the last key. It looks at each employer, title, project name and fact. A
    fact that matches shows under its project. A search with no match says so,
@@ -33,7 +35,8 @@ journey proves the hard invariant "nothing private reaches the public page".
    links to the site in a new tab. A month and a year make a date: the month is a select, and the year is a
    field of four digits. The switch "I work here now" stands for a role with no
    end. The writing coach lists what the role lacks. The role lists its
-   projects, with "Add a project".
+   projects, with "Add a project" and "Import", which adds the projects of a
+   mined block to this role.
 4. **A project.** The owner edits the name, the role, the scope and the four
    parts. The scope is three short lines: the team size, the partner teams,
    and the users or scale. Each part has a hint that says what it is for. The

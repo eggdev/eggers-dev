@@ -61,9 +61,11 @@ const block = blockOf(
   }),
 );
 
-function stepsOfTheBlock(): ReadonlyArray<ImportStep> {
-  const preview = previewImport(block, bankTree([], [], []), { kind: 'bank' });
-  return importSteps(preview, defaultTicks(preview), () => crypto.randomUUID());
+const preview = previewImport(block, bankTree([], [], []), { kind: 'bank' });
+
+/** The steps of the block, as an Add whose first record took the ID `base`. */
+function stepsOfTheBlock(base: string): ReadonlyArray<ImportStep> {
+  return importSteps(preview, defaultTicks(preview), base);
 }
 
 /** Each project's name with its facts, in the order of the tree. */
@@ -79,13 +81,15 @@ test('on the device, an import shows at once in the order of the block', () => {
   const pool = createPool(bankClient.localChanges, bankClient.contract);
   const stamped =
     <I>(command: Parameters<typeof pool.runStamped>[0]) =>
-    (input: I) =>
-      pool.runStamped(command, { ...input, at }).input;
-  const failed = runImport(stepsOfTheBlock(), {
+    (input: I): { readonly id: string } | undefined => {
+      const id = pool.runStamped(command, { ...input, at }).input?.id;
+      return typeof id === 'string' ? { id } : undefined;
+    };
+  const { failed } = runImport(preview, defaultTicks(preview), {
     role: stamped(addRole),
     project: stamped(addProject),
     fact: stamped(addFact),
-    technology: stamped(addTechnology),
+    technology: (input) => pool.runStamped(addTechnology, { ...input, at }).input,
     education: stamped(addEducation),
     certification: stamped(addCertification),
     markPrivate: (mark) => pool.run(markPrivate, { ...mark, at }),
@@ -99,7 +103,8 @@ test('on the device, an import shows at once in the order of the block', () => {
 });
 
 test('on the server, every command takes the import, private marks hold, and technologies are confirmed', async () => {
-  const steps = stepsOfTheBlock();
+  // The ID that the pool made for the first record: any UUID.
+  const steps = stepsOfTheBlock('0f8e2b7c-5d41-4c1e-9a3b-2e6f7d8c9b10');
   const bank = await Effect.runPromise(
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(at));

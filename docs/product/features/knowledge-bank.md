@@ -29,6 +29,8 @@ about the person. Separate facts can be pointed to, corrected and used again.
 ## What goes in
 
 - What the owner tells the Home chat about their work.
+- A bank-import block: what an agent found when it mined an old repository. The owner pastes
+  it, ticks what goes in, and the studio adds it word for word. See [Import](#import).
 - What the owner adds or corrects by hand, such as the website of a role's employer.
 - The "Private" mark, which the owner puts on a role, a project, a fact, a school or a
   certification.
@@ -81,3 +83,24 @@ about the person. Separate facts can be pointed to, corrected and used again.
 - **The owner decides.** A suggestion changes nothing until the owner accepts it. The owner can
   edit it first, or dismiss it. The accepted text is the owner's own writing from then on. A
   suggestion goes stale once the owner changes the text it was for.
+
+## Import
+
+- **Mined, then checked by the owner.** An agent reads an old repository and writes a
+  "bank-import" block: a role, its projects with their facts and technologies, and any schools
+  and certifications. The owner pastes the block on the bank, or on one role to add projects
+  there.
+- **A preview with a tick for each item.** Each item shows as the bank will store it. A fact that
+  the agent was not sure of arrives unticked, with its question. The writing coach's checks show
+  as hints and block nothing.
+- **The bank's own rules.** An item that breaks a rule of the bank, such as a month that is not a
+  month, shows the problem and cannot go in. A role that the agent could not date, with an end of
+  "confirm", must get its month first, and its projects wait for it. The owner fixes the pasted
+  text and checks again.
+- **Nothing twice.** A role with the same employer and start as one in the bank takes the new
+  projects, and stays as it is. A project with a name the role holds already arrives unticked.
+- **Word for word.** Add writes each ticked item exactly as the block says, with no model. The
+  role opens with a count of what went in, and the owner edits any line from there.
+
+The block format is in
+[the owner imports mined work](../../contributing/architecture/owner-imports-work.md).

@@ -16,9 +16,9 @@ import type { BankTree } from '@repo/bank/contract/tree';
 /*
  * The plan of an import: what a read block adds to the bank as it is now,
  * and the ticks of the preview. `import-steps.ts` holds the commands of an
- * Add. The studio's import
- * screen shows the preview and runs the commands as the owner, the same
- * commands that the forms run, so the server checks each one again.
+ * Add. The studio's import screen shows the preview and runs the commands
+ * as the owner, the same commands that the forms run, so the server checks
+ * each one again.
  */
 
 /** Where the owner pasted the block: the bank, or the screen of one role. */

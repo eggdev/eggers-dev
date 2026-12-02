@@ -15,6 +15,8 @@ export const studioPaths = {
   bank: '/studio/bank',
   /** The owner's schools and certifications. */
   credentials: '/studio/bank/credentials',
+  /** The import of a bank-import block into the bank. */
+  importWork: '/studio/bank/import',
   profile: '/studio/profile',
   /** Jobs at one stage filter and in one order. `all` and best fit are the plain list. */
   jobsAt: (stage: string, order = 'fit') => {
@@ -27,6 +29,8 @@ export const studioPaths = {
   job: (id: string) => `/studio/jobs/${encodeURIComponent(id)}` as const,
   project: (id: string) => `/studio/bank/${id}` as const,
   role: (id: string) => `/studio/bank/role/${id}` as const,
+  /** The import of a block's projects into one role. */
+  importToRole: (id: string) => `/studio/bank/import?role=${encodeURIComponent(id)}` as const,
 } as const;
 
 /** Each address in the studio. */
@@ -39,8 +43,9 @@ export type StudioHref =
       | 'applications'
       | 'bank'
       | 'credentials'
+      | 'importWork'
       | 'profile']
-  | ReturnType<(typeof studioPaths)['jobsAt' | 'job' | 'project' | 'role']>;
+  | ReturnType<(typeof studioPaths)['jobsAt' | 'job' | 'project' | 'role' | 'importToRole']>;
 
 /**
  * The one way into the studio, at Home. The studio needs nothing before its

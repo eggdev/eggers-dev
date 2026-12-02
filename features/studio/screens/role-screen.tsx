@@ -16,6 +16,7 @@ import {
   wasDiscarded,
 } from '@features/studio/components/blank-records';
 import { CoachList } from '@features/studio/components/coach-parts';
+import { ImportReport } from '@features/studio/components/import-report';
 import {
   EmptyState,
   PrivateMark,
@@ -145,8 +146,10 @@ function Website({ role, save }: { readonly role: Role; readonly save: (edit: Ro
 /**
  * One role: its employer and the employer's website, its title and dates,
  * its "Private" mark, its projects, and a delete that names what goes with
- * it. Each field saves on its own, as in the profile form. A new role opens
- * with the employer field ready. A role that this visit added, and that the
+ * it. Each field saves on its own, as in the profile form. "Import" beside
+ * "Add a project" adds the projects of a mined block to this role, and the
+ * report of that import shows here. A new role opens with the employer
+ * field ready. A role that this visit added, and that the
  * owner leaves untouched and blank, is deleted as the owner leaves.
  */
 export function RoleScreen({ id }: { readonly id: string }) {
@@ -222,6 +225,7 @@ export function RoleScreen({ id }: { readonly id: string }) {
           </Text>
           <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
         </View>
+        <ImportReport place={role.id} />
         <FormSection title="Role">
           <SavedField
             label="Employer"
@@ -288,24 +292,29 @@ export function RoleScreen({ id }: { readonly id: string }) {
         <FormSection
           title="Projects"
           action={
-            <Button
-              size="small"
-              onPress={() =>
-                once(() => {
-                  const input = addOne({ roleId: role.id });
-                  if (input) {
-                    touch();
-                    markAdded(input.id);
-                    navigate(studioPaths.project(input.id));
-                  }
-                })
-              }
-            >
-              <Icon name="plus" className="text-fg-muted" />
-              <Text variant="label" className="ml-1.5 font-medium">
-                Add a project
-              </Text>
-            </Button>
+            <View className="flex-row items-center gap-2">
+              <Link href={studioPaths.importToRole(role.id)}>
+                <Button size="small">Import</Button>
+              </Link>
+              <Button
+                size="small"
+                onPress={() =>
+                  once(() => {
+                    const input = addOne({ roleId: role.id });
+                    if (input) {
+                      touch();
+                      markAdded(input.id);
+                      navigate(studioPaths.project(input.id));
+                    }
+                  })
+                }
+              >
+                <Icon name="plus" className="text-fg-muted" />
+                <Text variant="label" className="ml-1.5 font-medium">
+                  Add a project
+                </Text>
+              </Button>
+            </View>
           }
         >
           {projects.length === 0 ? (
