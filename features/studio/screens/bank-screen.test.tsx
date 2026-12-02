@@ -11,6 +11,7 @@ import { renderWarm } from '@repo/sync/testing/render-warm';
 const router: StudioRouter = {
   Link: ({ children }) => children,
   navigate: () => {},
+  OnLeave: () => null,
   ExternalLink: ({ children }) => children,
   publicPage: '/',
   PlaceScreen: ({ title, children }) => (

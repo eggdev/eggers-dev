@@ -47,6 +47,7 @@ const project = 'A shared build cache';
 const saved = text('All changes saved');
 const axe = 'axe reads a web page';
 const oneDevice = 'a native run has one device';
+const ownPool = 'a native run reads the bank from its own device after the deep link';
 
 export const bankOnServer = journey('the knowledge bank is kept on the server', [
   open('/studio/bank'),
@@ -58,7 +59,7 @@ export const bankOnServer = journey('the knowledge bank is kept on the server', 
   see(field('Employer')),
   tap(text('Jobs')),
   see(heading('Jobs', 1)),
-  settled(),
+  webOnly(settled(), ownPool),
   open('/studio/bank'),
   see(text('Your knowledge bank is empty')),
   tap(button('Add your first role')),
@@ -71,7 +72,7 @@ export const bankOnServer = journey('the knowledge bank is kept on the server', 
   see(field('Name')),
   tap(text('Jobs')),
   see(heading('Jobs', 1)),
-  settled(),
+  webOnly(settled(), ownPool),
   open('/studio/bank'),
   see(text('No projects yet')),
   tap(text(employer)),
