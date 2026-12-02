@@ -8,6 +8,7 @@ import type {
   TechnologyStatus,
 } from '@repo/bank/contract/bank';
 import { technologyIdOf } from '@repo/bank/contract/bank';
+import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { publicBankOf, publicBankFields } from '@repo/bank/contract/public';
 import { bankTree, factCountOf } from '@repo/bank/contract/tree';
 import { matches } from '@repo/sync/contract/fields';
@@ -129,7 +130,10 @@ test('the projection holds no ID, no mark, no time and no count of what it left 
   expect(Object.keys(bank.roles[0] ?? {}).toSorted()).toEqual([
     'employer',
     'end',
+    'legalName',
+    'location',
     'projects',
+    'standardTitle',
     'start',
     'title',
     'website',
@@ -273,4 +277,89 @@ test('a public bank from before the technologies, with no such fields, still mat
     projects: [{ name: 'A', context: '', action: '', result: '', learning: '', facts: [] }],
   };
   expect(matches(publicBankFields, saved)).toBe(true);
+});
+
+const school = (id: string, fields: Partial<Education> = {}): Education => ({
+  id,
+  school: `School ${id}`,
+  degree: 'BSc',
+  field: 'Physics',
+  start: '2010-09',
+  end: '2014-06',
+  honors: '',
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+  ...fields,
+});
+
+const certification = (id: string, fields: Partial<Certification> = {}): Certification => ({
+  id,
+  name: `Certificate ${id}`,
+  issuer: 'Issuer',
+  year: '2022',
+  expires: '',
+  link: '',
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+  ...fields,
+});
+
+test('a public school and certification go, a private one stays off, and an empty one is left out', () => {
+  const bank = publicBankOf([], [], [], [], {
+    education: [
+      school('s1', { end: '2012-06' }),
+      school('s2', { private: true, school: 'Hidden College' }),
+      school('s3', { school: ' ', degree: '' }),
+      school('s4', { end: '2020-06', honors: ' Cum laude ' }),
+    ],
+    certifications: [
+      certification('c1', { year: '2019' }),
+      certification('c2', { private: true, name: 'Hidden Cert' }),
+      certification('c3', { year: '2024', link: 'https://example.com/badge' }),
+      certification('c4', { name: '' }),
+    ],
+  });
+  expect(textOf(bank)).not.toContain('Hidden');
+  expect(bank.education?.map((item) => [item.school, item.honors])).toEqual([
+    ['School s4', 'Cum laude'],
+    ['School s1', ''],
+  ]);
+  expect(bank.certifications?.map((item) => item.name)).toEqual([
+    'Certificate c3',
+    'Certificate c1',
+  ]);
+  expect(matches(publicBankFields, bank)).toBe(true);
+  expect(textOf(bank)).not.toContain('createdAt');
+});
+
+test('a public role carries its standard title, place and legal name, and a project its scope', () => {
+  const bank = publicBankOf(
+    [
+      role('r1', {
+        standardTitle: ' Senior Software Engineer ',
+        location: 'Remote',
+        legalName: 'Acme, Inc.',
+      }),
+    ],
+    [
+      project('p1', 'r1', {
+        teamSize: '6 engineers',
+        partners: 'Payments, Risk',
+        reach: '2 million users',
+      }),
+    ],
+    [],
+  );
+  expect(bank.roles[0]).toMatchObject({
+    standardTitle: 'Senior Software Engineer',
+    location: 'Remote',
+    legalName: 'Acme, Inc.',
+  });
+  expect(bank.roles[0]?.projects[0]).toMatchObject({
+    teamSize: '6 engineers',
+    partners: 'Payments, Risk',
+    reach: '2 million users',
+  });
 });

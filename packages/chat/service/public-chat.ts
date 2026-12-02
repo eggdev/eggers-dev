@@ -55,6 +55,9 @@ function projectLines(project: PublicBankProject, indent: string): Array<string>
     ...[
       ...(project.active ? ['Actively working on it now.'] : []),
       ...line('Technologies', (project.technologies ?? []).join(', ')),
+      ...line('Team size', project.teamSize ?? ''),
+      ...line('Partner teams', project.partners ?? ''),
+      ...line('Users or scale', project.reach ?? ''),
       ...line('Context', project.context),
       ...line('Action', project.action),
       ...line('Result', project.result),
@@ -75,7 +78,38 @@ function contactLines(profile: PublicProfile): Array<string> {
 
 /** Whether the public bank holds anything that a visitor may ask about. */
 export function hasPublicWork(bank: PublicBank): boolean {
-  return bank.projects.length > 0 || bank.roles.length > 0;
+  return (
+    bank.projects.length > 0 ||
+    bank.roles.length > 0 ||
+    (bank.education ?? []).length > 0 ||
+    (bank.certifications ?? []).length > 0
+  );
+}
+
+/** A role's standard title and place, as a line under the role, or none. */
+function roleDetailLines(role: PublicBank['roles'][number]): Array<string> {
+  return [
+    ...line('Standard title', role.standardTitle ?? ''),
+    ...line('Location', role.location ?? ''),
+  ].map((part) => `  ${part}`);
+}
+
+/** The public schools and certifications, one line each, or none. */
+function credentialLines(bank: PublicBank): Array<string> {
+  const schools = (bank.education ?? []).map((school) => {
+    const study = [school.degree, school.field].filter(Boolean).join(', ');
+    const months =
+      school.start || school.end
+        ? `, ${school.start || 'an unknown month'} to ${school.end || 'now'}`
+        : '';
+    const honors = school.honors ? `. Honors: ${school.honors}` : '';
+    return `Education: ${school.school || 'an unnamed school'}${study ? `, ${study}` : ''}${months}${honors}`;
+  });
+  const certifications = (bank.certifications ?? []).map(
+    (certification) =>
+      `Certification: ${certification.name}${certification.issuer ? `, from ${certification.issuer}` : ''}${certification.year ? `, earned ${certification.year}` : ''}${certification.expires ? `, expires ${certification.expires}` : ''}`,
+  );
+  return [...schools, ...certifications].map((text) => text.replaceAll('\n', ' '));
 }
 
 /** How many technologies the summary always holds, the most used first. */
@@ -155,8 +189,10 @@ export function publicContextOf(
 ): string {
   const roles = bank.roles.flatMap((role) => [
     `Role: ${role.title || 'untitled'} at ${role.employer || 'an unnamed employer'}${role.website ? ` (${role.website})` : ''}${monthsOf(role) ? `, ${monthsOf(role)}` : ''}`,
+    ...roleDetailLines(role),
     ...role.projects.flatMap((project) => projectLines(project, '  ')),
   ]);
+  const credentials = credentialLines(bank);
   const outside =
     bank.projects.length > 0
       ? [
@@ -175,7 +211,9 @@ export function publicContextOf(
     voice.trim() || 'Not written. Write plainly and warmly.',
     '',
     "The person's knowledge bank: only what they made public.",
-    ...(roles.length + outside.length > 0 ? [...roles, ...outside] : ['Nothing yet.']),
+    ...(roles.length + outside.length + credentials.length > 0
+      ? [...roles, ...outside, ...credentials]
+      : ['Nothing yet.']),
     '',
     ...summaryLines(summary),
     ...namedLines(summary, questions),

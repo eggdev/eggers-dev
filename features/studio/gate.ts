@@ -13,6 +13,8 @@ export const studioPaths = {
   /** The summary of the owner's applications. */
   applications: '/studio/jobs/applications',
   bank: '/studio/bank',
+  /** The owner's schools and certifications. */
+  credentials: '/studio/bank/credentials',
   profile: '/studio/profile',
   /** Jobs at one stage filter and in one order. `all` and best fit are the plain list. */
   jobsAt: (stage: string, order = 'fit') => {
@@ -36,6 +38,7 @@ export type StudioHref =
       | 'addJob'
       | 'applications'
       | 'bank'
+      | 'credentials'
       | 'profile']
   | ReturnType<(typeof studioPaths)['jobsAt' | 'job' | 'project' | 'role']>;
 

@@ -1,19 +1,29 @@
+import { acceptSuggestionServer } from '@repo/bank/commands/accept-suggestion.server';
+import { addCertificationServer } from '@repo/bank/commands/add-certification.server';
+import { addEducationServer } from '@repo/bank/commands/add-education.server';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { confirmTechnologyServer } from '@repo/bank/commands/confirm-technology.server';
+import { deleteCertificationServer } from '@repo/bank/commands/delete-certification.server';
+import { deleteEducationServer } from '@repo/bank/commands/delete-education.server';
 import { deleteFactServer } from '@repo/bank/commands/delete-fact.server';
 import { deleteProjectServer } from '@repo/bank/commands/delete-project.server';
 import { deleteRoleServer } from '@repo/bank/commands/delete-role.server';
+import { dismissSuggestionServer } from '@repo/bank/commands/dismiss-suggestion.server';
 import { dismissTechnologyServer } from '@repo/bank/commands/dismiss-technology.server';
+import { editCertificationServer } from '@repo/bank/commands/edit-certification.server';
+import { editEducationServer } from '@repo/bank/commands/edit-education.server';
 import { editFactServer } from '@repo/bank/commands/edit-fact.server';
 import { editProjectServer } from '@repo/bank/commands/edit-project.server';
 import { editRoleServer } from '@repo/bank/commands/edit-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { removeTechnologyServer } from '@repo/bank/commands/remove-technology.server';
+import { suggestWordingServer } from '@repo/bank/commands/suggest-wording.server';
 import { bankContract } from '@repo/bank/contract/bank';
 import { findTechnologiesOf } from '@repo/bank/jobs/find-technologies';
+import { suggestWordings } from '@repo/bank/jobs/suggest-wording';
 import { migrations } from '@repo/bank/repo/migrations';
 import { readPublicBankRoute } from '@repo/bank/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -47,8 +57,17 @@ export const bankServer = serverPackage(bankContract, {
     confirmTechnologyServer,
     dismissTechnologyServer,
     removeTechnologyServer,
+    addEducationServer,
+    editEducationServer,
+    deleteEducationServer,
+    addCertificationServer,
+    editCertificationServer,
+    deleteCertificationServer,
+    suggestWordingServer,
+    acceptSuggestionServer,
+    dismissSuggestionServer,
   ],
-  jobs: [findTechnologiesOf],
+  jobs: [findTechnologiesOf, suggestWordings],
   routes: [readPublicBankRoute],
   migrate: migrateBank,
 });

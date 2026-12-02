@@ -149,6 +149,7 @@ export function askPublicRouteWith({
         records.projects,
         records.facts,
         records.technologies,
+        records,
       );
       if (!hasPublicWork(bank)) {
         return answerOf(Stream.make(emptyBankAnswer), quietFor);

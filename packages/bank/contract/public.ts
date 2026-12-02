@@ -1,4 +1,5 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { ProjectNode } from '@repo/bank/contract/tree';
 import { list, optional, shape } from '@repo/sync/contract/fields';
@@ -7,7 +8,8 @@ import type { TypeOf } from '@repo/sync/contract/fields';
 /**
  * The public form of the bank: the one function that decides what a visitor
  * may get from it. A private role hides itself and everything under it. A
- * private project hides itself and its facts. A private fact hides itself.
+ * private project hides itself and its facts. A private fact, school or
+ * certification hides itself.
  * The public route sends this form and nothing else, and the public page
  * checks each answer against these fields before it reads it.
  */
@@ -21,6 +23,26 @@ const publicProject = shape({
   facts: list('string'),
   technologies: optional(list('string')),
   active: 'boolean?',
+  teamSize: 'string?',
+  partners: 'string?',
+  reach: 'string?',
+});
+
+const publicEducation = shape({
+  school: 'string',
+  degree: 'string',
+  field: 'string',
+  start: 'string',
+  end: 'string',
+  honors: 'string',
+});
+
+const publicCertification = shape({
+  name: 'string',
+  issuer: 'string',
+  year: 'string',
+  expires: 'string',
+  link: 'string',
 });
 
 /**
@@ -31,7 +53,9 @@ const publicProject = shape({
  * employer's `https://` origin, or ''. `technologies` holds the names of the
  * confirmed technologies of a project, by name, and `active` is its switch
  * "Actively working on". Both came after the first release, so they are
- * optional.
+ * optional. So are the fields that came later still: a role's
+ * `standardTitle`, `location` and `legalName`, a project's scope, and the
+ * public schools and certifications.
  */
 export const publicBankFields = {
   roles: list(
@@ -41,10 +65,15 @@ export const publicBankFields = {
       title: 'string',
       start: 'string',
       end: 'string',
+      standardTitle: 'string?',
+      location: 'string?',
+      legalName: 'string?',
       projects: list(publicProject),
     }),
   ),
   projects: list(publicProject),
+  education: optional(list(publicEducation)),
+  certifications: optional(list(publicCertification)),
 } as const;
 export type PublicBank = TypeOf<typeof publicBankFields>;
 export type PublicBankProject = PublicBank['projects'][number];
@@ -81,20 +110,67 @@ function publicProjectOf(
       .filter((text) => text !== ''),
     technologies: namesOf(project.id),
     active: project.active ?? false,
+    teamSize: (project.teamSize ?? '').trim(),
+    partners: (project.partners ?? '').trim(),
+    reach: (project.reach ?? '').trim(),
   };
+}
+
+/** The schools and the certifications of the owner, which `publicBankOf` reads beside the tree. */
+export type Credentials = {
+  readonly education: ReadonlyArray<Education>;
+  readonly certifications: ReadonlyArray<Certification>;
+};
+
+const byCreation = (a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) =>
+  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+
+/** The schools that a visitor may see: none marked private, the latest end first, each field trimmed. */
+function publicEducationOf(education: ReadonlyArray<Education>) {
+  return education
+    .filter((school) => !school.private)
+    .toSorted(byCreation)
+    .toSorted((a, b) => (b.end || '9999-12').localeCompare(a.end || '9999-12'))
+    .map((school) => ({
+      school: school.school.trim(),
+      degree: school.degree.trim(),
+      field: school.field.trim(),
+      start: school.start,
+      end: school.end,
+      honors: school.honors.trim(),
+    }))
+    .filter((school) => school.school !== '' || school.degree !== '');
+}
+
+/** The certifications that a visitor may see: none marked private, the latest year first. */
+function publicCertificationsOf(certifications: ReadonlyArray<Certification>) {
+  return certifications
+    .filter((certification) => !certification.private)
+    .toSorted(byCreation)
+    .toSorted((a, b) => b.year.localeCompare(a.year))
+    .map((certification) => ({
+      name: certification.name.trim(),
+      issuer: certification.issuer.trim(),
+      year: certification.year,
+      expires: certification.expires,
+      link: certification.link,
+    }))
+    .filter((certification) => certification.name !== '');
 }
 
 /**
  * The bank as a visitor may see it, in the order of the studio. A project
  * whose role is gone, and a fact whose project is gone, are left out with
  * it. A technology goes only with its public project, and only once the
- * owner confirmed it.
+ * owner confirmed it. A school or a certification goes unless the owner
+ * marked it private.
  */
 export function publicBankOf(
   roles: ReadonlyArray<Role>,
   projects: ReadonlyArray<Project>,
   facts: ReadonlyArray<Fact>,
   technologies: ReadonlyArray<ProjectTechnology> = [],
+  credentials?: Credentials,
 ): PublicBank {
   const tree = bankTree(roles, projects, facts);
   const namesOf = confirmedNames(technologies);
@@ -109,8 +185,13 @@ export function publicBankOf(
         title: node.role.title.trim(),
         start: node.role.start,
         end: node.role.end,
+        standardTitle: (node.role.standardTitle ?? '').trim(),
+        location: (node.role.location ?? '').trim(),
+        legalName: (node.role.legalName ?? '').trim(),
         projects: publicProjectsOf(node.projects),
       })),
     projects: publicProjectsOf(tree.outside),
+    education: publicEducationOf(credentials?.education ?? []),
+    certifications: publicCertificationsOf(credentials?.certifications ?? []),
   };
 }

@@ -1,6 +1,7 @@
 import init from '@repo/bank/repo/migrations/20261201022857_init/migration.sql';
 import roleWebsite from '@repo/bank/repo/migrations/20261201164927_role_website/migration.sql';
 import technologies from '@repo/bank/repo/migrations/20261201182134_technologies/migration.sql';
+import credentialsAndCoach from '@repo/bank/repo/migrations/20261202040112_credentials_and_coach/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
@@ -11,4 +12,5 @@ export const migrations = {
   '20261201022857_init': init,
   '20261201164927_role_website': roleWebsite,
   '20261201182134_technologies': technologies,
+  '20261202040112_credentials_and_coach': credentialsAndCoach,
 };

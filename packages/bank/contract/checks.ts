@@ -153,3 +153,48 @@ export function websiteProblem(text: string): string | undefined {
 export function websiteLabel(website: string): string {
   return website.replace(/^https?:\/\//u, '').replace(/^www\./u, '');
 }
+
+/** Why a stored year is not one, as a sentence, or undefined. An empty year is not set yet. */
+export function yearProblem(value: string): string | undefined {
+  if (value === '') {
+    return undefined;
+  }
+  if (!/^\d{4}$/u.test(value)) {
+    return 'Type the year with four digits, such as 2021.';
+  }
+  const number = Number(value);
+  return number < yearRange.first || number > yearRange.last
+    ? `Type a year from ${yearRange.first} to ${yearRange.last}.`
+    : undefined;
+}
+
+/**
+ * A link as the bank stores it, such as the page that proves a
+ * certification: a whole `https://` or `http://` link, with `https://` put
+ * before a bare one, such as `credly.com/badges/1`. An empty text gives '',
+ * which clears it. Text whose host is not a web host gives undefined.
+ */
+export function linkOf(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return '';
+  }
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(trimmed)?.[1]?.toLowerCase();
+  const whole = scheme === undefined ? `https://${trimmed}` : trimmed;
+  if (/\s/u.test(whole) || websiteOf(whole) === undefined) {
+    return undefined;
+  }
+  try {
+    return new URL(whole).href;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The sentence of a link that `linkOf` refuses. */
+export const notALink = 'This is not a web address. Paste the link, such as credly.com/badges/…';
+
+/** Why a text cannot be saved as a link, as a sentence, or undefined. */
+export function linkProblem(text: string): string | undefined {
+  return linkOf(text) === undefined ? notALink : undefined;
+}

@@ -41,6 +41,9 @@ export const editProjectServer = serverChange(editProject, {
         action: input.action ?? current.action,
         result: input.result ?? current.result,
         learning: input.learning ?? current.learning,
+        teamSize: input.teamSize ?? current.teamSize ?? '',
+        partners: input.partners ?? current.partners ?? '',
+        reach: input.reach ?? current.reach ?? '',
         active: input.active ?? current.active ?? false,
         updatedAt: now,
       };

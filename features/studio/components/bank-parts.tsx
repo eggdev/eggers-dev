@@ -39,7 +39,7 @@ export function FormSection({
 }
 
 /**
- * The "Private" mark of one role, project or fact, with the wait that it
+ * The "Private" mark of one record of the bank, with the wait that it
  * needs. The mark touches the invariant that nothing private reaches the
  * public page, so its command waits for the server. Until the server
  * answers, the control shows the new state as pending, and `track` gives
@@ -63,7 +63,7 @@ function usePrivateMark(
   };
 }
 
-/** The "Private" switch of a role or a project, with what it keeps off the public page. */
+/** The "Private" switch of a role, a project, a school or a certification, with what it keeps off the public page. */
 export function PrivateSwitch({
   record,
   id,
@@ -71,7 +71,7 @@ export function PrivateSwitch({
   hint,
   track,
 }: {
-  readonly record: 'role' | 'project';
+  readonly record: Exclude<BankKind, 'fact'>;
   readonly id: string;
   readonly stored: boolean;
   readonly hint: string;
