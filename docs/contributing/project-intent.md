@@ -78,12 +78,14 @@ Optimize for:
 - A visitor gets a direct answer in the owner's voice, and a plain "I don't
   know" when the bank has none.
 - The owner sees the best jobs first, with the reason for each rating.
+- The owner finds a fitting job early, also at companies they do not know yet.
+  See [0013](./decisions/0013-raise-the-job-search-baseline.md).
+- A resume reads well to a recruiter and to an applicant tracking system, and
+  each line still comes from the bank.
 
 Do not optimize for:
 
 - More than one owner, teams, plans or payments. The product serves one person.
-- A job search across thousands of companies. The studio pulls only from the
-  companies that the owner watches.
 - A separate public copy of the information. The public page reads the same
   rows as the studio.
 - Rules about how a feature works inside. The product documents state what a
@@ -127,7 +129,9 @@ core journeys that every product has.
    never writes. A request to the studio is refused without a valid Cloudflare
    Access identity for the owner.
 4. **Nothing invents a number, a title, a date or an employer.** Each number in
-   a resume or in a fit rating stands in a fact that the line names.
+   a resume or in a fit rating stands in a fact that the line names. A line may
+   reword its facts, and it states nothing past what they hold. See
+   [0013](./decisions/0013-raise-the-job-search-baseline.md).
 
 ## End-to-end journeys
 

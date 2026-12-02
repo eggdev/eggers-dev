@@ -56,6 +56,7 @@ A record amended more than once lists each amending record:
 - [0010](./0010-workers-ai-default-model.md): no model key by default. Workers AI answers through the Worker's `AI` binding, and the Claude API is a second provider that `MODEL_PROVIDER` picks.
 - [0011](./0011-fork-from-clutch-with-a-minimal-process.md): no Clutch sync and no process machinery past the minimum: GitHub Issues, `validate`, four CI checks, owner-approved merges and decision records.
 - [0012](./0012-no-notes-package-and-no-mcp-endpoint.md): no notes example package and no MCP endpoint. Old notes rows and events stay in the space, and the event log never sends a model that no contract declares.
+- [0013](./0013-raise-the-job-search-baseline.md): the job-search baseline rises: a resume line may reword its facts and is checked against them, the owner's writing may get suggestions, and discovery grows past the watched companies.
 
 ## Historical
 
