@@ -1,3 +1,4 @@
+import { chip } from '@features/studio/components/technology-chips';
 import {
   addTechnology,
   bankLimits,
@@ -7,18 +8,16 @@ import {
 } from '@repo/bank/contract/bank';
 import type { ProjectTechnology } from '@repo/bank/contract/bank';
 import { catalogMatches, technologyOf } from '@repo/bank/contract/technologies';
-import type { TechnologyUse } from '@repo/bank/contract/technology-rollup';
 import { Button } from '@repo/design-system/ui/button';
 import { cn } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
-import { TextField } from '@repo/design-system/ui/text-field';
+import { TextField, mayFocusField } from '@repo/design-system/ui/text-field';
 import { useCommand } from '@repo/sync/ui/sync-provider';
-import { useId, useState } from 'react';
+import type { RefObject } from 'react';
+import { useId, useRef, useState } from 'react';
 import { View } from 'react-native';
-
-/** The outline of a chip: a pill of one control high, as a filter in a list is. */
-const chip = 'min-h-9 flex-row items-center rounded-pill border pl-3';
+import type { TextInput } from 'react-native';
 
 /** An action inside a chip: an icon button with no box of its own. */
 const chipAction = 'rounded-pill border-transparent bg-transparent';
@@ -37,10 +36,12 @@ function AddTechnology({
   projectId,
   taken,
   track,
+  field,
 }: {
   readonly projectId: string;
   readonly taken: ReadonlySet<string>;
   readonly track: (transactionId: string) => void;
+  readonly field: RefObject<TextInput | null>;
 }) {
   const add = useCommand(addTechnology);
   const [typed, setTyped] = useState('');
@@ -51,6 +52,10 @@ function AddTechnology({
       track(add({ projectId, key: technology.key, name: technology.name }));
     }
     setTyped('');
+    // A pressed offer leaves with the typed text, so the focus returns to the field.
+    if (mayFocusField(true)) {
+      field.current?.focus();
+    }
   };
   // A name the catalog lacks is offered as typed only when the catalog offers nothing, so a typo
   // does not sit beside the right name.
@@ -59,6 +64,7 @@ function AddTechnology({
   return (
     <View className="gap-2">
       <TextField
+        ref={field}
         label="Add a technology"
         hint="Type a language, framework, database or tool, such as Next.js. Press Enter to add it."
         value={typed}
@@ -125,12 +131,18 @@ function Suggestion({
   passageId,
   onShow,
   track,
+  target,
+  onLeave,
 }: {
   readonly technology: ProjectTechnology;
   /** The ID of the line that shows the passage of the suggestion the owner points at. */
   readonly passageId: string;
   readonly onShow: (id: string) => void;
   readonly track: (transactionId: string) => void;
+  /** Takes the confirm button, which gets the focus when a chip beside it leaves. */
+  readonly target: (node: View | null) => void;
+  /** Runs as the chip leaves the suggestions, before it goes. */
+  readonly onLeave: () => void;
 }) {
   const confirm = useCommand(confirmTechnology);
   const dismiss = useCommand(dismissTechnology);
@@ -154,10 +166,14 @@ function Suggestion({
         </Text>
       </Button>
       <Button
+        ref={target}
         size="icon"
         className={chipAction}
         aria-label={`Confirm ${technology.name}`}
-        onPress={() => track(confirm({ id: technology.id }))}
+        onPress={() => {
+          onLeave();
+          track(confirm({ id: technology.id }));
+        }}
       >
         <Icon name="check" className="text-fg-muted" />
       </Button>
@@ -165,7 +181,10 @@ function Suggestion({
         size="icon"
         className={chipAction}
         aria-label={`Dismiss ${technology.name}`}
-        onPress={() => track(dismiss({ id: technology.id }))}
+        onPress={() => {
+          onLeave();
+          track(dismiss({ id: technology.id }));
+        }}
       >
         <Icon name="x" className="text-fg-muted" />
       </Button>
@@ -179,7 +198,8 @@ function Suggestion({
  * suggestions that the studio found in the project's words show apart, as
  * dashed chips, with the passage of the one the owner points at. The space
  * of the suggestions stays the same while they arrive, so nothing below
- * moves for one row of them.
+ * moves for one row of them. A chip that leaves passes the focus to the chip
+ * beside it, or to the field when it was the last one.
  */
 export function TechnologySection({
   projectId,
@@ -193,6 +213,26 @@ export function TechnologySection({
   const remove = useCommand(removeTechnology);
   const [shown, setShown] = useState<string | null>(null);
   const passageId = useId();
+  const field = useRef<TextInput>(null);
+  // The button of each chip that takes the focus when a chip beside it leaves.
+  const targets = useRef(new Map<string, View>());
+  const target = (id: string) => (node: View | null) => {
+    if (node) {
+      targets.current.set(id, node);
+    } else {
+      targets.current.delete(id);
+    }
+  };
+  const leave = (chips: ReadonlyArray<ProjectTechnology>, id: string) => {
+    const index = chips.findIndex((item) => item.id === id);
+    const next = chips[index + 1] ?? chips[index - 1];
+    const node = next ? targets.current.get(next.id) : undefined;
+    if (node) {
+      node.focus();
+    } else if (mayFocusField(true)) {
+      field.current?.focus();
+    }
+  };
   const confirmed = technologies.filter((item) => item.status === 'confirmed').toSorted(byName);
   const suggested = technologies.filter((item) => item.status === 'suggested').toSorted(byName);
   const taken = new Set(
@@ -213,10 +253,14 @@ export function TechnologySection({
                 {technology.name}
               </Text>
               <Button
+                ref={target(technology.id)}
                 size="icon"
                 className={chipAction}
                 aria-label={`Remove ${technology.name}`}
-                onPress={() => track(remove({ id: technology.id }))}
+                onPress={() => {
+                  leave(confirmed, technology.id);
+                  track(remove({ id: technology.id }));
+                }}
               >
                 <Icon name="x" className="text-fg-subtle" />
               </Button>
@@ -229,7 +273,7 @@ export function TechnologySection({
           public chat.
         </Text>
       )}
-      <AddTechnology projectId={projectId} taken={taken} track={track} />
+      <AddTechnology projectId={projectId} taken={taken} track={track} field={field} />
       <View className="min-h-28 gap-2">
         <Text variant="caption" tone="muted" className="font-medium">
           Suggested from your words
@@ -248,6 +292,8 @@ export function TechnologySection({
                   passageId={passageId}
                   onShow={setShown}
                   track={track}
+                  target={target(technology.id)}
+                  onLeave={() => leave(suggested, technology.id)}
                 />
               ))}
             </View>
@@ -269,122 +315,6 @@ export function TechnologySection({
           </Text>
         )}
       </View>
-    </View>
-  );
-}
-
-/** The confirmed technologies of the projects of a role, with the count of projects of each. */
-export function TechnologySummary({ uses }: { readonly uses: ReadonlyArray<TechnologyUse> }) {
-  if (uses.length === 0) {
-    return (
-      <Text variant="caption" tone="muted" className="text-pretty">
-        No confirmed technologies yet. Add or confirm them on each project.
-      </Text>
-    );
-  }
-  return (
-    <View role="list" aria-label="Technologies of this role" className="flex-row flex-wrap gap-2">
-      {uses.map((use) => (
-        <View
-          role="listitem"
-          key={use.key}
-          className={cn(chip, 'gap-2 border-line bg-surface pr-3')}
-          aria-label={`${use.name}, ${use.count === 1 ? '1 project' : `${use.count} projects`}`}
-        >
-          <Text variant="caption" className="font-medium">
-            {use.name}
-          </Text>
-          <Text variant="caption" tone="subtle" className="tabular-nums">
-            {use.count}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** One technology of a posting, matched with the bank: `count` 0 is one the bank lacks. */
-type PostingTechnology = {
-  readonly key: string;
-  readonly name: string;
-  readonly count: number;
-};
-
-const projectsLabel = (count: number) => (count === 1 ? '1 project' : `${count} projects`);
-
-/**
- * The technologies of a posting on its fit rating: first the ones in the
- * bank, each with the number of projects that use it, then the ones the bank
- * lacks, as dashed chips under their own label. It shows nothing for a
- * posting that names none. It shows with the rest of the rating, so it moves
- * nothing below it as it appears.
- */
-export function PostingTechnologies({
-  technologies,
-}: {
-  readonly technologies: ReadonlyArray<PostingTechnology>;
-}) {
-  if (technologies.length === 0) {
-    return null;
-  }
-  const matched = technologies.filter((technology) => technology.count > 0);
-  const missing = technologies.filter((technology) => technology.count === 0);
-  return (
-    <View className="gap-3">
-      {matched.length > 0 ? (
-        <View className="gap-2">
-          <Text variant="caption" tone="subtle">
-            In your bank
-          </Text>
-          <View
-            role="list"
-            aria-label="Technologies in your bank"
-            className="flex-row flex-wrap gap-2"
-          >
-            {matched.map((technology) => (
-              <View
-                role="listitem"
-                key={technology.key}
-                aria-label={`${technology.name}, ${projectsLabel(technology.count)}`}
-                className={cn(chip, 'gap-2 border-line bg-surface pr-3')}
-              >
-                <Text variant="caption" className="font-medium">
-                  {technology.name}
-                </Text>
-                <Text variant="caption" tone="subtle" className="tabular-nums">
-                  {projectsLabel(technology.count)}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
-      {missing.length > 0 ? (
-        <View className="gap-2">
-          <Text variant="caption" tone="subtle">
-            Not in your bank
-          </Text>
-          <View
-            role="list"
-            aria-label="Technologies not in your bank"
-            className="flex-row flex-wrap gap-2"
-          >
-            {missing.map((technology) => (
-              <View
-                role="listitem"
-                key={technology.key}
-                aria-label={`${technology.name}, not in your bank`}
-                className={cn(chip, 'gap-1.5 border-dashed border-line-strong bg-transparent pr-3')}
-              >
-                <Icon name="x" className="text-fg-subtle" />
-                <Text variant="caption" tone="muted" className="font-medium">
-                  {technology.name}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }

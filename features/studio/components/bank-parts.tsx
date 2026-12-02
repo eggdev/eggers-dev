@@ -9,7 +9,7 @@ import { Icon } from '@repo/design-system/ui/icon';
 import { Select } from '@repo/design-system/ui/select';
 import { Switch } from '@repo/design-system/ui/switch';
 import { Text } from '@repo/design-system/ui/text';
-import { TextField } from '@repo/design-system/ui/text-field';
+import { FieldError, TextField } from '@repo/design-system/ui/text-field';
 import { usePendingCommand } from '@repo/sync/ui/sync-provider';
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
@@ -101,7 +101,7 @@ export function PrivateToggle({
 }: {
   readonly id: string;
   readonly stored: boolean;
-  /** The accessible name, such as "Fact 2 is private". */
+  /** The accessible name, the same in both states, such as "Keep fact 2 private". */
   readonly name: string;
   readonly track: (transactionId: string) => void;
 }) {
@@ -248,6 +248,8 @@ export function MonthField({
           keyboardType="number-pad"
           maxLength={4}
           autoComplete="off"
+          autoCorrect={false}
+          spellCheck={false}
           className={cn(
             'w-24 border bg-surface px-3',
             error ? 'border-danger' : 'border-line-strong',
@@ -272,11 +274,7 @@ export function MonthField({
           }}
         />
       </View>
-      {error ? (
-        <Text nativeID={`${id}-error`} variant="caption" tone="danger" className="text-pretty">
-          {error}
-        </Text>
-      ) : null}
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
     </View>
   );
 }

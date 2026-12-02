@@ -17,6 +17,7 @@ import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { Icon } from '@repo/design-system/ui/icon';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { Text } from '@repo/design-system/ui/text';
+import { mayFocusField } from '@repo/design-system/ui/text-field';
 import { isWebAddress, problemSentences } from '@repo/jobs/contract/boards';
 import { deleteJob, editJob, jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Job } from '@repo/jobs/contract/jobs';
@@ -54,14 +55,17 @@ function OwnFields({ job, track }: { readonly job: Job; readonly track: (id: str
         value={job.title}
         save={(title) => save({ title })}
         maxLength={jobsLimits.title}
-        autoFocus={job.title === '' && job.readState === 'failed'}
+        autoComplete="off"
+        autoFocus={mayFocusField(job.title === '' && job.readState === 'failed')}
       />
       <SavedField
         label="Company"
         value={job.company}
         save={(company) => save({ company })}
         maxLength={jobsLimits.company}
-        autoComplete="organization"
+        autoComplete="off"
+        autoCorrect={false}
+        spellCheck={false}
       />
       <SavedField
         label="Place"
@@ -69,6 +73,7 @@ function OwnFields({ job, track }: { readonly job: Job; readonly track: (id: str
         value={job.place}
         save={(place) => save({ place })}
         maxLength={jobsLimits.place}
+        autoComplete="off"
       />
       <SavedField
         label="Link to the posting"
@@ -77,8 +82,10 @@ function OwnFields({ job, track }: { readonly job: Job; readonly track: (id: str
         problemOf={linkProblem}
         maxLength={jobsLimits.link}
         inputMode="url"
+        autoComplete="off"
         autoCapitalize="none"
         autoCorrect={false}
+        spellCheck={false}
       />
       <SavedField
         label="Posting"
@@ -87,6 +94,7 @@ function OwnFields({ job, track }: { readonly job: Job; readonly track: (id: str
         value={job.posting}
         save={(posting) => save({ posting })}
         maxLength={jobsLimits.posting}
+        autoComplete="off"
       />
     </FormSection>
   );

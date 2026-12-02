@@ -16,6 +16,7 @@ import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { Select } from '@repo/design-system/ui/select';
 import { Switch } from '@repo/design-system/ui/switch';
 import { Text } from '@repo/design-system/ui/text';
+import { mayFocusField } from '@repo/design-system/ui/text-field';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId } from 'react';
 import { View } from 'react-native';
@@ -107,7 +108,7 @@ export function ProjectScreen({ id }: { readonly id: string }) {
           save={(name) => save({ name })}
           maxLength={bankLimits.name}
           autoComplete="off"
-          autoFocus={project.name === '' && facts.length === 0}
+          autoFocus={mayFocusField(project.name === '' && facts.length === 0)}
         />
         <View className="gap-1.5">
           <FieldLabel htmlFor={roleField}>Role</FieldLabel>

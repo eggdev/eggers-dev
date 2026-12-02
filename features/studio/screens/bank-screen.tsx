@@ -2,7 +2,7 @@ import { AgentFooter } from '@features/studio/components/agent-footer';
 import { factsLabel } from '@features/studio/components/bank-parts';
 import { searchBank, wordsOf } from '@features/studio/components/bank-search';
 import type { ProjectHit } from '@features/studio/components/bank-search';
-import { EmptyState, PrivateMark } from '@features/studio/components/parts';
+import { EmptyState, PrivateMark, useOnePress } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { addRole } from '@repo/bank/contract/bank';
@@ -18,6 +18,7 @@ import { TextField } from '@repo/design-system/ui/text-field';
 import { useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
+import type { TextInput } from 'react-native';
 
 /** How long the search waits after the last key before it filters. */
 const searchPause = 200;
@@ -118,6 +119,8 @@ export function BankScreen() {
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const field = useRef<TextInput>(null);
+  const once = useOnePress();
   const search = (text: string) => {
     setQuery(text);
     if (timer.current !== null) {
@@ -125,11 +128,17 @@ export function BankScreen() {
     }
     timer.current = setTimeout(() => setApplied(text), searchPause);
   };
-  const addOne = () => {
-    const input = add({});
-    if (input) {
-      navigate(studioPaths.role(input.id));
-    }
+  const addOne = () =>
+    once(() => {
+      const input = add({});
+      if (input) {
+        navigate(studioPaths.role(input.id));
+      }
+    });
+  // The button goes with the empty state, so the focus returns to the search.
+  const clear = () => {
+    search('');
+    field.current?.focus();
   };
   const words = wordsOf(applied);
   const hits = searchBank(tree, words);
@@ -167,6 +176,7 @@ export function BankScreen() {
         <>
           <View className="gap-2 px-4 pt-4 pb-3 desktop:px-5">
             <TextField
+              ref={field}
               label="Search your bank"
               placeholder="Employer, title, project or fact"
               value={query}
@@ -188,7 +198,7 @@ export function BankScreen() {
               title={`Nothing in your bank matches “${applied.trim()}”`}
               body="Search looks at employers, titles, project names and facts. Try another word."
               action={
-                <Button size="small" onPress={() => search('')}>
+                <Button size="small" onPress={clear}>
                   Clear search
                 </Button>
               }

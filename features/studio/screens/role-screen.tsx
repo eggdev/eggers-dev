@@ -12,9 +12,10 @@ import {
   PrivateMark,
   detailColumn,
   externalLink,
+  useOnePress,
 } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
-import { TechnologySummary } from '@features/studio/components/technology-parts';
+import { TechnologySummary } from '@features/studio/components/technology-chips';
 import { studioPaths } from '@features/studio/gate';
 import { addProject, bankLimits, deleteRole, editRole } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
@@ -28,6 +29,7 @@ import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { List, ListLink } from '@repo/design-system/ui/list';
 import { Switch } from '@repo/design-system/ui/switch';
 import { Text } from '@repo/design-system/ui/text';
+import { mayFocusField } from '@repo/design-system/ui/text-field';
 import { useCommand, useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -136,6 +138,7 @@ export function RoleScreen({ id }: { readonly id: string }) {
   const edit = useCommand(editRole);
   const remove = useCommand(deleteRole);
   const addOne = useStampedCommand(addProject);
+  const once = useOnePress();
   const node = tree.roles.find((item) => item.role.id === id);
   if (!node) {
     return (
@@ -188,7 +191,9 @@ export function RoleScreen({ id }: { readonly id: string }) {
           maxLength={bankLimits.employer}
           autoComplete="organization"
           autoCapitalize="words"
-          autoFocus={blank}
+          autoCorrect={false}
+          spellCheck={false}
+          autoFocus={mayFocusField(blank)}
         />
         <Website role={role} save={save} />
         <SavedField
@@ -213,12 +218,14 @@ export function RoleScreen({ id }: { readonly id: string }) {
         action={
           <Button
             size="small"
-            onPress={() => {
-              const input = addOne({ roleId: role.id });
-              if (input) {
-                navigate(studioPaths.project(input.id));
-              }
-            }}
+            onPress={() =>
+              once(() => {
+                const input = addOne({ roleId: role.id });
+                if (input) {
+                  navigate(studioPaths.project(input.id));
+                }
+              })
+            }
           >
             <Icon name="plus" className="text-fg-muted" />
             <Text variant="label" className="ml-1.5 font-medium">

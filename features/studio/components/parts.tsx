@@ -2,6 +2,7 @@ import { cn, focusRing } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
 import type { ReactNode } from 'react';
+import { useRef } from 'react';
 import { Platform, View } from 'react-native';
 
 /** The column of a detail screen: a readable line length, centered in the panel. */
@@ -19,6 +20,28 @@ export const externalLink = cn(
   }),
   focusRing,
 );
+
+/** How long an add that opens its new record ignores another press. */
+const pressGuard = 600;
+
+/**
+ * Runs an add that opens the new record once for each press. A double click,
+ * or a held Enter, would otherwise add a second blank record before the new
+ * screen shows.
+ */
+export function useOnePress() {
+  const busy = useRef(false);
+  return (run: () => void) => {
+    if (busy.current) {
+      return;
+    }
+    busy.current = true;
+    run();
+    setTimeout(() => {
+      busy.current = false;
+    }, pressGuard);
+  };
+}
 
 /** The "Private" mark: kept off the public page and out of the public chat. */
 export function PrivateMark() {

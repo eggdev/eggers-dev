@@ -4,6 +4,7 @@ import { Text } from '@repo/design-system/ui/text';
 import type { ComponentProps, RefAttributes } from 'react';
 import { useId, useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
+import type { NativeSyntheticEvent, TextInputKeyPressEventData } from 'react-native';
 
 type Variant = 'boxed' | 'inline';
 
@@ -60,6 +61,45 @@ function ErrorMark() {
   );
 }
 
+/**
+ * The error line of a field: the mark and its sentence together, so the error
+ * does not rest on color alone. `id` is what the field names in
+ * `aria-describedby`. A field made of more than one control, such as a month
+ * and a year, uses it under its controls.
+ */
+export function FieldError({ id, children }: { readonly id: string; readonly children: string }) {
+  return (
+    <View className="flex-row items-start gap-1.5">
+      <View className="h-4.5 justify-center">
+        <ErrorMark />
+      </View>
+      <Text nativeID={id} variant="caption" tone="danger" className="min-w-0 flex-1 text-pretty">
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Whether a screen may move the focus into a field that the person did not
+ * press, such as the first field of a new record. On the web a touch screen
+ * would open its keyboard over the screen unasked, so only a fine pointer
+ * may. A device app opens the keyboard for a new record, as its platform does.
+ */
+export function mayFocusField(wanted: boolean): boolean {
+  if (!wanted || Platform.OS !== 'web') {
+    return wanted;
+  }
+  return globalThis.matchMedia?.('(pointer: fine)').matches ?? false;
+}
+
+/** Cmd+Enter or Ctrl+Enter. The web gives the modifier keys with each key press. */
+function isCommandEnter(event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean {
+  const press: TextInputKeyPressEventData & { metaKey?: boolean; ctrlKey?: boolean } =
+    event.nativeEvent;
+  return press.key === 'Enter' && (press.metaKey === true || press.ctrlKey === true);
+}
+
 /** The classes of the input, from its variant and its state. */
 function fieldShape(
   variant: Variant,
@@ -92,7 +132,9 @@ function fieldShape(
  * color alone, and the field names the hint and the error as its description.
  * `multiline` makes a field of many lines. `editable={false}` disables it.
  * `inline` edits text in place, such as a title in a list row: the field has
- * no border, and the label is its accessible name only.
+ * no border, and the label is its accessible name only. `onSubmit` sends the
+ * form the field is in: Enter in a field of one line, and Cmd+Enter or
+ * Ctrl+Enter in a field of many lines, where Enter starts a new line.
  */
 export function TextField({
   label,
@@ -105,6 +147,9 @@ export function TextField({
   editable,
   onFocus,
   onBlur,
+  onSubmit,
+  onSubmitEditing,
+  onKeyPress,
   ...props
 }: InputProps & {
   readonly label: string;
@@ -112,6 +157,7 @@ export function TextField({
   readonly error?: string;
   readonly note?: string;
   readonly variant?: Variant;
+  readonly onSubmit?: () => void;
 }) {
   const id = useId();
   const [focused, setFocused] = useState(false);
@@ -146,6 +192,21 @@ export function TextField({
         setFocused(false);
         onBlur?.(event);
       }}
+      // A field that sends its form keeps the focus, so the form can move it to an error.
+      blurOnSubmit={onSubmit ? false : undefined}
+      onSubmitEditing={(event) => {
+        onSubmitEditing?.(event);
+        if (!multiline) {
+          onSubmit?.();
+        }
+      }}
+      onKeyPress={(event) => {
+        onKeyPress?.(event);
+        if (multiline && onSubmit && isCommandEnter(event)) {
+          event.preventDefault();
+          onSubmit();
+        }
+      }}
       {...props}
     />
   );
@@ -161,21 +222,7 @@ export function TextField({
         </Text>
       ) : null}
       {input}
-      {error ? (
-        <View className="flex-row items-start gap-1.5">
-          <View className="h-4.5 justify-center">
-            <ErrorMark />
-          </View>
-          <Text
-            nativeID={`${id}-error`}
-            variant="caption"
-            tone="danger"
-            className="min-w-0 flex-1 text-pretty"
-          >
-            {error}
-          </Text>
-        </View>
-      ) : null}
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
       {shownNote ? (
         <Text
           nativeID={`${id}-note`}
