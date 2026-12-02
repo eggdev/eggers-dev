@@ -95,6 +95,22 @@ test('a trim deletes one run of events from the first, up to the newest one befo
   expect(result.oldest).toBe(4);
 });
 
+test('an event written in the same millisecond as the cut is no newer than it, so the trim takes it', async () => {
+  const result = await run(
+    Effect.gen(function* () {
+      yield* writeAged([upsert('a'), upsert('b'), upsert('c')], [0, 0, 0]);
+      const db = yield* Database;
+      // Each event has the very time of the cut, as when a trim runs within a millisecond of a commit.
+      const cut = new Date(Date.UTC(2026, 11, 2, 12, 29, 12));
+      yield* db.update(syncEvents).set({ createdAt: cut });
+      yield* trimLog(db, cut);
+      return { ...(yield* kept), oldest: yield* oldestOf(db, 'org-a') };
+    }),
+  );
+  expect(result.events).toEqual([3]);
+  expect(result.oldest).toBe(3);
+});
+
 test('a trim keeps the newest event of an organization, so its head stays right', async () => {
   const result = await run(
     Effect.gen(function* () {
