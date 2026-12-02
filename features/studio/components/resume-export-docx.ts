@@ -77,6 +77,19 @@ function paragraphsOf(document: ResumeDocument): ReadonlyArray<Paragraph> {
       );
     }
   }
+  if (document.education.length > 0) {
+    heading(resumeHeadings.education);
+    for (const [at, school] of document.education.entries()) {
+      out.push({ text: school.school, bold: true, before: at > 0 ? 160 : 0 });
+      if (school.detail) {
+        out.push({ text: school.detail });
+      }
+    }
+  }
+  if (document.certifications.length > 0) {
+    heading(resumeHeadings.certifications);
+    out.push(...document.certifications.map((text) => ({ text })));
+  }
   if (document.skills.length > 0) {
     heading(resumeHeadings.skills);
     out.push({ text: document.skills.join(', ') });

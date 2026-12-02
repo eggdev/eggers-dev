@@ -13,7 +13,7 @@ says. Nothing changes until the owner accepts. This page covers item 3 of
 | Features    | Knowledge bank                                                                        |
 | Proves      | Hard invariant 4: a suggestion never adds a number, a title, a date or an employer    |
 | Needs       | The model seam ([model](./model.md)), the outbox, and `isGrounded` in `packages/bank` |
-| Not covered | The resume's own check. It stays in `packages/jobs/contract/resume-grounding.ts`      |
+| Not covered | The resume's own check, in [the resume check](./resume-check.md)                      |
 
 ## The plain checks
 
@@ -88,9 +88,12 @@ text that does any of these:
 The check reads words, not meaning. So the owner still reads each suggestion
 before it changes anything.
 
-The resume keeps its own check for now. That check makes a line quote whole
-sentences of its facts. The resume lane can adopt `isGrounded` for item 2 of
-decision 0013 by importing it from `@repo/bank/contract/grounding`.
+The resume has its own check, [the resume check](./resume-check.md). It holds
+a line to the facts it names, with a model's second look. A suggestion has no
+facts to name: it rewrites the owner's own text, so it is held to the whole
+project, and the word rule above stands in for the model's look. A role's
+standard title, legal name and location, and a project's scope, are sources of
+both checks.
 
 ## Story tags
 
