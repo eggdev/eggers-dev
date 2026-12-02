@@ -1,11 +1,15 @@
+import { ageLabel, closesAhead, isFresh } from '@features/studio/components/jobs-list';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { ListLink } from '@repo/design-system/ui/list';
 import { Select } from '@repo/design-system/ui/select';
 import { Text } from '@repo/design-system/ui/text';
+import { applied, followUpDue } from '@repo/jobs/contract/application-summary';
+import { stages } from '@repo/jobs/contract/applications';
+import type { Stage } from '@repo/jobs/contract/applications';
 import { problemSentences } from '@repo/jobs/contract/boards';
-import { setStage, stages } from '@repo/jobs/contract/jobs';
-import type { Fit, Job, Pull, Stage, WatchedCompany } from '@repo/jobs/contract/jobs';
+import { setStage } from '@repo/jobs/contract/jobs';
+import type { Fit, Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { View } from 'react-native';
 
@@ -126,16 +130,31 @@ function fitLabel(fit: Fit | undefined): string {
 
 /**
  * One job in the list: the title over its company and place, the score and
- * the recommendation of its fit rating when it has one, the day it was found,
- * and its stage as a select at the end of the row, beside the link. A job
- * that left its board, and a job the server still reads, say so.
+ * the recommendation of its fit rating when it has one, how long ago its
+ * posting went up (or when the studio saw it), and its stage as a select at
+ * the end of the row, beside the link. A fresh posting, a follow-up that is
+ * due, a deadline ahead, a job that left its board, and a job the server
+ * still reads, say so.
  */
-export function JobListRow({ job, fit }: { readonly job: Job; readonly fit?: Fit }) {
+export function JobListRow({
+  job,
+  fit,
+  now,
+}: {
+  readonly job: Job;
+  readonly fit?: Fit;
+  readonly now: number;
+}) {
   const { Link } = useStudioRouter();
   const title = job.title.trim();
   const reading = job.readState === 'reading';
   const rating = fitLabel(fit);
+  const due = followUpDue(job, now);
+  // A fresh posting matters until the owner applies.
+  const fresh = isFresh(job, now) && (job.stage === 'Found' || job.stage === 'Saved');
+  const when = ageLabel(job, now);
   const marks = [
+    ...(closesAhead(job, now) && !applied(job) ? [`Closes ${dayLabel(job.closesAt ?? '')}`] : []),
     ...(job.listed ? [] : ['No longer listed']),
     ...(job.readState === 'failed' ? ['Could not read the posting'] : []),
   ];
@@ -155,6 +174,16 @@ export function JobListRow({ job, fit }: { readonly job: Job; readonly fit?: Fit
             {title || (reading ? 'Reading the posting…' : 'Untitled job')}
           </Text>
           <View className="flex-row items-center gap-2 desktop:w-96 desktop:justify-end">
+            {due ? (
+              <Text variant="caption" tone="danger" className="shrink-0 font-medium">
+                Follow-up due
+              </Text>
+            ) : null}
+            {fresh ? (
+              <Text variant="caption" className="shrink-0 font-medium">
+                Fresh
+              </Text>
+            ) : null}
             {rating ? (
               <Text
                 variant="caption"
@@ -167,6 +196,11 @@ export function JobListRow({ job, fit }: { readonly job: Job; readonly fit?: Fit
             <Text variant="caption" tone="muted" numberOfLines={1} className="min-w-0 shrink">
               {jobLine(job) || job.url}
             </Text>
+            {when ? (
+              <Text variant="caption" tone="subtle" className="shrink-0 desktop:hidden">
+                {when}
+              </Text>
+            ) : null}
             {marks.length > 0 ? (
               <Text variant="caption" tone="subtle" className="shrink-0">
                 {marks.join(', ')}
@@ -177,9 +211,9 @@ export function JobListRow({ job, fit }: { readonly job: Job; readonly fit?: Fit
         <Text
           variant="caption"
           tone="subtle"
-          className="hidden w-24 shrink-0 text-right tabular-nums desktop:flex"
+          className="hidden w-32 shrink-0 justify-end text-right tabular-nums desktop:flex"
         >
-          {dayLabel(job.foundAt)}
+          {when}
         </Text>
       </ListLink>
     </Link>

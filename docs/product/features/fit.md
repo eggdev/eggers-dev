@@ -32,7 +32,7 @@ the job is worth the effort, and why.
 
 - When the owner presses "Rate this job" or "Rate again".
 - By itself, for a job the owner adds, and for the newest jobs of a pull, at
-  most 25 at a time.
+  most 25 at a time and 100 in a day.
 
 A rating never runs by itself while the bank holds no fact or the studio's
 model is not connected. The job then says why it has no rating.

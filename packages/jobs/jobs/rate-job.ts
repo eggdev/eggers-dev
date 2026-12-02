@@ -11,6 +11,7 @@ import {
   fitChange,
   fitStatusChange,
   organizationsWithJobs,
+  ratingsSince,
   saveFit,
   saveFitStatus,
   unratedPulledJobs,
@@ -39,6 +40,14 @@ import { Clock, Effect } from 'effect';
 
 /** The most jobs that one pull rates by itself. */
 export const ratedPerPull = 25;
+/**
+ * The most ratings in 24 hours, past which a pull rates nothing by itself.
+ * A pull runs each hour, so this keeps the model's cost and its gateway's
+ * rate limit of 120 requests in 10 minutes in reach. The owner may still ask
+ * for a rating.
+ */
+export const ratedPerDay = 100;
+const day = 24 * 60 * 60 * 1000;
 /** How many ratings of a pull run at once. Few, so the cache of the first serves the rest. */
 const ratingsAtOnce = 2;
 /** The room the model has for its thinking and its answer. */
@@ -205,8 +214,9 @@ export const rateJobs = defineJob(rateJobJob, ({ jobId, asked }, context) =>
 );
 
 /**
- * Rates the newest jobs that a pull found, at most 25, two at a time. It
- * does nothing when the model is not connected or the bank holds no fact.
+ * Rates the newest jobs that a pull found, at most 25, two at a time, and
+ * fewer when the ratings of the last 24 hours near 100. It does nothing when
+ * the model is not connected or the bank holds no fact.
  */
 export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
   Effect.gen(function* () {
@@ -221,7 +231,12 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     if (!model.connected || !bank.facts.some((fact) => fact.text.trim() !== '')) {
       return;
     }
-    const ids = yield* unratedPulledJobs(db, organizationId, new Date(since), ratedPerPull);
+    const lately = yield* ratingsSince(db, organizationId, new Date((yield* now).getTime() - day));
+    const room = Math.min(ratedPerPull, ratedPerDay - lately);
+    if (room <= 0) {
+      return;
+    }
+    const ids = yield* unratedPulledJobs(db, organizationId, new Date(since), room);
     yield* Effect.forEach(
       ids,
       (id) => rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`),

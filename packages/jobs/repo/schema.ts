@@ -1,3 +1,4 @@
+import type { Stage } from '@repo/jobs/contract/applications';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import type { ResumePart } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
@@ -63,9 +64,16 @@ export const jobsPreferences = sqliteTable(
 );
 export type PreferencesRow = typeof jobsPreferences.$inferSelect;
 
+/** One stage of the history of a job: the stage the owner set, and when. */
+export type StageStep = { readonly stage: Stage; readonly at: string };
+
 /**
  * The jobs. A posting key names one posting on one board, so an organization
- * holds each posting once. A typed job has the key ''.
+ * holds each posting once. A typed job has the key ''. `posted_at` is the
+ * board's own time of the posting, and `closes_at` its deadline to apply,
+ * each null when the board gives none. The
+ * application columns came later, each with a default, so a job from before
+ * them reads as not applied.
  */
 export const jobsJobs = sqliteTable(
   'jobs_jobs',
@@ -86,6 +94,20 @@ export const jobsJobs = sqliteTable(
     readProblem: text('read_problem').notNull().default(''),
     foundAt: at('found_at').notNull(),
     updatedAt: at('updated_at').notNull(),
+    postedAt: at('posted_at'),
+    closesAt: at('closes_at'),
+    workplace: text('workplace').notNull().default(''),
+    employment: text('employment').notNull().default(''),
+    department: text('department').notNull().default(''),
+    pay: text('pay').notNull().default(''),
+    stageHistory: text('stage_history', { mode: 'json' })
+      .$type<ReadonlyArray<StageStep>>()
+      .notNull()
+      .default([]),
+    appliedAt: at('applied_at'),
+    appliedVia: text('applied_via').notNull().default(''),
+    followUpAt: at('follow_up_at'),
+    notes: text('notes').notNull().default(''),
   },
   (table) => [
     primaryKey({ columns: [table.organizationId, table.id] }),
@@ -207,3 +229,29 @@ export const jobsResumes = sqliteTable(
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
 );
 export type ResumeRow = typeof jobsResumes.$inferSelect;
+
+/**
+ * The contacts of the jobs: the people at a company about one job. Deleting
+ * the job deletes them. `last_contacted_at` is null before the first contact.
+ */
+export const jobsContacts = sqliteTable(
+  'jobs_contacts',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    jobId: text('job_id').notNull(),
+    name: text('name').notNull().default(''),
+    kind: text('kind').notNull().default('other'),
+    email: text('email').notNull().default(''),
+    profileUrl: text('profile_url').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    lastContactedAt: at('last_contacted_at'),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.id] }),
+    index('jobs_contacts_job').on(table.organizationId, table.jobId),
+  ],
+);
+export type ContactRow = typeof jobsContacts.$inferSelect;

@@ -30,7 +30,7 @@ say what is built.
 | AI features                     | On: the Home chat, the public chat, the fit rating and the resume                                               |
 | File uploads and object storage | Off                                                                                                             |
 | Email, push or SMS              | Off                                                                                                             |
-| Background jobs and schedules   | On: the daily pull of job boards, and the model work                                                            |
+| Background jobs and schedules   | On: the hourly pull of job boards, and the model work                                                           |
 | Search beyond ordinary filters  | Off                                                                                                             |
 | Product analytics               | Off                                                                                                             |
 | Feature flags                   | Off                                                                                                             |

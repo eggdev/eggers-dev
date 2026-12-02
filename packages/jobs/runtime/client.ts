@@ -1,11 +1,15 @@
 import {
   addCompanyLocal,
+  addContactLocal,
   addJobLocal,
   deleteJobLocal,
+  editApplicationLocal,
   editCompanyLocal,
+  editContactLocal,
   editJobLocal,
   editPreferencesLocal,
   removeCompanyLocal,
+  removeContactLocal,
   setStageLocal,
 } from '@repo/jobs/commands/jobs';
 import { jobsContract } from '@repo/jobs/contract/jobs';
@@ -25,4 +29,8 @@ export const jobsClient = clientPackage(jobsContract, [
   editJobLocal,
   setStageLocal,
   deleteJobLocal,
+  editApplicationLocal,
+  addContactLocal,
+  editContactLocal,
+  removeContactLocal,
 ]);

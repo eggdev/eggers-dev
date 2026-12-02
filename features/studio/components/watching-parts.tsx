@@ -32,7 +32,7 @@ export function PullPanel({
   const running = pull?.running === true;
   const read = companies.filter((company) => !waitsForPull(company, pull)).length;
   const failed = companies.filter((company) => company.lastProblem !== '').length;
-  let line = 'The studio reads each watched job board once a day.';
+  let line = 'The studio reads each watched job board every hour.';
   if (refused) {
     line = `The pull did not start. ${refused.reason}`;
   } else if (pending && !running) {

@@ -1,3 +1,4 @@
+import { howApplied, stages, workplaces } from '@repo/jobs/contract/applications';
 import {
   jobRecord,
   preferencesId,
@@ -5,17 +6,10 @@ import {
   pullId,
   pullRecord,
   readProblems,
-  stages,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
 import type { Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
-import {
-  jobsCompanies,
-  jobsDismissed,
-  jobsJobs,
-  jobsPreferences,
-  jobsPulls,
-} from '@repo/jobs/repo/schema';
+import { jobsCompanies, jobsJobs, jobsPreferences, jobsPulls } from '@repo/jobs/repo/schema';
 import type { CompanyRow, JobRow, PreferencesRow, PullRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
 import { inJson } from '@repo/sync/service/database';
@@ -106,17 +100,67 @@ export function jobToRecord(row: JobRow): Job {
     readProblem: oneOf(readProblems, row.readProblem),
     foundAt: row.foundAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    postedAt: iso(row.postedAt),
+    closesAt: iso(row.closesAt),
+    workplace: oneOf(['', ...workplaces] as const, row.workplace),
+    employment: row.employment,
+    department: row.department,
+    pay: row.pay,
+    history: row.stageHistory.map((step) => ({ stage: oneOf(stages, step.stage), at: step.at })),
+    appliedAt: iso(row.appliedAt),
+    appliedVia: oneOf(['', ...howApplied] as const, row.appliedVia),
+    followUpAt: iso(row.followUpAt),
+    notes: row.notes,
   };
 }
 
+/** A job record as a row. A field that a client read as missing is empty. */
 export function jobToRow(record: Job, organizationId: string): JobRow {
   return {
-    ...record,
+    id: record.id,
     organizationId,
+    company: record.company,
+    title: record.title,
+    place: record.place,
+    posting: record.posting,
+    url: record.url,
+    source: record.source,
+    postingKey: record.postingKey,
+    companyId: record.companyId,
+    stage: record.stage,
+    listed: record.listed,
+    readState: record.readState,
+    readProblem: record.readProblem,
     foundAt: new Date(record.foundAt),
     updatedAt: new Date(record.updatedAt),
+    postedAt: dateOf(record.postedAt ?? ''),
+    closesAt: dateOf(record.closesAt ?? ''),
+    workplace: record.workplace ?? '',
+    employment: record.employment ?? '',
+    department: record.department ?? '',
+    pay: record.pay ?? '',
+    stageHistory: (record.history ?? []).map((step) => ({ stage: step.stage, at: step.at })),
+    appliedAt: dateOf(record.appliedAt ?? ''),
+    appliedVia: record.appliedVia ?? '',
+    followUpAt: dateOf(record.followUpAt ?? ''),
+    notes: record.notes ?? '',
   };
 }
+
+/** The fields of a new job that its posting or the owner has not set: no details, not applied. */
+export const unappliedJob = {
+  postedAt: null,
+  closesAt: null,
+  workplace: '',
+  employment: '',
+  department: '',
+  pay: '',
+  stageHistory: [],
+  appliedAt: null,
+  appliedVia: '',
+  followUpAt: null,
+  notes: '',
+} as const satisfies Partial<JobRow>;
 
 function pullToRecord(row: PullRow): Pull {
   return {
@@ -160,7 +204,7 @@ export function companiesOf(db: DrizzleDatabase, organizationId: string) {
     .orderBy(jobsCompanies.createdAt, jobsCompanies.id);
 }
 
-/** Each organization that watches at least one company. The daily pull reads these. */
+/** Each organization that watches at least one company. The hourly pull reads these. */
 export function watchingOrganizations(db: DrizzleDatabase) {
   return db
     .selectDistinct({ organizationId: jobsCompanies.organizationId })
@@ -282,52 +326,6 @@ export function deleteJobRow(db: DrizzleDatabase, organizationId: string, id: st
     .delete(jobsJobs)
     .where(and(eq(jobsJobs.organizationId, organizationId), eq(jobsJobs.id, id)))
     .returning();
-}
-
-/** Remembers the posting of a deleted job, so a pull does not add it again. */
-export function dismissPosting(
-  db: DrizzleDatabase,
-  organizationId: string,
-  postingKey: string,
-  at: Date,
-) {
-  return db
-    .insert(jobsDismissed)
-    .values({ organizationId, postingKey, dismissedAt: at })
-    .onConflictDoNothing();
-}
-
-/** Forgets a dismissed posting, when the owner adds it again by hand. */
-export function undismissPosting(db: DrizzleDatabase, organizationId: string, postingKey: string) {
-  return db
-    .delete(jobsDismissed)
-    .where(
-      and(
-        eq(jobsDismissed.organizationId, organizationId),
-        eq(jobsDismissed.postingKey, postingKey),
-      ),
-    );
-}
-
-/** The posting keys of the jobs that the owner deleted, among these keys. */
-export function dismissedAmong(
-  db: DrizzleDatabase,
-  organizationId: string,
-  postingKeys: ReadonlyArray<string>,
-) {
-  if (postingKeys.length === 0) {
-    return Effect.succeed(new Set<string>());
-  }
-  return db
-    .select({ postingKey: jobsDismissed.postingKey })
-    .from(jobsDismissed)
-    .where(
-      and(
-        eq(jobsDismissed.organizationId, organizationId),
-        inJson(jobsDismissed.postingKey, postingKeys),
-      ),
-    )
-    .pipe(Effect.map((rows) => new Set(rows.map((row) => row.postingKey))));
 }
 
 export function findPull(db: DrizzleDatabase, organizationId: string) {

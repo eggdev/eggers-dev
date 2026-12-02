@@ -1,7 +1,20 @@
 import { expect, test } from 'bun:test';
 
-import { countsOf, filterOf, searchWords, shownJobs } from '@features/studio/components/jobs-list';
-import type { Job } from '@repo/jobs/contract/jobs';
+import {
+  countsOf,
+  filterOf,
+  fitRank,
+  freshUnratedRank,
+  isFresh,
+  orderOf,
+  ageLabel,
+  closesAhead,
+  orderedJobs,
+  postedLabel,
+  searchWords,
+  shownJobs,
+} from '@features/studio/components/jobs-list';
+import type { Fit, Job } from '@repo/jobs/contract/jobs';
 
 const base: Job = {
   id: 'j',
@@ -54,4 +67,86 @@ test('a search holds each word in the company, the title or the place', () => {
     shownJobs(jobs, filterOf('all'), searchWords('ottermile remote')).map((job) => job.id),
   ).toEqual(['j2']);
   expect(shownJobs(jobs, filterOf('all'), searchWords('designer'))).toEqual([]);
+});
+
+const now = Date.parse('2026-11-21T12:00:00.000Z');
+const hoursAgo = (hours: number) => new Date(now - hours * 60 * 60 * 1000).toISOString();
+
+const fitOf = (id: string, score: number, state: Fit['state'] = 'rated'): Fit => ({
+  id,
+  state,
+  problem: '',
+  score,
+  recommendation: score >= 7 ? 'Apply' : 'Maybe',
+  summary: '',
+  strengths: [],
+  gaps: [],
+  bankVersion: '',
+  requestedAt: hoursAgo(1),
+  ratedAt: hoursAgo(1),
+});
+
+test('the best-fit order puts high scores first, a fresh unrated job before middling ones, and stale unrated ones last', () => {
+  const list: ReadonlyArray<Job> = [
+    { ...base, id: 'stale', postedAt: hoursAgo(24 * 10), foundAt: hoursAgo(24 * 10) },
+    { ...base, id: 'eight', postedAt: hoursAgo(24 * 20) },
+    { ...base, id: 'five', postedAt: hoursAgo(2) },
+    { ...base, id: 'fresh', postedAt: hoursAgo(5), foundAt: hoursAgo(1) },
+    // A typed job has no posting time, so its found time decides whether it is fresh.
+    { ...base, id: 'typed', source: 'typed', foundAt: hoursAgo(30) },
+    { ...base, id: 'failed', postedAt: hoursAgo(300), foundAt: hoursAgo(300) },
+  ];
+  const fits = new Map([
+    ['eight', fitOf('eight', 8)],
+    ['five', fitOf('five', 5)],
+    ['failed', fitOf('failed', 9, 'failed')],
+  ]);
+  expect(orderedJobs(list, fits, 'fit', now).map((job) => job.id)).toEqual([
+    'eight',
+    'fresh',
+    'typed',
+    'five',
+    'stale',
+    'failed',
+  ]);
+  expect(orderedJobs(list, fits, 'newest', now).map((job) => job.id)).toEqual([
+    'five',
+    'fresh',
+    'typed',
+    'stale',
+    'failed',
+    'eight',
+  ]);
+  expect(fitRank(list[3] ?? base, undefined, now)).toBe(freshUnratedRank);
+  expect(orderOf('newest')).toBe('newest');
+  expect(orderOf('nonsense')).toBe('fit');
+});
+
+test('a posting is fresh for 72 hours after its board says it went up, and a typed job never is', () => {
+  expect(isFresh({ ...base, postedAt: hoursAgo(71) }, now)).toBe(true);
+  expect(isFresh({ ...base, postedAt: hoursAgo(73) }, now)).toBe(false);
+  expect(isFresh({ ...base, source: 'typed', foundAt: hoursAgo(1) }, now)).toBe(false);
+});
+
+test('the age of a posting stays short at any age, and a job with no posting time has none', () => {
+  expect(postedLabel(hoursAgo(0), now)).toBe('Posted just now');
+  expect(postedLabel(hoursAgo(0.5), now)).toBe('Posted 30m ago');
+  expect(postedLabel(hoursAgo(5), now)).toBe('Posted 5h ago');
+  expect(postedLabel(hoursAgo(24 * 3), now)).toBe('Posted 3d ago');
+  expect(postedLabel(hoursAgo(24 * 90), now)).toBe('Posted 3mo ago');
+  expect(postedLabel(hoursAgo(24 * 800), now)).toBe('Posted 2y ago');
+  // A time a little ahead of the clock reads as now.
+  expect(postedLabel(hoursAgo(-1), now)).toBe('Posted just now');
+  expect(postedLabel('', now)).toBe('');
+});
+
+test('a job with no posting time says when the studio saw it, or when the owner added it', () => {
+  expect(ageLabel({ ...base, postedAt: hoursAgo(2), foundAt: hoursAgo(1) }, now)).toBe(
+    'Posted 2h ago',
+  );
+  expect(ageLabel({ ...base, foundAt: hoursAgo(3) }, now)).toBe('Seen 3h ago');
+  expect(ageLabel({ ...base, source: 'typed', foundAt: hoursAgo(26) }, now)).toBe('Added 1d ago');
+  expect(closesAhead({ ...base, closesAt: hoursAgo(-48) }, now)).toBe(true);
+  expect(closesAhead({ ...base, closesAt: hoursAgo(1) }, now)).toBe(false);
+  expect(closesAhead(base, now)).toBe(false);
 });

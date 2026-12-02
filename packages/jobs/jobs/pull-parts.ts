@@ -2,12 +2,13 @@ import { postingKeyOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { dismissedAmong } from '@repo/jobs/repo/dismissed';
 import {
-  dismissedAmong,
   jobChange,
   jobsByPosting,
   jobsOfCompany,
   saveJob,
+  unappliedJob,
 } from '@repo/jobs/repo/jobs';
 import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
 import type { Posting } from '@repo/jobs/service/postings';
@@ -15,13 +16,22 @@ import type { DrizzleDatabase } from '@repo/sync/service/database';
 import type { Change } from '@repo/sync/types/protocol';
 import { Effect } from 'effect';
 
-/** The fields of a job that a board gives, as the job keeps them. */
-function boardFields(posting: Posting, company: CompanyRow) {
+/**
+ * The fields of a job that a board gives, as the job keeps them: the text,
+ * and the details the board gives, such as the time it went up and the pay.
+ */
+function boardFields(posting: Posting, fallbackUrl: string) {
   return {
     title: posting.title,
     place: posting.place,
     posting: posting.posting,
-    url: posting.url || company.boardUrl,
+    url: posting.url || fallbackUrl,
+    postedAt: posting.postedAt === '' ? null : new Date(posting.postedAt),
+    closesAt: posting.closesAt === '' ? null : new Date(posting.closesAt),
+    workplace: posting.workplace,
+    employment: posting.employment,
+    department: posting.department,
+    pay: posting.pay,
   };
 }
 
@@ -32,6 +42,12 @@ function changes(job: JobRow, fields: ReturnType<typeof boardFields>, companyId:
     job.place !== fields.place ||
     job.posting !== fields.posting ||
     job.url !== fields.url ||
+    job.postedAt?.getTime() !== fields.postedAt?.getTime() ||
+    job.closesAt?.getTime() !== fields.closesAt?.getTime() ||
+    job.workplace !== fields.workplace ||
+    job.employment !== fields.employment ||
+    job.department !== fields.department ||
+    job.pay !== fields.pay ||
     !job.listed ||
     job.companyId !== companyId
   );
@@ -118,7 +134,7 @@ function writePostings(
     const dismissed = yield* dismissedAmong(db, organizationId, keys);
     const written: Array<Change> = [];
     for (const { posting, key } of keyed) {
-      const fields = boardFields(posting, company);
+      const fields = boardFields(posting, company.boardUrl);
       const job = held.get(key);
       if (job) {
         // A job added from a link keeps its own company name; a pulled one follows the watched company.
@@ -130,6 +146,7 @@ function writePostings(
         }
       } else if (suits({ ...posting, company: company.name }, preferences) && !dismissed.has(key)) {
         const row: JobRow = {
+          ...unappliedJob,
           id: `pull:${key}`,
           organizationId,
           company: company.name,
@@ -201,7 +218,7 @@ export function partsOfRead(
       (job) => job.listed && !onBoard.has(job.postingKey),
     );
     const writes: Array<PartWrite> = [
-      ...partsOf(keyed, (item) => sizeOfJob(boardFields(item.posting, company))).map(
+      ...partsOf(keyed, (item) => sizeOfJob(boardFields(item.posting, company.boardUrl))).map(
         (part): PartWrite =>
           (tx, current) =>
             writePostings(tx, current, part, preferences, at),

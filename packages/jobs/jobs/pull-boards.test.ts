@@ -7,7 +7,7 @@ import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
-import { pullBoards, pullBoardsDaily } from '@repo/jobs/jobs/pull-boards';
+import { pullBoards, pullBoardsHourly } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { readJobs } from '@repo/jobs/repo/jobs';
@@ -202,7 +202,7 @@ test('a link that is gone, and an answer of the wrong shape, each name their pro
   expect(after.companies.map((company) => company.lastProblem)).toEqual(['unreadable', 'gone']);
 });
 
-test('the daily schedule pulls each organization that watches a company, once a day', async () => {
+test('the hourly schedule pulls each organization that watches a company, once an hour', async () => {
   const boards = fakeBoards();
   boards.answer('https://jobs.ashbyhq.com/brindle', ashbyJson('brindle', [platform]));
   const after = await Effect.runPromise(
@@ -217,9 +217,9 @@ test('the daily schedule pulls each organization that watches a company, once a 
       // The pull asks for the rating of the jobs it found; the model is not connected, so none runs.
       yield* runJobs;
       yield* act(deleteJobServer, { id: 'pull:ashby:brindle:101' });
-      // Two asks in one day are one job.
-      yield* askForScheduledJobs([pullBoardsDaily]);
-      yield* askForScheduledJobs([pullBoardsDaily]);
+      // Two asks in one hour are one job.
+      yield* askForScheduledJobs([pullBoardsHourly]);
+      yield* askForScheduledJobs([pullBoardsHourly]);
       const ran = yield* runJobs;
       return { ran, state: yield* stored };
     }).pipe(Effect.provide(JobsTest(boards))),

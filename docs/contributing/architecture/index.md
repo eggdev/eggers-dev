@@ -137,7 +137,7 @@ The user journeys walk each user through the screens, one page each:
 - [A visitor asks a question](./visitor-asks-a-question.md): open it before
   you change the public page or the public chat
 - [The owner reviews jobs](./owner-reviews-jobs.md): open it before you change
-  the daily pull, the jobs list or the fit rating
+  the hourly pull, the jobs list or the fit rating
 - [The owner gets a resume](./owner-gets-a-resume.md): open it before you
   change how the studio writes a resume
 - [A stranger reaches the studio](./stranger-reaches-the-studio.md): open it

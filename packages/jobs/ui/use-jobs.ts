@@ -1,3 +1,5 @@
+import { contactRecord } from '@repo/jobs/contract/applications';
+import type { Contact } from '@repo/jobs/contract/applications';
 import {
   fitRecord,
   fitStatusId,
@@ -21,11 +23,7 @@ import { useRecord, useRecords } from '@repo/sync/ui/sync-provider';
  * order derives each time one changes.
  */
 
-/**
- * The order of the list: the best fit first where a job has a fit rating,
- * then the newest found. No job has a rating until the fit feature rates
- * jobs, so the order is the newest found first.
- */
+/** The newest found first. The Jobs list orders them its own way, with their fits. */
 function newestFirst(a: Job, b: Job): number {
   return b.foundAt.localeCompare(a.foundAt) || a.id.localeCompare(b.id);
 }
@@ -78,4 +76,11 @@ export function useModelConnected(): boolean | undefined {
 /** The resume of one job, or undefined before the first is asked for. */
 export function useResume(jobId: string): Resume | undefined {
   return useRecord(resumeRecord, jobId);
+}
+
+/** The contacts of one job, in the order the owner added them. */
+export function useContacts(jobId: string): ReadonlyArray<Contact> {
+  return useRecords(contactRecord)
+    .filter((contact) => contact.jobId === jobId)
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }

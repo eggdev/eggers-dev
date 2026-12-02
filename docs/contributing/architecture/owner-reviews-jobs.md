@@ -1,17 +1,18 @@
 # Journey: the owner reviews jobs
 
-The studio pulls jobs from the job boards of watched companies every day.
-The owner reviews them in the studio, sets the stage of each job, and adds a
-job by hand. The owner edits every part of jobs by hand, with no chat.
+The studio pulls jobs from the job boards of watched companies every hour.
+The owner reviews them in the studio, sets the stage of each job, adds a job
+by hand, and tracks each application: how they applied, the follow-up, the
+contacts and notes. The owner edits every part of jobs by hand, with no chat.
 
-| Question      | Answer                                                                         |
-| ------------- | ------------------------------------------------------------------------------ |
-| User          | The owner                                                                      |
-| Arrives from  | The Jobs place of the studio, or Home through "Show new jobs" or "Add a job"   |
-| Goal          | Find the jobs worth the effort, and keep track of each one                     |
-| Features      | Home, jobs                                                                     |
-| Messages sent | None. A job shows in the studio. It sends no email, push or text               |
-| Needs         | A daily schedule, a read of each watched job board, the model, the sync engine |
+| Question      | Answer                                                                           |
+| ------------- | -------------------------------------------------------------------------------- |
+| User          | The owner                                                                        |
+| Arrives from  | The Jobs place of the studio, or Home through "Show new jobs" or "Add a job"     |
+| Goal          | Find the jobs worth the effort, and keep track of each one                       |
+| Features      | Home, jobs                                                                       |
+| Messages sent | None. A job shows in the studio. It sends no email, push or text                 |
+| Needs         | An hourly schedule, a read of each watched job board, the model, the sync engine |
 
 ## Screens
 
@@ -24,26 +25,55 @@ job by hand. The owner edits every part of jobs by hand, with no chat.
 3. **The preferences.** Words that a title must hold, words that rule a title
    out, places to accept, a switch for remote jobs, and companies to leave
    out. Each list saves as the owner types. Empty lists keep every job.
-4. **The daily pull.** Once a day the server reads the board of each watched
-   company. It keeps the postings that suit the preferences, as jobs at Found.
+4. **The hourly pull.** Every hour the server reads the board of each watched
+   company, so a new posting reaches the owner while an application is among
+   the first. It keeps the postings that suit the preferences, as jobs at
+   Found.
 5. **"Pull now".** The button on the watching screen starts a pull at once.
    It stays off while a pull runs. A line counts the boards read so far.
-6. **The jobs list.** Each row shows the title, the company, the place, the
-   day it was found and its stage. A rated job also shows its score and its
-   recommendation, such as "7/10 · Apply". The newest job comes first.
+6. **The jobs list.** Each row shows the title, the company, the place, its
+   age and its stage. The age is "Posted 5h ago" from the board's own time,
+   "Seen 5h ago" when the board gives none, and "Added 5h ago" for a typed
+   job. A rated job also shows its score and its recommendation, such as
+   "7/10 · Apply". A posting under 72 hours old that the owner has not
+   applied for is marked "Fresh"; a deadline ahead says "Closes 12 Dec"; a
+   follow-up that is due says "Follow-up due", and a line above the list
+   counts them and opens Applications.
+   **The order.** Best fit is the default, and "Newest" switches it; the
+   address keeps the choice (`?order=newest`). Best fit ranks a job by its
+   score when it has a rating to show. A job with none (no rating, or a
+   failed one) ranks as 6.5 while it went up, or was seen, in the last 72
+   hours, so it sits after the jobs rated 7 and up, which the model says to
+   apply for, and before the rest; past 72 hours it ranks 0. A tie goes to
+   the newest, by the posting's time, else the time the studio saw it.
+   `orderedJobs` in `features/studio/components/jobs-list.ts` holds the
+   rule.
 7. **Filters and search.** The tabs All, Found, Saved, Applied, Interviewing
    and Closed show their counts. All leaves out Closed. A search looks at the
    company, the title and the place.
 8. **The stage.** The owner sets the stage from the row of the list, or on
    the job: Found, Saved, Applied, Interviewing or Closed.
-9. **One job.** It shows its facts, its stage, and a link that opens the
-   posting in a tab of its own. Its fit rating and the posting as plain text
-   follow.
-10. **"Add a job".** `/studio/jobs/add` takes a link to a posting on a
+9. **One job.** It shows its facts, what the board says (the age, the
+   deadline, the workplace, the kind of employment, the team and the pay),
+   its stage, and a link that opens the posting in a tab of its own. Its fit
+   rating and its resume follow, then the Application section: "How I
+   applied", "Applied on", and the follow-up with "Mark follow-up done" or
+   "Follow up in a week". The section shows at every stage with the same
+   fields and rows, so a stage change fills them in and moves nothing on
+   the page. The contacts, the notes and the posting as plain text close
+   the page.
+10. **Applications.** `/studio/jobs/applications`, from the line above the
+    list, shows the follow-ups that are due with "Mark done", the jobs at
+    each stage, how many applications reached Interviewing, overall and by
+    how the owner applied, and the median days from a posting going up to
+    the application. It reads the jobs on the device; `summaryOf` in
+    `packages/jobs/contract/application-summary.ts` counts them.
+11. **"Add a job".** `/studio/jobs/add` takes a link to a posting on a
     supported board, and the server reads it. For any other job, the owner
     types the company, the title, the place, a link and the posting.
-11. **Delete.** A delete at the foot of a job asks first. A later pull does
-    not add that posting again.
+12. **Delete.** A delete at the foot of a job asks first. A later pull does
+    not add that posting again. Its fit rating, resume and contacts go with
+    it.
 
 Home has three canned actions. "Add a project" opens the knowledge bank. "Add
 a job" opens the form. "Show new jobs" opens the list at Found.
@@ -64,32 +94,66 @@ a job" opens the form. "Show new jobs" opens the list at Found.
   the owner types its fields.
 - **Offline.** The list opens with what the device holds. A stage change
   waits in the queue. The pull runs on the server.
+- **No application yet.** The Application section is empty until the job
+  reaches Applied, which sets the day and the follow-up. Applications says
+  so when no job reached it.
+
+## Applications
+
+A stage change keeps the stage and its time in `history`. The first move to
+Applied or Interviewing sets `appliedAt`, and a move to Applied sets
+`followUpAt` 7 days later. `withStage` in `contract/applications.ts` does it,
+and the local change and the server both run it with the command's own
+time, so they agree. `jobs/edit-application` sets how the owner applied
+(`cold`, `referral`, `recruiter` or `other`), the day of the application, the
+follow-up and the notes; a time of `''` clears it, which is how "Mark done"
+works, and `followUpInDays` sets the follow-up from the command's own time.
+A follow-up is due while the job is at Applied and its day has passed. A
+reply counts when a job reached Interviewing, in its history or at its stage
+now; a job from before the history counts by its stage.
+
+The contacts are the record `JobContact`, one for each person, with the ID of
+its job: `name`, `kind` (`recruiter`, `hiring-manager`, `referral` or
+`other`), `email`, `profileUrl`, `notes` and `lastContactedAt`.
+`jobs/add-contact`, `jobs/edit-contact` and `jobs/remove-contact` write them;
+the server refuses a contact with no name, and an email or a link that is
+not one. "Contacted today" sends `contactedNow`, which takes the command's
+own time. A screen reads the clock only through `useDisplayClock` of
+`packages/sync/ui/clock.ts`, for an age or a due date.
 
 ## How it works
 
-Jobs is the package `packages/jobs`. Its six records are in the organization
-group, in `contract/jobs.ts`.
+Jobs is the package `packages/jobs`. Its records are in the organization
+group, in `contract/jobs.ts` and `contract/applications.ts`.
 
-| Record           | Fields                                                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `WatchedCompany` | `name`, `boardUrl`, and the last read: `lastReadAt`, `lastPostingCount`, `lastKeptCount`, `lastProblem`                                |
-| `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`, with the ID `preferences`                                                |
-| `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt`          |
-| `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                               |
-| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`, `bankVersion`, `requestedAt`, `ratedAt` |
-| `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                            |
+| Record           | Fields                                                                                                                                                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WatchedCompany` | `name`, `boardUrl`, and the last read: `lastReadAt`, `lastPostingCount`, `lastKeptCount`, `lastProblem`                                                                                                                                                                                            |
+| `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`, with the ID `preferences`                                                                                                                                                                                                            |
+| `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt`; the posting's `postedAt`, `closesAt`, `workplace`, `employment`, `department`, `pay`; the application's `history`, `appliedAt`, `appliedVia`, `followUpAt`, `notes` |
+| `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                                                                                                                                                                                           |
+| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`, `bankVersion`, `requestedAt`, `ratedAt`                                                                                                                                                             |
+| `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                                                                                                                                                                                        |
+| `JobContact`     | `jobId`, `name`, `kind`, `email`, `profileUrl`, `notes`, `lastContactedAt`                                                                                                                                                                                                                         |
 
 The tables are `jobs_companies`, `jobs_preferences`, `jobs_jobs`,
-`jobs_pulls`, `jobs_fits` and `jobs_fit_status`. A fifth table, `jobs_dismissed`, keeps the posting of each job
-the owner deleted. No record syncs it.
+`jobs_pulls`, `jobs_fits`, `jobs_fit_status`, `jobs_resumes` and
+`jobs_contacts`. One more table, `jobs_dismissed`, keeps the posting of each
+job the owner deleted. No record syncs it. The fields of a job that came
+after its first release are optional on the record, so an installed build
+reads a job without them, and their columns have defaults, so a job from
+before them reads as not applied.
 
-Ten commands write jobs, and the studio runs each one on the sync socket:
+These commands write jobs, and the studio runs each one on the sync socket:
 
 - `jobs/add-company`, `jobs/edit-company` and `jobs/remove-company`
 - `jobs/edit-preferences`
 - `jobs/pull-now`, which waits for the server
 - `jobs/add-job`, `jobs/edit-job`, `jobs/set-stage` and `jobs/delete-job`
 - `jobs/rate-job`, which waits for the server
+- `jobs/write-resume` and `jobs/edit-resume`
+- `jobs/edit-application`, `jobs/add-contact`, `jobs/edit-contact` and
+  `jobs/remove-contact`
 
 The local changes are in `commands/jobs.ts`, so
 the first screen loads one module for them.
@@ -103,9 +167,9 @@ Two jobs of the outbox do the work that reaches a job board:
 - `jobs/read-posting` reads the one posting of a job that the owner adds from
   a link.
 
-The schedule `jobs/pull-boards` asks for a pull once a day. Each UTC day has
-one job ID, so a server that restarts does not pull twice in a day. A server
-that sleeps at midnight UTC pulls at its first tick after it wakes. A pull of
+The schedule `jobs/pull-boards` asks for a pull every hour. Each hour has one
+job ID, so a server that restarts does not pull twice in an hour. A server
+that sleeps pulls at its first tick after it wakes. A pull of
 the schedule has no organization, so it pulls each one that watches a company.
 A package lists its schedules in `schedules` of `runtime/server.server.ts`.
 
@@ -122,17 +186,29 @@ A pull follows these rules:
 - A pull never writes a stage. A closed job stays closed.
 - A posting of a deleted job is in `jobs_dismissed`, and no pull adds it again.
 - A job whose posting left its board gets `listed` false, and stays.
+- It keeps the details each board gives beside the text: the time the
+  posting went up (Greenhouse `first_published`, Lever `createdAt`, Ashby
+  `publishedAt`), the Greenhouse `application_deadline`, the workplace, the
+  kind of employment, the team and the pay (Greenhouse `pay_input_ranges`,
+  Lever `salaryRange`, Ashby `compensation`). A detail a board does not give
+  stays empty. Greenhouse's `updated_at` moves with each edit, so it never
+  stands in for the time a posting went up. The Greenhouse documentation
+  names `first_published` and `application_deadline` only on one job, but
+  the list sends them too, so a pull still reads each board once. A changed
+  detail updates the job, as a changed text does. No board takes an
+  "updated since", so each pull reads the whole board and compares by the
+  posting key.
 
 ### Outside services
 
 The server calls the public JSON APIs of three job boards. Each one needs no
 key. `service/postings.ts` holds the shape of each one.
 
-| Provider   | Board link                                                       | API that the server reads                                         |
-| ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Greenhouse | `boards.greenhouse.io/<name>`, `job-boards.greenhouse.io/<name>` | `boards-api.greenhouse.io/v1/boards/<name>/jobs?content=true`     |
-| Lever      | `jobs.lever.co/<name>`, `jobs.eu.lever.co/<name>`                | `api.lever.co/v0/postings/<name>?mode=json`, or `api.eu.lever.co` |
-| Ashby      | `jobs.ashbyhq.com/<name>`                                        | `api.ashbyhq.com/posting-api/job-board/<name>`                    |
+| Provider   | Board link                                                       | API that the server reads                                                           |
+| ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Greenhouse | `boards.greenhouse.io/<name>`, `job-boards.greenhouse.io/<name>` | `boards-api.greenhouse.io/v1/boards/<name>/jobs?content=true&pay_transparency=true` |
+| Lever      | `jobs.lever.co/<name>`, `jobs.eu.lever.co/<name>`                | `api.lever.co/v0/postings/<name>?mode=json`, or `api.eu.lever.co`                   |
+| Ashby      | `jobs.ashbyhq.com/<name>`                                        | `api.ashbyhq.com/posting-api/job-board/<name>?includeCompensation=true`             |
 
 `boardOf` in `contract/boards.ts` reads a link, and the studio and the server
 both run it. The server builds each address from the board name, on the fixed
@@ -150,9 +226,9 @@ text, and never renders it as HTML.
 
 ## What is public
 
-Nothing. The package declares no route, and the public page reads no job.
-`GET /public/bank` and the page data of `/` hold no job, preference, watched
-company or fit rating.
+Nothing. The package declares no route, and the public page and the public
+chat read no job. `GET /public/bank` and the page data of `/` hold no job,
+preference, watched company, fit rating, contact or note.
 
 ## Fit
 
@@ -171,7 +247,11 @@ Only the server writes a `Fit` record. The model call is in
 - A job the owner types with a posting, and a job read from its link, ask
   for a rating by themselves.
 - A pull asks for `jobs/rate-new`. It rates the newest jobs the pull found,
-  at most 25, two at a time. A job with a rating is left alone.
+  at most 25, two at a time. A job with a rating is left alone. Since a pull
+  runs each hour, it also stops at 100 ratings in 24 hours, counted by the
+  `requested_at` of the fits, so the model's cost and the gateway's limit of
+  120 requests in 10 minutes stay in reach. A job past the cap has no rating
+  until the owner asks for one.
 - A rating the server starts by itself does nothing when the model is not
   connected or the bank holds no fact.
 - A rating that runs already is not started twice. A rating that runs again
@@ -270,14 +350,24 @@ for it.
 ## Resume
 
 The resume of a job belongs to the
-[resume](../../product/features/resume.md) feature. The job screen does not
-show one yet, and the list order reads no fit rating.
+[resume](../../product/features/resume.md) feature.
 
 ## Proves
 
 `features/studio/journeys/jobs-by-hand.journey.ts` adds two jobs by hand. It
-saves one and closes the other. A second browser context shows both at their
-stages. `/` and `GET /public/bank` hold no word of either job.
+moves one to Applied, sets how the owner applied, moves the follow-up to a
+day that passed and sees "Follow-up due" on the job and in the list, adds a
+contact with Enter and marks it contacted, and marks the follow-up done from
+Applications. It closes the other job. A second browser context shows both
+at their stages. `/` and `GET /public/bank` hold no word of either job or of
+the contact.
+
+`packages/jobs/commands/applications.test.ts` proves the history, the
+application time and the follow-up on the device and on the server, the
+rules of a contact, and that a deleted job takes its contacts.
+`packages/jobs/jobs/pull-details.test.ts` proves the posting details of each
+board, and `packages/jobs/jobs/rate-cap.test.ts` the cap of 100 ratings a
+day.
 
 `features/studio/journeys/nothing-invented.pw.ts` keeps an invented bank and
 adds a job. With the model connected, each fact under a strength is one of the
@@ -299,5 +389,6 @@ a pull through the socket of the whole API.
 
 - The studio pulls only from watched companies. It never searches all job
   boards.
-- No job, preference, watched company or fit rating reaches the public page.
+- No job, preference, watched company, fit rating, contact or note reaches
+  the public page or the public chat.
 - Each fact under a strength is a fact that the bank holds.

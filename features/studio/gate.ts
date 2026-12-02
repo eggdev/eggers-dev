@@ -10,11 +10,18 @@ export const studioPaths = {
   watching: '/studio/jobs/watching',
   /** The form that adds a job by hand. */
   addJob: '/studio/jobs/add',
+  /** The summary of the owner's applications. */
+  applications: '/studio/jobs/applications',
   bank: '/studio/bank',
   profile: '/studio/profile',
-  /** Jobs at one stage filter. `all` is the plain list. */
-  jobsAt: (stage: string) =>
-    stage === 'all' ? '/studio/jobs' : (`/studio/jobs?stage=${stage}` as const),
+  /** Jobs at one stage filter and in one order. `all` and best fit are the plain list. */
+  jobsAt: (stage: string, order = 'fit') => {
+    const query = [
+      stage === 'all' ? '' : `stage=${stage}`,
+      order === 'fit' ? '' : `order=${order}`,
+    ].filter(Boolean);
+    return query.length === 0 ? '/studio/jobs' : (`/studio/jobs?${query.join('&')}` as const);
+  },
   job: (id: string) => `/studio/jobs/${encodeURIComponent(id)}` as const,
   project: (id: string) => `/studio/bank/${id}` as const,
   role: (id: string) => `/studio/bank/role/${id}` as const,
@@ -22,7 +29,14 @@ export const studioPaths = {
 
 /** Each address in the studio. */
 export type StudioHref =
-  | (typeof studioPaths)['home' | 'jobs' | 'watching' | 'addJob' | 'bank' | 'profile']
+  | (typeof studioPaths)[
+      | 'home'
+      | 'jobs'
+      | 'watching'
+      | 'addJob'
+      | 'applications'
+      | 'bank'
+      | 'profile']
   | ReturnType<(typeof studioPaths)['jobsAt' | 'job' | 'project' | 'role']>;
 
 /**
