@@ -12,12 +12,16 @@ import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { removeCompanyServer } from '@repo/jobs/commands/remove-company.server';
 import { removeContactServer } from '@repo/jobs/commands/remove-contact.server';
+import { setSourceServer } from '@repo/jobs/commands/set-source.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
 import { jobsContract } from '@repo/jobs/contract/jobs';
 import { pullBoards, pullBoardsHourly } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, checkModelOften, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import { readCatalog, readCatalogOften } from '@repo/jobs/jobs/read-catalog';
+import { readHackerNews, readHackerNewsDaily } from '@repo/jobs/jobs/read-hn';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
+import { readX, readXOften } from '@repo/jobs/jobs/read-x';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { migrations } from '@repo/jobs/repo/migrations';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -31,9 +35,10 @@ export function migrateJobs(db: DrizzleDatabase) {
 
 /**
  * The server half of the jobs package: the server change of each command,
- * its jobs with the hourly pull, the fit ratings and the check of the model,
- * and its migrations. It has no HTTP route, so nothing of jobs is public. The
- * jobs need `JobBoards` and `Model`, which the composition root of the API
+ * its jobs with the hourly pull, the reads of the catalog, Hacker News and
+ * X, the fit ratings and the check of the model, and its migrations. It has
+ * no HTTP route, so nothing of jobs is public. The jobs need `JobBoards`,
+ * `HackerNews`, `XPosts` and `Model`, which the composition root of the API
  * provides. The server app lists it in `packages`.
  */
 export const jobsServer = serverPackage(jobsContract, {
@@ -54,8 +59,19 @@ export const jobsServer = serverPackage(jobsContract, {
     addContactServer,
     editContactServer,
     removeContactServer,
+    setSourceServer,
   ],
-  jobs: [pullBoards, readPosting, writeResumes, rateJobs, rateNewJobs, checkModel],
-  schedules: [pullBoardsHourly, checkModelOften],
+  jobs: [
+    pullBoards,
+    readPosting,
+    writeResumes,
+    rateJobs,
+    rateNewJobs,
+    checkModel,
+    readCatalog,
+    readHackerNews,
+    readX,
+  ],
+  schedules: [pullBoardsHourly, checkModelOften, readCatalogOften, readHackerNewsDaily, readXOften],
   migrate: migrateJobs,
 });

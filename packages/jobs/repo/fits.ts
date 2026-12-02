@@ -6,13 +6,17 @@ import {
   recommendations,
 } from '@repo/jobs/contract/jobs';
 import type { Fit, FitStatus } from '@repo/jobs/contract/jobs';
+import { holdsPhrase } from '@repo/jobs/contract/preferences';
 import { fitProblems } from '@repo/jobs/contract/problems';
+import { sourceIds } from '@repo/jobs/contract/sources';
+import { findPreferences } from '@repo/jobs/repo/jobs';
 import { jobsFitStatus, jobsFits, jobsJobs } from '@repo/jobs/repo/schema';
 import type { FitRow, FitStatusRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
+import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, count, desc, eq, getTableName, gte, ne, notExists } from 'drizzle-orm';
+import { and, count, desc, eq, getTableName, gte, ne, notExists, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -95,36 +99,88 @@ export function deleteFitRow(db: DrizzleDatabase, organizationId: string, jobId:
     .returning();
 }
 
+/** The sources whose jobs a rating of found jobs takes: the pull and the three discovery sources. */
+const foundSources = ['pull', ...sourceIds];
+
+const day = 24 * 60 * 60 * 1000;
+
+/** How well a title matches the title words: each word it holds counts its own words. */
+export function titleMatchOf(title: string, titleWords: ReadonlyArray<string>): number {
+  return titleWords
+    .filter((word) => holdsPhrase(title, word))
+    .reduce((sum, word) => sum + word.trim().split(/\s+/u).length, 0);
+}
+
+/** A found job as the queue of ratings orders it. */
+export type Queued = {
+  readonly id: string;
+  readonly title: string;
+  readonly postedAt: Date | null;
+  readonly foundAt: Date;
+};
+
 /**
- * The newest pulled jobs found at or after `since` that have posting text
- * and no fit rating yet, newest first, at most `limit` of them.
+ * The order of the ratings: the freshest day first, by the board's own time
+ * of the posting or else the time it was found; within a day, the best
+ * title match first; then the newest.
  */
-export function unratedPulledJobs(
+export function ratingOrder(jobs: ReadonlyArray<Queued>, titleWords: ReadonlyArray<string>) {
+  const timeOf = (job: Queued) => (job.postedAt ?? job.foundAt).getTime();
+  return jobs.toSorted(
+    (a, b) =>
+      Math.floor(timeOf(b) / day) - Math.floor(timeOf(a) / day) ||
+      titleMatchOf(b.title, titleWords) - titleMatchOf(a.title, titleWords) ||
+      timeOf(b) - timeOf(a) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+/** How many found jobs the queue reads to choose from: more than one run rates. */
+const queueWindow = 200;
+
+/**
+ * The found jobs, of the pull, the catalog, Hacker News or X, found at or
+ * after `since`, that have posting text and no fit rating yet, at most
+ * `limit` of them, in the order of `ratingOrder`.
+ */
+export function unratedFoundJobs(
   db: DrizzleDatabase,
   organizationId: string,
   since: Date,
   limit: number,
 ) {
-  return db
-    .select({ id: jobsJobs.id })
-    .from(jobsJobs)
-    .where(
-      and(
-        eq(jobsJobs.organizationId, organizationId),
-        eq(jobsJobs.source, 'pull'),
-        gte(jobsJobs.foundAt, since),
-        ne(jobsJobs.posting, ''),
-        notExists(
-          db
-            .select({ id: jobsFits.id })
-            .from(jobsFits)
-            .where(and(eq(jobsFits.organizationId, organizationId), eq(jobsFits.id, jobsJobs.id))),
+  return Effect.gen(function* () {
+    const preferences = yield* findPreferences(db, organizationId);
+    const rows = yield* db
+      .select({
+        id: jobsJobs.id,
+        title: jobsJobs.title,
+        postedAt: jobsJobs.postedAt,
+        foundAt: jobsJobs.foundAt,
+      })
+      .from(jobsJobs)
+      .where(
+        and(
+          eq(jobsJobs.organizationId, organizationId),
+          inJson(jobsJobs.source, foundSources),
+          gte(jobsJobs.foundAt, since),
+          ne(jobsJobs.posting, ''),
+          notExists(
+            db
+              .select({ id: jobsFits.id })
+              .from(jobsFits)
+              .where(
+                and(eq(jobsFits.organizationId, organizationId), eq(jobsFits.id, jobsJobs.id)),
+              ),
+          ),
         ),
-      ),
-    )
-    .orderBy(desc(jobsJobs.foundAt), jobsJobs.id)
-    .limit(limit)
-    .pipe(Effect.map((rows) => rows.map((row) => row.id)));
+      )
+      .orderBy(desc(sql`coalesce(${jobsJobs.postedAt}, ${jobsJobs.foundAt})`), jobsJobs.id)
+      .limit(queueWindow);
+    return ratingOrder(rows, preferences?.titleWords ?? [])
+      .slice(0, limit)
+      .map((row) => row.id);
+  });
 }
 
 /**

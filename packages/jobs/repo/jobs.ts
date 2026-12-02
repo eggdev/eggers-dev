@@ -1,6 +1,7 @@
 import { howApplied, stages, workplaces } from '@repo/jobs/contract/applications';
 import {
   jobRecord,
+  jobSources,
   preferencesId,
   preferencesRecord,
   pullId,
@@ -91,7 +92,7 @@ export function jobToRecord(row: JobRow): Job {
     place: row.place,
     posting: row.posting,
     url: row.url,
-    source: oneOf(['typed', 'pull', 'link'] as const, row.source),
+    source: oneOf(['typed', ...jobSources] as const, row.source),
     postingKey: row.postingKey,
     companyId: row.companyId,
     stage: oneOf(stages, row.stage),

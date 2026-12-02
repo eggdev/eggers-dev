@@ -1,6 +1,7 @@
 import init from '@repo/jobs/repo/migrations/20261201022858_init/migration.sql';
 import fitTechnologies from '@repo/jobs/repo/migrations/20261201212704_fit_technologies/migration.sql';
 import applicationTracking from '@repo/jobs/repo/migrations/20261202032719_application_tracking/migration.sql';
+import discoverySources from '@repo/jobs/repo/migrations/20261202043307_discovery_sources/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
@@ -11,4 +12,5 @@ export const migrations = {
   '20261201022858_init': init,
   '20261201212704_fit_technologies': fitTechnologies,
   '20261202032719_application_tracking': applicationTracking,
+  '20261202043307_discovery_sources': discoverySources,
 };

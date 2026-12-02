@@ -134,6 +134,37 @@ export const jobsPulls = sqliteTable(
 export type PullRow = typeof jobsPulls.$inferSelect;
 
 /**
+ * The sources that find jobs past the watched companies: one row for each
+ * organization and source, with the source's ID (`catalog`, `hn` or `x`).
+ * `cursor` marks how far the source read: the key of the last catalog board
+ * read today, the HN thread and the time of its last comment read, or the
+ * ID of the newest X post read. `cycle_started_at` is when the catalog's
+ * daily read began, and `progress` how many of its boards that read has
+ * done. `day` is the UTC day of `day_reads`, the posts of X read that day,
+ * which holds the X source under its daily cap.
+ */
+export const jobsSources = sqliteTable(
+  'jobs_sources',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    enabled: flag('enabled').notNull().default(true),
+    available: flag('available').notNull().default(true),
+    lastReadAt: at('last_read_at'),
+    problem: text('problem').notNull().default(''),
+    cursor: text('cursor').notNull().default(''),
+    cycleStartedAt: at('cycle_started_at'),
+    progress: integer('progress').notNull().default(0),
+    total: integer('total').notNull().default(0),
+    day: text('day').notNull().default(''),
+    dayReads: integer('day_reads').notNull().default(0),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type SourceRow = typeof jobsSources.$inferSelect;
+
+/**
  * The postings of jobs that the owner deleted. A pull skips each one, so a
  * deleted job never comes back. It is server data: no record syncs it.
  */

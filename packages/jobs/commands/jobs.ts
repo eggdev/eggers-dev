@@ -23,6 +23,7 @@ import {
   setStage,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
+import { blankSource, setSource, sourceRecord } from '@repo/jobs/contract/sources';
 import { localChange } from '@repo/sync/contract/command';
 
 /*
@@ -191,4 +192,9 @@ export const editContactLocal = localChange(editContact, (draft, input) => {
 
 export const removeContactLocal = localChange(removeContact, (draft, input) => {
   draft.remove(contactRecord, input.id);
+});
+
+export const setSourceLocal = localChange(setSource, (draft, input) => {
+  const current = draft.get(sourceRecord, input.id) ?? blankSource(input.id);
+  draft.put(sourceRecord, { ...current, enabled: input.enabled, updatedAt: input.at });
 });

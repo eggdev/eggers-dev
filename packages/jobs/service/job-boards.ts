@@ -1,6 +1,6 @@
 import type { Board } from '@repo/jobs/contract/boards';
 import { boardApiUrl, onePostingOf, postingApiUrl, postingsOf } from '@repo/jobs/service/postings';
-import type { Posting } from '@repo/jobs/service/postings';
+import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Context, Effect, Layer } from 'effect';
 
@@ -13,7 +13,11 @@ import { Context, Effect, Layer } from 'effect';
 export class JobBoards extends Context.Service<
   JobBoards,
   {
-    readonly readBoard: (board: Board) => Effect.Effect<ReadonlyArray<Posting>, BoardUnread>;
+    /** The postings of a board. With `keep`, only those it takes, the rest never read in full. */
+    readonly readBoard: (
+      board: Board,
+      keep?: KeepPosting,
+    ) => Effect.Effect<ReadonlyArray<Posting>, BoardUnread>;
     readonly readPosting: (board: Board) => Effect.Effect<Posting, BoardUnread>;
   }
 >()('jobs/JobBoards') {}
@@ -41,14 +45,14 @@ function problemOfStatus(status: number): BoardUnread['problem'] {
  * a time limit, no redirect and a size limit. The address is built from a
  * board name, on the fixed host of its provider.
  */
-function readJson(url: string) {
+export function readJson(url: string, headers: Record<string, string> = {}) {
   return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: (signal) =>
         fetch(url, {
           signal,
           redirect: 'manual',
-          headers: { accept: 'application/json', 'user-agent': userAgent },
+          headers: { accept: 'application/json', 'user-agent': userAgent, ...headers },
         }),
       catch: (cause) => unread('no-answer', `The request to ${url} failed: ${String(cause)}`),
     });
@@ -83,10 +87,10 @@ function readJson(url: string) {
 
 /** The job boards through the public API of each provider. */
 export const JobBoardsLive = Layer.succeed(JobBoards)({
-  readBoard: (board) =>
+  readBoard: (board, keep) =>
     readJson(boardApiUrl(board)).pipe(
       Effect.flatMap((json) => {
-        const postings = postingsOf(board, json);
+        const postings = postingsOf(board, json, keep);
         return postings
           ? Effect.succeed(postings)
           : Effect.fail(
