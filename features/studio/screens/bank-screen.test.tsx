@@ -47,4 +47,64 @@ test('the bank screen paints from a warm pool with no request', () => {
     bankClient.contract,
   );
   expect(html).toContain('Ledgerline');
+  // With no side project yet, its group shows only its heading.
+  expect(html).toContain('Side projects');
+  expect(html).toContain('None yet. Add your own work, such as an app you built.');
+});
+
+test('side projects show in their own group, apart from the roles and from the projects of no employer', () => {
+  const html = renderWarm(
+    () => (
+      <StudioRouterProvider router={router}>
+        <BankScreen />
+      </StudioRouterProvider>
+    ),
+    poolState({
+      lastSyncId: 1,
+      tables: {
+        Role: [role, { ...role, id: 's1', kind: 'side', employer: 'Basketball', title: 'Creator' }],
+        Project: [
+          {
+            id: 'p1',
+            roleId: 's1',
+            name: 'Shot tracker',
+            context: '',
+            action: '',
+            result: '',
+            learning: '',
+            private: false,
+            createdAt: at,
+            updatedAt: at,
+          },
+          {
+            id: 'p2',
+            roleId: '',
+            name: 'Garden sensor',
+            context: '',
+            action: '',
+            result: '',
+            learning: '',
+            private: false,
+            createdAt: at,
+            updatedAt: at,
+          },
+        ],
+      },
+      groups: ['org:org-test'],
+    }),
+    bankClient.localChanges,
+    bankClient.contract,
+  );
+  const order = [
+    'Ledgerline',
+    'Side projects',
+    'Basketball',
+    'Shot tracker',
+    'No employer',
+    'Garden sensor',
+  ];
+  const positions = order.map((text) => html.indexOf(text));
+  expect(positions.every((index) => index >= 0)).toBe(true);
+  expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+  expect(html).toContain('1 role, 1 side project, 2 projects');
 });

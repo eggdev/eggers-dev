@@ -1,8 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
-import { FieldEdit, SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
+import { FieldEdit, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import {
   FormSection,
-  MonthField,
   PrivateSwitch,
   factsLabel,
   projectsLabel,
@@ -21,132 +20,35 @@ import {
   EmptyState,
   PrivateMark,
   detailColumn,
-  externalLink,
   useOnePress,
 } from '@features/studio/components/parts';
-import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
+import { RoleFields } from '@features/studio/components/role-fields';
+import type { RoleEdit } from '@features/studio/components/role-fields';
+import { useStudioRouter } from '@features/studio/components/studio-router';
 import { TechnologySummary } from '@features/studio/components/technology-chips';
 import { studioPaths } from '@features/studio/gate';
 import { addProject, deleteRole, editRole } from '@repo/bank/contract/bank';
-import type { Role } from '@repo/bank/contract/bank';
-import { datesProblem, websiteLabel, websiteOf, websiteProblem } from '@repo/bank/contract/checks';
 import { roleChecks } from '@repo/bank/contract/coach';
-import { bankLimits } from '@repo/bank/contract/limits';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { useBank, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
-import { cn } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { List, ListLink } from '@repo/design-system/ui/list';
-import { Switch } from '@repo/design-system/ui/switch';
 import { Text } from '@repo/design-system/ui/text';
 import { mayFocusField } from '@repo/design-system/ui/text-field';
 import { useCommand, useStampedCommand } from '@repo/sync/ui/sync-provider';
-import { use, useState } from 'react';
 import { View } from 'react-native';
 
 const back = { label: 'Knowledge bank', href: studioPaths.bank } as const;
 
-/** The edit of one role: the fields that change. */
-type RoleEdit = Partial<
-  Pick<
-    Role,
-    'employer' | 'website' | 'title' | 'standardTitle' | 'location' | 'legalName' | 'start' | 'end'
-  >
->;
-
-/**
- * The dates of a role: the start, whether the owner works there now, and the
- * end. Turning "I work here now" off shows the end, and saves nothing until
- * the owner picks a month: until then the role still reads as held now.
- */
-function Dates({ role, save }: { readonly role: Role; readonly save: (edit: RoleEdit) => void }) {
-  const [leaving, setLeaving] = useState(false);
-  const edited = use(FieldEdit);
-  const current = role.end === '' && !leaving;
-  return (
-    <>
-      <MonthField
-        label="Start"
-        value={role.start}
-        save={(start) => save({ start })}
-        problemOf={(start) => datesProblem({ start, end: role.end })}
-      />
-      <Switch
-        label="I work here now"
-        hint="On means the role has no end."
-        checked={current}
-        onCheckedChange={(now) => {
-          edited?.();
-          setLeaving(!now);
-          if (now && role.end !== '') {
-            save({ end: '' });
-          }
-        }}
-      />
-      {current ? null : (
-        <MonthField
-          label="End"
-          hint={
-            role.end === ''
-              ? 'Choose the month you left. Until you do, the role reads as one you hold now.'
-              : undefined
-          }
-          value={role.end}
-          save={(end) => save({ end })}
-          problemOf={(end) => datesProblem({ start: role.start, end })}
-        />
-      )}
-    </>
-  );
-}
-
-/**
- * The employer's website: a field that takes a bare domain or a whole link
- * and saves its origin, and a link to the saved site that opens a new tab.
- * While the owner types, the link keeps the site it had when the edit
- * began, and it follows the store once the field shows the store again. So
- * the link changes when the owner leaves the field, not mid-word, and the
- * fields under it do not move while the owner types.
- */
-function Website({ role, save }: { readonly role: Role; readonly save: (edit: RoleEdit) => void }) {
-  const { ExternalLink } = useStudioRouter();
-  const stored = role.website ?? '';
-  const [atEditStart, setAtEditStart] = useState<string | null>(null);
-  const linked = atEditStart ?? stored;
-  const href = webAddressOf(linked);
-  return (
-    <View className="gap-1">
-      <SavedField
-        label="Website"
-        hint="The employer's site, such as nba.com."
-        value={stored}
-        save={(website) => save({ website })}
-        onDraft={(text) => setAtEditStart((before) => (text === null ? null : (before ?? stored)))}
-        problemOf={websiteProblem}
-        storedOf={(text) => websiteOf(text) ?? text.trim()}
-        maxLength={bankLimits.website}
-        inputMode="url"
-        autoComplete="url"
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-      />
-      {href ? (
-        <ExternalLink href={href} className={cn(externalLink, 'self-start')}>
-          {websiteLabel(linked)}
-          <Icon name="arrow-up-right" className="text-fg-muted" />
-        </ExternalLink>
-      ) : null}
-    </View>
-  );
-}
-
 /**
  * One role: its employer and the employer's website, its title and dates,
  * its "Private" mark, its projects, and a delete that names what goes with
- * it. Each field saves on its own, as in the profile form. "Import" beside
+ * it. The switch "Side project" makes it the owner's own project: the
+ * employer reads as its name and the title as the owner's part, and the
+ * fields that only an employer has go away. Each field saves on its own, as in the profile form. "Import" beside
  * "Add a project" adds the projects of a mined block to this role, and the
  * report of that import shows here. A new role opens with the employer
  * field ready. A role that this visit added, and that the
@@ -205,6 +107,8 @@ export function RoleScreen({ id }: { readonly id: string }) {
   const save = (change: RoleEdit) => track(edit({ id: role.id, ...change }));
   const facts = projects.reduce((sum, project) => sum + project.facts.length, 0);
   const blank = role.employer === '' && role.title === '';
+  const side = isSideRole(role);
+  const noun = side ? 'side project' : 'role';
   const goes =
     projects.length === 0
       ? ''
@@ -213,7 +117,7 @@ export function RoleScreen({ id }: { readonly id: string }) {
     <FieldEdit value={touch}>
       <OnLeave run={leave} />
       <PlaceScreen
-        title={role.employer.trim() || 'New role'}
+        title={role.employer.trim() || (side ? 'New side project' : 'New role')}
         back={back}
         scrollKey={`role-${role.id}`}
         contentClassName={detailColumn}
@@ -221,75 +125,29 @@ export function RoleScreen({ id }: { readonly id: string }) {
       >
         <View className="gap-1">
           <Text variant="caption" tone="muted" className="text-pretty">
-            A time of work at one employer. Your public chat answers from it unless you mark it
-            private.
+            {side
+              ? 'Your own work, apart from any employer, such as an app you built. Your public chat answers from it unless you mark it private.'
+              : 'A time of work at one employer. Your public chat answers from it unless you mark it private.'}
           </Text>
           <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
         </View>
         <ImportReport place={role.id} />
-        <FormSection title="Role">
-          <SavedField
-            label="Employer"
-            value={role.employer}
-            save={(employer) => save({ employer })}
-            maxLength={bankLimits.employer}
-            autoComplete="organization"
-            autoCapitalize="words"
-            autoCorrect={false}
-            spellCheck={false}
-            autoFocus={mayFocusField(blank)}
-          />
-          <Website role={role} save={save} />
-          <SavedField
-            label="Legal name"
-            hint="The employer's name on a resume, such as Acme, Inc. Leave it empty to use the employer."
-            value={role.legalName ?? ''}
-            save={(legalName) => save({ legalName })}
-            maxLength={bankLimits.employer}
-            autoComplete="off"
-            autoCapitalize="words"
-            autoCorrect={false}
-            spellCheck={false}
-          />
-          <SavedField
-            label="Title"
-            hint="Your title there, such as Member of Technical Staff."
-            value={role.title}
-            save={(title) => save({ title })}
-            maxLength={bankLimits.title}
-            autoComplete="organization-title"
-          />
-          <SavedField
-            label="Standard title"
-            hint="The title other companies use for the same work, such as Senior Software Engineer. Recruiters' parsers match on it."
-            value={role.standardTitle ?? ''}
-            save={(standardTitle) => save({ standardTitle })}
-            maxLength={bankLimits.title}
-            autoComplete="off"
-            autoCapitalize="words"
-          />
-          <SavedField
-            label="Location"
-            hint="Where you worked: a city and region, such as Berlin, Germany, or Remote."
-            value={role.location ?? ''}
-            save={(location) => save({ location })}
-            maxLength={bankLimits.location}
-            autoComplete="off"
-            autoCapitalize="words"
-          />
-          <Dates role={role} save={save} />
+        <FormSection title={side ? 'Side project' : 'Role'}>
+          <RoleFields role={role} save={save} autoFocus={mayFocusField(blank)} />
           <PrivateSwitch
             record="role"
             id={role.id}
             stored={role.private}
-            hint="Keeps this role, its projects and their facts off your public page. The studio still uses them."
+            hint={`Keeps this ${noun}, its projects and their facts off your public page. The studio still uses them.`}
             track={track}
           />
         </FormSection>
-        <CoachList
-          checks={roleChecks(role)}
-          done="This role has a standard title, so a recruiter's parser can match it."
-        />
+        {side ? null : (
+          <CoachList
+            checks={roleChecks(role)}
+            done="This role has a standard title, so a recruiter's parser can match it."
+          />
+        )}
         <FormSection
           title="Projects"
           action={
@@ -323,7 +181,13 @@ export function RoleScreen({ id }: { readonly id: string }) {
               No projects yet. A project is a named piece of work, told in four parts.
             </Text>
           ) : (
-            <List aria-label={`Projects at ${role.employer.trim() || 'this role'}`}>
+            <List
+              aria-label={
+                side
+                  ? `Projects of ${role.employer.trim() || 'this side project'}`
+                  : `Projects at ${role.employer.trim() || 'this role'}`
+              }
+            >
               {projects.map(({ project, facts: projectFacts }) => (
                 <Link key={project.id} href={studioPaths.project(project.id)}>
                   <ListLink className="items-start desktop:px-4">
@@ -360,8 +224,8 @@ export function RoleScreen({ id }: { readonly id: string }) {
         </FormSection>
         <View className="mt-6 gap-3 border-t border-line pt-6">
           <InlineConfirm
-            label="Delete role"
-            question={`Delete this role${goes}?`}
+            label={`Delete ${noun}`}
+            question={`Delete this ${noun}${goes}?`}
             className="self-start"
             onConfirm={() => {
               track(remove({ id: role.id }));

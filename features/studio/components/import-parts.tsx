@@ -142,14 +142,19 @@ function Body({ children }: { readonly children: ReactNode }) {
   return <View className="gap-3 pb-2 pl-8">{children}</View>;
 }
 
-/** The role of a block on the bank: a new role with its tick, or the role in the bank it matched. */
+/**
+ * The role of a block on the bank: a new role with its tick, or the role in
+ * the bank it matched. A side project says so, and names no employer.
+ */
 export function RoleCard(props: TickProps) {
   const { role } = props.preview;
   if (!role) {
     return null;
   }
   const { value } = role;
+  const side = value.kind === 'side';
   const details = [
+    ...(side ? ['Side project'] : []),
     value.title,
     value.standardTitle,
     value.location,
@@ -163,7 +168,9 @@ export function RoleCard(props: TickProps) {
       <Card>
         <View className="gap-1 py-2">
           <Text variant="label" className="font-semibold">
-            {`${role.ambiguous.length} roles at ${value.employer.trim()} start in the same month`}
+            {side
+              ? `${role.ambiguous.length} side projects named ${value.employer.trim()} start in the same month`
+              : `${role.ambiguous.length} roles at ${value.employer.trim()} start in the same month`}
           </Text>
           <FieldError id="role-ambiguous">{pickARole}</FieldError>
         </View>
@@ -176,16 +183,23 @@ export function RoleCard(props: TickProps) {
       <Card>
         <View className="gap-1 py-2">
           <Text variant="label" className="font-semibold">
-            {`Adds to your existing role at ${role.match.employer.trim()}`}
+            {side
+              ? `Adds to your existing side project ${role.match.employer.trim()}`
+              : `Adds to your existing role at ${role.match.employer.trim()}`}
           </Text>
-          <Note>{`${at ? `${at}. ` : ''}The role stays as it is. Its projects below go to it.`}</Note>
+          <Note>{`${at ? `${at}. ` : ''}The ${side ? 'side project' : 'role'} stays as it is. Its projects below go to it.`}</Note>
         </View>
       </Card>
     );
   }
   return (
     <Card>
-      <ItemTick {...props} item={roleKey} label={value.employer.trim() || 'Role'} strong />
+      <ItemTick
+        {...props}
+        item={roleKey}
+        label={value.employer.trim() || (side ? 'Side project' : 'Role')}
+        strong
+      />
       <Body>
         {details ? <Note>{details}</Note> : null}
         <Part label="Legal name" text={value.legalName} />

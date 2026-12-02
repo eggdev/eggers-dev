@@ -31,6 +31,7 @@ How to write a bullet:
 - Cite every fact that the bullet uses. A bullet that states more than its facts is thrown away, and the fact as written takes its place.
 - Pick the facts that answer the posting best, the most relevant first, and leave out the rest. Leave out what the person learned: a resume shows outcomes.
 - Write no heading, date, name or contact detail. The studio adds them from the bank.
+- A side project is the person's own work, not a job. Never write it as an employer, a job or a title, such as "Worked at" or "Employed by". The studio puts its bullets under Projects.
 
 Example. Facts: [F1] Moved the deploy pipeline from Jenkins to GitHub Actions. [F2] Deploys went from 40 minutes to 8 minutes.
 Good: {"part": "Result", "text": "Cut deploy time from 40 to 8 minutes by moving the CI/CD pipeline from Jenkins to GitHub Actions", "facts": ["F1", "F2"]}

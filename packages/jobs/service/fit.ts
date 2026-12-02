@@ -1,5 +1,6 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import { fitCheckLimits, gapTypes, gradeOf } from '@repo/jobs/contract/fit-checks';
 import type { FitChecks, GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
@@ -71,6 +72,7 @@ Answer with:
 
 Rules:
 - Say only what the bank says. Never invent a number, a title, a date, an employer or a skill.
+- A side project is the person's own work, not a job at an employer. Its facts show skills and qualifications like any other fact, but its months are not years of employment, its part is not a job title, and it never counts as an employer.
 - Judge by meaning, not by counting words: a fact about running a queue for payments shows queue work even when the posting says "message broker".
 - A technology counts only when the studio's list says it is in the bank, or a project of the bank lists it under Technologies. Never write a strength about any other technology, even when a fact names it, and never mark a qualification that names it as found. A technology that the list marks as not in the bank is a gap.
 - Each strength cites at least one fact, by the ID that the bank gives it. Each found qualification and found skill cites at least one fact. Never make up an ID.
@@ -87,6 +89,14 @@ function monthsOf(role: Pick<Role, 'start' | 'end'>): string {
     return '';
   }
   return `${role.start || 'unknown'} to ${role.end || 'now'}`;
+}
+
+/** The heading line of a role: a job at its employer, or a side project of the person's own. */
+function roleLineOf(role: Role): string {
+  const months = monthsOf(role) ? `, ${monthsOf(role)}` : '';
+  return isSideRole(role)
+    ? `Side project: ${role.employer.trim() || 'unnamed'}${role.title.trim() ? `. Their part: ${role.title.trim()}` : ''}${months}`
+    : `Role: ${role.title.trim() || 'untitled'} at ${role.employer.trim() || 'an unnamed employer'}${months}`;
 }
 
 /** The schools and certifications as lines of the prompt, or none. */
@@ -157,12 +167,8 @@ export function bankPromptOf(bank: BankRecords, preferences: PreferenceLists): B
   for (const node of projectsIn(tree)) {
     if (node.role !== lastRole) {
       lastRole = node.role;
-      lines.push(
-        node.role
-          ? `Role: ${node.role.title.trim() || 'untitled'} at ${node.role.employer.trim() || 'an unnamed employer'}${monthsOf(node.role) ? `, ${monthsOf(node.role)}` : ''}`
-          : 'Projects outside any employer:',
-      );
-      if (node.role) {
+      lines.push(node.role ? roleLineOf(node.role) : 'Projects outside any employer:');
+      if (node.role && !isSideRole(node.role)) {
         for (const part of [
           ...line('Standard title', node.role.standardTitle ?? ''),
           ...line('Location', node.role.location ?? ''),

@@ -18,6 +18,7 @@ import { deleteProject, editProject } from '@repo/bank/contract/bank';
 import type { Project } from '@repo/bank/contract/bank';
 import { projectChecks } from '@repo/bank/contract/coach';
 import { bankLimits } from '@repo/bank/contract/limits';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import { suggestionIdOf } from '@repo/bank/contract/suggestions';
 import { projectsIn } from '@repo/bank/contract/tree';
 import { useBank, useSuggestions, useTechnologies } from '@repo/bank/ui/use-bank';
@@ -138,7 +139,9 @@ export function ProjectScreen({ id }: { readonly id: string }) {
   const roleOptions = [
     ...tree.roles.map((item) => ({
       value: item.role.id,
-      label: item.role.employer.trim() || 'Untitled role',
+      label: isSideRole(item.role)
+        ? `${item.role.employer.trim() || 'Untitled'} (side project)`
+        : item.role.employer.trim() || 'Untitled role',
     })),
     { value: '', label: 'No employer' },
   ];

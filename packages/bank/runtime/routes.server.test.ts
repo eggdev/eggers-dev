@@ -125,7 +125,7 @@ test('the public read answers empty lists, then only what is not private, with n
   );
   expect(before.status).toBe(200);
   expect(JSON.parse(before.body)).toEqual({
-    bank: { roles: [], projects: [], education: [], certifications: [] },
+    bank: { roles: [], sideProjects: [], projects: [], education: [], certifications: [] },
   });
   expect(JSON.parse(after.body)).toEqual({
     bank: {
@@ -156,6 +156,7 @@ test('the public read answers empty lists, then only what is not private, with n
           ],
         },
       ],
+      sideProjects: [],
       projects: [],
       education: [
         {
@@ -187,6 +188,6 @@ test('the public read answers empty lists, then only what is not private, with n
   }
   expect(after.cache).toBe('no-store');
   expect(JSON.parse(other.body)).toEqual({
-    bank: { roles: [], projects: [], education: [], certifications: [] },
+    bank: { roles: [], sideProjects: [], projects: [], education: [], certifications: [] },
   });
 });

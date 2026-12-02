@@ -334,3 +334,38 @@ test('the context holds a role standard title and place, a project scope, and ea
   expect(context.join('\n')).not.toContain('Users or scale');
   expect(hasPublicWork({ roles: [], projects: [], education: bank.education })).toBe(true);
 });
+
+test('a side project follows the work history as the person’s own, never as an employer', () => {
+  const bank = {
+    roles: [
+      {
+        employer: 'Brambleworks',
+        website: '',
+        title: 'Engineer',
+        start: '2018-01',
+        end: '2022-02',
+        projects: [],
+      },
+    ],
+    sideProjects: [
+      {
+        employer: 'Basketball',
+        website: 'https://basketball.example',
+        title: 'Creator',
+        start: '2024-03',
+        end: '',
+        projects: [{ ...project, name: 'Shot tracker' }],
+      },
+    ],
+    projects: [],
+  };
+  expect(hasPublicWork({ roles: [], projects: [], sideProjects: bank.sideProjects })).toBe(true);
+  const lines = publicContextOf(profile, '', bank, none).split('\n');
+  const from = lines.indexOf('Role: Engineer at Brambleworks, 2018-01 to 2022-02');
+  expect(lines.slice(from, from + 3)).toEqual([
+    'Role: Engineer at Brambleworks, 2018-01 to 2022-02',
+    'Side project of their own, not an employer: Basketball (https://basketball.example). Their part: Creator, 2024-03 to now',
+    '  Project: Shot tracker',
+  ]);
+  expect(lines.join('\n')).not.toContain('at Basketball');
+});

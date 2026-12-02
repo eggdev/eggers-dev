@@ -1,3 +1,4 @@
+import { Database as SqliteDatabase } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
@@ -20,9 +21,12 @@ import {
   projectRecord,
   roleRecord,
 } from '@repo/bank/contract/bank';
+import type { Role } from '@repo/bank/contract/bank';
 import { notAWebsite } from '@repo/bank/contract/checks';
+import { isSideRole, roleKindOf } from '@repo/bank/contract/role-kind';
 import { bankTree } from '@repo/bank/contract/tree';
 import { readBank } from '@repo/bank/repo/bank';
+import { migrations } from '@repo/bank/repo/migrations';
 import { bankClient } from '@repo/bank/runtime/client';
 import { BankTest } from '@repo/bank/testing/bank';
 import { testActor } from '@repo/identity/testing/actor';
@@ -249,4 +253,77 @@ test('the local change shows the website at once, an edit of another field keeps
   expect(pool.get(roleRecord, roleId)?.website).toBe('https://nba.com');
   pool.run(editRole, { id: roleId, website: '', at });
   expect(pool.get(roleRecord, roleId)?.website).toBe('');
+});
+
+test('a role saves its kind: a job by default, a side project when asked, and an edit turns it either way', async () => {
+  const [job, side, turned, kept, back] = await server(
+    Effect.gen(function* () {
+      const ctx = yield* context;
+      const kindOf = (id: string) =>
+        readBank(ctx.db, testActor.organizationId).pipe(
+          Effect.map((bank) => bank.roles.find((item) => item.id === id)?.kind),
+        );
+      yield* addRoleServer.run({ id: 'r1', employer: 'Quillfeather Systems', at }, ctx);
+      yield* addRoleServer.run(
+        { id: 's1', kind: 'side', employer: 'Basketball', title: 'Creator', at },
+        ctx,
+      );
+      const first = [yield* kindOf('r1'), yield* kindOf('s1')];
+      yield* editRoleServer.run({ id: 'r1', kind: 'side', at }, ctx);
+      const third = yield* kindOf('r1');
+      yield* editRoleServer.run({ id: 'r1', title: 'Engineer', at }, ctx);
+      const fourth = yield* kindOf('r1');
+      yield* editRoleServer.run({ id: 'r1', kind: 'job', at }, ctx);
+      return [...first, third, fourth, yield* kindOf('r1')];
+    }),
+  );
+  expect([job, side, turned, kept, back]).toEqual(['job', 'side', 'side', 'side', 'job']);
+});
+
+test('the local change shows the kind at once, and a role saved before kinds stays a job on an edit', () => {
+  const pool = createPool(bankClient.localChanges, bankClient.contract);
+  const sideId = pool.runStamped(addRole, { kind: 'side', employer: 'Basketball', at }).input?.id;
+  expect(pool.get(roleRecord, sideId ?? '')?.kind).toBe('side');
+  pool.run(editRole, { id: sideId ?? '', title: 'Creator', at });
+  expect(pool.get(roleRecord, sideId ?? '')?.kind).toBe('side');
+  const jobId = pool.runStamped(addRole, { employer: 'Quillfeather Systems', at }).input?.id;
+  expect(pool.get(roleRecord, jobId ?? '')?.kind).toBe('job');
+  pool.run(editRole, { id: jobId ?? '', kind: 'side', at });
+  expect(pool.get(roleRecord, jobId ?? '')?.kind).toBe('side');
+  // A record that a device saved before kinds has none, and reads as a job.
+  const older: Role = {
+    id: 'r-old',
+    employer: 'Quillfeather Systems',
+    title: '',
+    start: '',
+    end: '',
+    private: false,
+    createdAt: at,
+    updatedAt: at,
+  };
+  expect(roleKindOf(older)).toBe('job');
+  expect(isSideRole(older)).toBe(false);
+  expect(roleKindOf({ kind: null })).toBe('job');
+});
+
+test('a role row stored before the kind column reads as a job once the migration runs', () => {
+  const db = new SqliteDatabase(':memory:');
+  const names = Object.keys(migrations).toSorted();
+  const run = (name: string) => {
+    for (const statement of migrations[name as keyof typeof migrations].split(
+      '--> statement-breakpoint',
+    )) {
+      db.run(statement);
+    }
+  };
+  for (const name of names.slice(0, -1)) {
+    run(name);
+  }
+  db.run(
+    "INSERT INTO bank_roles (id, organization_id, employer, created_at, updated_at) VALUES ('r-old', 'org', 'Quillfeather Systems', 0, 0)",
+  );
+  expect(names.at(-1)).toBe('20261202202955_role_kind');
+  run(names.at(-1) ?? '');
+  expect(db.query('SELECT kind FROM bank_roles').all()).toEqual([{ kind: 'job' }]);
+  db.close();
 });

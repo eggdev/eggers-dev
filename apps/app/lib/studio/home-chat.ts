@@ -1,6 +1,7 @@
 import type { CannedAction, ChatMessage, Studio } from '@features/studio/components/studio-source';
 import { addFact, addProject, editFact } from '@repo/bank/contract/bank';
 import { bankLimits } from '@repo/bank/contract/limits';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import type { BankTree, RoleNode } from '@repo/bank/contract/tree';
 import { useBank } from '@repo/bank/ui/use-bank';
 import { studioChatLimits } from '@repo/chat/contract/chat';
@@ -118,10 +119,14 @@ export function roleNamed(bank: BankTree, answer: string): RoleNode | null | und
   });
 }
 
-const whereOf = (role: RoleNode | null) =>
-  role
-    ? `under ${role.role.title.trim() || 'your role'} at ${role.role.employer.trim() || 'an unnamed employer'}`
-    : 'outside any role';
+const whereOf = (role: RoleNode | null) => {
+  if (!role) {
+    return 'outside any role';
+  }
+  return isSideRole(role.role)
+    ? `under your side project ${role.role.employer.trim() || 'with no name'}`
+    : `under ${role.role.title.trim() || 'your role'} at ${role.role.employer.trim() || 'an unnamed employer'}`;
+};
 
 /** The earlier turns of the talk for the model: each message of the owner and the reply to it. */
 export function turnsOf(messages: ReadonlyArray<ChatMessage>): StudioMessage['turns'] {

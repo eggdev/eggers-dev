@@ -56,7 +56,8 @@ way, with fixed rules on location, work authorization, sponsorship and salary.
   by meaning, never by counting words.
 - A level check: whether the posting's level, from its title words, the years it asks for and
   its scope, matches the bank's roles, or the owner is under or over it. A level apart is a gap,
-  since examples must match the level.
+  since examples must match the level. A side project counts for no level, no years and no title,
+  but its facts count as evidence for each qualification and skill.
 - The strengths, each with the facts behind it. Each fact shows as the bank's own sentence.
 - The gaps, each with its type, as Microsoft's recruiters see them: a missing title (no role of
   the bank has a title like the job's), a missing skill, or mismatched experience.

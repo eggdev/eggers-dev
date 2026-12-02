@@ -107,6 +107,22 @@ test('a role with no standard title asks for one', () => {
   expect(roleChecks({ ...role, standardTitle: 'Senior Software Engineer' })).toEqual([]);
 });
 
+test("a side role asks for no standard title: its title is the owner's part", () => {
+  const side: Role = {
+    id: 'r-side',
+    kind: 'side',
+    employer: 'Basketball',
+    title: 'Creator',
+    start: '2024-03',
+    end: '',
+    private: false,
+    createdAt: at,
+    updatedAt: at,
+  };
+  expect(roleChecks(side)).toEqual([]);
+  expect(keys(roleChecks({ ...side, kind: 'job' }))).toEqual(['standard-title']);
+});
+
 test('a suggestion shows only while the text is the one the owner asked about', () => {
   const suggestion: WordingSuggestion = {
     id: 'result:p1',

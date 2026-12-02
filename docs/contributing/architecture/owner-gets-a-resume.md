@@ -22,7 +22,8 @@ Each line names the facts behind it. This journey proves the hard invariant
    details from the profile.
 3. **The resume.** The head shows the name and the contact details. Then
    Summary, Experience (each role with its title, employer, location and
-   dates, and its bullets), Projects, Education, Certifications and Skills. A refused line shows what the check
+   dates, and its bullets), Projects (the side projects, then the projects of
+   no employer), Education, Certifications and Skills. A refused line shows what the check
    refused and why. The posting's keyword coverage and a note about another
    resume at the same company follow.
 4. **The facts behind a line.** The owner opens a line and sees the facts
@@ -81,7 +82,12 @@ Experience, Projects, Education, Certifications and Skills. Each bullet sits
 under the role of the first fact it names. The role's title, employer and
 dates come from the bank record: `roleTitle` puts the standard title first,
 with the employer's own title after it where they differ, and `roleDetail`
-writes the legal name, or the employer, then the location and the dates. The
+writes the legal name, or the employer, then the location and the dates.
+Experience holds the jobs only. A side role goes under Projects, before the
+projects of no employer: its name, then `sideDetail`, the owner's part, its
+link and its dates, so no line calls it an employer. The writer's
+instructions say the same: a side project is never written as an employer or
+a job. The
 schools and the certifications come from their bank records as they are,
 private ones too, since only the owner sends a resume. Skills are the confirmed technologies of the projects behind the
 bullets, the posting's first. On the web, the PDF (`resume-export-pdf.ts`, a

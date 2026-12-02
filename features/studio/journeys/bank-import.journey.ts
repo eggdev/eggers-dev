@@ -1,5 +1,5 @@
 /**
- * bank-import: The owner pastes a bank-import block that an agent mined from an old repository, fixes the role the check refused, adds the role with its projects, facts, technologies and school word for word, then imports a second block into that role, where a project of the same name arrives unticked.
+ * bank-import: The owner pastes a bank-import block that an agent mined from an old repository, fixes the role the check refused, adds the role with its projects, facts, technologies and school word for word, then imports a second block into that role, where a project of the same name arrives unticked, and a third block whose role is a side project, which lands in the bank's group of side projects.
  * State: retained
  * Contract: docs/contributing/architecture/owner-imports-work.md
  * Actor and platform: the dev actor in the studio, web
@@ -16,8 +16,11 @@
  * | Open the first project | Its facts are the pasted sentences word for word, in order, and the unticked fact is not there | field assertions |
  * | On the role, open "Import", paste a block with a project of the same name and a new one, and press Check | The preview says the block's role is left out, and flags the project that exists, unticked | text and button assertions |
  * | Press "Add 1 project, 1 fact" | The role lists the new project, and the existing one once | text assertions |
+ * | On the bank, press "Add a side project" in the empty group of side projects | A new side project opens with Name and Your part, and no Legal name | heading and field assertions |
+ * | From the bank, open "Import", paste a block whose role has `"kind": "side"`, press Check, then Add | The side project opens with its Name and Your part, and no field that only an employer has | heading and field assertions |
+ * | Open the bank | The side project and its project show under the heading "Side projects", after the role | heading and text assertions |
  *
- * Failure condition: a refused role lets its projects through, a sentence reaches the bank changed, a fact that waits on its question arrives ticked, or a project of the same name is added without the owner ticking it.
+ * Failure condition: a refused role lets its projects through, a sentence reaches the bank changed, a fact that waits on its question arrives ticked, a project of the same name is added without the owner ticking it, or a side project lands as a job.
  * Driver: `mise exec -- bun run journey bank-import`
  * Evidence: the Playwright list output, the screenshots in `test-results/visual/`, and a trace and the axe report in `test-results/journeys/` on failure
  * Limits: each rule of the check, the match of a role in the bank and the order of the records on the server are proven by `packages/bank/contract/import.test.ts`, `packages/bank/contract/import-plan.test.ts` and `packages/bank/commands/import-commands.test.ts`. A refusal by the server in the middle of an Add cannot be staged against the dev servers, so the report of what was not added is proven by its run in `import-plan.test.ts` only.
@@ -28,6 +31,7 @@ import {
   accessible,
   button,
   field,
+  fieldWith,
   holds,
   fill,
   gone,
@@ -132,6 +136,23 @@ const second = JSON.stringify({
   ],
 });
 
+const sideName = 'Hoopline';
+const sideProject = 'Shot chart';
+
+/** A third block, for the bank: its role is a side project of the owner's own. */
+const side = JSON.stringify({
+  version: 1,
+  source: 'hoopline-app',
+  role: {
+    kind: 'side',
+    employer: sideName,
+    title: 'Creator',
+    website: 'hoopline.example',
+    start: '2024-03',
+  },
+  projects: [{ name: sideProject, facts: [{ text: 'Charts 40 shots a minute.' }] }],
+});
+
 export const bankImport = journey('the owner imports mined work word for word', [
   open('/studio/bank'),
   tap(text('Import')),
@@ -179,4 +200,29 @@ export const bankImport = journey('the owner imports mined work word for word', 
   see(text(billing)),
   see(text(planner)),
   gone(text('dispatch planner REWRITE')),
+  open('/studio/bank'),
+  see(text('None yet. Add your own work, such as an app you built.')),
+  tap(button('Add a side project')),
+  see(heading('New side project', 1)),
+  see(field('Name')),
+  see(field('Your part')),
+  gone(field('Legal name')),
+  open('/studio/bank'),
+  tap(text('Import')),
+  see(heading('Import work')),
+  fill(field('Bank-import block'), side),
+  tap(button('Check')),
+  tap(button('Add 1 role, 1 project, 1 fact')),
+  see(heading(sideName, 1)),
+  see(text('Imported from hoopline-app')),
+  see(fieldWith('Name', sideName)),
+  see(fieldWith('Your part', 'Creator')),
+  gone(field('Legal name')),
+  gone(field('Standard title')),
+  see(text(sideProject)),
+  open('/studio/bank'),
+  see(heading('Side projects', 2)),
+  see(heading(sideName, 3)),
+  see(text(sideProject)),
+  see(heading(employer, 2)),
 ]);

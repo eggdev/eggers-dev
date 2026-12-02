@@ -1,5 +1,6 @@
 import { editRole } from '@repo/bank/contract/bank';
 import { datesProblem, notAWebsite, websiteOf } from '@repo/bank/contract/checks';
+import { roleKindOf } from '@repo/bank/contract/role-kind';
 import { findRole, roleChange, roleToRecord, roleToRow, saveRole } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
@@ -24,6 +25,7 @@ export const editRoleServer = serverChange(editRole, {
       }
       const next = {
         ...current,
+        kind: input.kind ?? roleKindOf(current),
         employer: input.employer ?? current.employer,
         website,
         title: input.title ?? current.title,

@@ -25,6 +25,7 @@ import {
   editEducation,
   educationRecord,
 } from '@repo/bank/contract/credentials';
+import { roleKindOf } from '@repo/bank/contract/role-kind';
 import {
   acceptSuggestion,
   dismissSuggestion,
@@ -61,6 +62,7 @@ import type { Draft } from '@repo/sync/contract/command';
 export const addRoleLocal = localChange(addRole, (draft, input) => {
   draft.put(roleRecord, {
     id: input.id,
+    kind: input.kind ?? 'job',
     employer: input.employer ?? '',
     website: input.website ?? '',
     title: input.title ?? '',
@@ -80,6 +82,7 @@ export const editRoleLocal = localChange(editRole, (draft, input) => {
   if (current) {
     draft.put(roleRecord, {
       ...current,
+      kind: input.kind ?? roleKindOf(current),
       employer: input.employer ?? current.employer,
       website: input.website ?? current.website ?? '',
       title: input.title ?? current.title,

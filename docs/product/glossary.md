@@ -39,6 +39,7 @@ these words.
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | **Knowledge bank**      | The owner's work, kept as roles, projects and facts. The short form is "the bank".                                      |
 | **Role**                | A time of work that the owner held at one employer. It has an employer, a website, a title, a start and an end.         |
+| **Side project**        | A role of the owner's own, such as a personal app. Its name, the owner's part, its link and its months fill the role.   |
 | **Project**             | A named piece of work inside a role, or one that belongs to no employer. It has four parts.                             |
 | **The four parts**      | Context, Action, Result, Learning. Together they are called CARL.                                                       |
 | **Learning**            | The fourth part of a project. It says what the owner took from the work. It is the insight the owner can share.         |

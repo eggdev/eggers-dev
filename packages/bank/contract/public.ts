@@ -1,7 +1,8 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree } from '@repo/bank/contract/tree';
-import type { ProjectNode } from '@repo/bank/contract/tree';
+import type { ProjectNode, RoleNode } from '@repo/bank/contract/tree';
 import { list, optional, shape } from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 
@@ -45,6 +46,18 @@ const publicCertification = shape({
   link: 'string',
 });
 
+const publicRole = shape({
+  employer: 'string',
+  website: 'string',
+  title: 'string',
+  start: 'string',
+  end: 'string',
+  standardTitle: 'string?',
+  location: 'string?',
+  legalName: 'string?',
+  projects: list(publicProject),
+});
+
 /**
  * The fields of the public bank. It holds no ID, no "Private" mark, no time
  * and no count, so nothing in it tells what was left out. `projects` holds
@@ -56,27 +69,22 @@ const publicCertification = shape({
  * optional. So are the fields that came later still: a role's
  * `standardTitle`, `location` and `legalName`, a project's scope, and the
  * public schools and certifications.
+ *
+ * `roles` holds the jobs, the work history. `sideProjects` holds the side
+ * roles, each in the shape of a role: `employer` is the side project's
+ * name, `title` the owner's part and `website` its public link. It came
+ * later too, so it is optional, and a missing one is none.
  */
 export const publicBankFields = {
-  roles: list(
-    shape({
-      employer: 'string',
-      website: 'string',
-      title: 'string',
-      start: 'string',
-      end: 'string',
-      standardTitle: 'string?',
-      location: 'string?',
-      legalName: 'string?',
-      projects: list(publicProject),
-    }),
-  ),
+  roles: list(publicRole),
+  sideProjects: optional(list(publicRole)),
   projects: list(publicProject),
   education: optional(list(publicEducation)),
   certifications: optional(list(publicCertification)),
 } as const;
 export type PublicBank = TypeOf<typeof publicBankFields>;
 export type PublicBankProject = PublicBank['projects'][number];
+export type PublicBankRole = PublicBank['roles'][number];
 
 /** The names of the confirmed technologies of each project, by name. */
 export function confirmedNames(technologies: ReadonlyArray<ProjectTechnology>) {
@@ -159,7 +167,8 @@ function publicCertificationsOf(certifications: ReadonlyArray<Certification>) {
 }
 
 /**
- * The bank as a visitor may see it, in the order of the studio. A project
+ * The bank as a visitor may see it, in the order of the studio, with the
+ * side roles apart from the jobs. A project
  * whose role is gone, and a fact whose project is gone, are left out with
  * it. A technology goes only with its public project, and only once the
  * owner confirmed it. A school or a certification goes unless the owner
@@ -176,8 +185,8 @@ export function publicBankOf(
   const namesOf = confirmedNames(technologies);
   const publicProjectsOf = (nodes: ReadonlyArray<ProjectNode>) =>
     nodes.filter((node) => !node.project.private).map((node) => publicProjectOf(node, namesOf));
-  return {
-    roles: tree.roles
+  const publicRolesOf = (nodes: ReadonlyArray<RoleNode>) =>
+    nodes
       .filter((node) => !node.role.private)
       .map((node) => ({
         employer: node.role.employer.trim(),
@@ -189,7 +198,10 @@ export function publicBankOf(
         location: (node.role.location ?? '').trim(),
         legalName: (node.role.legalName ?? '').trim(),
         projects: publicProjectsOf(node.projects),
-      })),
+      }));
+  return {
+    roles: publicRolesOf(tree.roles.filter((node) => !isSideRole(node.role))),
+    sideProjects: publicRolesOf(tree.roles.filter((node) => isSideRole(node.role))),
     projects: publicProjectsOf(tree.outside),
     education: publicEducationOf(credentials?.education ?? []),
     certifications: publicCertificationsOf(credentials?.certifications ?? []),

@@ -25,6 +25,7 @@ export const addRoleServer = serverChange(addRole, {
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const role = {
         id: input.id,
+        kind: input.kind ?? 'job',
         employer: input.employer ?? '',
         website,
         title: input.title ?? '',

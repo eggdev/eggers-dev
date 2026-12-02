@@ -3,10 +3,10 @@ import {
   checkEducation,
   checkProject,
   checkRole,
-  isFields,
-  reader,
 } from '@repo/bank/contract/import-items';
 import type { ImportTier } from '@repo/bank/contract/import-items';
+import { isFields, reader } from '@repo/bank/contract/import-reader';
+import type { RoleKind } from '@repo/bank/contract/role-kind';
 
 /*
  * The bank-import block: what an agent writes after it mines an old
@@ -29,6 +29,8 @@ import type { ImportTier } from '@repo/bank/contract/import-items';
 export const importVersion = 1;
 
 export type ImportRole = {
+  /** A `job` at an employer, or a `side` project of the owner's own. A missing one is a job. */
+  readonly kind: RoleKind;
   readonly employer: string;
   readonly legalName: string;
   /** The employer's `https://` origin, as `websiteOf` stores it, or ''. */

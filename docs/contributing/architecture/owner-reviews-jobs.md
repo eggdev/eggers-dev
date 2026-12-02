@@ -371,7 +371,10 @@ it.
   missing otherwise. Another skill the model names counts only where the
   posting holds it, and is found only with a fact the bank holds.
 - The studio's own gaps come first: a missing title from `titleGapOf` and a
-  level apart from `levelCheckOf`, then the model's. `gapTypes` holds the type
+  level apart from `levelCheckOf`, then the model's. Both read the jobs of
+  the bank only: a side role's title, such as "Creator", and its months say
+  nothing of a level or a title. The prompt names a side role as a side
+  project, and its facts count as evidence like any other fact. `gapTypes` holds the type
   of each gap by its place in `gaps`, so a reader of `gaps` alone still works.
 
 ### Company rules

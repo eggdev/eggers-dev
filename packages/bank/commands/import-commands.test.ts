@@ -129,6 +129,7 @@ test('on the server, every command takes the import, private items are private, 
   const tree = bankTree(bank.roles, bank.projects, bank.facts);
   expect(shape(tree)).toEqual(expected);
   expect(tree.roles[0]?.role).toMatchObject({
+    kind: 'job',
     employer: 'Quillby',
     legalName: 'Quillby, Inc.',
     website: 'https://www.quillby.example',

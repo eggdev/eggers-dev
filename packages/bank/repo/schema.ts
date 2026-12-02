@@ -14,13 +14,17 @@ const at = (name: string) => integer(name, { mode: 'timestamp_ms' });
  * the `https://` origin of the employer, such as `https://nba.com`, or ''.
  * `standard_title` is the industry-standard title beside the employer's own,
  * `location` is the place of the work or "Remote", and `legal_name` is the
- * employer's name for a resume, where '' means `employer`.
+ * employer's name for a resume, where '' means `employer`. `kind` is `job`
+ * for work at an employer, or `side` for a side project of the owner's own.
  */
 export const bankRoles = sqliteTable(
   'bank_roles',
   {
     id: text('id').notNull(),
     organizationId: text('organization_id').notNull(),
+    kind: text('kind', { enum: ['job', 'side'] })
+      .notNull()
+      .default('job'),
     employer: text('employer').notNull().default(''),
     website: text('website').notNull().default(''),
     title: text('title').notNull().default(''),

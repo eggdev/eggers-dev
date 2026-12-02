@@ -17,8 +17,11 @@ journey proves the hard invariant "nothing private reaches the public page".
 ## Screens
 
 1. **The knowledge bank.** The list shows each role, newest first, with its
-   projects and the fact count of each. A role held now comes first. Projects
-   of no employer follow, under "No employer". A role with a website shows
+   projects and the fact count of each. A role held now comes first. The side
+   projects follow in their own group, under "Side projects", in the same
+   order. The heading of that group holds "Add a side project", and shows
+   alone while there is none. Projects of no employer follow, under "No
+   employer". A role with a website shows
    its host, such as `nba.com`, under the employer. "Add a role" and
    "Import" are the actions of the header. "Import" pastes a block that an
    agent mined from an old repository: see
@@ -36,7 +39,10 @@ journey proves the hard invariant "nothing private reaches the public page".
    field of four digits. The switch "I work here now" stands for a role with no
    end. The writing coach lists what the role lacks. The role lists its
    projects, with "Add a project" and "Import", which adds the projects of a
-   mined block to this role.
+   mined block to this role. The switch "Side project" makes the role a side
+   project of the owner's own, such as an app: "Employer" reads "Name",
+   "Title" reads "Your part", and the legal name, the standard title and the
+   location go away. The writing coach asks a side project for nothing.
 4. **A project.** The owner edits the name, the role, the scope and the four
    parts. The scope is three short lines: the team size, the partner teams,
    and the users or scale. Each part has a hint that says what it is for. The
@@ -94,22 +100,33 @@ are declared in `contract/credentials.ts`, and the suggestions in
 `contract/suggestions.ts`. A role, a project, a fact, a school and a
 certification each have a "Private" mark, `private`.
 
-| Record              | Fields                                                                                                                     |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `Role`              | `employer`, `website`, `title`, `standardTitle`, `location`, `legalName`, `start` and `end` as `YYYY-MM` or '', `private`  |
-| `Project`           | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning`, `teamSize`, `partners`, `reach`, `active` |
-| `Fact`              | `projectId`, `text`, `private`                                                                                             |
-| `ProjectTechnology` | `projectId`, `key`, `name`, `status`, `source`, `evidence`                                                                 |
-| `Education`         | `school`, `degree`, `field`, `start` and `end` as `YYYY-MM` or '', `honors`, `private`                                     |
-| `Certification`     | `name`, `issuer`, `year` as `YYYY` or '', `expires` as `YYYY-MM` or '', `link`, `private`                                  |
-| `WordingSuggestion` | `projectId`, `recordId`, `part`, `state`, `problem`, `original`, `text`. See [the writing coach](./writing-coach.md)       |
+| Record              | Fields                                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Role`              | `kind`, `employer`, `website`, `title`, `standardTitle`, `location`, `legalName`, `start` and `end` as `YYYY-MM` or '', `private` |
+| `Project`           | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning`, `teamSize`, `partners`, `reach`, `active`        |
+| `Fact`              | `projectId`, `text`, `private`                                                                                                    |
+| `ProjectTechnology` | `projectId`, `key`, `name`, `status`, `source`, `evidence`                                                                        |
+| `Education`         | `school`, `degree`, `field`, `start` and `end` as `YYYY-MM` or '', `honors`, `private`                                            |
+| `Certification`     | `name`, `issuer`, `year` as `YYYY` or '', `expires` as `YYYY-MM` or '', `link`, `private`                                         |
+| `WordingSuggestion` | `projectId`, `recordId`, `part`, `state`, `problem`, `original`, `text`. See [the writing coach](./writing-coach.md)              |
 
 An empty `end` is a role that the owner holds now. `website` is the
 employer's `https://` origin, such as `https://nba.com`, or ''. It came after
 the first release, so it is optional on the record. A role that a device
 saved before it reads as having none. The same holds for `standardTitle`,
 `location` and `legalName` of a role, and for the scope of a project.
-`legalName` is '' to use the employer as typed. `active` is the switch
+`legalName` is '' to use the employer as typed.
+
+`kind` is `job` for a time of work at an employer, or `side` for a side
+project of the owner's own. A side role reuses the role's fields: `employer`
+is the side project's name, `title` is the owner's part, such as "Creator",
+`website` is its public link, and `start` and `end` are its months. Its
+projects are ordinary projects under it. `kind` came later still, so a role
+that a device saved before it reads as a job, through `roleKindOf`. The
+migration `20261202202955_role_kind` adds the column with a default of `job`,
+so each role from before stays a job. A side role is never an employer: the
+level check of a fit rating reads no side role, the resume puts it under
+Projects, and the public bank lists it apart from the work history. `active` is the switch
 "Actively working on", and a project saved before it reads as not active.
 Projects keep no dates: the owner decided that. Each record also has
 `createdAt` and `updatedAt`. Inside a parent, records keep the order the owner
@@ -203,7 +220,8 @@ profile form: the pause, the save on blur and the status line.
 `publicBankOf` in `packages/bank/contract/public.ts` is the one function that
 decides what a visitor may get from the bank:
 
-- A private role hides itself, its projects and their facts.
+- A private role hides itself, its projects and their facts. This holds for
+  a side role too.
 - A private project hides itself, its four parts and its facts.
 - A private fact, school or certification hides itself.
 - A school with no school and no degree, and a certification with no name,
@@ -213,8 +231,13 @@ decides what a visitor may get from the bank:
   and its switch `active`. A suggestion, a dismissed technology and each
   passage stay out.
 
-`GET /public/bank` on the API answers `{ "bank": { "roles": [...], "projects":
-[...], "education": [...], "certifications": [...] } }`. Each role holds
+`GET /public/bank` on the API answers `{ "bank": { "roles": [...],
+"sideProjects": [...], "projects": [...], "education": [...],
+"certifications": [...] } }`. `roles` holds the jobs, the work history, and
+`sideProjects` the side roles, each in the shape of a role. It came later, so
+a reader takes it as optional. The public chat
+lists the side projects after the work history, each as the person's own
+work and never as an employer. Each role holds
 `employer`, `website`, `title`, `start`, `end`, `standardTitle`, `location`,
 `legalName` and its public `projects`. Each project holds `name`, `context`,
 `action`, `result`, `learning`, `facts`, a list of sentences, `technologies`, a
@@ -225,7 +248,7 @@ latest year first. Every field after `technologies` came later, so a reader
 takes it as optional. The public chat reads the same fields. `projects` at the top holds the
 projects of no employer. The answer holds no ID, no mark, no time and no count,
 so nothing in it tells what was left out. It holds no sync data. An empty bank
-answers four empty lists. No shared cache keeps the answer.
+answers five empty lists. No shared cache keeps the answer.
 
 The loader of the public page reads the bank in
 `apps/app/lib/public-page/read-public.ts`, beside the profile. The page uses
