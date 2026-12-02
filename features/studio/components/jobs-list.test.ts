@@ -6,6 +6,7 @@ import {
   fitRank,
   freshUnratedRank,
   isFresh,
+  isStrongFresh,
   orderOf,
   ageLabel,
   closesAhead,
@@ -149,4 +150,45 @@ test('a job with no posting time says when the studio saw it, or when the owner 
   expect(closesAhead({ ...base, closesAt: hoursAgo(-48) }, now)).toBe(true);
   expect(closesAhead({ ...base, closesAt: hoursAgo(1) }, now)).toBe(false);
   expect(closesAhead(base, now)).toBe(false);
+});
+
+test('a strong, fresh match scores 8 or says Apply, went up within 72 hours, has no stop and no application', () => {
+  const fresh = { ...base, postedAt: hoursAgo(10) };
+  expect(isStrongFresh(fresh, fitOf('j', 8), now)).toBe(true);
+  expect(isStrongFresh(fresh, { ...fitOf('j', 7), recommendation: 'Apply' }, now)).toBe(true);
+  expect(isStrongFresh(fresh, { ...fitOf('j', 7), recommendation: 'Maybe' }, now)).toBe(false);
+  expect(isStrongFresh({ ...base, postedAt: hoursAgo(80) }, fitOf('j', 9), now)).toBe(false);
+  expect(isStrongFresh({ ...fresh, stage: 'Applied' }, fitOf('j', 9), now)).toBe(false);
+  expect(isStrongFresh(fresh, fitOf('j', 9, 'failed'), now)).toBe(false);
+  expect(isStrongFresh(fresh, undefined, now)).toBe(false);
+  const stop = { kind: 'place' as const, text: 'This job is on-site in Paris.' };
+  expect(isStrongFresh(fresh, { ...fitOf('j', 9), stops: [stop] }, now)).toBe(false);
+});
+
+test('the strong & fresh order puts those matches first, then best fit, and a stopped job sinks last', () => {
+  const list: ReadonlyArray<Job> = [
+    { ...base, id: 'old-nine', postedAt: hoursAgo(24 * 9) },
+    { ...base, id: 'fresh-eight', postedAt: hoursAgo(3) },
+    { ...base, id: 'stopped', postedAt: hoursAgo(1) },
+    { ...base, id: 'unrated', postedAt: hoursAgo(24 * 30), foundAt: hoursAgo(24 * 30) },
+  ];
+  const stop = { kind: 'pay' as const, text: 'The pay tops out below your floor.' };
+  const fits = new Map([
+    ['old-nine', fitOf('old-nine', 9)],
+    ['fresh-eight', fitOf('fresh-eight', 8)],
+    ['stopped', { ...fitOf('stopped', 1), recommendation: 'Skip' as const, stops: [stop] }],
+  ]);
+  expect(orderedJobs(list, fits, 'strong', now).map((job) => job.id)).toEqual([
+    'fresh-eight',
+    'old-nine',
+    'unrated',
+    'stopped',
+  ]);
+  expect(orderedJobs(list, fits, 'fit', now).map((job) => job.id)).toEqual([
+    'old-nine',
+    'fresh-eight',
+    'unrated',
+    'stopped',
+  ]);
+  expect(orderOf('strong')).toBe('strong');
 });

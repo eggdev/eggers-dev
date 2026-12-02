@@ -1,6 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
+import { HardStops } from '@features/studio/components/hard-stops-parts';
 import { readStatus } from '@features/studio/components/job-parts';
 import { detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
@@ -253,6 +254,7 @@ export function WatchingScreen() {
         </View>
       </FormSection>
       <Preferences track={saving.track} />
+      <HardStops track={saving.track} />
     </PlaceScreen>
   );
 }

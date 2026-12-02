@@ -1,4 +1,12 @@
-import type { Stage } from '@repo/jobs/contract/applications';
+import type { Stage, Workplace } from '@repo/jobs/contract/applications';
+import type {
+  FitGrade,
+  FitQualification,
+  FitSkill,
+  GapType,
+  LevelVerdict,
+} from '@repo/jobs/contract/fit-checks';
+import type { FitStop, PayCurrency } from '@repo/jobs/contract/hard-stops';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
@@ -47,7 +55,10 @@ export const jobsCompanies = sqliteTable(
 );
 export type CompanyRow = typeof jobsCompanies.$inferSelect;
 
-/** The preferences: one row for each organization, with the ID `preferences`. */
+/**
+ * The preferences: one row for each organization, with the ID `preferences`.
+ * The hard stops came later, each with a default that stops nothing.
+ */
 export const jobsPreferences = sqliteTable(
   'jobs_preferences',
   {
@@ -58,6 +69,14 @@ export const jobsPreferences = sqliteTable(
     places: words('places'),
     remote: flag('remote').notNull().default(false),
     leftOut: words('left_out'),
+    authorizedIn: words('authorized_in'),
+    needsSponsorship: flag('needs_sponsorship').notNull().default(false),
+    payFloor: integer('pay_floor').notNull().default(0),
+    payCurrency: text('pay_currency').$type<PayCurrency>().notNull().default('USD'),
+    workplaces: text('workplaces', { mode: 'json' })
+      .$type<ReadonlyArray<Workplace>>()
+      .notNull()
+      .default([]),
     updatedAt: at('updated_at').notNull(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
@@ -167,7 +186,8 @@ export type FitTechnology = {
  * The fit ratings, one for each rated job, with the ID of the job. Only the
  * server writes a row. `rated_at` is null before the first rating ends.
  * `technologies` is the match of the posting's technologies, as the last
- * rating made it.
+ * rating made it. The checks of `contract/fit-checks.ts` came later, each
+ * with a default that reads as none.
  */
 export const jobsFits = sqliteTable(
   'jobs_fits',
@@ -186,6 +206,18 @@ export const jobsFits = sqliteTable(
     gaps: words('gaps'),
     technologies: text('technologies', { mode: 'json' })
       .$type<ReadonlyArray<FitTechnology>>()
+      .notNull()
+      .default([]),
+    stops: text('stops', { mode: 'json' }).$type<ReadonlyArray<FitStop>>().notNull().default([]),
+    grade: text('grade').$type<FitGrade | ''>().notNull().default(''),
+    qualifications: text('qualifications', { mode: 'json' })
+      .$type<ReadonlyArray<FitQualification>>()
+      .notNull()
+      .default([]),
+    skills: text('skills', { mode: 'json' }).$type<ReadonlyArray<FitSkill>>().notNull().default([]),
+    level: text('level').$type<LevelVerdict | ''>().notNull().default(''),
+    gapTypes: text('gap_types', { mode: 'json' })
+      .$type<ReadonlyArray<GapType>>()
       .notNull()
       .default([]),
     bankVersion: text('bank_version').notNull().default(''),

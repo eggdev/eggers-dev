@@ -1,4 +1,5 @@
 import { howApplied, stages, workplaces } from '@repo/jobs/contract/applications';
+import { payCurrencies } from '@repo/jobs/contract/hard-stops';
 import {
   jobRecord,
   preferencesId,
@@ -9,6 +10,7 @@ import {
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
 import type { Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { jobsCompanies, jobsJobs, jobsPreferences, jobsPulls } from '@repo/jobs/repo/schema';
 import type { CompanyRow, JobRow, PreferencesRow, PullRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
@@ -66,6 +68,11 @@ export function preferencesToRecord(row: PreferencesRow): Preferences {
     places: row.places,
     remote: row.remote,
     leftOut: row.leftOut,
+    authorizedIn: row.authorizedIn,
+    needsSponsorship: row.needsSponsorship,
+    payFloor: row.payFloor,
+    payCurrency: oneOf(payCurrencies, row.payCurrency),
+    workplaces: row.workplaces.filter((value) => workplaces.includes(value)),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -74,11 +81,7 @@ export function preferencesToRow(record: Preferences, organizationId: string): P
   return {
     id: record.id,
     organizationId,
-    titleWords: [...record.titleWords],
-    excludedWords: [...record.excludedWords],
-    places: [...record.places],
-    remote: record.remote,
-    leftOut: [...record.leftOut],
+    ...preferenceListsOf(record),
     updatedAt: new Date(record.updatedAt),
   };
 }

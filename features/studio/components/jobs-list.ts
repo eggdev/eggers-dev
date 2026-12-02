@@ -57,16 +57,21 @@ export function shownJobs(
   });
 }
 
-/** The orders of the list. Best fit is the default; the address names the other. */
+/**
+ * The orders of the list. Best fit is the default; the address names the
+ * others. "Strong & fresh" puts the strong, fresh matches first, then the
+ * rest by best fit.
+ */
 export const jobOrders = [
   { id: 'fit', label: 'Best fit' },
+  { id: 'strong', label: 'Strong & fresh' },
   { id: 'newest', label: 'Newest' },
 ] as const;
 export type JobOrder = (typeof jobOrders)[number]['id'];
 
 /** The order of an address, or best fit for none or one this list does not know. */
 export function orderOf(id: string | undefined): JobOrder {
-  return id === 'newest' ? 'newest' : 'fit';
+  return jobOrders.find((order) => order.id === id)?.id ?? 'fit';
 }
 
 const hour = 60 * 60 * 1000;
@@ -151,13 +156,46 @@ function newest(a: Job, b: Job): number {
  */
 export const freshUnratedRank = 6.5;
 
+/** Whether a fit rating has a result to show: rated, or rating again with its last result. */
+export function shownFit(fit: Fit | undefined): fit is Fit {
+  return fit !== undefined && fit.state !== 'failed' && fit.score > 0;
+}
+
+/** Whether a hard stop ruled a job out. */
+export function stopped(fit: Fit | undefined): boolean {
+  return shownFit(fit) && (fit.stops ?? []).length > 0;
+}
+
+/** The lowest score of a strong match, which also counts any rating that says Apply. */
+const strongScore = 8;
+
+/**
+ * Whether a job is a strong, fresh match: its rating says Apply or scores 8
+ * or more, no hard stop rules it out, its posting went up in the last 72
+ * hours by its board's own time, and the owner has not applied yet. These
+ * are the jobs to apply for first, while an application is among the first.
+ */
+export function isStrongFresh(job: Job, fit: Fit | undefined, now: number): boolean {
+  return (
+    shownFit(fit) &&
+    !stopped(fit) &&
+    (fit.score >= strongScore || fit.recommendation === 'Apply') &&
+    isFresh(job, now) &&
+    (job.stage === 'Found' || job.stage === 'Saved')
+  );
+}
+
 /**
  * The rank of a job in the best-fit order: its score when it has a rating
  * to show, the fresh rank when it has none and went up (or was found) in
- * the last 72 hours, and 0 otherwise.
+ * the last 72 hours, and 0 otherwise. A job a hard stop ruled out sinks
+ * below every other.
  */
 export function fitRank(job: Job, fit: Fit | undefined, now: number): number {
-  if (fit && fit.state !== 'failed' && fit.score > 0) {
+  if (stopped(fit)) {
+    return -1;
+  }
+  if (shownFit(fit)) {
     return fit.score;
   }
   const since = Date.parse(newestTime(job));
@@ -165,8 +203,9 @@ export function fitRank(job: Job, fit: Fit | undefined, now: number): number {
 }
 
 /**
- * The jobs in an order. Best fit puts the highest rank first; newest puts
- * the latest posting first. Each one breaks a tie by the newest, then by ID.
+ * The jobs in an order. Best fit puts the highest rank first; strong & fresh
+ * puts the strong, fresh matches first, then the same; newest puts the
+ * latest posting first. Each one breaks a tie by the newest, then by ID.
  */
 export function orderedJobs(
   jobs: ReadonlyArray<Job>,
@@ -177,6 +216,12 @@ export function orderedJobs(
   if (order === 'newest') {
     return jobs.toSorted(newest);
   }
-  const ranks = new Map(jobs.map((job) => [job.id, fitRank(job, fits.get(job.id), now)]));
+  const ranks = new Map(
+    jobs.map((job) => {
+      const fit = fits.get(job.id);
+      const first = order === 'strong' && isStrongFresh(job, fit, now) ? 100 : 0;
+      return [job.id, first + fitRank(job, fit, now)];
+    }),
+  );
   return jobs.toSorted((a, b) => (ranks.get(b.id) ?? 0) - (ranks.get(a.id) ?? 0) || newest(a, b));
 }
