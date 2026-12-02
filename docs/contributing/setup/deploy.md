@@ -180,7 +180,8 @@ the owner does them. Store each value in 1Password as you make it.
    - In the gateway `eggers-dev`, turn on rate limiting: 120 requests in 10
      minutes, with a sliding window. That limit holds even when the code of
      the daily cap fails. It passes the busiest hour of the public chat and a
-     burst of fit ratings after the daily pull. Raise it when the logs show
+     burst of fit ratings after an hourly pull, which rates at most 25 jobs
+     and 100 in a day. Raise it when the logs show
      ratings refused as busy.
 3. **Optional: the Claude API.** Skip this step unless the model should be
    Claude. See [the Claude API](#optional-the-claude-api).
