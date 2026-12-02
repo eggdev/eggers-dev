@@ -26,7 +26,7 @@ files and links them with the T3 issue tools (`create_issue`, `link_issue`,
 | Deep work    | Claude Fable 5.2, high (never max)      | Problems near 20 minutes of thought. Hands execution back     |
 | Review       | GPT-6 Astra in Codex, ultra for reviews | Checks every PR that Sol ships, and the final check           |
 | Chores       | Claude Haiku 5.5 or GPT-6 Luna, medium  | Doc fixes, renames, issue upkeep, sweeps                      |
-| Not in use   | Gemini 4 Argon (Antigravity), Grok Bot  | Disabled in T3. Enable under Settings, then add them here     |
+| Third vendor | Gemini 4 Neon (Antigravity), high       | Council seat, cross-vendor review, alternate builder          |
 
 Use xhigh or max only for the hard bug or the final check.
 
@@ -92,7 +92,7 @@ merging until it is green.
 | The preview times out       | Retry once. Then run the journeys and take a screenshot. |
 | A lane runs past 25 minutes | Interrupt it, write a smaller brief, launch it again.    |
 | Two lanes need one file     | The second waits for the first merge.                    |
-| A vendor hits a usage limit | Move the slice to the other vendor's builder.            |
+| A vendor hits a usage limit | Move the slice to another vendor's builder.              |
 | A worker fails twice        | Escalate one seat: Sol to Opus, then Opus to Fable.      |
 
 ## Fleet
