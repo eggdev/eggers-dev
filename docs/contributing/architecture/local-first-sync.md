@@ -207,8 +207,9 @@ The log keeps every event by default. How long to keep them is the owner's
 decision. Set `SYNC_LOG_KEEP_DAYS` to a whole number of days, and the hourly
 job `sync/trim-log` trims the log of each organization:
 
-- It deletes each event up to the newest one older than that many days. So the
-  log keeps one run of sync IDs with no gap.
+- It deletes each event up to the newest one at least that many days old, to
+  the millisecond. So the log keeps one run of sync IDs with no gap, and an
+  event of the same millisecond as the cut counts as old.
 - It keeps the newest event of each organization, so the head stays right.
 - It deletes each record of `sync_records` that is marked deleted, and whose
   delete is older than the oldest event kept.

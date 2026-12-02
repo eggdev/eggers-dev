@@ -14,12 +14,14 @@ export function oldestOf(db: DrizzleDatabase, organizationId: string) {
 
 /**
  * The bound of the trim in each organization: `upto`, the newest event
- * written before `before`, and `head`, its newest event.
+ * written at or before `before`, and `head`, its newest event. "At" counts:
+ * an event of the same millisecond as the cut is no newer than it, so a
+ * trim right after a commit sees that commit as written before it.
  */
 const bound = (before: Date) =>
   sql`bound as (
     select organization_id,
-      max(sync_id) filter (where created_at < ${before.getTime()}) as upto,
+      max(sync_id) filter (where created_at <= ${before.getTime()}) as upto,
       max(sync_id) as head
     from ${syncEvents}
     group by organization_id
@@ -27,7 +29,7 @@ const bound = (before: Date) =>
 
 /**
  * Trims the log of each organization. It deletes each event up to the newest
- * one written before `before`, so the log keeps one run of sync IDs with no
+ * one written at or before `before`, so the log keeps one run of sync IDs with no
  * gap. A cut by time alone could leave a gap if an event got its time before
  * an older sync ID committed. The newest event of each organization stays,
  * so its head stays right. In the same transaction, it first moves the
