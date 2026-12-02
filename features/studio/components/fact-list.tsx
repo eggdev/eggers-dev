@@ -1,5 +1,5 @@
 import { SavedField } from '@features/studio/components/autosave';
-import { PrivateToggle } from '@features/studio/components/bank-parts';
+import { PrivateToggle, factsLabel } from '@features/studio/components/bank-parts';
 import { addFact, bankLimits, deleteFact, editFact } from '@repo/bank/contract/bank';
 import type { Fact } from '@repo/bank/contract/bank';
 import { Button } from '@repo/design-system/ui/button';
@@ -7,7 +7,7 @@ import { Icon } from '@repo/design-system/ui/icon';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { Text } from '@repo/design-system/ui/text';
 import { useCommand, useStampedCommand } from '@repo/sync/ui/sync-provider';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 /**
@@ -16,7 +16,8 @@ import { View } from 'react-native';
  * saves it and adds the next one, as a list editor does: a fact is one
  * sentence, so it needs no new line. "Add a fact" adds an empty fact with
  * the focus in it. Each fact has its own "Private" toggle and a delete that
- * asks first.
+ * asks first. A delete takes the row away, so the focus moves to "Add a
+ * fact".
  */
 export function FactList({
   projectId,
@@ -35,6 +36,7 @@ export function FactList({
   const remove = useCommand(deleteFact);
   // The fact that takes the focus when it mounts: the one that the owner just added.
   const [focused, setFocused] = useState<string | null>(null);
+  const addButton = useRef<View>(null);
   const addOne = () => {
     const input = add({ projectId });
     if (input) {
@@ -47,7 +49,7 @@ export function FactList({
       <Text variant="caption" tone="muted" className="text-pretty">
         {hiddenByParent ??
           (privateCount > 0
-            ? `${facts.length} facts, ${privateCount} private. A private fact stays off your public page.`
+            ? `${factsLabel(facts.length)}, ${privateCount} private. A private fact stays off your public page.`
             : 'One true sentence each. A number helps. Press Enter to add the next one.')}
       </Text>
       {facts.length > 0 ? (
@@ -81,7 +83,7 @@ export function FactList({
                   <PrivateToggle
                     id={fact.id}
                     stored={fact.private}
-                    name={`Fact ${number} is private`}
+                    name={`Keep fact ${number} private`}
                     track={track}
                   />
                   <InlineConfirm
@@ -89,7 +91,10 @@ export function FactList({
                     label={`Delete fact ${number}`}
                     question="Delete this fact?"
                     askingClassName="py-1"
-                    onConfirm={() => track(remove({ id: fact.id }))}
+                    onConfirm={() => {
+                      track(remove({ id: fact.id }));
+                      addButton.current?.focus();
+                    }}
                   />
                 </View>
               </View>
@@ -97,7 +102,7 @@ export function FactList({
           })}
         </View>
       ) : null}
-      <Button size="small" className="self-start" onPress={addOne}>
+      <Button ref={addButton} size="small" className="self-start" onPress={addOne}>
         <Icon name="plus" className="text-fg-muted" />
         <Text variant="label" className="ml-1.5 font-medium">
           Add a fact

@@ -19,6 +19,7 @@ import { TextField } from '@repo/design-system/ui/text-field';
 import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
+import type { TextInput } from 'react-native';
 
 /** How long the search waits after the last key before it filters. */
 const searchPause = 200;
@@ -69,12 +70,18 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const field = useRef<TextInput>(null);
   const search = (text: string) => {
     setQuery(text);
     if (timer.current !== null) {
       clearTimeout(timer.current);
     }
     timer.current = setTimeout(() => setApplied(text), searchPause);
+  };
+  // The button goes with the empty state, so the focus returns to the search.
+  const clear = () => {
+    search('');
+    field.current?.focus();
   };
   const words = searchWords(applied);
   const shown = shownJobs(jobs, filter, words);
@@ -145,6 +152,7 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
         <>
           <View className="gap-2 px-4 pt-4 pb-3 desktop:px-5">
             <TextField
+              ref={field}
               label="Search your jobs"
               placeholder="Company, title or place"
               value={query}
@@ -176,7 +184,7 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
               title={`No job in ${filter.label} matches “${applied.trim()}”`}
               body="Search looks at the company, the title and the place. Try another word."
               action={
-                <Button size="small" onPress={() => search('')}>
+                <Button size="small" onPress={clear}>
                   Clear search
                 </Button>
               }

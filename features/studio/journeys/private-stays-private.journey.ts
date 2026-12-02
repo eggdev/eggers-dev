@@ -60,7 +60,7 @@ export const privateStaysPrivate = journey('nothing marked private reaches a pub
   fill(field('Fact 2'), privateFact),
   tap(field('Name')),
   see(saved),
-  tap(button('Fact 2 is private')),
+  tap(button('Keep fact 2 private')),
   see(saved),
   serverText('/public/bank', { api: true, holds: [project, publicFact], lacks: [privateFact] }),
   serverText('/', { lacks: [privateFact] }),

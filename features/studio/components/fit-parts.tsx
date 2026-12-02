@@ -1,7 +1,7 @@
 import { timeLabel } from '@features/studio/components/job-parts';
 import { SectionTitle } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
-import { PostingTechnologies } from '@features/studio/components/technology-parts';
+import { PostingTechnologies } from '@features/studio/components/technology-chips';
 import { studioPaths } from '@features/studio/gate';
 import { factRecord } from '@repo/bank/contract/bank';
 import { useBankVersion } from '@repo/bank/ui/use-bank';
