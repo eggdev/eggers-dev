@@ -3,12 +3,21 @@
 ## What it is
 
 The knowledge bank is the owner's work, kept as a tree with three levels: role, then project,
-then fact. The studio and the public page both use it.
+then fact. Beside the tree, it keeps the owner's schools and certifications. The studio and the
+public page both use it.
 
 A role is a time of work at one employer, with the employer's website, such as `nba.com`, when
-the owner adds it. A project is a named piece of work, told in four parts
-called CARL: Context, Action, Result, Learning. A fact is one true sentence about the work, and
-it can hold a number.
+the owner adds it. A role also holds what a recruiter's parser reads: an industry-standard title
+beside the employer's own, such as "Senior Software Engineer" for "Member of Technical Staff",
+the place of the work, such as "Berlin, Germany" or "Remote", and the employer's legal name for a
+resume, such as "Acme, Inc.". A project is a named piece of work, told in four parts
+called CARL: Context, Action, Result, Learning. A project has a scope in three short lines: the
+team size, the partner teams, and the users or scale it reached. A project keeps no dates. A fact
+is one true sentence about the work, and it can hold a number.
+
+A school holds the fields that an applicant tracking system keeps: the school, the degree, the
+field of study, the start and end month and year, and optional honors. A certification holds its
+name, its issuer, the year earned, an optional expiry and an optional link.
 
 Each project has technologies, such as Next.js or PostgreSQL. The owner types one, or the studio
 finds one in the project's own words and suggests it. A suggestion counts only once the owner
@@ -21,7 +30,10 @@ about the person. Separate facts can be pointed to, corrected and used again.
 
 - What the owner tells the Home chat about their work.
 - What the owner adds or corrects by hand, such as the website of a role's employer.
-- The "Private" mark, which the owner puts on a role, a project or a fact.
+- The "Private" mark, which the owner puts on a role, a project, a fact, a school or a
+  certification.
+- The owner's schools and certifications.
+- A suggestion of stronger wording that the owner accepts, as is or after an edit.
 - The technologies the owner types on a project, and the suggestions the owner confirms or
   dismisses.
 - The switch "Actively working on" of a project.
@@ -30,8 +42,11 @@ about the person. Separate facts can be pointed to, corrected and used again.
 
 - A tree that the owner can read, search and edit.
 - The facts that a fit rating and a resume point to.
-- What the public chat answers from: everything that is not marked "Private", with the website
-  of each public role's employer.
+- What the public chat answers from: everything that is not marked "Private", with the website,
+  the standard title and the location of each public role, the scope of each public project, and
+  each public school and certification.
+- The writing coach: a short list on each role and project of what a recruiter looks for and does
+  not find, each with a plain fix.
 - The Learning of each project, which is the insight the owner shares.
 - The confirmed technologies of each project, rolled up across the bank. The roll-up says how
   many projects use each one, which projects are the latest, and under which roles. A fit rating and the public
@@ -50,3 +65,19 @@ about the person. Separate facts can be pointed to, corrected and used again.
   by the dates of its role: a role held now, then the one that ended last, then the one that
   started last. A project of no employer that is not active comes last. Projects have no date of
   their own.
+
+## Writing coach
+
+- **Plain checks first.** A role with no industry-standard title, a Result with no number, an
+  Action that says "we" and never "I", a vague verb such as "helped" or "worked on", a Learning
+  that does not say what changed for the owner, and a project with no scope each get one line,
+  with a fix in the terms of large employers' hiring pages: "accomplished X, as measured by Y, by
+  doing Z". The list follows the owner's words as they type. It needs no model.
+- **Stronger wording, from the project only.** "Suggest stronger wording" under a part or a fact
+  asks the studio's model for a rewording. It may change the order and the words. It may not add
+  a number, a title, a date, an employer, a technology or a claim that the project's own text and
+  facts do not hold. The studio checks each suggestion, and one that adds anything is never shown.
+  The screen says why instead.
+- **The owner decides.** A suggestion changes nothing until the owner accepts it. The owner can
+  edit it first, or dismiss it. The accepted text is the owner's own writing from then on. A
+  suggestion goes stale once the owner changes the text it was for.

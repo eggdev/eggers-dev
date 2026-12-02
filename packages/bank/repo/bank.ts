@@ -1,5 +1,11 @@
 import { factRecord, projectRecord, roleRecord } from '@repo/bank/contract/bank';
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import {
+  certificationToRecord,
+  educationToRecord,
+  readCertifications,
+  readEducation,
+} from '@repo/bank/repo/credentials';
 import { bankFacts, bankProjects, bankRoles } from '@repo/bank/repo/schema';
 import type { FactRow, ProjectRow, RoleRow } from '@repo/bank/repo/schema';
 import { readTechnologies, technologyToRecord } from '@repo/bank/repo/technologies';
@@ -21,6 +27,9 @@ export function roleToRecord(row: RoleRow): Role {
     employer: row.employer,
     website: row.website,
     title: row.title,
+    standardTitle: row.standardTitle,
+    location: row.location,
+    legalName: row.legalName,
     start: row.start,
     end: row.end,
     private: row.private,
@@ -33,6 +42,9 @@ export function roleToRow(record: Role, organizationId: string): RoleRow {
   return {
     ...record,
     website: record.website ?? '',
+    standardTitle: record.standardTitle ?? '',
+    location: record.location ?? '',
+    legalName: record.legalName ?? '',
     organizationId,
     createdAt: new Date(record.createdAt),
     updatedAt: new Date(record.updatedAt),
@@ -48,6 +60,9 @@ export function projectToRecord(row: ProjectRow): Project {
     action: row.action,
     result: row.result,
     learning: row.learning,
+    teamSize: row.teamSize,
+    partners: row.partners,
+    reach: row.reach,
     active: row.active,
     private: row.private,
     createdAt: row.createdAt.toISOString(),
@@ -58,6 +73,9 @@ export function projectToRecord(row: ProjectRow): Project {
 export function projectToRow(record: Project, organizationId: string): ProjectRow {
   return {
     ...record,
+    teamSize: record.teamSize ?? '',
+    partners: record.partners ?? '',
+    reach: record.reach ?? '',
     active: record.active ?? false,
     organizationId,
     createdAt: new Date(record.createdAt),
@@ -232,19 +250,23 @@ export function factsOfProject(db: DrizzleDatabase, organizationId: string, proj
     .where(and(eq(bankFacts.organizationId, organizationId), eq(bankFacts.projectId, projectId)));
 }
 
-/** Every role, project, fact and technology of an organization, as records. */
+/** Every role, project, fact, technology, school and certification of an organization, as records. */
 export function readBank(db: DrizzleDatabase, organizationId: string) {
   return Effect.all({
     roles: db.select().from(bankRoles).where(eq(bankRoles.organizationId, organizationId)),
     projects: db.select().from(bankProjects).where(eq(bankProjects.organizationId, organizationId)),
     facts: db.select().from(bankFacts).where(eq(bankFacts.organizationId, organizationId)),
     technologies: readTechnologies(db, organizationId),
+    education: readEducation(db, organizationId),
+    certifications: readCertifications(db, organizationId),
   }).pipe(
-    Effect.map(({ roles, projects, facts, technologies }) => ({
+    Effect.map(({ roles, projects, facts, technologies, education, certifications }) => ({
       roles: roles.map(roleToRecord),
       projects: projects.map(projectToRecord),
       facts: facts.map(factToRecord),
       technologies: technologies.map(technologyToRecord),
+      education: education.map(educationToRecord),
+      certifications: certifications.map(certificationToRecord),
     })),
   );
 }

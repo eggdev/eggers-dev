@@ -1,7 +1,11 @@
 import { SavedField } from '@features/studio/components/autosave';
 import { PrivateToggle, factsLabel } from '@features/studio/components/bank-parts';
-import { addFact, bankLimits, deleteFact, editFact } from '@repo/bank/contract/bank';
+import { SuggestWording } from '@features/studio/components/coach-parts';
+import { addFact, deleteFact, editFact } from '@repo/bank/contract/bank';
 import type { Fact } from '@repo/bank/contract/bank';
+import { bankLimits } from '@repo/bank/contract/limits';
+import { suggestionIdOf } from '@repo/bank/contract/suggestions';
+import type { WordingSuggestion } from '@repo/bank/contract/suggestions';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
@@ -15,18 +19,21 @@ import { View } from 'react-native';
  * fact saves itself as the owner types. Enter in a fact that holds text
  * saves it and adds the next one, as a list editor does: a fact is one
  * sentence, so it needs no new line. "Add a fact" adds an empty fact with
- * the focus in it. Each fact has its own "Private" toggle and a delete that
- * asks first. A delete takes the row away, so the focus moves to "Add a
- * fact".
+ * the focus in it. Each fact has its own "Private" toggle, a delete that
+ * asks first, and the writing coach's suggestion of stronger wording. A
+ * delete takes the row away, so the focus moves to "Add a fact".
  */
 export function FactList({
   projectId,
   facts,
+  suggestions,
   hiddenByParent,
   track,
 }: {
   readonly projectId: string;
   readonly facts: ReadonlyArray<Fact>;
+  /** The writing coach's suggestions, by ID. */
+  readonly suggestions: ReadonlyMap<string, WordingSuggestion>;
   /** Why every fact is off the public page already, such as a private project, or undefined. */
   readonly hiddenByParent?: string;
   readonly track: (transactionId: string) => void;
@@ -97,6 +104,18 @@ export function FactList({
                     }}
                   />
                 </View>
+                {fact.text.trim() === '' ? null : (
+                  <View className="basis-full px-2 pb-1">
+                    <SuggestWording
+                      part="fact"
+                      recordId={fact.id}
+                      text={fact.text}
+                      name={`fact ${number}`}
+                      suggestion={suggestions.get(suggestionIdOf('fact', fact.id))}
+                      track={track}
+                    />
+                  </View>
+                )}
               </View>
             );
           })}

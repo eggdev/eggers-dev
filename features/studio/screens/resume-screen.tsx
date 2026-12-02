@@ -8,11 +8,13 @@ import {
   resumeHeadings,
   resumeSections,
   roleDetail,
+  roleTitle,
   skillsOf,
 } from '@features/studio/components/resume-export';
 import type { ResumeEntry, ResumeSources } from '@features/studio/components/resume-export';
 import {
   CoveragePanel,
+  CredentialSections,
   ResumeExport,
   SameCompanyNote,
 } from '@features/studio/components/resume-parts';
@@ -20,7 +22,7 @@ import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { factRecord } from '@repo/bank/contract/bank';
 import type { Fact } from '@repo/bank/contract/bank';
-import { useBank, useBankVersion, useTechnologies } from '@repo/bank/ui/use-bank';
+import { useBank, useBankVersion, useCredentials, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
@@ -165,13 +167,14 @@ function ResumeDocument({
     tree: useBank(),
     technologies: useTechnologies(),
     profile: useProfile(),
+    credentials: useCredentials(),
   };
   const bankVersion = useBankVersion({ technologies: true });
   const edit = usePendingCommand(editResume);
   const sections = resumeSections(resume.lines, sources);
   const postingKeys = (fit?.technologies ?? []).map((technology) => technology.key) ?? [];
   const skills = skillsOf(sections, sources, postingKeys);
-  const document = resumeDocumentOf(sources.profile, sections, skills);
+  const document = resumeDocumentOf(sources.profile, sections, skills, sources.credentials);
   const { sourcesOf } = groundingFrom(sources);
   const { name, contact } = headerOf(sources.profile);
   const editable = resume.state !== 'writing';
@@ -234,13 +237,13 @@ function ResumeDocument({
             <View key={role.id} className="gap-3">
               <View>
                 <Text variant="caption" className="font-medium">
-                  {role.title.trim() || 'Untitled role'}
+                  {roleTitle(role)}
                 </Text>
                 <Text variant="caption" tone="muted">
                   {roleDetail(role)}
                 </Text>
               </View>
-              {lines(entries, `Lines of ${role.title.trim() || 'a role'}`)}
+              {lines(entries, `Lines of ${roleTitle(role)}`)}
             </View>
           ))}
         </View>
@@ -258,6 +261,7 @@ function ResumeDocument({
           ))}
         </View>
       ) : null}
+      <CredentialSections document={document} />
       {skills.length > 0 ? (
         <View className="gap-2">
           <Text variant="label">{resumeHeadings.skills}</Text>

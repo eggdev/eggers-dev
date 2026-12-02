@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { bankLimits } from '@repo/bank/contract/bank';
 import { catalog } from '@repo/bank/contract/catalog';
+import { bankLimits } from '@repo/bank/contract/limits';
 import {
   catalogEntryOf,
   catalogMatches,

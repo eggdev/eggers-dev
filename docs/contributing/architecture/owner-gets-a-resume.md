@@ -21,8 +21,8 @@ Each line names the facts behind it. This journey proves the hard invariant
    reads the posting, the fit rating, the bank, and the name and contact
    details from the profile.
 3. **The resume.** The head shows the name and the contact details. Then
-   Summary, Experience (each role with its title, employer and dates, and
-   its bullets), Projects and Skills. A refused line shows what the check
+   Summary, Experience (each role with its title, employer, location and
+   dates, and its bullets), Projects, Education, Certifications and Skills. A refused line shows what the check
    refused and why. The posting's keyword coverage and a note about another
    resume at the same company follow.
 4. **The facts behind a line.** The owner opens a line and sees the facts
@@ -77,9 +77,13 @@ too, and an edit of another line keeps them.
 
 `features/studio/components/resume-export.ts` builds one structure that the
 screen and every export read: the header from the profile, then Summary,
-Experience, Projects and Skills. Each bullet sits under the role of the first
-fact it names. The role's title, employer and dates come from the bank
-record. Skills are the confirmed technologies of the projects behind the
+Experience, Projects, Education, Certifications and Skills. Each bullet sits
+under the role of the first fact it names. The role's title, employer and
+dates come from the bank record: `roleTitle` puts the standard title first,
+with the employer's own title after it where they differ, and `roleDetail`
+writes the legal name, or the employer, then the location and the dates. The
+schools and the certifications come from their bank records as they are,
+private ones too, since only the owner sends a resume. Skills are the confirmed technologies of the projects behind the
 bullets, the posting's first. On the web, the PDF (`resume-export-pdf.ts`, a
 small writer with the standard Helvetica fonts) and the DOCX
 (`resume-export-docx.ts`, WordprocessingML zipped with fflate) load on the

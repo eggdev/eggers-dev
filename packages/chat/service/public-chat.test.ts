@@ -292,3 +292,45 @@ test("a private project's technologies never reach the summary or the prompt", (
     expect(talk.context).not.toContain(hidden);
   }
 });
+
+test('the context holds a role standard title and place, a project scope, and each public school and certification', () => {
+  const bank = {
+    roles: [
+      {
+        employer: 'Quillfeather Systems',
+        website: '',
+        title: 'Member of Technical Staff',
+        standardTitle: 'Senior Software Engineer',
+        location: 'Remote',
+        start: '2022-03',
+        end: '',
+        projects: [{ ...project, teamSize: '6 engineers', partners: 'Payments', reach: '' }],
+      },
+    ],
+    projects: [],
+    education: [
+      {
+        school: 'Fernwick University',
+        degree: 'BSc',
+        field: 'Computer Science',
+        start: '2014-09',
+        end: '2018-06',
+        honors: 'First-class honours',
+      },
+    ],
+    certifications: [
+      { name: 'Cloud Architect', issuer: 'Cloudco', year: '2023', expires: '', link: '' },
+    ],
+  };
+  const context = publicContextOf(profile, '', bank, none).split('\n');
+  expect(context).toContain('  Standard title: Senior Software Engineer');
+  expect(context).toContain('  Location: Remote');
+  expect(context).toContain('    Team size: 6 engineers');
+  expect(context).toContain('    Partner teams: Payments');
+  expect(context).toContain(
+    'Education: Fernwick University, BSc, Computer Science, 2014-09 to 2018-06. Honors: First-class honours',
+  );
+  expect(context).toContain('Certification: Cloud Architect, from Cloudco, earned 2023');
+  expect(context.join('\n')).not.toContain('Users or scale');
+  expect(hasPublicWork({ roles: [], projects: [], education: bank.education })).toBe(true);
+});

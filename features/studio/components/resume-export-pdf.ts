@@ -231,6 +231,23 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
       }
     }
   }
+  if (document.education.length > 0) {
+    heading(resumeHeadings.education);
+    for (const [at, school] of document.education.entries()) {
+      room(30);
+      y -= at > 0 ? 6 : 0;
+      paragraph(school.school, 'bold', 10.5);
+      if (school.detail) {
+        paragraph(school.detail, 'regular', 10);
+      }
+    }
+  }
+  if (document.certifications.length > 0) {
+    heading(resumeHeadings.certifications);
+    for (const line of document.certifications) {
+      paragraph(line, 'regular', 10);
+    }
+  }
   if (document.skills.length > 0) {
     heading(resumeHeadings.skills);
     paragraph(document.skills.join(', '), 'regular', 10);

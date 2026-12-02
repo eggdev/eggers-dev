@@ -1,9 +1,86 @@
 {
   "version": 1,
-  "digest": "13a8fa1080457374",
-  "since": "753414078db49d73",
-  "breaks": ["record-field-changed:Resume.lines"],
+  "digest": "03a39b28e644c8f4",
+  "since": "13a8fa1080457374",
+  "breaks": [],
   "records": [
+    {
+      "name": "Certification",
+      "contract": "bank",
+      "fields": {
+        "createdAt": "string",
+        "expires": {
+          "kind": "string",
+          "min": 0,
+          "max": 7
+        },
+        "id": "string",
+        "issuer": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "link": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "private": "boolean",
+        "updatedAt": "string",
+        "year": {
+          "kind": "string",
+          "min": 0,
+          "max": 4
+        }
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "Education",
+      "contract": "bank",
+      "fields": {
+        "createdAt": "string",
+        "degree": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "end": {
+          "kind": "string",
+          "min": 0,
+          "max": 7
+        },
+        "field": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "honors": {
+          "kind": "string",
+          "min": 0,
+          "max": 300
+        },
+        "id": "string",
+        "private": "boolean",
+        "school": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "start": {
+          "kind": "string",
+          "min": 0,
+          "max": 7
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
     {
       "name": "Fact",
       "contract": "bank",
@@ -449,13 +526,37 @@
           "min": 0,
           "max": 200
         },
+        "partners": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "private": "boolean",
+        "reach": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "result": {
           "kind": "string",
           "min": 0,
           "max": 4000
         },
         "roleId": "string",
+        "teamSize": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
@@ -588,7 +689,31 @@
           "max": 7
         },
         "id": "string",
+        "legalName": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "location": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
         "private": "boolean",
+        "standardTitle": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "start": {
           "kind": "string",
           "min": 0,
@@ -652,6 +777,39 @@
         "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "WordingSuggestion",
+      "contract": "bank",
+      "fields": {
+        "id": "string",
+        "original": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        },
+        "part": {
+          "kind": "enum",
+          "values": ["action", "context", "fact", "learning", "result"]
+        },
+        "problem": {
+          "kind": "enum",
+          "values": ["", "not-connected", "unchanged", "ungrounded", "unreadable"]
+        },
+        "projectId": "string",
+        "recordId": "string",
+        "state": {
+          "kind": "enum",
+          "values": ["failed", "ready", "writing"]
+        },
+        "text": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        },
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
     }
   ],
   "commands": [
@@ -694,6 +852,135 @@
       "access": "organization",
       "permission": null,
       "refuses": ["general-space", "not-a-member"]
+    },
+    {
+      "name": "bank/accept-suggestion",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "id": "string",
+        "text": {
+          "kind": "string",
+          "min": 0,
+          "max": 4000
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
+      "name": "bank/add-certification",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "expires": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "id": "new-id",
+        "issuer": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "link": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "year": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
+      "name": "bank/add-education",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "degree": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "end": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "field": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "honors": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 300
+          }
+        },
+        "id": "new-id",
+        "school": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "start": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/add-fact",
@@ -754,6 +1041,22 @@
             "max": 200
           }
         },
+        "partners": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
+        "reach": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "result": {
           "kind": "optional",
           "of": {
@@ -762,7 +1065,15 @@
             "max": 4000
           }
         },
-        "roleId": "string"
+        "roleId": "string",
+        "teamSize": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        }
       },
       "waits": "local",
       "access": "organization",
@@ -791,6 +1102,30 @@
           }
         },
         "id": "new-id",
+        "legalName": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "location": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "standardTitle": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "start": {
           "kind": "optional",
           "of": {
@@ -856,6 +1191,28 @@
       "refuses": []
     },
     {
+      "name": "bank/delete-certification",
+      "contract": "bank",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
+      "name": "bank/delete-education",
+      "contract": "bank",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
       "name": "bank/delete-fact",
       "contract": "bank",
       "input": {
@@ -889,6 +1246,17 @@
       "refuses": []
     },
     {
+      "name": "bank/dismiss-suggestion",
+      "contract": "bank",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
       "name": "bank/dismiss-technology",
       "contract": "bank",
       "input": {
@@ -899,6 +1267,118 @@
       "access": "organization",
       "permission": null,
       "refuses": []
+    },
+    {
+      "name": "bank/edit-certification",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "expires": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "id": "string",
+        "issuer": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "link": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "year": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 4
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
+      "name": "bank/edit-education",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "degree": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "end": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        },
+        "field": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "honors": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 300
+          }
+        },
+        "id": "string",
+        "school": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "start": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 7
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/edit-fact",
@@ -956,6 +1436,22 @@
             "max": 200
           }
         },
+        "partners": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
+        "reach": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "result": {
           "kind": "optional",
           "of": {
@@ -964,7 +1460,15 @@
             "max": 4000
           }
         },
-        "roleId": "string?"
+        "roleId": "string?",
+        "teamSize": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        }
       },
       "waits": "local",
       "access": "organization",
@@ -993,6 +1497,30 @@
           }
         },
         "id": "string",
+        "legalName": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "location": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "standardTitle": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 160
+          }
+        },
         "start": {
           "kind": "optional",
           "of": {
@@ -1032,7 +1560,7 @@
         "private": "boolean",
         "record": {
           "kind": "enum",
-          "values": ["fact", "project", "role"]
+          "values": ["certification", "education", "fact", "project", "role"]
         }
       },
       "waits": "server",
@@ -1051,6 +1579,22 @@
       "access": "organization",
       "permission": null,
       "refuses": []
+    },
+    {
+      "name": "bank/suggest-wording",
+      "contract": "bank",
+      "input": {
+        "at": "now",
+        "part": {
+          "kind": "enum",
+          "values": ["action", "context", "fact", "learning", "result"]
+        },
+        "recordId": "string"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/add-company",
@@ -1636,6 +2180,13 @@
       "contract": "bank",
       "payload": {
         "projectId": "string"
+      }
+    },
+    {
+      "name": "bank/suggest-wording",
+      "contract": "bank",
+      "payload": {
+        "id": "string"
       }
     },
     {
