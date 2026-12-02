@@ -34,12 +34,19 @@ export type Held = { readonly id: string; readonly status?: string } | undefined
 /** Reads the bank for the record of a step. */
 export type HeldOf = (step: ImportStep) => Held;
 
+/** The steps of an Add from the ID of its first record: `importSteps` with its preview and ticks. */
+export type ImportPlan = (base: string) => ReadonlyArray<ImportStep>;
+
 /** A run of an import: its steps, the transactions of each step, and the steps that did not run. */
 export type ImportRun = {
   readonly steps: ReadonlyArray<ImportStep>;
   /** The transactions that each step sent, by the key of the step. */
   readonly sent: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly failed: ReadonlySet<string>;
+  /** The plan that gave the steps, so a retry can give them a new base. */
+  readonly plan: ImportPlan;
+  /** The ID that the object pool made for the first record, or undefined when it refused the first add. */
+  readonly base: string | undefined;
 };
 
 /** Runs the command of one step. `open` leaves its ID to the object pool. */
@@ -112,41 +119,48 @@ function runSteps(
 }
 
 /**
- * Runs an Add of the ticked items. The first add goes without an ID, so the
- * object pool makes it, and each later ID derives from it (see
- * `importSteps`). When the pool refuses the first add, nothing else runs.
+ * Starts a run of a plan. The first add goes without an ID, so the object
+ * pool makes it, and each later ID derives from it (see `importSteps`). When
+ * the pool refuses the first add, nothing else runs, and the run has no
+ * base: its steps hold no ID that a retry may send.
  */
-export function runImport(preview: ImportPreview, ticks: Ticks, write: ImportWriters): ImportRun {
-  const [first] = importSteps(preview, ticks, '');
+function startRun(plan: ImportPlan, write: ImportWriters): ImportRun {
+  const [first] = plan('');
   if (!first) {
-    return { steps: [], sent: new Map(), failed: new Set() };
+    return { steps: [], sent: new Map(), failed: new Set(), plan, base: undefined };
   }
   const ran = runStep(first, write, true);
   const base = addedId(ran.input);
-  const steps = importSteps(preview, ticks, base ?? '');
+  const steps = plan(base ?? '');
   const sent = new Map<string, Array<string>>([[first.key, [ran.transactionId]]]);
   if (base === undefined) {
-    return { steps, sent, failed: new Set(steps.map((step) => step.key)) };
+    return { steps, sent, failed: new Set(steps.map((step) => step.key)), plan, base };
   }
   const failed = new Set<string>();
   runSteps(steps, write, undefined, sent, failed, 1);
-  return { steps, sent, failed };
+  return { steps, sent, failed, plan, base };
+}
+
+/** Runs an Add of the ticked items of a preview. */
+export function runImport(preview: ImportPreview, ticks: Ticks, write: ImportWriters): ImportRun {
+  return startRun((base) => importSteps(preview, ticks, base), write);
 }
 
 /**
- * Runs the steps of an earlier Add again, with their IDs and parents. A step
- * whose record the bank holds counts as done and does not run, so nothing
- * goes in twice.
+ * Runs an earlier Add again. When its first add went in, each step keeps
+ * its ID and parent, and a step whose record the bank holds counts as done,
+ * so nothing goes in twice. The transactions add to those of the run. When
+ * the pool refused the first add, no ID was made, so the run starts over
+ * with a new ID from the pool: a retry never sends an empty ID or parent.
  */
-export function retryImport(
-  steps: ReadonlyArray<ImportStep>,
-  write: ImportWriters,
-  heldOf: HeldOf,
-): ImportRun {
-  const sent = new Map<string, Array<string>>();
+export function retryImport(run: ImportRun, write: ImportWriters, heldOf: HeldOf): ImportRun {
+  if (run.base === undefined) {
+    return startRun(run.plan, write);
+  }
+  const sent = new Map<string, Array<string>>([...run.sent].map(([key, ids]) => [key, [...ids]]));
   const failed = new Set<string>();
-  runSteps(steps, write, heldOf, sent, failed);
-  return { steps, sent, failed };
+  runSteps(run.steps, write, heldOf, sent, failed);
+  return { ...run, sent, failed };
 }
 
 /** What became of a step: in the bank, still on its way to the server, or not in the bank. */

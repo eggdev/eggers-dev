@@ -15,7 +15,7 @@ export type LastImport = {
   /** The role the Add opens, or '' for the bank. */
   readonly place: string;
   readonly source: string;
-  readonly run: Pick<ImportRun, 'steps' | 'sent'>;
+  readonly run: ImportRun;
   readonly again: StudioHref;
 };
 

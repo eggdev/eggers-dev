@@ -124,7 +124,8 @@ prompt and the studio.
    that are not added, and "Back to the import" opens the pasted text. When
    the role of the report is not in the bank, such as one that the server
    refused, the report shows on the bank and on the screen that says the
-   role is not found.
+   role is not found. Text pasted for a role that is gone opens as an import into the bank,
+   with a note that the role is gone.
 7. **Memory.** The pasted text and the last report stay in memory while the
    session lasts. They are never saved on the device, and the end of a
    session drops them (`afterSessionEnded` in `apps/app/lib/server.ts` and
@@ -181,7 +182,9 @@ prompt and the studio.
   that is not in the bank.
 - **A retry adds nothing twice.** The report keeps the steps of the Add,
   with their IDs and parents. `retryImport` runs them again, and a step
-  whose record the bank holds counts as done. So a fact that failed goes in under the project that went in before it, and no
+  whose record the bank holds counts as done. When the pool refused the
+  first add, no ID was made, so a retry asks the pool for a new one and
+  builds the steps again on it: no retry sends an empty ID or parent. So a fact that failed goes in under the project that went in before it, and no
   project, school or certification goes in twice.
 
 ## What to read when changing it

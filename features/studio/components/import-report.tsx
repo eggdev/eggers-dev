@@ -68,14 +68,7 @@ export function ImportReport({
   const added = inState('added');
   const sending = inState('sending');
   const missing = inState('missing');
-  const retry = () => {
-    const again = retryImport(shown.run.steps, write, heldOf);
-    const sent = new Map(shown.run.sent);
-    for (const [key, ids] of again.sent) {
-      sent.set(key, [...(sent.get(key) ?? []), ...ids]);
-    }
-    noteImport({ ...shown, run: { steps: shown.run.steps, sent } });
-  };
+  const retry = () => noteImport({ ...shown, run: retryImport(shown.run, write, heldOf) });
   return (
     <View
       role="status"

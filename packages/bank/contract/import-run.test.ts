@@ -21,6 +21,7 @@ type Input = {
   readonly projectId?: string;
   readonly key?: string;
   readonly private?: boolean;
+  readonly roleId?: string;
 };
 
 /**
@@ -28,21 +29,27 @@ type Input = {
  * shows it at once. `refuse` names the inputs that the pool refuses. Each
  * run notes its call, with "private" when its input asks for the mark.
  */
-function fakeBank(options: { readonly refuse?: (input: Input) => boolean } = {}) {
+function fakeBank(
+  options: { readonly refuse?: (input: Input) => boolean; readonly newId?: () => string } = {},
+) {
   const held = new Map<string, { id: string; private: boolean; status?: string }>();
   const calls: Array<string> = [];
+  const inputs: Array<Input> = [];
   let transactions = 0;
   const add =
     (kind: string) =>
     (input: Input): { transactionId: string; input: unknown } => {
       transactions += 1;
       const transactionId = `t${transactions}`;
+      inputs.push(input);
       if (options.refuse?.(input)) {
         calls.push(`refused ${kind}`);
         return { transactionId, input: undefined };
       }
       const id =
-        kind === 'technology' ? `${input.projectId}:${input.key}` : (input.id ?? 'pool-id');
+        kind === 'technology'
+          ? `${input.projectId}:${input.key}`
+          : (input.id ?? options.newId?.() ?? 'pool-id');
       calls.push(`${kind} ${id}${input.private ? ' private' : ''}`);
       held.set(
         id,
@@ -61,7 +68,7 @@ function fakeBank(options: { readonly refuse?: (input: Input) => boolean } = {})
     certification: add('certification'),
   };
   const heldOf = (step: ImportStep): Held => held.get(step.id);
-  return { held, calls, writers, heldOf };
+  return { held, calls, inputs, writers, heldOf };
 }
 
 test('a run leaves the first ID to the pool, adds each private item as private, and skips what is under a refused parent', () => {
@@ -104,6 +111,35 @@ test('when the pool refuses the first add, nothing else runs', () => {
   expect(runImport(preview, new Set(), bank.writers).steps).toEqual([]);
 });
 
+test('a retry after the pool refused the first add asks the pool for a new ID, and never sends an empty ID or parent', () => {
+  const preview = previewImport(blockOf(JSON.stringify(minedBlock)), empty, onBank);
+  let refusing = 2;
+  let stamps = 0;
+  const bank = fakeBank({
+    // The pool refuses the role twice, then takes it.
+    refuse: (input) => input.roleId === undefined && 'employer' in input && refusing-- > 0,
+    newId: () => `stamp-${++stamps}`,
+  });
+  const first = runImport(preview, defaultTicks(preview), bank.writers);
+  expect(first.base).toBeUndefined();
+  const second = retryImport(first, bank.writers, bank.heldOf);
+  expect(second.base).toBeUndefined();
+  const third = retryImport(second, bank.writers, bank.heldOf);
+  expect(third.base).toBe('stamp-1');
+  expect(third.failed.size).toBe(0);
+  const role = third.steps.find((step) => step.kind === 'role');
+  const project = third.steps.find((step) => step.kind === 'project');
+  expect(role?.id).toBe('stamp-1');
+  expect(project?.kind === 'project' && project.input).toMatchObject({
+    id: 'stamp-1-001',
+    roleId: 'stamp-1',
+  });
+  // No input ever named an empty ID or an empty role, and each refused try sent only the role.
+  expect(bank.inputs.some((input) => input.id === '' || input.roleId === '')).toBe(false);
+  expect(bank.calls.slice(0, 2)).toEqual(['refused role', 'refused role']);
+  expect(bank.calls).toContain('project stamp-1-001');
+});
+
 test('a private item goes in "Private" in the one transaction that adds it', () => {
   const certification = blockWith({ role: null, projects: [], education: [] });
   const preview = previewImport(certification, empty, onBank);
@@ -135,7 +171,7 @@ test('a retry after a partial failure adds only what is missing, under the origi
   bank.held.delete(factB?.id ?? '');
   expect(stepStates(run, bank.heldOf, new Set()).get('p0.f1')).toBe('missing');
   bank.calls.length = 0;
-  const again = retryImport(run.steps, bank.writers, bank.heldOf);
+  const again = retryImport(run, bank.writers, bank.heldOf);
   expect(bank.calls).toEqual([`fact ${factB?.id}`]);
   expect(factB?.kind === 'fact' && factB.input.projectId).toBe(project?.id ?? '');
   expect([...again.failed]).toEqual([]);
@@ -144,7 +180,7 @@ test('a retry after a partial failure adds only what is missing, under the origi
     [...stepStates(run, bank.heldOf, new Set()).values()].every((state) => state === 'added'),
   ).toBe(true);
   bank.calls.length = 0;
-  retryImport(run.steps, bank.writers, bank.heldOf);
+  retryImport(run, bank.writers, bank.heldOf);
   expect(bank.calls).toEqual([]);
 });
 
@@ -155,7 +191,7 @@ test('a retry runs no child of a parent that the pool refuses again', () => {
   const run = runImport(preview, defaultTicks(preview), bank.writers);
   bank.held.clear();
   const refusing = fakeBank({ refuse: (input) => input.name !== undefined });
-  const again = retryImport(run.steps, refusing.writers, refusing.heldOf);
+  const again = retryImport(run, refusing.writers, refusing.heldOf);
   expect(refusing.calls).toEqual(['refused project']);
   expect([...again.failed]).toEqual(run.steps.map((step) => step.key));
 });
