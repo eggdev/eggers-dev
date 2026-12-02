@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { createNote } from '@repo/notes/contract/notes';
-import { notesClient } from '@repo/notes/runtime/client';
+import { addRole } from '@repo/bank/contract/bank';
+import { bankClient } from '@repo/bank/runtime/client';
 import { trimLogJob } from '@repo/sync/jobs/trim-log';
 import { createPool } from '@repo/sync/runtime/pool';
 import { engine } from '@repo/sync/runtime/transport';
@@ -17,10 +17,13 @@ const at = '2026-10-28T12:00:00.000Z';
 /** The whole API over a real socket, with its database open to the test too, so the test can run the trim. */
 const server = apiProcess().pipe(Layer.provideMerge(DatabaseTest()));
 
-const note = (id: string) => ({
+/** The organization group of the development actor. */
+const group = 'org:org-test';
+
+const role = (id: string) => ({
   id: `t-${id}`,
-  command: 'notes/create',
-  input: { id, spaceId: 'general', title: id, at },
+  command: 'bank/add-role',
+  input: { id, employer: id, at },
 });
 
 function sessionStays() {
@@ -28,27 +31,38 @@ function sessionStays() {
 }
 
 test('a client behind the trimmed log loads again, ends with each record and keeps its waiting write', async () => {
-  const pool = createPool(notesClient.localChanges, notesClient.contract);
-  // The saved copy of the client: it holds data up to sync ID 1, with a note that the server never had.
+  const pool = createPool(bankClient.localChanges, bankClient.contract);
+  // The saved copy of the client: it holds data up to sync ID 1, with a role that the server never had.
   pool.load({
     lastSyncId: 1,
-    groups: ['space:general'],
+    groups: [group],
     tables: {
-      Note: [{ id: 'stale', spaceId: 'general', title: 'stale', createdAt: at, updatedAt: at }],
+      Role: [
+        {
+          id: 'stale',
+          employer: 'stale',
+          title: '',
+          start: '',
+          end: '',
+          private: false,
+          createdAt: at,
+          updatedAt: at,
+        },
+      ],
     },
-    meta: { 'Note\u0000stale': { groups: ['space:general'], syncId: 1 } },
+    meta: { 'Role\u0000stale': { groups: [group], syncId: 1 } },
     pending: [],
   });
   // A write made offline waits in the queue.
-  pool.run(createNote, { id: 'n3', spaceId: 'general', title: 'n3', at });
-  const notes = () =>
-    (pool.snapshot().tables['Note'] ?? []).map((row) => String(row.id)).toSorted();
+  pool.run(addRole, { id: 'n3', employer: 'n3', at });
+  const roles = () =>
+    (pool.snapshot().tables['Role'] ?? []).map((row) => String(row.id)).toSorted();
 
   const failure = await Effect.runPromise(
     Effect.gen(function* () {
       const url = yield* syncUrl;
       yield* Effect.flatMap(RpcClient.make(SyncRpcs), (rpc) =>
-        rpc.Push({ transactions: [note('n1'), note('n2'), note('n4')] }),
+        rpc.Push({ transactions: [role('n1'), role('n2'), role('n4')] }),
       ).pipe(Effect.scoped, Effect.provide(socketClient(url)));
       // A log that keeps 0 days keeps only its newest event, so the client's
       // sync ID 1 is far behind the log.
@@ -68,10 +82,10 @@ test('a client behind the trimmed log loads again, ends with each record and kee
           ),
         );
       const behind = yield* Effect.flatMap(RpcClient.make(SyncRpcs), (rpc) =>
-        rpc.Pull({ lastSyncId: 1, groups: ['space:general'] }).pipe(Stream.runCollect, Effect.flip),
+        rpc.Pull({ lastSyncId: 1, groups: [group] }).pipe(Stream.runCollect, Effect.flip),
       ).pipe(Effect.scoped, Effect.provide(socketClient(url)));
       const done = Effect.suspend(() =>
-        notes().join(',') === 'n1,n2,n3,n4' && pool.snapshot().pending.length === 0
+        roles().join(',') === 'n1,n2,n3,n4' && pool.snapshot().pending.length === 0
           ? Effect.void
           : Effect.fail('not yet'),
       ).pipe(Effect.retry(Schedule.spaced('20 millis')), Effect.timeout('10 seconds'));
@@ -85,8 +99,8 @@ test('a client behind the trimmed log loads again, ends with each record and kee
   );
   expect(failure).toMatchObject({ _tag: 'ServerBehind' });
   expect(failure._tag === 'ServerBehind' ? failure.oldest : undefined).toBeGreaterThan(2);
-  // The stale note is gone, each note of the server is there, and the waiting write reached the server.
-  expect(notes()).toEqual(['n1', 'n2', 'n3', 'n4']);
+  // The stale role is gone, each role of the server is there, and the waiting write reached the server.
+  expect(roles()).toEqual(['n1', 'n2', 'n3', 'n4']);
   expect(pool.snapshot().pending).toEqual([]);
 }, 30_000);
 
@@ -94,14 +108,14 @@ test('a write that the server accepted, sent again after the trim deleted its ev
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const url = yield* syncUrl;
-      const push = (transactions: ReadonlyArray<ReturnType<typeof note>>) =>
+      const push = (transactions: ReadonlyArray<ReturnType<typeof role>>) =>
         Effect.flatMap(RpcClient.make(SyncRpcs), (rpc) => rpc.Push({ transactions })).pipe(
           Effect.scoped,
           Effect.provide(socketClient(url)),
         );
       // The device saw no delta of n1, so it keeps the write as waiting.
-      const [first] = yield* push([note('n1')]);
-      yield* push([note('n2'), note('n3')]);
+      const [first] = yield* push([role('n1')]);
+      yield* push([role('n2'), role('n3')]);
       yield* trimLogJob
         .execute(
           {},
@@ -118,9 +132,9 @@ test('a write that the server accepted, sent again after the trim deleted its ev
           ),
         );
       // After `ServerBehind`, the client sends each waiting write again.
-      const [again] = yield* push([note('n1')]);
+      const [again] = yield* push([role('n1')]);
       const head = yield* Effect.flatMap(RpcClient.make(SyncRpcs), (rpc) =>
-        rpc.Pull({ lastSyncId: 0, groups: ['space:general'] }).pipe(
+        rpc.Pull({ lastSyncId: 0, groups: [group] }).pipe(
           Stream.filter((message) => message._tag === 'Deltas'),
           Stream.take(1),
           Stream.runCollect,

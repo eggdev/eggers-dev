@@ -59,7 +59,7 @@ test('the client and native apps of a root are the apps under apps/ with those r
       'apps/web/package.json': JSON.stringify(react),
       'apps/api/package.json': JSON.stringify(server),
       'apps/cli/package.json': JSON.stringify(commandLine),
-      'apps/notes/README.md': 'Not an app.',
+      'apps/polls/README.md': 'Not an app.',
     },
     (root) => {
       expect(clientApps(root)).toEqual(['app', 'web']);

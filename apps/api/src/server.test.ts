@@ -17,7 +17,7 @@ test('the sender gets the delta of its own transaction over the socket', async (
       return yield* Effect.gen(function* () {
         const rpc = yield* RpcClient.make(SyncRpcs);
         const connected = yield* Deferred.make<boolean>();
-        const reading = yield* rpc.Pull({ lastSyncId: 0, groups: ['space:general'] }).pipe(
+        const reading = yield* rpc.Pull({ lastSyncId: 0, groups: [] }).pipe(
           Stream.tap(() => Deferred.succeed(connected, true)),
           Stream.map(deltasOnly),
           Stream.filter((deltas) => deltas.length > 0),
@@ -31,18 +31,13 @@ test('the sender gets the delta of its own transaction over the socket', async (
           transactions: [
             {
               id: 't1',
-              command: 'notes/create',
-              input: {
-                id: 'n1',
-                spaceId: 'general',
-                title: 'Hello',
-                at: '2026-10-28T12:00:00.000Z',
-              },
+              command: 'bank/add-role',
+              input: { id: 'r1', employer: 'Hello', at: '2026-10-28T12:00:00.000Z' },
             },
             {
               id: 't2',
-              command: 'notes/rename',
-              input: { id: 'missing', title: 'x', at: '2026-10-28T12:00:00.000Z' },
+              command: 'bank/edit-role',
+              input: { id: 'missing', employer: 'x', at: '2026-10-28T12:00:00.000Z' },
             },
           ],
         });
@@ -54,17 +49,17 @@ test('the sender gets the delta of its own transaction over the socket', async (
   expect(result.outcomes.map((outcome) => outcome.status)).toEqual(['accepted', 'rejected']);
   expect(result.deltas?.[0]?.transactionId).toBe('t1');
   expect(result.deltas?.[0]?.changes[0]).toMatchObject({
-    model: 'Note',
-    id: 'n1',
-    data: { title: 'Hello' },
+    model: 'Role',
+    id: 'r1',
+    data: { employer: 'Hello' },
   });
 });
 
-/** A create-note transaction with the note ID in its transaction ID. */
+/** An add-role transaction with the role ID in its transaction ID. */
 const create = (id: string) => ({
   id: `t-${id}`,
-  command: 'notes/create',
-  input: { id, spaceId: 'general', title: id, at: '2026-10-28T12:00:00.000Z' },
+  command: 'bank/add-role',
+  input: { id, employer: id, at: '2026-10-28T12:00:00.000Z' },
 });
 
 test('another client gets the first delta live, and no copy of it', async () => {
@@ -81,9 +76,9 @@ test('another client gets the first delta live, and no copy of it', async () => 
       return yield* Effect.gen(function* () {
         const rpc = yield* RpcClient.make(SyncRpcs);
         const connected = yield* Deferred.make<boolean>();
-        // Read up to a second note. Events arrive in order, so a copy of the
+        // Read up to a second role. Events arrive in order, so a copy of the
         // first delta would show up before the second one.
-        const reading = yield* rpc.Pull({ lastSyncId: 0, groups: ['space:general'] }).pipe(
+        const reading = yield* rpc.Pull({ lastSyncId: 0, groups: [] }).pipe(
           Stream.tap(() => Deferred.succeed(connected, true)),
           Stream.map(deltasOnly),
           Stream.filter((deltas) => deltas.length > 0),

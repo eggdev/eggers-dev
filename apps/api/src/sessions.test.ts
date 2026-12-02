@@ -101,7 +101,7 @@ type SyncClient = RpcClient.FromGroup<typeof SyncRpcs, RpcClientError>;
 const calls = {
   Pull: (rpc: SyncClient) => rpc.Pull({ lastSyncId: 0, groups: [] }).pipe(Stream.runDrain),
   Push: (rpc: SyncClient) =>
-    rpc.Push({ transactions: [{ id: 't1', command: 'notes.create', input: {} }] }),
+    rpc.Push({ transactions: [{ id: 't1', command: 'bank.add-role', input: {} }] }),
   Load: (rpc: SyncClient) => rpc.Load({ group: 'org:org-test' }),
 };
 

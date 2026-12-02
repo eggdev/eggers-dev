@@ -22,8 +22,6 @@ export type FlowOptions = {
   readonly arguments?: Readonly<Record<string, string>>;
   /** The URL scheme of the app, which a step that opens a path needs. */
   readonly scheme?: string;
-  /** Where a `tool` step calls the agent tools, and the headers that name the actor of the run. */
-  readonly tools?: { readonly url: string; readonly headers: Readonly<Record<string, string>> };
 };
 
 /** The Maestro flow of a journey, the clicks before each outcome, and what the flow leaves out. */
@@ -72,83 +70,6 @@ function launchOf(first: boolean, options: FlowOptions): unknown {
   return Object.keys(launch).length ? { launchApp: launch } : 'launchApp';
 }
 
-/** The script that posts one call of an agent tool from the machine that drives the device. */
-function postOf(
-  name: string,
-  input: Readonly<Record<string, unknown>>,
-  number: number,
-  what: string,
-  options: FlowOptions,
-): string {
-  if (!options.tools) {
-    throw new Error(
-      `Step ${number} (${what}) calls ${name}, and the run names no API to call. Give the compile its \`tools\` option.`,
-    );
-  }
-  const body = JSON.stringify({
-    jsonrpc: '2.0',
-    id: `step-${number}`,
-    method: 'tools/call',
-    params: { name, arguments: input },
-  });
-  const headers = JSON.stringify({ 'content-type': 'application/json', ...options.tools.headers });
-  return `http.post(${JSON.stringify(options.tools.url)}, {headers: ${headers}, body: ${JSON.stringify(body)}})`;
-}
-
-/** How many times the flow asks the server before a `serverHolds` step fails. */
-const asks = 50;
-
-/**
- * The check of what the server holds. The script asks the list tool of a load
- * function, as the web run does, and asks again until the values match: a
- * write of the device reaches the server a moment later.
- */
-function serverHoldsCommands(
-  step: Extract<Step, { do: 'server-holds' }>,
-  number: number,
-  options: FlowOptions,
-): Array<unknown> {
-  const post = postOf(step.tool, { id: step.id, limit: 200 }, number, 'serverHolds', options);
-  const want = JSON.stringify(JSON.stringify(step.values.toSorted()));
-  const read = `JSON.stringify(JSON.parse(${post}.body).result.structuredContent.items.map(function (item) { return String(item[${JSON.stringify(step.field)}]); }).sort())`;
-  const held = `output.held${number}`;
-  return [
-    {
-      evalScript: `\${${held} = (function () { var held = null; for (var ask = 0; ask < ${asks} && held !== ${want}; ask += 1) { held = ${read}; } return held; })()}`,
-    },
-    {
-      assertTrue: {
-        condition: `\${${held} === ${want}}`,
-        label: `The server holds the ${step.field} values: ${step.values.toSorted().join(', ')}`,
-      },
-    },
-  ];
-}
-
-/**
- * The call of an agent tool. Maestro runs the script on the machine that
- * drives the device, so the call reaches the API from outside the app, as an
- * agent does. A later `see` on the device then proves that the write came
- * through the server. The check fails the flow when the tool refuses.
- */
-function toolCommands(
-  step: Extract<Step, { do: 'tool' }>,
-  number: number,
-  options: FlowOptions,
-): Array<unknown> {
-  const post = postOf(step.name, step.input, number, 'tool', options);
-  const reply = `output.tool${number}`;
-  return [
-    { evalScript: `\${${reply} = ${post}}` },
-    {
-      assertTrue: {
-        condition: `\${${reply}.ok && JSON.parse(${reply}.body).result !== undefined && JSON.parse(${reply}.body).result.isError !== true}`,
-        label: `The agent tool ${step.name} answers with no refusal`,
-      },
-    },
-  ];
-}
-
 /** The Maestro commands of one step that is not a launch, or the reason it has none. */
 function commandsOf(step: Step, number: number, options: FlowOptions): Array<unknown> {
   if (step.do === 'open') {
@@ -195,12 +116,6 @@ function commandsOf(step: Step, number: number, options: FlowOptions): Array<unk
   if (step.do === 'shot') {
     return [{ takeScreenshot: step.name }];
   }
-  if (step.do === 'tool') {
-    return toolCommands(step, number, options);
-  }
-  if (step.do === 'server-holds') {
-    return serverHoldsCommands(step, number, options);
-  }
   if (step.do === 'outcome' && step.expected.text !== undefined) {
     return [
       {
@@ -241,30 +156,19 @@ function leftOut(step: Step, number: number, options: FlowOptions): string | nul
     : null;
 }
 
-/** A step that acts: a tap, a fill, a choice, a submit or a tool call. */
+/** A step that acts: a tap, a fill, a choice or a submit. */
 type Act = { readonly number: number; readonly does: string };
 
 /** The steps that check what an act did. */
-const checkSteps = new Set<Step['do']>(['see', 'gone', 'outcome', 'server-holds']);
+const checkSteps = new Set<Step['do']>(['see', 'gone', 'outcome']);
 
 /**
  * The last act that no later step checks, after this step. A `see`, a `gone`
- * or an `outcome` on the device checks any act. The server proves an act of
- * the device. It proves nothing about a tool call, which wrote to the server
- * itself, so a tool call needs a check on the device.
+ * or an `outcome` on the device checks any act.
  */
 function uncheckedAfter(step: Step, number: number, before: Act | null): Act | null {
-  if (
-    step.do === 'tap' ||
-    step.do === 'fill' ||
-    step.do === 'choose' ||
-    step.do === 'submit' ||
-    step.do === 'tool'
-  ) {
+  if (step.do === 'tap' || step.do === 'fill' || step.do === 'choose' || step.do === 'submit') {
     return { number, does: step.do };
-  }
-  if (step.do === 'server-holds') {
-    return before?.does === 'tool' ? before : null;
   }
   return checkSteps.has(step.do) ? null : before;
 }

@@ -136,7 +136,7 @@ test('the core name comes from the journey header only', () => {
   expect(coreOf('/**\n * sign-up: A visitor signs up.\n * Core: sign-up\n */\ntest();')).toBe(
     'sign-up',
   );
-  expect(coreOf('/**\n * notes: A note syncs.\n */\n// Core: sign-up\n')).toBeNull();
+  expect(coreOf('/**\n * drafts: A draft syncs.\n */\n// Core: sign-up\n')).toBeNull();
 });
 
 test('a try that fails with no measured budget is a timeout, an assertion or a crash', () => {

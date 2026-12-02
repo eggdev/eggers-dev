@@ -58,7 +58,6 @@ export const writeResume = command('jobs/write-resume', {
   waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /**
@@ -71,7 +70,6 @@ export const editResume = command('jobs/edit-resume', {
   waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /** Writes the resume of one job with the model. */

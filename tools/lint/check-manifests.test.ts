@@ -16,7 +16,7 @@ test('manifest policy rejects export maps and wrong type tags in packages and fe
     );
     for (const folder of [
       'packages/new-package',
-      'features/notes',
+      'features/polls',
       'apps/archived',
       'node_modules/external',
     ]) {
@@ -28,8 +28,8 @@ test('manifest policy rejects export maps and wrong type tags in packages and fe
     }
     const first = await checkManifests(directory);
     expect(first.toSorted()).toEqual([
-      'features/notes/package.json: needs exactly one Nx tag, type:feature. See docs/contributing/import-boundaries.md.',
-      'features/notes/package.json: package exports are forbidden; use TypeScript path aliases to source files.',
+      'features/polls/package.json: needs exactly one Nx tag, type:feature. See docs/contributing/import-boundaries.md.',
+      'features/polls/package.json: package exports are forbidden; use TypeScript path aliases to source files.',
       'packages/new-package/package.json: needs exactly one Nx tag, type:package or type:tool. See docs/contributing/import-boundaries.md.',
       'packages/new-package/package.json: package exports are forbidden; use TypeScript path aliases to source files.',
     ]);
@@ -37,14 +37,14 @@ test('manifest policy rejects export maps and wrong type tags in packages and fe
       path.join(directory, 'packages/new-package/package.json'),
       JSON.stringify({ nx: { tags: ['type:package', 'type:tool'] } }),
     );
-    await writeFile(path.join(directory, 'features/notes/package.json'), tagged('package'));
+    await writeFile(path.join(directory, 'features/polls/package.json'), tagged('package'));
     const second = await checkManifests(directory);
     expect(second.toSorted()).toEqual([
-      'features/notes/package.json: needs exactly one Nx tag, type:feature. See docs/contributing/import-boundaries.md.',
+      'features/polls/package.json: needs exactly one Nx tag, type:feature. See docs/contributing/import-boundaries.md.',
       'packages/new-package/package.json: needs exactly one Nx tag, type:package or type:tool. See docs/contributing/import-boundaries.md.',
     ]);
     await writeFile(path.join(directory, 'packages/new-package/package.json'), tagged('package'));
-    await writeFile(path.join(directory, 'features/notes/package.json'), tagged('feature'));
+    await writeFile(path.join(directory, 'features/polls/package.json'), tagged('feature'));
     expect(await checkManifests(directory)).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });

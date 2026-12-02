@@ -3,7 +3,7 @@ import ts from 'typescript';
 /**
  * Small, exact edits to registration files: one import line, and one element
  * in one array. A registration file has one array per list, such as
- * `export const commands = [...notesCommands];`, `addChildren([homeRoute])`,
+ * `export const commands = [...bankCommands];`, `addChildren([homeRoute])`,
  * `records: [...]` in a `defineContract` call, or `clientPackage(xContract, [...])`.
  * The edit finds the array with the TypeScript parser, so formatting and
  * comments around it stay as they are.

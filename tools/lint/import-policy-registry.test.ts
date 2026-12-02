@@ -74,7 +74,7 @@ test('drizzle-orm, one and react are imported only in their languages', async ()
       'apps/app/lib/gate.tsx': 'import "react"; import "react-native";',
       'packages/projects/ui/workspace.tsx': 'import "react"; import "react-native";',
       'packages/design-system/ui/button.tsx': 'import "react-native";',
-      'features/notes/screens/list.tsx': 'import "react";',
+      'features/polls/screens/list.tsx': 'import "react";',
     }),
   ).toEqual([]);
 });
@@ -144,9 +144,9 @@ test('every rule reads vi.mock, jest.mock and mock.module specifiers like import
       '@repo/sync/service/sync',
       'stripe',
       '@apps/api/x',
-      '@features/notes',
+      '@features/polls',
     ].filter(notAnAlias),
-  ).toEqual(['./x', '../x', '@repo/sync', '/abs', '@apps/api/x', '@features/notes']);
+  ).toEqual(['./x', '../x', '@repo/sync', '/abs', '@apps/api/x', '@features/polls']);
 });
 
 test('an exception lets one file import one specifier past one rule, and needs a reason', async () => {

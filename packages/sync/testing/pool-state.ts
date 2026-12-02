@@ -20,14 +20,14 @@ export function testModel<const Name extends string, const F extends RecordField
 
 /**
  * A command declaration for a test of the object pool: any actor of the
- * organization may run it, it declares no refusal, and it offers no tool.
+ * organization may run it, and it declares no refusal.
  */
 export function testCommand<
   const Name extends string,
   const F extends Fields,
   const W extends Waits,
 >(name: Name, input: F, waits: W) {
-  return command(name, { input, waits, access: 'organization', refuses: [], tool: 'none' });
+  return command(name, { input, waits, access: 'organization', refuses: [] });
 }
 
 /**

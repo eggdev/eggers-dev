@@ -8,7 +8,7 @@ import type { Change } from '@repo/sync/types/protocol';
 /**
  * The cost of a change follows what changed, not what the pool holds. The
  * pool says how many records each change put in step with `compared`. Each
- * saved record is also a proxy that notes when the pool reads it, so a change
+ * saved record is also a proxy that counts when the pool reads it, so a change
  * that compares or checks a record that it did not change fails.
  */
 
@@ -25,7 +25,7 @@ const count = 10_000;
 /** The IDs of the saved records that the pool read since the last `read.clear()`. */
 const read = new Set<string>();
 
-/** A saved card that notes each read of it. */
+/** A saved card that counts each read of it. */
 function watchedCard(id: string) {
   const row = { id, title: `Card ${id}` };
   return new Proxy(row, {

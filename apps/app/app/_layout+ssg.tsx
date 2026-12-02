@@ -35,7 +35,7 @@ const description =
  *
  * `title` is null on the public page, whose route writes its own title, and
  * the rest of its head, from the owner's profile. Each other route is the
- * studio, the example notes route or an unknown address. Its document asks
+ * studio or an unknown address. Its document asks
  * search engines not to index it or follow its links, in the HTML that the
  * server sends, with no script.
  */

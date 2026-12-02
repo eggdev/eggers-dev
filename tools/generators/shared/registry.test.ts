@@ -10,10 +10,10 @@ import {
 } from '@tools/generators/shared/registry.ts';
 
 test('an element goes at the end of the named array, once, and an empty array takes it', () => {
-  const source = '/** Lists. */\nexport const commands = [...notesCommands];\nconst other = [1];\n';
+  const source = '/** Lists. */\nexport const commands = [...pollsCommands];\nconst other = [1];\n';
   const once = addToArray(source, { variable: 'commands' }, '...billingCommands');
   expect(once).toBe(
-    '/** Lists. */\nexport const commands = [...notesCommands, ...billingCommands];\nconst other = [1];\n',
+    '/** Lists. */\nexport const commands = [...pollsCommands, ...billingCommands];\nconst other = [1];\n',
   );
   expect(addToArray(once, { variable: 'commands' }, '...billingCommands')).toBe(once);
   expect(addToArray('export const list = [];\n', { variable: 'list' }, 'first')).toBe(
@@ -27,23 +27,23 @@ test('an element goes at the end of the named array, once, and an empty array ta
 test('a call target finds the array argument, such as addChildren', () => {
   expect(
     addToArray(
-      'const tree = root.addChildren([homeRoute, notesRoute]);\n',
+      'const tree = root.addChildren([homeRoute, pollsRoute]);\n',
       { call: 'addChildren' },
       'billingRoute',
     ),
-  ).toBe('const tree = root.addChildren([homeRoute, notesRoute, billingRoute]);\n');
+  ).toBe('const tree = root.addChildren([homeRoute, pollsRoute, billingRoute]);\n');
 });
 
 test('a property target finds the array of an object property, such as records', () => {
   const source =
-    "export const notesContract = defineContract('notes', {\n  records: [noteRecord],\n  commands: [],\n});\n";
+    "export const pollsContract = defineContract('polls', {\n  records: [noteRecord],\n  commands: [],\n});\n";
   const added = addToArray(source, { property: 'records' }, 'spaceNoteCountRecord');
   expect(added).toBe(
-    "export const notesContract = defineContract('notes', {\n  records: [noteRecord, spaceNoteCountRecord],\n  commands: [],\n});\n",
+    "export const pollsContract = defineContract('polls', {\n  records: [noteRecord, spaceNoteCountRecord],\n  commands: [],\n});\n",
   );
   expect(addToArray(added, { property: 'records' }, 'spaceNoteCountRecord')).toBe(added);
   expect(addToArray(source, { property: 'commands' }, 'createNote')).toBe(
-    "export const notesContract = defineContract('notes', {\n  records: [noteRecord],\n  commands: [createNote],\n});\n",
+    "export const pollsContract = defineContract('polls', {\n  records: [noteRecord],\n  commands: [createNote],\n});\n",
   );
   expect(() => addToArray(source, { property: 'loads' }, 'x')).toThrow(
     'No array literal for `loads: [...]`.',
@@ -52,9 +52,9 @@ test('a property target finds the array of an object property, such as records',
 
 test('a callee target finds the last array argument of a plain call, such as clientPackage', () => {
   const source =
-    'export const notesCommands = clientPackage(notesContract, [createNoteLocal]);\nexport const other = wrap([1]);\n';
+    'export const pollsCommands = clientPackage(pollsContract, [createNoteLocal]);\nexport const other = wrap([1]);\n';
   expect(addToArray(source, { callee: 'clientPackage' }, 'renameNoteLocal')).toBe(
-    'export const notesCommands = clientPackage(notesContract, [createNoteLocal, renameNoteLocal]);\nexport const other = wrap([1]);\n',
+    'export const pollsCommands = clientPackage(pollsContract, [createNoteLocal, renameNoteLocal]);\nexport const other = wrap([1]);\n',
   );
   expect(
     addToArray(
@@ -102,8 +102,8 @@ test('a contract declaration gets new text above its JSDoc, and a file without o
   const source = [
     "import { defineContract } from '@repo/sync/contract/define';",
     '',
-    '/** The contract of notes. */',
-    "export const notesContract = defineContract('notes', {",
+    '/** The contract of polls. */',
+    "export const pollsContract = defineContract('polls', {",
     '  records: [],',
     '  commands: [],',
     '  loads: [],',
@@ -116,8 +116,8 @@ test('a contract declaration gets new text above its JSDoc, and a file without o
       '',
       'export const noteRecord = record();',
       '',
-      '/** The contract of notes. */',
-      "export const notesContract = defineContract('notes', {",
+      '/** The contract of polls. */',
+      "export const pollsContract = defineContract('polls', {",
       '  records: [],',
       '  commands: [],',
       '  loads: [],',
@@ -128,7 +128,7 @@ test('a contract declaration gets new text above its JSDoc, and a file without o
   expect(() => insertBeforeContract('export const x = 1;\n', 'y')).toThrow(
     'Declare the contract with `defineContract` first',
   );
-  expect(declaresConstant(source, 'notesContract')).toBe(true);
+  expect(declaresConstant(source, 'pollsContract')).toBe(true);
   expect(declaresConstant(source, 'noteRecord')).toBe(false);
 });
 

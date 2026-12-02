@@ -72,7 +72,7 @@ export function syncChunks(manifest: Manifest, html: string): Array<string> {
 }
 
 /**
- * The cached page of a navigation: `/notes.html` for `/notes`, and the home
+ * The cached page of a navigation: `/studio.html` for `/studio`, and the home
  * page when the path has no page. The worker runs the source of this function.
  */
 export function pageFor(urls: ReadonlyArray<string>, pathname: string): string {
@@ -89,8 +89,8 @@ type Fetched = Pick<Response, 'redirected' | 'status' | 'statusText' | 'headers'
 type PageCache = { readonly put: (url: string, response: Response) => Promise<void> };
 
 /**
- * The response without its redirect. Workers Assets answers `/notes.html` with
- * a redirect to `/notes`, so a cached page carries `redirected`. A browser
+ * The response without its redirect. Workers Assets answers `/studio.html` with
+ * a redirect to `/studio`, so a cached page carries `redirected`. A browser
  * refuses a redirected response for a navigation and shows ERR_FAILED, so the
  * worker stores and serves a plain copy. The worker runs the source of this
  * function.
@@ -132,8 +132,8 @@ export function precache(
 /**
  * The service worker. It caches the build on install, as plain copies, and
  * deletes the caches of older builds on activate. A request for a build file gets the cached copy
- * first. A navigation gets the cached page of its path, such as `/notes.html`
- * for `/notes`, or the home page when the path has no page. Every other
+ * first. A navigation gets the cached page of its path, such as `/studio.html`
+ * for `/studio`, or the home page when the path has no page. Every other
  * request, such as the sync socket, goes to the network.
  */
 export function serviceWorkerSource(urls: ReadonlyArray<string>): string {

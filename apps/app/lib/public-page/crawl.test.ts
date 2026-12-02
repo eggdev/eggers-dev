@@ -17,11 +17,10 @@ const page: PublicPage = {
 };
 const origin = 'https://robin.example.com';
 
-test('robots.txt opens the public page, closes the studio and the notes, and names the sitemap', () => {
+test('robots.txt opens the public page, closes the studio, and names the sitemap', () => {
   const lines = robotsTxt(origin).split('\n');
   expect(lines).toContain('Allow: /');
   expect(lines).toContain('Disallow: /studio');
-  expect(lines).toContain('Disallow: /notes');
   expect(lines).toContain('Sitemap: https://robin.example.com/sitemap.xml');
   expect(robotsTxt(null)).not.toContain('Sitemap');
 });

@@ -36,7 +36,6 @@ function declarationOf(options: CommandOptions, fileName: string, propertyName: 
     `  waits: '${options.waits}',`,
     `  access: '${options.access}',`,
     '  refuses: [],',
-    "  tool: 'none',",
     '});',
     '',
   ].join('\n');

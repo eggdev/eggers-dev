@@ -17,6 +17,5 @@ live in `features/<feature>/journeys/`:
   `stranger-reaches-the-studio`
 - public page: `public-page-open`, `public-page-live`, `public-chat`,
   `public-reads-pass-access`
-- notes: `notes-sync`
 
 No native journey is runnable here; native flows need the device host.

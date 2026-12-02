@@ -151,14 +151,14 @@ test('a record with a bad name or with no group fails when it is declared', () =
   );
 });
 
-const base = { waits: 'server', access: 'organization', refuses: [], tool: 'none' } as const;
+const base = { waits: 'server', access: 'organization', refuses: [] } as const;
 
 test('a command with a bad name or a bad refusal code fails when it is declared', () => {
   expect(() => command('Rename', { ...base, input: {} })).toThrow('is not `<contract>/<command>`');
-  expect(() => command('notes/rename', { ...base, input: {}, refuses: ['Name Taken'] })).toThrow(
+  expect(() => command('drafts/rename', { ...base, input: {}, refuses: ['Name Taken'] })).toThrow(
     'is not kebab case',
   );
-  expect(() => command('notes/rename', { ...base, input: {}, refuses: ['not-found'] })).toThrow(
+  expect(() => command('drafts/rename', { ...base, input: {}, refuses: ['not-found'] })).toThrow(
     'which every command already has',
   );
 });
@@ -167,64 +167,62 @@ const note = record('Note', {
   fields: { id: 'string', spaceId: 'string' },
   groups: [spaceGroup.by('spaceId')],
 });
-const rename = command('notes/rename', { ...base, input: { id: 'string' }, waits: 'local' });
-const archive = command('notes/archive', { ...base, input: { id: 'string' } });
+const rename = command('drafts/rename', { ...base, input: { id: 'string' }, waits: 'local' });
+const archive = command('drafts/archive', { ...base, input: { id: 'string' } });
 
 test('a contract holds its parts, and the manifest can find it', () => {
-  const notes = defineContract('notes', {
+  const drafts = defineContract('drafts', {
     records: [note],
     commands: [rename, archive],
-    loads: [load('notes/by-space', note, spaceGroup, { tool: 'none' })],
+    loads: [load('drafts/by-space', note, spaceGroup)],
   });
-  expect(isContract(notes)).toBe(true);
+  expect(isContract(drafts)).toBe(true);
   expect(isContract(note)).toBe(false);
-  expect(notes.loads[0].group('s1')).toBe('space:s1');
-  expect(notes.commands.map((declared) => declared.name)).toEqual([
-    'notes/rename',
-    'notes/archive',
+  expect(drafts.loads[0].group('s1')).toBe('space:s1');
+  expect(drafts.commands.map((declared) => declared.name)).toEqual([
+    'drafts/rename',
+    'drafts/archive',
   ]);
 });
 
 test('a contract with a command of another contract, a repeated name or a stray load fails', () => {
   const parts = { records: [note], commands: [rename], loads: [] };
   expect(() => defineContract('cards', parts)).toThrow('so its name starts with `cards/`');
-  expect(() => defineContract('notes', { ...parts, commands: [rename, rename] })).toThrow(
-    'declares notes/rename twice',
+  expect(() => defineContract('drafts', { ...parts, commands: [rename, rename] })).toThrow(
+    'declares drafts/rename twice',
   );
   expect(() =>
-    defineContract('notes', {
+    defineContract('drafts', {
       ...parts,
-      loads: [
-        load('notes/tags', { name: 'Tag', fields: { id: 'string' } }, spaceGroup, { tool: 'none' }),
-      ],
+      loads: [load('drafts/tags', { name: 'Tag', fields: { id: 'string' } }, spaceGroup)],
     }),
-  ).toThrow('loads Tag, which the contract notes does not declare');
+  ).toThrow('loads Tag, which the contract drafts does not declare');
 });
 
 test('the client half of a package covers each command that shows at once, and no other', () => {
-  const notes = defineContract('notes', { records: [note], commands: [rename], loads: [] });
+  const drafts = defineContract('drafts', { records: [note], commands: [rename], loads: [] });
   const renameLocal = localChange(rename, (draft, input) => draft.remove(note, input.id));
-  const client = clientPackage(notes, [renameLocal]);
+  const client = clientPackage(drafts, [renameLocal]);
   expect(client.kind).toBe('client-package');
-  expect(client.localChanges.map((half) => half.name)).toEqual(['notes/rename']);
+  expect(client.localChanges.map((half) => half.name)).toEqual(['drafts/rename']);
   // The type of the list also rejects each of these. The test goes around it
   // to prove that a JavaScript caller still fails loudly.
-  const loose: { name: string; commands: [] } = { name: 'notes', commands: [] };
-  expect(() => Reflect.apply(clientPackage, null, [notes, []])).toThrow(
-    'notes/rename shows at once and has no local change',
+  const loose: { name: string; commands: [] } = { name: 'drafts', commands: [] };
+  expect(() => Reflect.apply(clientPackage, null, [drafts, []])).toThrow(
+    'drafts/rename shows at once and has no local change',
   );
   expect(() => Reflect.apply(clientPackage, null, [loose, [renameLocal]])).toThrow(
-    'notes/rename is not a command of this contract that shows at once',
+    'drafts/rename is not a command of this contract that shows at once',
   );
 });
 
 test('clientOf gives the contract and the local changes of each client package', () => {
-  const notes = defineContract('notes', { records: [note], commands: [rename], loads: [] });
+  const drafts = defineContract('drafts', { records: [note], commands: [rename], loads: [] });
   const cards = defineContract('cards', { records: [], commands: [], loads: [] });
   const renameLocal = localChange(rename, (draft, input) => draft.remove(note, input.id));
-  const parts = clientOf([clientPackage(notes, [renameLocal]), clientPackage(cards, [])]);
-  expect(parts.contracts.map((contract) => contract.name)).toEqual(['notes', 'cards']);
-  expect(parts.commands.map((half) => half.name)).toEqual(['notes/rename']);
+  const parts = clientOf([clientPackage(drafts, [renameLocal]), clientPackage(cards, [])]);
+  expect(parts.contracts.map((contract) => contract.name)).toEqual(['drafts', 'cards']);
+  expect(parts.commands.map((half) => half.name)).toEqual(['drafts/rename']);
 });
 
 /** The module specifiers that a source file imports or re-exports. */
@@ -255,14 +253,13 @@ test('a contract with several problems names each one in one error', () => {
     waits: 'server',
     access: 'organization',
     refuses: [],
-    tool: 'none',
   });
   const problems = (): string => {
     try {
-      defineContract('Notes', {
+      defineContract('Drafts', {
         records: [],
         commands: [stray, stray],
-        loads: [load('notes/orphans', orphan, tagGroup, { tool: 'none' })],
+        loads: [load('drafts/orphans', orphan, tagGroup)],
       });
       return '';
     } catch (error) {
@@ -270,10 +267,10 @@ test('a contract with several problems names each one in one error', () => {
     }
   };
   expect(problems().split('\n')).toEqual([
-    'The contract name "Notes" is not kebab case, such as `notes`.',
-    'The command cards/move is in the contract Notes, so its name starts with `Notes/`.',
-    'The contract Notes declares cards/move twice. Each name is declared once.',
-    'The load function notes/orphans loads Orphan, which the contract Notes does not declare. Add the record to `records`.',
+    'The contract name "Drafts" is not kebab case, such as `bank`.',
+    'The command cards/move is in the contract Drafts, so its name starts with `Drafts/`.',
+    'The contract Drafts declares cards/move twice. Each name is declared once.',
+    'The load function drafts/orphans loads Orphan, which the contract Drafts does not declare. Add the record to `records`.',
   ]);
 });
 

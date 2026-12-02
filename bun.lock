@@ -38,7 +38,6 @@
         "@repo/identity": "workspace:*",
         "@repo/jobs": "workspace:*",
         "@repo/model": "workspace:*",
-        "@repo/notes": "workspace:*",
         "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
         "effect": "4.0.7",
@@ -54,7 +53,6 @@
       "name": "app",
       "dependencies": {
         "@bottom-tabs/react-navigation": "1.5.0",
-        "@features/notes": "workspace:*",
         "@features/public-page": "workspace:*",
         "@features/studio": "workspace:*",
         "@op-engineering/op-sqlite": "19.0.2",
@@ -64,7 +62,6 @@
         "@repo/chat": "workspace:*",
         "@repo/design-system": "workspace:*",
         "@repo/jobs": "workspace:*",
-        "@repo/notes": "workspace:*",
         "@repo/profile": "workspace:*",
         "@repo/sync": "workspace:*",
         "expo": "~57.0.30",
@@ -91,22 +88,6 @@
         "nativewind": "5.0.0-rc.0",
         "tailwindcss": "4.3.3",
         "vite": "8.3.5",
-      },
-    },
-    "features/notes": {
-      "name": "@features/notes",
-      "dependencies": {
-        "@repo/access": "workspace:*",
-        "@repo/design-system": "workspace:*",
-        "@repo/notes": "workspace:*",
-        "@repo/sync": "workspace:*",
-        "react": "19.2.3",
-        "react-native": "0.86.3",
-      },
-      "devDependencies": {
-        "@repo/journeys": "workspace:*",
-        "@types/react": "19.2.18",
-        "react-native-css": "3.1.0-rc.0",
       },
     },
     "features/public-page": {
@@ -240,19 +221,6 @@
         "effect": "4.0.7",
       },
     },
-    "packages/notes": {
-      "name": "@repo/notes",
-      "dependencies": {
-        "@repo/access": "workspace:*",
-        "@repo/identity": "workspace:*",
-        "@repo/sync": "workspace:*",
-        "drizzle-orm": "1.0.0-rc.5",
-        "effect": "4.0.7",
-      },
-      "devDependencies": {
-        "drizzle-kit": "1.0.0-rc.5",
-      },
-    },
     "packages/profile": {
       "name": "@repo/profile",
       "dependencies": {
@@ -283,6 +251,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261127.1",
+        "@effect/platform-bun": "4.0.7",
         "@happy-dom/global-registrator": "21.0.4",
         "@types/react": "19.2.18",
         "@types/react-dom": "19.2.7",
@@ -734,8 +703,6 @@
     "@expo/ws-tunnel": ["@expo/ws-tunnel@2.0.1", "", { "peerDependencies": { "ws": "^8.0.0" } }, "sha512-mljsRffbOHzmSimYQbQu9h9NR3alwCCwEEouRGFL4QRTt8dNvsNtKEPa/5jHmtDLDtsh4xXsWKwzjN9BTpeXHQ=="],
 
     "@expo/xcpretty": ["@expo/xcpretty@4.4.7", "", { "dependencies": { "@babel/code-frame": "^7.20.0", "chalk": "^4.1.0", "js-yaml": "^4.1.0" }, "bin": { "excpretty": "build/cli.js" } }, "sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg=="],
-
-    "@features/notes": ["@features/notes@workspace:features/notes"],
 
     "@features/public-page": ["@features/public-page@workspace:features/public-page"],
 
@@ -1214,8 +1181,6 @@
     "@repo/journeys": ["@repo/journeys@workspace:packages/journeys"],
 
     "@repo/model": ["@repo/model@workspace:packages/model"],
-
-    "@repo/notes": ["@repo/notes@workspace:packages/notes"],
 
     "@repo/profile": ["@repo/profile@workspace:packages/profile"],
 

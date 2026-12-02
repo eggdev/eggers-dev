@@ -272,7 +272,7 @@ export type GroupWaits = {
   readonly refuse: (group: string) => void;
   /** The groups asked for and not loaded yet. */
   readonly requested: () => ReadonlyArray<string>;
-  /** Notes that a page of the backfill of a group came. */
+  /** Marks that a page of the backfill of a group came. */
   readonly paged: (group: string) => void;
   /** The groups whose pages came, and that are not loaded or refused yet. */
   readonly loading: () => ReadonlySet<string>;

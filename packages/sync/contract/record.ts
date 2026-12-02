@@ -75,19 +75,8 @@ export function record<const Name extends string, const F extends RecordFields>(
 }
 
 /**
- * What a load function offers to an agent: a tool that lists the records of
- * the group with the `fields` named, and one that gets a whole record.
- * `says` is what the caller reads before it calls them.
- */
-export type ReadTool<Field extends string = string> = {
-  readonly says: string;
-  readonly fields: ReadonlyArray<Field>;
-};
-
-/**
  * A load function: how a screen asks for the records of one group, such as
- * the notes of one space. A gate calls it before it navigates. An agent reads
- * the same records through its `tool`, with the same access.
+ * the projects of one role. A gate calls it before it navigates.
  */
 export type Load<Name extends string = string> = {
   readonly kind: 'load';
@@ -95,7 +84,6 @@ export type Load<Name extends string = string> = {
   readonly record: string;
   readonly prefix: string;
   readonly group: (id: string) => string;
-  readonly tool: ReadTool | 'none';
 };
 
 const loadName = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
@@ -103,17 +91,15 @@ const loadName = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
 /**
  * Declares a load function: the records of one kind of group, by the ID that
  * names the group. A gate passes the group to the sync engine and waits.
- * `tool` has no default: `'none'`, or what an agent may read through it.
  */
 export function load<const Name extends string, const F extends RecordFields>(
   name: Name,
   of: { readonly name: string; readonly fields: F },
   group: Group,
-  options: { readonly tool: ReadTool<keyof F & string> | 'none' },
 ): Load<Name> {
   if (!loadName.test(name)) {
     throw new Error(
-      `The load function name "${name}" is not \`<contract>/<name>\` in kebab case, such as \`notes/of-space\`.`,
+      `The load function name "${name}" is not \`<contract>/<name>\` in kebab case, such as \`bank/projects-of-role\`.`,
     );
   }
   return {
@@ -122,6 +108,5 @@ export function load<const Name extends string, const F extends RecordFields>(
     record: of.name,
     prefix: group.prefix,
     group: group.of,
-    tool: options.tool,
   };
 }

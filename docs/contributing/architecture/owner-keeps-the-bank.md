@@ -102,7 +102,7 @@ Fourteen commands write the bank, and the studio runs each one on the sync socke
   and `bank/remove-technology`
 
 Each command takes plain values and names its record by ID, so the Home chat
-can run the same commands. None offers an agent tool. An edit names only the
+can run the same commands. An edit names only the
 fields that change. A delete of a role removes its projects and their facts
 in one transaction. A delete of a project removes its facts and its
 technologies. The checks

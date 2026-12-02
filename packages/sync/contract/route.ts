@@ -26,7 +26,7 @@ const routeName = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
 
 /**
  * Declares one HTTP route. The name is `<contract>/<name>` in kebab case, such
- * as `notes/import-note`. `says` names the caller and the reason, and it is
+ * as `chat/ask-public`. `says` names the caller and the reason, and it is
  * never empty.
  */
 export function route<const Name extends string, const F extends PayloadFields>(
@@ -40,7 +40,7 @@ export function route<const Name extends string, const F extends PayloadFields>(
 ): RouteDeclaration<Name, F> {
   if (!routeName.test(name)) {
     throw new Error(
-      `The route name "${name}" is not \`<contract>/<name>\` in kebab case, such as \`notes/import-note\`.`,
+      `The route name "${name}" is not \`<contract>/<name>\` in kebab case, such as \`chat/ask-public\`.`,
     );
   }
   if (definition.says.trim() === '') {

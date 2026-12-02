@@ -8,26 +8,23 @@ import { defineGroup, unless } from '@repo/sync/contract/groups';
 import { digestOf, manifestOf } from '@repo/sync/contract/manifest';
 import { load, record } from '@repo/sync/contract/record';
 
-const spaceGroup = defineGroup('space');
+const roleGroup = defineGroup('role');
 const organizationGroup = defineGroup('org');
-const note = record('Note', {
-  fields: { id: 'string', spaceId: 'string', title: 'string' },
-  groups: [spaceGroup.by('spaceId')],
+const project = record('Project', {
+  fields: { id: 'string', roleId: 'string', title: 'string' },
+  groups: [roleGroup.by('roleId')],
 });
-const tool = { does: 'changes', idempotent: true, closed: true, says: 'Rename a note.' } as const;
-const readNotes = { says: 'List the notes of a space.', fields: ['title'] } as const;
 const renameInput = { id: 'string', title: text({ max: 200 }), at: 'now' } as const;
-const rename = command('notes/rename', {
+const rename = command('projects/rename', {
   input: renameInput,
   waits: 'local',
   access: 'group',
   refuses: ['title-taken'],
-  tool,
 });
-const notes = defineContract('notes', {
-  records: [note],
+const projects = defineContract('projects', {
+  records: [project],
   commands: [rename],
-  loads: [load('notes/of-space', note, spaceGroup, { tool: readNotes })],
+  loads: [load('projects/of-role', project, roleGroup)],
 });
 const space = record('Space', {
   fields: { id: 'string', name: 'string' },
@@ -36,15 +33,15 @@ const space = record('Space', {
 const access = defineContract('access', { records: [space], commands: [], loads: [] });
 
 test('the manifest writes each part as sorted plain data', () => {
-  expect(manifestOf([notes, access])).toEqual({
+  expect(manifestOf([projects, access])).toEqual({
     version: 1,
-    digest: manifestOf([access, notes]).digest,
+    digest: manifestOf([access, projects]).digest,
     records: [
       {
-        name: 'Note',
-        contract: 'notes',
-        fields: { id: 'string', spaceId: 'string', title: 'string' },
-        groups: ['space:{spaceId}'],
+        name: 'Project',
+        contract: 'projects',
+        fields: { id: 'string', roleId: 'string', title: 'string' },
+        groups: ['role:{roleId}'],
       },
       {
         name: 'Space',
@@ -55,8 +52,8 @@ test('the manifest writes each part as sorted plain data', () => {
     ],
     commands: [
       {
-        name: 'notes/rename',
-        contract: 'notes',
+        name: 'projects/rename',
+        contract: 'projects',
         input: {
           at: 'now',
           id: 'string',
@@ -66,16 +63,14 @@ test('the manifest writes each part as sorted plain data', () => {
         access: 'group',
         permission: null,
         refuses: ['title-taken'],
-        tool,
       },
     ],
     loads: [
       {
-        name: 'notes/of-space',
-        contract: 'notes',
-        record: 'Note',
-        group: 'space',
-        tool: readNotes,
+        name: 'projects/of-role',
+        contract: 'projects',
+        record: 'Project',
+        group: 'role',
       },
     ],
     jobs: [],
@@ -83,7 +78,7 @@ test('the manifest writes each part as sorted plain data', () => {
   });
 });
 
-test('the manifest writes each new kind, a conditional group, a permission and a load tool', () => {
+test('the manifest writes each new kind, a conditional group, a permission and a load function', () => {
   const shared = defineGroup('shared');
   const draft = record('Draft', {
     fields: {
@@ -102,16 +97,11 @@ test('the manifest writes each new kind, a conditional group, a permission and a
     access: 'group',
     permission: 'project:publish',
     refuses: [],
-    tool: 'none',
   });
   const drafts = defineContract('drafts', {
     records: [draft],
     commands: [publish],
-    loads: [
-      load('drafts/of-project', draft, shared, {
-        tool: { says: 'List the drafts of a project.', fields: ['status'] },
-      }),
-    ],
+    loads: [load('drafts/of-project', draft, shared)],
   });
   const manifest = manifestOf([drafts]);
   expect(manifest.records).toEqual([
@@ -141,7 +131,6 @@ test('the manifest writes each new kind, a conditional group, a permission and a
       access: 'group',
       permission: 'project:publish',
       refuses: [],
-      tool: 'none',
     },
   ]);
   expect(manifest.loads).toEqual([
@@ -150,36 +139,34 @@ test('the manifest writes each new kind, a conditional group, a permission and a
       contract: 'drafts',
       record: 'Draft',
       group: 'shared',
-      tool: { says: 'List the drafts of a project.', fields: ['status'] },
     },
   ]);
 });
 
 /** The digest of a contract with one command whose input has the field `title` of the kind given. */
 function digestWith(kind: Fields[string]): string {
-  const edit = command('notes/edit', {
+  const edit = command('projects/edit', {
     input: { title: kind },
     waits: 'local',
     access: 'group',
     refuses: [],
-    tool: 'none',
   });
-  return manifestOf([defineContract('notes', { records: [], commands: [edit], loads: [] })]).digest;
+  return manifestOf([defineContract('projects', { records: [], commands: [edit], loads: [] })])
+    .digest;
 }
 
 test('the digest is the same for the same contracts, and moves with any change', () => {
   expect(digestOf('a')).toBe(digestOf('a'));
   expect(digestOf('a')).toHaveLength(16);
   expect(digestOf('a')).not.toBe(digestOf('b'));
-  const wider = command('notes/rename', {
+  const wider = command('projects/rename', {
     input: { id: 'string', title: text({ max: 300 }), at: 'now' },
     waits: 'local',
     access: 'group',
     refuses: ['title-taken'],
-    tool,
   });
-  const changed = defineContract('notes', { records: [note], commands: [wider], loads: [] });
-  expect(manifestOf([changed]).digest).not.toBe(manifestOf([notes]).digest);
+  const changed = defineContract('projects', { records: [project], commands: [wider], loads: [] });
+  expect(manifestOf([changed]).digest).not.toBe(manifestOf([projects]).digest);
 });
 
 test('two ways to write one kind give the same digest, and a different kind does not', () => {
@@ -189,6 +176,6 @@ test('two ways to write one kind give the same digest, and a different kind does
 });
 
 test('two contracts that declare one name fail, because a name is one thing on the wire', () => {
-  const other = defineContract('archive', { records: [note], commands: [], loads: [] });
-  expect(() => manifestOf([notes, other])).toThrow('Two contracts declare Note');
+  const other = defineContract('archive', { records: [project], commands: [], loads: [] });
+  expect(() => manifestOf([projects, other])).toThrow('Two contracts declare Project');
 });

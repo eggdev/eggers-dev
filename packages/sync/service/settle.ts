@@ -112,8 +112,7 @@ const failed: BuiltInRefusal = 'failed';
  * once more. When that run fails, the server asks its database for the head
  * of the log. A database that answers means the change itself fails, which
  * is final. A database that does not answer means the write was not tried,
- * as above. The sync socket and each agent tool both settle a transaction here,
- * so the same command gives the same outcome however it arrives.
+ * as above. The sync socket settles each transaction here.
  */
 export function settle<R>(
   change: ServerChange<R> | undefined,

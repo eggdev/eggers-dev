@@ -171,17 +171,38 @@ const event = (data: Record<string, unknown>) =>
   `event: ${String(data.type)}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /**
+ * The answer of the fake Claude API to a call that does not stream, such as
+ * the technology search of a project: JSON that names no technology, so the
+ * catalog matcher's names stand alone.
+ */
+const plainAnswer = {
+  id: 'msg_test',
+  type: 'message',
+  role: 'assistant',
+  model: 'claude-test',
+  content: [{ type: 'text', text: JSON.stringify({ technologies: [] }) }],
+  stop_reason: 'end_turn',
+  stop_sequence: null,
+  usage: { input_tokens: 10, output_tokens: 6 },
+};
+
+/**
  * A stand-in for the Claude API on this machine: each `POST /v1/messages`
- * streams `pieces` as the Messages API streams an answer, 100 ms apart, so a
- * test sees the answer leave the Worker piece by piece.
+ * that streams gets `pieces` as the Messages API streams an answer, 100 ms
+ * apart, so a test sees the answer leave the Worker piece by piece. A call
+ * that does not stream gets `plainAnswer`.
  */
 export function fakeClaude() {
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
-    fetch(request) {
+    async fetch(request) {
       if (new URL(request.url).pathname !== '/v1/messages' || request.method !== 'POST') {
         return new Response('not found', { status: 404 });
+      }
+      const call: unknown = await request.json();
+      if (typeof call !== 'object' || call === null || Reflect.get(call, 'stream') !== true) {
+        return Response.json(plainAnswer);
       }
       const encoder = new TextEncoder();
       const body = new ReadableStream<Uint8Array>({

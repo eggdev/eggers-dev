@@ -14,7 +14,7 @@ import { route } from '@repo/sync/contract/route';
  * The object pool, the server, the manifest and each tool read this file.
  *
  * The commands take plain values and name each record by its ID, so the
- * Home chat can run the same commands later. None offers an agent tool yet.
+ * Home chat can run the same commands later.
  */
 
 /** The longest value of each text. The fields below, the checks and the screens read them. */
@@ -172,7 +172,6 @@ export const addRole = command('bank/add-role', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /**
@@ -193,7 +192,6 @@ export const editRole = command('bank/edit-role', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /** Deletes a role with each of its projects and their facts. A role that is gone already stays gone. */
@@ -202,7 +200,6 @@ export const deleteRole = command('bank/delete-role', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -223,7 +220,6 @@ export const addProject = command('bank/add-project', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -246,7 +242,6 @@ export const editProject = command('bank/edit-project', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /** Deletes a project with each of its facts. A project that is gone already stays gone. */
@@ -255,7 +250,6 @@ export const deleteProject = command('bank/delete-project', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /** Adds a fact to a project. The server refuses a project that does not exist. */
@@ -264,7 +258,6 @@ export const addFact = command('bank/add-fact', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /** Changes the sentence of a fact. */
@@ -273,7 +266,6 @@ export const editFact = command('bank/edit-fact', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /** Deletes one fact. A fact that is gone already stays gone. */
@@ -282,7 +274,6 @@ export const deleteFact = command('bank/delete-fact', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -300,7 +291,6 @@ export const markPrivate = command('bank/mark-private', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -314,7 +304,6 @@ export const addTechnology = command('bank/add-technology', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /** Confirms a suggested technology, so it counts. A confirmed one stays as it is. */
@@ -323,7 +312,6 @@ export const confirmTechnology = command('bank/confirm-technology', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -335,7 +323,6 @@ export const dismissTechnology = command('bank/dismiss-technology', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -348,7 +335,6 @@ export const removeTechnology = command('bank/remove-technology', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**

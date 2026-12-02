@@ -29,7 +29,7 @@ const page = `
     <select aria-label="Plan"><option>Free</option><option>Pro</option></select>
     <form id="search" onsubmit="event.preventDefault()"><input aria-label="Search"></form>
     <div id="blank" style="width: 300px; height: 300px; margin-top: 20px"></div>
-    <div contenteditable="true" aria-label="Notes" style="min-height: 40px"></div>
+    <div contenteditable="true" aria-label="Comments" style="min-height: 40px"></div>
     <div role="link" tabindex="0" aria-label="Docs">Docs</div>
     <div role="button" tabindex="0" aria-label="Next" onkeydown="if (event.key === 'Enter' || event.key === ' ') this.dataset.done = 'yes'">Next</div>
   </main>`;
@@ -135,10 +135,10 @@ test('Space or Enter on a WAI-ARIA button, which fires no click, counts once eac
 
 test('typing Space or Enter in an editor, or Space on a role=link, counts no activation', async () => {
   const { context, tab, clicks } = await measured();
-  await tab.getByLabel('Notes').click();
+  await tab.getByLabel('Comments').click();
   const before = await clicks();
-  await tab.getByLabel('Notes').pressSequentially('hello world and more');
-  await tab.getByLabel('Notes').press('Enter');
+  await tab.getByLabel('Comments').pressSequentially('hello world and more');
+  await tab.getByLabel('Comments').press('Enter');
   expect(await clicks()).toBe(before);
   await tab.getByRole('link', { name: 'Docs' }).press(' ');
   expect(await clicks()).toBe(before);

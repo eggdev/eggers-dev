@@ -124,8 +124,8 @@ inside each test. Do not hide setup in `beforeEach`. Examples:
   It is the engine of the Durable Object, not a fake.
 - `packages/sync/testing/render-warm.tsx` renders a screen with a warm object
   pool and fails on any network call.
-- `packages/notes/testing/notes.ts` runs the notes commands through the Test
-  Layers.
+- `packages/jobs/testing/jobs.ts` gives the job boards as a Test Layer, so a
+  test reads a board with no network.
 
 ## The limits of the Durable Object
 

@@ -92,8 +92,8 @@ const sixForms = [
 ].join('\n');
 
 test('each of the six forbidden forms fails in a feature screen', async () => {
-  expect(await lint({ 'features/notes/screens/x.tsx': sixForms })).toEqual(
-    Array.from({ length: 6 }, () => 'features/notes/screens/x.tsx no-ambient-time'),
+  expect(await lint({ 'features/polls/screens/x.tsx': sixForms })).toEqual(
+    Array.from({ length: 6 }, () => 'features/polls/screens/x.tsx no-ambient-time'),
   );
 });
 
@@ -101,24 +101,24 @@ test('the clock and random IDs fail in commands, contract and ui, and in apps th
   const clock = 'export const at = Date.now();';
   expect(
     await lint({
-      'packages/notes/commands/rename-note.ts': clock,
-      'packages/notes/contract/notes.ts': clock,
-      'packages/notes/ui/use-notes.ts': clock,
+      'packages/polls/commands/rename-note.ts': clock,
+      'packages/polls/contract/polls.ts': clock,
+      'packages/polls/ui/use-polls.ts': clock,
       'apps/web/package.json': webApp,
       'apps/web/src/main.tsx': clock,
     }),
   ).toEqual([
     'apps/web/src/main.tsx no-ambient-time',
-    'packages/notes/commands/rename-note.ts no-ambient-time',
-    'packages/notes/contract/notes.ts no-ambient-time',
-    'packages/notes/ui/use-notes.ts no-ambient-time',
+    'packages/polls/commands/rename-note.ts no-ambient-time',
+    'packages/polls/contract/polls.ts no-ambient-time',
+    'packages/polls/ui/use-polls.ts no-ambient-time',
   ]);
 });
 
 test('the global objects and bracket access fail too', async () => {
   expect(
     await lint({
-      'features/notes/screens/globals.tsx': [
+      'features/polls/screens/globals.tsx': [
         'export const a = globalThis.crypto.randomUUID();',
         'export const b = window.crypto.randomUUID();',
         'export const c = self.crypto.getRandomValues(new Uint8Array(4));',
@@ -127,17 +127,17 @@ test('the global objects and bracket access fail too', async () => {
         "export const f = Math['random']();",
       ].join('\n'),
     }),
-  ).toEqual(Array.from({ length: 6 }, () => 'features/notes/screens/globals.tsx no-ambient-time'));
+  ).toEqual(Array.from({ length: 6 }, () => 'features/polls/screens/globals.tsx no-ambient-time'));
 });
 
 test('the server, the pool, tests, testing helpers and server apps pass', async () => {
   expect(
     await lint({
-      'packages/notes/commands/rename-note.server.ts': sixForms,
-      'packages/notes/service/notes.ts': sixForms,
+      'packages/polls/commands/rename-note.server.ts': sixForms,
+      'packages/polls/service/polls.ts': sixForms,
       'packages/sync/runtime/pool.ts': sixForms,
-      'packages/notes/commands/rename-note.test.ts': sixForms,
-      'packages/notes/testing/x.ts': sixForms,
+      'packages/polls/commands/rename-note.test.ts': sixForms,
+      'packages/polls/testing/x.ts': sixForms,
       'apps/api/package.json': serverApp,
       'apps/api/src/main.ts': sixForms,
       'apps/cli/package.json': commandLineApp,
@@ -149,7 +149,7 @@ test('the server, the pool, tests, testing helpers and server apps pass', async 
 test('a date with an argument, a string that names a call, and a comment pass', async () => {
   expect(
     await lint({
-      'features/notes/screens/dates.tsx': [
+      'features/polls/screens/dates.tsx': [
         'declare const value: number;',
         'export const at = new Date(value);',
         "export const day = new Date('2026-01-01');",

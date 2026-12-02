@@ -140,9 +140,29 @@ function checkRecords(
 }
 
 /**
+ * The part of a stored delta whose changes name a model that a contract
+ * declares, or nothing. The log and the records can hold changes of a package
+ * that a later build removed, such as the notes of the template. They stay in
+ * the database, and no client gets them: an installed build would report a
+ * model that it does not declare. A new commit cannot add one, since
+ * `checkRecords` refuses it, so only what the log already holds needs this.
+ */
+function declaredPart(
+  declared: ReadonlyMap<string, RecordDeclaration>,
+  delta: Delta,
+): Delta | undefined {
+  const changes = delta.changes.filter((change) => declared.has(change.model));
+  if (changes.length === delta.changes.length) {
+    return delta;
+  }
+  return changes.length ? { ...delta, changes } : undefined;
+}
+
+/**
  * The event log of a server. It checks each change of a transaction against
  * the records of the contracts that it is given, so a change that a contract
- * does not declare never reaches a client.
+ * does not declare never reaches a client. The backlog and the snapshot
+ * leave out each change of a model that no contract declares any more.
  *
  * `rereadEvery` is the timed read of each live reader, 30 seconds unless
  * given. A Durable Object passes `'never'`: a pending timer keeps the object
@@ -217,7 +237,10 @@ export function eventLog(
             eventsAfter(db, organizationId, cursor, groups, pageSize).pipe(
               Effect.map((page) => {
                 const last = page.last ?? cursor;
-                const deltas = page.deltas.flatMap((delta) => seenDelta(delta, groups) ?? []);
+                const deltas = page.deltas.flatMap((delta) => {
+                  const kept = declaredPart(declared, delta);
+                  return (kept && seenDelta(kept, groups)) ?? [];
+                });
                 const next: BacklogPage = { deltas, last };
                 return [[next], page.full ? Option.some(last) : Option.none()] as const;
               }),
@@ -229,7 +252,10 @@ export function eventLog(
             (cursor) =>
               liveRecords(db, organizationId, group, skip, cursor, pageSize).pipe(
                 Effect.map((page) => {
-                  const next: SnapshotPage = { deltas: page.deltas, more: page.full };
+                  const deltas = page.deltas.flatMap(
+                    (delta) => declaredPart(declared, delta) ?? [],
+                  );
+                  const next: SnapshotPage = { deltas, more: page.full };
                   return [[next], page.full ? Option.some(page.last) : Option.none()] as const;
                 }),
               ),

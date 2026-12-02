@@ -73,10 +73,6 @@ export default defineConfig({
         ws: true,
         headers: { host: api.host },
       },
-      '/mcp': {
-        target: `http://127.0.0.1:${api.port || '80'}`,
-        headers: { host: api.host },
-      },
       // The Home chat posts to the API on the origin of the studio.
       '/studio/chat': {
         target: `http://127.0.0.1:${api.port || '80'}`,

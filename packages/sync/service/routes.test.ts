@@ -6,13 +6,13 @@ import { bodyOf, defineRoute } from '@repo/sync/service/routes';
 import { Effect } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
-const importDeclaration = route('notes/import', {
+const importDeclaration = route('drafts/import', {
   method: 'POST',
-  path: '/webhooks/notes',
+  path: '/webhooks/drafts',
   body: { eventId: 'string', title: text({ max: 5 }) },
   says: 'An outside system posts one note.',
 });
-const ping = route('notes/ping', {
+const ping = route('drafts/ping', {
   method: 'GET',
   path: '/ping',
   body: 'none',
@@ -23,7 +23,7 @@ const answer = defineRoute(importDeclaration, () => Effect.succeed(HttpServerRes
 const pong = defineRoute(ping, () => Effect.succeed(HttpServerResponse.text('pong')));
 
 test('a route takes its name, method and path from its declaration', () => {
-  expect(answer).toMatchObject({ name: 'notes/import', method: 'POST', path: '/webhooks/notes' });
+  expect(answer).toMatchObject({ name: 'drafts/import', method: 'POST', path: '/webhooks/drafts' });
   expect(pong.method).toBe('GET');
 });
 

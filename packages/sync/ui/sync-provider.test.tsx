@@ -1,11 +1,14 @@
 import { expect, test } from 'bun:test';
 
 import { command, localChange } from '@repo/sync/contract/command';
+import { defineGroup } from '@repo/sync/contract/groups';
+import { load } from '@repo/sync/contract/record';
 import { poolState, testCommand, testModel } from '@repo/sync/testing/pool-state';
 import { renderLive } from '@repo/sync/testing/render-live';
 import {
   usePending,
   usePendingCommand,
+  useLoad,
   useRecord,
   useRecordIds,
 } from '@repo/sync/ui/sync-provider';
@@ -26,7 +29,6 @@ const askServer = command('cards/ask-server', {
   waits: 'server',
   access: 'organization',
   refuses: ['label-taken'],
-  tool: 'none',
 });
 const declared = { records: [card, tag], commands: [putCard, putTag, askServer] };
 
@@ -186,5 +188,32 @@ test('a refusal shows on the control that sent the command, with its declared co
   );
   expect(live.container.textContent).toBe('a:idle:takenb:idle');
   expect(renders.get('b')).toBeUndefined();
+  await live.unmount();
+});
+
+const boards = defineGroup('board');
+
+/** A gate that hands the loader of `useLoad` to the test. */
+function Gate({ give }: { readonly give: (loader: ReturnType<typeof useLoad>) => void }) {
+  give(useLoad());
+  return null;
+}
+const cardsOf = load('cards/of-board', card, boards);
+
+test('useLoad asks the engine for the group of a load function, and resolves once the group loads', async () => {
+  const gate: { load?: ReturnType<typeof useLoad> } = {};
+  const keep = (loader: ReturnType<typeof useLoad>) => {
+    gate.load = loader;
+  };
+  const live = await renderLive(() => <Gate give={keep} />, state, [], declared);
+  const asked: Array<string> = [];
+  live.pool.onLoadRequest((group) => asked.push(group));
+  const loading = gate.load?.(cardsOf, 'b1');
+  expect(asked).toEqual(['board:b1']);
+  live.pool.applyGroups([...live.pool.loadedGroups(), 'board:b1'], []);
+  expect(await loading).toBe(true);
+  // A loaded group resolves at once, and the engine is not asked again.
+  expect(await gate.load?.(cardsOf, 'b1')).toBe(true);
+  expect(asked).toEqual(['board:b1']);
   await live.unmount();
 });

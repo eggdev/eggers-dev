@@ -1,4 +1,4 @@
-import type { CommandDeclaration, Tool } from '@repo/sync/contract/command';
+import type { CommandDeclaration } from '@repo/sync/contract/command';
 import type { Contract } from '@repo/sync/contract/define';
 import type { InputField } from '@repo/sync/contract/fields';
 import type { GroupRef } from '@repo/sync/contract/groups';
@@ -40,7 +40,6 @@ export type ManifestCommand = {
   /** The permission that the command needs on its group, or `null` for none. */
   readonly permission: string | null;
   readonly refuses: ReadonlyArray<string>;
-  readonly tool: Tool | 'none';
 };
 
 export type ManifestLoad = {
@@ -48,8 +47,6 @@ export type ManifestLoad = {
   readonly contract: string;
   readonly record: string;
   readonly group: string;
-  /** What the load function offers to an agent as a read tool, or `'none'`. */
-  readonly tool: { readonly says: string; readonly fields: ReadonlyArray<string> } | 'none';
 };
 
 /** A job as the manifest lists it: its payload fields, which a queued job holds. */
@@ -150,7 +147,6 @@ function commandEntry(contract: string, declared: CommandDeclaration): ManifestC
     access: declared.access,
     permission: declared.permission ?? null,
     refuses: declared.refuses.toSorted(),
-    tool: declared.tool,
   };
 }
 
@@ -210,7 +206,6 @@ export function manifestOf(contracts: ReadonlyArray<Contract>): Manifest {
         contract: contract.name,
         record: declared.record,
         group: declared.prefix,
-        tool: declared.tool,
       })),
     )
     .toSorted(byName);

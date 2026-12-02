@@ -5,7 +5,7 @@ import { inRepo } from '@tools/testing/in-repo';
 
 const files = {
   'apps/web/package.json': JSON.stringify({
-    dependencies: { '@features/notes': 'workspace:*' },
+    dependencies: { '@features/polls': 'workspace:*' },
   }),
   'apps/mobile/package.json': JSON.stringify({
     dependencies: { expo: '55.0.0', '@features/billing': 'workspace:*' },
@@ -29,7 +29,7 @@ const withApp = (app: object) => ({
 
 test('every change reaches web, and only web code reaches no native platform', async () => {
   await inRepo(files, (root) => {
-    expect(reachOf(root, ['apps/web/src/home.tsx', 'features/notes/screens/notes.tsx'])).toEqual({
+    expect(reachOf(root, ['apps/web/src/home.tsx', 'features/polls/screens/polls.tsx'])).toEqual({
       web: true,
       native: false,
       why: [],
@@ -56,8 +56,8 @@ test('a native app, a shared runtime package, a feature that a native app uses, 
         'packages/identity/service/session.ts',
         'packages/access/policy/roles.ts',
         'features/billing/screens/pay.tsx',
-        'features/notes/journeys/notes-sync.maestro.yaml',
-        'features/notes/journeys/notes-sync.journey.ts',
+        'features/polls/journeys/polls-sync.maestro.yaml',
+        'features/polls/journeys/polls-sync.journey.ts',
         'tools/native/device-host.ts',
         '.clutch/risk.yaml',
       ]),
@@ -69,8 +69,8 @@ test('a native app, a shared runtime package, a feature that a native app uses, 
         'packages/identity/service/session.ts is in packages/identity',
         'packages/access/policy/roles.ts is in packages/access',
         'features/billing/screens/pay.tsx is in features/billing',
-        'features/notes/journeys/notes-sync.maestro.yaml is a native journey',
-        'features/notes/journeys/notes-sync.journey.ts is a native journey',
+        'features/polls/journeys/polls-sync.maestro.yaml is a native journey',
+        'features/polls/journeys/polls-sync.journey.ts is a native journey',
         'tools/native/device-host.ts is in tools/native',
       ],
     });

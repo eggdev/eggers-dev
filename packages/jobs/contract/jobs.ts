@@ -14,8 +14,8 @@ import type { RowOf } from '@repo/sync/contract/record';
  * the package declares no route, so nothing of it reaches a public response.
  * The object pool, the server, the manifest and each tool read this file.
  *
- * The commands take plain values and name each record by its ID. None offers
- * an agent tool: the owner edits each part by hand in the studio.
+ * The commands take plain values and name each record by its ID. The owner
+ * edits each part by hand in the studio.
  */
 
 /** The longest value of each text. The fields below, the checks and the screens read them. */
@@ -222,7 +222,6 @@ export const addCompany = command('jobs/add-company', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /** Changes the name or the board link of a watched company. A new link reads the board again. */
@@ -231,7 +230,6 @@ export const editCompany = command('jobs/edit-company', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /** Stops watching a company. The jobs it gave stay, since the owner may have applied. */
@@ -240,7 +238,6 @@ export const removeCompany = command('jobs/remove-company', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /** Changes the lists of the preferences that the input names. A list left out keeps its value. */
@@ -256,7 +253,6 @@ export const editPreferences = command('jobs/edit-preferences', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /**
@@ -269,7 +265,6 @@ export const pullNow = command('jobs/pull-now', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -292,7 +287,6 @@ export const addJob = command('jobs/add-job', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /** Changes the fields of a job that the owner added. A pulled job takes its fields from its board. */
@@ -309,7 +303,6 @@ export const editJob = command('jobs/edit-job', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /** Sets the stage of a job. A later pull never changes it. */
@@ -318,7 +311,6 @@ export const setStage = command('jobs/set-stage', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /** Deletes a job. The server remembers its posting, so a later pull does not add it again. */
@@ -327,7 +319,6 @@ export const deleteJob = command('jobs/delete-job', {
   waits: 'local',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**
@@ -340,7 +331,6 @@ export const rateJob = command('jobs/rate-job', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 
 /**

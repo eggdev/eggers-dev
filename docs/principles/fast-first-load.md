@@ -18,7 +18,7 @@ network.
 - After the first load, a service worker precaches every file of the build:
   the page, each chunk and each style sheet. A warm visit reads each of them
   from the cache, the sync chunk too. A navigation gets the cached page of its
-  path, such as `/notes.html` for `/notes`, or the home page.
+  path, such as `/studio.html` for `/studio`, or the home page.
 - On a warm visit, the service worker controls the page. The boot script then
   adds a `modulepreload` for each sync chunk, from the cache. The build step
   writes the sync chunk names into the boot script of each page.

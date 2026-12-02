@@ -125,8 +125,8 @@ test('replacement names the first component that the design system exports', () 
 test('the design system and tests may render raw elements', () => {
   expect(isExempt('packages/design-system/ui/button.tsx')).toBe(true);
   expect(isExempt('apps/app/lib/command-palette.test.tsx')).toBe(true);
-  expect(isExempt('features/notes/journeys/notes-sync.pw.ts')).toBe(true);
-  expect(isExempt('packages/notes/testing/render.tsx')).toBe(true);
+  expect(isExempt('features/polls/journeys/polls-sync.pw.ts')).toBe(true);
+  expect(isExempt('packages/polls/testing/render.tsx')).toBe(true);
   expect(isExempt('apps/app/lib/command-palette.tsx')).toBe(false);
   expect(isExempt('packages/design-system-extra/ui/card.tsx')).toBe(false);
 });

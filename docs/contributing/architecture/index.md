@@ -119,7 +119,6 @@ feature folder with other parts. The
   and when a flag goes away
 - [API errors](./api-errors.md): one error shape, and the code for each status
 - [Soft delete](./soft-delete.md): the restore window, live reads and the purge
-- [MCP server](./mcp.md): the tools that agents call, and how to add one
 - [Client performance](./client-performance.md): the speed budgets and the
   check for each one
 - [Styling](./styling.md): the token roles, the theme, the platforms and the

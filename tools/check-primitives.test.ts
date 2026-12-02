@@ -43,7 +43,7 @@ const projects = {
   'features/billing/journeys/pay-first.pw.ts': '',
   'packages/billing/package.json': '{}',
   'apps/web/package.json': '{}',
-  'apps/notes/README.md': '',
+  'apps/polls/README.md': '',
   'docs/billing.md': '',
   'docs/intent.md': '',
 };

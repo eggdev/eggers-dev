@@ -45,7 +45,7 @@ limit. The default is 60 seconds. An optional `Core: <name>` line names the
 Run one journey, or every web journey:
 
 ```sh
-mise exec -- bun run journey notes-sync
+mise exec -- bun run journey studio-open
 mise exec -- bun run journey --all
 ```
 
@@ -64,7 +64,7 @@ Each journey is also a verify flow, so `verify.py` runs it and keeps the
 evidence:
 
 ```sh
-python3 tools/verification/verify.py --config .agents/skills/verify/verification.json run notes-sync
+python3 tools/verification/verify.py --config .agents/skills/verify/verification.json run studio-open
 ```
 
 `check-journeys` rejects these problems:
@@ -94,7 +94,7 @@ any axe violation.
 `bun run verify` runs the journeys, then prints one report of each journey and each device.
 
 ```sh
-mise exec -- bun run verify notes-sync
+mise exec -- bun run verify studio-open
 ```
 
 Pass journey IDs, or pass none to run every web journey. The report shows each

@@ -63,7 +63,7 @@ export function defineContract<
 ): Contract<Name, Records, Commands, Loads, Jobs | readonly [], Routes | readonly []> {
   const problems: Array<string> = [];
   if (!contractName.test(name)) {
-    problems.push(`The contract name "${name}" is not kebab case, such as \`notes\`.`);
+    problems.push(`The contract name "${name}" is not kebab case, such as \`bank\`.`);
   }
   const jobs: ReadonlyArray<JobDeclaration> = parts.jobs ?? [];
   const routes: ReadonlyArray<RouteDeclaration> = parts.routes ?? [];

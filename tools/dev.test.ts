@@ -117,7 +117,7 @@ test('--stop never signals a PID that another program reuses, and a checkout wit
     expect(await stopRun(root)).toBe(false);
     const stranger = sleeper();
     record(root, stranger.pid, [stranger.pid]);
-    expect(await stopRun(root, { identify: () => 'vim notes.md' })).toBe(false);
+    expect(await stopRun(root, { identify: () => 'vim polls.md' })).toBe(false);
     expect(alive(stranger.pid)).toBe(true);
     expect(existsSync(runRecordPath(root))).toBe(false);
     stranger.kill();

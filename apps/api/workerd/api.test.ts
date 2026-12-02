@@ -36,9 +36,9 @@ const at = '2026-11-30T12:00:00.000Z';
 
 /**
  * One client of the sync socket, as the engine runs it: a pull that ends
- * pulls again from the last sync ID that the client holds. It records each
- * change that it saw, each socket that it opened, and the code that closed
- * each one. `seen` waits for a change.
+ * pulls again from the last sync ID and the loaded groups that the client
+ * holds. It records each change that it saw, each socket that it opened, and
+ * the code that closed each one. `seen` waits for a change.
  */
 function connect() {
   const changes: Array<Change> = [];
@@ -46,6 +46,8 @@ function connect() {
   const waiting = new Set<() => void>();
   let opened = 0;
   let last = 0;
+  // The groups that the server loaded, which the next pull names, as the engine does.
+  let groups: ReadonlyArray<string> = [];
   const notify = () => {
     for (const check of waiting) {
       check();
@@ -83,9 +85,12 @@ function connect() {
         return outcome;
       });
       yield* Effect.suspend(() =>
-        rpc.Pull({ lastSyncId: last, groups: ['space:general'] }).pipe(
+        rpc.Pull({ lastSyncId: last, groups }).pipe(
           Stream.runForEach((message) =>
             Effect.sync(() => {
+              if (message._tag === 'Groups') {
+                groups = message.loaded;
+              }
               // A group that loads sends its snapshot as a backfill, and later events as deltas.
               for (const delta of message._tag === 'Deltas' ? message.deltas : message.backfill) {
                 last = Math.max(last, delta.syncId);
@@ -130,21 +135,24 @@ function connect() {
 
 type Client = ReturnType<typeof connect>;
 
-const hasNote = (client: Client, id: string, title?: string) => () =>
+const hasProject = (client: Client, id: string, name?: string) => () =>
   client.changes.some(
     (change) =>
-      change.model === 'Note' &&
+      change.model === 'Project' &&
       change.id === id &&
-      (title === undefined || (change.data as { title?: string } | null)?.title === title),
+      (name === undefined || (change.data as { name?: string } | null)?.name === name),
   );
 
-const countOf = (client: Client) => () =>
-  client.changes.findLast((change) => change.model === 'SpaceNoteCount')?.data as
-    | { noteCount?: number }
-    | undefined;
-
-const hasCount = (client: Client, noteCount: number) => () =>
-  countOf(client)()?.noteCount === noteCount;
+/**
+ * Whether the client saw a technology that the search job of a project
+ * found. Each project names one technology, so each job writes one record.
+ */
+const hasTechnology = (client: Client, projectId: string) => () =>
+  client.changes.some(
+    (change) =>
+      change.model === 'ProjectTechnology' &&
+      (change.data as { projectId?: string } | null)?.projectId === projectId,
+  );
 
 let first: Client;
 let second: Client;
@@ -178,49 +186,57 @@ afterAll(async () => {
 });
 
 test('a push commits in the object, and another client pulls its delta', async () => {
-  const outcome = await first.push('t-n1', 'notes/create', {
-    id: 'n1',
-    spaceId: 'general',
-    title: 'one',
+  const outcome = await first.push('t-p1', 'bank/add-project', {
+    id: 'p1',
+    roleId: '',
+    name: 'TypeScript',
     at,
   });
   expect(outcome?.status).toBe('accepted');
-  await second.until(hasNote(second, 'n1', 'one'), 'the note on the other client');
+  await second.until(hasProject(second, 'p1', 'TypeScript'), 'the project on the other client');
 }, 20_000);
 
 test('the alarm runs the job that the commit asked for, and its delta reaches each client', async () => {
-  await first.until(hasCount(first, 1), 'the count of the alarm job');
-  await second.until(hasCount(second, 1), 'the count on the other client');
+  // The project asks for a search of its technologies, 10 seconds after the commit.
+  await first.until(hasTechnology(first, 'p1'), 'the technology of the alarm job', 30_000);
+  await second.until(hasTechnology(second, 'p1'), 'the technology on the other client');
   // After the job, the alarm waits for the next slot of a schedule.
   const { alarm } = await space();
   expect(alarm).toBeGreaterThan(Date.now());
-}, 20_000);
+}, 45_000);
 
 test('the object sleeps with its sockets open, and a job that its alarm runs wakes it', async () => {
   const before = await space();
   expect(before.open).toBe(2);
-  expect(first.opened()).toBe(1);
-  expect(second.opened()).toBe(1);
+  // The object may have slept while the job of the last test waited, so the
+  // counts start from here.
+  const opened = { first: first.opened(), second: second.opened() };
+  const closes = { first: first.closes.length, second: second.closes.length };
   // The alarm waits 12 seconds, so the object sleeps first: the runtime puts
-  // it to sleep after about 10 idle seconds. The note asks for a count job,
-  // which the alarm runs.
+  // it to sleep after about 10 idle seconds. The project asks for a search of
+  // its technologies, which the alarm runs.
   const held = await fetch(`${runtime.origin}/dev/alarm?in=12000`, { method: 'POST' });
   expect(held.ok).toBe(true);
-  await first.push('t-n2', 'notes/create', { id: 'n2', spaceId: 'general', title: 'two', at });
-  await second.until(hasNote(second, 'n2'), 'the second note');
-  expect(countOf(second)()?.noteCount).toBe(1);
+  await first.push('t-p2', 'bank/add-project', { id: 'p2', roleId: '', name: 'Python', at });
+  await second.until(hasProject(second, 'p2'), 'the second project');
+  expect(hasTechnology(second, 'p2')()).toBe(false);
 
   // The job's commit closes each socket that slept with code 1012. Each
-  // client connects again and pulls the count from its last sync ID.
-  await first.until(hasCount(first, 2), 'the count of the job that the alarm ran', 30_000);
-  await second.until(hasCount(second, 2), 'the count on the other client', 30_000);
+  // client connects again and pulls the technology from its last sync ID.
+  await first.until(
+    hasTechnology(first, 'p2'),
+    'the technology of the job that the alarm ran',
+    30_000,
+  );
+  await second.until(hasTechnology(second, 'p2'), 'the technology on the other client', 30_000);
   const woke = await space();
   expect(woke.build).toBeGreaterThan(before.build);
-  expect(first.closes).toEqual([1012]);
-  expect(second.closes).toEqual([1012]);
-  expect(first.opened()).toBe(2);
-  // The second pull started at the client's last sync ID, so no note came twice.
-  expect(second.changes.filter((change) => change.id === 'n2')).toHaveLength(1);
+  expect(first.closes.slice(closes.first)).toEqual([1012]);
+  expect(second.closes.slice(closes.second)).toEqual([1012]);
+  expect(first.opened()).toBe(opened.first + 1);
+  expect(second.opened()).toBe(opened.second + 1);
+  // The second pull started at the client's last sync ID, so no project came twice.
+  expect(second.changes.filter((change) => change.id === 'p2')).toHaveLength(1);
 }, 60_000);
 
 test('the public reads pass through the Internal entrypoint, and nothing else does', async () => {
@@ -230,12 +246,7 @@ test('the public reads pass through the Internal entrypoint, and nothing else do
   expect(await profile.json()).toMatchObject({ profile: { name: 'Robin Vale' } });
   const status = await fetch(`${runtime.origin}/internal/public/chat/status`);
   expect(await status.json()).toEqual({ connected: true });
-  for (const path of [
-    '/internal/health',
-    '/internal/sync',
-    '/internal/studio/chat',
-    '/internal/mcp',
-  ]) {
+  for (const path of ['/internal/health', '/internal/sync', '/internal/studio/chat']) {
     const refused = await fetch(`${runtime.origin}${path}`, { method: 'POST' });
     expect({ path, status: refused.status }).toEqual({ path, status: 404 });
   }

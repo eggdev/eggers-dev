@@ -17,7 +17,7 @@ test('Oxlint rejects relative, @apps/ and bare package imports', async () => {
         'export const template = import(`./template`);',
         'import "@repo/projects";',
         'import "@apps/api/worker";',
-        'import "@features/notes";',
+        'import "@features/polls";',
       ].join('\n'),
     }),
   ).toEqual([
@@ -28,7 +28,7 @@ test('Oxlint rejects relative, @apps/ and bare package imports', async () => {
   expect(
     await lint({
       'clean.ts':
-        'import "@/lib/auth-context"; import "@repo/sync/runtime/boot"; import "@tools/lint/check-manifests"; import "node:fs"; import "@features/notes/gate";',
+        'import "@/lib/auth-context"; import "@repo/sync/runtime/boot"; import "@tools/lint/check-manifests"; import "node:fs"; import "@features/polls/gate";',
     }),
   ).toEqual([]);
 });
@@ -64,23 +64,23 @@ test('imports go from apps to features to packages, and never back', async () =>
   expect(
     await lint({
       'packages/projects/service/plans.ts':
-        'import "@features/notes/gate"; import "@tools/lint/check-manifests"; import "@/lib/auth";',
-      'features/notes/gate.ts': 'import "@tools/testing/in-repo"; import "@/routes";',
+        'import "@features/polls/gate"; import "@tools/lint/check-manifests"; import "@/lib/auth";',
+      'features/polls/gate.ts': 'import "@tools/testing/in-repo"; import "@/routes";',
     }),
   ).toEqual([
-    'features/notes/gate.ts tier-direction',
-    'features/notes/gate.ts tier-direction',
+    'features/polls/gate.ts tier-direction',
+    'features/polls/gate.ts tier-direction',
     'packages/projects/service/plans.ts tier-direction',
     'packages/projects/service/plans.ts tier-direction',
     'packages/projects/service/plans.ts tier-direction',
   ]);
   expect(
     await lint({
-      'features/notes/gate.ts':
-        'import "@repo/notes/contract/notes"; import "@features/notes/screens/list";',
+      'features/polls/gate.ts':
+        'import "@repo/polls/contract/polls"; import "@features/polls/screens/list";',
       'apps/web/src/main.tsx':
-        'import "@features/notes/gate"; import "@repo/sync/runtime/boot"; import "@/routes";',
-      'packages/notes/ui/title.tsx': 'import "@repo/design-system/ui/button";',
+        'import "@features/polls/gate"; import "@repo/sync/runtime/boot"; import "@/routes";',
+      'packages/polls/ui/title.tsx': 'import "@repo/design-system/ui/button";',
     }),
   ).toEqual([]);
 });
@@ -88,62 +88,62 @@ test('imports go from apps to features to packages, and never back', async () =>
 test('a feature never imports another feature, and private sections stay in their package', async () => {
   expect(
     await lint({
-      'features/notes/screens/list.tsx': 'import "@features/billing/gate";',
-      'features/notes/gate.ts': 'import "@repo/notes/runtime/server.server";',
+      'features/polls/screens/list.tsx': 'import "@features/billing/gate";',
+      'features/polls/gate.ts': 'import "@repo/polls/runtime/server.server";',
       'packages/billing/service/charge.ts':
-        'import "@repo/notes/repo/schema"; import "@repo/notes/config/keys"; import "@repo/notes/src/server";',
-      'packages/notes/ui/list.tsx': 'import "@repo/notes/lib/util";',
+        'import "@repo/polls/repo/schema"; import "@repo/polls/config/keys"; import "@repo/polls/src/server";',
+      'packages/polls/ui/list.tsx': 'import "@repo/polls/lib/util";',
     }),
   ).toEqual([
-    'features/notes/gate.ts section-access',
-    'features/notes/gate.ts server-only',
-    'features/notes/screens/list.tsx feature-isolation',
+    'features/polls/gate.ts section-access',
+    'features/polls/gate.ts server-only',
+    'features/polls/screens/list.tsx feature-isolation',
     'packages/billing/service/charge.ts section-access',
     'packages/billing/service/charge.ts section-access',
     'packages/billing/service/charge.ts section-access',
-    'packages/notes/ui/list.tsx section-access',
+    'packages/polls/ui/list.tsx section-access',
   ]);
   expect(
     await lint({
-      'packages/notes/service/notes.ts':
-        'import "@repo/notes/repo/schema"; import "@repo/notes/config/keys"; import "@repo/identity/service/actor";',
+      'packages/polls/service/polls.ts':
+        'import "@repo/polls/repo/schema"; import "@repo/polls/config/keys"; import "@repo/identity/service/actor";',
       'apps/api/package.json': serverApp,
-      'apps/api/src/main.ts': 'import "@repo/notes/runtime/server.server";',
-      'packages/notes/runtime/server.server.ts': 'import "@repo/notes/commands/rename.server";',
-      'packages/billing/test/charge.test.ts': 'import "@repo/notes/runtime/live.server";',
-      'packages/notes/testing/notes.ts':
-        'import "@repo/notes/service/notes"; import "@repo/sync/repo/schema";',
+      'apps/api/src/main.ts': 'import "@repo/polls/runtime/server.server";',
+      'packages/polls/runtime/server.server.ts': 'import "@repo/polls/commands/rename.server";',
+      'packages/billing/test/charge.test.ts': 'import "@repo/polls/runtime/live.server";',
+      'packages/polls/testing/polls.ts':
+        'import "@repo/polls/service/polls"; import "@repo/sync/repo/schema";',
     }),
-  ).toEqual(['packages/notes/testing/notes.ts section-access']);
+  ).toEqual(['packages/polls/testing/polls.ts section-access']);
 });
 
 test('client code never imports server code, and server code may', async () => {
   expect(
     await lint({
-      'packages/notes/ui/title.tsx':
-        'import "@repo/notes/service/notes"; import "@repo/notes/commands/rename.server";',
-      'packages/notes/commands/rename.ts': 'import "@repo/notes/repo/schema";',
-      'apps/web/src/main.tsx': 'import "@repo/notes/service/notes";',
-      'packages/notes/runtime/boot.ts': 'import "@repo/notes/service/notes";',
+      'packages/polls/ui/title.tsx':
+        'import "@repo/polls/service/polls"; import "@repo/polls/commands/rename.server";',
+      'packages/polls/commands/rename.ts': 'import "@repo/polls/repo/schema";',
+      'apps/web/src/main.tsx': 'import "@repo/polls/service/polls";',
+      'packages/polls/runtime/boot.ts': 'import "@repo/polls/service/polls";',
     }),
   ).toEqual([
     'apps/web/src/main.tsx server-only',
-    'packages/notes/commands/rename.ts server-only',
-    'packages/notes/runtime/boot.ts server-only',
-    'packages/notes/ui/title.tsx server-only',
-    'packages/notes/ui/title.tsx server-only',
+    'packages/polls/commands/rename.ts server-only',
+    'packages/polls/runtime/boot.ts server-only',
+    'packages/polls/ui/title.tsx server-only',
+    'packages/polls/ui/title.tsx server-only',
   ]);
   expect(
     await lint({
-      'packages/notes/commands/rename.server.ts':
-        'import "@repo/notes/repo/schema"; import "@repo/notes/service/notes";',
-      'packages/notes/service/notes.ts': 'import "@repo/notes/repo/schema";',
-      'packages/notes/runtime/server.server.ts':
-        'import "@repo/notes/commands/rename.server"; import "@repo/notes/service/notes";',
+      'packages/polls/commands/rename.server.ts':
+        'import "@repo/polls/repo/schema"; import "@repo/polls/service/polls";',
+      'packages/polls/service/polls.ts': 'import "@repo/polls/repo/schema";',
+      'packages/polls/runtime/server.server.ts':
+        'import "@repo/polls/commands/rename.server"; import "@repo/polls/service/polls";',
       'apps/api/package.json': serverApp,
-      'apps/api/src/main.ts': 'import "@repo/notes/service/notes";',
-      'packages/notes/ui/title.tsx':
-        'import "@repo/notes/commands/rename"; import "@repo/notes/contract/notes";',
+      'apps/api/src/main.ts': 'import "@repo/polls/service/polls";',
+      'packages/polls/ui/title.tsx':
+        'import "@repo/polls/commands/rename"; import "@repo/polls/contract/polls";',
     }),
   ).toEqual([]);
 });

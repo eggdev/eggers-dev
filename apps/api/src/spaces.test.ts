@@ -10,10 +10,10 @@ import { socketClient, syncUrl, testServer } from '@/test/socket';
 
 const at = '2026-10-28T12:00:00.000Z';
 
-const note = (id: string, spaceId: string) => ({
+const createSpace = (id: string) => ({
   id: `t-${id}`,
-  command: 'notes/create',
-  input: { id, spaceId, title: id, at },
+  command: 'access/create-space',
+  input: { id, name: id, at },
 });
 
 /** The changes in one message. A Groups message holds none outside its backfill. */
@@ -31,7 +31,7 @@ function summary(message: SyncMessage) {
     : `groups ${message.loaded.toSorted().join(',')} backfill ${backfill.join(',')}`;
 }
 
-test('two users in different spaces get only the records of their groups', async () => {
+test('two users get only the records of their groups, and a space loads once its user joins', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const url = yield* syncUrl;
@@ -39,7 +39,7 @@ test('two users in different spaces get only the records of their groups', async
         userId: string,
         body: Effect.Effect<A, E, RpcClient.Protocol | Scope.Scope>,
       ) => body.pipe(Effect.scoped, Effect.provide(socketClient(url, userId)));
-      const push = (userId: string, transaction: ReturnType<typeof note> | object) =>
+      const push = (userId: string, transaction: object) =>
         asUser(
           userId,
           Effect.flatMap(RpcClient.make(SyncRpcs), (rpc) =>
@@ -47,34 +47,13 @@ test('two users in different spaces get only the records of their groups', async
           ),
         );
       // User A makes a space before user B connects.
-      yield* push('user-a', {
-        id: 't-space',
-        command: 'access/create-space',
-        input: { id: 'design', name: 'Design', at },
-      });
-      // The note count is a job that runs after each note. Wait until user A, a
-      // member of design, sees the design count, so it is in B's backfill every time.
-      const countWritten = asUser(
-        'user-a',
-        Effect.gen(function* () {
-          const rpc = yield* RpcClient.make(SyncRpcs);
-          yield* rpc.Pull({ lastSyncId: 0, groups: ['space:design'] }).pipe(
-            Stream.takeUntil((message) =>
-              changesOf(message).some(
-                (change) => change.model === 'SpaceNoteCount' && change.id === 'design',
-              ),
-            ),
-            Stream.runDrain,
-            Effect.timeout('3 seconds'),
-          );
-        }),
-      );
+      yield* push('user-a', createSpace('design'));
       return yield* asUser(
         'user-b',
         Effect.gen(function* () {
           const rpc = yield* RpcClient.make(SyncRpcs);
           const connected = yield* Deferred.make<boolean>();
-          const sawHello = yield* Deferred.make<boolean>();
+          const sawOps = yield* Deferred.make<boolean>();
           const sawJoin = yield* Deferred.make<boolean>();
           const reading = yield* rpc
             .Pull({ lastSyncId: 0, groups: ['space:general', 'space:design'] })
@@ -83,8 +62,8 @@ test('two users in different spaces get only the records of their groups', async
                 Effect.gen(function* () {
                   yield* Deferred.succeed(connected, true);
                   const changes = changesOf(message);
-                  if (changes.some((change) => change.id === 'hello')) {
-                    yield* Deferred.succeed(sawHello, true);
+                  if (changes.some((change) => change.id === 'ops')) {
+                    yield* Deferred.succeed(sawOps, true);
                   }
                   if (changes.some((change) => change.model === 'Membership')) {
                     yield* Deferred.succeed(sawJoin, true);
@@ -99,11 +78,9 @@ test('two users in different spaces get only the records of their groups', async
             );
           // The first message comes after the subscription, so no later push can be missed.
           yield* Deferred.await(connected);
-          yield* push('user-a', note('secret', 'design'));
-          yield* push('user-a', note('hello', 'general'));
-          // Events arrive in order, so B has seen the secret note's event once hello arrives.
-          yield* Deferred.await(sawHello);
-          yield* countWritten;
+          // A second space of user A: B gets the space, and never A's membership of it.
+          yield* push('user-a', createSpace('ops'));
+          yield* Deferred.await(sawOps);
           const refused = yield* rpc.Load({ group: 'space:design' }).pipe(Effect.flip);
           yield* push('user-b', {
             id: 't-join',
@@ -124,20 +101,18 @@ test('two users in different spaces get only the records of their groups', async
   // B loads its organization, its user group and the general space. It may not load design.
   // The first message holds the snapshot of those groups: the space record.
   expect(summaries[0]).toBe('groups org:org-test,space:general,user:user-b backfill design');
-  // B sees the space record and the general note, never the design note while outside.
-  const seen = result.messages
-    .slice(0, -1)
-    .flatMap((message) =>
-      (message._tag === 'Deltas' ? message.deltas : message.backfill).flatMap((delta) =>
-        delta.changes.map((change) => change.id),
-      ),
-    );
-  expect(seen).toContain('design');
-  expect(seen).toContain('hello');
-  expect(seen).not.toContain('secret');
-  // After B joins, loading design sends the last state of each record of the
-  // group as the backfill: the secret note and the design note count.
+  // B sees each space and its own membership, never a membership of user A.
+  const seen = result.messages.flatMap((message) =>
+    (message._tag === 'Deltas' ? message.deltas : message.backfill).flatMap((delta) =>
+      delta.changes.map((change) => change.id),
+    ),
+  );
+  expect(seen).toContain('ops');
+  expect(seen).toContain('design:user-b');
+  expect(seen).not.toContain('design:user-a');
+  expect(seen).not.toContain('ops:user-a');
+  // After B joins, design loads. No record of the product lives in a space group, so its backfill is empty.
   expect(summaries.at(-1)).toBe(
-    'groups org:org-test,space:design,space:general,user:user-b backfill secret,design',
+    'groups org:org-test,space:design,space:general,user:user-b backfill ',
   );
 });

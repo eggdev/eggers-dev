@@ -19,26 +19,26 @@ conflict with it, this file states the intent.
 The owner reviewed these choices on 2026-11-20. They record scope. They do not
 say what is built.
 
-| Choice                          | Selection                                                                         |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| App access                      | Mixed. The public page is open to anyone. The studio is private.                  |
-| Authentication                  | Off in the app. Cloudflare Access is the gate in front of the studio. One owner.  |
-| Multi-tenancy                   | Off                                                                               |
-| MCP server                      | Later. The public chat uses a streaming API that reads the bank through one path. |
-| Third-party API and API tokens  | Off                                                                               |
-| Billing and usage metering      | Off                                                                               |
-| AI features                     | On: the Home chat, the public chat, the fit rating and the resume                 |
-| File uploads and object storage | Off                                                                               |
-| Email, push or SMS              | Off                                                                               |
-| Background jobs and schedules   | On: the daily pull of job boards, and the model work                              |
-| Search beyond ordinary filters  | Off                                                                               |
-| Product analytics               | Off                                                                               |
-| Feature flags                   | Off                                                                               |
-| Inbound webhooks                | Off                                                                               |
-| Platforms and profiles          | Web, with the One profile that `apps/app` ships. Native is later.                 |
-| Hosting                         | Cloudflare. Secrets live in 1Password.                                            |
-| Repository access               | Public. No outside contributions.                                                 |
-| Static analysis                 | Auto, as `sast: auto` in `clutch.yaml`. It runs CodeQL on a public repository.    |
+| Choice                          | Selection                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| App access                      | Mixed. The public page is open to anyone. The studio is private.                                                |
+| Authentication                  | Off in the app. Cloudflare Access is the gate in front of the studio. One owner.                                |
+| Multi-tenancy                   | Off                                                                                                             |
+| MCP server                      | Off. [Decision 0012](./decisions/0012-no-notes-package-and-no-mcp-endpoint.md) removed the template's endpoint. |
+| Third-party API and API tokens  | Off                                                                                                             |
+| Billing and usage metering      | Off                                                                                                             |
+| AI features                     | On: the Home chat, the public chat, the fit rating and the resume                                               |
+| File uploads and object storage | Off                                                                                                             |
+| Email, push or SMS              | Off                                                                                                             |
+| Background jobs and schedules   | On: the daily pull of job boards, and the model work                                                            |
+| Search beyond ordinary filters  | Off                                                                                                             |
+| Product analytics               | Off                                                                                                             |
+| Feature flags                   | Off                                                                                                             |
+| Inbound webhooks                | Off                                                                                                             |
+| Platforms and profiles          | Web, with the One profile that `apps/app` ships. Native is later.                                               |
+| Hosting                         | Cloudflare. Secrets live in 1Password.                                                                          |
+| Repository access               | Public. No outside contributions.                                                                               |
+| Static analysis                 | Auto, as `sast: auto` in `clutch.yaml`. It runs CodeQL on a public repository.                                  |
 
 Cloudflare runs all the code and holds all the data: an API Worker and one
 Durable Object with SQLite. The model is Llama 4 Scout on Cloudflare Workers
@@ -94,14 +94,13 @@ Later, not now:
 - Outreach: finding a person at a company and drafting a message to them.
 - Interview prep: stories to say aloud, and practice.
 - A native app for iOS and Android.
-- An MCP server that lets other agents read the bank.
 - Sources: files and links that the studio reads for facts.
 - A spoken voice for the public chat.
 
 Do not build these yet, and do not design them out:
 
 - One function reads the bank for a chat answer. The public chat calls it
-  today, and an MCP server can call it later.
+  today, and another caller can use it later.
 - A fact records where it came from. Today that is always the owner. A source
   can be a second value later.
 - A job belongs to a company. Outreach can add a contact to that company

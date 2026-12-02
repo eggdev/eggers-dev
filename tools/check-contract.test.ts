@@ -55,7 +55,6 @@ export const pay = command('${command}', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 export const billingContract = defineContract('${contract}', {
   records: [],
@@ -176,7 +175,6 @@ export const refund = command('billing/refund', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 `;
   const none = await repository({ 'packages/billing/contract/refund.ts': loose });
@@ -233,7 +231,6 @@ const pay = command('other/pay', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
 export const ledgerContract = defineContract('ledger', {
   records: [],
@@ -313,13 +310,12 @@ const manifest = (digest: string, commands: Array<string>): Manifest => ({
   records: [],
   commands: commands.map((name) => ({
     name,
-    contract: 'notes',
+    contract: 'polls',
     input: {},
     waits: 'server',
     access: 'organization',
     permission: null,
     refuses: [],
-    tool: 'none',
   })),
   loads: [],
   jobs: [],
@@ -331,18 +327,18 @@ const snapshot = (from: Manifest, since: string | null, breaks: Array<string> = 
   breaks,
 });
 const removed: ManifestChange = {
-  id: 'command-removed:notes/archive',
+  id: 'command-removed:polls/archive',
   door: 'one-way',
-  says: 'notes/archive is gone.',
+  says: 'polls/archive is gone.',
 };
 const added: ManifestChange = {
-  id: 'command-added:notes/pin',
+  id: 'command-added:polls/pin',
   door: 'two-way',
-  says: 'notes/pin is a new command.',
+  says: 'polls/pin is a new command.',
 };
 
 test('a snapshot that does not match the contracts fails', () => {
-  const now = manifest('bbbb', ['notes/pin']);
+  const now = manifest('bbbb', ['polls/pin']);
   const stale = snapshotProblems(now, snapshot(manifest('aaaa', []), null), null, []);
   expect(ids(stale)).toEqual(['check-contract/snapshot-stale']);
   expect(text(stale)).toEqual([
@@ -353,19 +349,19 @@ test('a snapshot that does not match the contracts fails', () => {
 
 test('a two-way change from the base passes with no break named', () => {
   const base = manifest('aaaa', []);
-  const now = manifest('bbbb', ['notes/pin']);
+  const now = manifest('bbbb', ['polls/pin']);
   expect(snapshotProblems(now, snapshot(now, 'aaaa'), base, [added])).toEqual([]);
 });
 
 test('a one-way change passes only when the snapshot names it', () => {
-  const base = manifest('aaaa', ['notes/archive']);
+  const base = manifest('aaaa', ['polls/archive']);
   const now = manifest('bbbb', []);
   const unnamed = snapshotProblems(now, snapshot(now, 'aaaa'), base, [removed]);
   // One finding holds each unnamed change, because one run of `--write` fixes them all.
   expect(ids(unnamed)).toEqual(['check-contract/one-way-change-not-named']);
   expect(text(unnamed).join('\n').split('\n')).toEqual([
     'contract.json: this change is a one-way door for installed builds. See docs/principles/two-way-doors.md.',
-    '  command-removed:notes/archive: notes/archive is gone.',
+    '  command-removed:polls/archive: polls/archive is gone.',
     '  Keep the old shape, or add the new one beside it. When the owner agreed to the break, run `mise exec -- bun tools/check-contract.ts --write --accept-breaks`.',
   ]);
   // The count is the number of lines, as it was when each line was a problem of its own.
@@ -375,7 +371,7 @@ test('a one-way change passes only when the snapshot names it', () => {
 
 test('a break that the change from the base no longer makes fails, and so does another base', () => {
   const base = manifest('aaaa', []);
-  const now = manifest('bbbb', ['notes/pin']);
+  const now = manifest('bbbb', ['polls/pin']);
   const stale = [
     'contract.json: `since` and `breaks` do not describe the change from the base branch. Run `mise exec -- bun tools/check-contract.ts --write`.',
   ];
@@ -389,7 +385,7 @@ test('a break that the change from the base no longer makes fails, and so does a
 });
 
 test('a snapshot with the manifest of the base says nothing about breaks', () => {
-  const same = manifest('aaaa', ['notes/pin']);
+  const same = manifest('aaaa', ['polls/pin']);
   expect(snapshotProblems(same, snapshot(same, 'old', [removed.id]), same, [])).toEqual([]);
 });
 

@@ -41,7 +41,7 @@ work:
 A list maps its IDs to rows, and each row reads its own record. Wrap a row in
 `memo`, and give it only stable props, such as its ID. A list rebuilds its row
 elements when a record is added or moved, and `memo` keeps the other rows from
-rendering again. `features/notes/components/note-row.tsx` shows the pattern.
+rendering again.
 
 The pool keeps each record that did not change as the same object. It wakes
 only the watchers of the models and records that changed. A test that counts
@@ -78,12 +78,12 @@ sent it. The rest of the screen stays live.
 - `useLastRejection()` gives the last refusal of the whole pool, with its
   `command`, `code` and `reason`. A screen uses it for one message.
 
-A screen passes no ID and no time. `rename({ id, title })` and
-`create({ spaceId, title })` are the whole call. The object pool fills each
+A screen passes no ID and no time. `editRole({ id, employer })` and
+`addRole({ employer })` are the whole call. The object pool fills each
 stamp when the command runs.
 
-`features/notes/components/space-row.tsx` disables Join and Leave and changes
-their labels while they wait.
+`features/studio/components/watching-parts.tsx` disables Pull now and changes
+its label to Pulling… while the command waits.
 
 ## No effects outside the sync package
 
@@ -114,14 +114,14 @@ Client code reads a package's `contract/`. It holds the records, the commands
 and the load functions as plain TypeScript, with no Effect, Drizzle or React
 import. Client code imports `effect` only with `import type`. A value import
 would put Effect code in the first screen. A constant that the UI needs, such
-as a length limit, lives in `contract/`. See `maxTitleLength` in
-`packages/notes/contract/notes.ts`.
+as a length limit, lives in `contract/`. See `bankLimits` in
+`packages/bank/contract/bank.ts`.
 
 ## Routes and gates
 
 - One's file routing makes each file under `apps/app/app/` a route. A route
   file default-exports a component that renders a feature's screen, as
-  `apps/app/app/notes.tsx` does.
+  `apps/app/app/studio+spa/index.tsx` does.
 - A route has no loader, except a route that renders on the server, such as
   the public page. A feature's gate settles its needs, then navigates once. See [one gate into each feature](../../principles/one-gate-per-feature.md).
 - The `one-gate` lint rule rejects a navigation to a gated route from any file
@@ -238,7 +238,7 @@ the studio form reads the same file, so it shows what the head sends.
 The web app serves two files for crawlers, from
 `apps/app/lib/public-page/crawl.ts`:
 
-- `/robots.txt` allows `/`, disallows `/studio` and `/notes`, and names the
+- `/robots.txt` allows `/`, disallows `/studio`, and names the
   sitemap. `/studio` with no slash also covers each address under it.
 - `/sitemap.xml` lists `/` with `updatedAt` as `lastmod`. With no name in the
   profile, or with "Show this page in search engines" off, it lists no page
@@ -246,7 +246,7 @@ The web app serves two files for crawlers, from
 
 Each other route asks search engines to keep out. The root layout writes
 `<meta name="robots" content="noindex, nofollow">` into the document of the
-studio, the notes route and an unknown address. One answers an unknown address
+studio and an unknown address. One answers an unknown address
 with status 404. The `public-page-open` and `one-copy` journeys check this HTML
 with `serverHead`. The `one-copy` journey also turns the switch off and on,
 and reads the head of `/` and the sitemap each time.
@@ -514,7 +514,7 @@ cases.
 
 ## What to read when changing it
 
-- `apps/app/app/_layout+ssg.tsx`, `apps/app/app/notes.tsx` and `apps/app/lib/boot.ts`
+- `apps/app/app/_layout+ssg.tsx` and `apps/app/lib/boot.ts`
 - `apps/app/app/index+ssr.tsx`, `apps/app/app/studio+spa/` and `apps/app/lib/studio/`
 - [The studio app shell](../../design/proposals/app-shell.md), whose Spec each
   studio screen follows

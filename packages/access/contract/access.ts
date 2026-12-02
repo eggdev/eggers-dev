@@ -12,7 +12,7 @@ import type { RowOf } from '@repo/sync/contract/record';
  * server, the manifest and each tool read it.
  */
 
-/** The sync groups of spaces. Records of a space, such as notes, name one with `spaceGroup.by`. */
+/** The sync groups of spaces. Records of a space name one with `spaceGroup.by`. */
 export const spaceGroup = defineGroup('space');
 
 /**
@@ -52,15 +52,13 @@ export const membershipId = (spaceId: string, userId: string) => `${spaceId}:${u
 
 /**
  * Creates a space, and the creator joins it. It waits for the server, which
- * checks the name. No command here is a tool: a change to who is a member
- * needs a live person. See docs/contributing/architecture/authorization.md.
+ * checks the name. See docs/contributing/architecture/authorization.md.
  */
 export const createSpace = command('access/create-space', {
   input: { id: 'new-id', name: spaceName, at: 'now' },
   waits: 'server',
   access: 'organization',
   refuses: ['name-missing'],
-  tool: 'none',
 });
 
 /**
@@ -72,7 +70,6 @@ export const joinSpace = command('access/join-space', {
   waits: 'server',
   access: 'organization',
   refuses: ['general-space'],
-  tool: 'none',
 });
 
 /**
@@ -84,7 +81,6 @@ export const leaveSpace = command('access/leave-space', {
   waits: 'server',
   access: 'organization',
   refuses: ['general-space', 'not-a-member'],
-  tool: 'none',
 });
 
 export const accessContract = defineContract('access', {

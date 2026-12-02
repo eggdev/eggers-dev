@@ -6,10 +6,7 @@
  */
 
 import type { OutcomeExpected, ServerHead, Step, Target } from '@repo/journeys/types/steps';
-import type { CommandDeclaration } from '@repo/sync/contract/command';
-import type { CallOf, Fields } from '@repo/sync/contract/fields';
-import type { Load, RecordDeclaration, RecordFields } from '@repo/sync/contract/record';
-import { toolName } from '@repo/sync/contract/tools';
+import type { RecordDeclaration, RecordFields } from '@repo/sync/contract/record';
 
 /** A button, by its accessible name. */
 export function button(name: string): Target {
@@ -87,24 +84,6 @@ export function advance(ms: number): Step {
   return { do: 'advance', ms };
 }
 
-/**
- * Calls the agent tool of a command through `/mcp`, as the same person. The
- * tool name and the input come from the command declaration, so a rename or a
- * wrong field fails to compile. A command with `tool: 'none'` throws here, when
- * the journey file loads.
- */
-export function tool<Name extends string, F extends Fields>(
-  declared: CommandDeclaration<Name, F>,
-  input: CallOf<F>,
-): Step {
-  if (declared.tool === 'none') {
-    throw new Error(
-      `The command ${declared.name} offers no agent tool. Declare a \`tool\` for it in its contract, or drop this step.`,
-    );
-  }
-  return { do: 'tool', name: toolName(declared.name), input };
-}
-
 /** Waits until the device has no command without an answer from the server. */
 export function settled(): Step {
   return { do: 'settled' };
@@ -120,40 +99,6 @@ export function holds<Name extends string, F extends RecordFields>(
   values: ReadonlyArray<string>,
 ): Step {
   return { do: 'holds', model: record.name, field: fieldName, values };
-}
-
-/**
- * Expects the server to hold exactly the records of one group whose `field`
- * values, sorted, equal `values`. `declared` is a load function, and `id`
- * names its group. The check asks the list tool of the load function, as an
- * agent does, so it has the same form on web and on a device. It asks again
- * for a short time, since a write of the device reaches the server a moment
- * later. A load function with `tool: 'none'`, or a field that its tool does
- * not list, throws here, when the journey file loads.
- */
-export function serverHolds(
-  declared: Load,
-  id: string,
-  fieldName: string,
-  values: ReadonlyArray<string>,
-): Step {
-  if (declared.tool === 'none') {
-    throw new Error(
-      `The load function ${declared.name} offers no agent tool, so a journey cannot ask the server through it. Declare a \`tool\` for it in its contract, or drop this step.`,
-    );
-  }
-  if (!declared.tool.fields.includes(fieldName)) {
-    throw new Error(
-      `The list tool of ${declared.name} gives no \`${fieldName}\`. It gives: ${declared.tool.fields.join(', ')}.`,
-    );
-  }
-  return {
-    do: 'server-holds',
-    tool: `${toolName(declared.name)}_list`,
-    id,
-    field: fieldName,
-    values,
-  };
 }
 
 /** Takes a screenshot under a name. `style` hides page parts that change. */

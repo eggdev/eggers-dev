@@ -331,7 +331,6 @@ export default defineConfig({
           'error',
           {
             gates: {
-              '/notes': { gate: 'features/notes/gate.ts', routes: 'apps/app/app/notes.tsx' },
               '/studio': { gate: 'features/studio/gate.ts', routes: 'apps/app/app/studio+spa' },
             },
           },

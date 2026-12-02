@@ -33,7 +33,7 @@ test('the service binding reaches only the public routes', () => {
   expect(isPublicPath('http://api/public/chat')).toBe(true);
   expect(isPublicPath('http://api/sync')).toBe(false);
   expect(isPublicPath('http://api/studio/chat')).toBe(false);
-  expect(isPublicPath('http://api/mcp')).toBe(false);
+  expect(isPublicPath('http://api/health')).toBe(false);
   expect(isPublicPath('http://api/publicity')).toBe(false);
   expect(isPublicPath('http://api/public/../studio/chat')).toBe(false);
   expect(isPublicPath('http://api/public%2F..%2Fstudio')).toBe(false);

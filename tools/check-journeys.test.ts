@@ -64,10 +64,10 @@ test('a shipped feature with no journey, a bare journey, and an unregistered or 
   expect(
     await inRepo(
       {
-        'apps/app/package.json': app(['billing', 'notes']),
+        'apps/app/package.json': app(['billing', 'polls']),
         'features/billing/screens/billing-screen.tsx': '',
-        'features/notes/screens/notes-screen.tsx': '',
-        'features/notes/journeys/notes-sync.pw.ts': "import { test } from '@playwright/test';\n",
+        'features/polls/screens/polls-screen.tsx': '',
+        'features/polls/journeys/polls-sync.pw.ts': "import { test } from '@playwright/test';\n",
         [verificationFile]: JSON.stringify({ flows: { 'old-journey': flow('old-journey') } }),
       },
       checkJourneys,
@@ -75,12 +75,12 @@ test('a shipped feature with no journey, a bare journey, and an unregistered or 
   ).toEqual([
     `${verificationFile}: the flow \`old-journey\` runs the journey \`old-journey\`, which does not exist. Remove the flow, or restore the journey file.`,
     'features/billing: the web app ships it, but it has no web journey. Add features/billing/journeys/<id>.pw.ts with the spec header from .agents/skills/setup-verification/references/journey-specification.md.',
-    `features/notes/journeys/notes-sync.pw.ts: ${verificationFile} does not register it. Add the flow \`notes-sync\` with \`"platform": "web"\` and \`"commands": [["mise","exec","--","bun","run","journey","notes-sync"]]\`.`,
-    'features/notes/journeys/notes-sync.pw.ts: it takes `test` from @playwright/test. Take `test` from @repo/journeys/testing/test, so the run is measured against its budgets. See docs/contributing/end-to-end-testing.md#measures.',
-    'features/notes/journeys/notes-sync.pw.ts: the header has no `Contract:` line. Add it.',
-    'features/notes/journeys/notes-sync.pw.ts: the header has no `Entry:` line. Add it.',
-    'features/notes/journeys/notes-sync.pw.ts: the header has no `Isolation and cleanup:` line. Add it.',
-    'features/notes/journeys/notes-sync.pw.ts: the header starts with `notes-sync: <user goal>`. Write the goal on the first header line.',
+    `features/polls/journeys/polls-sync.pw.ts: ${verificationFile} does not register it. Add the flow \`polls-sync\` with \`"platform": "web"\` and \`"commands": [["mise","exec","--","bun","run","journey","polls-sync"]]\`.`,
+    'features/polls/journeys/polls-sync.pw.ts: it takes `test` from @playwright/test. Take `test` from @repo/journeys/testing/test, so the run is measured against its budgets. See docs/contributing/end-to-end-testing.md#measures.',
+    'features/polls/journeys/polls-sync.pw.ts: the header has no `Contract:` line. Add it.',
+    'features/polls/journeys/polls-sync.pw.ts: the header has no `Entry:` line. Add it.',
+    'features/polls/journeys/polls-sync.pw.ts: the header has no `Isolation and cleanup:` line. Add it.',
+    'features/polls/journeys/polls-sync.pw.ts: the header starts with `polls-sync: <user goal>`. Write the goal on the first header line.',
   ]);
 });
 

@@ -65,21 +65,7 @@ export type Step = Common &
     | { readonly do: 'gone'; readonly target: Target }
     | { readonly do: 'offline'; readonly offline: boolean }
     | { readonly do: 'advance'; readonly ms: number }
-    | {
-        readonly do: 'tool';
-        readonly name: string;
-        readonly input: Readonly<Record<string, unknown>>;
-      }
     | { readonly do: 'settled' }
-    | {
-        readonly do: 'server-holds';
-        /** The list tool of a load function, such as `notes_of_space_list`. */
-        readonly tool: string;
-        /** The ID that names the group, such as the ID of a space. */
-        readonly id: string;
-        readonly field: string;
-        readonly values: ReadonlyArray<string>;
-      }
     | {
         readonly do: 'holds';
         readonly model: string;

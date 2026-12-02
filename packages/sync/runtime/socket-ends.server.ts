@@ -39,7 +39,7 @@ export const closeWith = (writer: Socket.Writer, code: SessionCloseCode) =>
  * socket as an ended session. The RPC server gives each socket a client ID,
  * and it reads each message of a socket in the fiber that serves that socket.
  * `serve` marks that fiber, `carry` names its socket, and the protocol that
- * `protocol` gives notes the client ID of each message that it reads there.
+ * `protocol` gives records the client ID of each message that it reads there.
  */
 export class SocketEnds extends Context.Service<
   SocketEnds,

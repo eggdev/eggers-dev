@@ -205,7 +205,7 @@ count over many rows. `packages/sync/service/jobs.ts` defines the parts.
 - A job may use any service, a vendor service too. It runs outside the
   transaction of the change that asked for it.
 - The job ID makes a repeated request do nothing new. Choose an ID from the
-  thing that the job is about, such as `notes/count:<note ID>`.
+  thing that the job is about, such as `jobs/read-posting:<organization ID>:<job ID>`.
 - A failed job runs again after 1 s, 2 s, 4 s and so on, up to five minutes.
   After five attempts it stays `failed`, with its error in `last_error`.
 - The object is the one claimer, so a claim takes no row lock. A claimed job
@@ -235,9 +235,9 @@ count over many rows. `packages/sync/service/jobs.ts` defines the parts.
 - `serverPackage` refuses a schedule of a job that its contract does not
   declare, when the module loads.
 
-`packages/notes/jobs/count-notes.ts` shows the pattern. `create-note.server.ts`
-asks for it in its transaction, and the job commits the note count of the
-space.
+`packages/bank/jobs/find-technologies.ts` shows the pattern.
+`add-project.server.ts` asks for it in its transaction, and the job commits
+the technologies that it finds in the project.
 
 ### The alarm
 
@@ -278,11 +278,9 @@ code. `HttpRoutes` adds the list to the router of the server app, with the contr
 answers 500. `HttpRoutes` stops at start when a contract declares a route that
 no list lists. `packages/sync/runtime/http-routes.server.test.ts` tests it.
 
-A webhook follows four steps. `packages/notes/runtime/routes.server.ts` shows
-them in the note import route.
+A webhook follows four steps. No package has one today.
 
-1. Check the signature of the raw body through a service, such as
-   `WebhookSignature`.
+1. Check the signature of the raw body through a service.
 2. Decode the body with a schema. A body that does not decode gets 400.
 3. Commit with `commitAsSystem`, keyed by the sender's event ID.
 4. Ask for a job for slow or outside work, in the same transaction.

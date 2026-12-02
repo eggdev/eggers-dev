@@ -19,8 +19,6 @@
     { "pattern": "eggers.dev/sync*", "zone_name": "eggers.dev" },
     // The Home chat of the studio.
     { "pattern": "eggers.dev/studio/chat*", "zone_name": "eggers.dev" },
-    // The MCP endpoint, for the owner's own agents.
-    { "pattern": "eggers.dev/mcp*", "zone_name": "eggers.dev" },
   ],
   "vars": {
     "SYNC_ORIGINS": "https://eggers.dev",

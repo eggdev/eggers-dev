@@ -16,10 +16,10 @@ async function put(root: string, file: string, body: string) {
   await writeFile(path.join(root, file), body);
 }
 
-const baseline = 'features/notes/journeys/__screenshots__/home-mobile-light.png';
+const baseline = 'features/polls/journeys/__screenshots__/home-mobile-light.png';
 
 test('a shot is named by its snap, width and scheme', () => {
-  expect(shotName('notes-open', 'desktop', 'dark')).toBe('notes-open-desktop-dark.png');
+  expect(shotName('polls-open', 'desktop', 'dark')).toBe('polls-open-desktop-dark.png');
 });
 
 test('only GitHub Actions or VISUAL_COMPARE=1 compares with the baselines', () => {
@@ -31,16 +31,16 @@ test('only GitHub Actions or VISUAL_COMPARE=1 compares with the baselines', () =
 
 test('a baseline is a PNG in a __screenshots__ folder inside the repository', () => {
   expect(isBaseline(baseline)).toBe(true);
-  expect(isBaseline('features/notes/journeys/home.png')).toBe(false);
-  expect(isBaseline('features/notes/journeys/__screenshots__/notes.txt')).toBe(false);
+  expect(isBaseline('features/polls/journeys/home.png')).toBe(false);
+  expect(isBaseline('features/polls/journeys/__screenshots__/polls.txt')).toBe(false);
   expect(isBaseline('../outside/__screenshots__/home.png')).toBe(false);
 });
 
 test('copyShots adds new baselines, changes different ones and leaves equal ones', async () => {
   const [from, root] = [await folder(), await folder()];
   try {
-    const same = 'features/notes/journeys/__screenshots__/home-mobile-dark.png';
-    const added = 'features/notes/journeys/__screenshots__/notes-open-mobile-light.png';
+    const same = 'features/polls/journeys/__screenshots__/home-mobile-dark.png';
+    const added = 'features/polls/journeys/__screenshots__/polls-open-mobile-light.png';
     await put(from, baseline, 'new pixels');
     await put(from, same, 'same pixels');
     await put(from, added, 'first pixels');
