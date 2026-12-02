@@ -42,7 +42,7 @@ const day = 24 * 60 * 60 * 1000;
 export const doneCursor = '~done';
 
 /** The boards that one run reads: the next ones after `cursor`, in the order of their keys. */
-export function nextBatch(
+function nextBatch(
   boards: ReadonlyArray<CatalogBoard>,
   cursor: string,
   size: number = sourceLimits.catalogBoardsPerRun,
@@ -51,7 +51,7 @@ export function nextBatch(
 }
 
 /** Whether a new day's read starts now: none started yet, or the last one is done and a day old. */
-export function startsDay(source: SourceRow, at: Date): boolean {
+function startsDay(source: SourceRow, at: Date): boolean {
   if (source.cycleStartedAt === null) {
     return true;
   }

@@ -118,7 +118,7 @@ export function jobLine(job: Job): string {
 }
 
 /** The short label of a job that a source past the watched companies found, or ''. */
-export function sourceLabelOf(job: Job): string {
+function sourceLabelOf(job: Job): string {
   return job.foundBy ? sourceLabels[job.foundBy] : '';
 }
 

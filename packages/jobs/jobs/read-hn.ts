@@ -29,7 +29,7 @@ import { Cause, Effect } from 'effect';
 const threadDays = 31;
 
 /** The cursor of the source: the thread, and the time of the last comment read, in seconds. */
-export function cursorOf(cursor: string): { readonly thread: string; readonly after: number } {
+function cursorOf(cursor: string): { readonly thread: string; readonly after: number } {
   const [thread = '', after = '0'] = cursor.split(':');
   return { thread, after: Number(after) || 0 };
 }
@@ -39,10 +39,7 @@ export function cursorOf(cursor: string): { readonly thread: string; readonly af
  * suits the preferences. A comment that names no title is matched by its
  * whole first line.
  */
-export function foundOfComment(
-  comment: HnComment,
-  preferences: PreferenceLists,
-): Found | undefined {
+function foundOfComment(comment: HnComment, preferences: PreferenceLists): Found | undefined {
   const job = hnJobOf(comment.html);
   const titles = job.titles.length > 0 ? job.titles : [job.head];
   const suited = titles.filter((title) =>

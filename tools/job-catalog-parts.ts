@@ -11,7 +11,7 @@ import type { CatalogEntry } from '@repo/jobs/service/catalog';
  */
 
 /** The SURT prefixes of the board hosts in the Common Crawl index, which sorts URLs by them. */
-export const surtPrefixes = [
+const surtPrefixes = [
   'co,lever,api)/v0/postings/',
   'co,lever,jobs)/',
   'com,ashbyhq,api)/posting-api/job-board/',
@@ -30,7 +30,7 @@ export type IndexBlock = {
 };
 
 /** A line of `cluster.idx`: `<SURT> <time>\t<file>\t<offset>\t<length>\t<number>`. */
-export function blockOf(line: string): IndexBlock | undefined {
+function blockOf(line: string): IndexBlock | undefined {
   const [head = '', file = '', offset = '', length = ''] = line.split('\t');
   const key = head.split(' ')[0] ?? '';
   if (key === '' || file === '' || !/^\d+$/u.test(offset) || !/^\d+$/u.test(length)) {
@@ -43,7 +43,7 @@ export function blockOf(line: string): IndexBlock | undefined {
  * Whether a block may hold a URL under one of the prefixes. A block holds
  * the keys from its own key up to the key of the next block.
  */
-export function mayHold(block: IndexBlock, nextKey: string | undefined, prefixes = surtPrefixes) {
+function mayHold(block: IndexBlock, nextKey: string | undefined, prefixes = surtPrefixes) {
   return prefixes.some(
     (prefix) => block.key < `${prefix}￿` && (nextKey === undefined || nextKey > prefix),
   );

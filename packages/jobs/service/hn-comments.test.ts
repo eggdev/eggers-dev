@@ -44,6 +44,15 @@ test('a place with a remote mark is both a place and remote, and an on-site post
   });
 });
 
+test('a stack of technologies and a pay in rupees are not the place', () => {
+  expect(hnJobOf(hnCommentHtml.stackAndRupees)).toMatchObject({
+    company: 'Larchwood',
+    titles: ['Senior Backend Engineer'],
+    place: 'Pune, India',
+    pay: '₹30–40 LPA',
+  });
+});
+
 test('a link in the first line is kept with https, and a line with no fields gives no company or title', () => {
   expect(hnJobOf(hnCommentHtml.linkInLine).url).toBe('https://mossgate.example/jobs');
   const plain = hnJobOf(hnCommentHtml.noFields);

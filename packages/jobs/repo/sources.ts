@@ -23,7 +23,7 @@ function oneOf<const Values extends ReadonlyArray<string>>(
   return values.find((item) => item === value) ?? values[0];
 }
 
-export function sourceToRecord(row: SourceRow): Source {
+function sourceToRecord(row: SourceRow): Source {
   return {
     id: row.id,
     enabled: row.enabled,
@@ -42,7 +42,7 @@ export const sourceChange = (row: SourceRow) =>
   upsertChange(sourceRecord, sourceToRecord(row), { organizationId: row.organizationId });
 
 /** A source row as it is before its first read. */
-export function blankSourceRow(organizationId: string, id: SourceId, at: Date): SourceRow {
+function blankSourceRow(organizationId: string, id: SourceId, at: Date): SourceRow {
   const blank = blankSource(id);
   return {
     id,

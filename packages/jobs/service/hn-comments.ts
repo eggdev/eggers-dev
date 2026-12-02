@@ -49,10 +49,13 @@ const remoteWord = /\bremote\b/iu;
 const notRemote = /\b(?:no|not)\s+remote\b/iu;
 const officeWord = /\b(?:on-?site|in[- ]office|in[- ]person)\b/iu;
 const hybridWord = /\bhybrid\b/iu;
-const payWord = /[$€£¥]|\b\d{2,3}\s?k\b|\bequity\b|\bsalary\b|\b(?:usd|eur|gbp|chf)\b/iu;
+const payWord = /[$€£¥₹]|\b\d{2,3}\s?k\b|\bequity\b|\bsalary\b|\b(?:usd|eur|gbp|chf|lpa|ctc)\b/iu;
 const employmentWord =
   /^(?:full[- ]?time|part[- ]?time|contract(?:or)?|intern(?:ship)?s?|freelance|permanent|temporary|ft|pt)\b/iu;
 const visaWord = /\bvisa\b/iu;
+/** A field that names no place: a stack of technologies, or years of experience. */
+const notPlace =
+  /\b(?:react(?: native)?|node(?:js)?|python|typescript|javascript|golang|rust|java|kotlin|swift|ruby|rails|django|aws|gcp|azure|kubernetes|postgres(?:ql)?|sql|tensorflow|pytorch|llms?|rag)\b|\b\d+\+?\s*(?:years?|yrs|yoe)\b/iu;
 const linkLike = /^(?:https?:\/\/|www\.)\S+$|^[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/iu;
 const emailLike = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/u;
 
@@ -98,7 +101,7 @@ function firstHref(html: string): string {
   return '';
 }
 
-type Kind = 'link' | 'pay' | 'employment' | 'visa' | 'workplace' | 'title' | 'place';
+type Kind = 'link' | 'pay' | 'employment' | 'other' | 'workplace' | 'title' | 'place';
 
 /** What one field of a first line holds. */
 function kindOf(field: string): Kind {
@@ -112,12 +115,15 @@ function kindOf(field: string): Kind {
     return 'employment';
   }
   if (visaWord.test(field)) {
-    return 'visa';
+    return 'other';
   }
   if (remoteWord.test(field) || officeWord.test(field) || hybridWord.test(field)) {
     return 'workplace';
   }
-  return roleWords.test(field) ? 'title' : 'place';
+  if (roleWords.test(field)) {
+    return 'title';
+  }
+  return notPlace.test(field) ? 'other' : 'place';
 }
 
 const isRemote = (text: string) => remoteWord.test(text) && !notRemote.test(text);

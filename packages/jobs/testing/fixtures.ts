@@ -118,6 +118,8 @@ export const hnCommentHtml = {
     'SEEKING WORK - Lisbon - Remote<p>Senior frontend engineer, 8 years of React. Email: someone@example.com',
   noFields:
     'We are hiring a senior frontend engineer to join our tiny team in Oslo!<p>Write to us.',
+  stackAndRupees:
+    'Larchwood | Senior Backend Engineer | Node.js, React Native, AWS | ₹30–40 LPA | Pune, India<p>Payments for co-ops.',
   linkInLine:
     'Mossgate | Senior Frontend Engineer | Remote | mossgate.example&#x2F;jobs<p>We build tools for libraries.',
 } as const;

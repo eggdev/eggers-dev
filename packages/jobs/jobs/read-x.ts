@@ -85,7 +85,7 @@ function titleOf(text: string): string {
 }
 
 /** The job of a post's own text, or undefined when the post does not suit the preferences. */
-export function foundOfPost(post: XPost, preferences: PreferenceLists): Found | undefined {
+function foundOfPost(post: XPost, preferences: PreferenceLists): Found | undefined {
   const company = post.authorName || `@${post.username}`;
   const candidate = {
     title: post.text,
@@ -114,7 +114,7 @@ export function foundOfPost(post: XPost, preferences: PreferenceLists): Found | 
 }
 
 /** The first link of a post to one posting on a job board, or undefined. */
-export function postingLinkOf(post: XPost): Board | undefined {
+function postingLinkOf(post: XPost): Board | undefined {
   return post.links
     .map((link) => boardOf(link))
     .find((board) => board !== undefined && board.postingId !== '' && !board.eu);

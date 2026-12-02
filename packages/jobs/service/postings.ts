@@ -264,7 +264,7 @@ const kept = (postings: ReadonlyArray<Posting | undefined>) =>
   postings.filter((item): item is Posting => item !== undefined);
 
 /** What a posting's ID, title, place and remote mark are, before its text is read. */
-export type PostingHead = {
+type PostingHead = {
   readonly postingId: string;
   readonly title: string;
   readonly place: string;
