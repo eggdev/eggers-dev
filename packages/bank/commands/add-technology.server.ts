@@ -1,5 +1,6 @@
-import { addTechnology, technologyIdOf } from '@repo/bank/contract/bank';
+import { technologyIdOf } from '@repo/bank/contract/bank';
 import { technologyOf } from '@repo/bank/contract/technologies';
+import { addTechnology } from '@repo/bank/contract/technology-commands';
 import { findProject } from '@repo/bank/repo/bank';
 import { findTechnology, saveTechnology, technologyChange } from '@repo/bank/repo/technologies';
 import { serverChange } from '@repo/sync/commands/server-change.server';

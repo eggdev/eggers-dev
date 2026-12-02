@@ -1,5 +1,6 @@
 import type { CannedAction, ChatMessage, Studio } from '@features/studio/components/studio-source';
-import { addFact, addProject, bankLimits, editFact } from '@repo/bank/contract/bank';
+import { addFact, addProject, editFact } from '@repo/bank/contract/bank';
+import { bankLimits } from '@repo/bank/contract/limits';
 import type { BankTree, RoleNode } from '@repo/bank/contract/tree';
 import { useBank } from '@repo/bank/ui/use-bank';
 import { studioChatLimits } from '@repo/chat/contract/chat';

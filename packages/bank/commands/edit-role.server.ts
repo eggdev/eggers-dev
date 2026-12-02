@@ -27,6 +27,9 @@ export const editRoleServer = serverChange(editRole, {
         employer: input.employer ?? current.employer,
         website,
         title: input.title ?? current.title,
+        standardTitle: input.standardTitle ?? current.standardTitle ?? '',
+        location: input.location ?? current.location ?? '',
+        legalName: input.legalName ?? current.legalName ?? '',
         start: input.start ?? current.start,
         end: input.end ?? current.end,
       };

@@ -1,6 +1,10 @@
 import { coverageOf, sameCompanyResumes } from '@features/studio/components/resume-coverage';
 import type { CoverageItem, CoverageStatus } from '@features/studio/components/resume-coverage';
-import { resumeFileName, resumeText } from '@features/studio/components/resume-export';
+import {
+  resumeFileName,
+  resumeHeadings,
+  resumeText,
+} from '@features/studio/components/resume-export';
 import type { ResumeDocument } from '@features/studio/components/resume-export';
 import { shareText } from '@features/studio/components/share-text';
 import { useStudioRouter } from '@features/studio/components/studio-router';
@@ -219,5 +223,43 @@ export function SameCompanyNote({
         ))}
       </View>
     </View>
+  );
+}
+
+/**
+ * The schools and the certifications of the resume, as the bank holds them.
+ * They name no fact and take no rewording, so they show as plain text.
+ */
+export function CredentialSections({ document }: { readonly document: ResumeDocument }) {
+  return (
+    <>
+      {document.education.length > 0 ? (
+        <View className="gap-3">
+          <Text variant="label">{resumeHeadings.education}</Text>
+          {document.education.map((school) => (
+            <View key={`${school.school}|${school.detail}`}>
+              <Text variant="caption" className="font-medium" selectable>
+                {school.school}
+              </Text>
+              {school.detail ? (
+                <Text variant="caption" tone="muted" selectable>
+                  {school.detail}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {document.certifications.length > 0 ? (
+        <View className="gap-2">
+          <Text variant="label">{resumeHeadings.certifications}</Text>
+          {document.certifications.map((line) => (
+            <Text key={line} variant="caption" selectable>
+              {line}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </>
   );
 }

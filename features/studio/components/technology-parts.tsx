@@ -1,13 +1,13 @@
 import { chip } from '@features/studio/components/technology-chips';
+import type { ProjectTechnology } from '@repo/bank/contract/bank';
+import { bankLimits } from '@repo/bank/contract/limits';
+import { catalogMatches, technologyOf } from '@repo/bank/contract/technologies';
 import {
   addTechnology,
-  bankLimits,
   confirmTechnology,
   dismissTechnology,
   removeTechnology,
-} from '@repo/bank/contract/bank';
-import type { ProjectTechnology } from '@repo/bank/contract/bank';
-import { catalogMatches, technologyOf } from '@repo/bank/contract/technologies';
+} from '@repo/bank/contract/technology-commands';
 import { Button } from '@repo/design-system/ui/button';
 import { cn } from '@repo/design-system/ui/cn';
 import { Combobox } from '@repo/design-system/ui/combobox';

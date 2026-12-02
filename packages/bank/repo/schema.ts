@@ -12,6 +12,9 @@ const at = (name: string) => integer(name, { mode: 'timestamp_ms' });
 /**
  * The roles. An empty `end` is a role that the owner holds now. `website` is
  * the `https://` origin of the employer, such as `https://nba.com`, or ''.
+ * `standard_title` is the industry-standard title beside the employer's own,
+ * `location` is the place of the work or "Remote", and `legal_name` is the
+ * employer's name for a resume, where '' means `employer`.
  */
 export const bankRoles = sqliteTable(
   'bank_roles',
@@ -21,6 +24,9 @@ export const bankRoles = sqliteTable(
     employer: text('employer').notNull().default(''),
     website: text('website').notNull().default(''),
     title: text('title').notNull().default(''),
+    standardTitle: text('standard_title').notNull().default(''),
+    location: text('location').notNull().default(''),
+    legalName: text('legal_name').notNull().default(''),
     start: text('start').notNull().default(''),
     end: text('end').notNull().default(''),
     private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
@@ -34,7 +40,8 @@ export type RoleRow = typeof bankRoles.$inferSelect;
 
 /**
  * The projects. An empty `role_id` is a project that belongs to no employer.
- * `is_active` is the switch "Actively working on".
+ * `is_active` is the switch "Actively working on". `team_size`, `partners`
+ * and `reach` are the scope, each a short line or ''.
  */
 export const bankProjects = sqliteTable(
   'bank_projects',
@@ -47,6 +54,9 @@ export const bankProjects = sqliteTable(
     action: text('action').notNull().default(''),
     result: text('result').notNull().default(''),
     learning: text('learning').notNull().default(''),
+    teamSize: text('team_size').notNull().default(''),
+    partners: text('partners').notNull().default(''),
+    reach: text('reach').notNull().default(''),
     active: integer('is_active', { mode: 'boolean' }).notNull().default(false),
     private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
     createdAt: at('created_at').notNull(),
@@ -108,3 +118,83 @@ export const bankProjectTechnologies = sqliteTable(
 );
 
 export type TechnologyRow = typeof bankProjectTechnologies.$inferSelect;
+
+/** The schools. A month is `YYYY-MM` or ''. */
+export const bankEducation = sqliteTable(
+  'bank_education',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    school: text('school').notNull().default(''),
+    degree: text('degree').notNull().default(''),
+    field: text('field').notNull().default(''),
+    start: text('start').notNull().default(''),
+    end: text('end').notNull().default(''),
+    honors: text('honors').notNull().default(''),
+    private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+
+export type EducationRow = typeof bankEducation.$inferSelect;
+
+/**
+ * The certifications. `year` is `YYYY` or '', `expires` is `YYYY-MM` or '',
+ * and `link` is a whole `https://` link or ''.
+ */
+export const bankCertifications = sqliteTable(
+  'bank_certifications',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    name: text('name').notNull().default(''),
+    issuer: text('issuer').notNull().default(''),
+    year: text('year').notNull().default(''),
+    expires: text('expires').notNull().default(''),
+    link: text('link').notNull().default(''),
+    private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
+    createdAt: at('created_at').notNull(),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+
+export type CertificationRow = typeof bankCertifications.$inferSelect;
+
+/**
+ * The suggestions of the writing coach, one for each text at a time. The ID
+ * is `<part>:<record_id>`, where `part` is a CARL part of the project
+ * `record_id`, or `fact` for the fact `record_id`. `project_id` is the
+ * project in both cases, so a delete of the project takes its suggestions.
+ * `state` is `writing`, `ready` or `failed`, and `problem` says why a failed
+ * one shows nothing. `original` is the text the model read.
+ */
+export const bankSuggestions = sqliteTable(
+  'bank_suggestions',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    projectId: text('project_id').notNull(),
+    recordId: text('record_id').notNull(),
+    part: text('part', {
+      enum: ['context', 'action', 'result', 'learning', 'fact'],
+    }).notNull(),
+    state: text('state', { enum: ['writing', 'ready', 'failed'] }).notNull(),
+    problem: text('problem', {
+      enum: ['', 'not-connected', 'ungrounded', 'unchanged', 'unreadable'],
+    })
+      .notNull()
+      .default(''),
+    original: text('original').notNull().default(''),
+    text: text('text').notNull().default(''),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.id] }),
+    index('bank_suggestions_project').on(table.organizationId, table.projectId),
+  ],
+);
+
+export type SuggestionRow = typeof bankSuggestions.$inferSelect;

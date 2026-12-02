@@ -1,4 +1,5 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import { fitCheckLimits, gapTypes, gradeOf } from '@repo/jobs/contract/fit-checks';
 import type { FitChecks, GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
@@ -29,12 +30,18 @@ import type { PostingSections } from '@repo/jobs/service/qualifications';
  * the owner confirmed.
  */
 
-/** The bank as the server reads it: every role, project, fact and technology, private ones too. */
+/**
+ * The bank as the server reads it: every role, project, fact and technology,
+ * and the schools and certifications, private ones too. A test may leave the
+ * last two out.
+ */
 export type BankRecords = {
   readonly roles: ReadonlyArray<Role>;
   readonly projects: ReadonlyArray<Project>;
   readonly facts: ReadonlyArray<Fact>;
   readonly technologies: ReadonlyArray<ProjectTechnology>;
+  readonly education?: ReadonlyArray<Education>;
+  readonly certifications?: ReadonlyArray<Certification>;
 };
 
 /** How many strengths and gaps a rating keeps. */
@@ -75,11 +82,35 @@ Rules:
 const line = (label: string, value: string) => (value.trim() ? [`${label}: ${value.trim()}`] : []);
 
 /** The months of a role, such as "2021-03 to now". */
-function monthsOf(role: Role): string {
+function monthsOf(role: Pick<Role, 'start' | 'end'>): string {
   if (!role.start && !role.end) {
     return '';
   }
   return `${role.start || 'unknown'} to ${role.end || 'now'}`;
+}
+
+/** The schools and certifications as lines of the prompt, or none. */
+function credentialLines(bank: BankRecords): Array<string> {
+  const schools = (bank.education ?? [])
+    .map((school) =>
+      [school.school, school.degree, school.field, school.honors, monthsOf(school)]
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .join(', '),
+    )
+    .filter(Boolean)
+    .map((text) => `Education: ${text}`);
+  const certifications = (bank.certifications ?? [])
+    .map((item) =>
+      [item.name, item.issuer, item.year]
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .join(', '),
+    )
+    .filter(Boolean)
+    .map((text) => `Certification: ${text}`);
+  const all = [...schools, ...certifications].map((text) => text.replaceAll('\n', ' '));
+  return all.length > 0 ? ['', "The person's education and certifications.", ...all] : [];
 }
 
 /** A list of the preferences, or "any" for an empty one. */
@@ -131,6 +162,14 @@ export function bankPromptOf(bank: BankRecords, preferences: PreferenceLists): B
           ? `Role: ${node.role.title.trim() || 'untitled'} at ${node.role.employer.trim() || 'an unnamed employer'}${monthsOf(node.role) ? `, ${monthsOf(node.role)}` : ''}`
           : 'Projects outside any employer:',
       );
+      if (node.role) {
+        for (const part of [
+          ...line('Standard title', node.role.standardTitle ?? ''),
+          ...line('Location', node.role.location ?? ''),
+        ]) {
+          lines.push(`  ${part}`);
+        }
+      }
     }
     lines.push(`  Project: ${node.project.name.trim() || 'untitled'}`);
     for (const part of [
@@ -138,6 +177,9 @@ export function bankPromptOf(bank: BankRecords, preferences: PreferenceLists): B
       ...line('Action', node.project.action),
       ...line('Result', node.project.result),
       ...line('Learning', node.project.learning),
+      ...line('Team size', node.project.teamSize ?? ''),
+      ...line('Partner teams', node.project.partners ?? ''),
+      ...line('Users or scale', node.project.reach ?? ''),
     ]) {
       lines.push(`    ${part.replaceAll('\n', ' ')}`);
     }
@@ -156,6 +198,7 @@ export function bankPromptOf(bank: BankRecords, preferences: PreferenceLists): B
     }
   }
   lines.push(
+    ...credentialLines(bank),
     '',
     "The person's job preferences.",
     `Words a title should hold: ${listOf(preferences.titleWords)}`,

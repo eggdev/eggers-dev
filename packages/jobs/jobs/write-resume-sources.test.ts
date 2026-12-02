@@ -1,0 +1,137 @@
+import { expect, test } from 'bun:test';
+
+import { addCertificationServer } from '@repo/bank/commands/add-certification.server';
+import { addEducationServer } from '@repo/bank/commands/add-education.server';
+import { addFactServer } from '@repo/bank/commands/add-fact.server';
+import { addProjectServer } from '@repo/bank/commands/add-project.server';
+import { addRoleServer } from '@repo/bank/commands/add-role.server';
+import { testActor } from '@repo/identity/testing/actor';
+import { addJobServer } from '@repo/jobs/commands/add-job.server';
+import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
+import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import { readPosting } from '@repo/jobs/jobs/read-posting';
+import { writeResumes } from '@repo/jobs/jobs/write-resume';
+import { findResume } from '@repo/jobs/repo/resumes';
+import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
+import { fakeModel } from '@repo/model/testing/model';
+import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
+import type { ServerChange } from '@repo/sync/commands/server-change.server';
+import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
+import { Database } from '@repo/sync/service/database';
+import { EventLog } from '@repo/sync/service/event-log';
+import type { JobServicesOf } from '@repo/sync/service/jobs';
+import { Effect } from 'effect';
+
+/*
+ * The bank fields that a recruiter's parser reads reach the resume writer,
+ * and count as sources of the check: a role's standard title and location,
+ * a project's scope, and the schools and certifications.
+ */
+
+const org = testActor.organizationId;
+let stamp = 0;
+const nextAt = () => new Date(Date.UTC(2026, 11, 1, 12, 0, stamp++)).toISOString();
+
+function act<R>(change: ServerChange<R>, input: object) {
+  return Effect.gen(function* () {
+    const log = yield* EventLog;
+    yield* log.commit(org, `test:${stamp++}`, (tx) =>
+      change.run({ at: nextAt(), ...input }, { db: tx, actor: testActor }),
+    );
+  });
+}
+
+const jobs = [readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
+const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
+
+const seed = Effect.gen(function* () {
+  yield* act(addRoleServer, {
+    id: 'r1',
+    employer: 'Quillfeather Systems',
+    title: 'Platform Engineer',
+    standardTitle: 'Senior Software Engineer',
+    location: 'Oslo, Norway',
+    start: '2021-01',
+  });
+  yield* act(addProjectServer, {
+    id: 'p1',
+    roleId: 'r1',
+    name: 'Payments queue',
+    teamSize: '6 engineers',
+  });
+  yield* act(addFactServer, {
+    id: 'f1',
+    projectId: 'p1',
+    text: 'Cut the queue backlog by 40 percent in one quarter.',
+  });
+  yield* act(addEducationServer, {
+    id: 'e1',
+    school: 'Fernwick University',
+    degree: 'BSc',
+    field: 'Computer Science',
+  });
+  yield* act(addCertificationServer, {
+    id: 'c1',
+    name: 'Cloud Architect',
+    issuer: 'Cloudco',
+    year: '2023',
+  });
+  yield* act(editProfileServer, { headline: 'Platform engineer', pitch: 'I keep queues fast.' });
+  yield* act(addJobServer, {
+    id: 'j1',
+    url: '',
+    read: false,
+    company: 'Brindlewood Maps',
+    title: 'Platform Engineer',
+    place: 'Oslo',
+    posting: 'Run the platform. A degree in computer science helps.',
+  });
+});
+
+const rating = {
+  json: {
+    score: 7,
+    recommendation: 'Apply',
+    summary: 'Queue work fits.',
+    strengths: [{ text: 'Has cut a queue backlog', facts: ['F1'] }],
+    gaps: [],
+  },
+};
+
+test('the resume prompt holds the standard title, the place, the scope, the schools and the certifications, and a summary line may name a school', async () => {
+  const model = fakeModel();
+  model.answer(
+    rating,
+    {
+      json: {
+        summary: [{ text: 'Platform engineer with a BSc in Computer Science', facts: [] }],
+        lines: [
+          {
+            part: 'Result',
+            text: 'Cut the queue backlog by 40 percent in one quarter.',
+            facts: ['F1'],
+          },
+        ],
+      },
+    },
+    { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } },
+  );
+  const resume = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seed;
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j1' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j1');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  const context = String(model.requests[1]?.context);
+  expect(context).toContain('  Standard title: Senior Software Engineer');
+  expect(context).toContain('  Location: Oslo, Norway');
+  expect(context).toContain('    Team size: 6 engineers');
+  expect(context).toContain('Education: Fernwick University, BSc, Computer Science');
+  expect(context).toContain('Certification: Cloud Architect, Cloudco, 2023');
+  const summary = resume?.lines.find((line) => line.part === 'Summary');
+  expect(summary?.text).toBe('Platform engineer with a BSc in Computer Science');
+  expect(summary?.refused ?? null).toBeNull();
+});

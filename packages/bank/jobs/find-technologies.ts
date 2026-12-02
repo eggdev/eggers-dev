@@ -1,6 +1,7 @@
-import { findTechnologiesJob, technologyIdOf } from '@repo/bank/contract/bank';
+import { technologyIdOf } from '@repo/bank/contract/bank';
 import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies';
 import type { TechnologyMatch } from '@repo/bank/contract/technologies';
+import { findTechnologiesJob } from '@repo/bank/contract/technology-commands';
 import { factsOfProject, findProject } from '@repo/bank/repo/bank';
 import type { FactRow, ProjectRow, TechnologyRow } from '@repo/bank/repo/schema';
 import {

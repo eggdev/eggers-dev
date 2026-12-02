@@ -15,6 +15,7 @@ import {
   markTouched,
   wasDiscarded,
 } from '@features/studio/components/blank-records';
+import { CoachList } from '@features/studio/components/coach-parts';
 import {
   EmptyState,
   PrivateMark,
@@ -25,9 +26,11 @@ import {
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { TechnologySummary } from '@features/studio/components/technology-chips';
 import { studioPaths } from '@features/studio/gate';
-import { addProject, bankLimits, deleteRole, editRole } from '@repo/bank/contract/bank';
+import { addProject, deleteRole, editRole } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
 import { datesProblem, websiteLabel, websiteOf, websiteProblem } from '@repo/bank/contract/checks';
+import { roleChecks } from '@repo/bank/contract/coach';
+import { bankLimits } from '@repo/bank/contract/limits';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { useBank, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
@@ -45,7 +48,12 @@ import { View } from 'react-native';
 const back = { label: 'Knowledge bank', href: studioPaths.bank } as const;
 
 /** The edit of one role: the fields that change. */
-type RoleEdit = Partial<Pick<Role, 'employer' | 'website' | 'title' | 'start' | 'end'>>;
+type RoleEdit = Partial<
+  Pick<
+    Role,
+    'employer' | 'website' | 'title' | 'standardTitle' | 'location' | 'legalName' | 'start' | 'end'
+  >
+>;
 
 /**
  * The dates of a role: the start, whether the owner works there now, and the
@@ -228,12 +236,41 @@ export function RoleScreen({ id }: { readonly id: string }) {
           />
           <Website role={role} save={save} />
           <SavedField
+            label="Legal name"
+            hint="The employer's name on a resume, such as Acme, Inc. Leave it empty to use the employer."
+            value={role.legalName ?? ''}
+            save={(legalName) => save({ legalName })}
+            maxLength={bankLimits.employer}
+            autoComplete="off"
+            autoCapitalize="words"
+            autoCorrect={false}
+            spellCheck={false}
+          />
+          <SavedField
             label="Title"
-            hint="Your title there, such as Staff engineer."
+            hint="Your title there, such as Member of Technical Staff."
             value={role.title}
             save={(title) => save({ title })}
             maxLength={bankLimits.title}
             autoComplete="organization-title"
+          />
+          <SavedField
+            label="Standard title"
+            hint="The title other companies use for the same work, such as Senior Software Engineer. Recruiters' parsers match on it."
+            value={role.standardTitle ?? ''}
+            save={(standardTitle) => save({ standardTitle })}
+            maxLength={bankLimits.title}
+            autoComplete="off"
+            autoCapitalize="words"
+          />
+          <SavedField
+            label="Location"
+            hint="Where you worked: a city and region, such as Berlin, Germany, or Remote."
+            value={role.location ?? ''}
+            save={(location) => save({ location })}
+            maxLength={bankLimits.location}
+            autoComplete="off"
+            autoCapitalize="words"
           />
           <Dates role={role} save={save} />
           <PrivateSwitch
@@ -244,6 +281,10 @@ export function RoleScreen({ id }: { readonly id: string }) {
             track={track}
           />
         </FormSection>
+        <CoachList
+          checks={roleChecks(role)}
+          done="This role has a standard title, so a recruiter's parser can match it."
+        />
         <FormSection
           title="Projects"
           action={

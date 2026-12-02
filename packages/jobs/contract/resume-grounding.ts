@@ -1,4 +1,5 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { resumeLimits } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume-claims';
@@ -7,9 +8,10 @@ import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume
  * The check of a resume line against its sources, which the server runs
  * before a resume is complete and on each edit, and the screen runs again on
  * the current bank. Its sources are the facts it names, with the rows of
- * their projects and roles: the role's title, employer and dates, the
- * project's name and its confirmed technologies. A Summary line adds the
- * profile's headline and pitch. Two rules hold a line:
+ * their projects and roles: the role's title, standard title, employer,
+ * legal name, location and dates, the project's name, scope and confirmed
+ * technologies. A Summary line adds the profile's headline and pitch, and
+ * each school and certification. Two rules hold a line:
  *
  * - A quote: the line starts a sentence of a fact it names and stops at a
  *   word end. It states nothing new, so no model checks it.
@@ -82,6 +84,9 @@ export type GroundingBank = {
   readonly facts: ReadonlyArray<Fact>;
   readonly technologies: ReadonlyArray<ProjectTechnology>;
   readonly profile: { readonly headline: string; readonly pitch: string };
+  /** The schools and certifications, which a Summary line may name. A bank without them passes none. */
+  readonly education?: ReadonlyArray<Education>;
+  readonly certifications?: ReadonlyArray<Certification>;
 };
 
 /** A bank month such as 2021-03 as the words a line may use for it: "Mar 2021", "March 2021". */
@@ -97,7 +102,9 @@ function monthWords(value: string): ReadonlyArray<string> {
 /**
  * The text of each fact by its ID, and a function that gives the sources of
  * a line: the texts of the facts it names and the rows of their projects and
- * roles, with the headline and pitch for a Summary line. Null when a named
+ * roles, with the headline, the pitch and the schools and certifications for
+ * a Summary line. An empty row adds nothing, so a line from before a field
+ * keeps its basis until the owner fills the field. Null when a named
  * fact is not in the bank, or an experience line names none.
  */
 export function groundingOf(bank: GroundingBank) {
@@ -115,12 +122,34 @@ export function groundingOf(bank: GroundingBank) {
     );
     return [
       project.name,
+      project.teamSize ?? '',
+      project.partners ?? '',
+      project.reach ?? '',
       ...technologies.map((chip) => chip.name),
       ...(role
-        ? [role.title, role.employer, ...monthWords(role.start), ...monthWords(role.end)]
+        ? [
+            role.title,
+            role.standardTitle ?? '',
+            role.employer,
+            role.legalName ?? '',
+            role.location ?? '',
+            ...monthWords(role.start),
+            ...monthWords(role.end),
+          ]
         : []),
     ];
   };
+  const credentials = [
+    ...(bank.education ?? []).flatMap((school) => [
+      school.school,
+      school.degree,
+      school.field,
+      school.honors,
+      ...monthWords(school.start),
+      ...monthWords(school.end),
+    ]),
+    ...(bank.certifications ?? []).flatMap((item) => [item.name, item.issuer, item.year]),
+  ];
   const sourcesOf = (line: Pick<ResumeLine, 'part' | 'factIds'>): ReadonlyArray<string> | null => {
     const cited = [...new Set(line.factIds)].map((id) => facts.get(id));
     if (
@@ -132,7 +161,8 @@ export function groundingOf(bank: GroundingBank) {
     const texts = cited.flatMap((fact) =>
       fact ? [fact.text, ...rowsOf(projects.get(fact.projectId))] : [],
     );
-    const profile = line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch] : [];
+    const profile =
+      line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch, ...credentials] : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
   };
   return { factTexts, sourcesOf };

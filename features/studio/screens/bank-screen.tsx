@@ -10,7 +10,7 @@ import { addRole } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
 import { datesLabel, websiteLabel } from '@repo/bank/contract/checks';
 import { factCountOf, projectsIn } from '@repo/bank/contract/tree';
-import { useBank } from '@repo/bank/ui/use-bank';
+import { useBank, useCredentials } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
 import { List, ListLink } from '@repo/design-system/ui/list';
@@ -96,6 +96,40 @@ function RoleRow({ role }: { readonly role: Role }) {
   );
 }
 
+/** "1 school" or "2 schools", and the same for certifications, or what to add. */
+function credentialsSummary(schools: number, certifications: number): string {
+  if (schools === 0 && certifications === 0) {
+    return 'Add your schools and certifications';
+  }
+  const schoolsLabel = schools === 1 ? '1 school' : `${schools} schools`;
+  const certificationsLabel =
+    certifications === 1 ? '1 certification' : `${certifications} certifications`;
+  return `${schoolsLabel} and ${certificationsLabel}`;
+}
+
+/** The row that opens the owner's schools and certifications, with how many each holds. */
+function CredentialsRow() {
+  const { Link } = useStudioRouter();
+  const { education, certifications } = useCredentials();
+  return (
+    <List variant="flush" aria-label="Education and certifications">
+      <Link href={studioPaths.credentials}>
+        <ListLink className="items-center bg-surface-raised">
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text role="heading" aria-level={2} variant="label">
+              Education and certifications
+            </Text>
+            <Text variant="caption" tone="muted" className="tabular-nums">
+              {credentialsSummary(education.length, certifications.length)}
+            </Text>
+          </View>
+          <Icon name="chevron-right" className="text-fg-subtle" />
+        </ListLink>
+      </Link>
+    </List>
+  );
+}
+
 /** A quiet row under a role with no projects. */
 function NoProjects() {
   return (
@@ -110,8 +144,10 @@ function NoProjects() {
 /**
  * The knowledge bank: each role, newest first, with its projects and their
  * fact counts, then the projects of no employer. A role opens its own screen,
- * and so does a project. A search filters the tree on this device. "Add a
- * role" is the one action of the header, and it opens the new role.
+ * and so does a project. The schools and the certifications have one row
+ * at the end, which opens their screen. A search filters the tree on this
+ * device. "Add a role" is the one action of the header, and it opens the new
+ * role.
  */
 export function BankScreen() {
   const tree = useBank();
@@ -239,6 +275,7 @@ export function BankScreen() {
           ) : null}
         </>
       )}
+      {noMatch ? null : <CredentialsRow />}
     </PlaceScreen>
   );
 }

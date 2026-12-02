@@ -62,13 +62,13 @@ export class NoValidInputError extends Error {
   override name = 'NoValidInputError';
 }
 
-const letters = 'abcdefghijklmnopqrstuvwxyz';
+const letters = [...'abcdefghijklmnopqrstuvwxyz'];
 
 /** A text of `length` letters. */
 function textOf(random: Random, length: number): string {
   let made = '';
   for (let index = 0; index < length; index += 1) {
-    made += pick(random, [...letters]);
+    made += pick(random, letters);
   }
   return made;
 }
