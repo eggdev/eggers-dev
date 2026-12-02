@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "ccb4ada0-49cc-47e9-8e9f-1b17d1192e4b",
+  "id": "e46dff50-e048-4fe2-acc3-76111ad7f6d3",
   "prevIds": [
-    "74898463-2110-41ff-9cd5-3c25d9a1ad04"
+    "68d63cad-b1ad-4fdb-95f7-95b79cc4753d"
   ],
   "ddl": [
     {
@@ -428,6 +428,66 @@
     },
     {
       "table": "jobs_fits",
+      "name": "stops",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_fits",
+      "name": "grade",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "''",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_fits",
+      "name": "qualifications",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_fits",
+      "name": "skills",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_fits",
+      "name": "level",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "''",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_fits",
+      "name": "gap_types",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_fits",
       "name": "bank_version",
       "type": "text",
       "notNull": true,
@@ -789,6 +849,56 @@
     {
       "table": "jobs_preferences",
       "name": "left_out",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_preferences",
+      "name": "authorized_in",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_preferences",
+      "name": "needs_sponsorship",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_preferences",
+      "name": "pay_floor",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_preferences",
+      "name": "pay_currency",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'USD'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_preferences",
+      "name": "workplaces",
       "type": "text",
       "notNull": true,
       "autoincrement": false,

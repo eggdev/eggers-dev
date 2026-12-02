@@ -1,6 +1,6 @@
-import { bankLimits } from '@repo/bank/contract/bank';
 import { catalog } from '@repo/bank/contract/catalog';
 import type { CatalogEntry, TechnologyKind } from '@repo/bank/contract/catalog';
+import { bankLimits } from '@repo/bank/contract/limits';
 
 /**
  * The technologies of a project: the key of a name, the catalog entry of a

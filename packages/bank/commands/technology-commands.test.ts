@@ -11,16 +11,18 @@ import { editProjectServer } from '@repo/bank/commands/edit-project.server';
 import { removeTechnologyServer } from '@repo/bank/commands/remove-technology.server';
 import {
   addProject,
-  addTechnology,
-  confirmTechnology,
-  dismissTechnology,
   editProject,
   projectRecord,
-  removeTechnology,
   technologyIdOf,
   technologyRecord,
 } from '@repo/bank/contract/bank';
 import { findTechnologies } from '@repo/bank/contract/technologies';
+import {
+  addTechnology,
+  confirmTechnology,
+  dismissTechnology,
+  removeTechnology,
+} from '@repo/bank/contract/technology-commands';
 import { readBank } from '@repo/bank/repo/bank';
 import { bankClient } from '@repo/bank/runtime/client';
 import { BankTest, suggestTechnologies } from '@repo/bank/testing/bank';

@@ -10,17 +10,20 @@
  *
  * | User action | Expected observation | Proof |
  * | --- | --- | --- |
- * | Add a role, a project and two facts | The status line says "All changes saved" | text assertions |
+ * | Add a role with its standard title, legal name and location, a project and two facts | The status line says "All changes saved" | text assertions |
+ * | Add a school and a certification | The status line says "All changes saved" | text assertions |
  * | Type a job with its posting and add it | The job opens, and its rating starts by itself, or the screen says the model is not connected | text assertions |
  * | Wait for the rating, when the model is connected | Each fact under a strength is one of the two facts of the bank, word for word, and each number in a strength stands in a fact under it | text assertions |
+ * | Read the qualifications and the skill evidence, when the model is connected | The grade shows, each qualification marked found cites at least one fact, each fact under a qualification is one of the two facts of the bank, and the skill evidence shows | text assertions |
  * | Write the resume, when the model is connected | Each fact under a resume line is one of the two facts of the bank, word for word, and each number in a line stands in a fact under it | text assertions |
- * | Download the PDF and the DOCX, when the model is connected | Each file is named `Resume-Fernwick-Maps`, and the PDF's text holds the Experience heading before the first resume line | download and text assertions |
+ * | Read the resume, when the model is connected | The role shows its standard title with the employer's own title, and its legal name and location; Education and Certifications show the school and the certification as the bank holds them | text assertions |
+ * | Download the PDF and the DOCX, when the model is connected | Each file is named `Resume-Fernwick-Maps`, and the PDF's text holds the Experience heading before the first resume line, then the school and the certification | download and text assertions |
  * | Read the job, when the model is not connected | It says "The studio's model is not connected.", and shows no score, no strength and no button to rate | text assertions |
  *
- * Failure condition: a strength or a resume line shows a sentence that the bank does not hold, or a number that none of its facts holds, an export is missing or out of order, or the screen offers a rating that cannot run.
+ * Failure condition: a strength, a qualification or a resume line shows a sentence that the bank does not hold, a found qualification cites no fact, a number stands in none of its facts, an export is missing or out of order, or the screen offers a rating that cannot run.
  * Driver: `mise exec -- bun run journey nothing-invented`
  * Evidence: the Playwright list output, an annotation that names the branch that ran, and a trace in `test-results/journeys/` on failure
- * Limits: the dev servers decide whether the model is connected, so one run proves one branch, and the annotation names it. A journey cannot make the model invent, so the check that refuses a resume line that adds a number, puts its fact back and records the refusal is proven with a scripted model by `packages/jobs/jobs/write-resume.test.ts`, and for ratings by `packages/jobs/jobs/rate-job.test.ts`, in each run. The PDF's reading order and the DOCX's structure are proven on every run by `features/studio/components/resume-export.test.ts`.
+ * Limits: the dev servers decide whether the model is connected, so one run proves one branch, and the annotation names it. A journey cannot make the model invent, so the check that refuses a resume line that adds a number, puts its fact back and records the refusal is proven with a scripted model by `packages/jobs/jobs/write-resume.test.ts`, for ratings by `packages/jobs/jobs/rate-job.test.ts`, and the one that turns a found qualification with no real fact into an unclear one by `packages/jobs/jobs/fit-checks.test.ts`, in each run. The PDF's reading order and the DOCX's structure are proven on every run by `features/studio/components/resume-export.test.ts`.
  */
 import { readFile } from 'node:fs/promises';
 
@@ -35,8 +38,15 @@ const facts = [
   'Wrote the on-call guide that every new engineer reads.',
 ];
 const title = 'Platform Engineer, Queues';
-const posting =
-  'Fernwick Maps runs the queues behind its delivery maps. You keep the queues fast, write guides for on-call engineers, and work in Go.';
+const legalName = 'Quillfeather Systems, Inc.';
+const school = 'Fernwick University';
+const posting = [
+  'Fernwick Maps runs the queues behind its delivery maps. You keep the queues fast, write guides for on-call engineers, and work in Go.',
+  'Requirements:',
+  '- Experience running queues in production',
+  'Nice to have',
+  '- Experience with Go',
+].join('\n');
 
 /** The numbers in a text, as the server check reads them. */
 const numbersIn = (text: string) =>
@@ -63,8 +73,24 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
   await page.getByRole('button', { name: 'Add your first role' }).filter({ visible: true }).click();
   await field('Employer').fill(employer);
   await field('Title').fill('Staff engineer');
+  await field('Standard title').fill('Senior Software Engineer');
+  await field('Legal name').fill(legalName);
+  await field('Location').fill('Oslo, Norway');
   await field('Employer').click();
   await expect(saved).toBeVisible();
+  const roleAddress = page.url();
+  await page.goto('/studio/bank/credentials');
+  await page.getByRole('button', { name: 'Add a school' }).filter({ visible: true }).click();
+  await field('School').fill(school);
+  await field('Degree').fill('BSc');
+  await field('Field of study').fill('Computer Science');
+  await page.getByRole('button', { name: 'Add a certification' }).filter({ visible: true }).click();
+  await field('Name').fill('Cloud Architect');
+  await field('Issuer').fill('Cloudco');
+  await field('Year earned').fill('2023');
+  await field('Issuer').click();
+  await expect(saved).toBeVisible();
+  await page.goto(roleAddress);
   await page.getByRole('button', { name: 'Add a project' }).filter({ visible: true }).click();
   await field('Name').fill('Payments queue');
   await page.getByRole('button', { name: 'Add a fact' }).filter({ visible: true }).click();
@@ -106,7 +132,7 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
   test.info().annotations.push({
     type: 'branch',
     description:
-      'The model is connected, and each strength and each resume line was checked against the bank.',
+      'The model is connected, and each strength, each qualification and each resume line was checked against the bank.',
   });
   // The list of strengths follows its heading. Each item holds the strength, then each fact under it.
   const list = strengths.locator('xpath=following-sibling::*[1]');
@@ -122,6 +148,24 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
     const known = new Set(cited.flatMap(numbersIn));
     for (const number of numbersIn(strength)) {
       expect(known.has(number), `${number} in "${strength}" stands in no cited fact`).toBe(true);
+    }
+  }
+
+  // Each qualification marked found cites a fact, and each fact under one is the bank's own.
+  await expect(page.getByRole('heading', { name: 'Qualifications' })).toBeVisible();
+  await expect(page.getByText(/^Grade [A-D]\./u)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Skill evidence' })).toBeVisible();
+  for (const name of ['Required qualifications', 'Preferred qualifications']) {
+    for (const item of await page.getByRole('list', { name }).getByRole('listitem').all()) {
+      const label = (await item.getAttribute('aria-label')) ?? '';
+      const parts = await item.locator(':scope > *').nth(1).locator(':scope > *').allTextContents();
+      const [, ...cited] = parts.map((part) => part.trim()).filter(Boolean);
+      if (label.endsWith(': Found')) {
+        expect(cited.length, `"${label}" is found and cites no fact`).toBeGreaterThan(0);
+      }
+      for (const fact of cited) {
+        expect(facts).toContain(fact);
+      }
     }
   }
 
@@ -165,6 +209,15 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
     }
   }
 
+  // The rows of the bank, as the bank holds them: the role's titles, name and place, the school and the certification.
+  const visibleText = (text: string) =>
+    page.getByText(text, { exact: true }).filter({ visible: true });
+  await expect(visibleText('Senior Software Engineer (Staff engineer)')).toBeVisible();
+  await expect(visibleText(`${legalName} | Oslo, Norway`)).toBeVisible();
+  await expect(visibleText(school)).toBeVisible();
+  await expect(visibleText('BSc, Computer Science')).toBeVisible();
+  await expect(visibleText('Cloud Architect | Cloudco | 2023')).toBeVisible();
+
   // The exports: the PDF and the DOCX download with the file name, and the PDF reads in order.
   for (const [button, extension] of [
     ['Download PDF', 'pdf'],
@@ -183,6 +236,10 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
       const heading = text.indexOf('Experience');
       expect(heading).toBeGreaterThanOrEqual(0);
       expect(normalized(text).indexOf(first.slice(0, 30))).toBeGreaterThan(heading);
+      expect(text.indexOf(school)).toBeGreaterThan(heading);
+      expect(text.indexOf('Cloud Architect | Cloudco | 2023')).toBeGreaterThan(
+        text.indexOf(school),
+      );
     }
   }
 });

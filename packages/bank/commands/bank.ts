@@ -2,23 +2,40 @@ import {
   addFact,
   addProject,
   addRole,
-  addTechnology,
-  confirmTechnology,
   deleteFact,
   deleteProject,
   deleteRole,
-  dismissTechnology,
   editFact,
   editProject,
   editRole,
   factRecord,
   projectRecord,
-  removeTechnology,
   roleRecord,
   technologyIdOf,
   technologyRecord,
 } from '@repo/bank/contract/bank';
 import type { TechnologyStatus } from '@repo/bank/contract/bank';
+import {
+  addCertification,
+  addEducation,
+  certificationRecord,
+  deleteCertification,
+  deleteEducation,
+  editCertification,
+  editEducation,
+  educationRecord,
+} from '@repo/bank/contract/credentials';
+import {
+  acceptSuggestion,
+  dismissSuggestion,
+  suggestionRecord,
+} from '@repo/bank/contract/suggestions';
+import {
+  addTechnology,
+  confirmTechnology,
+  dismissTechnology,
+  removeTechnology,
+} from '@repo/bank/contract/technology-commands';
 import { localChange } from '@repo/sync/contract/command';
 import type { Draft } from '@repo/sync/contract/command';
 
@@ -37,7 +54,8 @@ import type { Draft } from '@repo/sync/contract/command';
  * that the server stores, and the server's answer replaces any other text.
  * `websiteOf` stays out of this module, which loads before each first paint.
  * So does the catalog of technologies: the project screen sends the catalog
- * name and its key, and the server checks them.
+ * name and its key, and the server checks them. A certification's link shows
+ * as typed too, and the server stores it whole.
  */
 
 export const addRoleLocal = localChange(addRole, (draft, input) => {
@@ -46,6 +64,9 @@ export const addRoleLocal = localChange(addRole, (draft, input) => {
     employer: input.employer ?? '',
     website: input.website ?? '',
     title: input.title ?? '',
+    standardTitle: input.standardTitle ?? '',
+    location: input.location ?? '',
+    legalName: input.legalName ?? '',
     start: input.start ?? '',
     end: input.end ?? '',
     private: false,
@@ -62,6 +83,9 @@ export const editRoleLocal = localChange(editRole, (draft, input) => {
       employer: input.employer ?? current.employer,
       website: input.website ?? current.website ?? '',
       title: input.title ?? current.title,
+      standardTitle: input.standardTitle ?? current.standardTitle ?? '',
+      location: input.location ?? current.location ?? '',
+      legalName: input.legalName ?? current.legalName ?? '',
       start: input.start ?? current.start,
       end: input.end ?? current.end,
       updatedAt: input.at,
@@ -82,6 +106,9 @@ export const addProjectLocal = localChange(addProject, (draft, input) => {
     action: input.action ?? '',
     result: input.result ?? '',
     learning: input.learning ?? '',
+    teamSize: input.teamSize ?? '',
+    partners: input.partners ?? '',
+    reach: input.reach ?? '',
     active: false,
     private: false,
     createdAt: input.at,
@@ -100,6 +127,9 @@ export const editProjectLocal = localChange(editProject, (draft, input) => {
       action: input.action ?? current.action,
       result: input.result ?? current.result,
       learning: input.learning ?? current.learning,
+      teamSize: input.teamSize ?? current.teamSize ?? '',
+      partners: input.partners ?? current.partners ?? '',
+      reach: input.reach ?? current.reach ?? '',
       active: input.active ?? current.active ?? false,
       updatedAt: input.at,
     });
@@ -166,4 +196,97 @@ export const dismissTechnologyLocal = localChange(dismissTechnology, (draft, inp
 
 export const removeTechnologyLocal = localChange(removeTechnology, (draft, input) => {
   move(draft, input.id, 'confirmed', 'dismissed', input.at);
+});
+
+export const addEducationLocal = localChange(addEducation, (draft, input) => {
+  draft.put(educationRecord, {
+    id: input.id,
+    school: input.school ?? '',
+    degree: input.degree ?? '',
+    field: input.field ?? '',
+    start: input.start ?? '',
+    end: input.end ?? '',
+    honors: input.honors ?? '',
+    private: false,
+    createdAt: input.at,
+    updatedAt: input.at,
+  });
+});
+
+export const editEducationLocal = localChange(editEducation, (draft, input) => {
+  const current = draft.get(educationRecord, input.id);
+  if (current) {
+    draft.put(educationRecord, {
+      ...current,
+      school: input.school ?? current.school,
+      degree: input.degree ?? current.degree,
+      field: input.field ?? current.field,
+      start: input.start ?? current.start,
+      end: input.end ?? current.end,
+      honors: input.honors ?? current.honors,
+      updatedAt: input.at,
+    });
+  }
+});
+
+export const deleteEducationLocal = localChange(deleteEducation, (draft, input) => {
+  draft.remove(educationRecord, input.id);
+});
+
+export const addCertificationLocal = localChange(addCertification, (draft, input) => {
+  draft.put(certificationRecord, {
+    id: input.id,
+    name: input.name ?? '',
+    issuer: input.issuer ?? '',
+    year: input.year ?? '',
+    expires: input.expires ?? '',
+    link: input.link ?? '',
+    private: false,
+    createdAt: input.at,
+    updatedAt: input.at,
+  });
+});
+
+export const editCertificationLocal = localChange(editCertification, (draft, input) => {
+  const current = draft.get(certificationRecord, input.id);
+  if (current) {
+    draft.put(certificationRecord, {
+      ...current,
+      name: input.name ?? current.name,
+      issuer: input.issuer ?? current.issuer,
+      year: input.year ?? current.year,
+      expires: input.expires ?? current.expires,
+      link: input.link ?? current.link,
+      updatedAt: input.at,
+    });
+  }
+});
+
+export const deleteCertificationLocal = localChange(deleteCertification, (draft, input) => {
+  draft.remove(certificationRecord, input.id);
+});
+
+/** Puts the accepted text in its part or its fact at once, and takes the suggestion away. */
+export const acceptSuggestionLocal = localChange(acceptSuggestion, (draft, input) => {
+  const suggestion = draft.get(suggestionRecord, input.id);
+  if (!suggestion) {
+    return;
+  }
+  const text = input.text.trim();
+  if (suggestion.part === 'fact') {
+    const fact = draft.get(factRecord, suggestion.recordId);
+    if (fact) {
+      draft.put(factRecord, { ...fact, text, updatedAt: input.at });
+    }
+  } else {
+    const project = draft.get(projectRecord, suggestion.recordId);
+    if (project) {
+      draft.put(projectRecord, { ...project, [suggestion.part]: text, updatedAt: input.at });
+    }
+  }
+  draft.remove(suggestionRecord, input.id);
+});
+
+export const dismissSuggestionLocal = localChange(dismissSuggestion, (draft, input) => {
+  draft.remove(suggestionRecord, input.id);
 });

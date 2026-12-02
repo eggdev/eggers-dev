@@ -1,4 +1,12 @@
 import {
+  evidenceStatuses,
+  fitGrades,
+  gapTypes,
+  levelVerdicts,
+  qualificationKinds,
+} from '@repo/jobs/contract/fit-checks';
+import { stopKinds } from '@repo/jobs/contract/hard-stops';
+import {
   fitRecord,
   fitStates,
   fitStatusId,
@@ -54,6 +62,22 @@ function fitToRecord(row: FitRow): Fit {
       count: technology.count,
       projectIds: [...technology.projectIds],
     })),
+    stops: row.stops.map((stop) => ({ kind: oneOf(stopKinds, stop.kind), text: stop.text })),
+    grade: oneOf(['', ...fitGrades] as const, row.grade),
+    qualifications: row.qualifications.map((item) => ({
+      kind: oneOf(qualificationKinds, item.kind),
+      text: item.text,
+      status: oneOf(evidenceStatuses, item.status),
+      factIds: [...item.factIds],
+    })),
+    skills: row.skills.map((skill) => ({
+      name: skill.name,
+      status: oneOf(evidenceStatuses, skill.status),
+      factIds: [...skill.factIds],
+      projectIds: [...skill.projectIds],
+    })),
+    level: oneOf(['', ...levelVerdicts] as const, row.level),
+    gapTypes: row.gapTypes.map((type) => oneOf(gapTypes, type)),
     bankVersion: row.bankVersion,
     requestedAt: row.requestedAt.toISOString(),
     ratedAt: iso(row.ratedAt),
@@ -185,14 +209,21 @@ export function unratedFoundJobs(
 
 /**
  * How many ratings of an organization were asked for at or after `since`:
- * the fits whose `requested_at` is that late. The automatic ratings read it
- * to stay under their daily cap.
+ * the fits whose `requested_at` is that late. A fit that a hard stop ended
+ * called no model, so it does not count. The automatic ratings read it to
+ * stay under their daily cap.
  */
 export function ratingsSince(db: DrizzleDatabase, organizationId: string, since: Date) {
   return db
     .select({ count: count() })
     .from(jobsFits)
-    .where(and(eq(jobsFits.organizationId, organizationId), gte(jobsFits.requestedAt, since)))
+    .where(
+      and(
+        eq(jobsFits.organizationId, organizationId),
+        gte(jobsFits.requestedAt, since),
+        sql`${jobsFits.stops} = '[]'`,
+      ),
+    )
     .pipe(Effect.map((rows) => rows[0]?.count ?? 0));
 }
 

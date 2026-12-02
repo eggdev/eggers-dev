@@ -1,4 +1,6 @@
 import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { Certification, Education } from '@repo/bank/contract/credentials';
+import type { Credentials } from '@repo/bank/contract/public';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { projectsIn } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
@@ -11,9 +13,11 @@ type Line = Resume['lines'][number];
 /**
  * The resume as one structure, which the screen, the plain text, the PDF and
  * the DOCX all read: the header from the profile, then Summary, Experience,
- * Projects and Skills, each under its standard heading, since parsers look
+ * Projects, Education, Certifications and Skills, each under its standard
+ * heading, since parsers look
  * for consistent headings (Greenhouse's unsuccessful-resume-parse page). Every
- * title, employer and date comes from the bank, never from the model.
+ * title, employer, place, school, certification and date comes from a row of
+ * the bank, never from the model.
  */
 
 /** One line of the resume, with its index in the record, which an edit names. */
@@ -36,10 +40,12 @@ export type ResumeSources = {
   readonly tree: BankTree;
   readonly technologies: ReadonlyArray<ProjectTechnology>;
   readonly profile: Profile | undefined;
+  /** The schools and certifications, private ones too: only the owner sends a resume. */
+  readonly credentials: Credentials;
 };
 
 /** The check of `resume-grounding.ts`, built from the screen's records. */
-export function groundingFrom({ tree, technologies, profile }: ResumeSources) {
+export function groundingFrom({ tree, technologies, profile, credentials }: ResumeSources) {
   const nodes = projectsIn(tree);
   return groundingOf({
     roles: tree.roles.map((node) => node.role),
@@ -47,6 +53,8 @@ export function groundingFrom({ tree, technologies, profile }: ResumeSources) {
     facts: nodes.flatMap((node) => node.facts),
     technologies,
     profile: { headline: profile?.headline ?? '', pitch: profile?.pitch ?? '' },
+    education: credentials.education,
+    certifications: credentials.certifications,
   });
 }
 
@@ -102,11 +110,12 @@ function monthLabel(value: string): string {
   return year && name ? `${name} ${year}` : value;
 }
 
-/** A role's dates as "Mar 2021 – Jun 2024", or "Mar 2021 – Present" for a role held now. */
-function roleDates(role: Role): string {
-  return role.start
-    ? `${monthLabel(role.start)} – ${role.end ? monthLabel(role.end) : 'Present'}`
-    : '';
+/** Dates as "Mar 2021 – Jun 2024", or "Mar 2021 – Present" with no end, or "Jun 2018" with only an end. */
+function datesOf(dates: { readonly start: string; readonly end: string }): string {
+  if (!dates.start) {
+    return dates.end ? monthLabel(dates.end) : '';
+  }
+  return `${monthLabel(dates.start)} – ${dates.end ? monthLabel(dates.end) : 'Present'}`;
 }
 
 /** A web address without its scheme and `www.`, as a resume prints it. */
@@ -179,12 +188,76 @@ export type ResumeDocument = {
     readonly name: string;
     readonly bullets: ReadonlyArray<string>;
   }>;
+  readonly education: ReadonlyArray<{ readonly school: string; readonly detail: string }>;
+  readonly certifications: ReadonlyArray<string>;
   readonly skills: ReadonlyArray<string>;
 };
 
-/** The second line of a role: its employer, then its dates. */
+/**
+ * The title of a role on a resume: the industry-standard title, which
+ * Microsoft's parser matches on (its transparency page), with the employer's
+ * own title after it where the two differ, such as "Senior Software Engineer
+ * (Member of Technical Staff)". A role with no standard title shows its own.
+ */
+export function roleTitle(role: Role): string {
+  const own = role.title.trim();
+  const standard = (role.standardTitle ?? '').trim();
+  if (!standard) {
+    return own || 'Untitled role';
+  }
+  return own && own.toLowerCase() !== standard.toLowerCase() ? `${standard} (${own})` : standard;
+}
+
+/** The second line of a role: the employer's legal name, or the employer, then the place and the dates. */
 export function roleDetail(role: Role): string {
-  return [role.employer.trim(), roleDates(role)].filter(Boolean).join(' | ');
+  return [
+    (role.legalName ?? '').trim() || role.employer.trim(),
+    (role.location ?? '').trim(),
+    datesOf(role),
+  ]
+    .filter(Boolean)
+    .join(' | ');
+}
+
+/** A month as it sorts, the latest first: no end means now. */
+const sortEnd = (end: string) => end || '9999-12';
+
+/**
+ * The schools of the resume, the latest end first: the school, then the
+ * degree, the field of study and honors, and the dates. A school with no
+ * name and no degree is left out.
+ */
+function educationOf(education: ReadonlyArray<Education>): ResumeDocument['education'] {
+  return education
+    .filter((school) => school.school.trim() !== '' || school.degree.trim() !== '')
+    .toSorted((a, b) => sortEnd(b.end).localeCompare(sortEnd(a.end)))
+    .map((school) => ({
+      school: school.school.trim() || school.degree.trim(),
+      detail: [
+        [school.degree, school.field, school.honors]
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .join(', '),
+        datesOf(school),
+      ]
+        .filter(Boolean)
+        .join(' | '),
+    }));
+}
+
+/** The certifications of the resume, the latest year first, each as "Name | Issuer | Year". */
+function certificationsOf(
+  certifications: ReadonlyArray<Certification>,
+): ResumeDocument['certifications'] {
+  return certifications
+    .filter((item) => item.name.trim() !== '')
+    .toSorted((a, b) => b.year.localeCompare(a.year))
+    .map((item) =>
+      [item.name, item.issuer, item.year]
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .join(' | '),
+    );
 }
 
 const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) => line.text);
@@ -194,12 +267,13 @@ export function resumeDocumentOf(
   profile: Profile | undefined,
   sections: ResumeSections,
   skills: ReadonlyArray<{ readonly name: string }>,
+  credentials: Credentials,
 ): ResumeDocument {
   return {
     ...headerOf(profile),
     summary: bullets(sections.summary),
     experience: sections.roles.map(({ role, entries }) => ({
-      title: role.title.trim() || 'Untitled role',
+      title: roleTitle(role),
       detail: roleDetail(role),
       bullets: bullets(entries),
     })),
@@ -207,6 +281,8 @@ export function resumeDocumentOf(
       name: project.name.trim() || 'Untitled project',
       bullets: bullets(entries),
     })),
+    education: educationOf(credentials.education),
+    certifications: certificationsOf(credentials.certifications),
     skills: skills.map((skill) => skill.name),
   };
 }
@@ -216,6 +292,8 @@ export const resumeHeadings = {
   summary: 'Summary',
   experience: 'Experience',
   projects: 'Projects',
+  education: 'Education',
+  certifications: 'Certifications',
   skills: 'Skills',
 } as const;
 
@@ -245,6 +323,15 @@ export function resumeText(document: ResumeDocument): string {
       ...project.bullets.map((bullet) => `• ${bullet}`),
     ]),
   );
+  section(
+    resumeHeadings.education,
+    document.education.flatMap((school, at) => [
+      ...(at > 0 ? [''] : []),
+      school.school,
+      ...(school.detail ? [school.detail] : []),
+    ]),
+  );
+  section(resumeHeadings.certifications, document.certifications);
   section(resumeHeadings.skills, document.skills.length > 0 ? [document.skills.join(', ')] : []);
   return blocks.filter(Boolean).join('\n\n');
 }

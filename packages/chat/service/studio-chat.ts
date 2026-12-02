@@ -1,5 +1,5 @@
-import { bankLimits } from '@repo/bank/contract/bank';
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import { bankLimits } from '@repo/bank/contract/limits';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';

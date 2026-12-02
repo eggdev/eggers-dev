@@ -31,6 +31,11 @@ test('a watched company, its preferences and a job become rows and come back the
     places: ['Oslo'],
     remote: true,
     leftOut: ['Quillby'],
+    authorizedIn: ['Norway'],
+    needsSponsorship: true,
+    payFloor: 90_000,
+    payCurrency: 'NOK',
+    workplaces: ['Remote', 'Hybrid'],
     updatedAt: at,
   };
   const job: Job = {

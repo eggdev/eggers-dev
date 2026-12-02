@@ -1,4 +1,11 @@
-import { ageLabel, closesAhead, isFresh } from '@features/studio/components/jobs-list';
+import {
+  ageLabel,
+  closesAhead,
+  isFresh,
+  isStrongFresh,
+  shownFit,
+  stopped,
+} from '@features/studio/components/jobs-list';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { ListLink } from '@repo/design-system/ui/list';
@@ -124,14 +131,46 @@ function sourceLabelOf(job: Job): string {
 
 /**
  * The score and the recommendation of a fit rating, such as "7/10 · Apply",
- * or '' when the job has no result to show. A rating that runs again keeps
- * its last result; a failed one shows none.
+ * "Skip · hard stop" for a job a hard stop ruled out, or '' when the job has
+ * no result to show. A rating that runs again keeps its last result; a
+ * failed one shows none.
  */
 function fitLabel(fit: Fit | undefined): string {
-  if (!fit || fit.state === 'failed' || fit.score === 0) {
+  if (!shownFit(fit)) {
     return '';
   }
-  return `${fit.score}/10 · ${fit.recommendation}`;
+  return stopped(fit) ? 'Skip · hard stop' : `${fit.score}/10 · ${fit.recommendation}`;
+}
+
+/** What a screen reader hears for the fit of a row. */
+function fitWords(fit: Fit): string {
+  return stopped(fit)
+    ? 'Fit: skip, a hard stop rules this job out'
+    : `Fit ${fit.score} of 10, ${fit.recommendation}`;
+}
+
+/** The quiet marks at the end of a row: a deadline ahead, a posting gone, a read that failed. */
+function marksOf(job: Job, now: number): ReadonlyArray<string> {
+  return [
+    ...(closesAhead(job, now) && !applied(job) ? [`Closes ${dayLabel(job.closesAt ?? '')}`] : []),
+    ...(job.listed ? [] : ['No longer listed']),
+    ...(job.readState === 'failed' ? ['Could not read the posting'] : []),
+  ];
+}
+
+/**
+ * The mark of a strong, fresh match: a fit of 8 or Apply on a posting less
+ * than 72 hours old. Recruiters review in the order applications arrive, so
+ * these are the jobs to apply for first.
+ */
+export function StrongFreshMark() {
+  return (
+    <View className="shrink-0 flex-row items-center rounded-pill border border-line-strong bg-selected px-2">
+      <Text variant="caption" className="font-medium">
+        Strong & fresh
+      </Text>
+    </View>
+  );
 }
 
 /**
@@ -140,7 +179,8 @@ function fitLabel(fit: Fit | undefined): string {
  * posting went up (or when the studio saw it), and its stage as a select at
  * the end of the row, beside the link. A fresh posting, a follow-up that is
  * due, a deadline ahead, a job that left its board, and a job the server
- * still reads, say so.
+ * still reads, say so. A strong, fresh match says "Strong & fresh", and a
+ * job a hard stop ruled out says "Skip · hard stop".
  */
 export function JobListRow({
   job,
@@ -156,15 +196,12 @@ export function JobListRow({
   const reading = job.readState === 'reading';
   const rating = fitLabel(fit);
   const due = followUpDue(job, now);
-  // A fresh posting matters until the owner applies.
-  const fresh = isFresh(job, now) && (job.stage === 'Found' || job.stage === 'Saved');
+  // A fresh posting matters until the owner applies; a strong, fresh match says so instead.
+  const strong = isStrongFresh(job, fit, now);
+  const fresh = !strong && isFresh(job, now) && (job.stage === 'Found' || job.stage === 'Saved');
   const when = ageLabel(job, now);
   const label = sourceLabelOf(job);
-  const marks = [
-    ...(closesAhead(job, now) && !applied(job) ? [`Closes ${dayLabel(job.closesAt ?? '')}`] : []),
-    ...(job.listed ? [] : ['No longer listed']),
-    ...(job.readState === 'failed' ? ['Could not read the posting'] : []),
-  ];
+  const marks = marksOf(job, now);
   return (
     <Link href={studioPaths.job(job.id)}>
       <ListLink
@@ -186,15 +223,17 @@ export function JobListRow({
                 Follow-up due
               </Text>
             ) : null}
+            {strong ? <StrongFreshMark /> : null}
             {fresh ? (
               <Text variant="caption" className="shrink-0 font-medium">
                 Fresh
               </Text>
             ) : null}
-            {rating ? (
+            {rating && fit ? (
               <Text
                 variant="caption"
-                aria-label={`Fit ${fit?.score} of 10, ${fit?.recommendation}`}
+                tone={stopped(fit) ? 'muted' : 'default'}
+                aria-label={fitWords(fit)}
                 className="shrink-0 font-medium tabular-nums"
               >
                 {rating}

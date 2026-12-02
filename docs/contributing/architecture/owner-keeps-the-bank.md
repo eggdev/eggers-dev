@@ -26,16 +26,21 @@ journey proves the hard invariant "nothing private reaches the public page".
    the last key. It looks at each employer, title, project name and fact. A
    fact that matches shows under its project. A search with no match says so,
    and offers "Clear search".
-3. **A role.** The owner edits the employer, its website, the title, the
-   start and the end. The website takes a bare domain, such as `nba.com`, or
+3. **A role.** The owner edits the employer, its website, the employer's
+   legal name for a resume, the title, the industry-standard title, the
+   location, the start and the end. The website takes a bare domain, such as `nba.com`, or
    a whole link, and saves its `https://` origin. Under the field, the host
    links to the site in a new tab. A month and a year make a date: the month is a select, and the year is a
    field of four digits. The switch "I work here now" stands for a role with no
-   end. The role lists its projects, with "Add a project".
-4. **A project.** The owner edits the name, the role and the four parts. Each
-   part has a hint that says what it is for. The facts follow as a list. "Add
-   a fact" adds an empty fact with the focus in it. Enter in a fact with text
-   adds the next one.
+   end. The writing coach lists what the role lacks. The role lists its
+   projects, with "Add a project".
+4. **A project.** The owner edits the name, the role, the scope and the four
+   parts. The scope is three short lines: the team size, the partner teams,
+   and the users or scale. Each part has a hint that says what it is for. The
+   writing coach lists what the parts lack, and each part and each fact has
+   "Suggest stronger wording". See [the writing coach](./writing-coach.md).
+   The facts follow as a list. "Add a fact" adds an empty fact with the focus
+   in it. Enter in a fact with text adds the next one.
 5. **Technologies.** A section on a project shows its confirmed
    technologies as chips, each with a remove. A field adds one by name, and
    offers the catalog names that start with what the owner types. Enter adds
@@ -46,13 +51,20 @@ journey proves the hard invariant "nothing private reaches the public page".
    below moves when they arrive. The switch "Actively working on" is in the
    project form. A role lists the confirmed technologies of its projects,
    each with its count of projects.
-6. **The owner edits.** Each field saves after a pause of 500 ms, and when it
+6. **Education and certifications.** A row at the foot of the bank opens
+   one screen for both. "Add a school" and "Add a certification" each add a
+   card with its first field ready. A school has its school, degree, field of
+   study, start and end month and year, and optional honors. A certification
+   has its name, issuer, year earned, an optional expiry month and an
+   optional link. Each card has its own "Private" switch, and a delete that
+   asks first. After a delete, the focus moves to the add button.
+7. **The owner edits.** Each field saves after a pause of 500 ms, and when it
    loses the focus, as in the profile form. It has no Save button. A line at
    the top says "Saving…", then "All changes saved".
-7. **"Private".** A switch on a role or a project, and a toggle on each fact,
-   set the mark. The mark waits for the server, so the control shows its new
+8. **"Private".** A switch on a role, a project, a school or a
+   certification, and a toggle on each fact, set the mark. The mark waits for the server, so the control shows its new
    state as pending until the server answers.
-8. **Delete.** A delete stands apart at the foot of a role or a project, in
+9. **Delete.** A delete stands apart at the foot of a role or a project, in
    the quiet style. A press turns it into a question that names what goes,
    such as "Delete this project and its 5 facts?", with "Delete" and "Keep".
    The focus moves to "Keep". A fact has the same delete, in its row.
@@ -61,8 +73,9 @@ journey proves the hard invariant "nothing private reaches the public page".
 
 - **Empty.** The list says why it is empty, and offers "Add your first role".
   A role with no project says "No projects yet".
-- **Error.** A date that is not a month, an end before the start, or a
-  website that is not one, shows a sentence under the field. The field does not save it. The server runs the
+- **Error.** A date that is not a month, an end before the start, a year
+  that is not four digits, or a website or a link that is not one, shows a
+  sentence under the field. The field does not save it. The server runs the
   same checks, and the status line then says why.
 - **Offline.** An edit shows at once and waits on the device. The status line
   says "Offline. Changes are kept on this device." The "Private" mark stays
@@ -72,27 +85,39 @@ journey proves the hard invariant "nothing private reaches the public page".
 
 ## How it works
 
-The bank is four records of the organization group, in
-`packages/bank/contract/bank.ts`. A role, a project and a fact each have a
-"Private" mark, `private`.
+The bank is seven records of the organization group. `bankContract` in
+`packages/bank/contract/bank.ts` lists them. The schools and certifications
+are declared in `contract/credentials.ts`, and the suggestions in
+`contract/suggestions.ts`. A role, a project, a fact, a school and a
+certification each have a "Private" mark, `private`.
 
-| Record              | Fields                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| `Role`              | `employer`, `website`, `title`, `start` and `end` as `YYYY-MM` or '', `private`           |
-| `Project`           | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning`, `active` |
-| `Fact`              | `projectId`, `text`, `private`                                                            |
-| `ProjectTechnology` | `projectId`, `key`, `name`, `status`, `source`, `evidence`                                |
+| Record              | Fields                                                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `Role`              | `employer`, `website`, `title`, `standardTitle`, `location`, `legalName`, `start` and `end` as `YYYY-MM` or '', `private`  |
+| `Project`           | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning`, `teamSize`, `partners`, `reach`, `active` |
+| `Fact`              | `projectId`, `text`, `private`                                                                                             |
+| `ProjectTechnology` | `projectId`, `key`, `name`, `status`, `source`, `evidence`                                                                 |
+| `Education`         | `school`, `degree`, `field`, `start` and `end` as `YYYY-MM` or '', `honors`, `private`                                     |
+| `Certification`     | `name`, `issuer`, `year` as `YYYY` or '', `expires` as `YYYY-MM` or '', `link`, `private`                                  |
+| `WordingSuggestion` | `projectId`, `recordId`, `part`, `state`, `problem`, `original`, `text`. See [the writing coach](./writing-coach.md)       |
 
 An empty `end` is a role that the owner holds now. `website` is the
 employer's `https://` origin, such as `https://nba.com`, or ''. It came after
 the first release, so it is optional on the record. A role that a device
-saved before it reads as having none. `active` is the switch "Actively
-working on", and a project saved before it reads as not active. Each record also has
+saved before it reads as having none. The same holds for `standardTitle`,
+`location` and `legalName` of a role, and for the scope of a project.
+`legalName` is '' to use the employer as typed. `active` is the switch
+"Actively working on", and a project saved before it reads as not active.
+Projects keep no dates: the owner decided that. Each record also has
 `createdAt` and `updatedAt`. Inside a parent, records keep the order the owner
-added them. The tables are `bank_roles`, `bank_projects`, `bank_facts` and
-`bank_project_technologies`, keyed by the organization and the ID.
+added them. The tables are `bank_roles`, `bank_projects`, `bank_facts`,
+`bank_project_technologies`, `bank_education`, `bank_certifications` and
+`bank_suggestions`, keyed by the organization and the ID. The migration
+`20261202040112_credentials_and_coach` added the last three tables and the new
+columns of roles and projects, each with a default of '', so a row from
+before reads as empty.
 
-Fourteen commands write the bank, and the studio runs each one on the sync socket:
+Twenty-three commands write the bank, and the studio runs each one on the sync socket:
 
 - `bank/add-role`, `bank/edit-role` and `bank/delete-role`
 - `bank/add-project`, `bank/edit-project` and `bank/delete-project`
@@ -100,20 +125,26 @@ Fourteen commands write the bank, and the studio runs each one on the sync socke
 - `bank/mark-private`, which waits for the server
 - `bank/add-technology`, `bank/confirm-technology`, `bank/dismiss-technology`
   and `bank/remove-technology`
+- `bank/add-education`, `bank/edit-education` and `bank/delete-education`
+- `bank/add-certification`, `bank/edit-certification` and
+  `bank/delete-certification`
+- `bank/suggest-wording`, which waits for the server, `bank/accept-suggestion`
+  and `bank/dismiss-suggestion`
 
 Each command takes plain values and names its record by ID, so the Home chat
 can run the same commands. An edit names only the
 fields that change. A delete of a role removes its projects and their facts
-in one transaction. A delete of a project removes its facts and its
-technologies. The checks
-of a date and of a website are in `packages/bank/contract/checks.ts`, and the
-studio and the server both run them. `websiteOf` takes a bare domain or a
+in one transaction. A delete of a project removes its facts, its
+technologies and its suggestions. The checks of a date, a year, a website and
+a link are in `packages/bank/contract/checks.ts`, and the studio and the
+server both run them. `linkOf` keeps a certification's whole link, and puts
+`https://` before a bare one. `websiteOf` takes a bare domain or a
 whole link. It lowercases the host, and drops the path, the query and the
 fragment. It refuses any text that is not a web host, such as a mail address
 or a bare word. It refuses an IP address, and a host with a user or a port.
 An empty website clears it.
 
-The thirteen commands that show at once keep their local changes in one module,
+The twenty-one commands that show at once keep their local changes in one module,
 `packages/bank/commands/bank.ts`. Each such module loads before the first
 paint of every page. A delete removes only the record it names on the device.
 `bankTree` in `contract/tree.ts` leaves out a project whose role is gone, and
@@ -167,20 +198,27 @@ decides what a visitor may get from the bank:
 
 - A private role hides itself, its projects and their facts.
 - A private project hides itself, its four parts and its facts.
-- A private fact hides itself.
+- A private fact, school or certification hides itself.
+- A school with no school and no degree, and a certification with no name,
+  stay out.
 - A fact with no text, and a record whose parent is gone, stay out too.
 - A public project carries the names of its confirmed technologies, by name,
   and its switch `active`. A suggestion, a dismissed technology and each
   passage stay out.
 
 `GET /public/bank` on the API answers `{ "bank": { "roles": [...], "projects":
-[...] } }`. Each role holds `employer`, `website`, `title`, `start`, `end` and
-its public `projects`. Each project holds `name`, `context`, `action`, `result`,
-`learning`, `facts`, a list of sentences, `technologies`, a list of names, and
-`active`. The last two came later, so a reader takes them as optional. `projects` at the top holds the
+[...], "education": [...], "certifications": [...] } }`. Each role holds
+`employer`, `website`, `title`, `start`, `end`, `standardTitle`, `location`,
+`legalName` and its public `projects`. Each project holds `name`, `context`,
+`action`, `result`, `learning`, `facts`, a list of sentences, `technologies`, a
+list of names, `active`, `teamSize`, `partners` and `reach`. Each school holds
+`school`, `degree`, `field`, `start`, `end` and `honors`, the latest end first.
+Each certification holds `name`, `issuer`, `year`, `expires` and `link`, the
+latest year first. Every field after `technologies` came later, so a reader
+takes it as optional. The public chat reads the same fields. `projects` at the top holds the
 projects of no employer. The answer holds no ID, no mark, no time and no count,
 so nothing in it tells what was left out. It holds no sync data. An empty bank
-answers two empty lists. No shared cache keeps the answer.
+answers four empty lists. No shared cache keeps the answer.
 
 The loader of the public page reads the bank in
 `apps/app/lib/public-page/read-public.ts`, beside the profile. The page uses
@@ -198,7 +236,9 @@ and the server HTML of `/` then hold the public fact and never the private
 one. The owner marks the project private, and neither fact is in either
 response.
 
-`features/studio/journeys/bank-on-server.journey.ts` adds a role, a project
-and a fact. A second browser context with no local data then shows the same
-bank, so the bank lives on the server. See
+`features/studio/journeys/bank-on-server.journey.ts` adds a role with its
+standard title, a project and a fact, and a school. A second browser context
+with no local data then shows the same bank, so the bank lives on the server.
+On the way, the writing coach asks for the standard title and a measured
+Result, and each item goes once the owner writes it. See
 [project intent](../project-intent.md#end-to-end-journeys).

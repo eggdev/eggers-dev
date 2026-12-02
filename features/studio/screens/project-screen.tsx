@@ -8,15 +8,19 @@ import {
   markTouched,
   wasDiscarded,
 } from '@features/studio/components/blank-records';
+import { CoachList, SuggestWording } from '@features/studio/components/coach-parts';
 import { FactList } from '@features/studio/components/fact-list';
 import { EmptyState, detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { TechnologySection } from '@features/studio/components/technology-parts';
 import { studioPaths } from '@features/studio/gate';
-import { bankLimits, deleteProject, editProject } from '@repo/bank/contract/bank';
+import { deleteProject, editProject } from '@repo/bank/contract/bank';
 import type { Project } from '@repo/bank/contract/bank';
+import { projectChecks } from '@repo/bank/contract/coach';
+import { bankLimits } from '@repo/bank/contract/limits';
+import { suggestionIdOf } from '@repo/bank/contract/suggestions';
 import { projectsIn } from '@repo/bank/contract/tree';
-import { useBank, useTechnologies } from '@repo/bank/ui/use-bank';
+import { useBank, useSuggestions, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
@@ -32,22 +36,43 @@ import { View } from 'react-native';
 /** The four parts of a project, called CARL, with what each one is for. */
 const parts = [
   ['context', 'Context', 'The situation, and why the work mattered.'],
-  ['action', 'Action', 'What you did yourself.'],
-  ['result', 'Result', 'What changed. A number helps.'],
-  ['learning', 'Learning', 'What you took from the work. It is the insight you share.'],
+  ['action', 'Action', 'What you did yourself. Say "I" for your part.'],
+  ['result', 'Result', 'What changed, and by how much. A number helps.'],
+  ['learning', 'Learning', 'What you learned, and what you do differently now.'],
+] as const;
+
+/** The scope of a project, in short lines, with an example of each. */
+const scopeParts = [
+  ['teamSize', 'Team size', 'How many people did the work, such as 6 engineers.'],
+  ['partners', 'Partner teams', 'The teams you worked with, such as Payments and Risk.'],
+  ['reach', 'Users or scale', 'Who or how much the work reached, such as 2 million monthly users.'],
 ] as const;
 
 /** The tab that a project opens on: Facts at first, then the last one the owner chose in this visit. */
 let lastTab = 'facts';
 
 type ProjectEdit = Partial<
-  Pick<Project, 'roleId' | 'name' | 'context' | 'action' | 'result' | 'learning' | 'active'>
+  Pick<
+    Project,
+    | 'roleId'
+    | 'name'
+    | 'context'
+    | 'action'
+    | 'result'
+    | 'learning'
+    | 'teamSize'
+    | 'partners'
+    | 'reach'
+    | 'active'
+  >
 >;
 
 /**
  * One project: its name, its role, its switches "Actively working on" and
- * "Private", then its parts in three tabs: the story in four parts, the facts
- * as a list that the owner edits in place, and the technologies. A delete
+ * "Private", its scope and the writing coach's list, then its parts in three
+ * tabs: the story in four parts, each with its suggestion of stronger
+ * wording, the facts as a list that the owner edits in place, and the
+ * technologies. A delete
  * under them names what goes with it. Each field saves on its own, as in the
  * profile form. A project that this visit added, and that the owner leaves
  * untouched and blank, is deleted as the owner leaves.
@@ -55,6 +80,7 @@ type ProjectEdit = Partial<
 export function ProjectScreen({ id }: { readonly id: string }) {
   const tree = useBank();
   const technologies = useTechnologies();
+  const suggestions = useSuggestions();
   const { Link, PlaceScreen, navigate, OnLeave } = useStudioRouter();
   const saving = useSaving();
   const edit = useCommand(editProject);
@@ -175,6 +201,26 @@ export function ProjectScreen({ id }: { readonly id: string }) {
             track={track}
           />
         </FormSection>
+        <FormSection title="Scope">
+          <Text variant="caption" tone="muted" className="-mt-2 text-pretty">
+            Short lines. A recruiter reads the scope to judge the level of the work.
+          </Text>
+          {scopeParts.map(([key, label, hint]) => (
+            <SavedField
+              key={key}
+              label={label}
+              hint={hint}
+              value={project[key] ?? ''}
+              save={(text) => save({ [key]: text })}
+              maxLength={bankLimits.scope}
+              autoComplete="off"
+            />
+          ))}
+        </FormSection>
+        <CoachList
+          checks={projectChecks(project, facts)}
+          done="Each part reads the way recruiters look for it: a measured result, your own part, a scope and a lesson."
+        />
         <Tabs
           label="Parts of the project"
           value={tab}
@@ -189,16 +235,25 @@ export function ProjectScreen({ id }: { readonly id: string }) {
               panel: (
                 <View className="gap-5">
                   {parts.map(([key, label, hint]) => (
-                    <SavedField
-                      key={key}
-                      label={label}
-                      hint={hint}
-                      value={project[key]}
-                      save={(text) => save({ [key]: text })}
-                      maxLength={bankLimits.part}
-                      autoComplete="off"
-                      multiline
-                    />
+                    <View key={key} className="gap-2">
+                      <SavedField
+                        label={label}
+                        hint={hint}
+                        value={project[key]}
+                        save={(text) => save({ [key]: text })}
+                        maxLength={bankLimits.part}
+                        autoComplete="off"
+                        multiline
+                      />
+                      <SuggestWording
+                        part={key}
+                        recordId={project.id}
+                        text={project[key]}
+                        name={label}
+                        suggestion={suggestions.get(suggestionIdOf(key, project.id))}
+                        track={track}
+                      />
+                    </View>
                   ))}
                 </View>
               ),
@@ -210,6 +265,7 @@ export function ProjectScreen({ id }: { readonly id: string }) {
                 <FactList
                   projectId={project.id}
                   facts={facts}
+                  suggestions={suggestions}
                   hiddenByParent={hiddenByParent}
                   track={track}
                 />

@@ -62,6 +62,9 @@ function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   if (top?.name === 'add') {
     return paths.addJob;
   }
+  if (top?.name === 'credentials') {
+    return paths.credentials;
+  }
   const id = idOf(top?.params);
   if (!top || !id) {
     return undefined;

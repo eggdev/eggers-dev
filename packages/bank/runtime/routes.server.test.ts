@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 
+import { addCertificationServer } from '@repo/bank/commands/add-certification.server';
+import { addEducationServer } from '@repo/bank/commands/add-education.server';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
@@ -44,13 +46,40 @@ test('the public read answers empty lists, then only what is not private, with n
           employer: 'Quillfeather Systems',
           website: 'Quillfeather.example/about',
           title: 'Staff engineer',
+          standardTitle: 'Senior Software Engineer',
+          location: 'Remote',
           start: '2022-03',
           at,
         },
         context,
       );
+      yield* addEducationServer.run(
+        {
+          id: 'school-a',
+          school: 'Fernwick University',
+          degree: 'BSc',
+          field: 'Computer Science',
+          start: '2014-09',
+          end: '2018-06',
+          at,
+        },
+        context,
+      );
+      yield* addEducationServer.run({ id: 'school-b', school: 'Secret Academy', at }, context);
+      yield* markPrivateServer.run(
+        { record: 'education', id: 'school-b', private: true, at },
+        context,
+      );
+      yield* addCertificationServer.run(
+        { id: 'cert-a', name: 'Secret Certificate', issuer: 'Quillfeather', year: '2023', at },
+        context,
+      );
+      yield* markPrivateServer.run(
+        { record: 'certification', id: 'cert-a', private: true, at },
+        context,
+      );
       yield* addProjectServer.run(
-        { id: 'project-a', roleId: 'role-a', name: 'Payments queue', at },
+        { id: 'project-a', roleId: 'role-a', name: 'Payments queue', teamSize: '4 engineers', at },
         context,
       );
       yield* addFactServer.run(
@@ -95,7 +124,9 @@ test('the public read answers empty lists, then only what is not private, with n
     }).pipe(Effect.provide(BankTest())),
   );
   expect(before.status).toBe(200);
-  expect(JSON.parse(before.body)).toEqual({ bank: { roles: [], projects: [] } });
+  expect(JSON.parse(before.body)).toEqual({
+    bank: { roles: [], projects: [], education: [], certifications: [] },
+  });
   expect(JSON.parse(after.body)).toEqual({
     bank: {
       roles: [
@@ -105,6 +136,9 @@ test('the public read answers empty lists, then only what is not private, with n
           title: 'Staff engineer',
           start: '2022-03',
           end: '',
+          standardTitle: 'Senior Software Engineer',
+          location: 'Remote',
+          legalName: '',
           projects: [
             {
               name: 'Payments queue',
@@ -115,15 +149,31 @@ test('the public read answers empty lists, then only what is not private, with n
               facts: ['Failed payments fell to 0.6%.'],
               technologies: ['Next.js'],
               active: false,
+              teamSize: '4 engineers',
+              partners: '',
+              reach: '',
             },
           ],
         },
       ],
       projects: [],
+      education: [
+        {
+          school: 'Fernwick University',
+          degree: 'BSc',
+          field: 'Computer Science',
+          start: '2014-09',
+          end: '2018-06',
+          honors: '',
+        },
+      ],
+      certifications: [],
     },
   });
   for (const hidden of [
     'A secret number',
+    'Secret Academy',
+    'Secret Certificate',
     'fact-b',
     'Secret project',
     'Haskell',
@@ -136,5 +186,7 @@ test('the public read answers empty lists, then only what is not private, with n
     expect(after.body).not.toContain(hidden);
   }
   expect(after.cache).toBe('no-store');
-  expect(JSON.parse(other.body)).toEqual({ bank: { roles: [], projects: [] } });
+  expect(JSON.parse(other.body)).toEqual({
+    bank: { roles: [], projects: [], education: [], certifications: [] },
+  });
 });

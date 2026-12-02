@@ -12,8 +12,9 @@ hiring posts on X, read four times a day, at most 50 posts a day.
 
 - The watched companies, each with a link to its job board.
 - A link or a posting that the owner adds.
-- The preferences, which say what the owner is looking for. The sources keep only the postings
-  whose title holds one of the title words.
+- The preferences, which say what the owner is looking for, and the hard stops of the
+  [fit rating](./fit.md). The sources keep only the postings whose title holds one of the title
+  words.
 - Which sources are on.
 - For each job the owner applies for: how they applied, the follow-up date, the contacts at the
   company and notes.
@@ -22,10 +23,14 @@ hiring posts on X, read four times a day, at most 50 posts a day.
 
 - A list of jobs that suit the preferences, with the best fit first. A job with no rating yet that
   went up in the last 72 hours sits just below the jobs rated 7 and up, so it is seen while it is
-  fresh. The owner can switch the list to the newest first.
-- For each job: the company, the title, the place, the posting, a fit rating and a stage. A job a
-  source found carries a small label of its source, and one posting shows once, however many
-  sources find it.
+  fresh. A job a hard stop rules out sits last, marked "Skip · hard stop". The owner can switch
+  the list to the newest first, or to the strong and fresh matches first.
+- A "Strong & fresh" mark on a job whose rating scores 8 or more or says Apply, whose posting went
+  up in the last 72 hours, and that the owner has not applied for yet. The count line says how
+  many the list holds.
+- For each job: the company, the title, the place, the posting, a fit rating and a stage.
+  A job a source found carries a small label of its source, and one posting shows once, however
+  many sources find it.
 - For each source: whether it is on, its last read, how many jobs it found, and for X the posts
   read today out of 50.
 - "Watch <company>" on a found job, which moves the company to the watched companies, read each

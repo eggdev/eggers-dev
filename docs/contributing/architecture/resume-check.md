@@ -20,9 +20,11 @@ how the check holds both. The journey is
 
 `groundingOf` in `packages/jobs/contract/resume-grounding.ts` gives the
 sources of a line. They are the text of each fact it names, and the rows of
-their projects and roles: the role's title, employer and dates, the
-project's name and its confirmed technologies. A Summary line adds the
-profile's headline and pitch. A project's own Context, Action, Result and
+their projects and roles: the role's title, standard title, employer, legal
+name, location and dates, the project's name, scope and confirmed
+technologies. A Summary line adds the profile's headline and pitch, and each
+school and certification. An empty field adds nothing, so a line keeps its
+basis until the owner fills a field of its sources. A project's own Context, Action, Result and
 Learning text is not a source. The server and the screen build the sources
 from the same records.
 

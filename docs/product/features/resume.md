@@ -8,7 +8,8 @@ owner saves a rated job, and writes it again when the owner asks.
 ## What goes in
 
 - The posting of one job, and its fit rating.
-- The knowledge bank, with the confirmed technologies of each project.
+- The knowledge bank, with the confirmed technologies of each project, and the schools and
+  certifications.
 - The name, contact details, headline and pitch from the profile.
 
 ## What comes out
@@ -16,9 +17,14 @@ owner saves a rated job, and writes it again when the owner asks.
 - A header in the body of the page: the name, email, phone, place and links of the profile.
 - A **Summary** of two or three lines from the headline and the pitch, worded toward the posting.
 - **Experience**: each role with its title, employer and dates ("Mar 2021 – Present"), and its
-  bullets under it. A bullet leads with the outcome and its measure, then how, where the facts
+  bullets under it. The title is the industry-standard title when the role has one, with the
+  employer's own title after it where the two differ, such as "Senior Software Engineer (Member
+  of Technical Staff)". The employer is its legal name when the role has one, such as "Acme,
+  Inc.", and the role's location follows it. A bullet leads with the outcome and its measure, then how, where the facts
   hold them, with no pronoun.
 - **Projects**: the projects that belong to no employer, each with its bullets.
+- **Education**: each school with its degree, field of study, honors and dates, the latest first.
+- **Certifications**: each certification with its issuer and the year earned, the latest first.
 - **Skills**: the confirmed technologies of the projects behind the bullets, the ones the posting
   names first.
 - No Learning lines. Learning belongs in an interview, and outcomes on the resume.

@@ -199,3 +199,88 @@ test('a stored line shows while its facts hold it: a quote always, a reworded li
   });
   expect(groundedLine(reworded, changed)).toBe(false);
 });
+
+test('a role standard title, legal name and place, a project scope, and the schools and certifications count as sources', () => {
+  const richer = {
+    ...bank,
+    roles: [
+      {
+        ...role,
+        standardTitle: 'Senior Software Engineer',
+        legalName: 'Quillfeather Systems, Inc.',
+        location: 'Oslo, Norway',
+      },
+    ],
+    projects: [
+      { ...project, teamSize: '6 engineers', partners: 'Payments', reach: '2 million users' },
+    ],
+    education: [
+      {
+        id: 'e1',
+        school: 'Fernwick University',
+        degree: 'BSc',
+        field: 'Computer Science',
+        start: '2014-09',
+        end: '2018-06',
+        honors: '',
+        private: true,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
+    certifications: [
+      {
+        id: 'c1',
+        name: 'Cloud Architect',
+        issuer: 'Cloudco',
+        year: '2023',
+        expires: '',
+        link: '',
+        private: false,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
+  };
+  const { sourcesOf } = groundingOf(richer);
+  const bullet = sourcesOf({ part: 'Result', factIds: ['f1'] }) ?? [];
+  for (const row of [
+    'Senior Software Engineer',
+    'Quillfeather Systems, Inc.',
+    'Oslo, Norway',
+    '6 engineers',
+    '2 million users',
+  ]) {
+    expect(bullet).toContain(row);
+  }
+  expect(
+    claimProblem(
+      'As a Senior Software Engineer with 6 engineers, cut the queue backlog by 40 percent',
+      bullet,
+    ),
+  ).toBeNull();
+  expect(
+    claimProblem('As a Principal Engineer, cut the queue backlog by 40 percent', bullet),
+  ).not.toBeNull();
+  // A school or a certification is a source of the summary only.
+  expect(bullet).not.toContain('Fernwick University');
+  const summary = sourcesOf({ part: 'Summary', factIds: [] }) ?? [];
+  expect(summary).toContain('Fernwick University');
+  expect(summary).toContain('Cloud Architect');
+  expect(
+    claimProblem(
+      'Platform engineer with a BSc in Computer Science from Fernwick University',
+      summary,
+    ),
+  ).toBeNull();
+  expect(
+    claimProblem('Platform engineer with a PhD from Fernwick University', summary),
+  ).not.toBeNull();
+  // An empty field adds no source, so a line from before the fields keeps its basis.
+  expect(groundingOf(bank).sourcesOf({ part: 'Result', factIds: ['f1'] })).toEqual(
+    groundingOf({
+      ...bank,
+      roles: [{ ...role, standardTitle: '', location: '', legalName: '' }],
+    }).sourcesOf({ part: 'Result', factIds: ['f1'] }),
+  );
+});

@@ -1,3 +1,5 @@
+import type { Workplace } from '@repo/jobs/contract/applications';
+import type { PayCurrency } from '@repo/jobs/contract/hard-stops';
 import type { Preferences } from '@repo/jobs/contract/jobs';
 
 /**
@@ -8,20 +10,64 @@ import type { Preferences } from '@repo/jobs/contract/jobs';
  * suits.
  */
 
-/** The lists of the preferences that the match reads. */
+/**
+ * The preferences that the match and the fit rating read: the lists of the
+ * match, and the hard stops of `hard-stops.ts`, each set.
+ */
 export type PreferenceLists = Pick<
   Preferences,
   'titleWords' | 'excludedWords' | 'places' | 'remote' | 'leftOut'
->;
+> & {
+  readonly authorizedIn: ReadonlyArray<string>;
+  readonly needsSponsorship: boolean;
+  readonly payFloor: number;
+  readonly payCurrency: PayCurrency;
+  readonly workplaces: ReadonlyArray<Workplace>;
+};
 
-/** The preferences before the owner sets any: every posting suits. */
+/** The preferences before the owner sets any: every posting suits, and nothing is a stop. */
 export const noPreferences: PreferenceLists = {
   titleWords: [],
   excludedWords: [],
   places: [],
   remote: false,
   leftOut: [],
+  authorizedIn: [],
+  needsSponsorship: false,
+  payFloor: 0,
+  payCurrency: 'USD',
+  workplaces: [],
 };
+
+/** The preferences of a record or a row, with each hard stop that is not set read as none. */
+export function preferenceListsOf(
+  stored:
+    | (Pick<PreferenceLists, 'titleWords' | 'excludedWords' | 'places' | 'remote' | 'leftOut'> & {
+        readonly authorizedIn?: ReadonlyArray<string> | null;
+        readonly needsSponsorship?: boolean | null;
+        readonly payFloor?: number | null;
+        readonly payCurrency?: PayCurrency | null;
+        readonly workplaces?: ReadonlyArray<Workplace> | null;
+      })
+    | null
+    | undefined,
+): PreferenceLists {
+  if (!stored) {
+    return noPreferences;
+  }
+  return {
+    titleWords: stored.titleWords,
+    excludedWords: stored.excludedWords,
+    places: stored.places,
+    remote: stored.remote,
+    leftOut: stored.leftOut,
+    authorizedIn: stored.authorizedIn ?? [],
+    needsSponsorship: stored.needsSponsorship ?? false,
+    payFloor: stored.payFloor ?? 0,
+    payCurrency: stored.payCurrency ?? 'USD',
+    workplaces: stored.workplaces ?? [],
+  };
+}
 
 /** What the match reads of a posting. `remote` is the board's own remote mark. */
 export type Candidate = {
@@ -97,4 +143,28 @@ export function cleanList(items: ReadonlyArray<string>): Array<string> {
     }
   }
   return kept;
+}
+
+/**
+ * The preferences with each field that an edit names, and the stored value
+ * of each field it leaves out. The local change and the server both run it.
+ */
+export function editedPreferences(
+  current: PreferenceLists,
+  edit: { readonly [Key in keyof PreferenceLists]?: PreferenceLists[Key] | null },
+): PreferenceLists {
+  const pick = <Key extends keyof PreferenceLists>(key: Key): PreferenceLists[Key] =>
+    edit[key] ?? current[key];
+  return {
+    titleWords: pick('titleWords'),
+    excludedWords: pick('excludedWords'),
+    places: pick('places'),
+    remote: pick('remote'),
+    leftOut: pick('leftOut'),
+    authorizedIn: pick('authorizedIn'),
+    needsSponsorship: pick('needsSponsorship'),
+    payFloor: pick('payFloor'),
+    payCurrency: pick('payCurrency'),
+    workplaces: pick('workplaces'),
+  };
 }

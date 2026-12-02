@@ -127,6 +127,9 @@ feature folder with other parts. The
   API, its settings, and how a feature calls it
 - [The resume check](./resume-check.md): how each resume line is held to its
   facts, and what a refused line becomes
+- [The writing coach](./writing-coach.md): the plain checks of the bank, the
+  suggestion of stronger wording, and the grounding check that keeps it to
+  what the project says
 
 The user journeys walk each user through the screens, one page each:
 

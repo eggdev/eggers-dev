@@ -1,39 +1,46 @@
+import {
+  addCertification,
+  addEducation,
+  certificationRecord,
+  deleteCertification,
+  deleteEducation,
+  editCertification,
+  editEducation,
+  educationRecord,
+} from '@repo/bank/contract/credentials';
+import { bankLimits, monthText as month } from '@repo/bank/contract/limits';
+import {
+  acceptSuggestion,
+  dismissSuggestion,
+  suggestionRecord,
+  suggestWording,
+  suggestWordingJob,
+} from '@repo/bank/contract/suggestions';
+import {
+  addTechnology,
+  confirmTechnology,
+  dismissTechnology,
+  findTechnologiesJob,
+  removeTechnology,
+} from '@repo/bank/contract/technology-commands';
 import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { oneOf, optional, text } from '@repo/sync/contract/fields';
-import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
 
 /**
  * The contract of the knowledge bank: the owner's work as a tree of three
- * levels. A role holds projects, and a project holds facts. Each one is
+ * levels, plus the owner's schools and certifications. A role holds
+ * projects, and a project holds facts. Each one is
  * stored once, and the studio and the public page read the same records.
  * The object pool, the server, the manifest and each tool read this file.
  *
  * The commands take plain values and name each record by its ID, so the
  * Home chat can run the same commands later.
  */
-
-/** The longest value of each text. The fields below, the checks and the screens read them. */
-export const bankLimits = {
-  employer: 120,
-  /** As long as a job's link may be. A stored website is an origin, so it is shorter. */
-  website: 500,
-  title: 160,
-  name: 200,
-  part: 4000,
-  fact: 500,
-  /** The name and the key of a technology, such as "Cloudflare Workers". */
-  technology: 60,
-  /** The passage of a project's text that names a technology the server found. */
-  evidence: 300,
-} as const;
-
-/** A month as the bank stores it: `YYYY-MM`, such as `2024-03`, or '' for none. */
-const month = text({ max: 7 });
 
 /**
  * The employer's website. A command takes a bare domain or a whole link, and
@@ -49,6 +56,19 @@ const roleFields = {
   end: month,
 };
 
+/**
+ * The fields of a role that a recruiter's parser reads, beside the
+ * employer's own title: the industry-standard title, such as "Senior
+ * Software Engineer"; the place of the work, such as "Berlin, Germany" or
+ * "Remote"; and the employer's legal name for a resume, such as "Acme,
+ * Inc.", where '' means the employer as typed.
+ */
+const roleParserFields = {
+  standardTitle: text({ max: bankLimits.title }),
+  location: text({ max: bankLimits.location }),
+  legalName: text({ max: bankLimits.employer }),
+};
+
 const projectFields = {
   name: text({ max: bankLimits.name }),
   context: text({ max: bankLimits.part }),
@@ -57,20 +77,58 @@ const projectFields = {
   learning: text({ max: bankLimits.part }),
 };
 
+/**
+ * The scope of a project, in short lines: the size of the team, the partner
+ * teams, and the users or the scale it reached. A project keeps no dates.
+ */
+const scopeFields = {
+  teamSize: text({ max: bankLimits.scope }),
+  partners: text({ max: bankLimits.scope }),
+  reach: text({ max: bankLimits.scope }),
+};
+
+/** The fields of a role that an add or an edit may name, each one optional. */
+const roleInput = {
+  employer: optional(roleFields.employer),
+  website: optional(website),
+  title: optional(roleFields.title),
+  standardTitle: optional(roleParserFields.standardTitle),
+  location: optional(roleParserFields.location),
+  legalName: optional(roleParserFields.legalName),
+  start: optional(month),
+  end: optional(month),
+};
+
+/** The words and the scope of a project that an add or an edit may name, each one optional. */
+const projectInput = {
+  name: optional(projectFields.name),
+  context: optional(projectFields.context),
+  action: optional(projectFields.action),
+  result: optional(projectFields.result),
+  learning: optional(projectFields.learning),
+  teamSize: optional(scopeFields.teamSize),
+  partners: optional(scopeFields.partners),
+  reach: optional(scopeFields.reach),
+};
+
 const factText = text({ max: bankLimits.fact });
 
 /**
  * A role: a time of work at one employer. An empty `start` is not set yet.
  * An empty `end` means the owner works there now. A role that the owner
  * marked "Private" keeps itself, its projects and their facts off the public
- * page. Dates are ISO strings. `website` came after the first release, so a
- * record that a device saved before it has none: read a missing one as ''.
+ * page. Dates are ISO strings. `website`, `standardTitle`, `location` and
+ * `legalName` came after the first release, so a record that a device saved
+ * before them has none: read a missing one as ''.
  */
 export const roleRecord = record('Role', {
   fields: {
     id: 'string',
     ...roleFields,
     website: optional(website),
+    standardTitle: optional(roleParserFields.standardTitle),
+    location: optional(roleParserFields.location),
+    legalName: optional(roleParserFields.legalName),
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
@@ -85,12 +143,17 @@ export type Role = RowOf<typeof roleRecord>;
  * project keeps itself and its facts off the public page. `active` is the
  * switch "Actively working on", which puts the project first among the
  * latest. It came after the first release, so read a missing one as false.
+ * The scope came later too: read a missing `teamSize`, `partners` or `reach`
+ * as ''.
  */
 export const projectRecord = record('Project', {
   fields: {
     id: 'string',
     roleId: 'string',
     ...projectFields,
+    teamSize: optional(scopeFields.teamSize),
+    partners: optional(scopeFields.partners),
+    reach: optional(scopeFields.reach),
     active: 'boolean?',
     private: 'boolean',
     createdAt: 'string',
@@ -151,8 +214,9 @@ export type ProjectTechnology = RowOf<typeof technologyRecord>;
 /** The ID of the technology with this key on this project. */
 export const technologyIdOf = (projectId: string, key: string) => `${projectId}:${key}`;
 
-/** The kinds of record in the bank, as `bank/mark-private` names them. */
-export type BankKind = 'role' | 'project' | 'fact';
+/** The kinds of record in the bank that the owner may mark "Private", as `bank/mark-private` names them. */
+export const bankKinds = ['role', 'project', 'fact', 'education', 'certification'] as const;
+export type BankKind = (typeof bankKinds)[number];
 
 /**
  * Adds a role. A field left out starts empty, and the role starts as one
@@ -162,11 +226,7 @@ export type BankKind = 'role' | 'project' | 'fact';
 export const addRole = command('bank/add-role', {
   input: {
     id: 'new-id',
-    employer: optional(roleFields.employer),
-    website: optional(website),
-    title: optional(roleFields.title),
-    start: optional(month),
-    end: optional(month),
+    ...roleInput,
     at: 'now',
   },
   waits: 'local',
@@ -182,11 +242,7 @@ export const addRole = command('bank/add-role', {
 export const editRole = command('bank/edit-role', {
   input: {
     id: 'string',
-    employer: optional(roleFields.employer),
-    website: optional(website),
-    title: optional(roleFields.title),
-    start: optional(month),
-    end: optional(month),
+    ...roleInput,
     at: 'now',
   },
   waits: 'local',
@@ -210,11 +266,7 @@ export const addProject = command('bank/add-project', {
   input: {
     id: 'new-id',
     roleId: 'string',
-    name: optional(projectFields.name),
-    context: optional(projectFields.context),
-    action: optional(projectFields.action),
-    result: optional(projectFields.result),
-    learning: optional(projectFields.learning),
+    ...projectInput,
     at: 'now',
   },
   waits: 'local',
@@ -223,19 +275,15 @@ export const addProject = command('bank/add-project', {
 });
 
 /**
- * Changes the name, the parts, the role or the switch "Actively working on"
- * of a project. A field left out keeps its value. A `roleId` of '' moves the
+ * Changes the name, the parts, the scope, the role or the switch "Actively
+ * working on" of a project. A field left out keeps its value. A `roleId` of '' moves the
  * project to no employer.
  */
 export const editProject = command('bank/edit-project', {
   input: {
     id: 'string',
     roleId: 'string?',
-    name: optional(projectFields.name),
-    context: optional(projectFields.context),
-    action: optional(projectFields.action),
-    result: optional(projectFields.result),
-    learning: optional(projectFields.learning),
+    ...projectInput,
     active: 'boolean?',
     at: 'now',
   },
@@ -277,13 +325,14 @@ export const deleteFact = command('bank/delete-fact', {
 });
 
 /**
- * Marks a role, a project or a fact "Private", or public again. It touches
+ * Marks a role, a project, a fact, a school or a certification "Private",
+ * or public again. It touches
  * the invariant that nothing private reaches the public page, so the screen
  * waits for the server and shows the mark as pending until it answers.
  */
 export const markPrivate = command('bank/mark-private', {
   input: {
-    record: oneOf('role', 'project', 'fact'),
+    record: oneOf(...bankKinds),
     id: 'string',
     private: 'boolean',
     at: 'now',
@@ -291,59 +340,6 @@ export const markPrivate = command('bank/mark-private', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-});
-
-/**
- * Adds a technology that the owner typed to a project, as confirmed. `key`
- * is `technologyOf(name).key`, which the screen and the server both work
- * out. A technology the project holds already, in any state, becomes a
- * confirmed one. The server refuses a key that is not the key of the name.
- */
-export const addTechnology = command('bank/add-technology', {
-  input: { projectId: 'string', key: technologyText, name: technologyText, at: 'now' },
-  waits: 'local',
-  access: 'organization',
-  refuses: ['invalid-value'],
-});
-
-/** Confirms a suggested technology, so it counts. A confirmed one stays as it is. */
-export const confirmTechnology = command('bank/confirm-technology', {
-  input: { id: 'string', at: 'now' },
-  waits: 'local',
-  access: 'organization',
-  refuses: [],
-});
-
-/**
- * Dismisses a suggested technology. The bank remembers it, so the server
- * never suggests it again. A confirmed one stays: the owner removes it.
- */
-export const dismissTechnology = command('bank/dismiss-technology', {
-  input: { id: 'string', at: 'now' },
-  waits: 'local',
-  access: 'organization',
-  refuses: [],
-});
-
-/**
- * Removes a confirmed technology from a project. The bank remembers it as
- * dismissed, so the server does not suggest it again; the owner may add it
- * again by typing it.
- */
-export const removeTechnology = command('bank/remove-technology', {
-  input: { id: 'string', at: 'now' },
-  waits: 'local',
-  access: 'organization',
-  refuses: [],
-});
-
-/**
- * Finds the technologies in the text and the facts of one project, and
- * writes each new one as a suggestion. A change to the text or the facts
- * asks for it, after a pause, so a run of edits asks once.
- */
-export const findTechnologiesJob = job('bank/find-technologies', {
-  payload: { projectId: 'string' },
 });
 
 /**
@@ -358,7 +354,15 @@ export const readPublicBank = route('bank/read-public', {
 });
 
 export const bankContract = defineContract('bank', {
-  records: [roleRecord, projectRecord, factRecord, technologyRecord],
+  records: [
+    roleRecord,
+    projectRecord,
+    factRecord,
+    technologyRecord,
+    educationRecord,
+    certificationRecord,
+    suggestionRecord,
+  ],
   commands: [
     addRole,
     editRole,
@@ -374,8 +378,17 @@ export const bankContract = defineContract('bank', {
     confirmTechnology,
     dismissTechnology,
     removeTechnology,
+    addEducation,
+    editEducation,
+    deleteEducation,
+    addCertification,
+    editCertification,
+    deleteCertification,
+    suggestWording,
+    acceptSuggestion,
+    dismissSuggestion,
   ],
   loads: [],
-  jobs: [findTechnologiesJob],
+  jobs: [findTechnologiesJob, suggestWordingJob],
   routes: [readPublicBank],
 });

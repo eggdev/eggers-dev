@@ -13,6 +13,7 @@ import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeDocx } from '@features/studio/components/resume-export-docx';
 import { resumePdf } from '@features/studio/components/resume-export-pdf';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
 import { basisOf } from '@repo/jobs/contract/resume-grounding';
@@ -65,11 +66,47 @@ const chip = (projectId: string, key: string, name: string): ProjectTechnology =
   updatedAt: at,
 });
 
+const school = (
+  id: string,
+  name: string,
+  degree: string,
+  field: string,
+  start: string,
+  end: string,
+): Education => ({
+  id,
+  school: name,
+  degree,
+  field,
+  start,
+  end,
+  honors: '',
+  private: id === 'e-uni',
+  createdAt: at,
+  updatedAt: at,
+});
+const certification = (id: string, name: string, issuer: string, year: string): Certification => ({
+  id,
+  name,
+  issuer,
+  year,
+  expires: '',
+  link: '',
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+});
+
 const sources: ResumeSources = {
   tree: bankTree(
     [
       role('r-old', 'Engineer', 'Brindlewood Maps', '2018-02', '2020-12'),
-      role('r-now', 'Platform Engineer', 'Quillfeather Systems', '2021-03'),
+      {
+        ...role('r-now', 'Platform Engineer', 'Quillfeather Systems', '2021-03'),
+        standardTitle: 'Senior Software Engineer',
+        legalName: 'Quillfeather Systems, Inc.',
+        location: 'Oslo, Norway',
+      },
     ],
     [
       project('p-queue', 'r-now', 'Payments queue'),
@@ -99,6 +136,16 @@ const sources: ResumeSources = {
     phone: '+47 555 0100',
     place: 'Oslo, Norway',
     links: [{ label: 'LinkedIn', url: 'https://www.linkedin.com/in/ada-example' }],
+  },
+  credentials: {
+    education: [
+      school('e-uni', 'Fernwick University', 'BSc', 'Computer Science', '2014-09', '2018-06'),
+      school('e-blank', ' ', '', 'Physics', '', ''),
+    ],
+    certifications: [
+      certification('c-old', 'Kafka Developer', '', '2021'),
+      certification('c-new', 'Cloud Architect', 'Cloudco', '2023'),
+    ],
   },
 };
 
@@ -153,9 +200,10 @@ const document = resumeDocumentOf(
   sources.profile,
   resumeSections(lines, sources),
   skillsOf(resumeSections(lines, sources), sources, ['go']),
+  sources.credentials,
 );
 
-test('the plain text has the header in the body and the standard headings, with each role’s employer and dates', () => {
+test('the plain text has the header in the body and the standard headings, with each role’s standard title, legal name, place and dates, then the schools and certifications', () => {
   expect(resumeText(document)).toBe(
     [
       'Ada Example',
@@ -165,8 +213,8 @@ test('the plain text has the header in the body and the standard headings, with 
       'Platform engineer who keeps queues fast',
       '',
       'EXPERIENCE',
-      'Platform Engineer',
-      'Quillfeather Systems | Mar 2021 – Present',
+      'Senior Software Engineer (Platform Engineer)',
+      'Quillfeather Systems, Inc. | Oslo, Norway | Mar 2021 – Present',
       '• Reduced the queue backlog 40% in one quarter on PostgreSQL',
       '',
       'Engineer',
@@ -176,6 +224,14 @@ test('the plain text has the header in the body and the standard headings, with 
       'PROJECTS',
       'Conference talk',
       '• Spoke about queues at a regional conference.',
+      '',
+      'EDUCATION',
+      'Fernwick University',
+      'BSc, Computer Science | Sep 2014 – Jun 2018',
+      '',
+      'CERTIFICATIONS',
+      'Cloud Architect | Cloudco | 2023',
+      'Kafka Developer | 2021',
       '',
       'SKILLS',
       'Go, Kafka, PostgreSQL',
@@ -205,13 +261,19 @@ test('the PDF is selectable text in reading order, with the headings, standard f
     'Summary',
     'Platform engineer who keeps queues fast',
     'Experience',
-    'Platform Engineer',
-    'Quillfeather Systems | Mar 2021 – Present',
+    'Senior Software Engineer (Platform Engineer)',
+    'Quillfeather Systems, Inc. | Oslo, Norway | Mar 2021 – Present',
     'Reduced the queue backlog 40% in one quarter on PostgreSQL',
     'Engineer',
     'Moved tile rendering to a queue.',
     'Projects',
     'Conference talk',
+    'Education',
+    'Fernwick University',
+    'BSc, Computer Science | Sep 2014 – Jun 2018',
+    'Certifications',
+    'Cloud Architect | Cloudco | 2023',
+    'Kafka Developer | 2021',
     'Skills',
     'Go, Kafka, PostgreSQL',
   ];
@@ -265,6 +327,8 @@ test('the DOCX has the same structure: heading styles, real list bullets, no tab
     'Summary',
     'Experience',
     'Projects',
+    'Education',
+    'Certifications',
     'Skills',
   ]);
   expect(paragraphs.filter((p) => p.bullet).map((p) => p.text)).toEqual([
@@ -273,6 +337,15 @@ test('the DOCX has the same structure: heading styles, real list bullets, no tab
     'Spoke about queues at a regional conference.',
   ]);
   expect(paragraphs[0]?.text).toBe('Ada Example');
+  const texts = paragraphs.map((p) => p.text);
+  expect(texts.slice(texts.indexOf('Education'), texts.indexOf('Skills'))).toEqual([
+    'Education',
+    'Fernwick University',
+    'BSc, Computer Science | Sep 2014 – Jun 2018',
+    'Certifications',
+    'Cloud Architect | Cloudco | 2023',
+    'Kafka Developer | 2021',
+  ]);
 });
 
 test('coverage scores found 1, unclear 0.5 and missing 0, offers a bank fact for a missing item and never for a gap', () => {
