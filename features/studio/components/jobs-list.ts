@@ -70,6 +70,59 @@ export function orderOf(id: string | undefined): JobOrder {
 }
 
 const hour = 60 * 60 * 1000;
+const minute = 60_000;
+
+/**
+ * How long ago a time was, short at any age so it fits the end of a list
+ * row: "just now", "35m ago", "5h ago", "12d ago", "3mo ago", "2y ago". A
+ * time a little ahead of the clock reads as now.
+ */
+function agoOf(time: number, now: number): string {
+  const age = Math.max(0, now - time);
+  const days = Math.floor(age / (24 * hour));
+  if (age < minute) {
+    return 'just now';
+  }
+  if (age < hour) {
+    return `${Math.floor(age / minute)}m ago`;
+  }
+  if (days < 1) {
+    return `${Math.floor(age / hour)}h ago`;
+  }
+  if (days < 60) {
+    return `${days}d ago`;
+  }
+  return days < 365 ? `${Math.floor(days / 30)}mo ago` : `${Math.floor(days / 365)}y ago`;
+}
+
+/** "Posted 5h ago", from the board's own time of a posting, or '' for a job with none. */
+export function postedLabel(iso: string | null | undefined, now: number): string {
+  const posted = Date.parse(iso ?? '');
+  return Number.isNaN(posted) ? '' : `Posted ${agoOf(posted, now)}`;
+}
+
+/**
+ * The age of a job, said honestly: "Posted 5h ago" when its board gives the
+ * time, else "Seen 5h ago" from when the studio found it, and "Added 5h ago"
+ * for a job the owner typed.
+ */
+export function ageLabel(job: Job, now: number): string {
+  const posted = postedLabel(job.postedAt, now);
+  if (posted) {
+    return posted;
+  }
+  const found = Date.parse(job.foundAt);
+  if (Number.isNaN(found)) {
+    return '';
+  }
+  return `${job.source === 'typed' ? 'Added' : 'Seen'} ${agoOf(found, now)}`;
+}
+
+/** Whether a job's deadline to apply is still ahead. */
+export function closesAhead(job: Job, now: number): boolean {
+  const closes = Date.parse(job.closesAt ?? '');
+  return !Number.isNaN(closes) && closes > now;
+}
 
 /** How long a posting counts as fresh: the first 72 hours, while an application is among the first. */
 const freshFor = 72 * hour;

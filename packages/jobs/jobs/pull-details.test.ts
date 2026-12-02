@@ -70,6 +70,7 @@ test('a pull and a read of one posting keep the time it went up and the details 
   const byCompany = new Map(after.jobs.map((job) => [job.company, job]));
   expect(byCompany.get('Ottermile')).toMatchObject({
     postedAt: new Date(1_763_600_000_000).toISOString(),
+    closesAt: '',
     workplace: 'Remote',
     employment: 'Full-time',
     pay: '70,000–90,000 EUR a year',
@@ -83,6 +84,7 @@ test('a pull and a read of one posting keep the time it went up and the details 
   });
   expect(byCompany.get('fernwick')).toMatchObject({
     postedAt: '2026-11-18T13:30:00.000Z',
+    closesAt: '2027-01-05T07:45:00.000Z',
     department: 'Engineering',
     pay: '120,000–150,000 USD',
   });

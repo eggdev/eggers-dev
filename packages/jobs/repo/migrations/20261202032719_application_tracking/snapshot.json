@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "539d1a2d-fef3-47da-b515-2d113a7d39fe",
+  "id": "74898463-2110-41ff-9cd5-3c25d9a1ad04",
   "prevIds": [
     "6ea97f5a-d9a9-4aa3-8d25-dac559014a0c"
   ],
@@ -615,6 +615,16 @@
     {
       "table": "jobs_jobs",
       "name": "posted_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "jobs_jobs",
+      "name": "closes_at",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,

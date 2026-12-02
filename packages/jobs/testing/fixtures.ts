@@ -22,6 +22,7 @@ export function greenhouseJson(name: string, postings: ReadonlyArray<FakePosting
       title: posting.title,
       updated_at: '2026-11-20T09:00:00-05:00',
       first_published: '2026-11-18T08:30:00-05:00',
+      application_deadline: '2027-01-05T02:45:00-05:00',
       requisition_id: null,
       location: { name: posting.place },
       absolute_url: `https://job-boards.greenhouse.io/${name}/jobs/${posting.id}`,

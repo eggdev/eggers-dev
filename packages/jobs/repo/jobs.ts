@@ -101,6 +101,7 @@ export function jobToRecord(row: JobRow): Job {
     foundAt: row.foundAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     postedAt: iso(row.postedAt),
+    closesAt: iso(row.closesAt),
     workplace: oneOf(['', ...workplaces] as const, row.workplace),
     employment: row.employment,
     department: row.department,
@@ -133,6 +134,7 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
     foundAt: new Date(record.foundAt),
     updatedAt: new Date(record.updatedAt),
     postedAt: dateOf(record.postedAt ?? ''),
+    closesAt: dateOf(record.closesAt ?? ''),
     workplace: record.workplace ?? '',
     employment: record.employment ?? '',
     department: record.department ?? '',
@@ -148,6 +150,7 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
 /** The fields of a new job that its posting or the owner has not set: no details, not applied. */
 export const unappliedJob = {
   postedAt: null,
+  closesAt: null,
   workplace: '',
   employment: '',
   department: '',

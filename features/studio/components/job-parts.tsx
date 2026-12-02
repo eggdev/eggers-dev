@@ -1,10 +1,10 @@
-import { isFresh } from '@features/studio/components/jobs-list';
+import { ageLabel, closesAhead, isFresh } from '@features/studio/components/jobs-list';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { ListLink } from '@repo/design-system/ui/list';
 import { Select } from '@repo/design-system/ui/select';
 import { Text } from '@repo/design-system/ui/text';
-import { followUpDue } from '@repo/jobs/contract/application-summary';
+import { applied, followUpDue } from '@repo/jobs/contract/application-summary';
 import { stages } from '@repo/jobs/contract/applications';
 import type { Stage } from '@repo/jobs/contract/applications';
 import { problemSentences } from '@repo/jobs/contract/boards';
@@ -74,29 +74,6 @@ export function timeLabel(iso: string): string {
   return iso ? timeFormat.format(new Date(iso)) : '';
 }
 
-const minute = 60_000;
-const hour = 60 * minute;
-
-/**
- * How long ago a posting went up, such as "Posted 5h ago", from its board's
- * own time, or '' for a job with none. Past 30 days it names the day.
- */
-export function postedLabel(iso: string | null | undefined, now: number): string {
-  const posted = Date.parse(iso ?? '');
-  if (Number.isNaN(posted)) {
-    return '';
-  }
-  const age = Math.max(0, now - posted);
-  if (age < hour) {
-    return age < minute ? 'Posted just now' : `Posted ${Math.floor(age / minute)}m ago`;
-  }
-  if (age < 24 * hour) {
-    return `Posted ${Math.floor(age / hour)}h ago`;
-  }
-  const days = Math.floor(age / (24 * hour));
-  return days <= 30 ? `Posted ${days}d ago` : `Posted ${dayLabel(iso ?? '')}`;
-}
-
 /** "1 job board" or "3 job boards". */
 export function boardsLabel(count: number): string {
   return count === 1 ? '1 job board' : `${count} job boards`;
@@ -154,9 +131,10 @@ function fitLabel(fit: Fit | undefined): string {
 /**
  * One job in the list: the title over its company and place, the score and
  * the recommendation of its fit rating when it has one, how long ago its
- * posting went up (or the day it was found), and its stage as a select at
+ * posting went up (or when the studio saw it), and its stage as a select at
  * the end of the row, beside the link. A fresh posting, a follow-up that is
- * due, a job that left its board, and a job the server still reads, say so.
+ * due, a deadline ahead, a job that left its board, and a job the server
+ * still reads, say so.
  */
 export function JobListRow({
   job,
@@ -174,9 +152,9 @@ export function JobListRow({
   const due = followUpDue(job, now);
   // A fresh posting matters until the owner applies.
   const fresh = isFresh(job, now) && (job.stage === 'Found' || job.stage === 'Saved');
-  const posted = postedLabel(job.postedAt, now);
-  const when = posted || `Found ${dayLabel(job.foundAt)}`;
+  const when = ageLabel(job, now);
   const marks = [
+    ...(closesAhead(job, now) && !applied(job) ? [`Closes ${dayLabel(job.closesAt ?? '')}`] : []),
     ...(job.listed ? [] : ['No longer listed']),
     ...(job.readState === 'failed' ? ['Could not read the posting'] : []),
   ];
@@ -218,9 +196,9 @@ export function JobListRow({
             <Text variant="caption" tone="muted" numberOfLines={1} className="min-w-0 shrink">
               {jobLine(job) || job.url}
             </Text>
-            {posted ? (
+            {when ? (
               <Text variant="caption" tone="subtle" className="shrink-0 desktop:hidden">
-                {posted.replace('Posted ', '')}
+                {when}
               </Text>
             ) : null}
             {marks.length > 0 ? (

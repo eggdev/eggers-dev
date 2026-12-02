@@ -47,7 +47,7 @@ function ContactFields({
   return (
     <View className="gap-4">
       <SavedField
-        label="Name"
+        label="Contact name"
         value={contact.name}
         problemOf={(text) => (text.trim() === '' ? 'Type the name of the contact.' : undefined)}
         save={(name) => save({ name })}
@@ -69,7 +69,7 @@ function ContactFields({
         />
       </View>
       <SavedField
-        label="Email"
+        label="Contact email"
         value={contact.email}
         problemOf={emailProblem}
         save={(email) => save({ email })}

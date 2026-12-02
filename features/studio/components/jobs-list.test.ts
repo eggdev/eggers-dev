@@ -7,7 +7,10 @@ import {
   freshUnratedRank,
   isFresh,
   orderOf,
+  ageLabel,
+  closesAhead,
   orderedJobs,
+  postedLabel,
   searchWords,
   shownJobs,
 } from '@features/studio/components/jobs-list';
@@ -123,4 +126,27 @@ test('a posting is fresh for 72 hours after its board says it went up, and a typ
   expect(isFresh({ ...base, postedAt: hoursAgo(71) }, now)).toBe(true);
   expect(isFresh({ ...base, postedAt: hoursAgo(73) }, now)).toBe(false);
   expect(isFresh({ ...base, source: 'typed', foundAt: hoursAgo(1) }, now)).toBe(false);
+});
+
+test('the age of a posting stays short at any age, and a job with no posting time has none', () => {
+  expect(postedLabel(hoursAgo(0), now)).toBe('Posted just now');
+  expect(postedLabel(hoursAgo(0.5), now)).toBe('Posted 30m ago');
+  expect(postedLabel(hoursAgo(5), now)).toBe('Posted 5h ago');
+  expect(postedLabel(hoursAgo(24 * 3), now)).toBe('Posted 3d ago');
+  expect(postedLabel(hoursAgo(24 * 90), now)).toBe('Posted 3mo ago');
+  expect(postedLabel(hoursAgo(24 * 800), now)).toBe('Posted 2y ago');
+  // A time a little ahead of the clock reads as now.
+  expect(postedLabel(hoursAgo(-1), now)).toBe('Posted just now');
+  expect(postedLabel('', now)).toBe('');
+});
+
+test('a job with no posting time says when the studio saw it, or when the owner added it', () => {
+  expect(ageLabel({ ...base, postedAt: hoursAgo(2), foundAt: hoursAgo(1) }, now)).toBe(
+    'Posted 2h ago',
+  );
+  expect(ageLabel({ ...base, foundAt: hoursAgo(3) }, now)).toBe('Seen 3h ago');
+  expect(ageLabel({ ...base, source: 'typed', foundAt: hoursAgo(26) }, now)).toBe('Added 1d ago');
+  expect(closesAhead({ ...base, closesAt: hoursAgo(-48) }, now)).toBe(true);
+  expect(closesAhead({ ...base, closesAt: hoursAgo(1) }, now)).toBe(false);
+  expect(closesAhead(base, now)).toBe(false);
 });

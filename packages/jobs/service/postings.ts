@@ -26,7 +26,9 @@ import { Option, Schema } from 'effect';
  *
  * - Greenhouse Job Board API: `GET boards-api.greenhouse.io/v1/boards/<name>/jobs?content=true`
  *   gives `jobs`, each with `id`, `title`, `location.name`, `absolute_url`, `updated_at`,
- *   `first_published`, `departments` and `content`, which is HTML written as entities.
+ *   `departments` and `content`, which is HTML written as entities. The documentation
+ *   names `first_published` and `application_deadline` only on one job, but the list
+ *   sends them too (checked on four boards, December 2026), so one read a pull suffices.
  *   One job is `.../jobs/<ID>`; with `pay_transparency=true` it adds `pay_input_ranges`,
  *   each with `min_cents`, `max_cents` and `currency_type`.
  * - Lever Postings API: `GET api.lever.co/v0/postings/<name>?mode=json` gives a list, each
@@ -57,6 +59,8 @@ export type Posting = {
   readonly remote: boolean;
   /** When the board says the posting went up, as an ISO time, or ''. */
   readonly postedAt: string;
+  /** The last day to apply that the board gives, as an ISO time, or ''. */
+  readonly closesAt: string;
   readonly workplace: Workplace | '';
   /** The kind of employment, such as "Full-time", or ''. */
   readonly employment: string;
@@ -75,6 +79,7 @@ const greenhouseJob = Schema.Struct({
   content: maybe(Schema.String),
   updated_at: maybe(Schema.String),
   first_published: maybe(Schema.String),
+  application_deadline: maybe(Schema.String),
   departments: maybe(Schema.Array(Schema.Struct({ name: maybe(Schema.String) }))),
   pay_input_ranges: maybe(
     Schema.Array(
@@ -169,7 +174,9 @@ function fromGreenhouse(job: typeof greenhouseJob.Type): Posting | undefined {
     // The content is HTML written as entities: decode it once to get the HTML.
     posting: textOf(decodeEntities(job.content ?? '')),
     remote: false,
-    postedAt: timeOf(job.first_published) || timeOf(job.updated_at),
+    // `updated_at` moves with each edit, so it never stands in for the time a posting went up.
+    postedAt: timeOf(job.first_published),
+    closesAt: timeOf(job.application_deadline),
     workplace: workplaceOfPlace(place),
     employment: '',
     department: line(job.departments?.[0]?.name ?? '', applicationLimits.department),
@@ -203,6 +210,7 @@ function fromLever(job: typeof leverPosting.Type): Posting | undefined {
     posting: plainText([description, ...lists, job.additionalPlain ?? ''].join('\n\n')),
     remote: job.workplaceType === 'remote',
     postedAt: timeOf(job.createdAt),
+    closesAt: '',
     workplace: leverWorkplaces[job.workplaceType ?? ''] ?? '',
     employment: line(job.categories?.commitment ?? '', applicationLimits.employment),
     department: line(
@@ -234,6 +242,7 @@ function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
       : textOf(job.descriptionHtml ?? ''),
     remote: job.isRemote === true || job.workplaceType === 'Remote',
     postedAt: timeOf(job.publishedAt),
+    closesAt: '',
     workplace: ashbyWorkplaces[job.workplaceType ?? ''] ?? (job.isRemote === true ? 'Remote' : ''),
     employment: ashbyEmployment[job.employmentType ?? ''] ?? '',
     department: line(job.department ?? job.team ?? '', applicationLimits.department),

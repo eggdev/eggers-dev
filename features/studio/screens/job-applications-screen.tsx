@@ -39,7 +39,10 @@ function Row({
   readonly bar?: number;
 }) {
   return (
-    <View role="listitem" className="gap-1.5 border-b border-line py-2.5">
+    <View
+      role="listitem"
+      className={bar === undefined ? 'gap-1.5 border-b border-line py-2.5' : 'gap-1.5 py-2'}
+    >
       <View className="flex-row items-baseline justify-between gap-3">
         <Text variant="caption">{label}</Text>
         <Text variant="caption" className="font-medium tabular-nums">

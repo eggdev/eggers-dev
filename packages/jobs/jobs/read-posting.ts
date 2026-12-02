@@ -69,6 +69,7 @@ export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationI
           posting: current.posting || posting.posting,
           url: posting.url || current.url,
           postedAt: posting.postedAt === '' ? null : new Date(posting.postedAt),
+          closesAt: posting.closesAt === '' ? null : new Date(posting.closesAt),
           workplace: posting.workplace,
           employment: posting.employment,
           department: posting.department,

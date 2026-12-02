@@ -14,6 +14,7 @@ CREATE TABLE `jobs_contacts` (
 );
 --> statement-breakpoint
 ALTER TABLE `jobs_jobs` ADD `posted_at` integer;--> statement-breakpoint
+ALTER TABLE `jobs_jobs` ADD `closes_at` integer;--> statement-breakpoint
 ALTER TABLE `jobs_jobs` ADD `workplace` text DEFAULT '' NOT NULL;--> statement-breakpoint
 ALTER TABLE `jobs_jobs` ADD `employment` text DEFAULT '' NOT NULL;--> statement-breakpoint
 ALTER TABLE `jobs_jobs` ADD `department` text DEFAULT '' NOT NULL;--> statement-breakpoint

@@ -27,6 +27,7 @@ function boardFields(posting: Posting, fallbackUrl: string) {
     posting: posting.posting,
     url: posting.url || fallbackUrl,
     postedAt: posting.postedAt === '' ? null : new Date(posting.postedAt),
+    closesAt: posting.closesAt === '' ? null : new Date(posting.closesAt),
     workplace: posting.workplace,
     employment: posting.employment,
     department: posting.department,
@@ -42,6 +43,7 @@ function changes(job: JobRow, fields: ReturnType<typeof boardFields>, companyId:
     job.posting !== fields.posting ||
     job.url !== fields.url ||
     job.postedAt?.getTime() !== fields.postedAt?.getTime() ||
+    job.closesAt?.getTime() !== fields.closesAt?.getTime() ||
     job.workplace !== fields.workplace ||
     job.employment !== fields.employment ||
     job.department !== fields.department ||

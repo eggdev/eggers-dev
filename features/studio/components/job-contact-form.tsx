@@ -123,7 +123,7 @@ export function AddContactForm({
     <View className="gap-5 rounded-surface border border-line bg-surface-raised p-4">
       <TextField
         ref={nameField}
-        label="Name"
+        label="Contact name"
         value={draft.name}
         error={shown.name}
         onChangeText={set('name')}
@@ -148,7 +148,7 @@ export function AddContactForm({
       </View>
       <TextField
         ref={emailField}
-        label="Email"
+        label="Contact email"
         hint="Optional."
         value={draft.email}
         error={shown.email}

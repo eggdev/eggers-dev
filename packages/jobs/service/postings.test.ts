@@ -31,6 +31,7 @@ test('Greenhouse postings come from their escaped HTML as plain text', () => {
     posting: 'Build the ledger service.\n\n• Rust & Go\n\n• On call 1 week in 6\n\nApply',
     remote: false,
     postedAt: '2026-11-18T13:30:00.000Z',
+    closesAt: '2027-01-05T07:45:00.000Z',
     workplace: '',
     employment: '',
     department: 'Engineering',
@@ -60,19 +61,22 @@ test('each board gives the time a posting went up and its details, and nothing i
     department: 'Engineering',
     pay: '€80K – €100K',
   });
-  // A Greenhouse job with no publish time falls back to its update time; a remote place says so.
+  // A Greenhouse job with no publish time has none: its update time moves with each edit.
   const json = greenhouseJson('fernwick', [{ ...posting, place: 'Remote, US' }]);
   const bare = {
-    jobs: json.jobs.map(({ first_published: _first, pay_input_ranges: _pay, ...job }) => job),
+    jobs: json.jobs.map(
+      ({
+        first_published: _first,
+        application_deadline: _deadline,
+        pay_input_ranges: _pay,
+        ...job
+      }) => job,
+    ),
   };
   const [greenhouse] = postingsOf(board('boards.greenhouse.io/fernwick'), bare) ?? [];
-  expect(greenhouse).toMatchObject({
-    postedAt: '2026-11-20T14:00:00.000Z',
-    workplace: 'Remote',
-    pay: '',
-  });
+  expect(greenhouse).toMatchObject({ postedAt: '', closesAt: '', workplace: 'Remote', pay: '' });
   // A time that is not one is no time at all.
-  const odd = { jobs: [{ ...bare.jobs[0], updated_at: 'soon' }] };
+  const odd = { jobs: [{ ...bare.jobs[0], first_published: 'soon' }] };
   expect(postingsOf(board('boards.greenhouse.io/fernwick'), odd)?.[0]?.postedAt).toBe('');
 });
 

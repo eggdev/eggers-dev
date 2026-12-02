@@ -1,7 +1,7 @@
 import { SavedField } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
-import { dayLabel, postedLabel } from '@features/studio/components/job-parts';
-import { isFresh } from '@features/studio/components/jobs-list';
+import { dayLabel } from '@features/studio/components/job-parts';
+import { closesAhead, isFresh, postedLabel } from '@features/studio/components/jobs-list';
 import { Button } from '@repo/design-system/ui/button';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { Select } from '@repo/design-system/ui/select';
@@ -56,12 +56,14 @@ export function dateProblem(text: string): string | undefined {
 
 /**
  * One line of what the board says about the posting: how long ago it went
- * up, the workplace, the kind of employment, the team and the pay. A fresh
+ * up, its deadline to apply, the workplace, the kind of employment, the
+ * team and the pay. A fresh
  * posting says so, since applying in its first 72 hours counts.
  */
 export function PostingDetails({ job, now }: { readonly job: Job; readonly now: number }) {
   const posted = postedLabel(job.postedAt, now);
-  const details = [posted, job.workplace, job.employment, job.department]
+  const closes = closesAhead(job, now) ? `Closes ${dayLabel(job.closesAt ?? '')}` : '';
+  const details = [posted, closes, job.workplace, job.employment, job.department]
     .map((part) => part?.trim() ?? '')
     .filter(Boolean);
   const pay = job.pay?.trim() ?? '';
@@ -146,7 +148,7 @@ function FollowUp({
       <View className="flex-row flex-wrap items-center gap-3">
         {due ? (
           <Text variant="caption" tone="danger" className="font-medium" role="status">
-            {`Follow-up due since ${dayLabel(job.followUpAt)}`}
+            Follow-up due
           </Text>
         ) : null}
         <Button size="small" onPress={() => save({ followUpAt: '' })}>

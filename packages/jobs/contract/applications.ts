@@ -65,12 +65,13 @@ const day = 24 * 60 * 60 * 1000;
 
 /**
  * The details of a posting that its board gives, on the Job record:
- * `postedAt` is the board's own time of the posting, '' for a typed job and
- * a board that gives none. They came after the first release, so a client
+ * `postedAt` is the board's own time of the posting and `closesAt` the last
+ * day to apply, each '' for a typed job and a board that gives none. They came after the first release, so a client
  * reads a missing one as empty.
  */
 export const postingFields = {
   postedAt: 'string?',
+  closesAt: 'string?',
   workplace: optional(oneOf('', ...workplaces)),
   employment: optional(text({ max: applicationLimits.employment })),
   department: optional(text({ max: applicationLimits.department })),

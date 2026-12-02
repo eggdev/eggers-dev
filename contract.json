@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "0ade53cf8aec5aeb",
+  "digest": "753414078db49d73",
   "since": "f6479a010feabc05",
   "breaks": [],
   "records": [
@@ -127,6 +127,7 @@
             "values": ["", "cold", "other", "recruiter", "referral"]
           }
         },
+        "closesAt": "string?",
         "company": {
           "kind": "string",
           "min": 0,

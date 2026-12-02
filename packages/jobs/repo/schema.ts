@@ -70,7 +70,8 @@ export type StageStep = { readonly stage: Stage; readonly at: string };
 /**
  * The jobs. A posting key names one posting on one board, so an organization
  * holds each posting once. A typed job has the key ''. `posted_at` is the
- * board's own time of the posting, and null when it gives none. The
+ * board's own time of the posting, and `closes_at` its deadline to apply,
+ * each null when the board gives none. The
  * application columns came later, each with a default, so a job from before
  * them reads as not applied.
  */
@@ -94,6 +95,7 @@ export const jobsJobs = sqliteTable(
     foundAt: at('found_at').notNull(),
     updatedAt: at('updated_at').notNull(),
     postedAt: at('posted_at'),
+    closesAt: at('closes_at'),
     workplace: text('workplace').notNull().default(''),
     employment: text('employment').notNull().default(''),
     department: text('department').notNull().default(''),

@@ -50,6 +50,7 @@ test('a watched company, its preferences and a job become rows and come back the
     foundAt: at,
     updatedAt: at,
     postedAt: '2026-11-19T08:00:00.000Z',
+    closesAt: '2026-12-19T08:00:00.000Z',
     workplace: 'Hybrid',
     employment: 'Full-time',
     department: 'Platform',
@@ -89,6 +90,7 @@ test('a job that a client read before the application fields comes back empty an
   expect(jobToRecord(jobToRow(bare, 'org-a'))).toEqual({
     ...bare,
     postedAt: '',
+    closesAt: '',
     workplace: '',
     employment: '',
     department: '',
