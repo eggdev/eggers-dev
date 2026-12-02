@@ -1,5 +1,12 @@
 import { afterEach, expect, test } from 'bun:test';
 
+import {
+  draftOf,
+  keepDraft,
+  lastImport,
+  noteImport,
+} from '@features/studio/components/import-memory';
+
 import { afterSessionEnded } from '@/lib/server';
 
 /**
@@ -24,4 +31,20 @@ test('on the web, the page loads again from its start, and the app does not star
   });
   expect(assigned).toEqual(['/']);
   expect(restarts).toBe(0);
+});
+
+test('when a session ends, the import drafts and the last import report are forgotten', () => {
+  const assigned: Array<string> = [];
+  Reflect.set(globalThis, 'location', { assign: (url: string) => assigned.push(url) });
+  keepDraft('', '{"version": 1}');
+  noteImport({
+    place: '',
+    source: 'old-repo',
+    run: { steps: [], sent: new Map() },
+    again: '/studio/bank/import',
+  });
+  afterSessionEnded(() => assigned.push('restart'));
+  expect(assigned).toEqual(['/']);
+  expect(draftOf('')).toBe('');
+  expect(lastImport()).toBeUndefined();
 });

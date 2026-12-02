@@ -8,7 +8,7 @@ import {
   editEducation,
   educationRecord,
 } from '@repo/bank/contract/credentials';
-import { bankLimits, monthText as month } from '@repo/bank/contract/limits';
+import { addMark, bankLimits, monthText as month } from '@repo/bank/contract/limits';
 import {
   acceptSuggestion,
   dismissSuggestion,
@@ -227,6 +227,7 @@ export const addRole = command('bank/add-role', {
   input: {
     id: 'new-id',
     ...roleInput,
+    ...addMark,
     at: 'now',
   },
   waits: 'local',
@@ -267,6 +268,7 @@ export const addProject = command('bank/add-project', {
     id: 'new-id',
     roleId: 'string',
     ...projectInput,
+    ...addMark,
     at: 'now',
   },
   waits: 'local',
@@ -302,7 +304,7 @@ export const deleteProject = command('bank/delete-project', {
 
 /** Adds a fact to a project. The server refuses a project that does not exist. */
 export const addFact = command('bank/add-fact', {
-  input: { id: 'new-id', projectId: 'string', text: optional(factText), at: 'now' },
+  input: { id: 'new-id', projectId: 'string', text: optional(factText), ...addMark, at: 'now' },
   waits: 'local',
   access: 'organization',
   refuses: [],

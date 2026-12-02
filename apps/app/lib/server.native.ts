@@ -1,3 +1,4 @@
+import { forgetImports } from '@features/studio/components/import-memory';
 import { Platform, Settings } from 'react-native';
 
 /**
@@ -26,7 +27,13 @@ export function socketHeaders(): Readonly<Record<string, string>> | undefined {
     : undefined;
 }
 
-/** After a session ends, or the local database is lost, the app stays open and `restart` starts it again on the local database. */
+/**
+ * After a session ends, or the local database is lost, the app stays open and
+ * `restart` starts it again on the local database. The studio's import drafts
+ * and its last report live in memory, so they go first: the next session never
+ * sees them.
+ */
 export function afterSessionEnded(restart: () => void): void {
+  forgetImports();
   restart();
 }

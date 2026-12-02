@@ -3,6 +3,7 @@ import { factsLabel } from '@features/studio/components/bank-parts';
 import { searchBank, wordsOf } from '@features/studio/components/bank-search';
 import type { ProjectHit } from '@features/studio/components/bank-search';
 import { markAdded } from '@features/studio/components/blank-records';
+import { ImportReport } from '@features/studio/components/import-report';
 import { EmptyState, PrivateMark, useOnePress } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
@@ -146,12 +147,13 @@ function NoProjects() {
  * fact counts, then the projects of no employer. A role opens its own screen,
  * and so does a project. The schools and the certifications have one row
  * at the end, which opens their screen. A search filters the tree on this
- * device. "Add a role" is the one action of the header, and it opens the new
- * role.
+ * device. "Add a role" opens the new role, and "Import" beside it opens the
+ * import of a block that an agent mined. After an import of projects of no
+ * employer, a report says what went in.
  */
 export function BankScreen() {
   const tree = useBank();
-  const { PlaceScreen, navigate } = useStudioRouter();
+  const { Link, PlaceScreen, navigate } = useStudioRouter();
   const add = useStampedCommand(addRole);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
@@ -190,16 +192,26 @@ export function BankScreen() {
       title="Knowledge bank"
       scrollKey="bank"
       action={
-        <Button size="compact" onPress={addOne}>
-          <Icon name="plus" className="text-fg-muted" />
-          <Text variant="caption" className="font-medium">
-            Add a role
-          </Text>
-        </Button>
+        <View className="flex-row items-center gap-2">
+          <Link href={studioPaths.importWork}>
+            <Button size="compact">Import</Button>
+          </Link>
+          <Button size="compact" onPress={addOne}>
+            <Icon name="plus" className="text-fg-muted" />
+            <Text variant="caption" className="font-medium">
+              Add a role
+            </Text>
+          </Button>
+        </View>
       }
       footer={<AgentFooter placeholder="Tell the studio about your work…" />}
       contentClassName="pb-8"
     >
+      <ImportReport
+        place=""
+        roleIds={tree.roles.map((node) => node.role.id)}
+        className="mx-4 mt-4 desktop:mx-5"
+      />
       {empty ? (
         <EmptyState
           title="Your knowledge bank is empty"

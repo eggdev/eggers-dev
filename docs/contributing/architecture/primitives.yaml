@@ -185,6 +185,7 @@ primitives:
     docs:
       - packages/bank/README.md
       - docs/contributing/architecture/owner-keeps-the-bank.md
+      - docs/contributing/architecture/owner-imports-work.md
 
   - id: jobs
     group: product

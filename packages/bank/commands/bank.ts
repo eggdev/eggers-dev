@@ -69,7 +69,7 @@ export const addRoleLocal = localChange(addRole, (draft, input) => {
     legalName: input.legalName ?? '',
     start: input.start ?? '',
     end: input.end ?? '',
-    private: false,
+    private: input.private ?? false,
     createdAt: input.at,
     updatedAt: input.at,
   });
@@ -110,7 +110,7 @@ export const addProjectLocal = localChange(addProject, (draft, input) => {
     partners: input.partners ?? '',
     reach: input.reach ?? '',
     active: false,
-    private: false,
+    private: input.private ?? false,
     createdAt: input.at,
     updatedAt: input.at,
   });
@@ -145,7 +145,7 @@ export const addFactLocal = localChange(addFact, (draft, input) => {
     id: input.id,
     projectId: input.projectId,
     text: input.text ?? '',
-    private: false,
+    private: input.private ?? false,
     createdAt: input.at,
     updatedAt: input.at,
   });
@@ -207,7 +207,7 @@ export const addEducationLocal = localChange(addEducation, (draft, input) => {
     start: input.start ?? '',
     end: input.end ?? '',
     honors: input.honors ?? '',
-    private: false,
+    private: input.private ?? false,
     createdAt: input.at,
     updatedAt: input.at,
   });
@@ -241,7 +241,7 @@ export const addCertificationLocal = localChange(addCertification, (draft, input
     year: input.year ?? '',
     expires: input.expires ?? '',
     link: input.link ?? '',
-    private: false,
+    private: input.private ?? false,
     createdAt: input.at,
     updatedAt: input.at,
   });

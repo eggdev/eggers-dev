@@ -1,4 +1,4 @@
-import { bankLimits, monthText, yearText } from '@repo/bank/contract/limits';
+import { addMark, bankLimits, monthText, yearText } from '@repo/bank/contract/limits';
 import { command } from '@repo/sync/contract/command';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { optional, text } from '@repo/sync/contract/fields';
@@ -64,8 +64,8 @@ export const certificationRecord = record('Certification', {
 export type Certification = RowOf<typeof certificationRecord>;
 
 /**
- * Adds a school. A field left out starts empty. The server refuses a month
- * that is not one, or an end before the start.
+ * Adds a school. A field left out starts empty. See `addMark` for `private`.
+ * The server refuses a month that is not one, or an end before the start.
  */
 export const addEducation = command('bank/add-education', {
   input: {
@@ -76,6 +76,7 @@ export const addEducation = command('bank/add-education', {
     start: optional(monthText),
     end: optional(monthText),
     honors: optional(educationFields.honors),
+    ...addMark,
     at: 'now',
   },
   waits: 'local',
@@ -109,7 +110,8 @@ export const deleteEducation = command('bank/delete-education', {
 });
 
 /**
- * Adds a certification. A field left out starts empty. The server refuses a
+ * Adds a certification. A field left out starts empty. See `addMark` for
+ * `private`. The server refuses a
  * year or a month that is not one, and a link that is not a web address.
  */
 export const addCertification = command('bank/add-certification', {
@@ -120,6 +122,7 @@ export const addCertification = command('bank/add-certification', {
     year: optional(yearText),
     expires: optional(monthText),
     link: optional(certificationFields.link),
+    ...addMark,
     at: 'now',
   },
   waits: 'local',

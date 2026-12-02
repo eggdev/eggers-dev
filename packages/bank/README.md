@@ -11,6 +11,7 @@ The knowledge bank: roles, projects and facts, with the owner's schools and cert
 - `contract/coach.ts` holds the writing coach's plain checks of a role, a project and its facts.
 - `contract/grounding.ts` holds `isGrounded`, the check that a rewording says nothing past its sources.
 - `jobs/suggest-wording.ts` asks the model for stronger wording of one text, and keeps it only when `isGrounded` holds it.
+- `contract/import.ts` reads a bank-import block that an agent mined, and `contract/import-items.ts` checks each of its items with the bank's own rules. `contract/import-plan.ts` builds the preview and its ticks, `contract/import-steps.ts` lists the bank's commands for the ticked items, in the order of the block, and `contract/import-run.ts` runs them, retries what is missing, and says what became of each.
 - `contract/tree.ts` builds the tree of roles, projects and facts in their order.
 - `contract/public.ts` holds `publicBankOf`, the one function that decides what a visitor may get.
 - `contract/catalog.ts` lists the known technologies, and `contract/technologies.ts` matches them in the text of a project and checks the names a model gives.
@@ -21,7 +22,7 @@ The knowledge bank: roles, projects and facts, with the owner's schools and cert
 - `contract/tree.ts` also gives `bankVersionOf`, the mark that tells a fit rating that the bank changed.
 - `runtime/routes.server.ts` answers `GET /public/bank` with the public bank only.
 
-See [the owner keeps the knowledge bank](../../docs/contributing/architecture/owner-keeps-the-bank.md) and [the writing coach](../../docs/contributing/architecture/writing-coach.md).
+See [the owner keeps the knowledge bank](../../docs/contributing/architecture/owner-keeps-the-bank.md), [the owner imports mined work](../../docs/contributing/architecture/owner-imports-work.md) and [the writing coach](../../docs/contributing/architecture/writing-coach.md).
 
 This package has these sections: `contract/`, `commands/`, `repo/`, `service/`, `jobs/`, `runtime/`, `ui/`, `testing/`. See
 [package sections](../../docs/contributing/architecture/index.md) for what each

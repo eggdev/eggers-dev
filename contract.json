@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "c3f23e05142cff69",
-  "since": "1b98dcab43d6addf",
+  "digest": "60a1ec857576c8b1",
+  "since": "c3f23e05142cff69",
   "breaks": [],
   "records": [
     {
@@ -1072,6 +1072,10 @@
             "max": 200
           }
         },
+        "private": {
+          "kind": "optional",
+          "of": "boolean"
+        },
         "year": {
           "kind": "optional",
           "of": {
@@ -1124,6 +1128,10 @@
           }
         },
         "id": "new-id",
+        "private": {
+          "kind": "optional",
+          "of": "boolean"
+        },
         "school": {
           "kind": "optional",
           "of": {
@@ -1152,6 +1160,10 @@
       "input": {
         "at": "now",
         "id": "new-id",
+        "private": {
+          "kind": "optional",
+          "of": "boolean"
+        },
         "projectId": "string",
         "text": {
           "kind": "optional",
@@ -1212,6 +1224,10 @@
             "min": 0,
             "max": 160
           }
+        },
+        "private": {
+          "kind": "optional",
+          "of": "boolean"
         },
         "reach": {
           "kind": "optional",
@@ -1281,6 +1297,10 @@
             "min": 0,
             "max": 120
           }
+        },
+        "private": {
+          "kind": "optional",
+          "of": "boolean"
         },
         "standardTitle": {
           "kind": "optional",

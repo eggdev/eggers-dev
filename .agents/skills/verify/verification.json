@@ -261,6 +261,39 @@
         "tools/journeys/**"
       ]
     },
+    "bank-import": {
+      "platform": "web",
+      "role": "the dev actor in the studio, against the dev servers",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": [
+        "test-results/journeys",
+        "test-results/visual"
+      ],
+      "commands": [
+        [
+          "mise",
+          "exec",
+          "--",
+          "bun",
+          "run",
+          "journey",
+          "bank-import"
+        ]
+      ],
+      "paths": [
+        "features/studio/**",
+        "features/public-page/**",
+        "packages/bank/**",
+        "packages/identity/**",
+        "packages/sync/**",
+        "packages/design-system/**",
+        "apps/app/**",
+        "apps/api/**",
+        "packages/journeys/**",
+        "tools/journeys/**"
+      ]
+    },
     "jobs-by-hand": {
       "platform": "web",
       "role": "the dev actor in the studio, then the same owner in a second browser context, and the public reads, against the dev servers",

@@ -33,7 +33,7 @@ export const addCertificationServer = serverChange(addCertification, {
         year,
         expires,
         link,
-        private: false,
+        private: input.private ?? false,
         createdAt: now,
         updatedAt: now,
       };

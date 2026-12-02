@@ -1,0 +1,200 @@
+# Journey: the owner imports mined work
+
+The owner mines an old git repository with an AI agent. The agent writes a
+structured "bank-import" block. The owner pastes the block into the studio,
+reads a preview with a tick for each item, and presses Add. The studio writes
+each ticked item into the knowledge bank exactly as the block says. No model
+runs, and nothing is reworded. Afterwards the owner edits the lines in the
+studio as usual.
+
+| Question      | Answer                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------- |
+| User          | The owner, in the studio                                                               |
+| Arrives from  | "Import" in the header of the knowledge bank, or beside "Add a project" on a role      |
+| Goal          | Years of past work in the bank in minutes, in the words the owner checked              |
+| Features      | Knowledge bank                                                                         |
+| Proves        | An imported item reaches the bank word for word, and an item with a problem never does |
+| Messages sent | None                                                                                   |
+| Needs         | The bank's commands on the sync socket, and the checks of `packages/bank/contract/`    |
+| Not covered   | The mining itself: the agent and its prompt live outside this repository               |
+
+## The block, version 1
+
+The mining prompt writes this exact shape. It is the contract between the
+prompt and the studio.
+
+```json
+{
+  "version": 1,
+  "source": "a label for the repo",
+  "role": {
+    "employer": "",
+    "legalName": "",
+    "website": "",
+    "title": "",
+    "standardTitle": "",
+    "location": "",
+    "start": "YYYY-MM",
+    "end": "YYYY-MM or empty for current",
+    "private": false
+  },
+  "projects": [
+    {
+      "name": "",
+      "context": "",
+      "action": "",
+      "result": "",
+      "learning": "",
+      "teamSize": "",
+      "partners": "",
+      "reach": "",
+      "private": false,
+      "technologies": ["PostgreSQL", "Kafka"],
+      "facts": [{ "text": "", "private": false, "tier": "bank", "question": "" }]
+    }
+  ],
+  "education": [
+    {
+      "school": "",
+      "degree": "",
+      "field": "",
+      "start": "",
+      "end": "",
+      "honors": "",
+      "private": false
+    }
+  ],
+  "certifications": [
+    { "name": "", "issuer": "", "year": "", "expires": "", "link": "", "private": false }
+  ]
+}
+```
+
+- `version` must be `1`. Any other version, or none, is refused with one
+  plain sentence, and nothing is read.
+- `role` may be `null` or absent: the projects then belong to no employer.
+  `education` and `certifications` may be absent.
+- A text field left out is ''. A `private` left out is `false`. A `tier`
+  left out is `bank`. Unknown keys are ignored.
+- `tier` is `bank`, a fact for the bank, or `bank+question`, a fact that waits
+  on the owner's answer to its `question`.
+- An `end` of '' means the owner works there now. The mining prompt writes
+  `"confirm"` when it cannot tell the month the owner left. The studio
+  refuses that, and any other end that is not `YYYY-MM`, with "Put in the
+  month you left, as YYYY-MM, or leave it empty if you still work there."
+- The block may be pasted bare, or inside its ` ```bank-import ` or
+  ` ```json ` fence, with prose around it, as the agent's markdown file
+  holds it. A text that parses as JSON is read as it is. Otherwise a fence
+  opens and closes only on a line of its own, so three backticks inside a
+  sentence of the block never end it.
+
+## Screens
+
+1. **Import.** On the bank, "Import" sits in the header beside "Add a role".
+   On a role, it sits beside "Add a project". It opens `/studio/bank/import`,
+   with `?role=<id>` from a role. The screen has one field, "Bank-import
+   block", at 16 px, and "Check". Cmd+Enter or Ctrl+Enter in the field checks
+   it too. A text that is not a block of version 1 shows its one problem
+   under the field.
+2. **Preview.** Each item shows as the bank will store it, with a tick: the
+   role, each project with its parts, its scope, its technologies and its
+   facts, and each school and certification. A fact with tier
+   `bank+question` arrives unticked, with its question under it. The writing
+   coach's checks (`roleChecks` and `projectChecks` of
+   `packages/bank/contract/coach.ts`) show on the role and each project as
+   hints. They block nothing.
+3. **Problems.** An item with a problem shows the problem and cannot be
+   ticked. While the role has a problem, its projects cannot be ticked
+   either, since they would lose their role, and each says "Fix the role
+   first". The owner fixes the pasted text and presses Check again. The
+   preview has no inline editing. A change to the text hides the preview
+   until the next Check.
+4. **Ticks.** Unticking a project unticks its facts and technologies, and
+   ticking it again ticks their defaults. A new role works the same way for
+   its projects.
+5. **Add.** The one primary button counts what it adds, such as "Add 1 role,
+   3 projects, 14 facts, 6 technologies". Add builds the plan again on the
+   bank as it is then. When the role the projects go to, the match or a
+   project of the same name changed since Check, it shows the new preview,
+   says the bank changed, and waits for another press.
+6. **Report.** Add opens the new or matched role, or the bank when the
+   block has no role, with a report. An item whose transactions the server
+   has not answered shows under "Sending…". Once the server answered, an
+   item in the bank shows under "Added", and any other under "Not added". "Try again" runs only the items
+   that are not added, and "Back to the import" opens the pasted text. When
+   the role of the report is not in the bank, such as one that the server
+   refused, the report shows on the bank and on the screen that says the
+   role is not found.
+7. **Memory.** The pasted text and the last report stay in memory while the
+   session lasts. They are never saved on the device, and the end of a
+   session drops them (`afterSessionEnded` in `apps/app/lib/server.ts` and
+   `server.native.ts`).
+
+## Rules
+
+- **Validate first.** `readImport` in `packages/bank/contract/import.ts`
+  reads the block, and the checks in `contract/import-items.ts` check each
+  item with the bank's own rules before anything is written: the limits of
+  `contract/limits.ts`, `YYYY-MM` months and the end not before the start
+  (`datesProblem`), the website (`websiteOf`), the year (`yearProblem`) and
+  the link of a certification (`linkOf`), and the name of a technology
+  (`technologyOf`). A certification's link is checked again with `https://`
+  before it, against the limit of the command. An employer, a project name, a fact's text, a school and a
+  certification's name may not be empty. A technology listed twice in one
+  project keeps its first one.
+- **Exactly as written.** No text is trimmed or reworded. The website is
+  stored as its `https://` origin and a certification's link whole, as the
+  forms store them. A technology takes its catalog name, such as PostgreSQL
+  for "postgres", as one that the owner types does.
+- **Matching on the bank.** A role with the same employer, in any case and
+  with any spaces, and the same `start` as a role in the bank is that role.
+  Its projects go there, the role stays as it is, and the preview says "Adds
+  to your existing role at …". `matchingRoles` in `contract/import-plan.ts`
+  finds them. When more than one role matches, the studio picks none: the
+  role cannot be ticked, and its projects say to import from the screen of
+  the role the owner means.
+- **A project of the same name.** A project whose name, in any case, is
+  already under the role the projects go to arrives unticked, with "A project
+  with this name exists". The owner can tick it to add it anyway. With no
+  role in the block, the projects of no employer count.
+- **On a role.** The projects go to that role. The block's role, schools and
+  certifications are left out, and the preview says so.
+- **Commands.** `runImport` in `contract/import-run.ts` runs the bank's own
+  commands as the owner through the sync engine, as the forms and the Home
+  chat do: `bank/add-role`, `bank/add-project`, `bank/add-fact`,
+  `bank/add-technology`, `bank/add-education` and `bank/add-certification`.
+  A private item goes in with `private: true` on its add, so the server
+  writes it "Private" in the transaction that adds it, and no public read
+  ever sees it. A
+  technology that the owner imports is confirmed, as `bank/add-technology`
+  stores each one the owner adds. The server checks each command again.
+- **Order.** The commands run in the order of the block: the role, each
+  project with its facts and then its technologies, each school and each
+  certification. A parent orders its records by the time they were added,
+  then by ID, and the server can stamp one time on all of them. So the first
+  record takes an ID that the object pool makes, and each later one takes
+  that ID and its number, such as `<id>-007`. The facts and the projects keep
+  the order of the block. The number follows a `-`, never a `.`, so the ID of
+  a project stays a plain address segment.
+- **A refused step.** A step whose parent did not go in does not run. When
+  the pool refuses the first add, nothing runs. The report lists each item
+  that is not in the bank.
+- **A retry adds nothing twice.** The report keeps the steps of the Add,
+  with their IDs and parents. `retryImport` runs them again, and a step
+  whose record the bank holds counts as done. So a fact that failed goes in under the project that went in before it, and no
+  project, school or certification goes in twice.
+
+## What to read when changing it
+
+- `packages/bank/contract/import.ts`, `import-items.ts`, `import-plan.ts`,
+  `import-steps.ts` and `import-run.ts`, with their tests, and
+  `packages/bank/commands/import-commands.test.ts`
+- `features/studio/screens/bank-import-screen.tsx`,
+  `features/studio/components/import-parts.tsx`, `import-report.tsx`,
+  `import-writers.ts` and `import-memory.ts`
+- `features/studio/journeys/bank-import.journey.ts`, which pastes a block
+  whose role is refused, fixes it, adds it, and reads the facts on the
+  project word for word, then imports into the role, at phone, tablet and
+  desktop widths
+- [The owner keeps the knowledge bank](./owner-keeps-the-bank.md) and
+  [the writing coach](./writing-coach.md)
