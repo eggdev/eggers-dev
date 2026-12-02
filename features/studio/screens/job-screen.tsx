@@ -124,6 +124,8 @@ function ReadNote({ job }: { readonly job: Job }) {
  * its fit rating, and the posting as plain text. A job the owner added has
  * fields to edit; a pulled job takes its fields from its board. Delete asks
  * first, and the posting is remembered so a later pull does not add it again.
+ * The header names the company, since the page shows the title in large
+ * type; with no company it says "Job".
  */
 export function JobScreen({ id }: { readonly id: string }) {
   const jobs = useJobs();
@@ -158,7 +160,7 @@ export function JobScreen({ id }: { readonly id: string }) {
   const link = webAddressOf(job.url);
   return (
     <PlaceScreen
-      title={title || 'New job'}
+      title={job.company.trim() || 'Job'}
       back={back}
       scrollKey={`job-${job.id}`}
       contentClassName={detailColumn}

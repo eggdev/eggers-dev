@@ -1,7 +1,7 @@
 import { publicPageHref } from '@features/public-page/gate';
 import { StudioRouterProvider } from '@features/studio/components/studio-router';
 import type { StudioRouter } from '@features/studio/components/studio-router';
-import { Link, useRouter } from 'one';
+import { Link, useFocusEffect, useNavigation, useRouter } from 'one';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { PlaceScreen } from '@/lib/studio/place-screen';
@@ -28,12 +28,32 @@ function StudioExternalLink({
   );
 }
 
+/**
+ * Runs `run` when its screen loses the focus, which One's stack and tabs
+ * report for back, a push and another tab. The focus effect starts again
+ * with each new `run`, so the one that runs is the last one; a restart while
+ * the screen still has the focus is not a leave, so it runs nothing.
+ */
+function OnLeave({ run }: ComponentProps<StudioRouter['OnLeave']>) {
+  const navigation = useNavigation();
+  useFocusEffect(
+    () => () => {
+      if (!navigation.isFocused()) {
+        run();
+      }
+    },
+    [navigation, run],
+  );
+  return null;
+}
+
 /** Gives the studio screens One's link, its navigation and the frame of a screen. */
 export function StudioRouterRoot({ children }: { readonly children: ReactNode }) {
   const router = useRouter();
   const value: StudioRouter = {
     Link: StudioLink,
     navigate: (href) => router.navigate(href),
+    OnLeave,
     ExternalLink: StudioExternalLink,
     publicPage: publicPageHref,
     PlaceScreen,

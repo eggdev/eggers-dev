@@ -46,6 +46,12 @@ export type StudioRouter = {
   }>;
   readonly navigate: (href: StudioHref) => void;
   /**
+   * Runs `run` when the owner leaves the screen it is in: back, another
+   * screen or another tab. It renders nothing, and runs the `run` of its
+   * last render.
+   */
+  readonly OnLeave: ComponentType<{ readonly run: () => void }>;
+  /**
    * A link that leaves the app for a web address, such as a job posting. It
    * opens a new tab with `rel="noopener noreferrer"`, so the page it opens
    * cannot reach the studio. It is a plain anchor with the classes given,

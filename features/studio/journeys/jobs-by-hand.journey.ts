@@ -11,7 +11,7 @@
  * | User action | Expected observation | Proof |
  * | --- | --- | --- |
  * | Open Jobs with no job | The empty state points to watching and to "Add a job", and axe finds no violation | text assertion, axe check, `jobs-empty` screenshots |
- * | Paste a link the studio cannot read, type the fields and add the job | The form says it keeps the typed fields, and the job opens | text assertions |
+ * | Paste a link the studio cannot read, type the fields and add the job | The form says it keeps the typed fields, and the job opens with the company in its header | text and heading assertions |
  * | Set the stage to Saved on the job | The status line says "All changes saved", and the job shows under Saved | text assertions |
  * | Add a second job and close it from the list | It shows under Closed and not under All | text assertions |
  * | Open Jobs in a second browser context | Both jobs show at their stages, so they came from the server | text assertions |
@@ -70,6 +70,8 @@ export const jobsByHand = journey('the owner keeps jobs by hand, and no job is p
   fill(field('Place'), 'Remote'),
   tap(button('Add job')),
   see(heading(first, 2)),
+  // The header names the company; the page shows the title.
+  see(heading('Quillby', 1)),
   choose(field('Stage'), 'Saved'),
   see(saved),
   open('/studio/jobs/add'),

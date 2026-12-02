@@ -2,6 +2,7 @@ import { AgentFooter } from '@features/studio/components/agent-footer';
 import { factsLabel } from '@features/studio/components/bank-parts';
 import { searchBank, wordsOf } from '@features/studio/components/bank-search';
 import type { ProjectHit } from '@features/studio/components/bank-search';
+import { markAdded } from '@features/studio/components/blank-records';
 import { EmptyState, PrivateMark, useOnePress } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
@@ -132,6 +133,7 @@ export function BankScreen() {
     once(() => {
       const input = add({});
       if (input) {
+        markAdded(input.id);
         navigate(studioPaths.role(input.id));
       }
     });

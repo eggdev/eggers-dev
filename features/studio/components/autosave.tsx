@@ -3,7 +3,7 @@ import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import { useLastRejection, usePending } from '@repo/sync/ui/sync-provider';
 import type { ComponentProps } from 'react';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useRef, useState, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 
 /**
@@ -54,6 +54,12 @@ export function useSaveAfterPause() {
     unwatchPage: () => globalThis.removeEventListener?.('pagehide', onPageHide),
   };
 }
+
+/**
+ * Hears each key in a saved field under it, before the field saves. A screen
+ * that deletes a record left blank uses it to know the owner touched it.
+ */
+export const FieldEdit = createContext<(() => void) | null>(null);
 
 /** The props of the text field that a saved field passes on, such as the keyboard and autofill. */
 type InputProps = Omit<
@@ -107,6 +113,7 @@ export function SavedField({
     }
   };
   const pause = useSaveAfterPause();
+  const edited = use(FieldEdit);
   return (
     <TextField
       label={label}
@@ -116,6 +123,7 @@ export function SavedField({
       value={shown}
       {...input}
       onChangeText={(text) => {
+        edited?.();
         setDraft(text);
         onDraft?.(text);
         if (showError && problemOf?.(text) === undefined) {
