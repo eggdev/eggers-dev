@@ -1,5 +1,6 @@
 import type { Board } from '@repo/jobs/contract/boards';
-import { boardApiUrl, onePostingOf, postingApiUrl, postingsOf } from '@repo/jobs/service/postings';
+import { boardApiUrl, postingApiUrl } from '@repo/jobs/service/board-urls';
+import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
 import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Context, Effect, Layer } from 'effect';

@@ -10,7 +10,7 @@ import {
   entriesOf,
   nameOfBoard,
   urlOfCdxLine,
-} from '@tools/job-catalog';
+} from '@tools/job-catalog-parts';
 
 test('only the blocks of the index that may hold a board URL are fetched', () => {
   const lines = [

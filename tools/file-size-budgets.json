@@ -4,6 +4,10 @@
     "tools/lint/import-policy.mjs": {
       "lines": 660,
       "reason": "One oxlint plugin. Its rules share the path model (tier, project, section), the package graph and the registry loader, so a split would pass them between files."
+    },
+    "packages/jobs/contract/jobs.ts": {
+      "lines": 430,
+      "reason": "The one contract of the jobs package. defineContract lists every record, command and job of the package in this file, and each declaration keeps its doc beside it; the source and application declarations already live in their own files."
     }
   }
 }
