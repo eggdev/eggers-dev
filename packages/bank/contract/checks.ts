@@ -1,4 +1,5 @@
 import type { Role } from '@repo/bank/contract/bank';
+import { bankLimits } from '@repo/bank/contract/limits';
 
 /**
  * The checks of the bank. They are plain functions, so the studio checks a
@@ -221,7 +222,18 @@ export function roleWebsiteOf(text: string, kind: 'job' | 'side'): string | unde
 export const notAWebsiteFor = (kind: 'job' | 'side') =>
   kind === 'side' ? notASideLink : notAWebsite;
 
-/** Why a text cannot be saved as the website of a role of this kind, as a sentence, or undefined. */
+/**
+ * Why a text cannot be saved as the website of a role of this kind, as a
+ * sentence, or undefined. A link is measured as it is stored, so a bare
+ * address that fits the limit but not with `https://` before it is refused
+ * here, before the record would refuse it on the server.
+ */
 export function roleWebsiteProblem(text: string, kind: 'job' | 'side'): string | undefined {
-  return roleWebsiteOf(text, kind) === undefined ? notAWebsiteFor(kind) : undefined;
+  const website = roleWebsiteOf(text, kind);
+  if (website === undefined) {
+    return notAWebsiteFor(kind);
+  }
+  return website.length > bankLimits.website
+    ? `The website has ${website.length} characters with https:// before it. It takes at most ${bankLimits.website}.`
+    : undefined;
 }

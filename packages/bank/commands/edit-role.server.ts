@@ -1,5 +1,10 @@
 import { editRole } from '@repo/bank/contract/bank';
-import { datesProblem, notAWebsiteFor, roleWebsiteOf } from '@repo/bank/contract/checks';
+import {
+  datesProblem,
+  notAWebsiteFor,
+  roleWebsiteOf,
+  roleWebsiteProblem,
+} from '@repo/bank/contract/checks';
 import { roleKindOf } from '@repo/bank/contract/role-kind';
 import { findRole, roleChange, roleToRecord, roleToRow, saveRole } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
@@ -22,9 +27,11 @@ export const editRoleServer = serverChange(editRole, {
       }
       const current = roleToRecord(stored);
       const kind = input.kind ?? roleKindOf(current);
-      const website = roleWebsiteOf(input.website ?? current.website ?? '', kind);
-      if (website === undefined) {
-        return yield* refuse('invalid-value', notAWebsiteFor(kind));
+      const typedWebsite = input.website ?? current.website ?? '';
+      const websiteProblem = roleWebsiteProblem(typedWebsite, kind);
+      const website = roleWebsiteOf(typedWebsite, kind);
+      if (websiteProblem || website === undefined) {
+        return yield* refuse('invalid-value', websiteProblem ?? notAWebsiteFor(kind));
       }
       const next = {
         ...current,

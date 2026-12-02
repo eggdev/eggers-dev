@@ -358,3 +358,28 @@ test('a side project keeps its whole link on the server, through an add and an e
   expect(asJob).toBe('https://orbit.example');
   expect(refused).toMatchObject({ code: 'invalid-value', reason: notASideLink });
 });
+
+test('the server refuses a side link that grows past the limit with https:// before it, on an add and an edit', async () => {
+  const bare = `orbit.example/${'a'.repeat(486)}`;
+  const reason = 'The website has 508 characters with https:// before it. It takes at most 500.';
+  const [onAdd, onEdit, kept] = await server(
+    Effect.gen(function* () {
+      const ctx = yield* context;
+      const add = yield* addRoleServer
+        .run({ id: 's1', kind: 'side', employer: 'Orbit', website: bare, at }, ctx)
+        .pipe(Effect.flip);
+      yield* addRoleServer.run(
+        { id: 's2', kind: 'side', employer: 'Orbit', website: 'orbit.example', at },
+        ctx,
+      );
+      const edit = yield* editRoleServer
+        .run({ id: 's2', website: bare, at }, ctx)
+        .pipe(Effect.flip);
+      const bank = yield* readBank(ctx.db, testActor.organizationId);
+      return [add, edit, bank.roles.find((item) => item.id === 's2')?.website];
+    }),
+  );
+  expect(onAdd).toMatchObject({ code: 'invalid-value', reason });
+  expect(onEdit).toMatchObject({ code: 'invalid-value', reason });
+  expect(kept).toBe('https://orbit.example');
+});

@@ -23,6 +23,35 @@ function kindAskedIn(words: ReadonlyArray<string>): RoleKind | undefined {
   return / (?:job|employer|work|worked|employed) /u.test(text) ? 'job' : undefined;
 }
 
+/** Words without one name: where its words stand together, else word by word. */
+function withoutName(
+  words: ReadonlyArray<string>,
+  parts: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const at = words.findIndex((_, index) =>
+    parts.every((part, offset) => words[index + offset] === part),
+  );
+  return parts.length > 0 && at !== -1
+    ? [...words.slice(0, at), ...words.slice(at + parts.length)]
+    : words.filter((word) => !parts.includes(word));
+}
+
+/**
+ * The words of an answer outside the names of these roles, so that a kind
+ * word inside a name, such as "Side Effects", asks for no kind. A name is
+ * taken out where its words stand together, else word by word.
+ */
+function outsideNames(
+  words: ReadonlyArray<string>,
+  named: ReadonlyArray<RoleNode>,
+): ReadonlyArray<string> {
+  let left = words;
+  for (const name of new Set(named.map((node) => wordsOf(node.role.employer).join(' ')))) {
+    left = withoutName(left, name.split(' ').filter(Boolean));
+  }
+  return left;
+}
+
 /** More than one role that an answer names, so the chat asks the owner to choose. */
 export type RolesNamed = { readonly ambiguous: ReadonlyArray<RoleNode> };
 
@@ -31,9 +60,9 @@ export type RolesNamed = { readonly ambiguous: ReadonlyArray<RoleNode> };
  * a word of the employer, every word of the employer is in the answer, or
  * the answer is the whole title. Null for "none". Undefined when it names no
  * role, so the chat asks again instead of guessing. When a job and a side
- * project share the name, the kind the answer asks for wins, such as "my
- * side project Orbit"; when the answer asks for none, it names them all as
- * `ambiguous`, and the chat asks which one.
+ * project share the name, the kind the answer asks for outside the name
+ * wins, such as "my side project Orbit". Whenever more than one role is
+ * left, it names them all as `ambiguous`, and the chat asks which one.
  */
 export function roleNamed(
   bank: BankTree,
@@ -52,13 +81,13 @@ export function roleNamed(
         employer.every((word) => words.includes(word)));
     return byEmployer || (title !== '' && words.join(' ') === title);
   });
-  const asked = kindAskedIn(words);
-  const ofKind = asked ? named.filter((node) => roleKindOf(node.role) === asked) : named;
-  const candidates = ofKind.length > 0 ? ofKind : named;
-  if (candidates.length > 1 && new Set(candidates.map((node) => roleKindOf(node.role))).size > 1) {
-    return { ambiguous: candidates };
-  }
-  return candidates[0];
+  const asked = kindAskedIn(outsideNames(words, named));
+  const kinds = new Set(named.map((node) => roleKindOf(node.role)));
+  // A kind only chooses between a job and a side project of the name; it never
+  // turns a name of one kind into nothing.
+  const candidates =
+    asked && kinds.size > 1 ? named.filter((node) => roleKindOf(node.role) === asked) : named;
+  return candidates.length > 1 ? { ambiguous: candidates } : candidates[0];
 }
 
 /** A role as the chat names it to the owner, with its kind: "Orbit (side project)" or "Orbit (job, Engineer)". */

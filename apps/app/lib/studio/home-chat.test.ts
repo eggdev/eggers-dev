@@ -170,3 +170,43 @@ test('a job and a side project of one name: the kind the answer asks for wins, e
   expect(pick('Staff engineer')).toBe('role-a');
   expect(pick('none')).toBeUndefined();
 });
+
+/** The role that an answer picks in a bank, or the labels of the roles the chat asks between. */
+const pickIn = (tree: BankTree, said: string) => {
+  const named = roleNamed(tree, said);
+  return named && 'ambiguous' in named ? named.ambiguous.map(roleLabelOf) : named?.role.id;
+};
+
+test('a kind word inside a name asks for no kind, and a kind never turns a one-kind name into nothing', () => {
+  const side: Role = { ...role, id: 'role-s', kind: 'side', employer: 'Side Effects', title: '' };
+  const job: Role = { ...role, employer: 'Side Effects' };
+  const both: BankTree = {
+    roles: [
+      { role: job, projects: [] },
+      { role: side, projects: [] },
+    ],
+    outside: [],
+  };
+  const pick = pickIn;
+  expect(pick(both, 'Side Effects')).toEqual([
+    'Side Effects (job, Staff engineer)',
+    'Side Effects (side project)',
+  ]);
+  expect(pick(both, 'job Side Effects')).toBe('role-a');
+  expect(pick(both, 'my side project Side Effects')).toBe('role-s');
+  // Only a side project has the name: the word "work" still finds it.
+  const sideOnly: BankTree = { roles: [{ role: side, projects: [] }], outside: [] };
+  expect(pick(sideOnly, 'my work on Side Effects')).toBe('role-s');
+  // Two jobs of one name: the chat asks which one.
+  const twoJobs: BankTree = {
+    roles: [
+      { role: job, projects: [] },
+      { role: { ...job, id: 'role-b', title: 'Engineer' }, projects: [] },
+    ],
+    outside: [],
+  };
+  expect(pick(twoJobs, 'Side Effects')).toEqual([
+    'Side Effects (job, Staff engineer)',
+    'Side Effects (job, Engineer)',
+  ]);
+});

@@ -112,6 +112,16 @@ test('a job keeps the origin of its website, and a side project keeps its whole 
   expect(roleWebsiteProblem(store, 'side')).toBeUndefined();
 });
 
+test('a website is measured as it is stored, with https:// before a bare address', () => {
+  const bare = `orbit.example/${'a'.repeat(486)}`;
+  expect(bare.length).toBe(500);
+  expect(roleWebsiteOf(bare, 'side')).toHaveLength(508);
+  expect(roleWebsiteProblem(bare, 'side')).toBe(
+    'The website has 508 characters with https:// before it. It takes at most 500.',
+  );
+  expect(roleWebsiteProblem(`https://orbit.example/${'a'.repeat(478)}`, 'side')).toBeUndefined();
+});
+
 test('a side project with a bare site stores it with no lone slash', () => {
   expect(roleWebsiteOf('orbit.example', 'side')).toBe('https://orbit.example');
   expect(roleWebsiteOf('https://orbit.example/', 'side')).toBe('https://orbit.example');

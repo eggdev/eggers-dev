@@ -1,5 +1,10 @@
 import { addRole } from '@repo/bank/contract/bank';
-import { datesProblem, notAWebsiteFor, roleWebsiteOf } from '@repo/bank/contract/checks';
+import {
+  datesProblem,
+  notAWebsiteFor,
+  roleWebsiteOf,
+  roleWebsiteProblem,
+} from '@repo/bank/contract/checks';
 import { roleChange, roleToRow, saveRole } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
@@ -20,9 +25,11 @@ export const addRoleServer = serverChange(addRole, {
         return yield* refuse('invalid-value', problem);
       }
       const kind = input.kind ?? 'job';
-      const website = roleWebsiteOf(input.website ?? '', kind);
-      if (website === undefined) {
-        return yield* refuse('invalid-value', notAWebsiteFor(kind));
+      const typedWebsite = input.website ?? '';
+      const websiteProblem = roleWebsiteProblem(typedWebsite, kind);
+      const website = roleWebsiteOf(typedWebsite, kind);
+      if (websiteProblem || website === undefined) {
+        return yield* refuse('invalid-value', websiteProblem ?? notAWebsiteFor(kind));
       }
       const now = new Date(yield* Clock.currentTimeMillis).toISOString();
       const role = {
