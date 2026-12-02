@@ -33,7 +33,7 @@ export type ImportRole = {
   readonly kind: RoleKind;
   readonly employer: string;
   readonly legalName: string;
-  /** The employer's `https://` origin, as `websiteOf` stores it, or ''. */
+  /** The employer's `https://` origin, or a side project's whole link, as `roleWebsiteOf` stores it, or ''. */
   readonly website: string;
   readonly title: string;
   readonly standardTitle: string;

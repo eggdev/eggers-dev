@@ -55,6 +55,9 @@ test('a side role goes to the side projects, apart from the work history, and a 
         title: 'Creator',
         website: 'https://basketball.example',
         start: '2024-03',
+        legalName: 'Basketball Labs LLC',
+        standardTitle: 'Founder',
+        location: 'Oslo, Norway',
       }),
       role('s2', { kind: 'side', employer: 'Secret app', private: true }),
     ],
@@ -69,14 +72,22 @@ test('a side role goes to the side projects, apart from the work history, and a 
       title: 'Creator',
       start: '2024-03',
       end: '',
-      standardTitle: '',
-      location: '',
-      legalName: '',
       projects: [
         expect.objectContaining({ name: 'Shot tracker', facts: ['Tracks 40 shots a minute.'] }),
       ],
     },
   ]);
+  // A side project carries no field that only an employer has, even one the owner filled before.
+  for (const word of [
+    'legalName',
+    'standardTitle',
+    'location',
+    'Basketball Labs',
+    'Founder',
+    'Oslo',
+  ]) {
+    expect(textOf(bank.sideProjects)).not.toContain(word);
+  }
   expect(textOf(bank)).not.toContain('Secret app');
   expect(textOf(bank)).not.toContain('Fact f2');
   expect(matches(publicBankFields, bank)).toBe(true);

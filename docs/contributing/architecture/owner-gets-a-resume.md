@@ -87,7 +87,9 @@ Experience holds the jobs only. A side role goes under Projects, before the
 projects of no employer: its name, then `sideDetail`, the owner's part, its
 link and its dates, so no line calls it an employer. The writer's
 instructions say the same: a side project is never written as an employer or
-a job. The
+a job. A bullet that cites a job's fact and a side project's fact is refused,
+so no bullet with a side project's fact lands under Experience; see
+[the resume check](./resume-check.md). The
 schools and the certifications come from their bank records as they are,
 private ones too, since only the owner sends a resume. Skills are the confirmed technologies of the projects behind the
 bullets, the posting's first. On the web, the PDF (`resume-export-pdf.ts`, a

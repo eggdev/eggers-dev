@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { notALink, notAWebsite } from '@repo/bank/contract/checks';
+import { notALink, notASideLink, notAWebsite } from '@repo/bank/contract/checks';
 import { jsonOf, readImport } from '@repo/bank/contract/import';
 import { blockOf, minedBlock } from '@repo/bank/testing/import';
 
@@ -256,4 +256,21 @@ test('a role reads its kind: missing is a job, "side" is a side project, and any
   expect(roleWith({ kind: 'side', start: 'March' })).toEqual([
     'The start is "March". Put in the month the side project started, as YYYY-MM, such as 2021-03.',
   ]);
+});
+
+test('a side role keeps its whole link, path and query, and a job keeps the origin', () => {
+  const store = 'apps.apple.com/us/app/orbit/id123456?l=en';
+  const side = blockOf(
+    changed((mined) => ({
+      ...mined,
+      role: { kind: 'side', employer: 'Orbit', website: store },
+    })),
+  ).role;
+  expect(side?.problems).toEqual([]);
+  expect(side?.value.website).toBe(`https://${store}`);
+  expect(
+    blockOf(changed((mined) => ({ ...mined, role: { ...mined.role, website: store } }))).role?.value
+      .website,
+  ).toBe('https://apps.apple.com');
+  expect(roleWith({ kind: 'side', website: 'not a link' })).toEqual([notASideLink]);
 });

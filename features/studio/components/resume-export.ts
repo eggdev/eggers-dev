@@ -105,7 +105,9 @@ function sideDetail(role: Role): string {
  * The lines that the current bank still supports, in place: Summary lines
  * first, then each bullet under the role of the first fact it names, in the
  * bank's order of roles. The jobs go under Experience. Projects holds the
- * side roles, then the projects of no employer. Learning lines
+ * side roles, then the projects of no employer. `groundedLine` drops a line
+ * that cites a job and a side project together, so no bullet with a side
+ * project's fact ever lands under Experience. Learning lines
  * from an older resume are left out, and so are lines whose check has not
  * ended.
  */

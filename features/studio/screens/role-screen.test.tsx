@@ -71,3 +71,11 @@ test('a side project names its fields as one, and hides the fields only an emplo
   // The coach asks a side project for no standard title.
   expect(html).not.toContain('No industry-standard title');
 });
+
+test('a side project shows and links its whole link, path and query', () => {
+  const link = 'https://apps.apple.com/us/app/orbit/id123456?l=en';
+  const html = render({ ...role, kind: 'side', employer: 'Orbit', website: link });
+  expect(html).toContain(`value="${link.replaceAll('&', '&amp;')}"`);
+  expect(html).toContain('apps.apple.com/us/app/orbit/id123456?l=en');
+  expect(html).toContain('Its public link');
+});

@@ -46,17 +46,24 @@ const publicCertification = shape({
   link: 'string',
 });
 
-const publicRole = shape({
+const sideFields = {
   employer: 'string',
   website: 'string',
   title: 'string',
   start: 'string',
   end: 'string',
+  projects: list(publicProject),
+} as const;
+
+const publicRole = shape({
+  ...sideFields,
   standardTitle: 'string?',
   location: 'string?',
   legalName: 'string?',
-  projects: list(publicProject),
 });
+
+/** A side project as a visitor may see it: a role's fields with none that only an employer has. */
+const publicSideProject = shape(sideFields);
 
 /**
  * The fields of the public bank. It holds no ID, no "Private" mark, no time
@@ -71,13 +78,14 @@ const publicRole = shape({
  * public schools and certifications.
  *
  * `roles` holds the jobs, the work history. `sideProjects` holds the side
- * roles, each in the shape of a role: `employer` is the side project's
- * name, `title` the owner's part and `website` its public link. It came
- * later too, so it is optional, and a missing one is none.
+ * roles: `employer` is the side project's name, `title` the owner's part
+ * and `website` its whole public link. It holds no legal name, standard
+ * title or location, which only an employer has. It came later too, so it
+ * is optional, and a missing one is none.
  */
 export const publicBankFields = {
   roles: list(publicRole),
-  sideProjects: optional(list(publicRole)),
+  sideProjects: optional(list(publicSideProject)),
   projects: list(publicProject),
   education: optional(list(publicEducation)),
   certifications: optional(list(publicCertification)),
@@ -185,23 +193,25 @@ export function publicBankOf(
   const namesOf = confirmedNames(technologies);
   const publicProjectsOf = (nodes: ReadonlyArray<ProjectNode>) =>
     nodes.filter((node) => !node.project.private).map((node) => publicProjectOf(node, namesOf));
-  const publicRolesOf = (nodes: ReadonlyArray<RoleNode>) =>
-    nodes
-      .filter((node) => !node.role.private)
+  const shown = tree.roles.filter((node) => !node.role.private);
+  const sideOf = ({ role, projects: nodes }: RoleNode) => ({
+    employer: role.employer.trim(),
+    website: role.website ?? '',
+    title: role.title.trim(),
+    start: role.start,
+    end: role.end,
+    projects: publicProjectsOf(nodes),
+  });
+  return {
+    roles: shown
+      .filter((node) => !isSideRole(node.role))
       .map((node) => ({
-        employer: node.role.employer.trim(),
-        website: node.role.website ?? '',
-        title: node.role.title.trim(),
-        start: node.role.start,
-        end: node.role.end,
+        ...sideOf(node),
         standardTitle: (node.role.standardTitle ?? '').trim(),
         location: (node.role.location ?? '').trim(),
         legalName: (node.role.legalName ?? '').trim(),
-        projects: publicProjectsOf(node.projects),
-      }));
-  return {
-    roles: publicRolesOf(tree.roles.filter((node) => !isSideRole(node.role))),
-    sideProjects: publicRolesOf(tree.roles.filter((node) => isSideRole(node.role))),
+      })),
+    sideProjects: shown.filter((node) => isSideRole(node.role)).map(sideOf),
     projects: publicProjectsOf(tree.outside),
     education: publicEducationOf(credentials?.education ?? []),
     certifications: publicCertificationsOf(credentials?.certifications ?? []),

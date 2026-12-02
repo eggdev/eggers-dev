@@ -17,7 +17,7 @@
  * | On the role, open "Import", paste a block with a project of the same name and a new one, and press Check | The preview says the block's role is left out, and flags the project that exists, unticked | text and button assertions |
  * | Press "Add 1 project, 1 fact" | The role lists the new project, and the existing one once | text assertions |
  * | On the bank, press "Add a side project" in the empty group of side projects | A new side project opens with Name and Your part, and no Legal name | heading and field assertions |
- * | From the bank, open "Import", paste a block whose role has `"kind": "side"`, press Check, then Add | The side project opens with its Name and Your part, and no field that only an employer has | heading and field assertions |
+ * | From the bank, open "Import", paste a block whose role has `"kind": "side"`, press Check, then Add | The side project opens with its Name, Your part and its whole link with its path and query, and no field that only an employer has | heading and field assertions |
  * | Open the bank | The side project and its project show under the heading "Side projects", after the role | heading and text assertions |
  *
  * Failure condition: a refused role lets its projects through, a sentence reaches the bank changed, a fact that waits on its question arrives ticked, a project of the same name is added without the owner ticking it, or a side project lands as a job.
@@ -147,7 +147,7 @@ const side = JSON.stringify({
     kind: 'side',
     employer: sideName,
     title: 'Creator',
-    website: 'hoopline.example',
+    website: 'hoopline.example/app?id=7',
     start: '2024-03',
   },
   projects: [{ name: sideProject, facts: [{ text: 'Charts 40 shots a minute.' }] }],
@@ -217,6 +217,7 @@ export const bankImport = journey('the owner imports mined work word for word', 
   see(text('Imported from hoopline-app')),
   see(fieldWith('Name', sideName)),
   see(fieldWith('Your part', 'Creator')),
+  see(fieldWith('Website', 'https://hoopline.example/app?id=7')),
   gone(field('Legal name')),
   gone(field('Standard title')),
   see(text(sideProject)),

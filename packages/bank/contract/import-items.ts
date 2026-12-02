@@ -2,9 +2,9 @@ import {
   datesProblem,
   linkOf,
   notALink,
-  notAWebsite,
+  notAWebsiteFor,
   partsOf,
-  websiteOf,
+  roleWebsiteOf,
   yearProblem,
   yearRange,
 } from '@repo/bank/contract/checks';
@@ -129,9 +129,13 @@ export function checkRole(input: unknown): Checked<ImportRole> {
   read.max('standard title', role.standardTitle, bankLimits.title);
   read.max('location', role.location, bankLimits.location);
   read.max('website', typedWebsite, bankLimits.website);
-  const website = websiteOf(typedWebsite);
+  const website = roleWebsiteOf(typedWebsite, kind);
   if (website === undefined) {
-    read.problems.push(notAWebsite);
+    read.problems.push(notAWebsiteFor(kind));
+  } else if (website.length > bankLimits.website && typedWebsite.length <= bankLimits.website) {
+    read.problems.push(
+      `The website has ${website.length} characters with https:// before it. It takes at most ${bankLimits.website}.`,
+    );
   }
   datesCheck(read.problems, role, side ? sideInstead : roleInstead);
   return {

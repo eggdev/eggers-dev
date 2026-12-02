@@ -44,9 +44,9 @@ import { route } from '@repo/sync/contract/route';
  */
 
 /**
- * The employer's website. A command takes a bare domain or a whole link, and
- * the bank stores its `https://` origin, such as `https://nba.com`, or ''
- * for none. See `websiteOf` in `checks.ts`.
+ * The website of a role. A command takes a bare domain or a whole link. The
+ * bank stores a job's `https://` origin, such as `https://nba.com`, a side
+ * project's whole link, or '' for none. See `roleWebsiteOf` in `checks.ts`.
  */
 const website = text({ max: bankLimits.website });
 

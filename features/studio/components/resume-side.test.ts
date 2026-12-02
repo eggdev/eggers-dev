@@ -105,3 +105,15 @@ test('a side role goes under Projects with its part, link and dates, and never u
   );
   expect(body.indexOf('Creator | basketball.example')).toBeGreaterThan(body.indexOf('Projects'));
 });
+
+test('a bullet that cites a job fact first and a side project fact is never placed under Experience', () => {
+  const mixed: Resume['lines'] = [
+    { part: 'Action', text: 'Moved tile rendering to a queue.', factIds: ['f-tiles', 'f-shot'] },
+    { part: 'Action', text: 'Moved tile rendering to a queue.', factIds: ['f-tiles'] },
+  ];
+  const sections = resumeSections(mixed, withSide);
+  expect(
+    sections.roles.flatMap(({ entries }) => entries.map((entry) => entry.line.factIds)),
+  ).toEqual([['f-tiles']]);
+  expect(sections.projects).toEqual([]);
+});

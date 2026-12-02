@@ -3,9 +3,14 @@ import { MonthField } from '@features/studio/components/bank-parts';
 import { externalLink } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import type { Role } from '@repo/bank/contract/bank';
-import { datesProblem, websiteLabel, websiteOf, websiteProblem } from '@repo/bank/contract/checks';
+import {
+  datesProblem,
+  roleWebsiteOf,
+  roleWebsiteProblem,
+  websiteLabel,
+} from '@repo/bank/contract/checks';
 import { bankLimits } from '@repo/bank/contract/limits';
-import { isSideRole } from '@repo/bank/contract/role-kind';
+import { isSideRole, roleKindOf } from '@repo/bank/contract/role-kind';
 import { cn } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Switch } from '@repo/design-system/ui/switch';
@@ -90,8 +95,10 @@ function Dates({ role, save }: { readonly role: Role; readonly save: (edit: Role
 }
 
 /**
- * The employer's website, or a side project's public link: a field that takes a bare domain or a whole link
- * and saves its origin, and a link to the saved site that opens a new tab.
+ * The employer's website, or a side project's public link: a field that
+ * takes a bare domain or a whole link, and a link to the saved site that
+ * opens a new tab. A job saves the origin; a side project saves the whole
+ * link, path and query too, such as the page of an app in a store.
  * While the owner types, the link keeps the site it had when the edit
  * began, and it follows the store once the field shows the store again. So
  * the link changes when the owner leaves the field, not mid-word, and the
@@ -103,6 +110,7 @@ function Website({ role, save }: { readonly role: Role; readonly save: (edit: Ro
   const [atEditStart, setAtEditStart] = useState<string | null>(null);
   const linked = atEditStart ?? stored;
   const href = webAddressOf(linked);
+  const kind = roleKindOf(role);
   return (
     <View className="gap-1">
       <SavedField
@@ -115,8 +123,8 @@ function Website({ role, save }: { readonly role: Role; readonly save: (edit: Ro
         value={stored}
         save={(website) => save({ website })}
         onDraft={(text) => setAtEditStart((before) => (text === null ? null : (before ?? stored)))}
-        problemOf={websiteProblem}
-        storedOf={(text) => websiteOf(text) ?? text.trim()}
+        problemOf={(text) => roleWebsiteProblem(text, kind)}
+        storedOf={(text) => roleWebsiteOf(text, kind) ?? text.trim()}
         maxLength={bankLimits.website}
         inputMode="url"
         autoComplete="url"

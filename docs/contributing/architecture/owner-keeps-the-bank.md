@@ -120,13 +120,19 @@ saved before it reads as having none. The same holds for `standardTitle`,
 `kind` is `job` for a time of work at an employer, or `side` for a side
 project of the owner's own. A side role reuses the role's fields: `employer`
 is the side project's name, `title` is the owner's part, such as "Creator",
-`website` is its public link, and `start` and `end` are its months. Its
+`website` is its whole public link, path and query too, such as the page of
+an app in a store, where a job keeps only the employer's origin
+(`roleWebsiteOf` in `contract/checks.ts`, with `linkOf` for a side role). A
+side role turned into a job keeps only the origin of its link. Its
 projects are ordinary projects under it. `kind` came later still, so a role
 that a device saved before it reads as a job, through `roleKindOf`. The
 migration `20261202202955_role_kind` adds the column with a default of `job`,
 so each role from before stays a job. A side role is never an employer: the
 level check of a fit rating reads no side role, the resume puts it under
-Projects, and the public bank lists it apart from the work history. `active` is the switch
+Projects, and the public bank lists it apart from the work history.
+A Studio that was already open when the deploy of side projects went out
+runs the code from before it: reload it once, so its forms and lists know
+the kind. `active` is the switch
 "Actively working on", and a project saved before it reads as not active.
 Projects keep no dates: the owner decided that. Each record also has
 `createdAt` and `updatedAt`. Inside a parent, records keep the order the owner
@@ -234,8 +240,10 @@ decides what a visitor may get from the bank:
 `GET /public/bank` on the API answers `{ "bank": { "roles": [...],
 "sideProjects": [...], "projects": [...], "education": [...],
 "certifications": [...] } }`. `roles` holds the jobs, the work history, and
-`sideProjects` the side roles, each in the shape of a role. It came later, so
-a reader takes it as optional. The public chat
+`sideProjects` the side roles, each with `employer`, `website`, `title`,
+`start`, `end` and its public `projects`, and no `legalName`,
+`standardTitle` or `location`, which only an employer has. It came later,
+so a reader takes it as optional. The public chat
 lists the side projects after the work history, each as the person's own
 work and never as an employer. Each role holds
 `employer`, `website`, `title`, `start`, `end`, `standardTitle`, `location`,

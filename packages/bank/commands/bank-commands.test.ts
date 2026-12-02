@@ -22,7 +22,7 @@ import {
   roleRecord,
 } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
-import { notAWebsite } from '@repo/bank/contract/checks';
+import { notASideLink, notAWebsite } from '@repo/bank/contract/checks';
 import { isSideRole, roleKindOf } from '@repo/bank/contract/role-kind';
 import { bankTree } from '@repo/bank/contract/tree';
 import { readBank } from '@repo/bank/repo/bank';
@@ -326,4 +326,35 @@ test('a role row stored before the kind column reads as a job once the migration
   run(names.at(-1) ?? '');
   expect(db.query('SELECT kind FROM bank_roles').all()).toEqual([{ kind: 'job' }]);
   db.close();
+});
+
+test('a side project keeps its whole link on the server, through an add and an edit, and a job keeps only the origin', async () => {
+  const store = 'https://apps.apple.com/us/app/orbit/id123456?l=en&mt=8';
+  const [added, edited, asJob, refused] = await server(
+    Effect.gen(function* () {
+      const ctx = yield* context;
+      const websiteOf = (id: string) =>
+        readBank(ctx.db, testActor.organizationId).pipe(
+          Effect.map((bank) => bank.roles.find((item) => item.id === id)?.website),
+        );
+      yield* addRoleServer.run(
+        { id: 's1', kind: 'side', employer: 'Orbit', website: store, at },
+        ctx,
+      );
+      const first = yield* websiteOf('s1');
+      yield* editRoleServer.run({ id: 's1', website: 'orbit.example/beta?ref=bank', at }, ctx);
+      const second = yield* websiteOf('s1');
+      yield* editRoleServer.run({ id: 's1', kind: 'job', at }, ctx);
+      const third = yield* websiteOf('s1');
+      const flip = yield* addRoleServer
+        .run({ id: 's2', kind: 'side', website: 'not a link', at }, ctx)
+        .pipe(Effect.flip);
+      return [first, second, third, flip];
+    }),
+  );
+  expect(added).toBe(store);
+  expect(edited).toBe('https://orbit.example/beta?ref=bank');
+  // Turned into a job, it keeps only the employer's origin.
+  expect(asJob).toBe('https://orbit.example');
+  expect(refused).toMatchObject({ code: 'invalid-value', reason: notASideLink });
 });

@@ -1,8 +1,7 @@
 import type { CannedAction, ChatMessage, Studio } from '@features/studio/components/studio-source';
 import { addFact, addProject, editFact } from '@repo/bank/contract/bank';
 import { bankLimits } from '@repo/bank/contract/limits';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import type { BankTree, RoleNode } from '@repo/bank/contract/tree';
+import type { RoleNode } from '@repo/bank/contract/tree';
 import { useBank } from '@repo/bank/ui/use-bank';
 import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
@@ -14,6 +13,7 @@ import { useState, useSyncExternalStore } from 'react';
 
 import { askStudioChat, chatStatus, subscribeChatStatus } from '@/lib/studio/ask-studio-chat';
 import { detailsOf, jobsOf, linkOf, newJobsReply, postingJob } from '@/lib/studio/home-jobs';
+import { roleLabelOf, roleNamed, whereOf } from '@/lib/studio/role-named';
 
 /**
  * The Home chat. A message goes to the model on the server, which answers
@@ -90,44 +90,6 @@ export function projectNext(
 /** A word that stops a canned action. */
 const stopWords = new Set(['cancel', 'stop']);
 
-/** The words of a text, in lower case. */
-const wordsOf = (text: string) =>
-  text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-
-/**
- * The role that an answer names, by whole words: every word of the answer is
- * a word of the employer, every word of the employer is in the answer, or
- * the answer is the whole title. Null for "none". Undefined when it names no
- * role, so the chat asks again instead of guessing.
- */
-export function roleNamed(bank: BankTree, answer: string): RoleNode | null | undefined {
-  const words = wordsOf(answer);
-  if (words.length === 0 || (words.length === 1 && (words[0] === 'none' || words[0] === 'no'))) {
-    return null;
-  }
-  return bank.roles.find((node) => {
-    const employer = wordsOf(node.role.employer);
-    const title = wordsOf(node.role.title).join(' ');
-    const byEmployer =
-      employer.length > 0 &&
-      (words.every((word) => employer.includes(word)) ||
-        employer.every((word) => words.includes(word)));
-    return byEmployer || (title !== '' && words.join(' ') === title);
-  });
-}
-
-const whereOf = (role: RoleNode | null) => {
-  if (!role) {
-    return 'outside any role';
-  }
-  return isSideRole(role.role)
-    ? `under your side project ${role.role.employer.trim() || 'with no name'}`
-    : `under ${role.role.title.trim() || 'your role'} at ${role.role.employer.trim() || 'an unnamed employer'}`;
-};
-
 /** The earlier turns of the talk for the model: each message of the owner and the reply to it. */
 export function turnsOf(messages: ReadonlyArray<ChatMessage>): StudioMessage['turns'] {
   const turns: Array<{ said: string; answer: string }> = [];
@@ -201,7 +163,7 @@ export function useHomeChat(): Studio {
     if (bank.roles.length > 0) {
       setFlow({ kind: 'project-role' });
       reply({
-        text: `Which role was this project in? Name the employer, or say "none". Say "cancel" to stop.`,
+        text: `Which role was this project in? Name the employer or the side project, or say "none". Say "cancel" to stop.`,
       });
       return;
     }
@@ -348,6 +310,12 @@ export function useHomeChat(): Studio {
     }
     if (flow.kind === 'project-role') {
       const role = roleNamed(bank, text);
+      if (role && 'ambiguous' in role) {
+        reply({
+          text: `More than one role has that name: ${role.ambiguous.map(roleLabelOf).join(' and ')}. Say "job" or "side project" with the name.`,
+        });
+        return;
+      }
       if (role === undefined) {
         const employers = bank.roles.map((node) => node.role.employer.trim()).filter(Boolean);
         reply({

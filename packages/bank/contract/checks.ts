@@ -198,3 +198,30 @@ export const notALink = 'This is not a web address. Paste the link, such as cred
 export function linkProblem(text: string): string | undefined {
   return linkOf(text) === undefined ? notALink : undefined;
 }
+
+/** The sentence of a side project's link that `linkOf` refuses. */
+export const notASideLink =
+  "This is not a web address. Paste the side project's link, such as apps.apple.com/us/app/…";
+
+/**
+ * The website of a role as the bank stores it. A job keeps the employer's
+ * origin (`websiteOf`). A side project keeps its whole public link
+ * (`linkOf`), such as the page of an app in a store, since its origin alone
+ * names the store and not the project.
+ */
+export function roleWebsiteOf(text: string, kind: 'job' | 'side'): string | undefined {
+  if (kind === 'job') {
+    return websiteOf(text);
+  }
+  // A bare site keeps no lone "/" after its host, as a job's origin keeps none.
+  return linkOf(text)?.replace(/^(https?:\/\/[^/?#]+)\/$/u, '$1');
+}
+
+/** The sentence of a website that a role of this kind cannot store. */
+export const notAWebsiteFor = (kind: 'job' | 'side') =>
+  kind === 'side' ? notASideLink : notAWebsite;
+
+/** Why a text cannot be saved as the website of a role of this kind, as a sentence, or undefined. */
+export function roleWebsiteProblem(text: string, kind: 'job' | 'side'): string | undefined {
+  return roleWebsiteOf(text, kind) === undefined ? notAWebsiteFor(kind) : undefined;
+}

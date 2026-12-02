@@ -81,7 +81,8 @@ prompt and the studio.
   Write "job" for work at an employer, or "side" for a side project of your
   own." A side role uses the fields of a role: `employer` is the side
   project's name, `title` is the owner's part, such as "Creator", `website`
-  is its public link, and `start` and `end` are its months, such as the
+  is its whole public link with its path and query (a job keeps only the
+  origin), and `start` and `end` are its months, such as the
   months of the repository's commits. Its `legalName`, `standardTitle` and
   `location` may stay empty with no problem and no hint. A side role with no
   name says "Write the name of the side project.", and its months say "the

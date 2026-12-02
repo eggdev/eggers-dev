@@ -52,8 +52,9 @@ import type { Draft } from '@repo/sync/contract/command';
  * project out, so the screen never shows it.
  *
  * A website shows as the input names it. The role screen sends the origin
- * that the server stores, and the server's answer replaces any other text.
- * `websiteOf` stays out of this module, which loads before each first paint.
+ * or the link that the server stores, and the server's answer replaces any
+ * other text. `roleWebsiteOf` stays out of this module, which loads before
+ * each first paint.
  * So does the catalog of technologies: the project screen sends the catalog
  * name and its key, and the server checks them. A certification's link shows
  * as typed too, and the server stores it whole.
