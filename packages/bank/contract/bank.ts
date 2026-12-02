@@ -9,6 +9,7 @@ import {
   educationRecord,
 } from '@repo/bank/contract/credentials';
 import { addMark, bankLimits, monthText as month } from '@repo/bank/contract/limits';
+import { roleKindField } from '@repo/bank/contract/role-kind';
 import {
   acceptSuggestion,
   dismissSuggestion,
@@ -43,9 +44,9 @@ import { route } from '@repo/sync/contract/route';
  */
 
 /**
- * The employer's website. A command takes a bare domain or a whole link, and
- * the bank stores its `https://` origin, such as `https://nba.com`, or ''
- * for none. See `websiteOf` in `checks.ts`.
+ * The website of a role. A command takes a bare domain or a whole link. The
+ * bank stores a job's `https://` origin, such as `https://nba.com`, a side
+ * project's whole link, or '' for none. See `roleWebsiteOf` in `checks.ts`.
  */
 const website = text({ max: bankLimits.website });
 
@@ -89,6 +90,7 @@ const scopeFields = {
 
 /** The fields of a role that an add or an edit may name, each one optional. */
 const roleInput = {
+  kind: optional(roleKindField),
   employer: optional(roleFields.employer),
   website: optional(website),
   title: optional(roleFields.title),
@@ -114,16 +116,18 @@ const projectInput = {
 const factText = text({ max: bankLimits.fact });
 
 /**
- * A role: a time of work at one employer. An empty `start` is not set yet.
- * An empty `end` means the owner works there now. A role that the owner
- * marked "Private" keeps itself, its projects and their facts off the public
- * page. Dates are ISO strings. `website`, `standardTitle`, `location` and
- * `legalName` came after the first release, so a record that a device saved
- * before them has none: read a missing one as ''.
+ * A role: a time of work at one employer, or a side project of the owner's
+ * own (see `roleKinds`). An empty `start` is not set yet, and an empty `end`
+ * means the owner works there now. A "Private" role keeps itself, its
+ * projects and their facts off the public page. Dates are ISO strings. A
+ * record that a device saved before `website`, `standardTitle`, `location`,
+ * `legalName` or `kind` lacks it: read a missing one as '', and a missing
+ * `kind` as `job`, with `roleKindOf`.
  */
 export const roleRecord = record('Role', {
   fields: {
     id: 'string',
+    kind: optional(roleKindField),
     ...roleFields,
     website: optional(website),
     standardTitle: optional(roleParserFields.standardTitle),

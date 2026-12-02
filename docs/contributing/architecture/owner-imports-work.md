@@ -28,6 +28,7 @@ prompt and the studio.
   "version": 1,
   "source": "a label for the repo",
   "role": {
+    "kind": "job",
     "employer": "",
     "legalName": "",
     "website": "",
@@ -74,6 +75,18 @@ prompt and the studio.
   plain sentence, and nothing is read.
 - `role` may be `null` or absent: the projects then belong to no employer.
   `education` and `certifications` may be absent.
+- `role.kind` is `"job"`, a time of work at an employer, or `"side"`, a side
+  project of the owner's own, such as a personal app. A missing `kind` is
+  `"job"`. Any other value is a problem on the role: "The kind is "hobby".
+  Write "job" for work at an employer, or "side" for a side project of your
+  own." A side role uses the fields of a role: `employer` is the side
+  project's name, `title` is the owner's part, such as "Creator", `website`
+  is its whole public link with its path and query (a job keeps only the
+  origin), and `start` and `end` are its months, such as the
+  months of the repository's commits. Its `legalName`, `standardTitle` and
+  `location` may stay empty with no problem and no hint. A side role with no
+  name says "Write the name of the side project.", and its months say "the
+  month the side project started" and "the month it ended".
 - A text field left out is ''. A `private` left out is `false`. A `tier`
   left out is `bank`. Unknown keys are ignored.
 - `tier` is `bank`, a fact for the bank, or `bank+question`, a fact that waits
@@ -147,10 +160,13 @@ prompt and the studio.
   stored as its `https://` origin and a certification's link whole, as the
   forms store them. A technology takes its catalog name, such as PostgreSQL
   for "postgres", as one that the owner types does.
-- **Matching on the bank.** A role with the same employer, in any case and
-  with any spaces, and the same `start` as a role in the bank is that role.
+- **Matching on the bank.** A role of the same `kind`, with the same
+  employer, in any case and with any spaces, and the same `start` as a role
+  in the bank is that role. A side role never matches a job, and a job never
+  matches a side role. A role that a device saved before kinds is a job.
   Its projects go there, the role stays as it is, and the preview says "Adds
-  to your existing role at …". `matchingRoles` in `contract/import-plan.ts`
+  to your existing role at …", or "Adds to your existing side project …".
+  `matchingRoles` in `contract/import-plan.ts`
   finds them. When more than one role matches, the studio picks none: the
   role cannot be ticked, and its projects say to import from the screen of
   the role the owner means.
@@ -197,7 +213,8 @@ prompt and the studio.
   `import-writers.ts` and `import-memory.ts`
 - `features/studio/journeys/bank-import.journey.ts`, which pastes a block
   whose role is refused, fixes it, adds it, and reads the facts on the
-  project word for word, then imports into the role, at phone, tablet and
-  desktop widths
+  project word for word, then imports into the role, then imports a block
+  whose role is a side project and finds it in the bank's group of side
+  projects, at phone, tablet and desktop widths
 - [The owner keeps the knowledge bank](./owner-keeps-the-bank.md) and
   [the writing coach](./writing-coach.md)

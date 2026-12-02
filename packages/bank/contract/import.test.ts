@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { notALink, notAWebsite } from '@repo/bank/contract/checks';
+import { notALink, notASideLink, notAWebsite } from '@repo/bank/contract/checks';
 import { jsonOf, readImport } from '@repo/bank/contract/import';
 import { blockOf, minedBlock } from '@repo/bank/testing/import';
 
@@ -215,4 +215,62 @@ test('a certification link is checked with https:// before it, against the limit
   const fits = `${host}${'b'.repeat(492 - host.length)}`;
   expect(certificationWith({ link: fits })?.problems).toEqual([]);
   expect(certificationWith({ link: fits })?.value.link).toHaveLength(500);
+});
+
+test('a role reads its kind: missing is a job, "side" is a side project, and anything else is a problem', () => {
+  expect(blockOf(JSON.stringify(minedBlock)).role?.value.kind).toBe('job');
+  const side = blockOf(
+    changed((mined) => ({
+      ...mined,
+      role: {
+        kind: 'side',
+        employer: 'Basketball',
+        title: 'Creator',
+        website: 'basketball.example',
+        start: '2024-03',
+      },
+    })),
+  ).role;
+  expect(side?.problems).toEqual([]);
+  expect(side?.value).toMatchObject({
+    kind: 'side',
+    employer: 'Basketball',
+    title: 'Creator',
+    website: 'https://basketball.example',
+    legalName: '',
+    standardTitle: '',
+    location: '',
+    end: '',
+  });
+  expect(roleWith({ kind: 'job' })).toEqual([]);
+  expect(roleWith({ kind: 'hobby' })).toEqual([
+    'The kind is "hobby". Write "job" for work at an employer, or "side" for a side project of your own.',
+  ]);
+  expect(roleWith({ kind: 2 })).toEqual([
+    'The kind is 2. Write "job" for work at an employer, or "side" for a side project of your own.',
+  ]);
+  // A side role names its project, and its months say so.
+  expect(roleWith({ kind: 'side', employer: ' ' })).toEqual([
+    'Write the name of the side project.',
+  ]);
+  expect(roleWith({ kind: 'side', start: 'March' })).toEqual([
+    'The start is "March". Put in the month the side project started, as YYYY-MM, such as 2021-03.',
+  ]);
+});
+
+test('a side role keeps its whole link, path and query, and a job keeps the origin', () => {
+  const store = 'apps.apple.com/us/app/orbit/id123456?l=en';
+  const side = blockOf(
+    changed((mined) => ({
+      ...mined,
+      role: { kind: 'side', employer: 'Orbit', website: store },
+    })),
+  ).role;
+  expect(side?.problems).toEqual([]);
+  expect(side?.value.website).toBe(`https://${store}`);
+  expect(
+    blockOf(changed((mined) => ({ ...mined, role: { ...mined.role, website: store } }))).role?.value
+      .website,
+  ).toBe('https://apps.apple.com');
+  expect(roleWith({ kind: 'side', website: 'not a link' })).toEqual([notASideLink]);
 });

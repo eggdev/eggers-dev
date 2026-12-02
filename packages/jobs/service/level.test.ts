@@ -94,3 +94,31 @@ test('the studio gaps come typed: the missing title, then the mismatched experie
     ],
   });
 });
+
+test('a side role counts for no level, no years and no title', () => {
+  const side: Role = { ...role('Principal Creator', '2005-01'), id: 'side', kind: 'side' };
+  // Only the job's title gives the level: the side role's "Principal" does not.
+  expect(
+    levelCheckOf({ title: 'Staff Engineer', posting: '' }, [role('Senior Engineer'), side], now),
+  ).toMatchObject({ verdict: 'under' });
+  // With no titled job, the years start at the first job, not at the side role's 2005.
+  expect(
+    levelCheckOf(
+      { title: 'Developer', posting: 'You have 10+ years of experience.' },
+      [role('Coder', '2019-03'), side],
+      now,
+    ).gap,
+  ).toBe(
+    'The posting asks for a Staff level with 10+ years of experience, and your roles in the bank start in 2019-03. Show work at that level, or aim a level lower.',
+  );
+  // A bank of side roles only says no level, and no title gap.
+  expect(studioGapsOf({ title: 'Product Designer', posting: '' }, [side], now)).toEqual({
+    level: '',
+    gaps: [],
+  });
+  // A side role's title never stands in for a job title.
+  const designer: Role = { ...role('Product Designer'), id: 'side-2', kind: 'side' };
+  expect(titleGapOf({ title: 'Product Designer' }, [role('Software Engineer'), designer])).toBe(
+    'No role in the bank has a title like Product Designer. A parser matches titles, so a recruiter may not find you for it.',
+  );
+});

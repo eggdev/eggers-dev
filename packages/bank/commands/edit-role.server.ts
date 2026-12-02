@@ -1,5 +1,11 @@
 import { editRole } from '@repo/bank/contract/bank';
-import { datesProblem, notAWebsite, websiteOf } from '@repo/bank/contract/checks';
+import {
+  datesProblem,
+  notAWebsiteFor,
+  roleWebsiteOf,
+  roleWebsiteProblem,
+} from '@repo/bank/contract/checks';
+import { roleKindOf } from '@repo/bank/contract/role-kind';
 import { findRole, roleChange, roleToRecord, roleToRow, saveRole } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
@@ -7,8 +13,10 @@ import { Clock, Effect } from 'effect';
 /**
  * Writes the fields of a role that the input names. The server checks the
  * dates that result, so an end can never come before the start, even when
- * two edits change them one at a time. A website saves as its origin, and
- * one that is not a website is refused.
+ * two edits change them one at a time. The website of a job saves as its
+ * origin, and of a side project as its whole link, under the kind that
+ * results: a side project turned into a job keeps only the origin. One that
+ * is not a website is refused.
  */
 export const editRoleServer = serverChange(editRole, {
   run: (input, { db, actor, refuse }) =>
@@ -18,12 +26,16 @@ export const editRoleServer = serverChange(editRole, {
         return yield* refuse('not-found', 'This role is not in your bank.');
       }
       const current = roleToRecord(stored);
-      const website = websiteOf(input.website ?? current.website ?? '');
-      if (website === undefined) {
-        return yield* refuse('invalid-value', notAWebsite);
+      const kind = input.kind ?? roleKindOf(current);
+      const typedWebsite = input.website ?? current.website ?? '';
+      const websiteProblem = roleWebsiteProblem(typedWebsite, kind);
+      const website = roleWebsiteOf(typedWebsite, kind);
+      if (websiteProblem || website === undefined) {
+        return yield* refuse('invalid-value', websiteProblem ?? notAWebsiteFor(kind));
       }
       const next = {
         ...current,
+        kind,
         employer: input.employer ?? current.employer,
         website,
         title: input.title ?? current.title,

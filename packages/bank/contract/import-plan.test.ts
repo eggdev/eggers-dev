@@ -47,7 +47,11 @@ const project = (fields: Partial<Project>): Project => ({
 const onBank: ImportTarget = { kind: 'bank' };
 const empty = bankTree([], [], []);
 const mined = JSON.stringify(minedBlock);
-const minedRole = { ...minedBlock.role, website: 'https://www.quillby.example' };
+const minedRole = {
+  ...minedBlock.role,
+  kind: 'job' as const,
+  website: 'https://www.quillby.example',
+};
 
 /** The mined block with its role and projects changed, read. */
 const blockWith = (fields: Record<string, unknown>) =>
@@ -257,4 +261,36 @@ test('a preview built again says when the role, the match or a project of the sa
   expect(
     previewChanged(previewImport(block, matched, onBank), previewImport(block, doubled, onBank)),
   ).toBe(true);
+});
+
+test('a role matches only a role of its own kind, and a side role adds with its kind', () => {
+  const job = role({ employer: 'Quillby' });
+  const side = role({ id: 'r-side', kind: 'side', employer: 'Quillby' });
+  const sideRole = { ...minedRole, kind: 'side' as const };
+  expect(matchingRoles(bankTree([job, side], [], []), minedRole)).toEqual([job]);
+  expect(matchingRoles(bankTree([job, side], [], []), sideRole)).toEqual([side]);
+  expect(matchingRoles(bankTree([job], [], []), sideRole)).toEqual([]);
+  // A role saved before kinds is a job.
+  expect(matchingRoles(bankTree([side], [], []), minedRole)).toEqual([]);
+
+  const block = blockWith({
+    role: { kind: 'side', employer: 'Basketball', title: 'Creator', start: '2024-03' },
+  });
+  const preview = previewImport(block, bankTree([job], [], []), onBank);
+  expect(preview.role?.match).toBeUndefined();
+  expect(preview.role?.problems).toEqual([]);
+  // No standard title, legal name or location: a side role needs none.
+  expect(preview.role?.hints).toEqual([]);
+  const steps = importSteps(preview, defaultTicks(preview), 'base');
+  const added = steps.find((step) => step.kind === 'role');
+  expect(added?.kind === 'role' && added.input).toMatchObject({
+    kind: 'side',
+    employer: 'Basketball',
+    title: 'Creator',
+    standardTitle: '',
+    legalName: '',
+    location: '',
+  });
+  const placed = steps.find((step) => step.kind === 'project');
+  expect(placed?.kind === 'project' && placed.input.roleId).toBe('base');
 });

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "60a1ec857576c8b1",
-  "since": "c3f23e05142cff69",
+  "digest": "7fd9121954f5c88d",
+  "since": "60a1ec857576c8b1",
   "breaks": [],
   "records": [
     {
@@ -853,6 +853,13 @@
           "max": 7
         },
         "id": "string",
+        "kind": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["job", "side"]
+          }
+        },
         "legalName": {
           "kind": "optional",
           "of": {
@@ -1282,6 +1289,13 @@
           }
         },
         "id": "new-id",
+        "kind": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["job", "side"]
+          }
+        },
         "legalName": {
           "kind": "optional",
           "of": {
@@ -1681,6 +1695,13 @@
           }
         },
         "id": "string",
+        "kind": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["job", "side"]
+          }
+        },
         "legalName": {
           "kind": "optional",
           "of": {

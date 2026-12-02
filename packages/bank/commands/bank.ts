@@ -25,6 +25,7 @@ import {
   editEducation,
   educationRecord,
 } from '@repo/bank/contract/credentials';
+import { roleKindOf } from '@repo/bank/contract/role-kind';
 import {
   acceptSuggestion,
   dismissSuggestion,
@@ -51,8 +52,9 @@ import type { Draft } from '@repo/sync/contract/command';
  * project out, so the screen never shows it.
  *
  * A website shows as the input names it. The role screen sends the origin
- * that the server stores, and the server's answer replaces any other text.
- * `websiteOf` stays out of this module, which loads before each first paint.
+ * or the link that the server stores, and the server's answer replaces any
+ * other text. `roleWebsiteOf` stays out of this module, which loads before
+ * each first paint.
  * So does the catalog of technologies: the project screen sends the catalog
  * name and its key, and the server checks them. A certification's link shows
  * as typed too, and the server stores it whole.
@@ -61,6 +63,7 @@ import type { Draft } from '@repo/sync/contract/command';
 export const addRoleLocal = localChange(addRole, (draft, input) => {
   draft.put(roleRecord, {
     id: input.id,
+    kind: input.kind ?? 'job',
     employer: input.employer ?? '',
     website: input.website ?? '',
     title: input.title ?? '',
@@ -80,6 +83,7 @@ export const editRoleLocal = localChange(editRole, (draft, input) => {
   if (current) {
     draft.put(roleRecord, {
       ...current,
+      kind: input.kind ?? roleKindOf(current),
       employer: input.employer ?? current.employer,
       website: input.website ?? current.website ?? '',
       title: input.title ?? current.title,

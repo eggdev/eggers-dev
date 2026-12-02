@@ -251,12 +251,19 @@ function ResumeDocument({
       {sections.projects.length > 0 ? (
         <View className="gap-4">
           <Text variant="label">{resumeHeadings.projects}</Text>
-          {sections.projects.map(({ project, entries }) => (
-            <View key={project.id} className="gap-3">
-              <Text variant="caption" className="font-medium">
-                {project.name.trim() || 'Untitled project'}
-              </Text>
-              {lines(entries, `Lines of ${project.name.trim() || 'a project'}`)}
+          {sections.projects.map(({ key, name: projectName, detail, entries }) => (
+            <View key={key} className="gap-3">
+              <View>
+                <Text variant="caption" className="font-medium">
+                  {projectName}
+                </Text>
+                {detail ? (
+                  <Text variant="caption" tone="muted">
+                    {detail}
+                  </Text>
+                ) : null}
+              </View>
+              {lines(entries, `Lines of ${projectName}`)}
             </View>
           ))}
         </View>

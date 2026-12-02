@@ -22,7 +22,9 @@ owner saves a rated job, and writes it again when the owner asks.
   of Technical Staff)". The employer is its legal name when the role has one, such as "Acme,
   Inc.", and the role's location follows it. A bullet leads with the outcome and its measure, then how, where the facts
   hold them, with no pronoun.
-- **Projects**: the projects that belong to no employer, each with its bullets.
+- **Projects**: the side projects of the owner's own, each with its name, the owner's part, its
+  link and its dates, then the projects that belong to no employer, each with its bullets. A side
+  project never shows under Experience, so the resume never presents it as an employer.
 - **Education**: each school with its degree, field of study, honors and dates, the latest first.
 - **Certifications**: each certification with its issuer and the year earned, the latest first.
 - **Skills**: the confirmed technologies of the projects behind the bullets, the ones the posting

@@ -11,6 +11,7 @@ import type {
   ImportRole,
   ImportTechnology,
 } from '@repo/bank/contract/import';
+import { roleKindOf } from '@repo/bank/contract/role-kind';
 import type { BankTree } from '@repo/bank/contract/tree';
 
 /*
@@ -42,9 +43,9 @@ export type ProjectPreview = PreviewItem<CheckedProject['value']> & {
 
 export type RolePreview = PreviewItem<ImportRole> & {
   readonly hints: ReadonlyArray<CoachCheck>;
-  /** The role in the bank with the same employer and start. The projects go there, and it stays as it is. */
+  /** The role in the bank of the same kind, with the same employer and start. The projects go there, and it stays as it is. */
   readonly match: Role | undefined;
-  /** The roles in the bank with the same employer and start, when there is more than one: no role is picked. */
+  /** The roles in the bank that match, when there is more than one: no role is picked. */
   readonly ambiguous: ReadonlyArray<Role>;
 };
 
@@ -67,12 +68,19 @@ export const roleKey = 'role';
 /** A name as two names compare: in lower case, with no space. */
 const compareForm = (text: string) => text.toLowerCase().replaceAll(/\s+/gu, '');
 
-/** The roles in the bank with this employer, in any case and spacing, and this start. */
+/**
+ * The roles in the bank of this kind, with this employer, in any case and
+ * spacing, and this start. A side project never matches a job of the same
+ * name, nor a job a side project.
+ */
 export function matchingRoles(tree: BankTree, role: ImportRole): ReadonlyArray<Role> {
   const employer = compareForm(role.employer);
   return tree.roles
     .filter(
-      (node) => compareForm(node.role.employer) === employer && node.role.start === role.start,
+      (node) =>
+        roleKindOf(node.role) === role.kind &&
+        compareForm(node.role.employer) === employer &&
+        node.role.start === role.start,
     )
     .map((node) => node.role);
 }

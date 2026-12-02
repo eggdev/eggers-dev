@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test';
 import type { Role } from '@repo/bank/contract/bank';
 import type { BankTree } from '@repo/bank/contract/tree';
 
-import { applyAnswer, projectNext, roleNamed, turnsOf } from '@/lib/studio/home-chat';
+import { applyAnswer, projectNext, turnsOf } from '@/lib/studio/home-chat';
+import { roleLabelOf, roleNamed } from '@/lib/studio/role-named';
 
 const at = '2026-11-21T12:00:00.000Z';
 const role: Role = {
@@ -64,10 +65,16 @@ test('"Add a project" asks for the name, then Context, Action, Result and Learni
   });
 });
 
+/** The ID of the one role that an answer names, or its answer when it names one or none. */
+const namedId = (tree: BankTree, said: string) => {
+  const named = roleNamed(tree, said);
+  return named && 'role' in named ? named.role.id : named;
+};
+
 test('a role is named by whole words of its employer or its whole title; "none" is no role, and an unknown name is none of them', () => {
-  expect(roleNamed(bank, 'Quillfeather')?.role.id).toBe('role-a');
-  expect(roleNamed(bank, 'It was at quillfeather systems')?.role.id).toBe('role-a');
-  expect(roleNamed(bank, 'staff engineer')?.role.id).toBe('role-a');
+  expect(namedId(bank, 'Quillfeather')).toBe('role-a');
+  expect(namedId(bank, 'It was at quillfeather systems')).toBe('role-a');
+  expect(namedId(bank, 'staff engineer')).toBe('role-a');
   expect(roleNamed(bank, 'none')).toBe(null);
   expect(roleNamed(bank, 'Quill')).toBeUndefined();
   expect(roleNamed(bank, 'Harbor Labs')).toBeUndefined();
@@ -131,4 +138,75 @@ test('a part of a project past its limit is asked again, not cut', () => {
   const step = projectNext(flow, 'x'.repeat(201));
   expect(step.kind).toBe('too-long');
   expect(step.flow).toBe(flow);
+});
+
+test('a job and a side project of one name: the kind the answer asks for wins, else the chat asks which one', () => {
+  const side: Role = {
+    ...role,
+    id: 'role-s',
+    kind: 'side',
+    employer: 'Quillfeather',
+    title: 'Creator',
+  };
+  const job: Role = { ...role, employer: 'Quillfeather' };
+  const both: BankTree = {
+    roles: [
+      { role: job, projects: [] },
+      { role: side, projects: [] },
+    ],
+    outside: [],
+  };
+  const pick = (said: string) => {
+    const named = roleNamed(both, said);
+    return named && 'ambiguous' in named ? named.ambiguous.map(roleLabelOf) : named?.role.id;
+  };
+  expect(pick('my side project Quillfeather')).toBe('role-s');
+  expect(pick('the job at Quillfeather')).toBe('role-a');
+  expect(pick('Quillfeather')).toEqual([
+    'Quillfeather (job, Staff engineer)',
+    'Quillfeather (side project)',
+  ]);
+  // A title only one of them has picks it.
+  expect(pick('Staff engineer')).toBe('role-a');
+  expect(pick('none')).toBeUndefined();
+});
+
+/** The role that an answer picks in a bank, or the labels of the roles the chat asks between. */
+const pickIn = (tree: BankTree, said: string) => {
+  const named = roleNamed(tree, said);
+  return named && 'ambiguous' in named ? named.ambiguous.map(roleLabelOf) : named?.role.id;
+};
+
+test('a kind word inside a name asks for no kind, and a kind never turns a one-kind name into nothing', () => {
+  const side: Role = { ...role, id: 'role-s', kind: 'side', employer: 'Side Effects', title: '' };
+  const job: Role = { ...role, employer: 'Side Effects' };
+  const both: BankTree = {
+    roles: [
+      { role: job, projects: [] },
+      { role: side, projects: [] },
+    ],
+    outside: [],
+  };
+  const pick = pickIn;
+  expect(pick(both, 'Side Effects')).toEqual([
+    'Side Effects (job, Staff engineer)',
+    'Side Effects (side project)',
+  ]);
+  expect(pick(both, 'job Side Effects')).toBe('role-a');
+  expect(pick(both, 'my side project Side Effects')).toBe('role-s');
+  // Only a side project has the name: the word "work" still finds it.
+  const sideOnly: BankTree = { roles: [{ role: side, projects: [] }], outside: [] };
+  expect(pick(sideOnly, 'my work on Side Effects')).toBe('role-s');
+  // Two jobs of one name: the chat asks which one.
+  const twoJobs: BankTree = {
+    roles: [
+      { role: job, projects: [] },
+      { role: { ...job, id: 'role-b', title: 'Engineer' }, projects: [] },
+    ],
+    outside: [],
+  };
+  expect(pick(twoJobs, 'Side Effects')).toEqual([
+    'Side Effects (job, Staff engineer)',
+    'Side Effects (job, Engineer)',
+  ]);
 });

@@ -1,5 +1,6 @@
 import { factRecord, projectRecord, roleRecord } from '@repo/bank/contract/bank';
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import { roleKindOf } from '@repo/bank/contract/role-kind';
 import {
   certificationToRecord,
   educationToRecord,
@@ -24,6 +25,7 @@ import { Effect } from 'effect';
 export function roleToRecord(row: RoleRow): Role {
   return {
     id: row.id,
+    kind: row.kind,
     employer: row.employer,
     website: row.website,
     title: row.title,
@@ -41,6 +43,7 @@ export function roleToRecord(row: RoleRow): Role {
 export function roleToRow(record: Role, organizationId: string): RoleRow {
   return {
     ...record,
+    kind: roleKindOf(record),
     website: record.website ?? '',
     standardTitle: record.standardTitle ?? '',
     location: record.location ?? '',

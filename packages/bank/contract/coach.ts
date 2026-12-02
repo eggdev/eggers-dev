@@ -1,4 +1,5 @@
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import type {
   SuggestionPart,
   SuggestionProblem,
@@ -145,9 +146,12 @@ export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): Arr
   return checks;
 }
 
-/** The checks of one role. */
+/**
+ * The checks of one role. A side role has no standard title to match: its
+ * title is the owner's part, and a resume lists it under Projects.
+ */
 export function roleChecks(role: Role): Array<CoachCheck> {
-  return (role.standardTitle ?? '').trim() === ''
+  return !isSideRole(role) && (role.standardTitle ?? '').trim() === ''
     ? [
         {
           key: 'standard-title',

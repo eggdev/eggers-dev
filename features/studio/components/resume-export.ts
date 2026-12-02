@@ -1,6 +1,7 @@
-import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import type { Credentials } from '@repo/bank/contract/public';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { projectsIn } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
@@ -17,16 +18,23 @@ type Line = Resume['lines'][number];
  * heading, since parsers look
  * for consistent headings (Greenhouse's unsuccessful-resume-parse page). Every
  * title, employer, place, school, certification and date comes from a row of
- * the bank, never from the model.
+ * the bank, never from the model. A side role is the owner's own project,
+ * never an employer, so it goes under Projects, not Experience.
  */
 
 /** One line of the resume, with its index in the record, which an edit names. */
 export type ResumeEntry = { readonly index: number; readonly line: Line };
-/** The bullets of one role, in the order the resume holds them. */
+/** The bullets of one job, in the order the resume holds them. */
 type ResumeRole = { readonly role: Role; readonly entries: ReadonlyArray<ResumeEntry> };
-/** The bullets of one project of no employer. */
+/**
+ * The bullets of one entry under Projects: a side role, by its name, with
+ * the owner's part, its link and its dates as `detail`; or a project of no
+ * employer, by its name. `key` is the ID of the role or the project.
+ */
 type ResumeProject = {
-  readonly project: Project;
+  readonly key: string;
+  readonly name: string;
+  readonly detail: string;
   readonly entries: ReadonlyArray<ResumeEntry>;
 };
 export type ResumeSections = {
@@ -58,10 +66,48 @@ export function groundingFrom({ tree, technologies, profile, credentials }: Resu
   });
 }
 
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A bank month such as 2021-03 as "Mar 2021". Any other text stays as it is. */
+function monthLabel(value: string): string {
+  const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
+  const name = months[Number(month) - 1];
+  return year && name ? `${name} ${year}` : value;
+}
+
+/** Dates as "Mar 2021 – Jun 2024", or "Mar 2021 – Present" with no end, or "Jun 2018" with only an end. */
+function datesOf(dates: { readonly start: string; readonly end: string }): string {
+  if (!dates.start) {
+    return dates.end ? monthLabel(dates.end) : '';
+  }
+  return `${monthLabel(dates.start)} – ${dates.end ? monthLabel(dates.end) : 'Present'}`;
+}
+
+/** A web address without its scheme and `www.`, as a resume prints it. */
+const shortUrl = (url: string) =>
+  url
+    .trim()
+    .replace(/^https?:\/\//u, '')
+    .replace(/^www\./u, '');
+
+/**
+ * The second line of a side role under Projects: the owner's part, its link
+ * and its dates, such as "Creator | basketball.app | Mar 2024 – Present". It
+ * names no employer, since there is none.
+ */
+function sideDetail(role: Role): string {
+  return [role.title.trim(), shortUrl(role.website ?? ''), datesOf(role)]
+    .filter(Boolean)
+    .join(' | ');
+}
+
 /**
  * The lines that the current bank still supports, in place: Summary lines
  * first, then each bullet under the role of the first fact it names, in the
- * bank's order of roles, then the projects of no employer. Learning lines
+ * bank's order of roles. The jobs go under Experience. Projects holds the
+ * side roles, then the projects of no employer. `groundedLine` drops a line
+ * that cites a job and a side project together, so no bullet with a side
+ * project's fact ever lands under Experience. Learning lines
  * from an older resume are left out, and so are lines whose check has not
  * ended.
  */
@@ -88,42 +134,39 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
       byParent.set(parent, [...(byParent.get(parent) ?? []), { index, line }]);
     }
   }
+  const withEntries = ({ role }: { readonly role: Role }) => {
+    const entries = byParent.get(role.id);
+    return entries ? [{ role, entries }] : [];
+  };
   return {
     summary,
-    roles: sources.tree.roles.flatMap(({ role }) => {
-      const entries = byParent.get(role.id);
-      return entries ? [{ role, entries }] : [];
-    }),
-    projects: sources.tree.outside.flatMap(({ project }) => {
-      const entries = byParent.get(`project:${project.id}`);
-      return entries ? [{ project, entries }] : [];
-    }),
+    roles: sources.tree.roles.filter(({ role }) => !isSideRole(role)).flatMap(withEntries),
+    projects: [
+      ...sources.tree.roles
+        .filter(({ role }) => isSideRole(role))
+        .flatMap(withEntries)
+        .map(({ role, entries }) => ({
+          key: role.id,
+          name: role.employer.trim() || 'Untitled project',
+          detail: sideDetail(role),
+          entries,
+        })),
+      ...sources.tree.outside.flatMap(({ project }) => {
+        const entries = byParent.get(`project:${project.id}`);
+        return entries
+          ? [
+              {
+                key: project.id,
+                name: project.name.trim() || 'Untitled project',
+                detail: '',
+                entries,
+              },
+            ]
+          : [];
+      }),
+    ],
   };
 }
-
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** A bank month such as 2021-03 as "Mar 2021". Any other text stays as it is. */
-function monthLabel(value: string): string {
-  const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
-  const name = months[Number(month) - 1];
-  return year && name ? `${name} ${year}` : value;
-}
-
-/** Dates as "Mar 2021 – Jun 2024", or "Mar 2021 – Present" with no end, or "Jun 2018" with only an end. */
-function datesOf(dates: { readonly start: string; readonly end: string }): string {
-  if (!dates.start) {
-    return dates.end ? monthLabel(dates.end) : '';
-  }
-  return `${monthLabel(dates.start)} – ${dates.end ? monthLabel(dates.end) : 'Present'}`;
-}
-
-/** A web address without its scheme and `www.`, as a resume prints it. */
-const shortUrl = (url: string) =>
-  url
-    .trim()
-    .replace(/^https?:\/\//u, '')
-    .replace(/^www\./u, '');
 
 /** The name and the contact details from the profile: email, phone, place, then each link. */
 export function headerOf(profile: Profile | undefined) {
@@ -186,6 +229,7 @@ export type ResumeDocument = {
   }>;
   readonly projects: ReadonlyArray<{
     readonly name: string;
+    readonly detail: string;
     readonly bullets: ReadonlyArray<string>;
   }>;
   readonly education: ReadonlyArray<{ readonly school: string; readonly detail: string }>;
@@ -277,8 +321,9 @@ export function resumeDocumentOf(
       detail: roleDetail(role),
       bullets: bullets(entries),
     })),
-    projects: sections.projects.map(({ project, entries }) => ({
-      name: project.name.trim() || 'Untitled project',
+    projects: sections.projects.map(({ name, detail, entries }) => ({
+      name,
+      detail,
       bullets: bullets(entries),
     })),
     education: educationOf(credentials.education),
@@ -320,6 +365,7 @@ export function resumeText(document: ResumeDocument): string {
     document.projects.flatMap((project, at) => [
       ...(at > 0 ? [''] : []),
       project.name,
+      ...(project.detail ? [project.detail] : []),
       ...project.bullets.map((bullet) => `• ${bullet}`),
     ]),
   );

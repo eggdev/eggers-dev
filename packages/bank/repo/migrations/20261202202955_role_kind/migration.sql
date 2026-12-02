@@ -1,0 +1,1 @@
+ALTER TABLE `bank_roles` ADD `kind` text DEFAULT 'job' NOT NULL;

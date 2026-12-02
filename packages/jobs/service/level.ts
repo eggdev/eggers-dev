@@ -1,4 +1,5 @@
 import type { Role } from '@repo/bank/contract/bank';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { holdsPhrase } from '@repo/jobs/contract/preferences';
 import type { JobRow } from '@repo/jobs/repo/schema';
@@ -13,8 +14,13 @@ import type { JobRow } from '@repo/jobs/repo/schema';
  * A posting title that no role of the bank resembles is a missing title, as
  * Microsoft's recruiters see it (big-org-recruiter: `microsoft/transparency`).
  * Each reason holds only the posting's own numbers and the bank's own titles
- * and months.
+ * and months. A side role is the owner's own project, not a job: its title,
+ * such as "Creator", and its months say nothing of a level, so both checks
+ * read the jobs only. Its facts still count as evidence in the rating.
  */
+
+/** The jobs of the bank: each role but the side roles. */
+const jobsOf = (roles: ReadonlyArray<Role>) => roles.filter((role) => !isSideRole(role));
 
 /** The levels, low to high. */
 const levelNames = ['Intern', 'Junior', 'Mid', 'Senior', 'Staff', 'Principal', 'Director'] as const;
@@ -138,7 +144,7 @@ function shownWords(bank: BankLevel): string {
 /**
  * The level check: "under" when the posting asks a level above the bank's,
  * "over" when it asks two or more below, else "match". No verdict when the
- * posting or the bank says no level.
+ * posting or the jobs of the bank say no level.
  */
 export function levelCheckOf(
   job: Pick<JobRow, 'title' | 'posting'>,
@@ -146,7 +152,7 @@ export function levelCheckOf(
   now: Date,
 ): LevelCheck {
   const asked = postingLevelOf(job);
-  const bank = bankLevelOf(roles, now);
+  const bank = bankLevelOf(jobsOf(roles), now);
   if (!asked || !bank) {
     return { verdict: '', gap: '' };
   }
@@ -220,11 +226,14 @@ function resembles(roleTitle: string, word: string): boolean {
 /**
  * The gap of a missing title: the posting's title names a role that no role
  * of the bank resembles, word by word, such as a Product Designer for a bank
- * of engineers. '' when one does, or when the bank has no titled role.
+ * of engineers. '' when one does, or when the bank has no titled job. A side
+ * role's title is the owner's part, not a job title, so it never counts.
  */
 export function titleGapOf(job: Pick<JobRow, 'title'>, roles: ReadonlyArray<Role>): string {
   const words = roleWordsOf(job.title);
-  const titles = roles.map((role) => role.title.trim()).filter(Boolean);
+  const titles = jobsOf(roles)
+    .map((role) => role.title.trim())
+    .filter(Boolean);
   if (words.length === 0 || titles.length === 0) {
     return '';
   }

@@ -2,9 +2,9 @@ import {
   datesProblem,
   linkOf,
   notALink,
-  notAWebsite,
+  notAWebsiteFor,
   partsOf,
-  websiteOf,
+  roleWebsiteOf,
   yearProblem,
   yearRange,
 } from '@repo/bank/contract/checks';
@@ -18,7 +18,9 @@ import type {
   ImportRole,
   ImportTechnology,
 } from '@repo/bank/contract/import';
+import { isFields, reader } from '@repo/bank/contract/import-reader';
 import { bankLimits } from '@repo/bank/contract/limits';
+import { importedKindOf } from '@repo/bank/contract/role-kind';
 import { technologyOf } from '@repo/bank/contract/technologies';
 
 /*
@@ -30,66 +32,6 @@ import { technologyOf } from '@repo/bank/contract/technologies';
 /** A fact for the bank, or one that waits for the owner's answer to its question. */
 export const importTiers = ['bank', 'bank+question'] as const;
 export type ImportTier = (typeof importTiers)[number];
-
-export type Fields = Readonly<Record<string, unknown>>;
-
-export const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-export function reader(fields: Fields) {
-  const problems: Array<string> = [];
-  return {
-    problems,
-    /** A text field. A missing one is ''. */
-    text(name: string): string {
-      const value = fields[name];
-      if (value === undefined || value === null) {
-        return '';
-      }
-      if (typeof value !== 'string') {
-        problems.push(`"${name}" is not text. Put its value in quotes.`);
-        return '';
-      }
-      return value;
-    },
-    /** A true or false field. A missing one is false. */
-    flag(name: string): boolean {
-      const value = fields[name];
-      if (value === undefined || value === null) {
-        return false;
-      }
-      if (typeof value !== 'boolean') {
-        problems.push(`"${name}" is not true or false.`);
-        return false;
-      }
-      return value;
-    },
-    /** A list field. A missing one is empty. */
-    list(name: string): ReadonlyArray<unknown> {
-      const value = fields[name];
-      if (value === undefined || value === null) {
-        return [];
-      }
-      if (!Array.isArray(value)) {
-        problems.push(`"${name}" is not a list. Put its items in [ ].`);
-        return [];
-      }
-      return value;
-    },
-    /** A problem of a text over the bank's limit. */
-    max(label: string, value: string, limit: number) {
-      if (value.length > limit) {
-        problems.push(`The ${label} has ${value.length} characters. It takes at most ${limit}.`);
-      }
-    },
-    /** A problem of a text that must hold something. */
-    needs(value: string, problem: string) {
-      if (value.trim() === '') {
-        problems.push(problem);
-      }
-    },
-  };
-}
 
 /** The problem of a month that is not `YYYY-MM` or empty, with what to write instead. */
 function monthCheck(value: string, label: string, instead: string): string | undefined {
@@ -134,7 +76,13 @@ const roleInstead = {
   end: 'Put in the month you left, as YYYY-MM, or leave it empty if you still work there.',
 };
 
+const sideInstead = {
+  start: 'Put in the month the side project started, as YYYY-MM, such as 2021-03.',
+  end: 'Put in the month it ended, as YYYY-MM, or leave it empty if you still work on it.',
+};
+
 const emptyRole: ImportRole = {
+  kind: 'job',
   employer: '',
   legalName: '',
   website: '',
@@ -146,14 +94,25 @@ const emptyRole: ImportRole = {
   private: false,
 };
 
-/** Reads and checks the role of a block. */
+/**
+ * Reads and checks the role of a block. A side role checks the same fields
+ * as a job: its name is in `employer`, and its legal name, standard title
+ * and location may stay empty, as for any role.
+ */
 export function checkRole(input: unknown): Checked<ImportRole> {
   if (!isFields(input)) {
     return notAnObject(emptyRole, 'role');
   }
   const read = reader(input);
+  const imported = importedKindOf(input['kind']);
+  const kind = typeof imported === 'string' ? imported : 'job';
+  if (typeof imported !== 'string') {
+    read.problems.push(imported.problem);
+  }
+  const side = kind === 'side';
   const typedWebsite = read.text('website');
   const role = {
+    kind,
     employer: read.text('employer'),
     legalName: read.text('legalName'),
     title: read.text('title'),
@@ -163,18 +122,22 @@ export function checkRole(input: unknown): Checked<ImportRole> {
     end: read.text('end'),
     private: read.flag('private'),
   };
-  read.needs(role.employer, 'Write the employer.');
+  read.needs(role.employer, side ? 'Write the name of the side project.' : 'Write the employer.');
   read.max('employer', role.employer, bankLimits.employer);
   read.max('legal name', role.legalName, bankLimits.employer);
   read.max('title', role.title, bankLimits.title);
   read.max('standard title', role.standardTitle, bankLimits.title);
   read.max('location', role.location, bankLimits.location);
   read.max('website', typedWebsite, bankLimits.website);
-  const website = websiteOf(typedWebsite);
+  const website = roleWebsiteOf(typedWebsite, kind);
   if (website === undefined) {
-    read.problems.push(notAWebsite);
+    read.problems.push(notAWebsiteFor(kind));
+  } else if (website.length > bankLimits.website && typedWebsite.length <= bankLimits.website) {
+    read.problems.push(
+      `The website has ${website.length} characters with https:// before it. It takes at most ${bankLimits.website}.`,
+    );
   }
-  datesCheck(read.problems, role, roleInstead);
+  datesCheck(read.problems, role, side ? sideInstead : roleInstead);
   return {
     value: { ...role, website: website ?? '' },
     problems: read.problems,

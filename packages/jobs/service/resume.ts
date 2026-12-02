@@ -1,7 +1,7 @@
 import { bulletParts, resumeLimits, resumeParts } from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
 import { claimProblem, normalized } from '@repo/jobs/contract/resume-claims';
-import { basisOf, quotesFact } from '@repo/jobs/contract/resume-grounding';
+import { basisOf, mixesSideAndJob, quotesFact } from '@repo/jobs/contract/resume-grounding';
 import type { groundingOf } from '@repo/jobs/contract/resume-grounding';
 import type { BankPrompt } from '@repo/jobs/service/fit';
 import { Schema } from 'effect';
@@ -31,6 +31,8 @@ How to write a bullet:
 - Cite every fact that the bullet uses. A bullet that states more than its facts is thrown away, and the fact as written takes its place.
 - Pick the facts that answer the posting best, the most relevant first, and leave out the rest. Leave out what the person learned: a resume shows outcomes.
 - Write no heading, date, name or contact detail. The studio adds them from the bank.
+- A side project is the person's own work, not a job. Never write it as an employer, a job or a title, such as "Worked at" or "Employed by". The studio puts its bullets under Projects.
+- Never cite a side project's facts and a role's facts in one bullet. Such a bullet is thrown away.
 
 Example. Facts: [F1] Moved the deploy pipeline from Jenkins to GitHub Actions. [F2] Deploys went from 40 minutes to 8 minutes.
 Good: {"part": "Result", "text": "Cut deploy time from 40 to 8 minutes by moving the CI/CD pipeline from Jenkins to GitHub Actions", "facts": ["F1", "F2"]}
@@ -154,6 +156,10 @@ export function judged(draft: Draft, grounding: Grounding): Judged {
   if (!sources) {
     return { draft, kind: 'refused', reason: 'This line names a fact that is not in the bank.' };
   }
+  const places = grounding.placesOf(draft.factIds);
+  if (places.has('job') && places.has('side')) {
+    return { draft, kind: 'refused', reason: mixesSideAndJob };
+  }
   if (quotesFact(draft.text, draft.factIds, grounding.factTexts)) {
     return { draft, sources, kind: 'quote' };
   }
@@ -185,6 +191,8 @@ For each line, answer with:
 - line: its number.
 - verdict: "supported" when the sources state everything the line says, or "adds" when the line states anything the sources do not: a number, a title, a date, an employer, a skill, a technology, a team size, a scope, a result, or a claim of leading or owning.
 - phrase: for "adds", the words of the line that the sources do not hold. For "supported", "".
+
+A source that says something is a side project of the person's own means it is not an employer or a job: a line that says the person was employed there, worked there as staff, or held a job title there adds.
 
 Rewording, shortening, reordering and a common word for the same thing are supported. A line that drops a "not" or a "tried to", or that makes a result bigger, adds. When unsure, answer "adds".`;
 

@@ -1,5 +1,6 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import { resumeLimits } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume-claims';
@@ -10,7 +11,11 @@ import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume
  * the current bank. Its sources are the facts it names, with the rows of
  * their projects and roles: the role's title, standard title, employer,
  * legal name, location and dates, the project's name, scope and confirmed
- * technologies. A Summary line adds the profile's headline and pitch, and
+ * technologies. A side role adds one more source, which says that it is a
+ * side project and not an employer: the model's check reads it, and a role
+ * that turns into a side project, or back, changes the basis of each
+ * reworded line about it, so the screen hides the line until it is written
+ * or checked again. A Summary line adds the profile's headline and pitch, and
  * each school and certification. Two rules hold a line:
  *
  * - A quote: the line starts a sentence of a fact it names and stops at a
@@ -99,6 +104,13 @@ function monthWords(value: string): ReadonlyArray<string> {
   return value ? [value] : [];
 }
 
+/** The source of a side role: what it is, so no line may call it an employer. */
+export const sideSource = (name: string) =>
+  `${name.trim() || 'This'} is a side project of the person's own, not an employer or a job.`;
+
+/** Where the project of a fact belongs: a job, a side project, or no role. */
+export type FactPlace = 'job' | 'side' | 'none';
+
 /**
  * The text of each fact by its ID, and a function that gives the sources of
  * a line: the texts of the facts it names and the rows of their projects and
@@ -126,6 +138,7 @@ export function groundingOf(bank: GroundingBank) {
       project.partners ?? '',
       project.reach ?? '',
       ...technologies.map((chip) => chip.name),
+      ...(role && isSideRole(role) ? [sideSource(role.employer)] : []),
       ...(role
         ? [
             role.title,
@@ -165,8 +178,27 @@ export function groundingOf(bank: GroundingBank) {
       line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch, ...credentials] : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
   };
-  return { factTexts, sourcesOf };
+  /** Where each cited fact belongs, by its role; a fact not in the bank is left out. */
+  const placesOf = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>
+    new Set(
+      factIds.flatMap((id): Array<FactPlace> => {
+        const fact = facts.get(id);
+        if (!fact) {
+          return [];
+        }
+        const role = roles.get(projects.get(fact.projectId)?.roleId ?? '');
+        if (!role) {
+          return ['none'];
+        }
+        return [isSideRole(role) ? 'side' : 'job'];
+      }),
+    );
+  return { factTexts, sourcesOf, placesOf };
 }
+
+/** The refusal of a line that cites work at an employer and a side project together. */
+export const mixesSideAndJob =
+  'This line joins work at an employer with a side project. A resume keeps them apart.';
 
 /** A short, stable hash of the sources, so a stored line can tell that its sources changed. FNV-1a, 32 bits. */
 export function basisOf(sources: ReadonlyArray<string>): string {
@@ -181,12 +213,17 @@ export function basisOf(sources: ReadonlyArray<string>): string {
 /**
  * Whether the current bank still supports a stored line, so the screen and
  * the exports may show it: its facts are in the bank, its check has ended,
- * and it quotes a fact it names, or its sources are the ones it was checked
- * against and still hold its claims.
+ * it does not cite a job and a side project together, and it quotes a fact
+ * it names, or its sources are the ones it was checked against and still
+ * hold its claims.
  */
 export function groundedLine(line: ResumeLine, grounding: ReturnType<typeof groundingOf>): boolean {
   const sources = grounding.sourcesOf(line);
   if (!sources || line.checking) {
+    return false;
+  }
+  const places = grounding.placesOf(line.factIds);
+  if (places.has('job') && places.has('side')) {
     return false;
   }
   if (quotesFact(line.text, line.factIds, grounding.factTexts)) {

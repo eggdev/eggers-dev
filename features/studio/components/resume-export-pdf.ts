@@ -226,6 +226,9 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
       room(30);
       y -= at > 0 ? 6 : 0;
       paragraph(project.name, 'bold', 10.5);
+      if (project.detail) {
+        paragraph(project.detail, 'regular', 10);
+      }
       for (const text of project.bullets) {
         bullet(text);
       }

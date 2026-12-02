@@ -22,7 +22,11 @@ how the check holds both. The journey is
 sources of a line. They are the text of each fact it names, and the rows of
 their projects and roles: the role's title, standard title, employer, legal
 name, location and dates, the project's name, scope and confirmed
-technologies. A Summary line adds the profile's headline and pitch, and each
+technologies. A side role adds one sentence more: that it is a side project
+of the person's own, not an employer or a job. The model's check reads it,
+and a role that turns into a side project, or back, changes the basis of
+each reworded line about it. A job adds no such sentence, so the lines of
+jobs keep their basis. A Summary line adds the profile's headline and pitch, and each
 school and certification. An empty field adds nothing, so a line keeps its
 basis until the owner fills a field of its sources. A project's own Context, Action, Result and
 Learning text is not a source. The server and the screen build the sources
@@ -77,7 +81,11 @@ Each stored line keeps `basis`, a hash of the sources it was checked
 against. The screen shows a reworded line only while its sources hash the
 same and still hold its claims. A quote shows while it still quotes. A line
 that is `checking` shows only as "Checking…" and is left out of every
-export. The edit field runs `claimProblem` as the owner types.
+export. A line that cites a job's fact and a side project's fact together
+is refused (`mixesSideAndJob`) when it is written or edited, and its first
+fact as written takes its place. A stored line that cites both, such as one
+from before a role turned into a side project, never shows, so no bullet
+with a side project's fact lands under Experience. The edit field runs `claimProblem` as the owner types.
 
 ## What to read when changing it
 

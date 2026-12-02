@@ -81,6 +81,7 @@ export function hasPublicWork(bank: PublicBank): boolean {
   return (
     bank.projects.length > 0 ||
     bank.roles.length > 0 ||
+    (bank.sideProjects ?? []).length > 0 ||
     (bank.education ?? []).length > 0 ||
     (bank.certifications ?? []).length > 0
   );
@@ -176,7 +177,8 @@ function namedLines(summary: PublicTechnologySummary, questions: ReadonlyArray<s
  * The context of the public chat: the public profile, the voice, the public
  * bank, in the order of the studio, and the technology summary. A role
  * names its employer's website after the employer, as a link of the profile
- * does. The same information gives the same text, so the prefix caches
+ * does. The side projects follow the work history, each one marked as the
+ * person's own, so the chat never calls one an employer. The same information gives the same text, so the prefix caches
  * across visitors. The technologies that the questions name, beyond the
  * summary, go last, so only a question that names one changes the text.
  */
@@ -191,6 +193,10 @@ export function publicContextOf(
     `Role: ${role.title || 'untitled'} at ${role.employer || 'an unnamed employer'}${role.website ? ` (${role.website})` : ''}${monthsOf(role) ? `, ${monthsOf(role)}` : ''}`,
     ...roleDetailLines(role),
     ...role.projects.flatMap((project) => projectLines(project, '  ')),
+  ]);
+  const sides = (bank.sideProjects ?? []).flatMap((side) => [
+    `Side project of their own, not an employer: ${side.employer || 'unnamed'}${side.website ? ` (${side.website})` : ''}${side.title ? `. Their part: ${side.title}` : ''}${monthsOf(side) ? `, ${monthsOf(side)}` : ''}`,
+    ...side.projects.flatMap((project) => projectLines(project, '  ')),
   ]);
   const credentials = credentialLines(bank);
   const outside =
@@ -211,8 +217,8 @@ export function publicContextOf(
     voice.trim() || 'Not written. Write plainly and warmly.',
     '',
     "The person's knowledge bank: only what they made public.",
-    ...(roles.length + outside.length + credentials.length > 0
-      ? [...roles, ...outside, ...credentials]
+    ...(roles.length + sides.length + outside.length + credentials.length > 0
+      ? [...roles, ...sides, ...outside, ...credentials]
       : ['Nothing yet.']),
     '',
     ...summaryLines(summary),

@@ -169,3 +169,16 @@ test('the suggested questions use the first name of the real profile', () => {
   expect(renamed?.first).toBe('Sam');
   expect(renamed?.questions).toContain('How can I reach Sam?');
 });
+
+test('a side project is never the employer of a question, and its projects count as public projects', () => {
+  const side = role('s1', 'Basketball', { kind: 'side', title: 'Creator', start: '2024-03' });
+  const owner = {
+    ...sampleOwner,
+    bank: publicBankOf([side], [project('p5', 's1', 'Shot tracker')], [], [chip('p5', 'Swift')]),
+  };
+  expect(publicPageOf(owner)?.questions).toEqual([
+    'What did Robin do on Shot tracker?',
+    'How many projects has Robin used Swift on?',
+    'How can I reach Robin?',
+  ]);
+});

@@ -6,8 +6,11 @@ import {
   monthLabel,
   monthOf,
   monthProblem,
+  notASideLink,
   notAWebsite,
   partsOf,
+  roleWebsiteOf,
+  roleWebsiteProblem,
   websiteLabel,
   websiteOf,
   websiteProblem,
@@ -96,4 +99,30 @@ test('a website is labelled by its bare host', () => {
   expect(websiteLabel('https://www.nba.com')).toBe('nba.com');
   expect(websiteLabel('https://careers.nba.com')).toBe('careers.nba.com');
   expect(websiteLabel('')).toBe('');
+});
+
+test('a job keeps the origin of its website, and a side project keeps its whole link', () => {
+  const store = 'apps.apple.com/us/app/orbit/id123456?l=en&mt=8';
+  expect(roleWebsiteOf(store, 'job')).toBe('https://apps.apple.com');
+  expect(roleWebsiteOf(store, 'side')).toBe(`https://${store}`);
+  expect(roleWebsiteOf('', 'side')).toBe('');
+  expect(roleWebsiteOf('mailto:me@orbit.example', 'side')).toBeUndefined();
+  expect(roleWebsiteProblem('not a link', 'side')).toBe(notASideLink);
+  expect(roleWebsiteProblem('not a link', 'job')).toBe(notAWebsite);
+  expect(roleWebsiteProblem(store, 'side')).toBeUndefined();
+});
+
+test('a website is measured as it is stored, with https:// before a bare address', () => {
+  const bare = `orbit.example/${'a'.repeat(486)}`;
+  expect(bare.length).toBe(500);
+  expect(roleWebsiteOf(bare, 'side')).toHaveLength(508);
+  expect(roleWebsiteProblem(bare, 'side')).toBe(
+    'The website has 508 characters with https:// before it. It takes at most 500.',
+  );
+  expect(roleWebsiteProblem(`https://orbit.example/${'a'.repeat(478)}`, 'side')).toBeUndefined();
+});
+
+test('a side project with a bare site stores it with no lone slash', () => {
+  expect(roleWebsiteOf('orbit.example', 'side')).toBe('https://orbit.example');
+  expect(roleWebsiteOf('https://orbit.example/', 'side')).toBe('https://orbit.example');
 });

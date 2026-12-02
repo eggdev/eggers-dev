@@ -1,7 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { factsLabel } from '@features/studio/components/bank-parts';
 import { searchBank, wordsOf } from '@features/studio/components/bank-search';
-import type { ProjectHit } from '@features/studio/components/bank-search';
+import type { BankHits, ProjectHit } from '@features/studio/components/bank-search';
 import { markAdded } from '@features/studio/components/blank-records';
 import { ImportReport } from '@features/studio/components/import-report';
 import { EmptyState, PrivateMark, useOnePress } from '@features/studio/components/parts';
@@ -10,6 +10,8 @@ import { studioPaths } from '@features/studio/gate';
 import { addRole } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
 import { datesLabel, websiteLabel } from '@repo/bank/contract/checks';
+import { isSideRole } from '@repo/bank/contract/role-kind';
+import type { RoleKind } from '@repo/bank/contract/role-kind';
 import { factCountOf, projectsIn } from '@repo/bank/contract/tree';
 import { useBank, useCredentials } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
@@ -19,6 +21,7 @@ import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import { useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { TextInput } from 'react-native';
 
@@ -59,11 +62,13 @@ function ProjectRow({ hit }: { readonly hit: ProjectHit }) {
 /**
  * The row of a role: the employer, its website's host, the title and the
  * dates. It opens the role. The row is a link, so the host is plain text:
- * the role screen links to the site.
+ * the role screen links to the site. A side project's row sits under the
+ * heading of its group, one level down.
  */
 function RoleRow({ role }: { readonly role: Role }) {
   const { Link } = useStudioRouter();
   const employer = role.employer.trim();
+  const side = isSideRole(role);
   const host = websiteLabel(role.website ?? '');
   const details = [role.title.trim(), datesLabel(role)].filter(Boolean).join(', ');
   return (
@@ -72,12 +77,12 @@ function RoleRow({ role }: { readonly role: Role }) {
         <View className="min-w-0 flex-1 gap-0.5">
           <Text
             role="heading"
-            aria-level={2}
+            aria-level={side ? 3 : 2}
             variant="label"
             tone={employer ? 'default' : 'muted'}
             numberOfLines={2}
           >
-            {employer || 'Untitled role'}
+            {employer || (side ? 'Untitled side project' : 'Untitled role')}
           </Text>
           {host ? (
             <Text variant="caption" tone="subtle" numberOfLines={1}>
@@ -142,9 +147,64 @@ function NoProjects() {
   );
 }
 
+/** A role and its projects, as one list. */
+function RoleGroup({ hit }: { readonly hit: BankHits['roles'][number] }) {
+  const fallback = isSideRole(hit.role) ? 'Untitled side project' : 'Untitled role';
+  return (
+    <List variant="flush" aria-label={hit.role.employer.trim() || fallback}>
+      <RoleRow role={hit.role} />
+      {hit.projects.map((project) => (
+        <ProjectRow key={project.project.id} hit={project} />
+      ))}
+      {hit.projects.length === 0 ? <NoProjects /> : null}
+    </List>
+  );
+}
+
+/**
+ * The heading of a group of the bank that holds no employer: the side
+ * projects, or the projects of no employer. `item` makes it a row of the
+ * list it heads, and `action` sits at its end.
+ */
+function GroupHeading({
+  title,
+  body,
+  item = false,
+  action,
+}: {
+  readonly title: string;
+  readonly body: string;
+  readonly item?: boolean;
+  readonly action?: ReactNode;
+}) {
+  return (
+    <View
+      role={item ? 'listitem' : undefined}
+      className="flex-row items-center gap-3 border-t border-line bg-surface-raised px-4 py-2 desktop:px-5"
+    >
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text role="heading" aria-level={2} variant="label">
+          {title}
+        </Text>
+        <Text variant="caption" tone="muted">
+          {body}
+        </Text>
+      </View>
+      {action}
+    </View>
+  );
+}
+
+/** "1 role", "2 side projects": a count and its noun. */
+const countLabel = (count: number, noun: string) =>
+  count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
+
 /**
  * The knowledge bank: each role, newest first, with its projects and their
- * fact counts, then the projects of no employer. A role opens its own screen,
+ * fact counts, then the side projects in their own group, then the projects
+ * of no employer. "Add a side project" in the heading of that group opens a
+ * new role with the switch "Side project" on. With no side project yet, the
+ * group shows only its heading, so the owner finds where one goes. A role opens its own screen,
  * and so does a project. The schools and the certifications have one row
  * at the end, which opens their screen. A search filters the tree on this
  * device. "Add a role" opens the new role, and "Import" beside it opens the
@@ -167,9 +227,9 @@ export function BankScreen() {
     }
     timer.current = setTimeout(() => setApplied(text), searchPause);
   };
-  const addOne = () =>
+  const addOne = (kind: RoleKind = 'job') =>
     once(() => {
-      const input = add({});
+      const input = add(kind === 'side' ? { kind } : {});
       if (input) {
         markAdded(input.id);
         navigate(studioPaths.role(input.id));
@@ -185,8 +245,15 @@ export function BankScreen() {
   const projects = projectsIn(tree);
   const empty = tree.roles.length === 0 && tree.outside.length === 0;
   const noMatch = words.length > 0 && hits.roles.length === 0 && hits.outside.length === 0;
-  const roleCount = tree.roles.length;
-  const summary = `${roleCount === 1 ? '1 role' : `${roleCount} roles`}, ${projects.length === 1 ? '1 project' : `${projects.length} projects`} and ${factsLabel(factCountOf(tree))}`;
+  const jobHits = hits.roles.filter((hit) => !isSideRole(hit.role));
+  const sideHits = hits.roles.filter((hit) => isSideRole(hit.role));
+  const sideCount = tree.roles.filter((node) => isSideRole(node.role)).length;
+  const roleCount = tree.roles.length - sideCount;
+  const summary = `${[
+    countLabel(roleCount, 'role'),
+    ...(sideCount > 0 ? [countLabel(sideCount, 'side project')] : []),
+    countLabel(projects.length, 'project'),
+  ].join(', ')} and ${factsLabel(factCountOf(tree))}`;
   return (
     <PlaceScreen
       title="Knowledge bank"
@@ -196,7 +263,7 @@ export function BankScreen() {
           <Link href={studioPaths.importWork}>
             <Button size="compact">Import</Button>
           </Link>
-          <Button size="compact" onPress={addOne}>
+          <Button size="compact" onPress={() => addOne()}>
             <Icon name="plus" className="text-fg-muted" />
             <Text variant="caption" className="font-medium">
               Add a role
@@ -217,7 +284,7 @@ export function BankScreen() {
           title="Your knowledge bank is empty"
           body="Your work lives here as roles, projects and facts. Start with a role: the employer, your title and when you worked there."
           action={
-            <Button variant="primary" size="small" onPress={addOne}>
+            <Button variant="primary" size="small" onPress={() => addOne()}>
               Add your first role
             </Button>
           }
@@ -254,32 +321,35 @@ export function BankScreen() {
               }
             />
           ) : null}
-          {hits.roles.map((hit) => (
-            <List
-              key={hit.role.id}
-              variant="flush"
-              aria-label={hit.role.employer.trim() || 'Untitled role'}
-            >
-              <RoleRow role={hit.role} />
-              {hit.projects.map((project) => (
-                <ProjectRow key={project.project.id} hit={project} />
-              ))}
-              {hit.projects.length === 0 ? <NoProjects /> : null}
-            </List>
+          {jobHits.map((hit) => (
+            <RoleGroup key={hit.role.id} hit={hit} />
           ))}
+          {sideHits.length > 0 || words.length === 0 ? (
+            <View role="group" aria-label="Side projects">
+              <GroupHeading
+                title="Side projects"
+                body={
+                  sideHits.length > 0
+                    ? 'Your own work, apart from any employer'
+                    : 'None yet. Add your own work, such as an app you built.'
+                }
+                action={
+                  <Button size="compact" onPress={() => addOne('side')}>
+                    <Icon name="plus" className="text-fg-muted" />
+                    <Text variant="caption" className="font-medium">
+                      Add a side project
+                    </Text>
+                  </Button>
+                }
+              />
+              {sideHits.map((hit) => (
+                <RoleGroup key={hit.role.id} hit={hit} />
+              ))}
+            </View>
+          ) : null}
           {hits.outside.length > 0 ? (
             <List variant="flush" aria-label="Projects of no employer">
-              <View
-                role="listitem"
-                className="gap-0.5 border-t border-line bg-surface-raised px-4 py-2 desktop:px-5"
-              >
-                <Text role="heading" aria-level={2} variant="label">
-                  No employer
-                </Text>
-                <Text variant="caption" tone="muted">
-                  Projects that belong to no role
-                </Text>
-              </View>
+              <GroupHeading title="No employer" body="Projects that belong to no role" item />
               {hits.outside.map((project) => (
                 <ProjectRow key={project.project.id} hit={project} />
               ))}

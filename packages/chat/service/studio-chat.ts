@@ -1,5 +1,6 @@
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import { bankLimits } from '@repo/bank/contract/limits';
+import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
@@ -80,6 +81,15 @@ export type StudioPrompt = {
  * the same text and the cache holds. A private part says so, since only the
  * owner reads the reply.
  */
+/** The heading line of a role: a job at its employer, or a side project of the person's own. */
+function roleLineOf(role: Role): string {
+  const months = monthsOf(role) ? `, ${monthsOf(role)}` : '';
+  const mark = role.private ? ' (private)' : '';
+  return isSideRole(role)
+    ? `Side project of their own, not an employer: ${role.employer.trim() || 'unnamed'}${role.title.trim() ? `. Their part: ${role.title.trim()}` : ''}${months}${mark}`
+    : `Role: ${role.title.trim() || 'untitled'} at ${role.employer.trim() || 'an unnamed employer'}${months}${mark}`;
+}
+
 export function studioPromptOf(bank: BankRecords): StudioPrompt {
   const tree = bankTree(bank.roles, bank.projects, bank.facts);
   const projectOf = new Map<string, Project>();
@@ -89,11 +99,7 @@ export function studioPromptOf(bank: BankRecords): StudioPrompt {
   for (const node of projectsIn(tree)) {
     if (node.role !== lastRole) {
       lastRole = node.role;
-      lines.push(
-        node.role
-          ? `Role: ${node.role.title.trim() || 'untitled'} at ${node.role.employer.trim() || 'an unnamed employer'}${monthsOf(node.role) ? `, ${monthsOf(node.role)}` : ''}${node.role.private ? ' (private)' : ''}`
-          : 'Projects outside any employer:',
-      );
+      lines.push(node.role ? roleLineOf(node.role) : 'Projects outside any employer:');
     }
     const short = `P${projectOf.size + 1}`;
     const name = node.project.name.trim() || 'untitled';

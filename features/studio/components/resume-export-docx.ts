@@ -71,10 +71,11 @@ function paragraphsOf(document: ResumeDocument): ReadonlyArray<Paragraph> {
   if (document.projects.length > 0) {
     heading(resumeHeadings.projects);
     for (const [at, project] of document.projects.entries()) {
-      out.push(
-        { text: project.name, bold: true, before: at > 0 ? 160 : 0 },
-        ...project.bullets.map((text) => ({ text, bullet: true })),
-      );
+      out.push({ text: project.name, bold: true, before: at > 0 ? 160 : 0 });
+      if (project.detail) {
+        out.push({ text: project.detail });
+      }
+      out.push(...project.bullets.map((text) => ({ text, bullet: true })));
     }
   }
   if (document.education.length > 0) {

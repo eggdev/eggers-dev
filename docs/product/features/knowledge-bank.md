@@ -10,7 +10,11 @@ A role is a time of work at one employer, with the employer's website, such as `
 the owner adds it. A role also holds what a recruiter's parser reads: an industry-standard title
 beside the employer's own, such as "Senior Software Engineer" for "Member of Technical Staff",
 the place of the work, such as "Berlin, Germany" or "Remote", and the employer's legal name for a
-resume, such as "Acme, Inc.". A project is a named piece of work, told in four parts
+resume, such as "Acme, Inc.". A side project is a role of the owner's own, apart from any employer,
+such as a personal app with several projects of its own. It has a name, the owner's part, such as
+"Creator", its whole public link, such as the page of an app in a store, and its months. The bank lists side projects in their own group, the
+public chat tells them apart from the work history, a resume lists them under Projects, and a fit
+rating counts no level or years from them. A project is a named piece of work, told in four parts
 called CARL: Context, Action, Result, Learning. A project has a scope in three short lines: the
 team size, the partner teams, and the users or scale it reached. A project keeps no dates. A fact
 is one true sentence about the work, and it can hold a number.

@@ -26,7 +26,11 @@ event of the product.
    the chat at once.
 4. **The reply.** The studio adds new facts, or corrects facts, in the bank.
    The reply lists what the studio added. This is the activation event.
-5. **"Add a project".** The studio asks for Context, Action, Result and
+5. **"Add a project".** The studio asks which role the project was in, by the
+   employer or the side project. When a job and a side project share the
+   name, the kind that the answer asks for wins, such as "my side project
+   Orbit". Otherwise the studio names both, each with its kind, and asks
+   again. Then it asks for Context, Action, Result and
    Learning in turn. The owner answers each one. The studio saves a project in
    four parts.
 6. **The knowledge bank.** The owner opens the bank. It shows the tree of

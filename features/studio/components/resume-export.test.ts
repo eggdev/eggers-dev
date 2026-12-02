@@ -184,7 +184,9 @@ test('the sections hold only supported lines: summary, then roles newest first, 
     ['Platform Engineer', [2]],
     ['Engineer', [3]],
   ]);
-  expect(sections.projects.map(({ project: shown }) => shown.name)).toEqual(['Conference talk']);
+  expect(sections.projects.map(({ key, name, detail }) => [key, name, detail])).toEqual([
+    ['p-talk', 'Conference talk', ''],
+  ]);
 });
 
 test('skills are the confirmed technologies behind the bullets, the posting’s first', () => {
