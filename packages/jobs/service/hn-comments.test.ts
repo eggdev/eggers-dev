@@ -104,3 +104,11 @@ test('the thread is the latest "Who is hiring?" story, and only top-level commen
   expect(page?.comments.map((comment) => comment.id)).toEqual(['1']);
   expect(hnCommentUrl('1')).toBe('https://news.ycombinator.com/item?id=1');
 });
+
+test('a first line with a script or a tag keeps only its text', () => {
+  const job = hnJobOf(
+    '<script>alert(1)</script><i>Acme</i> | Frontend Engineer <img src=x onerror="alert(2)"> | Remote<p>More.',
+  );
+  expect(job).toMatchObject({ company: 'Acme', titles: ['Frontend Engineer'], place: 'Remote' });
+  expect(job.head).not.toContain('<');
+});

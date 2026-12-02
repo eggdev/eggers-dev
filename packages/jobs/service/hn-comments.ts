@@ -64,7 +64,8 @@ const line = (text: string, max: number) => plainText(text, max).replaceAll('\n'
 /** The first paragraph of a comment, as plain text: Hacker News starts each next one with `<p>`. */
 function headOf(html: string): string {
   const first = html.split(/<p>/iu)[0] ?? '';
-  return line(decodeEntities(first.replaceAll(/<[^>]*>/gu, '')), 600);
+  // `textOf` drops every tag the way a posting's text does; the studio shows the result as text.
+  return line(textOf(first), 600);
 }
 
 /** The fields of a first line: split at `|`, else at a dash with spaces around it. */
