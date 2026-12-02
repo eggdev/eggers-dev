@@ -104,7 +104,7 @@ export const preferencesRecord = record('JobPreferences', {
 export type Preferences = RowOf<typeof preferencesRecord>;
 
 /**
- * A job. `source` says where it came from: the daily pull, a link the owner
+ * A job. `source` says where it came from: the hourly pull, a link the owner
  * pasted, or fields the owner typed. `postingKey` names the posting on its
  * board as `<board>:<board name>:<posting ID>`, or '' for a typed job, so a
  * second pull updates the same job. `companyId` names the watched company of

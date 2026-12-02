@@ -36,7 +36,7 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
   closes each socket that slept with code 1012, and the client connects and
   pulls again from its last sync ID.
 - One alarm runs the jobs: the next due job, or the next slot of a schedule,
-  such as the daily pull of the job boards. The object sets it at start,
+  such as the hourly pull of the job boards. The object sets it at start,
   after each commit and after each run. No cron runs.
 - The web Worker runs with `ONE_BUFFERED_SSR=1`. A streamed render drops the
   native web styles from the head, and the public page then shifts when its

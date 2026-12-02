@@ -204,7 +204,7 @@ export function companiesOf(db: DrizzleDatabase, organizationId: string) {
     .orderBy(jobsCompanies.createdAt, jobsCompanies.id);
 }
 
-/** Each organization that watches at least one company. The daily pull reads these. */
+/** Each organization that watches at least one company. The hourly pull reads these. */
 export function watchingOrganizations(db: DrizzleDatabase) {
   return db
     .selectDistinct({ organizationId: jobsCompanies.organizationId })
