@@ -183,7 +183,7 @@ export function BackLink({
     <Pressable
       role="link"
       className={cn(
-        'group -ml-2 h-7 max-w-40 min-w-0 flex-row items-center gap-0.5 rounded-control px-1.5 active:bg-press desktop:max-w-80',
+        'group -ml-2 h-9 max-w-40 min-w-0 flex-row items-center gap-0.5 rounded-control px-1.5 active:bg-press desktop:max-w-80',
         Platform.select({ web: 'pointer-coarse:h-11 hover:bg-hover' }),
         pressable,
         focusRing,

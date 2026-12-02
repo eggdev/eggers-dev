@@ -1,4 +1,4 @@
-import { useSaveAfterPause } from '@features/studio/components/autosave';
+import { FieldEdit, useSaveAfterPause } from '@features/studio/components/autosave';
 import { markPrivate } from '@repo/bank/contract/bank';
 import type { BankKind } from '@repo/bank/contract/bank';
 import { monthLabels, monthOf, partsOf, yearRange } from '@repo/bank/contract/checks';
@@ -12,7 +12,7 @@ import { Text } from '@repo/design-system/ui/text';
 import { FieldError, TextField } from '@repo/design-system/ui/text-field';
 import { usePendingCommand } from '@repo/sync/ui/sync-provider';
 import type { ReactNode } from 'react';
-import { useId, useState } from 'react';
+import { use, useId, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 /** A group of a bank form under its heading, as the profile form groups its fields. */
@@ -197,6 +197,7 @@ export function MonthField({
   const stored = storedOf(shown);
   const problem = draftProblem(shown) ?? (stored === undefined ? undefined : problemOf(stored));
   const pause = useSaveAfterPause();
+  const edited = use(FieldEdit);
   const commit = (next: MonthDraft) => {
     const month = storedOf(next);
     if (
@@ -230,6 +231,7 @@ export function MonthField({
           invalid={error !== undefined}
           className="flex-1 desktop:max-w-48 desktop:flex-none desktop:basis-48"
           onChange={(month) => {
+            edited?.();
             const next = { ...shown, month };
             setDraft(next);
             commit(next);
@@ -256,6 +258,7 @@ export function MonthField({
             Platform.select({ web: 'hover:border-fg-subtle focus:border-focus' }),
           )}
           onChangeText={(year) => {
+            edited?.();
             const next = { ...shown, year };
             setDraft(next);
             if (showError && draftProblem(next) === undefined) {

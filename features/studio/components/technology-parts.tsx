@@ -10,9 +10,11 @@ import type { ProjectTechnology } from '@repo/bank/contract/bank';
 import { catalogMatches, technologyOf } from '@repo/bank/contract/technologies';
 import { Button } from '@repo/design-system/ui/button';
 import { cn } from '@repo/design-system/ui/cn';
+import { Combobox } from '@repo/design-system/ui/combobox';
+import type { ComboboxOption } from '@repo/design-system/ui/combobox';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
-import { TextField, mayFocusField } from '@repo/design-system/ui/text-field';
+import { mayFocusField } from '@repo/design-system/ui/text-field';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import type { RefObject } from 'react';
 import { useId, useRef, useState } from 'react';
@@ -27,10 +29,10 @@ const byName = (a: ProjectTechnology, b: ProjectTechnology) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
 
 /**
- * The field that adds a technology: it offers the catalog names that start
- * with what the owner types, the best first. Enter adds the first offer, or
- * the typed name when the catalog has none. A name the project has already
- * is not offered.
+ * The field that adds a technology: a combobox of the catalog names that
+ * start with what the owner types, the best first, over the page. Enter adds
+ * the active one, or the typed name when the catalog has none. A name the
+ * project has already is not offered.
  */
 function AddTechnology({
   projectId,
@@ -52,73 +54,34 @@ function AddTechnology({
       track(add({ projectId, key: technology.key, name: technology.name }));
     }
     setTyped('');
-    // A pressed offer leaves with the typed text, so the focus returns to the field.
-    if (mayFocusField(true)) {
-      field.current?.focus();
-    }
   };
   // A name the catalog lacks is offered as typed only when the catalog offers nothing, so a typo
   // does not sit beside the right name.
   const typedKey = offers.length === 0 ? technologyOf(typed)?.key : undefined;
   const typedIsNew = typedKey !== undefined && !taken.has(typedKey);
+  const options: ReadonlyArray<ComboboxOption> = [
+    ...offers.map((entry) => ({ value: entry.name, label: entry.name, detail: entry.kind })),
+    ...(typedIsNew ? [{ value: typed.trim(), label: `Add “${typed.trim()}”` }] : []),
+  ];
   return (
-    <View className="gap-2">
-      <TextField
-        ref={field}
-        label="Add a technology"
-        hint="Type a language, framework, database or tool, such as Next.js. Press Enter to add it."
-        value={typed}
-        onChangeText={setTyped}
-        maxLength={bankLimits.technology}
-        autoComplete="off"
-        autoCorrect={false}
-        autoCapitalize="none"
-        blurOnSubmit={false}
-        onSubmitEditing={() => {
-          const first = offers[0];
-          if (first) {
-            addNamed(first.name);
-          } else if (typed.trim() !== '') {
-            addNamed(typed);
-          }
-        }}
-      />
-      {offers.length > 0 || typedIsNew ? (
-        <View role="list" aria-label="Technologies to add" className="flex-row flex-wrap gap-2">
-          {offers.map((entry) => (
-            <View role="listitem" key={entry.key}>
-              <Button
-                size="small"
-                aria-label={`Add ${entry.name}`}
-                onPress={() => addNamed(entry.name)}
-              >
-                <Icon name="plus" className="text-fg-muted" />
-                <Text variant="caption" className="ml-1.5 font-medium">
-                  {entry.name}
-                </Text>
-                <Text variant="caption" tone="subtle" className="ml-1.5">
-                  {entry.kind}
-                </Text>
-              </Button>
-            </View>
-          ))}
-          {typedIsNew ? (
-            <View role="listitem">
-              <Button
-                size="small"
-                aria-label={`Add ${typed.trim()}`}
-                onPress={() => addNamed(typed)}
-              >
-                <Icon name="plus" className="text-fg-muted" />
-                <Text variant="caption" className="ml-1.5 font-medium">
-                  {`Add “${typed.trim()}”`}
-                </Text>
-              </Button>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-    </View>
+    <Combobox
+      ref={field}
+      label="Add a technology"
+      hint="Type a language, framework, database or tool, such as Next.js. Press Enter to add it."
+      value={typed}
+      onChangeText={setTyped}
+      options={options}
+      onChoose={(option) => addNamed(option.value)}
+      onSubmit={() => {
+        if (typed.trim() !== '') {
+          addNamed(typed);
+        }
+      }}
+      maxLength={bankLimits.technology}
+      autoComplete="off"
+      autoCorrect={false}
+      autoCapitalize="none"
+    />
   );
 }
 

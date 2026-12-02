@@ -8,8 +8,20 @@ import type { NativeSyntheticEvent, TextInputKeyPressEventData } from 'react-nat
 
 type Variant = 'boxed' | 'inline';
 
+/**
+ * The ARIA props of a field that drives a list of choices, as a combobox does.
+ * React Native's types lack them; React Native Web writes them on the input,
+ * and a device ignores them.
+ */
+type ListProps = {
+  readonly 'aria-autocomplete'?: 'list';
+  readonly 'aria-controls'?: string;
+  readonly 'aria-activedescendant'?: string;
+};
+
 type InputProps = Omit<ComponentProps<typeof TextInput>, 'aria-label' | 'id'> &
-  RefAttributes<TextInput>;
+  RefAttributes<TextInput> &
+  ListProps;
 
 // The text of a field is 16 px, so iOS Safari does not zoom when it takes the
 // focus. The field draws its own focus state: native has no `:focus`.
