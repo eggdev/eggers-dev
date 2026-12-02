@@ -56,6 +56,7 @@ const secretFormats: Readonly<Record<string, string>> = {
     'the team domain from Zero Trust > Settings, as `<team>.cloudflareaccess.com` or `https://<team>.cloudflareaccess.com`',
   ACCESS_AUD: 'the Application Audience (AUD) tag of the application `Eggers.dev studio`',
   ACCESS_OWNER_EMAIL: "the owner's email, the one that the studio application allows",
+  X_BEARER_TOKEN: 'the app bearer token of the X API, for the hiring posts on X',
   ANTHROPIC_BASE_URL:
     'the AI Gateway address, `https://gateway.ai.cloudflare.com/v1/<account ID>/eggers-dev/anthropic`',
 };

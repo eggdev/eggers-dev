@@ -6,8 +6,15 @@ import { boardOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsContract } from '@repo/jobs/contract/jobs';
 import { migrateJobs } from '@repo/jobs/runtime/server.server';
+import { Catalog } from '@repo/jobs/service/catalog';
+import type { CatalogBoard } from '@repo/jobs/service/catalog';
+import { HackerNews } from '@repo/jobs/service/hacker-news';
+import type { HnThread } from '@repo/jobs/service/hacker-news';
+import type { HnComment } from '@repo/jobs/service/hn-comments';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
+import { XPosts } from '@repo/jobs/service/x-posts';
+import type { XPost } from '@repo/jobs/service/x-posts';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import type { Model } from '@repo/model/service/model';
 import { ModelNotConnected } from '@repo/model/testing/model';
@@ -17,6 +24,7 @@ import { eventLog } from '@repo/sync/service/event-log';
 import { OutboxLive } from '@repo/sync/service/jobs';
 import { DatabaseTest } from '@repo/sync/testing/database';
 import { Effect, Layer } from 'effect';
+import type { Duration } from 'effect';
 
 /**
  * Invented job boards for tests. Each board answers the JSON of its
@@ -30,6 +38,8 @@ export type FakeBoards = {
   readonly fail: (link: string, problem: BoardUnread['problem']) => void;
   /** How many reads each board had, by link. */
   readonly reads: Map<string, number>;
+  /** The most reads that ran at once, when the boards answer after `latency`. */
+  readonly peak: { atOnce: number };
 };
 
 const keyOf = (board: Board) => `${board.provider}:${board.eu ? 'eu:' : ''}${board.name}`;
@@ -42,13 +52,19 @@ function boardKey(link: string) {
   return keyOf(board);
 }
 
-/** A set of invented boards, empty until a test answers one. An unknown board is gone. */
-export function fakeBoards(): FakeBoards & { readonly layer: Layer.Layer<JobBoards> } {
+/**
+ * A set of invented boards, empty until a test answers one. An unknown board
+ * is gone. With `latency`, each board answers after that wait, so a test
+ * sees how many reads run at once.
+ */
+export function fakeBoards(
+  latency?: Duration.Input,
+): FakeBoards & { readonly layer: Layer.Layer<JobBoards> } {
   const answers = new Map<string, { json: unknown } | { problem: BoardUnread['problem'] }>();
   const reads = new Map<string, number>();
-  const jsonOf = (board: Board): Effect.Effect<unknown, BoardUnread> => {
-    const key = keyOf(board);
-    reads.set(key, (reads.get(key) ?? 0) + 1);
+  const peak = { atOnce: 0 };
+  let running = 0;
+  const answerOf = (key: string): Effect.Effect<unknown, BoardUnread> => {
     const answer = answers.get(key);
     if (!answer) {
       return Effect.fail(new BoardUnread({ problem: 'gone', detail: `No fake board ${key}.` }));
@@ -59,6 +75,24 @@ export function fakeBoards(): FakeBoards & { readonly layer: Layer.Layer<JobBoar
         )
       : Effect.succeed(answer.json);
   };
+  const jsonOf = (board: Board): Effect.Effect<unknown, BoardUnread> => {
+    const key = keyOf(board);
+    reads.set(key, (reads.get(key) ?? 0) + 1);
+    if (latency === undefined) {
+      return answerOf(key);
+    }
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        running += 1;
+        peak.atOnce = Math.max(peak.atOnce, running);
+      }),
+      () => Effect.andThen(Effect.sleep(latency), answerOf(key)),
+      () =>
+        Effect.sync(() => {
+          running -= 1;
+        }),
+    );
+  };
   const unreadable = new BoardUnread({
     problem: 'unreadable',
     detail: 'Not the shape of the API.',
@@ -67,11 +101,12 @@ export function fakeBoards(): FakeBoards & { readonly layer: Layer.Layer<JobBoar
     answer: (link, json) => answers.set(boardKey(link), { json }),
     fail: (link, problem) => answers.set(boardKey(link), { problem }),
     reads,
+    peak,
     layer: Layer.succeed(JobBoards)({
-      readBoard: (board) =>
+      readBoard: (board, keep) =>
         jsonOf(board).pipe(
           Effect.flatMap((json) => {
-            const postings = postingsOf(board, json);
+            const postings = postingsOf(board, json, keep);
             return postings ? Effect.succeed(postings) : Effect.fail(unreadable);
           }),
         ),
@@ -90,18 +125,146 @@ export function fakeBoards(): FakeBoards & { readonly layer: Layer.Layer<JobBoar
   };
 }
 
-/** Job boards that hold nothing: each one is gone. The API test server uses it by default. */
-export const JobBoardsTest = (boards = fakeBoards()) => boards.layer;
+/**
+ * An invented Hacker News: one "Who is hiring?" thread, or none, and its
+ * top-level comments. `requests` counts the reads, as the live API's
+ * requests would.
+ */
+export type FakeHackerNews = {
+  readonly setThread: (thread: HnThread | undefined) => void;
+  readonly setComments: (comments: ReadonlyArray<HnComment>) => void;
+  readonly fail: (problem?: BoardUnread['problem']) => void;
+  readonly requests: { count: number };
+  readonly layer: Layer.Layer<HackerNews>;
+};
+
+export function fakeHackerNews(): FakeHackerNews {
+  let thread: HnThread | undefined;
+  let comments: ReadonlyArray<HnComment> = [];
+  let problem: BoardUnread['problem'] | undefined;
+  const requests = { count: 0 };
+  const read = <A>(value: () => A) =>
+    Effect.suspend(() => {
+      requests.count += 1;
+      return problem
+        ? Effect.fail(new BoardUnread({ problem, detail: 'The fake Hacker News fails.' }))
+        : Effect.succeed(value());
+    });
+  return {
+    setThread: (next) => {
+      thread = next;
+    },
+    setComments: (next) => {
+      comments = next;
+    },
+    fail: (next) => {
+      problem = next;
+    },
+    requests,
+    layer: Layer.succeed(HackerNews)({
+      latestThread: read(() => thread),
+      comments: (_thread, after) =>
+        read(() =>
+          comments
+            .filter((comment) => comment.createdAt > after)
+            .toSorted((a, b) => a.createdAt - b.createdAt),
+        ),
+    }),
+  };
+}
+
+/**
+ * An invented X. A search answers the posts after `sinceId`, newest first,
+ * at most `maxResults`, as X does. `searches` keeps each search, and
+ * `billed` the posts it returned, which is what X would bill.
+ */
+export type FakeX = {
+  readonly setPosts: (posts: ReadonlyArray<XPost>) => void;
+  /** Makes each search fail with this problem, as X does with a 429 or a 5xx, or answer again. */
+  readonly fail: (problem?: BoardUnread['problem']) => void;
+  readonly searches: Array<{ query: string; maxResults: number; sinceId: string }>;
+  readonly billed: { count: number };
+  readonly layer: Layer.Layer<XPosts>;
+};
+
+/** Whether one post ID is newer than another: IDs grow with time, as numbers in text. */
+const newer = (a: string, b: string) => a.length > b.length || (a.length === b.length && a > b);
+
+export function fakeX(configured = true): FakeX {
+  let posts: ReadonlyArray<XPost> = [];
+  let problem: BoardUnread['problem'] | undefined;
+  const searches: FakeX['searches'] = [];
+  const billed = { count: 0 };
+  return {
+    setPosts: (next) => {
+      posts = next;
+    },
+    fail: (next) => {
+      problem = next;
+    },
+    searches,
+    billed,
+    layer: Layer.succeed(XPosts)({
+      configured,
+      search: (query, maxResults, sinceId) =>
+        Effect.suspend(() => {
+          searches.push({ query, maxResults, sinceId });
+          if (problem) {
+            return Effect.fail(new BoardUnread({ problem, detail: 'The fake X fails.' }));
+          }
+          const answer = posts
+            .filter((post) => sinceId === '' || newer(post.id, sinceId))
+            .toSorted((a, b) => (newer(a.id, b.id) ? -1 : 1))
+            .slice(0, maxResults);
+          billed.count += answer.length;
+          return Effect.succeed(answer);
+        }),
+    }),
+  };
+}
+
+/** The outside sources of a test: invented boards, Hacker News, X and catalog. */
+export type FakeSources = {
+  readonly hn: FakeHackerNews;
+  readonly x: FakeX;
+  readonly catalog: ReadonlyArray<CatalogBoard>;
+};
+
+/** Sources that hold nothing: no thread, no X token and an empty catalog. */
+export const noSources = (): FakeSources => ({
+  hn: fakeHackerNews(),
+  x: fakeX(false),
+  catalog: [],
+});
+
+const sourcesLayer = (sources: FakeSources) =>
+  Layer.mergeAll(sources.hn.layer, sources.x.layer, Layer.succeed(Catalog)(sources.catalog));
+
+/**
+ * Job boards that hold nothing, each one gone, with no Hacker News thread,
+ * no X token and an empty catalog. The API test server uses it by default.
+ */
+export const JobBoardsTest = (boards = fakeBoards(), sources = noSources()) =>
+  Layer.merge(boards.layer, sourcesLayer(sources));
 
 /**
  * A fresh in-memory database with the jobs, bank and profile tables, the `SyncGroups`
  * seam that the access rule of a server change reads, the outbox, the event
- * log that a job commits through, the invented boards and a model. The model
- * is not connected unless a test passes a fake one from `@repo/model`.
+ * log that a job commits through, the invented boards and sources, and a
+ * model. The model is not connected unless a test passes a fake one from
+ * `@repo/model`.
  */
-export const JobsTest = (boards = fakeBoards(), model: Layer.Layer<Model> = ModelNotConnected) =>
+export const JobsTest = (
+  boards = fakeBoards(),
+  model: Layer.Layer<Model> = ModelNotConnected,
+  sources = noSources(),
+) =>
   Layer.provideMerge(
-    Layer.mergeAll(eventLog([jobsContract, bankContract, profileContract]), boards.layer, model),
+    Layer.mergeAll(
+      eventLog([jobsContract, bankContract, profileContract]),
+      JobBoardsTest(boards, sources),
+      model,
+    ),
     Layer.provideMerge(
       Layer.mergeAll(SyncGroupsFromAccess, OutboxLive),
       DatabaseTest(accessTables, bankTables, profileTables, migrateJobs),

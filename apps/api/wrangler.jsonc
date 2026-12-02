@@ -45,6 +45,9 @@
       "ACCESS_TEAM_DOMAIN",
       "ACCESS_AUD",
       "ACCESS_OWNER_EMAIL",
+      // The app bearer token of the X API, for the hiring posts on X. The
+      // owner's cap is 50 posts a day. See packages/jobs/jobs/read-x.ts.
+      "X_BEARER_TOKEN",
     ],
   },
   // One object, named `owner`, serves every request. See apps/api/src/space.ts.

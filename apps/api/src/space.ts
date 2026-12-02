@@ -1,4 +1,6 @@
+import { HackerNewsLive } from '@repo/jobs/service/hacker-news';
 import { JobBoardsLive } from '@repo/jobs/service/job-boards';
+import { XPostsLive } from '@repo/jobs/service/x-posts';
 import { ModelLive } from '@repo/model/runtime/model.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
@@ -95,7 +97,7 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
       }),
     ).pipe(
       Layer.provide(identity),
-      Layer.provide(JobBoardsLive),
+      Layer.provide(Layer.mergeAll(JobBoardsLive, HackerNewsLive, XPostsLive)),
       Layer.provide(ModelLive),
       Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: settingsOf(env) }))),

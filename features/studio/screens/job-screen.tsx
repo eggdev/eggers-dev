@@ -16,6 +16,7 @@ import {
   externalLink,
 } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
+import { WatchFromJob } from '@features/studio/components/watching-parts';
 import { studioPaths } from '@features/studio/gate';
 import { ResumeScreen } from '@features/studio/screens/resume-screen';
 import { Button } from '@repo/design-system/ui/button';
@@ -44,10 +45,23 @@ const linkProblem = (text: string) =>
 /** Where a job came from, in words. */
 function sourceLine(job: Job): string {
   const found = dayLabel(job.foundAt);
-  if (job.source === 'pull') {
-    return `Found by the hourly pull on ${found}.`;
+  switch (job.foundBy || job.source) {
+    case 'pull': {
+      return `Found by the hourly pull on ${found}.`;
+    }
+    case 'catalog': {
+      return `Found in the board catalog on ${found}.`;
+    }
+    case 'hn': {
+      return `Found in the Hacker News “Who is hiring?” thread on ${found}.`;
+    }
+    case 'x': {
+      return `Found in a hiring post on X on ${found}.`;
+    }
+    default: {
+      return `Added by you on ${found}.`;
+    }
   }
-  return `Added by you on ${found}.`;
 }
 
 /** The fields of a job the owner added. Each one saves itself, as in the bank. */
@@ -163,6 +177,7 @@ export function JobScreen({ id }: { readonly id: string }) {
     );
   }
   const title = job.title.trim();
+  // A job of a board, from the pull or the catalog, takes its fields from the board.
   const own = job.source !== 'pull';
   const posting = job.posting.trim();
   const link = webAddressOf(job.url);
@@ -189,6 +204,7 @@ export function JobScreen({ id }: { readonly id: string }) {
           {job.listed ? '' : ' Its posting is no longer listed on the job board.'}
         </Text>
         <ReadNote job={job} />
+        <WatchFromJob job={job} track={saving.track} />
       </View>
       <View className="gap-2">
         <View className="flex-row flex-wrap items-end gap-3">

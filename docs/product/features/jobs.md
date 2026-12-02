@@ -4,14 +4,18 @@
 
 Jobs is the list of jobs the owner may apply for, and the record of each application. The studio
 pulls jobs from the job boards of watched companies every hour, and the owner can add a job by
-hand.
+hand. Three sources find jobs at companies the owner does not know yet: a catalog of thousands of
+public job boards, read once a day; the Hacker News "Who is hiring?" thread, read once a day; and
+hiring posts on X, read four times a day, at most 50 posts a day.
 
 ## What goes in
 
 - The watched companies, each with a link to its job board.
 - A link or a posting that the owner adds.
 - The preferences, which say what the owner is looking for, and the hard stops of the
-  [fit rating](./fit.md).
+  [fit rating](./fit.md). The sources keep only the postings whose title holds one of the title
+  words.
+- Which sources are on.
 - For each job the owner applies for: how they applied, the follow-up date, the contacts at the
   company and notes.
 
@@ -25,6 +29,12 @@ hand.
   up in the last 72 hours, and that the owner has not applied for yet. The count line says how
   many the list holds.
 - For each job: the company, the title, the place, the posting, a fit rating and a stage.
+  A job a source found carries a small label of its source, and one posting shows once, however
+  many sources find it.
+- For each source: whether it is on, its last read, how many jobs it found, and for X the posts
+  read today out of 50.
+- "Watch <company>" on a found job, which moves the company to the watched companies, read each
+  hour.
 - How long ago each posting went up, as its board says ("Posted 5h ago"), and a "Fresh" mark for
   the first 72 hours. A board that gives no time shows when the studio saw the job ("Seen 5h
   ago"). A job the owner typed shows when they added it.

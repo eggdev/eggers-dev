@@ -221,19 +221,24 @@ function fromLever(job: typeof leverPosting.Type): Posting | undefined {
   });
 }
 
+/** The ID of an Ashby posting: its `id`, else the last part of its `jobUrl`. */
+function ashbyId(job: typeof ashbyJob.Type): string {
+  const fromUrl =
+    linkOf(job.jobUrl)
+      .replace(/[?#].*$/u, '')
+      .replace(/\/+$/u, '')
+      .split('/')
+      .at(-1) ?? '';
+  return idOf(job.id ?? fromUrl);
+}
+
 function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
   if (job.isListed === false) {
     return undefined;
   }
   const url = linkOf(job.jobUrl);
-  const fromUrl =
-    url
-      .replace(/[?#].*$/u, '')
-      .replace(/\/+$/u, '')
-      .split('/')
-      .at(-1) ?? '';
   return posting({
-    postingId: idOf(job.id ?? fromUrl),
+    postingId: ashbyId(job),
     title: line(job.title, jobsLimits.title),
     place: line(job.location ?? '', jobsLimits.place),
     url,
@@ -258,31 +263,87 @@ function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
 const kept = (postings: ReadonlyArray<Posting | undefined>) =>
   postings.filter((item): item is Posting => item !== undefined);
 
+/** What a posting's ID, title, place and remote mark are, before its text is read. */
+type PostingHead = {
+  readonly postingId: string;
+  readonly title: string;
+  readonly place: string;
+  readonly remote: boolean;
+};
+
+/**
+ * Which postings of a board to read in full. A read of the catalog keeps
+ * only those that suit. It sees every listed posting of the board, so it
+ * may also note their IDs.
+ */
+export type KeepPosting = (head: PostingHead) => boolean;
+
+const keepEach: KeepPosting = () => true;
+
+/** Each job of a board that `keep` takes, read in full. The text of a job it leaves is never read. */
+function those<J>(
+  jobs: ReadonlyArray<J>,
+  headOf: (job: J) => PostingHead,
+  read: (job: J) => Posting | undefined,
+  keep: KeepPosting,
+) {
+  return kept(jobs.map((job) => (keep(headOf(job)) ? read(job) : undefined)));
+}
+
+const greenhouseHead = (job: typeof greenhouseJob.Type): PostingHead => ({
+  postingId: idOf(String(job.id)),
+  title: job.title,
+  place: job.location?.name ?? '',
+  remote: false,
+});
+const leverHead = (job: typeof leverPosting.Type): PostingHead => ({
+  postingId: idOf(job.id),
+  title: job.text,
+  place: job.categories?.location ?? '',
+  remote: job.workplaceType === 'remote',
+});
+const ashbyHead = (job: typeof ashbyJob.Type): PostingHead => ({
+  postingId: ashbyId(job),
+  title: job.title,
+  place: job.location ?? '',
+  remote: job.isRemote === true || job.workplaceType === 'Remote',
+});
+
 /**
  * The postings of a whole board, from the JSON it sent, or undefined when
  * the JSON is not the shape of its provider. A posting with no ID or no
- * title is left out.
+ * title is left out, and so is one that `keep` does not take: its HTML is
+ * never turned into text, which is most of the work of a large board.
  */
-export function postingsOf(board: Board, json: unknown): ReadonlyArray<Posting> | undefined {
+export function postingsOf(
+  board: Board,
+  json: unknown,
+  keep: KeepPosting = keepEach,
+): ReadonlyArray<Posting> | undefined {
   switch (board.provider) {
     case 'greenhouse': {
       return Option.getOrUndefined(
         Option.map(Schema.decodeUnknownOption(greenhouseBoard)(json), (value) =>
-          kept(value.jobs.map(fromGreenhouse)),
+          those(value.jobs, greenhouseHead, fromGreenhouse, keep),
         ),
       );
     }
     case 'lever': {
       return Option.getOrUndefined(
         Option.map(Schema.decodeUnknownOption(leverBoard)(json), (value) =>
-          kept(value.map(fromLever)),
+          those(value, leverHead, fromLever, keep),
         ),
       );
     }
     case 'ashby': {
       return Option.getOrUndefined(
         Option.map(Schema.decodeUnknownOption(ashbyBoard)(json), (value) =>
-          kept(value.jobs.map(fromAshby)),
+          those(
+            value.jobs.filter((job) => job.isListed !== false),
+            ashbyHead,
+            fromAshby,
+            keep,
+          ),
         ),
       );
     }
@@ -312,39 +373,6 @@ export function onePostingOf(board: Board, json: unknown): Posting | undefined {
     }
     case 'ashby': {
       return postingsOf(board, json)?.find((item) => item.postingId === board.postingId);
-    }
-  }
-}
-
-/** The address of the public API that lists the postings of a board. Only these hosts are read. */
-export function boardApiUrl(board: Board): string {
-  const name = encodeURIComponent(board.name);
-  switch (board.provider) {
-    case 'greenhouse': {
-      return `https://boards-api.greenhouse.io/v1/boards/${name}/jobs?content=true&pay_transparency=true`;
-    }
-    case 'lever': {
-      return `https://${board.eu ? 'api.eu.lever.co' : 'api.lever.co'}/v0/postings/${name}?mode=json`;
-    }
-    case 'ashby': {
-      return `https://api.ashbyhq.com/posting-api/job-board/${name}?includeCompensation=true`;
-    }
-  }
-}
-
-/** The address of the public API that gives the one posting a link names. */
-export function postingApiUrl(board: Board): string {
-  const name = encodeURIComponent(board.name);
-  const id = encodeURIComponent(board.postingId);
-  switch (board.provider) {
-    case 'greenhouse': {
-      return `https://boards-api.greenhouse.io/v1/boards/${name}/jobs/${id}?pay_transparency=true`;
-    }
-    case 'lever': {
-      return `https://${board.eu ? 'api.eu.lever.co' : 'api.lever.co'}/v0/postings/${name}/${id}?mode=json`;
-    }
-    case 'ashby': {
-      return boardApiUrl(board);
     }
   }
 }

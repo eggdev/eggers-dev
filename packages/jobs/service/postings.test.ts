@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 
 import { boardOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
-import { boardApiUrl, onePostingOf, postingApiUrl, postingsOf } from '@repo/jobs/service/postings';
+import { boardApiUrl, postingApiUrl } from '@repo/jobs/service/board-urls';
+import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
 import { ashbyJson, greenhouseJson, hostilePosting, leverJson } from '@repo/jobs/testing/fixtures';
 
 const posting = {

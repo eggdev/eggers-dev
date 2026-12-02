@@ -116,19 +116,23 @@ Access is the gate of the studio. The app has no sign-in screen. See
 Each value lives in 1Password, in the vault of the project. The repository
 holds only the names.
 
-| Name                    | Where it is set                       | What it is                                                                        |
-| ----------------------- | ------------------------------------- | --------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it                               |
-| `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                                               |
-| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://` |
-| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`                         |
-| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                                  |
+| Name                    | Where it is set                       | What it is                                                                         |
+| ----------------------- | ------------------------------------- | ---------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it                                |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                                                |
+| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://`  |
+| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`                          |
+| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                                   |
+| `X_BEARER_TOKEN`        | Secret of the Worker `eggers-dev-api` | The app bearer token of the X API, for hiring posts on X. Capped at 50 posts a day |
 
 The Durable Object reads the secrets and the variables of the API Worker
 with Effect `Config`. The deploy token never reaches a runtime. See
 [operator accounts](../operations/operator-accounts.md). The model needs no
 secret: Workers AI answers through the binding `AI`. Only the optional
-[Claude API](#optional-the-claude-api) adds two.
+[Claude API](#optional-the-claude-api) adds two. Without `X_BEARER_TOKEN`
+the X source is off and the studio says so; the deploy still requires it,
+so a deploy never drops the source by mistake. See
+[job sources](../architecture/job-sources.md).
 
 ## Run the production build on your machine
 
@@ -203,7 +207,8 @@ the owner does them. Store each value in 1Password as you make it.
    email. Add no application for `eggers.dev/`. Save the team domain from
    Settings as `Eggers.dev / ACCESS_TEAM_DOMAIN`, the AUD tag of
    `Eggers.dev studio` as `Eggers.dev / ACCESS_AUD`, and the owner's email as
-   `Eggers.dev / ACCESS_OWNER_EMAIL`.
+   `Eggers.dev / ACCESS_OWNER_EMAIL`. Save the app bearer token of the X
+   API, from the X developer console, as `Eggers.dev / X_BEARER_TOKEN`.
 
 6. **API secrets.** Set each secret of the API Worker. Wrangler creates the
    Worker on the first secret. Paste each value from 1Password at the
@@ -214,6 +219,7 @@ the owner does them. Store each value in 1Password as you make it.
    mise exec -- bunx wrangler secret put ACCESS_TEAM_DOMAIN
    mise exec -- bunx wrangler secret put ACCESS_AUD
    mise exec -- bunx wrangler secret put ACCESS_OWNER_EMAIL
+   mise exec -- bunx wrangler secret put X_BEARER_TOKEN
    ```
 
 7. **First deploy, by hand.** Actions is off on this repository, so a merge

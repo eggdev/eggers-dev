@@ -17,7 +17,7 @@ import {
   ratingsSince,
   saveFit,
   saveFitStatus,
-  unratedPulledJobs,
+  unratedFoundJobs,
 } from '@repo/jobs/repo/fits';
 import { findJob, findPreferences } from '@repo/jobs/repo/jobs';
 import type { FitRow } from '@repo/jobs/repo/schema';
@@ -292,7 +292,7 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     if (room <= 0) {
       return;
     }
-    const ids = yield* unratedPulledJobs(db, organizationId, new Date(since), room);
+    const ids = yield* unratedFoundJobs(db, organizationId, new Date(since), room);
     yield* Effect.forEach(
       ids,
       (id) => rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`),

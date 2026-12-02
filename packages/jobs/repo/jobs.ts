@@ -11,6 +11,7 @@ import {
 } from '@repo/jobs/contract/jobs';
 import type { Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
+import { sourceIds } from '@repo/jobs/contract/sources';
 import { jobsCompanies, jobsJobs, jobsPreferences, jobsPulls } from '@repo/jobs/repo/schema';
 import type { CompanyRow, JobRow, PreferencesRow, PullRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
@@ -86,6 +87,17 @@ export function preferencesToRow(record: Preferences, organizationId: string): P
   };
 }
 
+/** The source of a job's record: a catalog job reads as pulled, one of Hacker News or X as linked. */
+function recordSourceOf(source: string): Job['source'] {
+  if (source === 'catalog') {
+    return 'pull';
+  }
+  if (source === 'hn' || source === 'x') {
+    return 'link';
+  }
+  return oneOf(['typed', 'pull', 'link'] as const, source);
+}
+
 export function jobToRecord(row: JobRow): Job {
   return {
     id: row.id,
@@ -94,7 +106,10 @@ export function jobToRecord(row: JobRow): Job {
     place: row.place,
     posting: row.posting,
     url: row.url,
-    source: oneOf(['typed', 'pull', 'link'] as const, row.source),
+    // The `source` column also holds the source past the watched companies;
+    // the record keeps it in `foundBy`, and a source an installed build knows.
+    source: recordSourceOf(row.source),
+    foundBy: oneOf(['', ...sourceIds] as const, row.source),
     postingKey: row.postingKey,
     companyId: row.companyId,
     stage: oneOf(stages, row.stage),
@@ -127,7 +142,7 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
     place: record.place,
     posting: record.posting,
     url: record.url,
-    source: record.source,
+    source: record.foundBy || record.source,
     postingKey: record.postingKey,
     companyId: record.companyId,
     stage: record.stage,

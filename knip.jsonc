@@ -16,6 +16,8 @@
         "tools/journeys/playwright.config.ts",
         // tools/dev.ts loads this file into each Node process through --import in NODE_OPTIONS.
         "tools/localhost-names.mjs",
+        // A person runs it by hand to refresh packages/jobs/service/catalog.txt.
+        "tools/job-catalog.ts",
       ],
       "project": ["tools/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       // tools/dev.ts runs node_modules/.bin/portless as a child process, which

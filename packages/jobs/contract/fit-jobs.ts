@@ -11,8 +11,9 @@ import { job } from '@repo/sync/contract/job';
 export const rateJobJob = job('jobs/rate', { payload: { jobId: 'string', asked: 'boolean' } });
 
 /**
- * Rates the newest jobs that a pull found since `since`, at most 25 of them
- * and 100 in a day, two at a time. A job with a rating already is left alone.
+ * Rates the jobs that a pull or a source found since `since`, the freshest
+ * and best title matches first, at most 25 of them and 100 in a day, two at
+ * a time. A job with a rating already is left alone.
  */
 export const rateNewJobsJob = job('jobs/rate-new', { payload: { since: 'string' } });
 

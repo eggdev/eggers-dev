@@ -13,6 +13,14 @@ import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/f
 import { hardStopFields } from '@repo/jobs/contract/hard-stops';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
+import {
+  readCatalogJob,
+  readHackerNewsJob,
+  readXJob,
+  setSource,
+  sourceIds,
+  sourceRecord,
+} from '@repo/jobs/contract/sources';
 import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
@@ -110,7 +118,13 @@ export type Preferences = RowOf<typeof preferencesRecord>;
 
 /**
  * A job. `source` says where it came from: the hourly pull, a link the owner
- * pasted, or fields the owner typed. `postingKey` names the posting on its
+ * pasted, or fields the owner typed. `foundBy` names the source past the
+ * watched companies that found it, or '' for none: the board catalog,
+ * Hacker News or X (`contract/sources.ts`). It came after the first release
+ * as an optional field, so an installed build still reads the job: a
+ * catalog job as `pull`, a job of Hacker News or X as `link`. A job of
+ * Hacker News or X without a board link has the key `hn:<comment ID>` or
+ * `x:<post ID>`. `postingKey` names the posting on its
  * board as `<board>:<board name>:<posting ID>`, or '' for a typed job, so a
  * second pull updates the same job. `companyId` names the watched company of
  * a pulled job. `listed` is false once the posting leaves its board. The
@@ -128,6 +142,7 @@ export const jobRecord = record('Job', {
     posting: text({ max: jobsLimits.posting }),
     url: link,
     source: oneOf('pull', 'link', 'typed'),
+    foundBy: optional(oneOf('', ...sourceIds)),
     postingKey: 'string',
     companyId: 'string',
     stage,
@@ -369,6 +384,7 @@ export const jobsContract = defineContract('jobs', {
     fitStatusRecord,
     resumeRecord,
     contactRecord,
+    sourceRecord,
   ],
   commands: [
     addCompany,
@@ -387,8 +403,19 @@ export const jobsContract = defineContract('jobs', {
     addContact,
     editContact,
     removeContact,
+    setSource,
   ],
   loads: [],
-  jobs: [pullBoardsJob, readPostingJob, rateJobJob, rateNewJobsJob, checkModelJob, writeResumeJob],
+  jobs: [
+    pullBoardsJob,
+    readPostingJob,
+    rateJobJob,
+    rateNewJobsJob,
+    checkModelJob,
+    writeResumeJob,
+    readCatalogJob,
+    readHackerNewsJob,
+    readXJob,
+  ],
   routes: [],
 });

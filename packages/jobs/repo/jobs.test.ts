@@ -46,6 +46,7 @@ test('a watched company, its preferences and a job become rows and come back the
     posting: 'Run the platform.',
     url: 'https://job-boards.greenhouse.io/fernwick/jobs/1',
     source: 'link',
+    foundBy: 'hn',
     postingKey: 'greenhouse:fernwick:1',
     companyId: '',
     stage: 'Interviewing',
@@ -72,6 +73,10 @@ test('a watched company, its preferences and a job become rows and come back the
   expect(companyToRecord(companyToRow(company, 'org-a'))).toEqual(company);
   expect(preferencesToRecord(preferencesToRow(preferences, 'org-a'))).toEqual(preferences);
   expect(jobToRecord(jobToRow(job, 'org-a'))).toEqual(job);
+  // A catalog job reads as pulled on a build that knows no `foundBy`.
+  const catalog: Job = { ...job, source: 'pull', foundBy: 'catalog' };
+  expect(jobToRow(catalog, 'org-a').source).toBe('catalog');
+  expect(jobToRecord(jobToRow(catalog, 'org-a'))).toEqual(catalog);
 });
 
 test('a job that a client read before the application fields comes back empty and not applied', () => {
@@ -94,6 +99,7 @@ test('a job that a client read before the application fields comes back empty an
   };
   expect(jobToRecord(jobToRow(bare, 'org-a'))).toEqual({
     ...bare,
+    foundBy: '',
     postedAt: '',
     closesAt: '',
     workplace: '',

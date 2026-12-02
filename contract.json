@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "1b98dcab43d6addf",
-  "since": "03a39b28e644c8f4",
+  "digest": "c3f23e05142cff69",
+  "since": "1b98dcab43d6addf",
   "breaks": [],
   "records": [
     {
@@ -321,6 +321,13 @@
         },
         "followUpAt": "string?",
         "foundAt": "string",
+        "foundBy": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "catalog", "hn", "x"]
+          }
+        },
         "history": {
           "kind": "optional",
           "of": {
@@ -535,6 +542,26 @@
         "id": "string",
         "running": "boolean",
         "startedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "JobSource",
+      "contract": "jobs",
+      "fields": {
+        "available": "boolean",
+        "day": "string",
+        "enabled": "boolean",
+        "id": "string",
+        "lastReadAt": "string",
+        "problem": {
+          "kind": "enum",
+          "values": ["", "no-answer", "unreadable"]
+        },
+        "progress": "integer",
+        "readsToday": "integer",
+        "total": "integer",
+        "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -2214,6 +2241,22 @@
       "refuses": []
     },
     {
+      "name": "jobs/set-source",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "enabled": "boolean",
+        "id": {
+          "kind": "enum",
+          "values": ["catalog", "hn", "x"]
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
       "name": "jobs/set-stage",
       "contract": "jobs",
       "input": {
@@ -2399,11 +2442,26 @@
       }
     },
     {
+      "name": "jobs/read-catalog",
+      "contract": "jobs",
+      "payload": {}
+    },
+    {
+      "name": "jobs/read-hn",
+      "contract": "jobs",
+      "payload": {}
+    },
+    {
       "name": "jobs/read-posting",
       "contract": "jobs",
       "payload": {
         "jobId": "string"
       }
+    },
+    {
+      "name": "jobs/read-x",
+      "contract": "jobs",
+      "payload": {}
     },
     {
       "name": "jobs/write-resume",

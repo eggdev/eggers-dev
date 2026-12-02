@@ -64,6 +64,7 @@ startup with an error that names the variable.
 | `ACCESS_TEAM_DOMAIN`  | Deployed | Yes    | The Cloudflare Access team domain that signs the tokens                   |
 | `ACCESS_AUD`          | Deployed | Yes    | The audience tag of the studio's Access application                       |
 | `ACCESS_OWNER_EMAIL`  | Deployed | Yes    | The owner's email, the one identity the API accepts                       |
+| `X_BEARER_TOKEN`      | Deployed | Yes    | The X API's app bearer token. Without it, the X source is off             |
 
 The deployed values live in the Wrangler config of each Worker, and the
 secrets in Cloudflare. See [deploy](./deploy.md#secrets). The Durable Object

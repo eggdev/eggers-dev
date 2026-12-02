@@ -12,7 +12,7 @@ import {
 } from '@repo/jobs/contract/jobs';
 import { jobsClient } from '@repo/jobs/runtime/client';
 import { greenhouseJson } from '@repo/jobs/testing/fixtures';
-import { fakeBoards } from '@repo/jobs/testing/jobs';
+import { JobBoardsTest, fakeBoards } from '@repo/jobs/testing/jobs';
 import { createPool } from '@repo/sync/runtime/pool';
 import { engine } from '@repo/sync/runtime/transport';
 import { SyncRpcs } from '@repo/sync/types/protocol';
@@ -62,7 +62,7 @@ test('a watched company that a client adds is read on the server, and its jobs r
         yield* until(() => pool.get(pullRecord, pullId)?.running === false);
         return { read, ids: pool.ids(jobRecord), stage: pool.get(jobRecord, first)?.stage };
       }).pipe(Effect.scoped, Effect.provide(socketClient(url)));
-    }).pipe(Effect.provide(testServerWith(ActorsTest(), boards.layer))),
+    }).pipe(Effect.provide(testServerWith(ActorsTest(), JobBoardsTest(boards)))),
   );
   expect(outcome.read).toMatchObject({ lastPostingCount: 2, lastKeptCount: 2, lastProblem: '' });
   expect([...outcome.ids].toSorted()).toEqual([first, 'pull:greenhouse:fernwick:202']);
