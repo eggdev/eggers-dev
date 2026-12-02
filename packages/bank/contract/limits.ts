@@ -1,4 +1,4 @@
-import { text } from '@repo/sync/contract/fields';
+import { optional, text } from '@repo/sync/contract/fields';
 
 /*
  * The limits and the shared field kinds of the bank's contract. The records
@@ -36,3 +36,10 @@ export const monthText = text({ max: 7 });
 
 /** A year as the bank stores it: `YYYY`, or '' for none. */
 export const yearText = text({ max: 4 });
+
+/**
+ * The "Private" mark of an add of a role, a project, a fact, a school or a
+ * certification. `true` writes the record private in the transaction that
+ * adds it, so no public read ever sees it. Left out, it starts public.
+ */
+export const addMark = { private: optional('boolean') };
