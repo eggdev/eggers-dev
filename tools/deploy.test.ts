@@ -50,5 +50,6 @@ test('two production failures mark the deploy red and name the commit', async ()
   const logged: Array<string> = [];
   expect(await prove(root, gh.run, 'abc1234def', (line) => logged.push(line))).toBe(1);
   expect(logged.join('\n')).toContain('failed its core journeys twice after abc1234');
+  expect(logged.filter((line) => line.includes('sign-in failed'))).toHaveLength(2);
   expect(gh.calls.filter((c) => c.startsWith('gh '))).toEqual([]);
 });

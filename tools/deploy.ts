@@ -65,6 +65,20 @@ export async function runDeploy(root: string, run: Run, log: (line: string) => v
   return 0;
 }
 
+/** How many lines of a failed journey run the deploy log keeps. */
+const failedLines = 120;
+
+/**
+ * The output of a failed journey run, folded into a log group, so the deploy
+ * log says which journey failed and why.
+ */
+function failedRun(which: string, result: { out?: string; err?: string }) {
+  const lines = `${result.out ?? ''}\n${result.err ?? ''}`.trim().split('\n').slice(-failedLines);
+  return [`::group::The ${which} production journey run failed`, ...lines, '::endgroup::'].join(
+    '\n',
+  );
+}
+
 /** Proves production. Returns the exit code. */
 export async function prove(root: string, run: Run, sha: string, log: (line: string) => void) {
   const deploy = deployOf(root);
@@ -77,11 +91,13 @@ export async function prove(root: string, run: Run, sha: string, log: (line: str
   if (first.ok) {
     return 0;
   }
+  log(failedRun('first', first));
   const again = await run(journeys);
   if (again.ok) {
     log('::warning title=Production journey flake::It failed once and passed on the rerun.');
     return 0;
   }
+  log(failedRun('second', again));
   log(
     `::error title=Production proof failed::${deploy.url} failed its core journeys twice after ${sha.slice(0, 7)}. Revert the PR or fix forward. See docs/contributing/operations/rollback.md#revert-a-merged-pull-request.`,
   );
