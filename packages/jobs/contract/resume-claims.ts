@@ -1,0 +1,251 @@
+import { catalogEntryOf, findTechnologies } from '@repo/bank/contract/technologies';
+
+/**
+ * The rules of a reworded resume line that need no model: each number,
+ * amount, technology, name, acronym, month and title in the line stands in
+ * its sources. `resume-grounding.ts` gives the sources and runs these rules
+ * with the quote rule; see docs/contributing/architecture/resume-check.md.
+ */
+
+/** Text with its whitespace collapsed and its curly quotes made straight. Both sides of a match use it. */
+export function normalized(text: string): string {
+  return text
+    .replaceAll(/[‘’]/gu, "'")
+    .replaceAll(/[“”]/gu, '"')
+    .replaceAll(/\s+/gu, ' ')
+    .trim();
+}
+
+/** The names of each month, short and long, as a line or a source may write them. */
+export const monthNames = [
+  ['jan', 'january'],
+  ['feb', 'february'],
+  ['mar', 'march'],
+  ['apr', 'april'],
+  ['may', 'may'],
+  ['jun', 'june'],
+  ['jul', 'july'],
+  ['aug', 'august'],
+  ['sep', 'september', 'sept'],
+  ['oct', 'october'],
+  ['nov', 'november'],
+  ['dec', 'december'],
+] as const;
+
+/** The digits of the number words a line may use for a number, and the reverse. */
+const numberWords: Readonly<Record<string, string>> = {
+  two: '2',
+  three: '3',
+  four: '4',
+  five: '5',
+  six: '6',
+  seven: '7',
+  eight: '8',
+  nine: '9',
+  ten: '10',
+  eleven: '11',
+  twelve: '12',
+  fifteen: '15',
+  twenty: '20',
+  thirty: '30',
+  forty: '40',
+  fifty: '50',
+  hundred: '100',
+};
+
+/** Words that state an amount without a digit. Each must stand in the sources itself. */
+const amountWords =
+  /^(?:doubl\w*|tripl\w*|quadrupl\w*|twice|half|halv\w*|(?:two|three|four|five|ten|hundred)fold|dozens?)$/u;
+
+const magnitudes: Readonly<Record<string, string>> = {
+  k: 'k',
+  thousand: 'k',
+  m: 'm',
+  mm: 'm',
+  million: 'm',
+  b: 'b',
+  bn: 'b',
+  billion: 'b',
+  '%': '%',
+  percent: '%',
+  x: 'x',
+  '×': 'x',
+  times: 'x',
+};
+
+const amount =
+  /([$€£¥]?)(\p{N}+(?:[.,]\p{N}+)*)(?:\s?(thousand|million|billion|percent|times)\b|(k|mm|m|bn|b|x|×|%)(?!\p{L}))?/giu;
+
+/** Each amount of a text as currency, digits and magnitude, such as "$|5|m" for "$5M" or "|40|%" for "40 percent". */
+function amountsOf(text: string): ReadonlyArray<string> {
+  const found = [...text.matchAll(amount)].map(([, currency = '', digits = '', word, mark]) => {
+    const unit = magnitudes[(word ?? mark ?? '').toLowerCase()] ?? '';
+    return `${currency}|${digits.replaceAll(',', '')}|${unit}`;
+  });
+  const spelled = [...text.toLowerCase().matchAll(/\p{L}+/gu)].flatMap(([word]) => {
+    const digits = numberWords[word];
+    return digits ? [`|${digits}|`] : [];
+  });
+  return [...found, ...spelled];
+}
+
+/** Whether each amount of the line stands in the sources: the same digits and magnitude, and the same currency when the line names one. */
+function amountProblem(text: string, sources: string): string | null {
+  const known = amountsOf(sources);
+  const bare = new Set(known.map((value) => value.replace(/^[^|]*/u, '')));
+  for (const said of amountsOf(text)) {
+    if (!known.includes(said) && !(said.startsWith('|') && bare.has(said))) {
+      const [currency, digits, unit] = said.split('|');
+      return `“${currency ?? ''}${digits ?? ''}${unit ?? ''}” is not in the facts behind this line.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Terms of a posting that name what a source may say in other words, each
+ * group one thing. A line may use any term of a group whose other term stands
+ * in its sources, such as the posting's "CI/CD" for a fact's "deploy
+ * pipeline". The model's check still reads the line.
+ */
+const sameThings: ReadonlyArray<ReadonlyArray<string>> = [
+  [
+    'CI/CD',
+    'CI',
+    'CD',
+    'continuous integration',
+    'continuous delivery',
+    'continuous deployment',
+    'deploy pipeline',
+    'deployment pipeline',
+    'release pipeline',
+    'build pipeline',
+  ],
+  ['SRE', 'site reliability'],
+  ['ML', 'machine learning'],
+  ['AI', 'artificial intelligence'],
+  ['UI', 'user interface'],
+  ['UX', 'user experience'],
+  ['QA', 'quality assurance'],
+  ['SaaS', 'software as a service'],
+];
+
+/** Whether a term stands in a text on word boundaries, in any case. */
+function standsIn(text: string, term: string) {
+  const escaped = term.toLowerCase().replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`);
+  return new RegExp(String.raw`(?<![\p{L}\p{N}])${escaped}(?:'?s)?(?![\p{L}\p{N}])`, 'u').test(
+    text.toLowerCase(),
+  );
+}
+
+/** Words that state a title or a rank, which must stand in the sources even in lower case. */
+const titleWords = new Set([
+  'senior',
+  'sr',
+  'staff',
+  'principal',
+  'manager',
+  'director',
+  'architect',
+  'founder',
+  'cofounder',
+  'co-founder',
+  'vice',
+  'chief',
+  'head',
+]);
+const months = new Set<string>(monthNames.flat());
+
+/** Where each sentence of a line starts: the start, and after a stop, a colon, a semicolon or a dash. */
+const sentenceStart = (text: string, at: number) =>
+  at === 0 || /(?:[.!?:;]|\s[–—-])\s+$/u.test(text.slice(0, at));
+
+/**
+ * Whether a word of a line states a name: a proper noun, an acronym, a
+ * product, a month or a title. A capital that opens a sentence is no sign,
+ * but an acronym, a mixed case or a mark such as "." or "/" is.
+ */
+function namesSomething(word: string, opensSentence: boolean) {
+  const lower = word.toLowerCase();
+  if (titleWords.has(lower) || (months.has(lower) && /^\p{Lu}/u.test(word))) {
+    return true;
+  }
+  if (/^\p{N}[\p{N}.,]*(?:k|mm|m|bn|b|x|%)?$/iu.test(word) || word === 'I') {
+    return false;
+  }
+  const marked = /[\p{N}./+#&]/u.test(word) || /\p{Ll}\p{Lu}/u.test(word);
+  const acronym = /^\p{Lu}{2,}s?$/u.test(word);
+  return marked || acronym || (/^\p{Lu}/u.test(word) && !opensSentence);
+}
+
+/** The words of a text, with where each starts. A word keeps inner marks, as "Node.js", "CI/CD" and "C++" do. */
+const words = (text: string) =>
+  [...text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}.+#/&'’-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu)].map(
+    (match) => ({ word: match[0].replace(/['’]s$/u, ''), at: match.index }),
+  );
+
+/**
+ * Why the sources do not hold the line, or null when they do. Each number
+ * and amount word, each catalog technology, and each name, acronym, month and
+ * title must stand in the sources, or be another term of the same thing
+ * (`sameThings`). The check cannot read meaning, such as a line that drops a
+ * "not": the model's check does.
+ */
+export function claimProblem(text: string, sources: ReadonlyArray<string>): string | null {
+  const line = normalized(text);
+  const source = sources.join('\n');
+  const amountIssue = amountProblem(line, source);
+  if (amountIssue) {
+    return amountIssue;
+  }
+  const known = new Set(findTechnologies(sources).map((match) => match.key));
+  const said = findTechnologies([line]);
+  const unknown = said.find((match) => !known.has(match.key));
+  if (unknown) {
+    return `“${unknown.name}” is not in the facts behind this line.`;
+  }
+  const covered = new Set<string>();
+  const cover = (term: string) => {
+    for (const { word } of words(term)) {
+      covered.add(word.toLowerCase());
+    }
+  };
+  for (const match of said) {
+    const entry = catalogEntryOf(match.name);
+    for (const term of [match.name, ...(entry?.aliases ?? [])]) {
+      if (standsIn(line, term.replace(/^=/u, ''))) {
+        cover(term.replace(/^=/u, ''));
+      }
+    }
+  }
+  for (const group of sameThings) {
+    const terms = group.filter((term) => standsIn(line, term));
+    if (terms.length > 0 && group.some((term) => standsIn(source, term))) {
+      for (const term of terms) {
+        cover(term);
+      }
+    }
+  }
+  const held = (word: string) =>
+    covered.has(word.toLowerCase()) ||
+    (monthNames
+      .find((names) => names.some((name) => name === word.toLowerCase()))
+      ?.some((name) => standsIn(source, name)) ??
+      false) ||
+    standsIn(source, word) ||
+    (word.endsWith('s') && standsIn(source, word.slice(0, -1)));
+  for (const { word, at } of words(line)) {
+    if (amountWords.test(word.toLowerCase()) && !standsIn(source, word)) {
+      return `“${word}” is not in the facts behind this line.`;
+    }
+    if (held(word)) {
+      continue;
+    }
+    const parts = word.split('-');
+    const opens = sentenceStart(line, at);
+    if (parts.some((part, index) => namesSomething(part, opens && index === 0) && !held(part))) {
+      return `“${word}” is not in the facts behind this line.`;
+    }
+  }
+  return null;
+}

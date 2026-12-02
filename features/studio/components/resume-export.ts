@@ -1,68 +1,96 @@
-import type { Project, Role } from '@repo/bank/contract/bank';
+import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { projectsIn } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
-import { resumeParts } from '@repo/jobs/contract/resume';
 import type { Resume } from '@repo/jobs/contract/resume';
-import { groundedLine } from '@repo/jobs/contract/resume-grounding';
+import { groundedLine, groundingOf } from '@repo/jobs/contract/resume-grounding';
 import type { Profile } from '@repo/profile/contract/profile';
 
 type Line = Resume['lines'][number];
 
+/**
+ * The resume as one structure, which the screen, the plain text, the PDF and
+ * the DOCX all read: the header from the profile, then Summary, Experience,
+ * Projects and Skills, each under its standard heading, since parsers look
+ * for consistent headings (Greenhouse's unsuccessful-resume-parse page). Every
+ * title, employer and date comes from the bank, never from the model.
+ */
+
 /** One line of the resume, with its index in the record, which an edit names. */
 export type ResumeEntry = { readonly index: number; readonly line: Line };
-/** The lines of one project, in part order: Context, Action, Result, Learning. */
+/** The bullets of one role, in the order the resume holds them. */
+type ResumeRole = { readonly role: Role; readonly entries: ReadonlyArray<ResumeEntry> };
+/** The bullets of one project of no employer. */
 type ResumeProject = {
   readonly project: Project;
   readonly entries: ReadonlyArray<ResumeEntry>;
 };
-/** The projects of one role, or of no employer when `role` is null. */
-export type ResumeRole = {
-  readonly role: Role | null;
+export type ResumeSections = {
+  readonly summary: ReadonlyArray<ResumeEntry>;
+  readonly roles: ReadonlyArray<ResumeRole>;
   readonly projects: ReadonlyArray<ResumeProject>;
 };
 
-/** The text of each fact of the bank by its ID. */
-export function factTextsOf(tree: BankTree): ReadonlyMap<string, string> {
-  return new Map(
-    projectsIn(tree).flatMap((node) => node.facts.map((fact) => [fact.id, fact.text] as const)),
-  );
+/** The bank and the profile, as the resume reads them. */
+export type ResumeSources = {
+  readonly tree: BankTree;
+  readonly technologies: ReadonlyArray<ProjectTechnology>;
+  readonly profile: Profile | undefined;
+};
+
+/** The check of `resume-grounding.ts`, built from the screen's records. */
+export function groundingFrom({ tree, technologies, profile }: ResumeSources) {
+  const nodes = projectsIn(tree);
+  return groundingOf({
+    roles: tree.roles.map((node) => node.role),
+    projects: nodes.map((node) => node.project),
+    facts: nodes.flatMap((node) => node.facts),
+    technologies,
+    profile: { headline: profile?.headline ?? '', pitch: profile?.pitch ?? '' },
+  });
 }
 
 /**
- * The lines that the current bank still supports, under the role and the
- * project of the first fact each line cites, in the order of the bank. Every
- * title, employer and date comes from the bank, never from the model.
+ * The lines that the current bank still supports, in place: Summary lines
+ * first, then each bullet under the role of the first fact it names, in the
+ * bank's order of roles, then the projects of no employer. Learning lines
+ * from an older resume are left out, and so are lines whose check has not
+ * ended.
  */
-export function resumeSections(
-  lines: ReadonlyArray<Line>,
-  tree: BankTree,
-): ReadonlyArray<ResumeRole> {
-  const facts = factTextsOf(tree);
-  const projectOf = new Map(
-    projectsIn(tree).flatMap((node) => node.facts.map((fact) => [fact.id, node.project.id])),
+export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSources): ResumeSections {
+  const grounding = groundingFrom(sources);
+  const nodeOf = new Map(
+    projectsIn(sources.tree).flatMap((node) =>
+      node.facts.map((fact) => [fact.id, node.project] as const),
+    ),
   );
-  const entriesOf = new Map<string, Array<ResumeEntry>>();
+  const summary: Array<ResumeEntry> = [];
+  const byParent = new Map<string, Array<ResumeEntry>>();
   for (const [index, line] of lines.entries()) {
-    const project = projectOf.get(line.factIds[0] ?? '');
-    if (project !== undefined && groundedLine(line, facts)) {
-      entriesOf.set(project, [...(entriesOf.get(project) ?? []), { index, line }]);
+    if (line.part === 'Learning' || !groundedLine(line, grounding)) {
+      continue;
+    }
+    if (line.part === 'Summary') {
+      summary.push({ index, line });
+      continue;
+    }
+    const project = nodeOf.get(line.factIds[0] ?? '');
+    if (project) {
+      const parent = project.roleId || `project:${project.id}`;
+      byParent.set(parent, [...(byParent.get(parent) ?? []), { index, line }]);
     }
   }
-  const inPartOrder = (entries: ReadonlyArray<ResumeEntry>) =>
-    entries.toSorted((a, b) => resumeParts.indexOf(a.line.part) - resumeParts.indexOf(b.line.part));
-  const sections = [
-    ...tree.roles.map((node) => ({ role: node.role, projects: node.projects })),
-    { role: null, projects: tree.outside },
-  ];
-  return sections
-    .map(({ role, projects }) => ({
-      role,
-      projects: projects.flatMap((node) => {
-        const entries = entriesOf.get(node.project.id);
-        return entries ? [{ project: node.project, entries: inPartOrder(entries) }] : [];
-      }),
-    }))
-    .filter((section) => section.projects.length > 0);
+  return {
+    summary,
+    roles: sources.tree.roles.flatMap(({ role }) => {
+      const entries = byParent.get(role.id);
+      return entries ? [{ role, entries }] : [];
+    }),
+    projects: sources.tree.outside.flatMap(({ project }) => {
+      const entries = byParent.get(`project:${project.id}`);
+      return entries ? [{ project, entries }] : [];
+    }),
+  };
 }
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -74,97 +102,164 @@ function monthLabel(value: string): string {
   return year && name ? `${name} ${year}` : value;
 }
 
-/** A role's heading: its title and employer, then its dates, all from the bank. */
-export function roleHeading(role: Role | null): { readonly title: string; readonly dates: string } {
-  if (!role) {
-    return { title: 'Other projects', dates: '' };
-  }
-  const title = [role.title.trim(), role.employer.trim()].filter(Boolean).join(', ');
-  const dates = role.start
-    ? `${monthLabel(role.start)} – ${role.end ? monthLabel(role.end) : 'present'}`
+/** A role's dates as "Mar 2021 – Jun 2024", or "Mar 2021 – Present" for a role held now. */
+function roleDates(role: Role): string {
+  return role.start
+    ? `${monthLabel(role.start)} – ${role.end ? monthLabel(role.end) : 'Present'}`
     : '';
-  return { title: title || 'Untitled role', dates };
 }
 
-/** The resume header from the profile: the name, then the contact details on one line. The model never writes them. */
-export function headerOf(profile: Profile | undefined): {
-  readonly name: string;
-  readonly contact: string;
-} {
+/** A web address without its scheme and `www.`, as a resume prints it. */
+const shortUrl = (url: string) =>
+  url
+    .trim()
+    .replace(/^https?:\/\//u, '')
+    .replace(/^www\./u, '');
+
+/** The name and the contact details from the profile: email, phone, place, then each link. */
+export function headerOf(profile: Profile | undefined) {
   const contact = [
-    profile?.email,
-    profile?.phone,
-    profile?.place,
-    ...(profile?.links.map((link) => link.url) ?? []),
+    profile?.email ?? '',
+    profile?.phone ?? '',
+    profile?.place ?? '',
+    ...(profile?.links.map((link) => shortUrl(link.url)) ?? []),
   ]
-    .map((value) => value?.trim())
-    .filter(Boolean)
-    .join(' · ');
+    .map((value) => value.trim())
+    .filter(Boolean);
   return { name: profile?.name.trim() ?? '', contact };
 }
 
-/** The plain text that Copy and Share export: the header, then each role, project and line. */
-export function resumeText(profile: Profile | undefined, sections: ReadonlyArray<ResumeRole>) {
-  const { name, contact } = headerOf(profile);
-  const blocks = [[name, contact].filter(Boolean).join('\n')];
-  for (const { role, projects } of sections) {
-    const { title, dates } = roleHeading(role);
-    blocks.push(
-      [
-        [title, dates].filter(Boolean).join(' · '),
-        ...projects.flatMap(({ project, entries }) => [
-          '',
-          project.name.trim() || 'Untitled project',
-          ...entries.map(({ line }) => `• ${line.text}`),
-        ]),
-      ].join('\n'),
-    );
-  }
+/**
+ * The skills of the resume: the confirmed technologies of the projects
+ * behind its bullets, the posting's ones first in its order, then the most
+ * used. A technology of a project with no bullet stays off, so each skill has
+ * evidence in the experience, which Workday needs since it never parses a
+ * Skills section (Workday's resume parsing concept page).
+ */
+export function skillsOf(
+  sections: ResumeSections,
+  sources: ResumeSources,
+  postingKeys: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly key: string; readonly name: string }> {
+  const nodes = projectsIn(sources.tree);
+  const factProject = new Map(
+    nodes.flatMap((node) => node.facts.map((fact) => [fact.id, node.project.id] as const)),
+  );
+  const shown = new Set(
+    [...sections.roles, ...sections.projects]
+      .flatMap((section) => section.entries)
+      .flatMap((entry) => entry.line.factIds.map((id) => factProject.get(id) ?? '')),
+  );
+  const uses = technologiesOf(
+    nodes.map((node) => node.project).filter((project) => shown.has(project.id)),
+    sources.tree.roles.map((node) => node.role),
+    sources.technologies,
+  );
+  const rank = (key: string) => {
+    const at = postingKeys.indexOf(key);
+    return at === -1 ? postingKeys.length : at;
+  };
+  return uses
+    .map((use, position) => ({ use, position }))
+    .toSorted((a, b) => rank(a.use.key) - rank(b.use.key) || a.position - b.position)
+    .map(({ use }) => ({ key: use.key, name: use.name }));
+}
+
+/** The resume as the exports write it: plain strings in reading order. */
+export type ResumeDocument = {
+  readonly name: string;
+  readonly contact: ReadonlyArray<string>;
+  readonly summary: ReadonlyArray<string>;
+  readonly experience: ReadonlyArray<{
+    readonly title: string;
+    readonly detail: string;
+    readonly bullets: ReadonlyArray<string>;
+  }>;
+  readonly projects: ReadonlyArray<{
+    readonly name: string;
+    readonly bullets: ReadonlyArray<string>;
+  }>;
+  readonly skills: ReadonlyArray<string>;
+};
+
+/** The second line of a role: its employer, then its dates. */
+export function roleDetail(role: Role): string {
+  return [role.employer.trim(), roleDates(role)].filter(Boolean).join(' | ');
+}
+
+const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) => line.text);
+
+/** The resume as the exports write it, from the sections that the screen shows. */
+export function resumeDocumentOf(
+  profile: Profile | undefined,
+  sections: ResumeSections,
+  skills: ReadonlyArray<{ readonly name: string }>,
+): ResumeDocument {
+  return {
+    ...headerOf(profile),
+    summary: bullets(sections.summary),
+    experience: sections.roles.map(({ role, entries }) => ({
+      title: role.title.trim() || 'Untitled role',
+      detail: roleDetail(role),
+      bullets: bullets(entries),
+    })),
+    projects: sections.projects.map(({ project, entries }) => ({
+      name: project.name.trim() || 'Untitled project',
+      bullets: bullets(entries),
+    })),
+    skills: skills.map((skill) => skill.name),
+  };
+}
+
+/** The headings of the resume, in their order. Each export writes the same words. */
+export const resumeHeadings = {
+  summary: 'Summary',
+  experience: 'Experience',
+  projects: 'Projects',
+  skills: 'Skills',
+} as const;
+
+/** The plain text that Copy and Share export: the same sections as the PDF and the DOCX. */
+export function resumeText(document: ResumeDocument): string {
+  const blocks = [[document.name, document.contact.join(' | ')].filter(Boolean).join('\n')];
+  const section = (heading: string, lines: ReadonlyArray<string>) => {
+    if (lines.length > 0) {
+      blocks.push([heading.toUpperCase(), ...lines].join('\n'));
+    }
+  };
+  section(resumeHeadings.summary, document.summary);
+  section(
+    resumeHeadings.experience,
+    document.experience.flatMap((role, at) => [
+      ...(at > 0 ? [''] : []),
+      role.title,
+      ...(role.detail ? [role.detail] : []),
+      ...role.bullets.map((bullet) => `• ${bullet}`),
+    ]),
+  );
+  section(
+    resumeHeadings.projects,
+    document.projects.flatMap((project, at) => [
+      ...(at > 0 ? [''] : []),
+      project.name,
+      ...project.bullets.map((bullet) => `• ${bullet}`),
+    ]),
+  );
+  section(resumeHeadings.skills, document.skills.length > 0 ? [document.skills.join(', ')] : []);
   return blocks.filter(Boolean).join('\n\n');
 }
 
-/**
- * Opens the resume as a printable page, so the browser offers Save as PDF.
- * Each text goes in through `textContent`, so bank text never becomes HTML.
- */
-export function printResume(profile: Profile | undefined, sections: ReadonlyArray<ResumeRole>) {
-  const popup = window.open('', '_blank');
-  if (!popup) {
-    return false;
-  }
-  const page = popup.document;
-  const add = (parent: HTMLElement, tag: string, text = '') => {
-    const element = page.createElement(tag);
-    element.textContent = text;
-    parent.append(element);
-    return element;
-  };
-  const { name, contact } = headerOf(profile);
-  page.title = name ? `${name} – Resume` : 'Resume';
-  const style = add(page.head, 'style');
-  style.textContent =
-    'body{font:11pt/1.45 Georgia,serif;margin:2rem auto;max-width:42rem;color:#111}h1{font-size:20pt;margin:0}h2{font-size:13pt;margin:1.4rem 0 0}h3{font-size:11pt;margin:.8rem 0 .2rem}p{margin:.2rem 0}ul{margin:.2rem 0;padding-left:1.2rem}.muted{color:#555}';
-  if (name) {
-    add(page.body, 'h1', name);
-  }
-  if (contact) {
-    add(page.body, 'p', contact).className = 'muted';
-  }
-  for (const { role, projects } of sections) {
-    const { title, dates } = roleHeading(role);
-    add(page.body, 'h2', title);
-    if (dates) {
-      add(page.body, 'p', dates).className = 'muted';
-    }
-    for (const { project, entries } of projects) {
-      add(page.body, 'h3', project.name.trim() || 'Untitled project');
-      const list = add(page.body, 'ul');
-      for (const { line } of entries) {
-        add(list, 'li', line.text);
-      }
-    }
-  }
-  popup.addEventListener('afterprint', () => popup.close(), { once: true });
-  popup.print();
-  return true;
+/** A part of a file name: its letters and digits, words joined by "-". */
+const namePart = (value: string) =>
+  value
+    .normalize('NFKD')
+    .replaceAll(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .split(/[\s-]+/u)
+    .filter(Boolean)
+    .join('-');
+
+/** The file name of an export, such as `Ada-Lovelace-Resume-Fernwick-Maps.pdf`. */
+export function resumeFileName(name: string, company: string, extension: 'pdf' | 'docx') {
+  return `${[namePart(name), 'Resume', namePart(company)].filter(Boolean).join('-')}.${extension}`;
 }

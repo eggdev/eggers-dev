@@ -20,12 +20,16 @@ Each line names the facts behind it. This journey proves the hard invariant
 2. **The studio writes.** The studio writes a resume for the job by itself. It
    reads the posting, the fit rating, the bank, and the name and contact
    details from the profile.
-3. **The resume.** The head shows the name and the contact details. The
-   bullets follow Context, Action, Result and Learning, in that order.
+3. **The resume.** The head shows the name and the contact details. Then
+   Summary, Experience (each role with its title, employer and dates, and
+   its bullets), Projects and Skills. A refused line shows what the check
+   refused and why. The posting's keyword coverage and a note about another
+   resume at the same company follow.
 4. **The facts behind a line.** The owner opens a line and sees the facts
    behind it. Each title, employer, date and number comes from those facts.
-5. **Edit and keep.** The owner edits the text of the resume. The owner takes
-   the resume as a PDF.
+5. **Edit and keep.** The owner rewords a line, and the check holds it. The
+   owner adds a line from a fact the coverage offers. The owner takes the
+   resume as a PDF, a DOCX or plain text.
 
 ## States
 
@@ -41,8 +45,9 @@ Each line names the facts behind it. This journey proves the hard invariant
 ## Proves
 
 When the model is connected, the journey `nothing-invented` writes the resume
-of a rated job. It checks that each line starts a sentence of a fact shown
-under it, and that the fact is a bank fact word for word. See
+of a rated job. It checks that each fact under a line is a bank fact word for
+word, and that each number in a line stands in a fact under it. It downloads
+the PDF and the DOCX, and reads the PDF's text in order. See
 [project intent](../project-intent.md#end-to-end-journeys).
 
 ## Implementation
@@ -59,28 +64,30 @@ any model call. A failed run keeps the last lines, so a rewrite never wipes an
 edited resume. A run that stays writing for five minutes counts as stopped, and
 "Write resume again" restarts it.
 
-The model quotes whole sentences of one fact and cites it.
-`contract/resume-grounding.ts` holds the rule for the server and the screen. A
-line must start a sentence of each fact it cites, so "Did not lead" cannot
-become "lead". Numbers stay whole, with their sign, range, ratio or bound. The
-check collapses whitespace and straightens curly quotes on both sides. Citations
-that do not hold the text are dropped. An answer with no supported line fails,
-and so does a run whose bank changed meanwhile.
+The model rewords the bank's facts toward the posting and names the facts of
+each line. [The resume check](./resume-check.md) holds each line before the
+resume is complete, and on each edit. A refused line becomes the fact as the
+owner wrote it, with the refusal. An answer with no supported bullet fails,
+and so does a run whose bank or profile changed meanwhile.
 
-The owner edits one line at a time, by its index. An edit may only shorten a
-sentence of a cited fact at a word end; new information goes into the bank
-first. When the bank changes, the screen flags it and hides each line that the
-current bank does not support. Copy, print and share leave them out too, and an edit of
-another line keeps them.
+The owner edits one line at a time, by its index, and adds a line at the index
+past the last one. When the bank changes, the screen flags it and hides each
+line that the current bank does not support. Every export leaves them out
+too, and an edit of another line keeps them.
 
-The screen and every export group the lines under each role and project of the
-bank, in part order within a project. The role's title, employer and dates come
-from the bank record, and the header comes from the profile. On the web, Copy
-gives plain text, and Print / Save as PDF opens a formatted page for the
-browser's Save as PDF. On a phone, Share opens the share sheet with the text.
-No PDF dependency or remote service is added.
+`features/studio/components/resume-export.ts` builds one structure that the
+screen and every export read: the header from the profile, then Summary,
+Experience, Projects and Skills. Each bullet sits under the role of the first
+fact it names. The role's title, employer and dates come from the bank
+record. Skills are the confirmed technologies of the projects behind the
+bullets, the posting's first. On the web, the PDF (`resume-export-pdf.ts`, a
+small writer with the standard Helvetica fonts) and the DOCX
+(`resume-export-docx.ts`, WordprocessingML zipped with fflate) load on the
+first press. Copy gives plain text. On a phone, Share opens the share sheet
+with the text. `resume-coverage.ts` scores the posting's keywords on Lever
+Talent Fit's 1, 0.5 and 0.
 
 `packages/jobs/commands/edit-resume.test.ts`, `jobs/write-resume.test.ts` and
 `contract/resume-grounding.test.ts` prove these rules with the scripted fake
-model and SQLite in memory. `features/studio/components/resume-export.test.ts` proves the
-grouped export.
+model and SQLite in memory. `features/studio/components/resume-export.test.ts` proves the sections, the
+PDF's reading order with pdf.js, the DOCX's structure and the coverage.

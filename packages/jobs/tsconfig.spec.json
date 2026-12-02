@@ -27,6 +27,9 @@
     },
     {
       "path": "../model/tsconfig.spec.json"
+    },
+    {
+      "path": "../profile/tsconfig.spec.json"
     }
   ]
 }

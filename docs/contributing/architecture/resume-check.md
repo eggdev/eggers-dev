@@ -1,0 +1,88 @@
+# The resume check
+
+Every resume line is held to the facts it names before the resume is
+complete. [Decision 0013](../decisions/0013-raise-the-job-search-baseline.md)
+lets a line reword its facts toward a posting, and hard invariant 4 still
+holds: nothing invents a number, a title, a date or an employer. This page is
+how the check holds both. The journey is
+[the owner gets a resume](./owner-gets-a-resume.md).
+
+| Question               | Answer                                                               |
+| ---------------------- | -------------------------------------------------------------------- |
+| What it holds          | Each resume line, written by the model or by the owner               |
+| Against what           | The facts the line names, their roles and projects, and the profile  |
+| When                   | Before a written resume is complete, and on each edit                |
+| Where it runs          | On the server; the screen runs the rules again on the current bank   |
+| What a refusal becomes | The fact as the owner wrote it, with the refused text and the reason |
+| Proves                 | Hard invariant 4, with `nothing-invented` and the tests named below  |
+
+## Sources
+
+`groundingOf` in `packages/jobs/contract/resume-grounding.ts` gives the
+sources of a line. They are the text of each fact it names, and the rows of
+their projects and roles: the role's title, employer and dates, the
+project's name and its confirmed technologies. A Summary line adds the
+profile's headline and pitch. A project's own Context, Action, Result and
+Learning text is not a source. The server and the screen build the sources
+from the same records.
+
+## Three gates
+
+1. **Quote.** A line that starts a sentence of a fact it names and stops at a
+   word end states nothing new. It passes without a model. Numbers stay
+   whole, with their sign, range, ratio and bound, so "Did not lead" never
+   becomes "lead" and 40 never comes out of "40%".
+2. **Rules.** `claimProblem` in `contract/resume-claims.ts` refuses a reworded line when any of these is not
+   in its sources: an amount (digits with their currency and magnitude, so
+   "$1.2M" matches "$1.2 million" and "40%" matches "40 percent"), a spelled
+   number or a word such as "doubled", a catalog technology (its aliases
+   match, so "Postgres" stands for "PostgreSQL"), a proper noun, acronym,
+   capitalized month or title word. A posting's term for something the
+   sources already say passes through a short list of the same things, such
+   as "CI/CD" for "deploy pipeline". The reason names the word.
+3. **Model.** Every reworded line that passes the rules goes to one call of
+   the model with its sources and nothing of the posting. The answer is
+   strict JSON: per line, `supported` or `adds` with the phrase. A missing
+   answer, or a failed call, refuses the line. When unsure, the prompt says
+   to answer `adds`.
+
+The rules catch what a small model misses: any new number or name. The model
+catches what the rules cannot read, such as a dropped "not" or a bigger
+claim.
+
+## Refusal
+
+`storedLines` in `packages/jobs/service/resume.ts` puts the first fact a
+refused line names, as the owner wrote it, in its place, with `refused`:
+the text and the reason. A refused Summary line falls back to the headline
+or a sentence of the pitch. A line that names a fact the bank lacks has
+nothing to fall back to and is dropped. A run writes the lines only when the
+bank and the profile did not change since it read them.
+
+## The owner's edits
+
+`jobs/edit-resume` runs the same gates. A quote saves at once. A line that
+fails the rules is refused with its reason. Any other line saves as
+`checking`, and `jobs/write-resume` runs the model's check after the commit,
+since no command calls the model. A supported line stays. A refused one
+falls back as above. With no model, a reworded edit is refused after the
+commit. The index past the last line adds a line, which is how "Add a line
+from fact F#" works.
+
+## On the screen
+
+Each stored line keeps `basis`, a hash of the sources it was checked
+against. The screen shows a reworded line only while its sources hash the
+same and still hold its claims. A quote shows while it still quotes. A line
+that is `checking` shows only as "Checking…" and is left out of every
+export. The edit field runs `claimProblem` as the owner types.
+
+## What to read when changing it
+
+`packages/jobs/contract/resume-grounding.test.ts` holds the quote and the
+rules. `packages/jobs/jobs/write-resume.test.ts` writes a resume with a
+scripted model, where a line that adds a number is refused, falls back to
+its fact and keeps the refusal. `packages/jobs/commands/edit-resume.test.ts`
+holds the edits, the model's check after the commit, and the case with no
+model. Open `service/resume.ts` for the prompts: a small model must still
+follow them, so keep each rule short and keep the example.

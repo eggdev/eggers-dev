@@ -1,26 +1,25 @@
+import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { resumeLimits } from '@repo/jobs/contract/resume';
-import type { Resume } from '@repo/jobs/contract/resume';
-
-type Line = Resume['lines'][number];
+import type { ResumeLine } from '@repo/jobs/contract/resume';
+import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume-claims';
 
 /**
- * How a line may quote a fact. `sentences`: one or more whole sentences, as
- * the model must quote them. `prefix`: the start of a sentence, cut at a word
- * end, as the owner may shorten a line. A stored line passes `prefix`.
+ * The check of a resume line against its sources, which the server runs
+ * before a resume is complete and on each edit, and the screen runs again on
+ * the current bank. Its sources are the facts it names, with the rows of
+ * their projects and roles: the role's title, employer and dates, the
+ * project's name and its confirmed technologies. A Summary line adds the
+ * profile's headline and pitch. Two rules hold a line:
+ *
+ * - A quote: the line starts a sentence of a fact it names and stops at a
+ *   word end. It states nothing new, so no model checks it.
+ * - A reworded line: each number, date, name, title and technology in it
+ *   stands in its sources (`claimProblem`), and the model's check finds that
+ *   it states nothing they do not. The server runs that check; see
+ *   `service/resume.ts`.
  */
-export type Extract = 'sentences' | 'prefix';
-
-/** Text with its whitespace collapsed and its curly quotes made straight. Both sides of a match use it. */
-export function normalized(text: string): string {
-  return text
-    .replaceAll(/[‘’]/gu, "'")
-    .replaceAll(/[“”]/gu, '"')
-    .replaceAll(/\s+/gu, ' ')
-    .trim();
-}
 
 const numbers = /[+\-−]?\p{N}+(?:[.,]\p{N}+)*/gu;
-const sentenceEnd = /[.!?]["')\]]*$/u;
 
 /** Each number of the passage is a whole number of the fact, with its sign. */
 const numbersKept = (fact: string, text: string) => {
@@ -31,10 +30,6 @@ const numbersKept = (fact: string, text: string) => {
 /** The passage starts the fact, or starts a sentence of it. */
 const startsSentence = (fact: string, at: number) =>
   at === 0 || /[.!?]["')\]]* $/u.test(fact.slice(0, at));
-
-/** The passage ends the fact, or ends a sentence of it. */
-const endsSentence = (fact: string, end: number) =>
-  end === fact.length || (sentenceEnd.test(fact.slice(0, end)) && fact[end] === ' ');
 
 /** The passage ends at a word end, and a number at its end is whole: not 1 of "1 999", 10 of "10–20%" or 40 of "40%". */
 function endsCleanly(fact: string, text: string, end: number) {
@@ -53,45 +48,119 @@ function firstNumberWhole(fact: string, text: string, at: number) {
   return !/[/–−<>~≤≥+-]/u.test(before) && !(before === ' ' && /\p{N}/u.test(twoBefore));
 }
 
-/** Whether `text` is a passage of `fact` that `extract` allows. Both are normalized. */
-function passageOf(fact: string, text: string, extract: Extract) {
+/** Whether `text` starts a sentence of `fact` and stops at a word end. Both are normalized. */
+function quoteOf(fact: string, text: string) {
   if (!text || !numbersKept(fact, text)) {
     return false;
   }
   for (let at = fact.indexOf(text); at >= 0; at = fact.indexOf(text, at + 1)) {
-    const end = at + text.length;
-    const ends = extract === 'sentences' ? endsSentence(fact, end) : endsCleanly(fact, text, end);
-    if (startsSentence(fact, at) && firstNumberWhole(fact, text, at) && ends) {
+    if (
+      startsSentence(fact, at) &&
+      firstNumberWhole(fact, text, at) &&
+      endsCleanly(fact, text, at + text.length)
+    ) {
       return true;
     }
   }
   return false;
 }
 
-/**
- * The line as the server stores it: normalized text, and only the cited
- * facts that hold it as a passage, each once. Null when a cited fact is not
- * in the bank, or no cited fact holds the text.
- */
-export function citedLine(
-  line: Line,
+/** Whether the text quotes a fact that the line names: the start of one of its sentences. */
+export function quotesFact(
+  text: string,
+  factIds: ReadonlyArray<string>,
   facts: ReadonlyMap<string, string>,
-  extract: Extract,
-): Line | null {
-  const text = normalized(line.text);
-  const ids = [...new Set(line.factIds)];
-  if (text.length > resumeLimits.line || ids.some((id) => !facts.has(id))) {
-    return null;
+): boolean {
+  const said = normalized(text);
+  return factIds.some((id) => quoteOf(normalized(facts.get(id) ?? ''), said));
+}
+
+/** The bank and the profile, as the check reads them. The server and the screen pass the same records. */
+export type GroundingBank = {
+  readonly roles: ReadonlyArray<Role>;
+  readonly projects: ReadonlyArray<Project>;
+  readonly facts: ReadonlyArray<Fact>;
+  readonly technologies: ReadonlyArray<ProjectTechnology>;
+  readonly profile: { readonly headline: string; readonly pitch: string };
+};
+
+/** A bank month such as 2021-03 as the words a line may use for it: "Mar 2021", "March 2021". */
+function monthWords(value: string): ReadonlyArray<string> {
+  const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
+  const names = monthNames[Number(month) - 1];
+  if (year && names) {
+    return names.map((name) => `${name} ${year}`);
   }
-  const factIds = ids.filter((id) => passageOf(normalized(facts.get(id) ?? ''), text, extract));
-  return factIds.length > 0 ? { part: line.part, text, factIds } : null;
+  return value ? [value] : [];
 }
 
 /**
- * Whether the current bank still supports a stored line: each fact it cites
- * is in the bank and holds its text as the start of a sentence. The screen,
- * copy and print show only such lines.
+ * The text of each fact by its ID, and a function that gives the sources of
+ * a line: the texts of the facts it names and the rows of their projects and
+ * roles, with the headline and pitch for a Summary line. Null when a named
+ * fact is not in the bank, or an experience line names none.
  */
-export function groundedLine(line: Line, facts: ReadonlyMap<string, string>): boolean {
-  return citedLine(line, facts, 'prefix')?.factIds.length === new Set(line.factIds).size;
+export function groundingOf(bank: GroundingBank) {
+  const facts = new Map(bank.facts.map((fact) => [fact.id, fact]));
+  const factTexts = new Map(bank.facts.map((fact) => [fact.id, fact.text]));
+  const projects = new Map(bank.projects.map((project) => [project.id, project]));
+  const roles = new Map(bank.roles.map((role) => [role.id, role]));
+  const rowsOf = (project: Project | undefined): ReadonlyArray<string> => {
+    if (!project) {
+      return [];
+    }
+    const role = roles.get(project.roleId);
+    const technologies = bank.technologies.filter(
+      (chip) => chip.projectId === project.id && chip.status === 'confirmed',
+    );
+    return [
+      project.name,
+      ...technologies.map((chip) => chip.name),
+      ...(role
+        ? [role.title, role.employer, ...monthWords(role.start), ...monthWords(role.end)]
+        : []),
+    ];
+  };
+  const sourcesOf = (line: Pick<ResumeLine, 'part' | 'factIds'>): ReadonlyArray<string> | null => {
+    const cited = [...new Set(line.factIds)].map((id) => facts.get(id));
+    if (
+      cited.some((fact) => fact === undefined) ||
+      (cited.length === 0 && line.part !== 'Summary')
+    ) {
+      return null;
+    }
+    const texts = cited.flatMap((fact) =>
+      fact ? [fact.text, ...rowsOf(projects.get(fact.projectId))] : [],
+    );
+    const profile = line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch] : [];
+    return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
+  };
+  return { factTexts, sourcesOf };
+}
+
+/** A short, stable hash of the sources, so a stored line can tell that its sources changed. FNV-1a, 32 bits. */
+export function basisOf(sources: ReadonlyArray<string>): string {
+  let hash = 0x81_1c_9d_c5;
+  for (const char of sources.join('\n')) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01_00_01_93) >>> 0;
+  }
+  return hash.toString(36).slice(0, resumeLimits.basis);
+}
+
+/**
+ * Whether the current bank still supports a stored line, so the screen and
+ * the exports may show it: its facts are in the bank, its check has ended,
+ * and it quotes a fact it names, or its sources are the ones it was checked
+ * against and still hold its claims.
+ */
+export function groundedLine(line: ResumeLine, grounding: ReturnType<typeof groundingOf>): boolean {
+  const sources = grounding.sourcesOf(line);
+  if (!sources || line.checking) {
+    return false;
+  }
+  if (quotesFact(line.text, line.factIds, grounding.factTexts)) {
+    return true;
+  }
+  return line.basis === basisOf(sources) && claimProblem(line.text, sources) === null;
 }

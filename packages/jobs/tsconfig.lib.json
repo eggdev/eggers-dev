@@ -17,6 +17,9 @@
       "path": "../model/tsconfig.lib.json"
     },
     {
+      "path": "../profile/tsconfig.lib.json"
+    },
+    {
       "path": "../bank/tsconfig.lib.json"
     },
     {

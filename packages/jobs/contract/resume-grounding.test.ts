@@ -1,13 +1,18 @@
 import { expect, test } from 'bun:test';
 
-import { citedLine, groundedLine } from '@repo/jobs/contract/resume-grounding';
-import type { Extract } from '@repo/jobs/contract/resume-grounding';
+import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import { claimProblem } from '@repo/jobs/contract/resume-claims';
+import {
+  basisOf,
+  groundedLine,
+  groundingOf,
+  quotesFact,
+} from '@repo/jobs/contract/resume-grounding';
 
-/** Whether `text` may be a line quoting `fact` under `extract`. */
-const quotes = (fact: string, text: string, extract: Extract) =>
-  citedLine({ part: 'Action', text, factIds: ['f'] }, new Map([['f', fact]]), extract) !== null;
+/** Whether `text` quotes `fact`: the start of one of its sentences, cut at a word end. */
+const quotes = (fact: string, text: string) => quotesFact(text, ['f'], new Map([['f', fact]]));
 
-/** Passages that flip the meaning of their fact. Neither the model nor the owner may store them. */
+/** Passages that flip the meaning of their fact. No quote may store them. */
 const flips = [
   ['Did not lead the migration to Kubernetes.', 'lead the migration to Kubernetes.'],
   ['Never managed more than 3 people.', 'managed more than 3 people.'],
@@ -16,29 +21,22 @@ const flips = [
   ['Tried and failed to grow revenue by 200 percent.', 'grow revenue by 200 percent.'],
 ] as const;
 
-test('a passage that drops the start of its sentence and flips its meaning is refused', () => {
+test('a quote that drops the start of its sentence and flips its meaning is no quote', () => {
   for (const [fact, text] of flips) {
-    expect(quotes(fact, text, 'sentences')).toBe(false);
-    expect(quotes(fact, text, 'prefix')).toBe(false);
+    expect(quotes(fact, text)).toBe(false);
   }
 });
 
-test('the model quotes whole sentences: from a sentence start to a sentence end', () => {
+test('a quote starts a sentence and stops at a word end', () => {
   const fact = 'Led the payments team. Cut the backlog by 40 percent! It took a quarter.';
-  expect(quotes(fact, 'Led the payments team.', 'sentences')).toBe(true);
-  expect(quotes(fact, 'Cut the backlog by 40 percent! It took a quarter.', 'sentences')).toBe(true);
-  expect(quotes(fact, 'Cut the backlog', 'sentences')).toBe(false);
-  expect(quotes(fact, 'the backlog by 40 percent!', 'sentences')).toBe(false);
-  expect(quotes('Led a team of 8', 'Led a team of 8', 'sentences')).toBe(true);
+  expect(quotes(fact, 'Led the payments team.')).toBe(true);
+  expect(quotes(fact, 'Cut the backlog by 40 percent! It took a quarter.')).toBe(true);
+  expect(quotes(fact, 'Cut the backlog')).toBe(true);
+  expect(quotes(fact, 'the backlog by 40 percent!')).toBe(false);
+  expect(quotes('Tried and failed to grow revenue.', 'Tried and fail')).toBe(false);
 });
 
-test('the owner may shorten a line at a word end, from a sentence start', () => {
-  const fact = 'Tried and failed to grow revenue by 200 percent.';
-  expect(quotes(fact, 'Tried and failed', 'prefix')).toBe(true);
-  expect(quotes(fact, 'Tried and fail', 'prefix')).toBe(false);
-});
-
-test('numbers stay whole, with their sign, range, ratio and bound', () => {
+test('numbers in a quote stay whole, with their sign, range, ratio and bound', () => {
   const cases = [
     ['Shipped to 1/3 of the 30 teams.', 'Shipped to 1/3 of the 30', '3 of the 30'],
     ['Growth was 10–20% a year.', 'Growth was 10–20%', '20% a year.'],
@@ -48,37 +46,156 @@ test('numbers stay whole, with their sign, range, ratio and bound', () => {
     ['Took 0.5 seconds.', 'Took 0.5 seconds.', '5 seconds.'],
   ] as const;
   for (const [fact, whole, cut] of cases) {
-    expect(quotes(fact, whole, 'prefix')).toBe(true);
-    expect(quotes(fact, cut, 'prefix')).toBe(false);
-    expect(quotes(fact, cut, 'sentences')).toBe(false);
+    expect(quotes(fact, whole)).toBe(true);
+    expect(quotes(fact, cut)).toBe(false);
   }
-  expect(quotes('Served 1 999 users.', 'Served 1', 'prefix')).toBe(false);
-  expect(quotes('Growth was 10–20% a year.', 'Growth was 10', 'prefix')).toBe(false);
-  expect(quotes('Grew by 40% in May.', 'Grew by 40', 'prefix')).toBe(false);
-  expect(quotes('Led a team of 1999 people.', 'Led a team of 199', 'prefix')).toBe(false);
+  expect(quotes('Served 1 999 users.', 'Served 1')).toBe(false);
+  expect(quotes('Growth was 10–20% a year.', 'Growth was 10')).toBe(false);
+  expect(quotes('Grew by 40% in May.', 'Grew by 40')).toBe(false);
+  expect(quotes('Led a team of 1999 people.', 'Led a team of 199')).toBe(false);
 });
 
-test('whitespace and curly quotes match on both sides, and the stored text is normalized', () => {
-  const facts = new Map([['f', 'Wrote the “on-call”\nguide that   new engineers use.']]);
+test('whitespace and curly quotes match on both sides', () => {
   expect(
-    citedLine(
-      { part: 'Action', text: 'Wrote the "on-call" guide that new engineers use.', factIds: ['f'] },
-      facts,
-      'sentences',
-    )?.text,
-  ).toBe('Wrote the "on-call" guide that new engineers use.');
+    quotes(
+      'Wrote the “on-call”\nguide that   new engineers use.',
+      'Wrote the "on-call" guide that new engineers use.',
+    ),
+  ).toBe(true);
 });
 
-test('a line keeps only the cited facts that hold it, once each, and needs every fact in the bank', () => {
-  const facts = new Map([
-    ['a', 'Led incident reviews.'],
-    ['b', 'Wrote the on-call guide.'],
-  ]);
-  const line = { part: 'Action', text: 'Led incident reviews.', factIds: ['a', 'b', 'a'] } as const;
-  expect(citedLine(line, facts, 'sentences')?.factIds).toEqual(['a']);
-  expect(citedLine({ ...line, factIds: ['a', 'missing'] }, facts, 'sentences')).toBeNull();
-  expect(citedLine({ ...line, factIds: ['b'] }, facts, 'sentences')).toBeNull();
-  expect(groundedLine({ ...line, factIds: ['a'] }, facts)).toBe(true);
-  expect(groundedLine(line, facts)).toBe(false);
-  expect(groundedLine({ ...line, factIds: [] }, facts)).toBe(false);
+const someSources = [
+  'Moved the deploy pipeline from Jenkins to GitHub Actions; deploys went from 40 minutes to 8 minutes.',
+  'Cut the queue backlog by 40 percent in one quarter, saving $1.2M a year.',
+  'Payments queue',
+  'PostgreSQL',
+  'Platform Engineer',
+  'Quillfeather Systems',
+  'mar 2021',
+];
+
+test('a reworded line may reorder, shorten and use the posting’s word for the same thing', () => {
+  const held = [
+    'Cut deploy time from 40 to 8 minutes by moving the CI/CD pipeline to GitHub Actions',
+    'Reduced the queue backlog 40% in one quarter, saving $1.2 million a year',
+    'Kept the payments queue on Postgres at Quillfeather Systems',
+    'Since March 2021, cut the backlog by 40 percent',
+    'Moved deploys off Jenkins as Platform Engineer',
+  ];
+  for (const line of held) {
+    expect(claimProblem(line, someSources)).toBeNull();
+  }
+});
+
+test('a reworded line that adds a number, name, title, date or technology is refused with the word', () => {
+  const refused = [
+    ['Cut the queue backlog by 60 percent', '“60%”'],
+    ['Cut the queue backlog by 40x', '“40x”'],
+    ['Saved $1.2B a year', '“$1.2b”'],
+    ['Cut deploys by 80% for 12 teams', '“80%”'],
+    ['Led the move to Kubernetes', '“Kubernetes”'],
+    ['Moved the pipeline at Acme Corp', '“Acme”'],
+    ['Moved the pipeline as a senior engineer', '“senior”'],
+    ['Doubled deploy speed', '“Doubled”'],
+    ['Cut the backlog in June 2021', '“June”'],
+    ['Ran the pipeline on AWS', '“AWS”'],
+    ['Ran the Kafka-based pipeline', '“Kafka”'],
+  ] as const;
+  for (const [line, word] of refused) {
+    expect(claimProblem(line, someSources)).toContain(word);
+  }
+});
+
+const at = '2026-11-01T00:00:00.000Z';
+const role: Role = {
+  id: 'r1',
+  employer: 'Quillfeather Systems',
+  title: 'Platform Engineer',
+  start: '2021-03',
+  end: '',
+  website: '',
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+};
+const project: Project = {
+  id: 'p1',
+  roleId: 'r1',
+  name: 'Payments queue',
+  context: 'Kubernetes was everywhere.',
+  action: '',
+  result: '',
+  learning: '',
+  active: false,
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+};
+const fact = (id: string, text: string): Fact => ({
+  id,
+  projectId: 'p1',
+  text,
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+});
+const chip: ProjectTechnology = {
+  id: 'p1:postgresql',
+  projectId: 'p1',
+  key: 'postgresql',
+  name: 'PostgreSQL',
+  status: 'confirmed',
+  source: 'owner',
+  evidence: '',
+  createdAt: at,
+  updatedAt: at,
+};
+const bank = {
+  roles: [role],
+  projects: [project],
+  facts: [
+    fact('f1', 'Cut the queue backlog by 40 percent.'),
+    fact('f2', 'Wrote the on-call guide.'),
+  ],
+  technologies: [
+    chip,
+    { ...chip, id: 'p1:redis', key: 'redis', name: 'Redis', status: 'suggested' },
+  ],
+  profile: { headline: 'Platform engineer', pitch: 'I keep queues fast.' },
+} as const;
+
+test('the sources of a line are its facts, their rows and confirmed technologies, and the profile for a summary', () => {
+  const { sourcesOf } = groundingOf(bank);
+  const sources = sourcesOf({ part: 'Result', factIds: ['f1'] }) ?? [];
+  expect(sources).toContain('Cut the queue backlog by 40 percent.');
+  expect(sources).toContain('PostgreSQL');
+  expect(sources).toContain('mar 2021');
+  expect(sources).not.toContain('Redis');
+  expect(sources.join(' ')).not.toContain('Kubernetes');
+  expect(sources).not.toContain('Platform engineer');
+  expect(sourcesOf({ part: 'Summary', factIds: [] })).toContain('I keep queues fast.');
+  expect(sourcesOf({ part: 'Result', factIds: [] })).toBeNull();
+  expect(sourcesOf({ part: 'Result', factIds: ['gone'] })).toBeNull();
+});
+
+test('a stored line shows while its facts hold it: a quote always, a reworded line while its sources are unchanged', () => {
+  const grounding = groundingOf(bank);
+  const quote = { part: 'Result', text: 'Cut the queue backlog', factIds: ['f1'] } as const;
+  const sources = grounding.sourcesOf(quote) ?? [];
+  const reworded = {
+    part: 'Result',
+    text: 'Reduced the PostgreSQL queue backlog by 40%',
+    factIds: ['f1'],
+    basis: basisOf(sources),
+  } as const;
+  expect(groundedLine(quote, grounding)).toBe(true);
+  expect(groundedLine(reworded, grounding)).toBe(true);
+  expect(groundedLine({ ...reworded, checking: true }, grounding)).toBe(false);
+  expect(groundedLine({ ...reworded, basis: 'other' }, grounding)).toBe(false);
+  expect(groundedLine({ ...quote, factIds: ['f2'] }, grounding)).toBe(false);
+  const changed = groundingOf({
+    ...bank,
+    facts: [fact('f1', 'Cut the queue backlog by 30 percent.')],
+  });
+  expect(groundedLine(reworded, changed)).toBe(false);
 });

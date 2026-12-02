@@ -1,6 +1,6 @@
 import type { Stage } from '@repo/jobs/contract/applications';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import type { ResumePart } from '@repo/jobs/contract/resume';
+import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
 import {
   index,
@@ -208,12 +208,6 @@ export const jobsFitStatus = sqliteTable(
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
 );
 export type FitStatusRow = typeof jobsFitStatus.$inferSelect;
-
-export type ResumeLine = {
-  readonly part: ResumePart;
-  readonly text: string;
-  readonly factIds: ReadonlyArray<string>;
-};
 
 export const jobsResumes = sqliteTable(
   'jobs_resumes',
