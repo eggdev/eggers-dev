@@ -11,8 +11,9 @@ import {
   pullRecord,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
-import type { Fit, Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
-import { noPreferences } from '@repo/jobs/contract/preferences';
+import type { Fit, Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import { preferenceListsOf } from '@repo/jobs/contract/preferences';
+import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { resumeRecord } from '@repo/jobs/contract/resume';
 import type { Resume } from '@repo/jobs/contract/resume';
 import { useRecord, useRecords } from '@repo/sync/ui/sync-provider';
@@ -45,9 +46,9 @@ export function useCompanies(): ReadonlyArray<WatchedCompany> {
   );
 }
 
-/** The preferences, or empty lists before the owner first sets one. */
-export function usePreferences(): Omit<Preferences, 'id' | 'updatedAt'> {
-  return useRecord(preferencesRecord, preferencesId) ?? noPreferences;
+/** The preferences and the hard stops, each empty or off before the owner first sets it. */
+export function usePreferences(): PreferenceLists {
+  return preferenceListsOf(useRecord(preferencesRecord, preferencesId));
 }
 
 /** The state of the pull of job boards, or undefined before the first pull. */

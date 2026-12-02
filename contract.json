@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "03a39b28e644c8f4",
-  "since": "13a8fa1080457374",
+  "digest": "1b98dcab43d6addf",
+  "since": "03a39b28e644c8f4",
   "breaks": [],
   "records": [
     {
@@ -111,7 +111,31 @@
             "max": 300
           }
         },
+        "gapTypes": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "enum",
+              "values": ["experience", "other", "skill", "title"]
+            }
+          }
+        },
+        "grade": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "A", "B", "C", "D"]
+          }
+        },
         "id": "string",
+        "level": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "match", "over", "under"]
+          }
+        },
         "problem": {
           "kind": "enum",
           "values": [
@@ -128,6 +152,30 @@
             "unreadable"
           ]
         },
+        "qualifications": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "factIds": {
+                  "kind": "list",
+                  "of": "string"
+                },
+                "kind": {
+                  "kind": "enum",
+                  "values": ["preferred", "required"]
+                },
+                "status": {
+                  "kind": "enum",
+                  "values": ["found", "missing", "unclear"]
+                },
+                "text": "string"
+              }
+            }
+          }
+        },
         "ratedAt": "string",
         "recommendation": {
           "kind": "enum",
@@ -135,9 +183,53 @@
         },
         "requestedAt": "string",
         "score": "integer",
+        "skills": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "factIds": {
+                  "kind": "list",
+                  "of": "string"
+                },
+                "name": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 80
+                },
+                "projectIds": {
+                  "kind": "list",
+                  "of": "string"
+                },
+                "status": {
+                  "kind": "enum",
+                  "values": ["found", "missing", "unclear"]
+                }
+              }
+            }
+          }
+        },
         "state": {
           "kind": "enum",
           "values": ["failed", "rated", "rating"]
+        },
+        "stops": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "kind": {
+                  "kind": "enum",
+                  "values": ["authorization", "pay", "place", "sponsorship", "workplace"]
+                },
+                "text": "string"
+              }
+            }
+          }
         },
         "strengths": {
           "kind": "list",
@@ -352,6 +444,17 @@
       "name": "JobPreferences",
       "contract": "jobs",
       "fields": {
+        "authorizedIn": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "string",
+              "min": 0,
+              "max": 60
+            }
+          }
+        },
         "excludedWords": {
           "kind": "list",
           "of": {
@@ -369,6 +472,30 @@
             "max": 60
           }
         },
+        "needsSponsorship": "boolean?",
+        "payCurrency": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": [
+              "AUD",
+              "CAD",
+              "CHF",
+              "DKK",
+              "EUR",
+              "GBP",
+              "INR",
+              "JPY",
+              "NOK",
+              "NZD",
+              "PLN",
+              "SEK",
+              "SGD",
+              "USD"
+            ]
+          }
+        },
+        "payFloor": "integer?",
         "places": {
           "kind": "list",
           "of": {
@@ -386,7 +513,17 @@
             "max": 60
           }
         },
-        "updatedAt": "string"
+        "updatedAt": "string",
+        "workplaces": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "enum",
+              "values": ["Hybrid", "On-site", "Remote"]
+            }
+          }
+        }
       },
       "groups": ["org:{organizationId}"]
     },
@@ -1910,6 +2047,17 @@
       "contract": "jobs",
       "input": {
         "at": "now",
+        "authorizedIn": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "string",
+              "min": 0,
+              "max": 60
+            }
+          }
+        },
         "excludedWords": {
           "kind": "optional",
           "of": {
@@ -1932,6 +2080,30 @@
             }
           }
         },
+        "needsSponsorship": "boolean?",
+        "payCurrency": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": [
+              "AUD",
+              "CAD",
+              "CHF",
+              "DKK",
+              "EUR",
+              "GBP",
+              "INR",
+              "JPY",
+              "NOK",
+              "NZD",
+              "PLN",
+              "SEK",
+              "SGD",
+              "USD"
+            ]
+          }
+        },
+        "payFloor": "integer?",
         "places": {
           "kind": "optional",
           "of": {
@@ -1952,6 +2124,16 @@
               "kind": "string",
               "min": 0,
               "max": 60
+            }
+          }
+        },
+        "workplaces": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "enum",
+              "values": ["Hybrid", "On-site", "Remote"]
             }
           }
         }

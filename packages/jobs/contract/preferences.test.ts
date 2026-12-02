@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 
-import { cleanList, holdsPhrase, noPreferences, suits } from '@repo/jobs/contract/preferences';
+import {
+  cleanList,
+  editedPreferences,
+  holdsPhrase,
+  noPreferences,
+  preferenceListsOf,
+  suits,
+} from '@repo/jobs/contract/preferences';
 
 const job = {
   title: 'Senior Platform Engineer',
@@ -51,4 +58,21 @@ test('a company to leave out drops each of its postings, by its name in any case
 
 test('a list keeps each item once, trimmed, and drops empty items', () => {
   expect(cleanList(['  Oslo ', '', 'oslo', 'New   York'])).toEqual(['Oslo', 'New York']);
+});
+
+test('stored preferences read a missing hard stop as none, and an edit changes only what it names', () => {
+  const stored = {
+    titleWords: ['engineer'],
+    excludedWords: [],
+    places: ['Oslo'],
+    remote: true,
+    leftOut: [],
+  };
+  const read = preferenceListsOf(stored);
+  expect(read).toEqual({ ...noPreferences, ...stored });
+  expect(editedPreferences(read, { payFloor: 100_000, places: null })).toEqual({
+    ...read,
+    payFloor: 100_000,
+  });
+  expect(preferenceListsOf(null)).toBe(noPreferences);
 });

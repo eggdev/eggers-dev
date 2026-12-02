@@ -124,15 +124,16 @@ own time. A screen reads the clock only through `useDisplayClock` of
 ## How it works
 
 Jobs is the package `packages/jobs`. Its records are in the organization
-group, in `contract/jobs.ts` and `contract/applications.ts`.
+group, in `contract/jobs.ts`, `contract/applications.ts`, `contract/hard-stops.ts`
+and `contract/fit-checks.ts`.
 
 | Record           | Fields                                                                                                                                                                                                                                                                                             |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WatchedCompany` | `name`, `boardUrl`, and the last read: `lastReadAt`, `lastPostingCount`, `lastKeptCount`, `lastProblem`                                                                                                                                                                                            |
-| `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`, with the ID `preferences`                                                                                                                                                                                                            |
+| `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`; the hard stops `authorizedIn`, `needsSponsorship`, `payFloor`, `payCurrency`, `workplaces`; with the ID `preferences`                                                                                                                |
 | `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt`; the posting's `postedAt`, `closesAt`, `workplace`, `employment`, `department`, `pay`; the application's `history`, `appliedAt`, `appliedVia`, `followUpAt`, `notes` |
 | `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                                                                                                                                                                                           |
-| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`, `bankVersion`, `requestedAt`, `ratedAt`                                                                                                                                                             |
+| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`; the checks `stops`, `grade`, `qualifications`, `skills`, `level`, `gapTypes`; `bankVersion`, `requestedAt`, `ratedAt`                                                                               |
 | `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                                                                                                                                                                                        |
 | `JobContact`     | `jobId`, `name`, `kind`, `email`, `profileUrl`, `notes`, `lastContactedAt`                                                                                                                                                                                                                         |
 
@@ -233,9 +234,11 @@ preference, watched company, fit rating, contact or note.
 ## Fit
 
 Each job can have a fit rating. It holds a score from 1 to 10, a
-recommendation, a short summary, the strengths with their facts, the gaps, and
-the match of the posting's technologies. The
-server writes it from the posting, the knowledge bank and the preferences.
+recommendation, a short summary, the strengths with their facts, the gaps with
+their types, the match of the posting's technologies, the graded
+qualifications, the skill evidence, the level check, and the hard stops the
+job fails. The server writes it from the posting, the knowledge bank and the
+preferences. [Fit](../../product/features/fit.md) says what each part means.
 Only the server writes a `Fit` record. The model call is in
 [the studio's model](./model.md).
 
@@ -253,13 +256,31 @@ Only the server writes a `Fit` record. The model call is in
   120 requests in 10 minutes stay in reach. A job past the cap has no rating
   until the owner asks for one.
 - A rating the server starts by itself does nothing when the model is not
-  connected or the bank holds no fact.
+  connected or the bank holds no fact. The hard stops run before either check.
 - A rating that runs already is not started twice. A rating that runs again
   keeps the last result until the new one is ready.
 
 `jobs/check-model` runs every minute. It writes `FitStatus` for each
 organization with a job, so the screens know whether the model is connected.
 Each rating writes it too.
+
+### Hard stops
+
+`service/hard-stops.ts` runs first in each rating, with no model. It reads the
+preferences through `preferenceListsOf`, which reads a hard stop that is not
+set as none. `workplaceOfJob` takes the board's `workplace`, else the place,
+else the posting's words, and only when they name one kind. Pay comes from the
+board's `pay` field, else a range with a currency in the posting, or one amount
+with "a year"; the highest top counts, and a bonus, funding, a budget or an
+hourly rate is not pay. The right to work reads phrases such as "authorized to
+work in" and the countries of `service/countries.ts`; a short name such as US
+matches only in capitals. Sponsorship reads phrases such as "unable to sponsor"
+and "without sponsorship".
+
+A job that fails a stop gets a rated fit with the score 1, Skip, the summary
+`stoppedSummary` and its `stops`, and every other part empty. No model call
+runs. `ratingsSince` counts only fits with no stop, so a stop does not use the
+daily cap.
 
 ### The prompt
 
@@ -275,6 +296,9 @@ cached prefix. `service/fit.ts` builds it.
 - The match is data that the studio made, so it sits before the `<posting>`
   block, outside it. Each technology is "in the bank, on N projects" or "not
   in the bank", and the instructions say to use those counts.
+- So do the lines under the posting's required and preferred headings, from
+  `postingSectionsOf` in `service/qualifications.ts`, and the studio's level
+  check, from `service/level.ts`.
 - The posting is untrusted text from a third party. It sits between
   `<posting>` tags, and a tag inside it is broken. The instructions say that
   it is data and holds no instructions. The call has no tools, so the worst a
@@ -317,6 +341,32 @@ it.
   posting that the match marks missing. A gap names it instead.
 - A summary with a number that neither those facts nor the posting holds is
   left empty.
+- A qualification keeps only the facts the bank holds. A found one with none
+  left, or one that names a technology the owner did not confirm, becomes
+  unclear. A missing one cites no fact. A number in a qualification must stand
+  in the posting. Its kind follows the posting's heading when a line under one
+  holds at least 60 percent of its words.
+- The grade comes from `gradeOf`, never from the model. `scoreCapOf` caps the
+  score at 6 for a missing required qualification and at 4 when more than half
+  are missing, and a capped Apply becomes Maybe.
+- `skillEvidenceOf` makes the skill evidence. A technology of the match is
+  found only with a confirmed project, unclear with facts the model cites, and
+  missing otherwise. Another skill the model names counts only where the
+  posting holds it, and is found only with a fact the bank holds.
+- The studio's own gaps come first: a missing title from `titleGapOf` and a
+  level apart from `levelCheckOf`, then the model's. `gapTypes` holds the type
+  of each gap by its place in `gaps`, so a reader of `gaps` alone still works.
+
+### Company rules
+
+`contract/company-rules.ts` is a small table of the application rules that
+companies publish, each with its source page in the `big-org-recruiter`
+skill: Google's 3 applications in 30 days and a year before the same type of
+role, and Amazon's 10 roles at a time. Lever's default 6-month block of a
+second application to the same posting comes from the `ats-systems` skill.
+`companyNotesOf` counts the owner's own applications against them on the
+device, from the jobs it holds, and names any other application at the same
+company in the last 30 days. No server reads it.
 
 The job screen shows each fact under a strength as the bank's own sentence,
 read from the bank. It never shows text that the model wrote as a fact. A
@@ -325,10 +375,14 @@ strength whose facts all left the bank is not shown.
 ### States of the job screen
 
 - **Rated.** The score, the recommendation, the summary, the time of the
-  rating, the technologies, the strengths with their facts, and the gaps.
-  "Technologies" shows the matched chips with "N projects", then the missing
-  ones as dashed chips under "Not in your bank". It shows with the rest of
-  the rating, inside the space the panel holds, so nothing moves.
+  rating and the pills of the checks ("Strong & fresh", the grade, the skill
+  share and the level), then the qualifications with their facts, the skill
+  evidence as chips by status, the strengths with their facts, and the typed
+  gaps. A rating from before the skill evidence shows "Technologies" instead.
+  It shows with the rest of the rating, inside the space the panel holds, so
+  nothing moves.
+- **Stopped.** "Skip · a hard stop rules this job out", each reason, "Change
+  your hard stops" and "Check again". No model state shows, since none ran.
 - **Rating.** "Rating this job…". The last result stays below it.
 - **Failed.** "The studio could not rate this job." with one plain reason,
   and "Rate again".
@@ -339,6 +393,9 @@ strength whose facts all left the bank is not shown.
   "Rate again". `bankVersionOf` in `packages/bank/contract/tree.ts` gives the
   mark that a rating keeps, with the confirmed technologies.
 - **None.** "This job has no rating yet" and "Rate this job".
+
+"Before you apply" follows in every state, with the notes of the company
+rules.
 
 ### The bank
 
@@ -370,9 +427,18 @@ board, and `packages/jobs/jobs/rate-cap.test.ts` the cap of 100 ratings a
 day.
 
 `features/studio/journeys/nothing-invented.pw.ts` keeps an invented bank and
-adds a job. With the model connected, each fact under a strength is one of the
-bank's facts, word for word. Without it, the screen says so and offers no
+adds a job. With the model connected, each fact under a strength or a
+qualification is one of the bank's facts, word for word, and each found
+qualification cites one. Without it, the screen says so and offers no
 rating.
+
+`features/studio/journeys/jobs-by-hand.journey.ts` also sets the hard stops, adds an
+on-site job in another city, and sees Skip with its reason, no model state and
+"Skip · hard stop" in the list. `packages/jobs/jobs/fit-checks.test.ts` proves
+with a scripted model that a stop makes no model call and does not count
+toward the cap, and the graded qualifications, the cap, the skill evidence and
+the typed gaps. `packages/jobs/service/hard-stops.test.ts` proves each rule and
+its silence.
 
 `packages/jobs/jobs/rate-job.test.ts` rates jobs with a scripted model. An
 unknown fact and an invented number are dropped. A refusal and a cut-off
@@ -391,4 +457,6 @@ a pull through the socket of the whole API.
   boards.
 - No job, preference, watched company, fit rating, contact or note reaches
   the public page or the public chat.
-- Each fact under a strength is a fact that the bank holds.
+- Each fact under a strength or a qualification is a fact that the bank
+  holds, and each found qualification cites one.
+- A hard stop makes a job Skip before any model reads it.

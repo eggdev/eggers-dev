@@ -10,7 +10,8 @@ hand.
 
 - The watched companies, each with a link to its job board.
 - A link or a posting that the owner adds.
-- The preferences, which say what the owner is looking for.
+- The preferences, which say what the owner is looking for, and the hard stops of the
+  [fit rating](./fit.md).
 - For each job the owner applies for: how they applied, the follow-up date, the contacts at the
   company and notes.
 
@@ -18,7 +19,11 @@ hand.
 
 - A list of jobs that suit the preferences, with the best fit first. A job with no rating yet that
   went up in the last 72 hours sits just below the jobs rated 7 and up, so it is seen while it is
-  fresh. The owner can switch the list to the newest first.
+  fresh. A job a hard stop rules out sits last, marked "Skip · hard stop". The owner can switch
+  the list to the newest first, or to the strong and fresh matches first.
+- A "Strong & fresh" mark on a job whose rating scores 8 or more or says Apply, whose posting went
+  up in the last 72 hours, and that the owner has not applied for yet. The count line says how
+  many the list holds.
 - For each job: the company, the title, the place, the posting, a fit rating and a stage.
 - How long ago each posting went up, as its board says ("Posted 5h ago"), and a "Fresh" mark for
   the first 72 hours. A board that gives no time shows when the studio saw the job ("Seen 5h

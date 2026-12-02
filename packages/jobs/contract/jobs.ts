@@ -8,6 +8,9 @@ import {
   removeContact,
   stages,
 } from '@repo/jobs/contract/applications';
+import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
+import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
+import { hardStopFields } from '@repo/jobs/contract/hard-stops';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
 import { command } from '@repo/sync/contract/command';
@@ -86,8 +89,9 @@ export const preferencesId = 'preferences';
 /**
  * What the owner looks for: words that a title must hold (any of them), words
  * that rule a title out, the places to accept, whether a remote job counts,
- * and the companies to leave out. Empty lists keep every job. The record
- * exists once the owner first edits it; until then each list is empty.
+ * and the companies to leave out. Empty lists keep every job. The hard stops
+ * of a fit rating are in `hard-stops.ts`. The record exists once the owner
+ * first edits it; until then each list is empty.
  */
 export const preferencesRecord = record('JobPreferences', {
   fields: {
@@ -97,6 +101,7 @@ export const preferencesRecord = record('JobPreferences', {
     places: words,
     remote: 'boolean',
     leftOut: words,
+    ...hardStopFields,
     updatedAt: 'string',
   },
   groups: [organizationGroup.ofScope],
@@ -179,7 +184,9 @@ const fitLine = text({ max: jobsLimits.fitLine });
  * `technologies` matches each technology of the posting with the owner's
  * confirmed ones, private projects too: `count` projects use it, 0 when the
  * bank lacks it, and `projectIds` are the latest of them. It came after the
- * first release, so read a missing one as none.
+ * first release, so read a missing one as none. The hard stops, the
+ * qualifications, the skill evidence, the level and the types of the gaps
+ * are in `fit-checks.ts`.
  */
 export const fitRecord = record('Fit', {
   fields: {
@@ -194,6 +201,7 @@ export const fitRecord = record('Fit', {
     technologies: optional(
       list(shape({ key: 'string', name: 'string', count: 'integer', projectIds: list('string') })),
     ),
+    ...fitCheckFields,
     bankVersion: 'string',
     requestedAt: 'string',
     ratedAt: 'string',
@@ -243,7 +251,10 @@ export const removeCompany = command('jobs/remove-company', {
   refuses: [],
 });
 
-/** Changes the lists of the preferences that the input names. A list left out keeps its value. */
+/**
+ * Changes the lists and the hard stops of the preferences that the input
+ * names. A field left out keeps its value.
+ */
 export const editPreferences = command('jobs/edit-preferences', {
   input: {
     titleWords: optional(words),
@@ -251,6 +262,7 @@ export const editPreferences = command('jobs/edit-preferences', {
     places: optional(words),
     remote: 'boolean?',
     leftOut: optional(words),
+    ...hardStopFields,
     at: 'now',
   },
   waits: 'local',
@@ -346,22 +358,6 @@ export const pullBoardsJob = job('jobs/pull-boards', { payload: { companyId: 'st
 
 /** Reads the one posting of a job that the owner added from a link. */
 export const readPostingJob = job('jobs/read-posting', { payload: { jobId: 'string' } });
-
-/**
- * Rates one job. `asked` is true when the owner pressed "Rate this job":
- * then a rating that cannot run says why. A rating the server starts by
- * itself does nothing when the model is not connected or the bank is empty.
- */
-export const rateJobJob = job('jobs/rate', { payload: { jobId: 'string', asked: 'boolean' } });
-
-/**
- * Rates the newest jobs that a pull found since `since`, at most 25 of them
- * and 100 in a day, two at a time. A job with a rating already is left alone.
- */
-export const rateNewJobsJob = job('jobs/rate-new', { payload: { since: 'string' } });
-
-/** Checks whether the model is connected, and writes the fit status of each organization with jobs. */
-export const checkModelJob = job('jobs/check-model', { payload: {} });
 
 export const jobsContract = defineContract('jobs', {
   records: [

@@ -120,13 +120,15 @@ export function linkOf(
 /** The words of a text, in lower case. */
 const wordsIn = (text: string) => ` ${text.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, ' ')} `;
 
-/** A fit as one text for the model: the score, the advice, the summary, the strengths and the gaps. */
+/** A fit as one text for the model: the score, the advice, the summary, the hard stops, the strengths and the gaps. */
 function fitText(fit: Fit | undefined): string {
   if (fit?.state !== 'rated') {
     return fit?.state === 'rating' ? 'Being rated.' : 'Not rated.';
   }
   return [
     `Fit ${fit.score} of 10, ${fit.recommendation || 'no advice'}. ${fit.summary}`,
+    ...(fit.stops ?? []).map((stop) => `Hard stop: ${stop.text}`),
+    ...(fit.grade ? [`Qualifications grade ${fit.grade}.`] : []),
     ...fit.strengths.map((strength) => `Strength: ${strength.text}`),
     ...fit.gaps.map((gap) => `Gap: ${gap}`),
   ]

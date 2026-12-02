@@ -23,6 +23,7 @@ import {
   setStage,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
+import { editedPreferences, preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { localChange } from '@repo/sync/contract/command';
 
 /*
@@ -71,14 +72,10 @@ export const removeCompanyLocal = localChange(removeCompany, (draft, input) => {
 });
 
 export const editPreferencesLocal = localChange(editPreferences, (draft, input) => {
-  const current = draft.get(preferencesRecord, preferencesId);
+  const current = preferenceListsOf(draft.get(preferencesRecord, preferencesId));
   draft.put(preferencesRecord, {
     id: preferencesId,
-    titleWords: input.titleWords ?? current?.titleWords ?? [],
-    excludedWords: input.excludedWords ?? current?.excludedWords ?? [],
-    places: input.places ?? current?.places ?? [],
-    remote: input.remote ?? current?.remote ?? false,
-    leftOut: input.leftOut ?? current?.leftOut ?? [],
+    ...editedPreferences(current, input),
     updatedAt: input.at,
   });
 });

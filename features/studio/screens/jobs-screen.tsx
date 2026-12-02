@@ -3,6 +3,7 @@ import { JobListRow, boardsLabel } from '@features/studio/components/job-parts';
 import {
   countsOf,
   filterOf,
+  isStrongFresh,
   jobFilters,
   jobOrders,
   orderOf,
@@ -10,6 +11,7 @@ import {
   searchWords,
   shownJobs,
 } from '@features/studio/components/jobs-list';
+import type { JobOrder } from '@features/studio/components/jobs-list';
 import { EmptyState } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
@@ -58,11 +60,30 @@ const emptyFilter: Record<string, { title: string; body: string }> = {
 };
 
 /** What the order says in the count line and the name of the list. */
-const orderWords = { fit: 'best fit first', newest: 'newest first' } as const;
+const orderWords = {
+  fit: 'best fit first',
+  strong: 'strong & fresh first',
+  newest: 'newest first',
+} as const;
+
+/** "12 jobs, 2 strong & fresh, best fit first", or the count of a search. */
+function countLine(
+  count: number,
+  strong: number,
+  order: JobOrder,
+  search: string,
+  filterLabel: string,
+): string {
+  const jobsWord = count === 1 ? '1 job' : `${count} jobs`;
+  if (search.trim() !== '') {
+    return `${jobsWord} in ${filterLabel} for “${search.trim()}”`;
+  }
+  return `${jobsWord}, ${strong > 0 ? `${strong} strong & fresh, ` : ''}${orderWords[order]}`;
+}
 
 /**
  * Jobs: every job the hourly pull found and every job the owner added, the
- * best fit first, or the newest first. The stage filter and the order live
+ * best fit first, the strong and fresh matches first, or the newest first. The stage filter and the order live
  * in the address, so a view can be linked to and the Back button keeps it.
  * The stages wrap onto a second row on a narrow screen, so every stage and
  * its count stays in view. The stage of each job changes from its row. A
@@ -104,6 +125,7 @@ export function JobsScreen({
   const shown = shownJobs(jobs, filter, words);
   const failed = companies.filter((company) => company.lastProblem !== '').length;
   const due = jobs.filter((job) => followUpDue(job, now)).length;
+  const strong = shown.filter((job) => isStrongFresh(job, fits.get(job.id), now)).length;
   return (
     <PlaceScreen
       title="Jobs"
@@ -183,9 +205,13 @@ export function JobsScreen({
             />
             <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <Text variant="caption" tone="muted" role="status" className="tabular-nums">
-                {words.length > 0
-                  ? `${shown.length === 1 ? '1 job' : `${shown.length} jobs`} in ${filter.label} for “${applied.trim()}”`
-                  : `${shown.length === 1 ? '1 job' : `${shown.length} jobs`}, ${orderWords[order]}`}
+                {countLine(
+                  shown.length,
+                  strong,
+                  order,
+                  words.length > 0 ? applied : '',
+                  filter.label,
+                )}
               </Text>
               <Nav variant="top" aria-label="Order of the jobs">
                 {jobOrders.map((item) => (
