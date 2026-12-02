@@ -3,7 +3,6 @@ import type { ServicesOf } from '@repo/sync/commands/server-change.server';
 import { HttpRoutes } from '@repo/sync/runtime/http-routes.server';
 import { jobAlarm, JobRunner } from '@repo/sync/runtime/job-runner.server';
 import { syncSchedules } from '@repo/sync/runtime/jobs.server';
-import { mcpRoute } from '@repo/sync/runtime/mcp.server';
 import { migrateSync } from '@repo/sync/runtime/migrate.server';
 import { SyncServer } from '@repo/sync/runtime/server.server';
 import { Database } from '@repo/sync/service/database';
@@ -21,14 +20,7 @@ import { RpcSerialization } from 'effect/rpc';
 
 import { packages } from '@/packages';
 
-const {
-  contracts,
-  serverChanges,
-  jobs,
-  schedules,
-  routes: packageRoutes,
-  migrations,
-} = serverOf(packages);
+const { contracts, serverChanges, jobs, schedules, routes, migrations } = serverOf(packages);
 
 /** The schedules of the sync engine and the packages. */
 const allSchedules = [...syncSchedules, ...schedules];
@@ -37,12 +29,6 @@ const allSchedules = [...syncSchedules, ...schedules];
 type JobServices =
   | JobServicesOf<typeof jobs>
   | JobServicesOf<Array<(typeof allSchedules)[number]['job']>>;
-
-/** The HTTP routes of the packages, and the MCP endpoint that serves each command with a `tool` declaration. */
-const routes = [
-  ...packageRoutes,
-  mcpRoute<ServicesOf<typeof serverChanges>>(serverChanges, contracts),
-];
 
 /** Runs the migrations of the sync engine, then of each package, before the server takes a request. */
 const migrated = Layer.effectDiscard(
@@ -62,7 +48,7 @@ const health = Layer.effectDiscard(
   }),
 );
 
-/** The HTTP routes of the API: the sync socket, the routes of the packages, the MCP endpoint and `/health`. */
+/** The HTTP routes of the API: the sync socket, the routes of the packages and `/health`. */
 const httpRoutes = Layer.mergeAll(
   // The services of every server change, so a change of any package fits
   // without a common supertype among them.

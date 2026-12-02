@@ -18,16 +18,10 @@
   ],
   "references": [
     {
-      "path": "../../packages/chat/tsconfig.lib.json"
-    },
-    {
       "path": "../../packages/sync/tsconfig.lib.json"
     },
     {
       "path": "../../packages/profile/tsconfig.lib.json"
-    },
-    {
-      "path": "../../packages/notes/tsconfig.lib.json"
     },
     {
       "path": "../../packages/model/tsconfig.lib.json"
@@ -37,6 +31,9 @@
     },
     {
       "path": "../../packages/identity/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/chat/tsconfig.lib.json"
     },
     {
       "path": "../../packages/bank/tsconfig.lib.json"

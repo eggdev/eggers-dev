@@ -9,7 +9,6 @@
     "@repo/identity": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/model": "workspace:*",
-    "@repo/notes": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",
     "effect": "4.0.7",

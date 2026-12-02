@@ -10,8 +10,8 @@ package declares its contract in the `contract/` section of its own folder.
 | Where does a contract live?                          | `contract/<name>.ts` in its package, built with `defineContract`                                   |
 | Which code may import it?                            | Any code. Its files import no Effect, Drizzle or React, and only the other files of its own folder |
 | What does a record declare?                          | Its fields, with the kind of each, and its sync groups                                             |
-| What does a command declare?                         | Its name, its input, `waits`, `access`, `permission`, `refuses` and `tool`                         |
-| What does a load function declare?                   | Its record, its group, and the `tool` that an agent reads it through, or `'none'`                  |
+| What does a command declare?                         | Its name, its input, `waits`, `access`, `permission` and `refuses`                                 |
+| What does a load function declare?                   | Its name, its record and its group                                                                 |
 | What does a job declare?                             | Its name and the fields of its payload                                                             |
 | What does an HTTP route declare?                     | Its name, its method and path, the fields of its body or `'none'`, and what calls it (`says`)      |
 | Where is the code of a command?                      | The local change in `commands/<name>.ts`, the server change in `commands/<name>.server.ts`         |
@@ -69,10 +69,10 @@ A stamp is an input field that the caller may leave out. The two stamps are
   same ID and the same time.
 - A screen passes no ID and no time to a command.
 
-`notes/create` uses both stamps:
+`bank/add-role` uses both stamps:
 
 ```ts
-input: { id: 'new-id', spaceId: 'string', title, at: 'now' },
+input: { id: 'new-id', employer: optional(roleFields.employer), at: 'now' },
 ```
 
 ## Records and groups
@@ -81,17 +81,18 @@ input: { id: 'new-id', spaceId: 'string', title, at: 'now' },
 fields, so no second declaration can drift.
 
 ```ts
-export const noteRecord = record('Note', {
+export const roleRecord = record('Role', {
   fields: {
     id: 'string',
-    spaceId: 'string',
-    title: 'string',
+    ...roleFields,
+    website: optional(website),
+    private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
   },
-  groups: [spaceGroup.by('spaceId')],
+  groups: [organizationGroup.ofScope],
 });
-export type Note = RowOf<typeof noteRecord>;
+export type Role = RowOf<typeof roleRecord>;
 ```
 
 A record has a string `id`, and it names at least one sync group.
@@ -124,19 +125,16 @@ export const draftRecord = record('Draft', {
 });
 ```
 
-`load()` declares how a screen asks for the records of one group. Its last
-argument says what an agent reads through it:
+`load()` declares how a screen asks for the records of one lazy group. No
+contract of the product declares one today, since each record is in an eager
+group. A board of cards would read:
 
 ```ts
-export const notesOf = load('notes/of-space', noteRecord, spaceGroup, {
-  tool: { says: 'List the notes of a space, by the ID of the space.', fields: ['title'] },
-});
+export const cardsOf = load('boards/cards-of-board', cardRecord, boardGroup);
 ```
 
-The name is `<contract>/<name>` in kebab case. The `tool` is `'none'`, or the
-words of the read tool and the fields that its list returns. See
-[MCP server](./mcp.md#read-tools). A gate calls the load function with
-`open.load(notesOf, spaceId)`. See [local-first sync](./local-first-sync.md#load-functions).
+The name is `<contract>/<name>` in kebab case. A gate calls the load function
+with `open.load(cardsOf, boardId)`. See [local-first sync](./local-first-sync.md#load-functions).
 
 ## Commands
 
@@ -144,21 +142,23 @@ words of the read tool and the fields that its list returns. See
 and no field has a default.
 
 ```ts
-export const renameNote = command('notes/rename', {
-  input: { id: 'string', title, at: 'now' },
-  waits: 'local',
-  access: 'group',
-  refuses: [],
-  tool: {
-    does: 'changes',
-    idempotent: true,
-    closed: true,
-    says: 'Change the title of a note. The last title that the server gets stands.',
+export const editRole = command('bank/edit-role', {
+  input: {
+    id: 'string',
+    employer: optional(roleFields.employer),
+    website: optional(website),
+    title: optional(roleFields.title),
+    start: optional(month),
+    end: optional(month),
+    at: 'now',
   },
+  waits: 'local',
+  access: 'organization',
+  refuses: ['invalid-value'],
 });
 ```
 
-`title` is a `text()` field, as in `packages/notes/contract/notes.ts`.
+`roleFields.employer` is a `text()` field, as in `packages/bank/contract/bank.ts`.
 
 | Field        | Holds                                                                      | Values                                                               |
 | ------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -167,12 +167,6 @@ export const renameNote = command('notes/rename', {
 | `access`     | Who may run the command                                                    | `'organization'`, or `'group'` for the group of the record it writes |
 | `permission` | The permission that the actor's role must grant, such as `project:publish` | Optional. A string, or no value                                      |
 | `refuses`    | The codes its server half may give, beyond the built-in ones               | Kebab-case codes, or `[]`                                            |
-| `tool`       | What an agent may call it for                                              | `'none'`, or `{ does, idempotent, closed, says }`                    |
-
-- `does` is `'adds'`, `'changes'` or `'removes'`.
-- `idempotent` says that a second call with the same input changes nothing more.
-- `closed` says that the tool touches only the product's own data.
-- `says` tells the caller what to read before it calls the tool.
 
 A command with a `permission` also needs the actor's role to grant it. The
 role is checked on the group of the command, or on the organization when
@@ -186,30 +180,29 @@ A command has two halves, and both are code. Each half takes its types from the 
   `packages/sync/commands/server-change.server.ts`. The `group` function exists
   exactly when `access` is `'group'`.
 
-`notes/rename` shows the server half. `run` gets `refuse` from its context. It takes only a code from `refuses` or a built-in one:
+`bank/edit-role` shows the server half. `run` gets `refuse` from its context. It takes only a code from `refuses` or a built-in one:
 
 ```ts
-export const renameNoteServer = serverChange(renameNote, {
-  group: (input, { db, actor }) =>
-    findNote(db, actor.organizationId, input.id).pipe(
-      Effect.map((note) => (note ? spaceGroup.of(note.spaceId) : null)),
-    ),
+export const editRoleServer = serverChange(editRole, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
-      const note = yield* findNote(db, actor.organizationId, input.id);
-      if (!note) {
-        return yield* refuse('not-found', 'This note does not exist.');
+      const stored = yield* findRole(db, actor.organizationId, input.id);
+      if (!stored) {
+        return yield* refuse('not-found', 'This role is not in your bank.');
       }
       // ...
     }),
 });
 ```
 
+A command with `access: 'group'` also has a `group` function, which gives the
+sync group of the record that it writes.
+
 ## Claims
 
-A command makes claims in its declaration: what it `does`, whether it is
-`idempotent`, and the limits of each input field. A test proves each claim
-that a machine can decide. The claims stay in the contract, and no other file
+A command makes claims in its declaration: it takes each input that fits its
+fields, and it refuses each input past the limit of a field. A test proves
+each claim that a machine can decide. The claims stay in the contract, and no other file
 lists them.
 
 `proveClaims` in `packages/sync/testing/claims.ts` takes the contract and the
@@ -219,9 +212,9 @@ claims. Each package calls it from `runtime/contract-claims.test.ts`, under
 `bun test`:
 
 ```ts
-test('each command of the notes contract keeps the claims that the contract makes', () => {
-  const report = proveClaims(notesClient);
-  expect(report.checked.length).toBeGreaterThanOrEqual(notesClient.contract.commands.length * 2);
+test('each command of the bank contract keeps the claims that the contract makes', () => {
+  const report = proveClaims(bankClient);
+  expect(report.checked.length).toBeGreaterThanOrEqual(bankClient.contract.commands.length * 2);
 });
 ```
 
@@ -232,7 +225,7 @@ seed, and `CLAIMS_RUNS` sets another run count. An option of the call wins
 over the variable. `CLAIMS_RUNS` must be a whole number from 1 to 1000000.
 While `CLAIMS_RUNS` is set, the proof prints the seed and the run count that
 it used.
-`CLAIMS_SEED=7 CLAIMS_RUNS=400 mise exec -- bun test packages/notes` tries
+`CLAIMS_SEED=7 CLAIMS_RUNS=400 mise exec -- bun test packages/bank` tries
 400 other inputs for each command. A failure names the seed, the claim, the
 run and the input.
 
@@ -259,28 +252,15 @@ length, its longest length or a length between them.
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A valid input is taken | The pool queues an input that fits each field, and does not refuse it                                                                               |
 | Each limit refuses     | The pool refuses an input with one field outside its kind, too long, too short, outside `oneOf` or missing. It changes no record and queues nothing |
-| `does: 'adds'`         | A run adds a record, and changes or removes none. Some run must add one                                                                             |
-| `does: 'changes'`      | A run removes no record. Some run must change one                                                                                                   |
-| `does: 'removes'`      | A run adds no record. Some run must remove one                                                                                                      |
-| `idempotent: true`     | The pool takes a second run of the same input, with the stamps of the first run, and the run changes no record                                      |
 
-`does` and `idempotent` are checked on the local change, so only for a
-command with `waits: 'local'` and a `tool`. A command for which the proof
-can make no valid input fails, such as one with `oneOf()` and no values. So
-does a command that claims `does` and never acts on any generated input.
-An error that a run throws fails the claim of that run, with the run and the
-input. A refused second run fails `idempotent`, as a refused run changes
-nothing.
+A command for which the proof can make no valid input fails, such as one with
+`oneOf()` and no values. An error that a run throws fails the claim of that
+run, with the run and the input.
 
 The proof does not check these claims. The report of `proveClaims` lists
 each one that a command declares, under `unchecked`:
 
-- `closed`: whether a command reaches an outside service is not visible on the pool.
-- `says`: it is words for a reader.
 - `refuses`, `access` and `permission`: only the server half decides them.
-- `does` and `idempotent` of a command with `waits: 'server'`: it has no local change.
-
-`idempotent: false` promises nothing, so it needs no proof.
 
 `check-contract` fails a package that has a contract and no test file that
 imports `@repo/sync/testing/claims` and calls `proveClaims`. It reads the
@@ -313,12 +293,14 @@ the `jobs` and `routes` parts of `defineContract`, and both are in
 `packages/sync/contract/`.
 
 ```ts
-export const countNotesJob = job('notes/count-notes', { payload: { spaceId: 'string' } });
-export const importNote = route('notes/import-note', {
-  method: 'POST',
-  path: '/webhooks/notes',
-  body: { eventId: 'string', organizationId: 'string', title },
-  says: 'An outside system posts one note to import it, signed with the webhook secret.',
+export const findTechnologiesJob = job('bank/find-technologies', {
+  payload: { projectId: 'string' },
+});
+export const readPublicBank = route('bank/read-public', {
+  method: 'GET',
+  path: '/public/bank',
+  body: 'none',
+  says: 'The server of the public page reads the bank without what the owner marked Private.',
 });
 ```
 
@@ -371,7 +353,6 @@ of the contracts.
 
 - A record lists its groups as text, such as `space:{spaceId}`. A group with a condition adds it, such as `shared:{projectId} unless status is draft|ready`.
 - A command lists its `permission`, or `null` when it has none.
-- A load function lists its `tool`, or `'none'`.
 - A job lists its payload fields. A route lists its method, its path, its body fields or `'none'`, and its `says`.
 - The digest is 16 hex characters. It is two 32-bit FNV-1a hashes of the records, commands and loads.
 - The same contracts give the same digest, in any order.
@@ -408,14 +389,13 @@ A two-way change is safe for an installed build. A one-way change is not.
 | Two-way | An optional field is added to a record or a command input                                 | It keeps working                                                         |
 | Two-way | A command input field is removed                                                          | The server ignores the field that an old build still sends               |
 | Two-way | A command input kind takes each old value, and more                                       | Each write that an old build sends still fits                            |
-| Two-way | A command's `waits` or `refuses` changes, or its `tool` changes                           | A code that the build does not know reads as `failed`                    |
-| Two-way | A load function loads another record or group, or its tool changes                        | The screen or the agent reads the new records                            |
+| Two-way | A command's `waits` or `refuses` changes                                                  | A code that the build does not know reads as `failed`                    |
+| Two-way | A load function loads another record or group                                             | The screen reads the new records                                         |
 | One-way | A record or a command is removed                                                          | It still holds the records, or it still sends the writes                 |
 | One-way | A required field is added to a record or a command input                                  | A saved record or queued write without it reads as missing or is refused |
 | One-way | A record field is removed, or its kind changes                                            | A saved value of the old kind reads as missing                           |
 | One-way | A record moves to other sync groups, or a group condition changes                         | Other clients get it                                                     |
 | One-way | The `access` or the `permission` of a command changes                                     | Queued writes may be refused                                             |
-| One-way | A command or a load function stops being a tool, so `tool` becomes `'none'`               | An agent that calls it fails                                             |
 | Two-way | A job is added                                                                            | It keeps working                                                         |
 | One-way | A job is removed                                                                          | A queued job of that name cannot run                                     |
 | One-way | A job payload field is added as required, removed, or narrowed                            | A queued job holds the old payload                                       |
@@ -453,7 +433,7 @@ in one branch. The repository keeps no code for the older form.
 - A file of `contract/` may hold plain values, such as a limit. A folder with only such files needs no contract.
 - The files of `packages/sync/contract/` import only other files of that folder. `packages/sync/contract/contract.test.ts` tests it, and the built-in groups stay in `engine-groups.ts`.
 - A command name is `<contract>/<command>` in kebab case. `packages/sync/contract/contract.test.ts` tests a bad name.
-- A load function name is `<contract>/<name>` in kebab case. A load function with no `tool` declaration does not compile.
+- A load function name is `<contract>/<name>` in kebab case.
 - A record name is Pascal case, and a record names at least one sync group. `packages/sync/contract/contract.test.ts` tests both.
 - A contract declares each name once, and each load function loads a record that the contract declares. `packages/sync/contract/contract.test.ts` tests a repeated name and a stray load.
 - Each command with `waits: 'local'` has one local change, and no other command has one. `packages/sync/contract/contract.test.ts` tests the local changes of a contract.
@@ -473,5 +453,5 @@ in one branch. The repository keeps no code for the older form.
 - `packages/sync/contract/fields.ts`, `command.ts`, `define.ts`, `record.ts` and `groups.ts`
 - `packages/sync/contract/compatibility.ts` before a change that could strand an installed build
 - `tools/check-contract.ts`, and `contract.json` at the repository root
-- `packages/notes/contract/notes.ts` as the example package
+- `packages/bank/contract/bank.ts` as an example package
 - [Local-first sync](./local-first-sync.md) and [authorization](./authorization.md)

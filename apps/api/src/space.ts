@@ -2,7 +2,6 @@ import { JobBoardsLive } from '@repo/jobs/service/job-boards';
 import { ModelLive } from '@repo/model/runtime/model.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
-import { WebhookSignatureLive } from '@repo/notes/service/webhook-signature';
 import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
 import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
 import { JobAlarm } from '@repo/sync/runtime/job-runner.server';
@@ -96,7 +95,6 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
       }),
     ).pipe(
       Layer.provide(identity),
-      Layer.provide(WebhookSignatureLive),
       Layer.provide(JobBoardsLive),
       Layer.provide(ModelLive),
       Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),

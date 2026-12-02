@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Execute this repository's verify flows - the web journeys of the studio, the public page and notes, the SQLite session queue and the review helpers - with real subprocesses, retained transcripts and owned cleanup. Use for verifying changes in this repository; use setup-verification to add or maintain journeys.
+description: Execute this repository's verify flows - the web journeys of the studio and the public page, the SQLite session queue and the review helpers - with real subprocesses, retained transcripts and owned cleanup. Use for verifying changes in this repository; use setup-verification to add or maintain journeys.
 ---
 
 # Verify eggers.dev

@@ -21,7 +21,7 @@ changes the information".
    Cloudflare Access sends them to its own sign-in. The stranger has no
    identity that Access accepts, so no studio file loads.
 2. **A direct request.** The stranger opens the sync socket at
-   `eggers.dev/sync`, or calls `eggers.dev/mcp`. Access refuses it. A
+   `eggers.dev/sync`. Access refuses it. A
    request that reaches the API around Access carries no valid Access token,
    so the server refuses the upgrade before any command runs. The API has no
    other host name.
@@ -30,8 +30,7 @@ changes the information".
 ## Where the gate is
 
 Access guards `eggers.dev/studio` and each path under it, such as the Home
-chat at `/studio/chat`. It also guards `eggers.dev/sync` and
-`eggers.dev/mcp`. Nothing guards `eggers.dev/`. The server render of the
+chat at `/studio/chat`. It also guards `eggers.dev/sync`. Nothing guards `eggers.dev/`. The server render of the
 public page reads the public routes of the API through a service binding,
 inside Cloudflare. That binding reaches no path outside `/public/`.
 [Deploy](../setup/deploy.md#cloudflare-access) lists the Access application,

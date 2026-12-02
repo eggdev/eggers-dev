@@ -58,8 +58,8 @@ checks access by hand. A command without the field does not compile.
 
 The `group` function returns the sync group of the record that the change
 writes. It returns `null` when the record does not exist, and the change is
-rejected. `packages/notes/commands/rename-note.server.ts` reads the note's
-space this way.
+rejected. A change that writes a record of a space reads the space of the
+record this way.
 
 A command with `access: 'group'` writes only records of the group that its `group` function returns.
 `serverChange` checks each change that `run` returns. A change without that group is a defect, and nothing commits.
@@ -81,16 +81,14 @@ checks it after the access rule. The sync engine calls `allows` on the
 ## Which surfaces check a permission
 
 This page applies [one door for each decision](../../principles/one-door-for-each-decision.md).
-A command may declare a `permission`. A tool runs its command, so it has the command's rule.
-A route declares no permission, so no check covers it. `tool: 'none'` is an explicit value: the command offers no tool.
+A command may declare a `permission`. The sync socket is the one way to run a command.
+A route declares no permission, so no check covers it.
 A command with a `permission` is refused until a project supplies `allows`.
 
 - A command declares `access` in a required field, so one without it does not
   compile. A server half with `access: 'group'` needs a `group` function, and
   one without it does not compile. `packages/sync/commands/server-change.server.test.ts`
   proves both.
-- A command that changes who is a member declares `tool: 'none'`, so no agent
-  may call it. `packages/access/contract/access.ts` does this.
 - An HTTP route from `defineRoute` has no permission field yet, and no check
   covers it. A route checks its caller itself, such as a webhook that checks
   a signature.

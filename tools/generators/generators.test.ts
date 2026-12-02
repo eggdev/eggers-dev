@@ -171,7 +171,7 @@ test('a package, a command and a feature pass lint, the structure check and the 
   addFeature(tree, { name: 'billing' });
   const contract = tree.read('packages/billing/contract/billing.ts', 'utf-8') ?? '';
   expect(contract).toContain(
-    "export const archiveInvoice = command('billing/archive-invoice', {\n  input: { id: 'string', at: 'now' },\n  waits: 'server',\n  access: 'group',\n  refuses: [],\n  tool: 'none',\n});",
+    "export const archiveInvoice = command('billing/archive-invoice', {\n  input: { id: 'string', at: 'now' },\n  waits: 'server',\n  access: 'group',\n  refuses: [],\n});",
   );
   expect(contract).toContain('records: [invoiceRecord],');
   expect(contract).toContain('commands: [archiveInvoice, openInvoice],');
@@ -287,8 +287,8 @@ test('a command needs its record in the contract, and a name that is taken fails
   expect(() => addPackage(tree, { name: 'billing', sections: 'types' })).toThrow(
     'packages/billing already exists.',
   );
-  expect(() => addFeature(tree, { name: 'notes' })).toThrow(
-    'already has the primitive `notes-feature`',
+  expect(() => addFeature(tree, { name: 'studio' })).toThrow(
+    'already has the primitive `studio-feature`',
   );
 });
 

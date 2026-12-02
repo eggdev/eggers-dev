@@ -9,7 +9,7 @@ import type { Change } from '@repo/sync/types/protocol';
  * A sorted ID list follows what changed. After a change to a few records of
  * a model, the list takes out the changed IDs and puts back the ones that
  * still match its filter, at their place by the sort key. It does not sort
- * the model again. Each saved record is a proxy that notes when the pool
+ * the model again. Each saved record is a proxy that counts when the pool
  * reads it, as in `pool-change-cost.test.ts`, so a full sort shows.
  */
 
@@ -31,7 +31,7 @@ const read = new Set<string>();
 
 type Row = { readonly id: string; readonly title: string; readonly list: string };
 
-/** A saved card that notes each read of it. */
+/** A saved card that counts each read of it. */
 function watched(row: Row): Row {
   return new Proxy(row, {
     get(target, key, receiver) {

@@ -109,8 +109,8 @@ component rejects `Text` from `react-native` too. Layout elements such as
 and `testing/` folders are exempt.
 
 A product need that no component covers is a change to the design system: add
-a variant or a component there, then use it. The notes row edits its title in
-place with `TextField variant="inline"`, for example.
+a variant or a component there, then use it. The fact list of the studio edits
+a fact in place with `TextField variant="inline"`, for example.
 
 ## Feature gates
 
@@ -118,8 +118,8 @@ The `repo-gates` oxlint plugin,
 [`tools/lint/gate-policy.mjs`](../../../tools/lint/gate-policy.mjs), enforces
 [one gate into each feature](../../principles/one-gate-per-feature.md). The
 rule option in `oxlint.config.ts` is the registry. It maps each gated route to
-its gate file and its route folder. The template registers `/notes`, with
-`features/notes/gate.ts`. The `feature` generator adds each new route. The rule
+its gate file and its route folder. It registers `/studio`, with
+`features/studio/gate.ts`. The `feature` generator adds each new route. The rule
 applies to `apps/`, `features/` and `packages/`.
 
 | Rule       | Rejects                                                                                                                           |

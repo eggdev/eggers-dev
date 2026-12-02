@@ -12,7 +12,7 @@
  * | --- | --- | --- |
  * | Open the public page | The page says that it is not set up, shows no chat, and axe finds no violation | heading assertions, axe check, `public-page` screenshots |
  * | Read the server HTML of `/` | It asks not to be indexed, and holds no canonical address, no description and no structured data | `serverHead` assertion |
- * | Read the server HTML of `/studio`, `/notes` and an unknown address | Each asks not to be indexed or followed, and the unknown address answers 404 | `serverHead` assertions |
+ * | Read the server HTML of `/studio` and an unknown address | Each asks not to be indexed or followed, and the unknown address answers 404 | `serverHead` assertions |
  *
  * Driver: `mise exec -- bun run journey public-page-open`
  * Limits: it proves the page before the first edit. The `one-copy` journey proves the page with a profile and its head. The unit tests of `apps/app/lib/public-page/` prove `robots.txt`, the sitemap and each tag.
@@ -47,6 +47,5 @@ export const publicPageOpen = journey('a visitor opens a public page that is not
     structuredData: null,
   }),
   serverHead('/studio', { status: 200, ...privatePage }),
-  serverHead('/notes', { status: 200, ...privatePage }),
   serverHead('/no-such-page', { status: 404, ...privatePage }),
 ]);

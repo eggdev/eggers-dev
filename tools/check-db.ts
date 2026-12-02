@@ -148,14 +148,14 @@ export function drizzleProblems(root: string, folder: string): Array<string> {
   if (checked.failed !== undefined) {
     return [checked.failed];
   }
-  const notes = [...(checked.output.warnings ?? []), ...(checked.output.errors ?? [])].map(
+  const found = [...(checked.output.warnings ?? []), ...(checked.output.errors ?? [])].map(
     (note) => `${folder}: ${note.message ?? 'drizzle-kit check found a problem.'} ${fix}`,
   );
-  if (checked.output.status !== 'ok' && !notes.length) {
-    notes.push(`${folder}: drizzle-kit check returned \`${checked.output.status}\`.`);
+  if (checked.output.status !== 'ok' && !found.length) {
+    found.push(`${folder}: drizzle-kit check returned \`${checked.output.status}\`.`);
   }
-  if (notes.length) {
-    return notes;
+  if (found.length) {
+    return found;
   }
   const planned = drizzleKit(root, folder, ['generate', '--explain', '--output', 'json']);
   if (planned.failed !== undefined) {

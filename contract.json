@@ -1,8 +1,15 @@
 {
   "version": 1,
-  "digest": "6d74b8b3d508865f",
-  "since": "9c7cd7ddf417f7a9",
-  "breaks": [],
+  "digest": "f6479a010feabc05",
+  "since": "6d74b8b3d508865f",
+  "breaks": [
+    "command-removed:notes/create",
+    "command-removed:notes/rename",
+    "job-removed:notes/count-notes",
+    "record-removed:Note",
+    "record-removed:SpaceNoteCount",
+    "route-removed:notes/import-note"
+  ],
   "records": [
     {
       "name": "Fact",
@@ -232,22 +239,6 @@
         "userId": "string"
       },
       "groups": ["user:{userId}"]
-    },
-    {
-      "name": "Note",
-      "contract": "notes",
-      "fields": {
-        "createdAt": "string",
-        "id": "string",
-        "spaceId": "string",
-        "title": {
-          "kind": "string",
-          "min": 0,
-          "max": 200
-        },
-        "updatedAt": "string"
-      },
-      "groups": ["space:{spaceId}"]
     },
     {
       "name": "Profile",
@@ -514,17 +505,6 @@
       "groups": ["org:{organizationId}"]
     },
     {
-      "name": "SpaceNoteCount",
-      "contract": "notes",
-      "fields": {
-        "id": "string",
-        "noteCount": "number",
-        "spaceId": "string",
-        "updatedAt": "string"
-      },
-      "groups": ["space:{spaceId}"]
-    },
-    {
       "name": "WatchedCompany",
       "contract": "jobs",
       "fields": {
@@ -568,8 +548,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": ["name-missing"],
-      "tool": "none"
+      "refuses": ["name-missing"]
     },
     {
       "name": "access/join-space",
@@ -581,8 +560,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": ["general-space"],
-      "tool": "none"
+      "refuses": ["general-space"]
     },
     {
       "name": "access/leave-space",
@@ -593,8 +571,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": ["general-space", "not-a-member"],
-      "tool": "none"
+      "refuses": ["general-space", "not-a-member"]
     },
     {
       "name": "bank/add-fact",
@@ -615,8 +592,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/add-project",
@@ -669,8 +645,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/add-role",
@@ -722,8 +697,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/add-technology",
@@ -745,8 +719,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/confirm-technology",
@@ -758,8 +731,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/delete-fact",
@@ -770,8 +742,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/delete-project",
@@ -782,8 +753,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/delete-role",
@@ -794,8 +764,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/dismiss-technology",
@@ -807,8 +776,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/edit-fact",
@@ -825,8 +793,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/edit-project",
@@ -880,8 +847,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/edit-role",
@@ -933,8 +899,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/mark-private",
@@ -951,8 +916,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "bank/remove-technology",
@@ -964,8 +928,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "jobs/add-company",
@@ -987,8 +950,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/add-job",
@@ -1038,8 +1000,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/delete-job",
@@ -1050,8 +1011,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "jobs/edit-company",
@@ -1079,8 +1039,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/edit-job",
@@ -1132,8 +1091,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/edit-preferences",
@@ -1189,8 +1147,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/edit-resume",
@@ -1208,8 +1165,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/pull-now",
@@ -1220,8 +1176,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "jobs/rate-job",
@@ -1233,8 +1188,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "jobs/remove-company",
@@ -1245,8 +1199,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "jobs/set-stage",
@@ -1262,8 +1215,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": [],
-      "tool": "none"
+      "refuses": []
     },
     {
       "name": "jobs/write-resume",
@@ -1275,55 +1227,7 @@
       "waits": "server",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
-    },
-    {
-      "name": "notes/create",
-      "contract": "notes",
-      "input": {
-        "at": "now",
-        "id": "new-id",
-        "spaceId": "string",
-        "title": {
-          "kind": "string",
-          "min": 0,
-          "max": 200
-        }
-      },
-      "waits": "local",
-      "access": "group",
-      "permission": null,
-      "refuses": [],
-      "tool": {
-        "does": "adds",
-        "idempotent": true,
-        "closed": true,
-        "says": "Add a note to a space. Only a member of the space may add one."
-      }
-    },
-    {
-      "name": "notes/rename",
-      "contract": "notes",
-      "input": {
-        "at": "now",
-        "id": "string",
-        "title": {
-          "kind": "string",
-          "min": 0,
-          "max": 200
-        }
-      },
-      "waits": "local",
-      "access": "group",
-      "permission": null,
-      "refuses": [],
-      "tool": {
-        "does": "changes",
-        "idempotent": true,
-        "closed": true,
-        "says": "Change the title of a note. The last title that the server gets stands."
-      }
+      "refuses": ["invalid-value"]
     },
     {
       "name": "profile/edit",
@@ -1436,22 +1340,10 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": ["invalid-value"],
-      "tool": "none"
+      "refuses": ["invalid-value"]
     }
   ],
-  "loads": [
-    {
-      "name": "notes/of-space",
-      "contract": "notes",
-      "record": "Note",
-      "group": "space",
-      "tool": {
-        "says": "List the notes of a space, by the ID of the space.",
-        "fields": ["title"]
-      }
-    }
-  ],
+  "loads": [],
   "jobs": [
     {
       "name": "bank/find-technologies",
@@ -1499,13 +1391,6 @@
       "contract": "jobs",
       "payload": {
         "jobId": "string"
-      }
-    },
-    {
-      "name": "notes/count-notes",
-      "contract": "notes",
-      "payload": {
-        "spaceId": "string"
       }
     }
   ],
@@ -1651,22 +1536,6 @@
       "path": "/public/chat/status",
       "body": "none",
       "says": "The server of the public page reads whether the public chat answers, to show or hide it."
-    },
-    {
-      "name": "notes/import-note",
-      "contract": "notes",
-      "method": "POST",
-      "path": "/webhooks/notes",
-      "body": {
-        "eventId": "string",
-        "organizationId": "string",
-        "title": {
-          "kind": "string",
-          "min": 0,
-          "max": 200
-        }
-      },
-      "says": "An outside system posts one note to import it, signed with the webhook secret."
     },
     {
       "name": "profile/read-public",

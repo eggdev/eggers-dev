@@ -21,6 +21,11 @@
         "packages/sync/repo/migrations/20261120162818_record_state/migration.sql",
         "packages/sync/repo/migrations/20261120191229_applied_transactions/migration.sql"
       ]
+    },
+    {
+      "reason": "The owner removed the notes example package on 2026-12-01. Its migration file goes with the package. The database keeps the notes and space_note_counts tables and __migrations_notes, since no migration drops them and nothing reads them.",
+      "decision": "docs/contributing/decisions/0012-no-notes-package-and-no-mcp-endpoint.md",
+      "paths": ["packages/notes/repo/migrations/20261201022859_init/migration.sql"]
     }
   ]
 }

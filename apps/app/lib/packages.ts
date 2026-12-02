@@ -3,14 +3,6 @@ import { accessClient } from '@repo/access/runtime/client';
 import { bankClient } from '@repo/bank/runtime/client';
 import { chatClient } from '@repo/chat/runtime/client';
 import { jobsClient } from '@repo/jobs/runtime/client';
-import { notesClient } from '@repo/notes/runtime/client';
 import { profileClient } from '@repo/profile/runtime/client';
 
-export const packages = [
-  accessClient,
-  bankClient,
-  chatClient,
-  jobsClient,
-  notesClient,
-  profileClient,
-];
+export const packages = [accessClient, bankClient, chatClient, jobsClient, profileClient];

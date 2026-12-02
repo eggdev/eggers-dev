@@ -1,7 +1,7 @@
 import { Effect, Stream } from 'effect';
 import type { HttpServerRequest } from 'effect/http';
 
-/** The most bytes of one request body to a route, such as a chat question with its turns or one MCP call. */
+/** The most bytes of one request body to a route, such as a chat question with its turns. */
 export const maxBodyBytes = 64 * 1024;
 
 /** A body past the limit: the route answers 413 before it parses anything. */

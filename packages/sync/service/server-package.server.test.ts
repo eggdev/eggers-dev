@@ -12,32 +12,30 @@ import { removeTypeFixtures, typeErrors } from '@repo/sync/testing/type-errors';
 import { Effect } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
-const create = command('notes/create', {
+const create = command('drafts/create', {
   input: {},
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
-const other = command('notes/other', {
+const other = command('drafts/other', {
   input: {},
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
-const countDeclaration = job('notes/count', { payload: {} });
+const countDeclaration = job('drafts/count', { payload: {} });
 const count = defineJob(countDeclaration, () => Effect.void);
-const importDeclaration = route('notes/import', {
+const importDeclaration = route('drafts/import', {
   method: 'POST',
-  path: '/webhooks/notes',
+  path: '/webhooks/drafts',
   body: 'none',
   says: 'An outside system posts one note.',
 });
 const answer = defineRoute(importDeclaration, () => Effect.succeed(HttpServerResponse.text('ok')));
 const createServer = serverChange(create, { run: () => Effect.succeed([]) });
 const otherServer = serverChange(other, { run: () => Effect.succeed([]) });
-const notes = defineContract('notes', {
+const drafts = defineContract('drafts', {
   records: [],
   commands: [create],
   loads: [],
@@ -46,38 +44,38 @@ const notes = defineContract('notes', {
 });
 
 test('a server package keeps its contract and each list, and serverOf gives each part', () => {
-  const good = serverPackage(notes, { changes: [createServer], jobs: [count], routes: [answer] });
+  const good = serverPackage(drafts, { changes: [createServer], jobs: [count], routes: [answer] });
   expect(good.kind).toBe('server-package');
-  expect(good.contract.name).toBe('notes');
-  expect(good.jobs.map((declared) => declared.name)).toEqual(['notes/count']);
+  expect(good.contract.name).toBe('drafts');
+  expect(good.jobs.map((declared) => declared.name)).toEqual(['drafts/count']);
   expect(good.migrate).toBeNull();
   const cards = defineContract('cards', { records: [], commands: [], loads: [] });
   const parts = serverOf([good, serverPackage(cards, { changes: [] })]);
-  expect(parts.contracts.map((contract) => contract.name)).toEqual(['notes', 'cards']);
-  expect(parts.serverChanges.map((change) => change.name)).toEqual(['notes/create']);
-  expect(parts.jobs.map((declared) => declared.name)).toEqual(['notes/count']);
-  expect(parts.routes.map((declared) => declared.name)).toEqual(['notes/import']);
+  expect(parts.contracts.map((contract) => contract.name)).toEqual(['drafts', 'cards']);
+  expect(parts.serverChanges.map((change) => change.name)).toEqual(['drafts/create']);
+  expect(parts.jobs.map((declared) => declared.name)).toEqual(['drafts/count']);
+  expect(parts.routes.map((declared) => declared.name)).toEqual(['drafts/import']);
   expect(parts.migrations).toEqual([]);
 });
 
 test('a server package with a missing or an extra half throws when it loads', () => {
   // The type of each list also rejects these. The test goes around it to prove
   // that a JavaScript caller still fails loudly.
-  expect(() => Reflect.apply(serverPackage, null, [notes, { changes: [] }])).toThrow(
-    'notes/create is declared and has no server change in the list',
+  expect(() => Reflect.apply(serverPackage, null, [drafts, { changes: [] }])).toThrow(
+    'drafts/create is declared and has no server change in the list',
   );
   expect(() =>
-    Reflect.apply(serverPackage, null, [notes, { changes: [createServer], routes: [answer] }]),
-  ).toThrow('notes/count is declared and has no job in the list');
+    Reflect.apply(serverPackage, null, [drafts, { changes: [createServer], routes: [answer] }]),
+  ).toThrow('drafts/count is declared and has no job in the list');
   expect(() =>
-    Reflect.apply(serverPackage, null, [notes, { changes: [createServer], jobs: [count] }]),
-  ).toThrow('notes/import is declared and has no route in the list');
+    Reflect.apply(serverPackage, null, [drafts, { changes: [createServer], jobs: [count] }]),
+  ).toThrow('drafts/import is declared and has no route in the list');
   expect(() =>
     Reflect.apply(serverPackage, null, [
-      notes,
+      drafts,
       { changes: [createServer, otherServer], jobs: [count], routes: [answer] },
     ]),
-  ).toThrow('notes/other is not a server change of this contract');
+  ).toThrow('drafts/other is not a server change of this contract');
 });
 
 afterAll(removeTypeFixtures);
@@ -94,34 +92,34 @@ import { serverPackage } from '@repo/sync/service/server-package.server';
 import { Effect } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
-const create = command('notes/create', { input: {}, waits: 'server', access: 'organization', refuses: [], tool: 'none' });
-const other = command('notes/other', { input: {}, waits: 'server', access: 'organization', refuses: [], tool: 'none' });
-const countDeclaration = job('notes/count', { payload: {} });
+const create = command('drafts/create', { input: {}, waits: 'server', access: 'organization', refuses: [] });
+const other = command('drafts/other', { input: {}, waits: 'server', access: 'organization', refuses: [] });
+const countDeclaration = job('drafts/count', { payload: {} });
 const count = defineJob(countDeclaration, () => Effect.void);
-const importDeclaration = route('notes/import', { method: 'POST', path: '/webhooks/notes', body: 'none', says: 'An outside system posts one note.' });
+const importDeclaration = route('drafts/import', { method: 'POST', path: '/webhooks/drafts', body: 'none', says: 'An outside system posts one note.' });
 const answer = defineRoute(importDeclaration, () => Effect.succeed(HttpServerResponse.text('ok')));
 const createServer = serverChange(create, { run: () => Effect.succeed([]) });
 const otherServer = serverChange(other, { run: () => Effect.succeed([]) });
-const notes = defineContract('notes', {
+const drafts = defineContract('drafts', {
   records: [],
   commands: [create],
   loads: [],
   jobs: [countDeclaration],
   routes: [importDeclaration],
 });
-export const good = serverPackage(notes, { changes: [createServer], jobs: [count], routes: [answer] });
-export const missingChange = serverPackage(notes, { changes: [], jobs: [count], routes: [answer] });
-export const missingJob = serverPackage(notes, { changes: [createServer], jobs: [], routes: [answer] });
-export const missingRoute = serverPackage(notes, { changes: [createServer], jobs: [count], routes: [] });
-export const undeclaredChange = serverPackage(notes, {
+export const good = serverPackage(drafts, { changes: [createServer], jobs: [count], routes: [answer] });
+export const missingChange = serverPackage(drafts, { changes: [], jobs: [count], routes: [answer] });
+export const missingJob = serverPackage(drafts, { changes: [createServer], jobs: [], routes: [answer] });
+export const missingRoute = serverPackage(drafts, { changes: [createServer], jobs: [count], routes: [] });
+export const undeclaredChange = serverPackage(drafts, {
   changes: [createServer, otherServer],
   jobs: [count],
   routes: [answer],
 });
 `);
   expect(errors).toHaveLength(4);
-  expect(errors[0]).toContain('readonly missingHalfOf: "notes/create"');
-  expect(errors[1]).toContain('readonly missingHalfOf: "notes/count"');
-  expect(errors[2]).toContain('readonly missingHalfOf: "notes/import"');
-  expect(errors[3]).toContain('readonly notDeclaredBy: "notes/other"');
+  expect(errors[0]).toContain('readonly missingHalfOf: "drafts/create"');
+  expect(errors[1]).toContain('readonly missingHalfOf: "drafts/count"');
+  expect(errors[2]).toContain('readonly missingHalfOf: "drafts/import"');
+  expect(errors[3]).toContain('readonly notDeclaredBy: "drafts/other"');
 }, 60_000);

@@ -55,7 +55,7 @@ test('a folder that is not a section, a loose file, and a feature without its ga
 });
 
 test('a folder without a package.json is not a project, so the check skips it', async () => {
-  expect(await inRepo({ 'packages/notes-old/lib/x.ts': '' }, checkStructure)).toEqual([]);
+  expect(await inRepo({ 'packages/polls-old/lib/x.ts': '' }, checkStructure)).toEqual([]);
 });
 
 const oneApp = '{"dependencies":{"one":"1.27.1"}}';
@@ -114,7 +114,7 @@ test('a config that renders on the server by default fails each route that takes
         'apps/app/package.json': oneApp,
         'apps/app/vite.config.ts': "one({ web: { defaultRenderMode: 'ssg' } })",
         'apps/app/app/index.tsx': '',
-        'apps/app/app/notes+spa.tsx': '',
+        'apps/app/app/polls+spa.tsx': '',
       },
       checkStructure,
     ),
@@ -270,7 +270,7 @@ test('an entry with another reason, a stale entry and a list that is not a list 
     'apps/app/package.json': oneApp,
     'apps/app/vite.config.ts': spaConfig,
     'apps/app/app/_layout+ssg.tsx': '',
-    'apps/app/app/notes.tsx': '',
+    'apps/app/app/polls.tsx': '',
   };
   expect(
     await inRepo(
@@ -279,7 +279,7 @@ test('an entry with another reason, a stale entry and a list that is not a list 
         'tools/server-rendered-routes.yaml': [
           '- route: apps/app/app/_layout+ssg.tsx',
           '  reason: it is faster',
-          '- route: apps/app/app/notes.tsx',
+          '- route: apps/app/app/polls.tsx',
           '  reason: ready sooner',
           '- route: apps/app/app/gone+ssr.tsx',
           '  reason: seen without the app',
@@ -290,7 +290,7 @@ test('an entry with another reason, a stale entry and a list that is not a list 
   ).toEqual([
     'tools/server-rendered-routes.yaml: apps/app/app/_layout+ssg.tsx has the reason `it is faster`. Give it `seen without the app` or `ready sooner`. See docs/principles/single-page-app.md.',
     'tools/server-rendered-routes.yaml: apps/app/app/gone+ssr.tsx is not a route that renders on the server. Delete its entry.',
-    'tools/server-rendered-routes.yaml: apps/app/app/notes.tsx is not a route that renders on the server. Delete its entry.',
+    'tools/server-rendered-routes.yaml: apps/app/app/polls.tsx is not a route that renders on the server. Delete its entry.',
   ]);
   expect(
     await inRepo(

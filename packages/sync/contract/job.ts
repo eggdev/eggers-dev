@@ -21,7 +21,7 @@ const jobName = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
 
 /**
  * Declares one job. The name is `<contract>/<name>` in kebab case, such as
- * `notes/count-notes`. The payload gives the kind of each field.
+ * `jobs/pull-boards`. The payload gives the kind of each field.
  */
 export function job<const Name extends string, const F extends PayloadFields>(
   name: Name,
@@ -29,7 +29,7 @@ export function job<const Name extends string, const F extends PayloadFields>(
 ): JobDeclaration<Name, F> {
   if (!jobName.test(name)) {
     throw new Error(
-      `The job name "${name}" is not \`<contract>/<name>\` in kebab case, such as \`notes/count-notes\`.`,
+      `The job name "${name}" is not \`<contract>/<name>\` in kebab case, such as \`jobs/pull-boards\`.`,
     );
   }
   return { kind: 'job', name, payload: definition.payload };

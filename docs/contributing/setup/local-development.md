@@ -39,7 +39,7 @@ the local Workers runtime. It reloads them when a file changes. The object
 keeps its SQLite file in `.data/durable-object` of the checkout, so it needs
 no database server. It runs the migrations before it takes a request. It
 runs with the development identity, and its alarm runs the jobs, as in
-production. The web app sends `/sync`, `/mcp` and `/studio/chat` to the API,
+production. The web app sends `/sync` and `/studio/chat` to the API,
 so the browser has one origin. Its server render reads the API at
 `DEV_API_URL`. Delete `.data/durable-object` to start from an empty database.
 

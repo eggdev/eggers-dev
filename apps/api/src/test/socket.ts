@@ -4,7 +4,6 @@ import { ActorsTest, OwnerTest } from '@repo/identity/testing/actor';
 import { JobBoardsTest } from '@repo/jobs/testing/jobs';
 import type { Model } from '@repo/model/service/model';
 import { ModelNotConnected } from '@repo/model/testing/model';
-import { WebhookSignatureTest } from '@repo/notes/testing/webhook';
 import { WakeLocal } from '@repo/sync/runtime/wake.server';
 import { Database } from '@repo/sync/service/database';
 import { DatabaseTest } from '@repo/sync/testing/database';
@@ -29,7 +28,6 @@ export function testServerWith(
 ) {
   return api(DatabaseTest()).pipe(
     Layer.provide(actors),
-    Layer.provide(WebhookSignatureTest),
     Layer.provide(boards),
     Layer.provide(model),
     Layer.provide(OwnerTest()),
@@ -56,7 +54,6 @@ export const apiProcess = () =>
     ),
   ).pipe(
     Layer.provide(ActorsTest()),
-    Layer.provide(WebhookSignatureTest),
     Layer.provide(JobBoardsTest()),
     Layer.provide(ModelNotConnected),
     Layer.provide(OwnerTest()),

@@ -21,7 +21,7 @@ An iOS run needs a simulator that the owner booted. No command boots one.
 ## Where things live
 
 - `app/`: the routes. `_layout+ssg.tsx` is the root layout and the web
-  document, `index.tsx` is the home screen, and `notes.tsx` renders the notes.
+  document, and `index.tsx` is the home screen.
 - `lib/boot.ts`: the composition root. It loads the object pool from the local
   database, then connects sync after the first paint.
 - `lib/packages.ts`: the client half of each package, written by `nx sync`.

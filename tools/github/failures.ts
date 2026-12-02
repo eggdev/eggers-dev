@@ -91,14 +91,15 @@ export async function failures(run: Run, checks: Array<Check>): Promise<Array<Fa
     // A cancelled job, one past log retention, or one that never started has no
     // log. Its annotations still say why, such as a billing or a runner problem.
     // An Actions job's id is its check run's id.
-    const notes = await run([
+    const annotations = await run([
       'gh',
       'api',
       `repos/{owner}/{repo}/check-runs/${job}/annotations`,
       '--jq',
       '.[].message',
     ]);
-    const why = notes.ok && notes.out.trim() ? `\nAnnotations:\n${notes.out.trim()}` : '';
+    const why =
+      annotations.ok && annotations.out.trim() ? `\nAnnotations:\n${annotations.out.trim()}` : '';
     found.push({
       check: check.name,
       url: check.url,

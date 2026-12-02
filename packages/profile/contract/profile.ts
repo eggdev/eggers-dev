@@ -157,7 +157,6 @@ export const editProfile = command('profile/edit', {
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-  tool: 'none',
 });
 
 /**

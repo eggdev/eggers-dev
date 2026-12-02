@@ -10,10 +10,10 @@ import type { Journey } from '@tools/journeys/journeys';
 const root = '/repo';
 const devices = ['Phone', 'Desktop'];
 
-const notes: Journey = {
-  id: 'notes-sync',
-  feature: 'notes',
-  file: 'features/notes/journeys/notes-sync.journey.ts',
+const polls: Journey = {
+  id: 'polls-sync',
+  feature: 'polls',
+  file: 'features/polls/journeys/polls-sync.journey.ts',
   platform: 'web',
 };
 const pay: Journey = {
@@ -39,7 +39,7 @@ const report: Report = {
   config: { rootDir: '/repo/features' },
   suites: [
     {
-      file: 'notes/journeys/notes-sync.journey.ts',
+      file: 'polls/journeys/polls-sync.journey.ts',
       specs: [
         {
           tests: [
@@ -58,10 +58,10 @@ const report: Report = {
 };
 
 test('counts the first-run failures of each journey on each device', () => {
-  const counts = countFirstRuns(root, report, [notes, pay], devices);
+  const counts = countFirstRuns(root, report, [polls, pay], devices);
   expect(counts).toEqual([
     {
-      journey: notes,
+      journey: polls,
       devices: [
         { device: 'Phone', runs: 3, failed: 2 },
         { device: 'Desktop', runs: 2, failed: 1 },
@@ -78,14 +78,14 @@ test('counts the first-run failures of each journey on each device', () => {
 });
 
 test('names each journey with its count on each device, and says when one did not run', () => {
-  const counts = countFirstRuns(root, report, [notes, pay], devices);
+  const counts = countFirstRuns(root, report, [polls, pay], devices);
   expect(huntLines(counts)).toEqual([
-    'notes-sync: Phone 2 of 3, Desktop 1 of 2',
+    'polls-sync: Phone 2 of 3, Desktop 1 of 2',
     'pay-invoice: Phone no run, Desktop no run',
   ]);
   expect(huntWarnings(counts, 20)).toHaveLength(2);
   expect(huntWarnings(counts, 20)[0]).toStartWith(
-    '::warning title=Journey failed a first run::notes-sync',
+    '::warning title=Journey failed a first run::polls-sync',
   );
   expect(huntWarnings(counts, 20)[1]).toStartWith(
     '::warning title=Journey did not run::pay-invoice',
@@ -96,10 +96,10 @@ test('names each journey with its count on each device, and says when one did no
 });
 
 test('the step summary has a row for each journey and a column for each device', () => {
-  const counts = countFirstRuns(root, report, [notes], devices);
+  const counts = countFirstRuns(root, report, [polls], devices);
   const summary = huntSummary(counts, devices, 20, ['A file did not load.\nat line 3']);
   expect(summary).toContain('| Journey | Phone | Desktop |');
-  expect(summary).toContain('| `notes-sync` | 2 of 3 | 1 of 2 |');
+  expect(summary).toContain('| `polls-sync` | 2 of 3 | 1 of 2 |');
   expect(summary).toContain('1 journey(s) failed a first run.');
   expect(summary).toContain('- A file did not load.');
   expect(summary).not.toContain('at line 3');
@@ -110,12 +110,12 @@ test('a clean hunt says that no journey failed', () => {
     config: { rootDir: '/repo/features' },
     suites: [
       {
-        file: 'notes/journeys/notes-sync.journey.ts',
+        file: 'polls/journeys/polls-sync.journey.ts',
         specs: [{ tests: [run('Phone', 'passed'), run('Desktop', 'passed')] }],
       },
     ],
   };
-  const counts = countFirstRuns(root, clean, [notes], devices);
+  const counts = countFirstRuns(root, clean, [polls], devices);
   expect(huntWarnings(counts, 1)).toEqual([]);
   expect(huntSummary(counts, devices, 1, [])).toContain('No journey failed a first run.');
 });
@@ -127,7 +127,7 @@ async function huntWith(write: (scratch: string) => Report | undefined) {
   try {
     const code = await hunt(
       scratch,
-      [notes],
+      [polls],
       1,
       { env: {}, log: () => {}, error: (line) => errors.push(line) },
       (env) => {
@@ -150,7 +150,7 @@ test('the hunt passes when a journey fails a run, because it only measures', asy
     config: { rootDir: path.join(scratch, 'features') },
     suites: [
       {
-        file: 'notes/journeys/notes-sync.journey.ts',
+        file: 'polls/journeys/polls-sync.journey.ts',
         specs: [
           { tests: [run('Phone', 'failed'), run('Tablet', 'passed'), run('Desktop', 'passed')] },
         ],

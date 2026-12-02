@@ -2,7 +2,8 @@
 
 The MCP servers that coding agents use in this repository. Each checkout gets
 the same servers from files in git. This page covers developer tools only. The
-product's own MCP server is in [MCP](../architecture/mcp.md).
+product serves no MCP endpoint; see
+[decision 0012](../decisions/0012-no-notes-package-and-no-mcp-endpoint.md).
 
 ## The servers
 

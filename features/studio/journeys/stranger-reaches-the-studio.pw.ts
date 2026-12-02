@@ -13,7 +13,7 @@
  * | --- | --- | --- |
  * | Request `/` with no cookie | 200, with no redirect to a sign-in | status assertion |
  * | Request `/studio` and `/studio/bank` with no cookie | Cloudflare Access answers 302 to its own sign-in at `*.cloudflareaccess.com`, so no studio file reaches the stranger | status and location assertions |
- * | Ask to open the sync socket, and call `/mcp`, at the site | Access answers each with 302, 401 or 403, never 101 or 200 | status assertions |
+ * | Ask to open the sync socket at the site | Access answers 302, 401 or 403, never 101 | status assertion |
  * | Post a message to the Home chat at `/studio/chat` | Access answers 302, 401 or 403 | status assertion |
  *
  * Failure condition: a studio path answers anything but the Access redirect, or an upgrade of the sync socket answers 101, for a request with no Access identity.
@@ -58,8 +58,6 @@ test('a stranger is refused at the studio and the sync socket, and the public pa
     maxRedirects: 0,
   });
   expect(refusals, '/sync').toContain(sync.status());
-  const mcp = await stranger.post(new URL('/mcp', site).href, { data: {}, maxRedirects: 0 });
-  expect(refusals, '/mcp').toContain(mcp.status());
   // The Home chat goes to the API Worker, under the studio's Access destination.
   const chat = await stranger.post('/studio/chat', { data: { message: 'hi' }, maxRedirects: 0 });
   expect(refusals, '/studio/chat').toContain(chat.status());

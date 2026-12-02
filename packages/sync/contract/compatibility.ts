@@ -126,16 +126,6 @@ function commandChanges(before: ManifestCommand, after: ManifestCommand): Array<
       ),
     );
   }
-  if (!same(before.tool, after.tool)) {
-    changes.push(
-      after.tool === 'none'
-        ? oneWay(
-            `command-tool-removed:${name}`,
-            `${name} stops being a tool, so an agent that calls it fails.`,
-          )
-        : twoWay(`command-tool-changed:${name}`, `${name} changes what it says or does as a tool.`),
-    );
-  }
   return changes;
 }
 
@@ -145,16 +135,6 @@ function loadChanges(before: ManifestLoad, after: ManifestLoad): Array<ManifestC
   if (before.record !== after.record || before.group !== after.group) {
     changes.push(
       twoWay(`load-changed:${name}`, `${name} loads ${after.record} by ${after.group}.`),
-    );
-  }
-  if (!same(before.tool, after.tool)) {
-    changes.push(
-      after.tool === 'none'
-        ? oneWay(
-            `load-tool-removed:${name}`,
-            `${name} stops being a read tool, so an agent that calls it fails.`,
-          )
-        : twoWay(`load-tool-changed:${name}`, `${name} changes what an agent reads through it.`),
     );
   }
   return changes;

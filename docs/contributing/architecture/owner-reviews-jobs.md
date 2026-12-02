@@ -91,7 +91,7 @@ Ten commands write jobs, and the studio runs each one on the sync socket:
 - `jobs/add-job`, `jobs/edit-job`, `jobs/set-stage` and `jobs/delete-job`
 - `jobs/rate-job`, which waits for the server
 
-None offers an agent tool. The local changes are in `commands/jobs.ts`, so
+The local changes are in `commands/jobs.ts`, so
 the first screen loads one module for them.
 
 ### The pull

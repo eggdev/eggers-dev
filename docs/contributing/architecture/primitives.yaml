@@ -94,16 +94,6 @@ primitives:
     docs:
       - docs/contributing/architecture/request-context.md
 
-  - id: notes
-    group: product
-    name: Notes
-    kind: package
-    summary: The example package. It shows each section, from types to a Test Layer.
-    code:
-      - packages/notes/
-    docs:
-      - docs/contributing/architecture/index.md
-
   - id: design-system
     group: product
     name: Design system
@@ -113,16 +103,6 @@ primitives:
       - packages/design-system/
     docs:
       - docs/contributing/architecture/styling.md
-
-  - id: notes-feature
-    group: product
-    name: Notes feature
-    kind: feature
-    summary: The notes screen and its gate.
-    code:
-      - features/notes/
-    docs:
-      - docs/principles/one-gate-per-feature.md
 
   - id: app
     group: product

@@ -77,7 +77,7 @@ test('a hand-written migration or a changed folder fails with the fix', async ()
       'packages/demo/drizzle.config.ts': config,
       'packages/demo/repo/migrations/0001_init.sql': 'select 1;',
       'packages/demo/repo/migrations/20261028120000_init/migration.sql': 'select 1;',
-      'packages/demo/repo/migrations/20261028120000_init/notes.md': 'extra',
+      'packages/demo/repo/migrations/20261028120000_init/polls.md': 'extra',
       'packages/demo/repo/migrations/20261028120000_init/snapshot.json': '{}',
       'packages/demo/repo/migrations/.gitkeep': '',
       'packages/plain/package.json': '{}',
@@ -86,7 +86,7 @@ test('a hand-written migration or a changed folder fails with the fix', async ()
   );
   expect(problems).toEqual([
     'packages/demo/repo/migrations/0001_init.sql: drizzle-kit did not write this. Delete it, change `repo/schema.ts`, and run `mise exec -- bun nx run @repo/<package>:db-generate`.',
-    'packages/demo/repo/migrations/20261028120000_init: holds migration.sql, notes.md, snapshot.json, but drizzle-kit writes only migration.sql and snapshot.json. Restore the folder from main, or generate a new migration.',
+    'packages/demo/repo/migrations/20261028120000_init: holds migration.sql, polls.md, snapshot.json, but drizzle-kit writes only migration.sql and snapshot.json. Restore the folder from main, or generate a new migration.',
   ]);
 });
 

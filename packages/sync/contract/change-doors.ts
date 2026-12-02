@@ -8,7 +8,7 @@ import type { ManifestKind } from '@repo/sync/contract/manifest';
  * docs/principles/two-way-doors.md and docs/principles/older-copies-recover.md.
  */
 export type ManifestChange = {
-  /** Stable across runs, such as `command-removed:notes/rename`. */
+  /** Stable across runs, such as `command-removed:bank/edit-role`. */
   readonly id: string;
   readonly door: 'two-way' | 'one-way';
   /** What changed and what it does to an installed build, in one sentence. */

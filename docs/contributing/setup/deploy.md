@@ -9,7 +9,7 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
 | Part           | Cloudflare name           | Address                                                                         | Config                    |
 | -------------- | ------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
 | Web Worker     | `eggers-dev`              | Route `eggers.dev/*`                                                            | `apps/app/wrangler.jsonc` |
-| API Worker     | `eggers-dev-api`          | Routes `eggers.dev/sync*`, `eggers.dev/studio/chat*` and `eggers.dev/mcp*`      | `apps/api/wrangler.jsonc` |
+| API Worker     | `eggers-dev-api`          | Routes `eggers.dev/sync*` and `eggers.dev/studio/chat*`                         | `apps/api/wrangler.jsonc` |
 | Durable Object | class `Space`, one object | Reached only through the API Worker. It holds every table in its SQLite storage | `apps/api/src/space.ts`   |
 | Model          | Workers AI                | The binding `AI` of the API Worker, through AI Gateway `eggers-dev`             | `apps/api/wrangler.jsonc` |
 
@@ -23,8 +23,7 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
   [`read-public.ts`](../../../apps/app/lib/public-page/read-public.ts).
 - The browser opens the sync socket on the page's own origin, at
   `eggers.dev/sync`, and posts to the Home chat at `eggers.dev/studio/chat`.
-  The owner's agents reach the MCP endpoint at `eggers.dev/mcp`. The API
-  Worker's routes are more specific than `eggers.dev/*`, so each one reaches
+  The API Worker's routes are more specific than `eggers.dev/*`, so each one reaches
   the API.
 - The API Worker sends each request to one Durable Object, the owner's space.
   It sets `x-visitor-address` from `CF-Connecting-IP`, and drops any value
@@ -98,9 +97,9 @@ not built.
 Access is the gate of the studio. The app has no sign-in screen. See
 [a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md).
 
-| Access application  | Destinations                                             | Policy                                    |
-| ------------------- | -------------------------------------------------------- | ----------------------------------------- |
-| `Eggers.dev studio` | `eggers.dev/studio`, `eggers.dev/sync`, `eggers.dev/mcp` | Allow: the owner's email, and no one else |
+| Access application  | Destinations                           | Policy                                    |
+| ------------------- | -------------------------------------- | ----------------------------------------- |
+| `Eggers.dev studio` | `eggers.dev/studio`, `eggers.dev/sync` | Allow: the owner's email, and no one else |
 
 - No application covers `eggers.dev/`, so the public page needs no sign-in.
   Its reads of the API go through the service binding, inside Cloudflare, so

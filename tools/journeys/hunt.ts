@@ -92,7 +92,7 @@ export function countFirstRuns(
 const cell = (count: DeviceCount) =>
   count.runs === 0 ? 'no run' : `${count.failed} of ${count.runs}`;
 
-/** One log line for each journey, such as `notes-sync: Phone 1 of 20, Tablet 0 of 20`. */
+/** One log line for each journey, such as `studio-open: Phone 1 of 20, Tablet 0 of 20`. */
 export function huntLines(counts: ReadonlyArray<JourneyCount>): Array<string> {
   return counts.map(
     ({ journey, devices }) =>

@@ -125,6 +125,13 @@
       ],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     },
+    "packages/design-system": {
+      // The screen of the feature generator's template imports `ListHeader`,
+      // so a new feature has a caller for it before any screen of the product
+      // does. The entries of packages/* follow.
+      "entry": ["ui/list.tsx", "ui/*.native.{ts,tsx}", "**/*.test.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    },
     "packages/journeys": {
       // The accessibility helper that a web journey imports. A project with no
       // web journey has no caller for it yet, so this entry keeps knip from
@@ -134,8 +141,9 @@
       // testing/inbox.ts until a core journey exists, and for `ownOrganization`
       // in testing/organization.ts until a journey takes an organization. The
       // same holds for `poolState`, `records` and `settled` in testing/pool.ts,
-      // for `callTool` in testing/tools.ts and for the screen checks in
-      // testing/screen.ts, until a journey reads the pool, calls a tool or checks a screen.
+      // for the `settled` step in testing/steps.ts, and for the screen checks
+      // in testing/screen.ts, until a journey reads the pool, waits for the
+      // server or checks a screen.
       "entry": [
         "testing/a11y.ts",
         "testing/visual.ts",
@@ -143,7 +151,7 @@
         "testing/inbox.ts",
         "testing/organization.ts",
         "testing/pool.ts",
-        "testing/tools.ts",
+        "testing/steps.ts",
         "testing/screen.ts",
       ],
       "project": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],

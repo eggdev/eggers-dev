@@ -54,7 +54,7 @@ thing has one import path. Platform suffixes such as `.native` stay part of the
 file name:
 
 ```ts
-import { renameNote } from '@repo/notes/commands/rename-note';
+import { editRoleLocal } from '@repo/bank/commands/bank';
 ```
 
 `repo-imports/aliases-only` rejects:

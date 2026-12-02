@@ -4,7 +4,7 @@ import path from 'node:path';
 import { budgetsFrom, clickBudgetAt, clickBudgetMessage } from '@repo/journeys/types/budget';
 import type { Budgets } from '@repo/journeys/types/budget';
 import type { JourneyData } from '@repo/journeys/types/steps';
-import { isServerApp, manifestOf, nativeApps } from '@tools/apps';
+import { nativeApps } from '@tools/apps';
 import { devApps, urlOf } from '@tools/dev';
 import { fieldOf, headerOf, isDataJourney, journeys } from '@tools/journeys/journeys';
 import type { Journey } from '@tools/journeys/journeys';
@@ -90,32 +90,21 @@ async function staleBuild(
 
 /**
  * The settings of one run. `devOrganization` gives the run an organization
- * of its own, as a web run has, so it starts with no record. A `tool` step
- * calls the API as that organization, from the machine that drives the
- * device. `RCT_jsLocation` tells a debug build of React Native where its dev
+ * of its own, as a web run has, so it starts with no record. `RCT_jsLocation` tells a debug build of React Native where its dev
  * server is: the app runs at its portless name, not at the port that React
  * Native expects. A release build holds its own bundle and does not read it.
  */
-function runSettings(root: string): Pick<FlowOptions, 'arguments' | 'tools'> {
+function runSettings(root: string): Pick<FlowOptions, 'arguments'> {
   const [app] = nativeApps(root);
   // The dev servers take their names from the root manifest. A repository with none has no dev server.
   const servers = existsSync(path.join(root, 'package.json')) ? devApps(root) : [];
   const client = servers.find((item) => item.folder === `apps/${app ?? ''}`);
-  const api = servers.find((item) => isServerApp(manifestOf(root, path.basename(item.folder))));
   const organization = `journey-${Date.now().toString(36)}`;
   return {
     arguments: {
       devOrganization: organization,
       ...(client ? { RCT_jsLocation: new URL(urlOf(root, client.name)).host } : {}),
     },
-    ...(api
-      ? {
-          tools: {
-            url: new URL('/mcp', urlOf(root, api.name)).href,
-            headers: { 'x-dev-organization-id': organization },
-          },
-        }
-      : {}),
   };
 }
 

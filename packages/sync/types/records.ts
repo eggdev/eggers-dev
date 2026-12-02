@@ -6,7 +6,7 @@ export type Order<Row extends RecordRow> = {
   readonly direction: 'asc' | 'desc';
 };
 
-/** Keeps only the records whose field has this value, such as the notes of one space. */
+/** Keeps only the records whose field has this value, such as the projects of one role. */
 export type Where<Row extends RecordRow> = {
   readonly field: keyof Row & string;
   readonly equals: string;

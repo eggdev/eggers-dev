@@ -70,7 +70,7 @@ The protocol has three calls over one WebSocket for each organization, through
   that a trim did not drop an event of the backlog. So a client behind the
   trimmed log still gets `ServerBehind`. `packages/sync/service/feed-position.test.ts`,
   `packages/sync/service/feed-trim.test.ts` and
-  `apps/api/src/sender-position.test.ts` hold this.
+  `packages/sync/runtime/sender-position.server.test.ts` hold this.
 - A client at sync ID 0 holds at most part of a first load. Its `Pull` sends the snapshot of each
   loaded group in place of the deltas. With `pages`, a `Groups` message with
   the actor and no group comes before the first page. A group loads only with
@@ -145,7 +145,7 @@ the same, so loading the local database needs no decode.
    before it. So the sender's last sync ID passes its transaction, and the
    transaction stops waiting. The socket can drop before that delta. Then
    the next `Pull` ends its backlog with a delta at the head of the log, and
-   that delta passes the transaction too. `apps/api/src/sender-position.test.ts` holds this.
+   that delta passes the transaction too. `packages/sync/runtime/sender-position.server.test.ts` holds this.
 7. The client applies the delta to its confirmed records, then applies each
    pending local change again on top. This is the rebase. The pending changes
    write over the confirmed records and never into them. Then the pool
@@ -371,14 +371,17 @@ A load function says how a screen asks for the records of one group. A
 contract declares it with `load()`.
 
 ```ts
-export const notesOf = load('notes/of-space', noteRecord, spaceGroup);
+export const cardsOf = load('boards/cards-of-board', cardRecord, boardGroup);
 ```
+
+No contract of the product declares a load function today: each record is in
+an eager group, which loads at the start of a pull.
 
 A gate calls it through `useLoad` before it navigates:
 
 ```ts
-await open.load(notesOf, spaceId);
-open.navigate(`/notes?space=${encodeURIComponent(spaceId)}`);
+await open.load(cardsOf, boardId);
+open.navigate(`/boards?board=${encodeURIComponent(boardId)}`);
 ```
 
 - A loaded group resolves at once, offline too.
@@ -432,7 +435,7 @@ Some data comes from the server, not from a person: a count over many rows,
 or a result from a vendor. A screen never fetches it, and never computes it
 from a large list. The pattern:
 
-1. The contract declares the record, such as `spaceNoteCountRecord`.
+1. The contract declares the record, such as `pullRecord` of the jobs package.
 2. A job or a server change computes the value on the server, then commits
    the record. See [jobs and the outbox](./server.md#jobs-and-the-outbox).
 3. The record reaches each client of its sync group as a delta.
@@ -441,11 +444,12 @@ from a large list. The pattern:
 Put the record in the group of the records that it describes when every
 reader loads that group anyway. Give it its own group when a reader must not
 load the other records. For example, a dashboard that shows counts must not
-pull every note.
+pull every row that it counts.
 
-`packages/notes/jobs/count-notes.ts` and the count in the notes screen header
-show the pattern. The count is `undefined` until the first one arrives, so the
-screen shows nothing in its place.
+`packages/jobs/jobs/pull-boards.ts` and the Pull now control in
+`features/studio/components/watching-parts.tsx` show the pattern. The pull
+record is `undefined` until the first one arrives, so the screen reads it as
+not running.
 
 ## Add a command
 
@@ -460,7 +464,7 @@ screen shows nothing in its place.
    returns the changes it wrote. See
    [one door for each write](./authorization.md#one-door-for-each-write).
 4. Write one test for the accepted path and one for the rejected path, through
-   the Test Layers. See `packages/notes/commands/notes-commands.test.ts`.
+   the Test Layers. See `packages/bank/commands/bank-commands.test.ts`.
 
 ## What to read when changing it
 

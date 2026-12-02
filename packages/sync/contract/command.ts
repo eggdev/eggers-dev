@@ -9,22 +9,6 @@ export type Draft = {
   readonly remove: <Row extends RecordRow>(model: Model<Row>, id: string) => void;
 };
 
-/**
- * What a command offers to a caller that is not the person: an agent, or the
- * system. The words follow the tool annotations of MCP. A command that only a
- * live person may run says `'none'`.
- */
-export type Tool = {
-  /** What it does to what the person keeps: it adds, it changes, or it removes. */
-  readonly does: 'adds' | 'changes' | 'removes';
-  /** Whether a second call with the same input changes nothing more. */
-  readonly idempotent: boolean;
-  /** Whether it touches only the product's own data. A tool that reaches an outside service is open. */
-  readonly closed: boolean;
-  /** What the caller reads before it calls the tool. */
-  readonly says: string;
-};
-
 /** Whether the screen shows a command at once, or after the server confirms it. */
 export type Waits = 'local' | 'server';
 
@@ -47,8 +31,8 @@ export type BuiltInRefusal = (typeof builtInRefusals)[number];
 
 /**
  * One command, as a contract declares it: its name, the fields of its input,
- * whether it waits for the server, who may run it, the codes with which its
- * server half may refuse it, and what it offers as a tool. This is data. The
+ * whether it waits for the server, who may run it, and the codes with which
+ * its server half may refuse it. This is data. The
  * local change and the server change are code, in `commands/`.
  */
 export type CommandDeclaration<
@@ -70,7 +54,6 @@ export type CommandDeclaration<
    */
   readonly permission?: string;
   readonly refuses: ReadonlyArray<Refusal>;
-  readonly tool: Tool | 'none';
 };
 
 const commandName = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
@@ -78,8 +61,8 @@ const refusalCode = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 
 /**
  * Declares one command. No field has a default: each command says whether it
- * waits, who may run it, how it can be refused and what it offers as a tool.
- * The name is `<contract>/<command>`, such as `notes/rename`.
+ * waits, who may run it and how it can be refused.
+ * The name is `<contract>/<command>`, such as `bank/edit-role`.
  */
 export function command<
   const Name extends string,
@@ -95,12 +78,11 @@ export function command<
     readonly access: A;
     readonly permission?: string;
     readonly refuses: ReadonlyArray<Refusal>;
-    readonly tool: Tool | 'none';
   },
 ): CommandDeclaration<Name, F, W, A, Refusal> {
   if (!commandName.test(name)) {
     throw new Error(
-      `The command name "${name}" is not \`<contract>/<command>\` in kebab case, such as \`notes/rename\`.`,
+      `The command name "${name}" is not \`<contract>/<command>\` in kebab case, such as \`bank/edit-role\`.`,
     );
   }
   for (const code of definition.refuses) {

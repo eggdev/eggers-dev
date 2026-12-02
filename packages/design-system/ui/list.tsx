@@ -1,6 +1,5 @@
 import { cn, focusRingInset, pressable, pressOf } from '@repo/design-system/ui/cn';
 import type { LinkableProps } from '@repo/design-system/ui/cn';
-import { Text } from '@repo/design-system/ui/text';
 import type { ComponentProps, ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
@@ -53,32 +52,6 @@ export function ListHeader({ className, ...props }: ViewProps) {
         'min-h-11 flex-row items-center justify-between gap-2 border-x border-transparent px-4',
         className,
       )}
-      {...props}
-    />
-  );
-}
-
-/**
- * A line of text above or under a `List`, such as the line of an empty list
- * or an error. It starts on the line of the rows, as the header does.
- */
-export function ListNote({ className, ...props }: ComponentProps<typeof Text>) {
-  return (
-    <Text
-      variant="label"
-      tone="muted"
-      className={cn('border-x border-transparent px-4 font-normal', className)}
-      {...props}
-    />
-  );
-}
-
-/** One row of a `List`: at least 44 px tall, with its parts in a line. */
-export function ListItem({ className, ...props }: ViewProps) {
-  return (
-    <View
-      role="listitem"
-      className={cn('min-h-14 flex-row items-center gap-3 border-t border-line px-4', className)}
       {...props}
     />
   );

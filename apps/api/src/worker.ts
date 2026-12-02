@@ -70,8 +70,8 @@ export class Internal extends WorkerEntrypoint<Env> {
 }
 
 /**
- * The routes of the API Worker: the sync socket, the Home chat and the MCP
- * endpoint of the studio, which Access guards. Each request goes to the one
+ * The routes of the API Worker: the sync socket and the Home chat of the
+ * studio, which Access guards. Each request goes to the one
  * object, with the address of the visitor that Cloudflare saw.
  */
 export default {

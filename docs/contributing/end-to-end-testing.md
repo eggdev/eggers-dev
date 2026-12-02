@@ -164,19 +164,16 @@ artifacts.
 
 ## Agent and pool
 
-A journey reads what the app stores and calls what the app serves. It adds no hook to the app.
-Four helpers in `@repo/journeys/testing` do that:
+A journey reads what the app stores. It adds no hook to the app.
+Three helpers in `@repo/journeys/testing` do that:
 
 - `poolState(page)` reads the object pool that the page keeps in IndexedDB. It returns `undefined` when the pool is missing, and it never creates one.
-- `records(page, 'Note')` returns the records of one model in that pool.
+- `records(page, 'Role')` returns the records of one model in that pool.
 - `settled(page)` waits until each command that the page ran has its answer from the server.
-- `callTool(page, 'notes_create', input)` calls an agent tool as the organization of the page. It posts a JSON-RPC `tools/call` to `/mcp`, and it throws with the code and the reason when the tool refuses.
 
 A journey does not need the name of the page's database. `poolState` reads the
 one database that has the stores `records` and `transactions`. See
 [the pool helper](../../packages/journeys/testing/pool.ts).
-
-The [notes journey](../../features/notes/journeys/notes-sync.journey.ts) uses all four.
 
 ## Screen findings
 
@@ -195,14 +192,14 @@ steps come from the builders in `@repo/journeys/testing/steps`. The web run
 registers it as a Playwright test. The native run compiles it to a Maestro
 flow, so one journey runs on both platforms.
 
-`tool(declared, input)` takes a command declaration, such as `createNote` in `packages/notes/contract/notes.ts`. `holds(record, field, values)` takes a record declaration, such as `noteRecord`. Each builder reads the names and the types from the contract, so a rename or a wrong field fails the type check. A command with `tool: 'none'` throws when the journey file loads.
+`holds(record, field, values)` takes a record declaration, such as `roleRecord` in `packages/bank/contract/bank.ts`. It reads the names and the types from the contract, so a rename or a wrong field fails the type check.
 
 Each step is data. `open`, `tap`, `fill`, `submit`, `see`, `gone`, `offline`,
-`shot`, `tool`, `serverHolds` and `outcome` have a native form. `settled`, `holds`, `accessible`,
+`shot` and `outcome` have a native form. `settled`, `holds`, `accessible`,
 `advance` and a step on the second device have none. `serverHead` has none either, and
 it carries its own web-only mark. Mark such a step with `webOnly(...)`,
 and the native compile leaves it out. A step with no native form and no mark
-fails the compile, and the error names the step. A flow whose last `tap`, `fill`, `submit` or `tool` has no check after it on
+fails the compile, and the error names the step. A flow whose last `tap`, `fill` or `submit` has no check after it on
 the device fails too. A check is `see`, `gone` or `outcome`, and a flow with
 none proves nothing about the act. The compile is `toMaestro` in
 `tools/journeys/maestro.ts`. `tools/journeys/native.test.ts` runs it on a fake
@@ -268,22 +265,11 @@ refuses a web-only step with no reason, and a flow with no `see`, `gone` or
 `outcome` step. The run prints the reason of each step that it leaves out.
 `tools/journeys/maestro.test.ts` holds both rules.
 
-`serverHolds(load, id, field, values)` asks the list tool of a load function what
-the server holds for one group. It has the same form on web and on a device, and
-it asks again for a short time. On a device, a `see` after a `fill` matches the
-text that the flow typed. So `serverHolds` is the proof that the write left the
-device.
-
 `serverHead(path, head)` reads the HTML that the server sends for a path, with
 the cookies of the device. The browser parses it and runs no script. The step
 compares the status, the title, the description, the robots tag, the canonical
 address and the structured data with `head`. It proves what a search engine
 and a link preview read.
-
-A `tool` step calls `/mcp` on the API from the machine that drives the device, as
-the organization of the run. Maestro runs that call, so the write comes from
-outside the app. The `see` after it proves that the write reached the device
-through the server. A refusal of the tool fails the flow.
 
 The runner compiles each journey first. Maestro then reads each flow with
 `maestro check-syntax`, before a device is needed. A flow that Maestro cannot

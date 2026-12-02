@@ -10,19 +10,19 @@ test('product code may not assert a type, outside repo mappings and tests', asyn
     await lint(
       {
         'packages/sync/runtime/pool.ts': cast,
-        'packages/notes/ui/use-notes.ts': cast,
-        'features/notes/screens/notes-screen.tsx': cast,
+        'packages/polls/ui/use-polls.ts': cast,
+        'features/polls/screens/polls-screen.tsx': cast,
         'apps/web/src/main.tsx': cast,
         'apps/api/src/server.ts': cast,
-        'packages/notes/contract/notes.ts': asConst,
+        'packages/polls/contract/polls.ts': asConst,
       },
       ['typescript'],
     ),
   ).toEqual([
     'apps/api/src/server.ts typescript/consistent-type-assertions',
     'apps/web/src/main.tsx typescript/consistent-type-assertions',
-    'features/notes/screens/notes-screen.tsx typescript/consistent-type-assertions',
-    'packages/notes/ui/use-notes.ts typescript/consistent-type-assertions',
+    'features/polls/screens/polls-screen.tsx typescript/consistent-type-assertions',
+    'packages/polls/ui/use-polls.ts typescript/consistent-type-assertions',
     'packages/sync/runtime/pool.ts typescript/consistent-type-assertions',
   ]);
 });
@@ -31,9 +31,9 @@ test('a repo mapping, a testing helper, a test and tooling may assert a type', a
   expect(
     await lint(
       {
-        'packages/notes/repo/note.ts': cast,
-        'packages/notes/testing/notes.ts': cast,
-        'packages/notes/commands/notes-commands.test.ts': cast,
+        'packages/polls/repo/note.ts': cast,
+        'packages/polls/testing/polls.ts': cast,
+        'packages/polls/commands/polls-commands.test.ts': cast,
         'tools/check-x.ts': cast,
       },
       ['typescript'],

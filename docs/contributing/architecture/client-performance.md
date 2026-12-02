@@ -41,7 +41,7 @@ and module preloads, and each chunk that they import statically. The check
 counts the source modules of those chunks. A One build has no source maps, so
 the `chunkModules` plugin of `@repo/app-build` writes the modules of each chunk
 to `.vite/chunk-modules.json`. The budget is the count of the largest page,
-`notes.html`, and `budget` in `tools/check-bundle.ts` holds it. The check rejects a first screen over the budget, or one with a
+and `budget` in `tools/check-bundle.ts` holds it. The check rejects a first screen over the budget, or one with a
 module of Effect in it. `validate` runs it, so CI and the pre-push hook run it
 too.
 

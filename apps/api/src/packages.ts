@@ -3,14 +3,6 @@ import { accessServer } from '@repo/access/runtime/server.server';
 import { bankServer } from '@repo/bank/runtime/server.server';
 import { chatServer } from '@repo/chat/runtime/server.server';
 import { jobsServer } from '@repo/jobs/runtime/server.server';
-import { notesServer } from '@repo/notes/runtime/server.server';
 import { profileServer } from '@repo/profile/runtime/server.server';
 
-export const packages = [
-  accessServer,
-  bankServer,
-  chatServer,
-  jobsServer,
-  notesServer,
-  profileServer,
-];
+export const packages = [accessServer, bankServer, chatServer, jobsServer, profileServer];

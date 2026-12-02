@@ -22,10 +22,13 @@ package's `repo/migrations.ts` imports each `migration.sql` as text and
 exports them by folder name. After `db-generate`, add the new folder there:
 
 ```ts
-import init from '@repo/notes/repo/migrations/20261201022859_init/migration.sql';
-import tags from '@repo/notes/repo/migrations/20261210120000_tags/migration.sql';
+import init from '@repo/bank/repo/migrations/20261201022857_init/migration.sql';
+import website from '@repo/bank/repo/migrations/20261201164927_role_website/migration.sql';
 
-export const migrations = { '20261201022859_init': init, '20261210120000_tags': tags };
+export const migrations = {
+  '20261201022857_init': init,
+  '20261201164927_role_website': website,
+};
 ```
 
 Wrangler imports a `.sql` file as text by default. Bun does with the

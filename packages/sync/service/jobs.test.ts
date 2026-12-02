@@ -14,7 +14,7 @@ const context: JobContext = {
   commit: () => Effect.succeed(0),
 };
 
-const countDeclaration = job('notes/count', { payload: { spaceId: 'string' } });
+const countDeclaration = job('drafts/count', { payload: { spaceId: 'string' } });
 const count = defineJob(countDeclaration, () => Effect.void);
 
 test('a job runs on a payload that matches its declaration, and fails on one that does not', async () => {
@@ -22,12 +22,12 @@ test('a job runs on a payload that matches its declaration, and fails on one tha
   expect(ran).toBeUndefined();
   const failure = await Effect.runPromise(Effect.flip(count.execute({ spaceId: 1 }, context)));
   expect(failure).toBeInstanceOf(JobPayloadMismatch);
-  expect(failure).toMatchObject({ _tag: 'JobPayloadMismatch', job: 'notes/count' });
+  expect(failure).toMatchObject({ _tag: 'JobPayloadMismatch', job: 'drafts/count' });
 });
 
 test('a job encodes its payload as the payload itself, since it is plain JSON', () => {
   expect(count.encode({ spaceId: 'general' })).toEqual({ spaceId: 'general' });
-  expect(count.name).toBe('notes/count');
+  expect(count.name).toBe('drafts/count');
 });
 
 afterAll(removeTypeFixtures);
@@ -38,7 +38,7 @@ import { Outbox, defineJob } from '@repo/sync/service/jobs';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Effect } from 'effect';
 
-const countDeclaration = job('notes/count', { payload: { spaceId: 'string' } });
+const countDeclaration = job('drafts/count', { payload: { spaceId: 'string' } });
 const count = defineJob(countDeclaration, () => Effect.void);
 export const wrongPayload = (db: DrizzleDatabase) =>
   Effect.gen(function* () {

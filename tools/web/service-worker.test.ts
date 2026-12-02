@@ -38,22 +38,22 @@ test('the built files are each file to serve, without build data and the worker 
   const files = await inRepo(
     {
       'index.html': '',
-      'notes.html': '',
+      'polls.html': '',
       'assets/entry-a.js': '',
       '.vite/manifest.json': '{}',
       'sw.js': '',
     },
     (dist) => builtFiles(dist).toSorted(),
   );
-  expect(files).toEqual(['assets/entry-a.js', 'index.html', 'notes.html']);
+  expect(files).toEqual(['assets/entry-a.js', 'index.html', 'polls.html']);
 });
 
 test('the precache list holds each page and file of the build once, and `/` for the home page', () => {
-  expect(precacheList(['index.html', 'notes.html', 'assets/entry-a.js'])).toEqual([
+  expect(precacheList(['index.html', 'polls.html', 'assets/entry-a.js'])).toEqual([
     '/',
     '/assets/entry-a.js',
     '/index.html',
-    '/notes.html',
+    '/polls.html',
   ]);
   expect(precacheList(['assets/entry-a.js'])).toEqual(['/assets/entry-a.js']);
 });
@@ -70,11 +70,11 @@ test('a new build gets a new cache name, and the worker caches the list it was g
 });
 
 test('a navigation gets the page of its path, or the home page', () => {
-  const urls = ['/', '/index.html', '/notes.html', '/team/index.html'];
+  const urls = ['/', '/index.html', '/polls.html', '/team/index.html'];
   expect(serviceWorkerSource(urls)).toContain('pageFor(urls, url.pathname)');
   expect(
-    ['/', '/notes', '/notes/', '/team', '/missing'].map((path) => pageFor(urls, path)),
-  ).toEqual(['/index.html', '/notes.html', '/notes.html', '/team/index.html', '/index.html']);
+    ['/', '/polls', '/polls/', '/team', '/missing'].map((path) => pageFor(urls, path)),
+  ).toEqual(['/index.html', '/polls.html', '/polls.html', '/team/index.html', '/index.html']);
 });
 
 test('the build writes the sync chunks into the boot script, and needs the marker', () => {
@@ -122,7 +122,7 @@ test('a file that fails to cache leaves the rest of the build cached', async () 
   };
   const results = await precache(
     cache,
-    ['/assets/a.js', '/studio/index.html', '/missing.js', '/notes.html'],
+    ['/assets/a.js', '/studio/index.html', '/missing.js', '/polls.html'],
     fakeGet,
   );
   expect(results.map((result) => result.status)).toEqual([
@@ -131,5 +131,5 @@ test('a file that fails to cache leaves the rest of the build cached', async () 
     'rejected',
     'fulfilled',
   ]);
-  expect(stored).toEqual(['/assets/a.js', '/notes.html']);
+  expect(stored).toEqual(['/assets/a.js', '/polls.html']);
 });

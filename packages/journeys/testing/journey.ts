@@ -6,7 +6,6 @@ import { outcomes } from '@repo/journeys/testing/outcome';
 import { records, settled } from '@repo/journeys/testing/pool';
 import type { PoolRow } from '@repo/journeys/testing/pool';
 import { test } from '@repo/journeys/testing/test';
-import { callTool } from '@repo/journeys/testing/tools';
 import { snap } from '@repo/journeys/testing/visual';
 import type { Device, JourneyData, ServerHead, Step, Target } from '@repo/journeys/types/steps';
 
@@ -60,28 +59,6 @@ function locate(page: Page, target: Target) {
 function valueText(row: PoolRow, field: string): string {
   const value = row[field];
   return typeof value === 'string' ? value : JSON.stringify(value);
-}
-
-/** The most records that one answer of a list tool holds. */
-const onePage = 200;
-
-/**
- * The values of one field that the server holds for a group, sorted. The
- * runner asks the list tool of the load function, as an agent does.
- */
-async function serverValues(
-  page: Page,
-  step: Extract<Step, { do: 'server-holds' }>,
-): Promise<Array<string>> {
-  const answer = await callTool(page, step.tool, { id: step.id, limit: onePage });
-  const items: Array<unknown> = Array.isArray(answer.items) ? answer.items : [];
-  return items
-    .map((item) => {
-      const value: unknown =
-        typeof item === 'object' && item !== null ? Reflect.get(item, step.field) : undefined;
-      return typeof value === 'string' ? value : JSON.stringify(value);
-    })
-    .toSorted();
 }
 
 /**
@@ -212,13 +189,8 @@ async function runStep(
     await page.context().setOffline(step.offline);
   } else if (step.do === 'advance') {
     await page.context().clock.fastForward(step.ms);
-  } else if (step.do === 'tool') {
-    await callTool(page, step.name, step.input);
   } else if (step.do === 'settled') {
     await settled(page);
-  } else if (step.do === 'server-holds') {
-    // A write of the device reaches the server a moment later, so the runner asks again until it matches.
-    await expect.poll(() => serverValues(page, step)).toEqual([...step.values].toSorted());
   } else if (step.do === 'holds') {
     const rows = await records(page, step.model);
     const values = rows.map((row) => valueText(row, step.field));

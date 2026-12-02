@@ -71,7 +71,7 @@ column `show_in_search` defaults to true, so an older row shows in search.
 
 The studio writes it with one command, `profile/edit`. The input names only
 the fields that change, so two edits of two fields both stand. Any actor of the
-organization may run it. The command offers no agent tool. The checks of each
+organization may run it. The checks of each
 field are in `packages/profile/contract/checks.ts`. The studio and the server
 both run them.
 

@@ -66,46 +66,6 @@
         ]
       ]
     },
-    "notes-sync": {
-      "platform": "web",
-      "role": "the dev actor on two browser contexts, against dev servers that the runner reuses or starts and stops",
-      "paths": [
-        "features/notes/**",
-        "packages/notes/**",
-        "packages/sync/**",
-        "apps/app/**",
-        "apps/api/**",
-        "packages/access/**",
-        "packages/identity/**",
-        "packages/profile/**",
-        "packages/bank/**",
-        "packages/jobs/**",
-        "packages/model/**",
-        "packages/chat/**",
-        "packages/design-system/**",
-        "packages/app-build/**",
-        "packages/journeys/**",
-        "tools/journeys/**",
-        "tools/dev.ts"
-      ],
-      "ownsStack": true,
-      "timeoutSeconds": 300,
-      "artifactPaths": [
-        "test-results/journeys",
-        "test-results/visual"
-      ],
-      "commands": [
-        [
-          "mise",
-          "exec",
-          "--",
-          "bun",
-          "run",
-          "journey",
-          "notes-sync"
-        ]
-      ]
-    },
     "studio-open": {
       "platform": "web",
       "role": "the dev actor in one browser context, against the dev servers",

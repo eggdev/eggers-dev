@@ -8,8 +8,8 @@ import type { PublicPage } from '@features/public-page/components/public-page-so
  */
 
 /**
- * The rules for each crawler: the public page is open, and the studio and
- * the example notes route are not. `/` stays open even when the owner hides
+ * The rules for each crawler: the public page is open, and the studio is
+ * not. `/` stays open even when the owner hides
  * the page from search: a crawler that may not read the page never sees its
  * `noindex`, and may still list the bare address. `/studio` with no slash also covers each
  * address under it. The sitemap needs an absolute address, so it is left out
@@ -20,7 +20,6 @@ export function robotsTxt(origin: string | null): string {
     'User-agent: *',
     'Allow: /',
     'Disallow: /studio',
-    'Disallow: /notes',
     ...(origin ? ['', `Sitemap: ${origin}/sitemap.xml`] : []),
   ];
   return `${lines.join('\n')}\n`;

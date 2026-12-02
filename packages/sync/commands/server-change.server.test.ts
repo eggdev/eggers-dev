@@ -32,14 +32,12 @@ const pay = command('fixture/pay', {
   waits: 'server',
   access: 'organization',
   refuses: ['card-declined'],
-  tool: 'none',
 });
 const move = command('fixture/move', {
   input: { id: 'string' },
   waits: 'local',
   access: 'group',
   refuses: [],
-  tool: 'none',
 });
 const order = record('Order', {
   fields: {
@@ -104,7 +102,6 @@ export const noAccess = command('fixture/open', {
   input: {},
   waits: 'server',
   refuses: [],
-  tool: 'none',
 });
 export const badStatus: Order = { id: 'o1', status: 'void', lines: [], note: null };
 export const badLine: Order = { id: 'o1', status: 'draft', lines: [{ label: 'x', cents: 'many' }] };
@@ -131,7 +128,6 @@ const rename = command('cards/rename', {
   waits: 'local',
   access: 'group',
   refuses: ['title-taken'],
-  tool: 'none',
 });
 
 /** A `SyncGroups` that lets the actor use only the group `space:open`. */
@@ -196,7 +192,6 @@ const publish = command('cards/publish', {
   access: 'group',
   permission: 'project:publish',
   refuses: [],
-  tool: 'none',
 });
 const publishChange = serverChange(publish, {
   group: (input) => Effect.succeed(`space:${input.id}`),
@@ -249,7 +244,6 @@ const file = command('cards/file', {
   waits: 'server',
   access: 'group',
   refuses: [],
-  tool: 'none',
 });
 const cards = defineContract('cards', { records: [card], commands: [file], loads: [] });
 const fileInput = { id: 'c1', spaceId: 'open', title: 'A' };
@@ -329,9 +323,8 @@ const note = command('cards/note', {
   waits: 'server',
   access: 'organization',
   refuses: [],
-  tool: 'none',
 });
-const noteServer = serverChange(note, {
+const noteHalf = serverChange(note, {
   run: () =>
     Effect.succeed([
       {
@@ -345,5 +338,5 @@ const noteServer = serverChange(note, {
 });
 
 test('an organization command may write a change of a smaller group of its organization', async () => {
-  expect(await runGuarded(noteServer, { id: 'n1' })).toMatchObject({ _tag: 'Success' });
+  expect(await runGuarded(noteHalf, { id: 'n1' })).toMatchObject({ _tag: 'Success' });
 }, 30_000);

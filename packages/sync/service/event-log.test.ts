@@ -9,7 +9,7 @@ import { EventLog, eventLog } from '@repo/sync/service/event-log';
 import { DatabaseTest } from '@repo/sync/testing/database';
 import type { Change } from '@repo/sync/types/protocol';
 import { sql } from 'drizzle-orm';
-import { Cause, Effect, Exit, Layer, PubSub } from 'effect';
+import { Cause, Effect, Exit, Layer, PubSub, Stream } from 'effect';
 
 /** A card of the organization, so each change of `Card` fits a declared record. */
 const cardRecord = record('Card', {
@@ -213,4 +213,41 @@ test('a delete of a declared model commits', async () => {
     }),
   );
   expect(ids).toEqual([1, 2]);
+});
+
+/** A record of a package that a later build removed, as the notes of the template were. */
+const removedRecord = record('Note', {
+  fields: { id: 'string', title: 'string' },
+  groups: [organizationGroup.ofScope],
+});
+const removed = defineContract('notes', { records: [removedRecord], commands: [], loads: [] });
+const removedChange = (id: string): Change => ({ ...change(id), model: 'Note' });
+
+test('the backlog and the snapshot leave out each change of a model that no contract declares any more', async () => {
+  const read = await Effect.runPromise(
+    Effect.gen(function* () {
+      // An older build declared notes and wrote them to the log and the records.
+      yield* Effect.gen(function* () {
+        const log = yield* EventLog;
+        yield* log.commit('org-a', 't1', () => Effect.succeed([change('a'), removedChange('n1')]));
+        yield* log.commit('org-a', 't2', () => Effect.succeed([removedChange('n2')]));
+      }).pipe(Effect.provide(eventLog([cards, removed])));
+      // This build declares only cards, over the same database.
+      return yield* Effect.gen(function* () {
+        const log = yield* EventLog;
+        const groups = new Set(['org:a']);
+        const backlog = yield* Stream.runCollect(log.backlog('org-a', 0, groups));
+        const snapshot = yield* Stream.runCollect(log.snapshot('org-a', 'org:a'));
+        const head = yield* log.head('org-a');
+        return { backlog, snapshot, head };
+      }).pipe(Effect.provide(eventLog([cards])));
+    }).pipe(Effect.provide(DatabaseTest())),
+  );
+  expect(read.head).toBe(2);
+  expect(read.backlog).toEqual([
+    { deltas: [{ syncId: 1, transactionId: 't1', changes: [change('a')] }], last: 2 },
+  ]);
+  expect(read.snapshot).toEqual([
+    { deltas: [{ syncId: 1, transactionId: null, changes: [change('a')] }], more: false },
+  ]);
 });

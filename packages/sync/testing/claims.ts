@@ -21,10 +21,10 @@ import { seededFor } from '@repo/sync/testing/seeded';
 import type { Random } from '@repo/sync/testing/seeded';
 
 /**
- * The proof of the claims of a contract. A command claims what it `does`,
- * whether it is `idempotent`, and the limits of each input field. This runs
- * each command on an object pool with inputs made from its declared fields,
- * and checks each claim that a machine can decide. The claims stay in the
+ * The proof of the claims of a contract. A command claims that it takes each
+ * input that fits its declared fields, and refuses each input past a limit.
+ * This runs each command on an object pool with inputs made from its declared
+ * fields, and checks each claim that a machine can decide. The claims stay in the
  * contract: nothing here lists them. See
  * https://github.com/eggdev/clutch/blob/main/docs/contributing/architecture/contract.md#claims.
  */
@@ -34,8 +34,6 @@ const runTime = '2026-01-01T00:00:00.000Z';
 
 /** The claims that this proof does not check, by field of the declaration. */
 const notChecked = {
-  closed: 'whether it reaches an outside service is not visible on the pool',
-  says: 'it is words for a reader',
   refuses: 'only the server half refuses with a code',
   access: 'only the server decides who may run it',
   permission: 'only the server reads the role of the actor',
@@ -134,24 +132,6 @@ function runWith(
 
 const refusedAt = (pool: Pool, id: string) => pool.lastRejection()?.transactionId === id;
 
-/** Whether one run broke the claim that `does` makes, and whether the run acted at all. */
-function doesHolds(does: 'adds' | 'changes' | 'removes', effect: Effect) {
-  switch (does) {
-    case 'adds': {
-      return {
-        broken: effect.changed.length + effect.removed.length > 0,
-        acted: effect.added.length > 0,
-      };
-    }
-    case 'changes': {
-      return { broken: effect.removed.length > 0, acted: effect.changed.length > 0 };
-    }
-    case 'removes': {
-      return { broken: effect.added.length > 0, acted: effect.removed.length > 0 };
-    }
-  }
-}
-
 type Checker = {
   readonly fail: (claim: string, run: number, input: unknown, why: string) => void;
   /** Fails the claim with an error that a run threw. A `NoValidInputError` stops the command instead. */
@@ -198,76 +178,19 @@ function proveLimits(random: Random, proven: Proven, command: CommandDeclaration
   check.checked.push(`${command.name}: limits of each input field (${count} inputs)`);
 }
 
-/**
- * Where one run is. The run sets the claim that it checks and the input of
- * that claim before each step, so an error that it throws names both.
- */
-type Progress = { claim: string; input: Readonly<Record<string, unknown>>; acted: boolean };
-
-/**
- * One run of a valid input on a new pool. It checks `does`, and for an
- * idempotent command it runs the same input again. It returns whether the
- * pool refused the first run, and each broken claim through `check`.
- */
+/** Whether the pool takes one valid input on a new pool, or refuses it. */
 function proveRun(
   random: Random,
   proven: Proven,
   command: CommandDeclaration,
-  run: number,
-  progress: Progress,
-  check: Checker,
+  input: Readonly<Record<string, unknown>>,
 ): 'refused' | 'taken' {
-  const { tool } = command;
-  const { input } = progress;
   const pool = poolWithRecords(random, proven);
-  const before = viewOf(pool, proven.contract);
-  const first = runWith(pool, command, input);
-  if (refusedAt(pool, first) || !pool.isPending(first)) {
-    return 'refused';
-  }
-  const once = viewOf(pool, proven.contract);
-  if (command.waits !== 'local' || tool === 'none') {
-    return 'taken';
-  }
-  progress.claim = `does: ${tool.does}`;
-  const effect = effectOf(before, once);
-  const does = doesHolds(tool.does, effect);
-  progress.acted ||= does.acted;
-  if (does.broken) {
-    check.fail(progress.claim, run, input, described(effect));
-  }
-  if (tool.idempotent) {
-    // The same input is the input with the stamps that the first run filled.
-    const saved = pool.snapshot().pending.find((transaction) => transaction.id === first)?.input;
-    const filled =
-      typeof saved === 'object' && saved !== null
-        ? Object.fromEntries(Object.entries(saved))
-        : input;
-    progress.claim = 'idempotent';
-    progress.input = filled;
-    const second = runWith(pool, command, filled);
-    const again = effectOf(once, viewOf(pool, proven.contract));
-    if (refusedAt(pool, second) || !pool.isPending(second)) {
-      // A refused run changes nothing, so it proves nothing about a repeat.
-      check.fail(
-        'idempotent',
-        run,
-        filled,
-        'the pool refused a second run of the same input, so the claim is not proven',
-      );
-    } else if (!isEmpty(again)) {
-      check.fail(
-        'idempotent',
-        run,
-        filled,
-        `a second run of the same input changed the records: ${described(again)}`,
-      );
-    }
-  }
-  return 'taken';
+  const id = runWith(pool, command, input);
+  return refusedAt(pool, id) || !pool.isPending(id) ? 'refused' : 'taken';
 }
 
-/** Runs valid inputs, and checks `does` and `idempotent` on the local change of the command. */
+/** Runs valid inputs, and checks that the pool takes each one. */
 function proveRuns(
   random: Random,
   proven: Proven,
@@ -275,13 +198,10 @@ function proveRuns(
   runs: number,
   check: Checker,
 ) {
-  const { tool } = command;
-  let acted = false;
   for (let run = 1; run <= runs; run += 1) {
     const input = validInput(random, command.input);
-    const progress: Progress = { claim: 'valid input', input, acted: false };
     try {
-      if (proveRun(random, proven, command, run, progress, check) === 'refused') {
+      if (proveRun(random, proven, command, input) === 'refused') {
         check.fail(
           'valid input',
           run,
@@ -291,29 +211,10 @@ function proveRuns(
         return;
       }
     } catch (error) {
-      check.threw(progress.claim, run, progress.input, error);
+      check.threw('valid input', run, input, error);
     }
-    acted ||= progress.acted;
   }
   check.checked.push(`${command.name}: a valid input is taken (${runs} runs)`);
-  if (command.waits === 'local' && tool !== 'none') {
-    if (!acted) {
-      check.fail(
-        `does: ${tool.does}`,
-        runs,
-        null,
-        `no generated input made it ${tool.does.replace(/s$/u, '')} a record, so the claim is not proven. Give its input fields kinds from which the proof can make such an input`,
-      );
-    }
-    check.checked.push(`${command.name}: does ${tool.does} (${runs} runs)`);
-    if (tool.idempotent) {
-      check.checked.push(`${command.name}: idempotent (${runs} runs)`);
-    }
-  } else if (tool !== 'none') {
-    check.unchecked.push(
-      `${command.name}: does and idempotent, because it waits for the server and has no local change`,
-    );
-  }
 }
 
 /**
@@ -375,7 +276,7 @@ export function proveClaims(
       );
     }
     for (const [field, why] of Object.entries(notChecked)) {
-      if (field in command || (command.tool !== 'none' && field in command.tool)) {
+      if (field in command) {
         check.unchecked.push(`${command.name}: ${field}, because ${why}`);
       }
     }

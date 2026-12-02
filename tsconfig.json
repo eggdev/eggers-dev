@@ -16,12 +16,6 @@
       "path": "./packages/identity"
     },
     {
-      "path": "./features/notes"
-    },
-    {
-      "path": "./packages/notes"
-    },
-    {
       "path": "./packages/sync"
     },
     {
