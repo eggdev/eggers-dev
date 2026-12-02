@@ -81,6 +81,11 @@ export function saveSource(db: DrizzleDatabase, row: SourceRow) {
     .pipe(Effect.flatMap(storedRow(getTableName(jobsSources))));
 }
 
+/** The preferences of each organization that has set them. X writes whether it has its key for each. */
+export function allPreferences(db: DrizzleDatabase) {
+  return db.select().from(jobsPreferences);
+}
+
 /**
  * Each organization whose preferences hold a title word, with those
  * preferences. A source reads only for these: with no title word, it would

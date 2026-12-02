@@ -40,6 +40,11 @@ const api = 'https://hn.algolia.com/api/v1/search_by_date';
 const perPage = 1000;
 /** Pages one read takes at most. A thread holds a few hundred top-level comments. */
 const mostPages = 3;
+/**
+ * How long the search may take to answer. It often takes 8 to 17 seconds,
+ * past the 10 of a job board, and an alarm has minutes for it.
+ */
+const answerWithin = '30 seconds';
 
 const stories = Schema.Struct({
   hits: Schema.Array(
@@ -99,7 +104,11 @@ const unreadable = (detail: string) =>
   Effect.fail(new BoardUnread({ problem: 'unreadable', detail }));
 
 export const HackerNewsLive = Layer.succeed(HackerNews)({
-  latestThread: readJson(`${api}?tags=story,author_whoishiring&hitsPerPage=10`).pipe(
+  latestThread: readJson(
+    `${api}?tags=story,author_whoishiring&hitsPerPage=10`,
+    {},
+    answerWithin,
+  ).pipe(
     Effect.flatMap((json) => {
       const thread = threadOf(json);
       return thread === null ? unreadable('Hacker News sent no stories.') : Effect.succeed(thread);
@@ -110,7 +119,7 @@ export const HackerNewsLive = Layer.succeed(HackerNews)({
       const found: Array<HnComment> = [];
       for (let page = 0; page < mostPages; page += 1) {
         const url = `${api}?tags=comment,story_${thread.id}&numericFilters=created_at_i>${Math.floor(after)}&hitsPerPage=${perPage}&page=${page}`;
-        const read = commentsOf(thread, yield* readJson(url));
+        const read = commentsOf(thread, yield* readJson(url, {}, answerWithin));
         if (read === null) {
           return yield* unreadable('Hacker News sent comments in another shape.');
         }

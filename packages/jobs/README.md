@@ -14,7 +14,7 @@ The watched companies, the preferences, the hourly pull of job boards, the jobs 
 - `service/job-boards.ts` calls the public API of each board. `service/postings.ts` reads its JSON, and `service/posting-details.ts` the time, the workplace, the employment and the pay of a posting.
 - `service/html-text.ts` turns the HTML of a posting into plain text.
 
-See [the owner reviews jobs](../../docs/contributing/architecture/owner-reviews-jobs.md).
+See [the owner reviews jobs](../../docs/contributing/architecture/owner-reviews-jobs.md) and [job sources](../../docs/contributing/architecture/job-sources.md).
 
 This package has these sections: `contract/`, `types/`, `commands/`, `repo/`, `service/`, `jobs/`, `runtime/`, `ui/`, `testing/`. See
 [package sections](../../docs/contributing/architecture/index.md) for what each

@@ -140,6 +140,9 @@ The user journeys walk each user through the screens, one page each:
   you change the public page or the public chat
 - [The owner reviews jobs](./owner-reviews-jobs.md): open it before you change
   the hourly pull, the jobs list or the fit rating
+- [Job sources](./job-sources.md): open it before you change the board
+  catalog, the Hacker News or X source, their limits or how a posting shows
+  once
 - [The owner gets a resume](./owner-gets-a-resume.md): open it before you
   change how the studio writes a resume
 - [A stranger reaches the studio](./stranger-reaches-the-studio.md): open it

@@ -48,11 +48,12 @@ test('a deploy whose steps all pass exits 0', async () => {
   ).toBe(0);
 });
 
-test('the required secrets come from the config of the API Worker: the three of Access, and no model key with Workers AI', async () => {
+test('the required secrets come from the config of the API Worker: the three of Access and the X token, and no model key with Workers AI', async () => {
   expect(requiredSecrets(await Bun.file('apps/api/wrangler.jsonc').text())).toEqual([
     'ACCESS_TEAM_DOMAIN',
     'ACCESS_AUD',
     'ACCESS_OWNER_EMAIL',
+    'X_BEARER_TOKEN',
   ]);
 });
 

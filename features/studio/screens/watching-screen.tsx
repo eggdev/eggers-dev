@@ -4,7 +4,7 @@ import { FormSection } from '@features/studio/components/bank-parts';
 import { readStatus } from '@features/studio/components/job-parts';
 import { detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
-import { Preferences, PullPanel } from '@features/studio/components/watching-parts';
+import { Preferences, PullPanel, SourcesPanel } from '@features/studio/components/watching-parts';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
@@ -19,7 +19,7 @@ import {
 } from '@repo/jobs/contract/boards';
 import { addCompany, editCompany, jobsLimits, removeCompany } from '@repo/jobs/contract/jobs';
 import type { Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
-import { useCompanies, usePull } from '@repo/jobs/ui/use-jobs';
+import { useCompanies, useJobs, usePull } from '@repo/jobs/ui/use-jobs';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -201,13 +201,15 @@ function AddCompany({
 }
 
 /**
- * Watching: the companies whose job boards the studio reads each hour, and
- * the preferences that decide which postings become jobs. "Pull now" reads
- * every board at once. Each company says when its board was last read and
- * what it gave, or why it could not be read.
+ * Watching: the companies whose job boards the studio reads each hour, the
+ * sources that find jobs past them, and the preferences that decide which
+ * postings become jobs. "Pull now" reads every watched board at once. Each
+ * company and source says when it was last read and what it gave, or why it
+ * could not be read.
  */
 export function WatchingScreen() {
   const companies = useCompanies();
+  const jobs = useJobs();
   const pull = usePull();
   const { PlaceScreen } = useStudioRouter();
   const saving = useSaving();
@@ -221,8 +223,8 @@ export function WatchingScreen() {
     >
       <View className="gap-1">
         <Text variant="caption" tone="muted" className="text-pretty">
-          The studio reads only the job boards you list here, and never searches job boards at
-          large.
+          The studio reads the job boards of your watched companies each hour, and the sources below
+          once a day or more, within their limits.
         </Text>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
@@ -252,6 +254,7 @@ export function WatchingScreen() {
           <AddCompany companies={companies} track={saving.track} />
         </View>
       </FormSection>
+      <SourcesPanel jobs={jobs} track={saving.track} />
       <Preferences track={saving.track} />
     </PlaceScreen>
   );

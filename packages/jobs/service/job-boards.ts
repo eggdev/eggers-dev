@@ -3,6 +3,7 @@ import { boardApiUrl, onePostingOf, postingApiUrl, postingsOf } from '@repo/jobs
 import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Context, Effect, Layer } from 'effect';
+import type { Duration } from 'effect';
 
 /**
  * The job boards, as the pull reads them: the postings of one board, or one
@@ -45,7 +46,11 @@ function problemOfStatus(status: number): BoardUnread['problem'] {
  * a time limit, no redirect and a size limit. The address is built from a
  * board name, on the fixed host of its provider.
  */
-export function readJson(url: string, headers: Record<string, string> = {}) {
+export function readJson(
+  url: string,
+  headers: Record<string, string> = {},
+  within: Duration.Input = answerWithin,
+) {
   return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: (signal) =>
@@ -79,7 +84,7 @@ export function readJson(url: string, headers: Record<string, string> = {}) {
     });
   }).pipe(
     Effect.timeoutOrElse({
-      duration: answerWithin,
+      duration: within,
       orElse: () => Effect.fail(unread('no-answer', `${url} did not answer in time.`)),
     }),
   );

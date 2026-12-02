@@ -14,12 +14,7 @@ import {
 } from '@repo/jobs/jobs/discovered';
 import type { Found } from '@repo/jobs/jobs/discovered';
 import { companiesOf } from '@repo/jobs/repo/jobs';
-import {
-  findSource,
-  organizationsWithTitleWords,
-  saveSource,
-  sourceChange,
-} from '@repo/jobs/repo/sources';
+import { findSource, allPreferences, saveSource, sourceChange } from '@repo/jobs/repo/sources';
 import { Catalog } from '@repo/jobs/service/catalog';
 import { plainText } from '@repo/jobs/service/html-text';
 import { JobBoards } from '@repo/jobs/service/job-boards';
@@ -220,10 +215,13 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
   });
 }
 
-/** One read of X, for each organization whose preferences hold a title word. */
+/**
+ * One read of X, for each organization with preferences: it writes whether
+ * the server has X's key, and searches only with a title word.
+ */
 export const readX = defineJob(readXJob, (_payload, { jobId }) =>
   Effect.gen(function* () {
-    for (const preferences of yield* organizationsWithTitleWords(yield* Database)) {
+    for (const preferences of yield* allPreferences(yield* Database)) {
       yield* readFor(preferences.organizationId, preferences, jobId).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)

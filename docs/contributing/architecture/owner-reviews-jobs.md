@@ -1,18 +1,20 @@
 # Journey: the owner reviews jobs
 
-The studio pulls jobs from the job boards of watched companies every hour.
-The owner reviews them in the studio, sets the stage of each job, adds a job
+The studio pulls jobs from the job boards of watched companies every hour,
+and finds more past them: a catalog of public job boards, the Hacker News
+"Who is hiring?" thread and hiring posts on X. The owner reviews them in the
+studio, sets the stage of each job, adds a job
 by hand, and tracks each application: how they applied, the follow-up, the
 contacts and notes. The owner edits every part of jobs by hand, with no chat.
 
-| Question      | Answer                                                                           |
-| ------------- | -------------------------------------------------------------------------------- |
-| User          | The owner                                                                        |
-| Arrives from  | The Jobs place of the studio, or Home through "Show new jobs" or "Add a job"     |
-| Goal          | Find the jobs worth the effort, and keep track of each one                       |
-| Features      | Home, jobs                                                                       |
-| Messages sent | None. A job shows in the studio. It sends no email, push or text                 |
-| Needs         | An hourly schedule, a read of each watched job board, the model, the sync engine |
+| Question      | Answer                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| User          | The owner                                                                                     |
+| Arrives from  | The Jobs place of the studio, or Home through "Show new jobs" or "Add a job"                  |
+| Goal          | Find the jobs worth the effort, and keep track of each one                                    |
+| Features      | Home, jobs                                                                                    |
+| Messages sent | None. A job shows in the studio. It sends no email, push or text                              |
+| Needs         | An hourly schedule, a read of each watched job board, the sources, the model, the sync engine |
 
 ## Screens
 
@@ -25,20 +27,26 @@ contacts and notes. The owner edits every part of jobs by hand, with no chat.
 3. **The preferences.** Words that a title must hold, words that rule a title
    out, places to accept, a switch for remote jobs, and companies to leave
    out. Each list saves as the owner types. Empty lists keep every job.
-4. **The hourly pull.** Every hour the server reads the board of each watched
+4. **Past your watched companies.** The watching screen lists the board
+   catalog, Hacker News and X. Each has its switch, what it reads and its
+   limit, its last read and the jobs it found that are in the list; the
+   catalog counts the boards read today, and X the posts read today out of 50. A source with no title words reads nothing, and X without its key says
+   it is off. [Job sources](./job-sources.md) holds their rules.
+5. **The hourly pull.** Every hour the server reads the board of each watched
    company, so a new posting reaches the owner while an application is among
    the first. It keeps the postings that suit the preferences, as jobs at
    Found.
-5. **"Pull now".** The button on the watching screen starts a pull at once.
+6. **"Pull now".** The button on the watching screen starts a pull at once.
    It stays off while a pull runs. A line counts the boards read so far.
-6. **The jobs list.** Each row shows the title, the company, the place, its
+7. **The jobs list.** Each row shows the title, the company, the place, its
    age and its stage. The age is "Posted 5h ago" from the board's own time,
    "Seen 5h ago" when the board gives none, and "Added 5h ago" for a typed
    job. A rated job also shows its score and its recommendation, such as
    "7/10 · Apply". A posting under 72 hours old that the owner has not
    applied for is marked "Fresh"; a deadline ahead says "Closes 12 Dec"; a
    follow-up that is due says "Follow-up due", and a line above the list
-   counts them and opens Applications.
+   counts them and opens Applications. A job that a source found carries a
+   small label: "Catalog", "HN" or "X".
    **The order.** Best fit is the default, and "Newest" switches it; the
    address keeps the choice (`?order=newest`). Best fit ranks a job by its
    score when it has a rating to show. A job with none (no rating, or a
@@ -48,31 +56,33 @@ contacts and notes. The owner edits every part of jobs by hand, with no chat.
    the newest, by the posting's time, else the time the studio saw it.
    `orderedJobs` in `features/studio/components/jobs-list.ts` holds the
    rule.
-7. **Filters and search.** The tabs All, Found, Saved, Applied, Interviewing
+8. **Filters and search.** The tabs All, Found, Saved, Applied, Interviewing
    and Closed show their counts. All leaves out Closed. A search looks at the
    company, the title and the place.
-8. **The stage.** The owner sets the stage from the row of the list, or on
+9. **The stage.** The owner sets the stage from the row of the list, or on
    the job: Found, Saved, Applied, Interviewing or Closed.
-9. **One job.** It shows its facts, what the board says (the age, the
-   deadline, the workplace, the kind of employment, the team and the pay),
-   its stage, and a link that opens the posting in a tab of its own. Its fit
-   rating and its resume follow, then the Application section: "How I
-   applied", "Applied on", and the follow-up with "Mark follow-up done" or
-   "Follow up in a week". The section shows at every stage with the same
-   fields and rows, so a stage change fills them in and moves nothing on
-   the page. The contacts, the notes and the posting as plain text close
-   the page.
-10. **Applications.** `/studio/jobs/applications`, from the line above the
+10. **One job.** It shows its facts, what the board says (the age, the
+    deadline, the workplace, the kind of employment, the team and the pay),
+    its stage, and a link that opens the posting in a tab of its own. Its fit
+    rating and its resume follow, then the Application section: "How I
+    applied", "Applied on", and the follow-up with "Mark follow-up done" or
+    "Follow up in a week". The section shows at every stage with the same
+    fields and rows, so a stage change fills them in and moves nothing on
+    the page. The contacts, the notes and the posting as plain text close
+    the page. A job that a source found says where it came from; one on a
+    job board whose company the owner does not watch has "Watch <company>",
+    which adds the company in one press.
+11. **Applications.** `/studio/jobs/applications`, from the line above the
     list, shows the follow-ups that are due with "Mark done", the jobs at
     each stage, how many applications reached Interviewing, overall and by
     how the owner applied, and the median days from a posting going up to
     the application. It reads the jobs on the device; `summaryOf` in
     `packages/jobs/contract/application-summary.ts` counts them.
-11. **"Add a job".** `/studio/jobs/add` takes a link to a posting on a
+12. **"Add a job".** `/studio/jobs/add` takes a link to a posting on a
     supported board, and the server reads it. For any other job, the owner
     types the company, the title, the place, a link and the posting.
-12. **Delete.** A delete at the foot of a job asks first. A later pull does
-    not add that posting again. Its fit rating, resume and contacts go with
+13. **Delete.** A delete at the foot of a job asks first. A later pull, or
+    a source, does not add that posting again. Its fit rating, resume and contacts go with
     it.
 
 Home has three canned actions. "Add a project" opens the knowledge bank. "Add
@@ -135,10 +145,12 @@ group, in `contract/jobs.ts` and `contract/applications.ts`.
 | `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`, `bankVersion`, `requestedAt`, `ratedAt`                                                                                                                                                             |
 | `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                                                                                                                                                                                        |
 | `JobContact`     | `jobId`, `name`, `kind`, `email`, `profileUrl`, `notes`, `lastContactedAt`                                                                                                                                                                                                                         |
+| `JobSource`      | `enabled`, `available`, `lastReadAt`, `problem`, `progress`, `total`, `day`, `readsToday`, with the ID `catalog`, `hn` or `x`                                                                                                                                                                      |
 
 The tables are `jobs_companies`, `jobs_preferences`, `jobs_jobs`,
-`jobs_pulls`, `jobs_fits`, `jobs_fit_status`, `jobs_resumes` and
-`jobs_contacts`. One more table, `jobs_dismissed`, keeps the posting of each
+`jobs_pulls`, `jobs_fits`, `jobs_fit_status`, `jobs_resumes`,
+`jobs_contacts` and `jobs_sources`. A job's `source` is `pull`, `link`,
+`typed`, `catalog`, `hn` or `x`. One more table, `jobs_dismissed`, keeps the posting of each
 job the owner deleted. No record syncs it. The fields of a job that came
 after its first release are optional on the record, so an installed build
 reads a job without them, and their columns have defaults, so a job from
@@ -154,6 +166,7 @@ These commands write jobs, and the studio runs each one on the sync socket:
 - `jobs/write-resume` and `jobs/edit-resume`
 - `jobs/edit-application`, `jobs/add-contact`, `jobs/edit-contact` and
   `jobs/remove-contact`
+- `jobs/set-source`
 
 The local changes are in `commands/jobs.ts`, so
 the first screen loads one module for them.
@@ -176,7 +189,8 @@ A package lists its schedules in `schedules` of `runtime/server.server.ts`.
 A pull follows these rules:
 
 - It reads only the boards of watched companies, with one request for each
-  board. It never searches job boards at large.
+  board. The sources past them are in [job sources](./job-sources.md), each
+  with its own limit.
 - Each request has a limit of 10 seconds and sends the client name
   `job-board-reader/1.0`. It follows no redirect and tries no second time.
 - It reads four boards at once, and commits each board on its own. A slow
@@ -246,8 +260,9 @@ Only the server writes a `Fit` record. The model call is in
   in that job, after the commit.
 - A job the owner types with a posting, and a job read from its link, ask
   for a rating by themselves.
-- A pull asks for `jobs/rate-new`. It rates the newest jobs the pull found,
-  at most 25, two at a time. A job with a rating is left alone. Since a pull
+- A pull, or a read of a source that found jobs, asks for `jobs/rate-new`.
+  It rates the jobs found since, the freshest day first, then the best title
+  match, at most 25, two at a time. A job with a rating is left alone. Since a pull
   runs each hour, it also stops at 100 ratings in 24 hours, counted by the
   `requested_at` of the fits, so the model's cost and the gateway's limit of
   120 requests in 10 minutes stay in reach. A job past the cap has no rating

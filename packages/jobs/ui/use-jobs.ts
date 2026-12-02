@@ -15,6 +15,8 @@ import type { Fit, Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/con
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import { resumeRecord } from '@repo/jobs/contract/resume';
 import type { Resume } from '@repo/jobs/contract/resume';
+import { blankSource, sourceIds, sourceRecord } from '@repo/jobs/contract/sources';
+import type { Source, SourceId } from '@repo/jobs/contract/sources';
 import { useRecord, useRecords } from '@repo/sync/ui/sync-provider';
 
 /**
@@ -83,4 +85,10 @@ export function useContacts(jobId: string): ReadonlyArray<Contact> {
   return useRecords(contactRecord)
     .filter((contact) => contact.jobId === jobId)
     .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+/** Each source past the watched companies, in its order, as on and unread before its first read. */
+export function useSources(): ReadonlyArray<Source & { readonly id: SourceId }> {
+  const stored = new Map(useRecords(sourceRecord).map((source) => [source.id, source]));
+  return sourceIds.map((id) => ({ ...(stored.get(id) ?? blankSource(id)), id }));
 }

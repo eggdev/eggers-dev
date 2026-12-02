@@ -1,3 +1,5 @@
+import { boardOf } from '@repo/jobs/contract/boards';
+import type { Board, Provider } from '@repo/jobs/contract/boards';
 import { command } from '@repo/sync/contract/command';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { oneOf } from '@repo/sync/contract/fields';
@@ -97,7 +99,7 @@ export const sourceRecord = record('JobSource', {
 export type Source = RowOf<typeof sourceRecord>;
 
 /** A source as it is before its first read: on, with nothing read. */
-export function blankSource(id: SourceId): Source {
+export function blankSource(id: SourceId): Source & { readonly id: SourceId } {
   return {
     id,
     enabled: true,
@@ -115,6 +117,26 @@ export function blankSource(id: SourceId): Source {
 /** The X posts read today: the stored count when it is of today's UTC day, else 0. */
 export function readsOn(source: Pick<Source, 'day' | 'readsToday'>, now: Date): number {
   return source.day === now.toISOString().slice(0, 10) ? source.readsToday : 0;
+}
+
+const providers: ReadonlyArray<Provider> = ['greenhouse', 'lever', 'ashby'];
+
+/**
+ * The job board of a found job, so the owner can watch its company: the
+ * board of its link, else the board its posting key names. Undefined for a
+ * job with no board, such as a Hacker News comment with no board link.
+ */
+export function boardOfJob(found: {
+  readonly url: string;
+  readonly postingKey: string;
+}): Board | undefined {
+  const linked = boardOf(found.url);
+  if (linked && !linked.eu) {
+    return { ...linked, postingId: '' };
+  }
+  const [first = '', name = ''] = found.postingKey.split(':');
+  const provider = providers.find((item) => item === first);
+  return provider && name !== '' ? { provider, name, eu: false, postingId: '' } : undefined;
 }
 
 /** Turns a source on or off. Turning Hacker News or X on reads it at once. */
