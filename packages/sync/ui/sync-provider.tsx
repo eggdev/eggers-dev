@@ -112,6 +112,39 @@ export function useStampedCommand<F extends Fields>(
 }
 
 /**
+ * As `useStampedCommand`, and gives the ID of the transaction too, so a
+ * screen can follow many runs with `usePendingOf`.
+ */
+export function useStampedRun<F extends Fields>(
+  command: Runnable<F>,
+): (input: CallOf<F>) => { readonly transactionId: string; readonly input: TypeOf<F> | undefined } {
+  const { runStamped } = useSync();
+  return (input) => runStamped(command, input);
+}
+
+/**
+ * Of the transactions given, the ones that still wait for the server. The
+ * component re-renders only when that set changes.
+ */
+export function usePendingOf(transactionIds: ReadonlyArray<string>): ReadonlySet<string> {
+  const pool = useSync();
+  const read = () => transactionIds.filter((id) => pool.isPending(id)).join('\n');
+  const waiting = useSyncExternalStore(
+    (listener) => {
+      const stopNew = pool.onPending(listener);
+      const stopChange = pool.onChange(listener);
+      return () => {
+        stopNew();
+        stopChange();
+      };
+    },
+    read,
+    read,
+  );
+  return new Set(waiting === '' ? [] : waiting.split('\n'));
+}
+
+/**
  * Whether a transaction still waits for the server. The component re-renders
  * only when this transaction starts or stops waiting. No ID reads as
  * not waiting. A transaction stops waiting when its delta arrives or the

@@ -107,19 +107,63 @@ export type ImportRead =
   | { readonly ok: true; readonly block: ImportBlock }
   | { readonly ok: false; readonly problem: string };
 
-/**
- * The JSON of a pasted text: the body of its first ```bank-import fence,
- * else of its first ```json or bare fence, else the whole text.
- */
-export function jsonOf(text: string): string {
-  const fences = [...text.matchAll(/```[ \t]*([\w+-]*)[^\n]*\n([\s\S]*?)```/gu)];
-  const fence =
-    fences.find((match) => match[1] === 'bank-import') ??
-    fences.find((match) => match[1] === 'json' || match[1] === '');
-  return (fence?.[2] ?? text).trim();
+/** Whether a text parses as JSON. */
+function parses(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** Reads one item's fields, and collects the problem of each field of the wrong kind. */
+/** A line that opens or closes a fence: three backticks and an optional language, alone on it. */
+const delimiter = /^[ \t]*```[ \t]*([\w+-]*)[ \t]*$/u;
+
+/**
+ * Each fenced block of a text, with its language. A fence opens and closes
+ * only on a line of its own, so three backticks inside a sentence of the
+ * block never end it.
+ */
+function fencesOf(
+  text: string,
+): ReadonlyArray<{ readonly language: string; readonly body: string }> {
+  const lines = text.split(/\r?\n/u);
+  const fences: Array<{ language: string; body: string }> = [];
+  let open: { readonly language: string; readonly from: number } | undefined;
+  for (const [index, line] of lines.entries()) {
+    const match = delimiter.exec(line);
+    if (!match) {
+      continue;
+    }
+    const language = match[1] ?? '';
+    if (!open) {
+      open = { language, from: index + 1 };
+    } else if (language === '') {
+      fences.push({ language: open.language, body: lines.slice(open.from, index).join('\n') });
+      open = undefined;
+    }
+  }
+  return fences;
+}
+
+/**
+ * The JSON of a pasted text: the whole text when it parses as JSON, else
+ * the body of its first ```bank-import fence, else of its first ```json or
+ * bare fence, else the whole text.
+ */
+export function jsonOf(text: string): string {
+  const bare = text.trim();
+  if (parses(bare)) {
+    return bare;
+  }
+  const fences = fencesOf(text);
+  const fence =
+    fences.find((candidate) => candidate.language === 'bank-import') ??
+    fences.find((candidate) => candidate.language === 'json' || candidate.language === '');
+  return (fence?.body ?? bare).trim();
+}
+
 /** The sentence of a block of another version, or of none. */
 function versionProblem(version: unknown): string | undefined {
   if (version === importVersion) {

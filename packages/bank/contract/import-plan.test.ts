@@ -4,14 +4,15 @@ import type { Project, Role } from '@repo/bank/contract/bank';
 import {
   canTick,
   defaultTicks,
-  matchingRole,
+  matchingRoles,
+  pickARole,
+  previewChanged,
   previewImport,
   roleKey,
   setTick,
 } from '@repo/bank/contract/import-plan';
 import type { ImportTarget } from '@repo/bank/contract/import-plan';
-import { countsLabel, importSteps, runImport } from '@repo/bank/contract/import-steps';
-import type { ImportWriters } from '@repo/bank/contract/import-steps';
+import { countsLabel, importSteps } from '@repo/bank/contract/import-steps';
 import { bankTree } from '@repo/bank/contract/tree';
 import { blockOf, minedBlock } from '@repo/bank/testing/import';
 
@@ -73,9 +74,7 @@ test('on an empty bank, every item without a problem is ticked, except a fact th
 test('a role with the same employer, in any case and spacing, and the same start matches, and is not added', () => {
   const existing = role({ employer: '  quill by ' });
   const tree = bankTree([existing, role({ id: 'r2', start: '2018-01' })], [], []);
-  expect(matchingRole(tree, blockOf(mined).role?.value ?? (existing.valueOf() as never))).toBe(
-    existing,
-  );
+  expect(matchingRoles(tree, minedRole)).toEqual([existing]);
   const preview = previewImport(blockOf(mined), tree, onBank);
   expect(preview.role?.match).toBe(existing);
   expect(preview.home).toBe(existing);
@@ -87,7 +86,7 @@ test('a role with the same employer, in any case and spacing, and the same start
   const added = steps.find((step) => step.kind === 'project');
   expect(added?.kind === 'project' && added.input.roleId).toBe('r1');
   // Another start is another role.
-  expect(matchingRole(bankTree([role({ start: '2019-05' })], [], []), minedRole)).toBeUndefined();
+  expect(matchingRoles(bankTree([role({ start: '2019-05' })], [], []), minedRole)).toEqual([]);
 });
 
 test('a project whose name is in its role already is flagged and unticked, and the owner may tick it', () => {
@@ -214,64 +213,38 @@ test('the commands of an Add keep the order of the block, with IDs given out in 
   expect(countsLabel([])).toBe('');
 });
 
-/** Writers that stamp an ID where the input leaves it open, and note each call. */
-function noting(refuse: (input: { readonly name?: string }) => boolean = () => false) {
-  const calls: Array<string> = [];
-  const ok =
-    (kind: string) =>
-    (input: { readonly id?: string; readonly name?: string; readonly projectId?: string }) => {
-      if (refuse(input)) {
-        return;
-      }
-      const id = input.id ?? 'pool-id';
-      calls.push(`${kind} ${kind === 'technology' ? input.projectId : id}`);
-      return { ...input, id };
-    };
-  const writers: ImportWriters = {
-    role: ok('role'),
-    project: ok('project'),
-    fact: ok('fact'),
-    technology: ok('technology'),
-    education: ok('education'),
-    certification: ok('certification'),
-    markPrivate: (mark) => calls.push(`private ${mark.record} ${mark.id}`),
-  };
-  return { calls, writers };
-}
-
-test('a run leaves the first ID to the pool, marks each private item after its add, and skips what is under a refused parent', () => {
-  const block = blockWith({
-    role: null,
-    projects: [
-      { name: 'Kept', private: true, facts: [{ text: 'Secret.', private: true }] },
-      { name: 'Refused', facts: [{ text: 'Lost.' }], technologies: ['Kafka'] },
-    ],
-  });
-  const preview = previewImport(block, empty, onBank);
-  const { calls, writers } = noting((input) => input.name === 'Refused');
-  const { steps, failed } = runImport(preview, defaultTicks(preview), writers);
-  expect([...failed]).toEqual(['p1', 'p1.f0', 'p1.t0']);
-  expect(steps.map((step) => step.id).slice(0, 3)).toEqual([
-    'pool-id',
-    'pool-id-001',
-    'pool-id-002',
-  ]);
-  expect(calls).toEqual([
-    'project pool-id',
-    'private project pool-id',
-    'fact pool-id-001',
-    'private fact pool-id-001',
-    'education pool-id-004',
-    'certification pool-id-005',
-    'private certification pool-id-005',
+test('when two roles match, the preview picks neither, and the projects wait for the role screen', () => {
+  const tree = bankTree([role({ id: 'r1' }), role({ id: 'r2', employer: 'QUILLBY' })], [], []);
+  const preview = previewImport(blockOf(mined), tree, onBank);
+  expect(preview.role?.match).toBeUndefined();
+  expect(preview.role?.ambiguous.map((item) => item.id).toSorted()).toEqual(['r1', 'r2']);
+  expect(preview.home).toBeUndefined();
+  expect(preview.projects[0]?.blocked).toBe(pickARole);
+  const ticks = defaultTicks(preview);
+  expect([...ticks].toSorted()).toEqual(['c0', 'e0']);
+  expect(canTick(preview, ticks, roleKey)).toBe(false);
+  expect(canTick(preview, ticks, 'p0')).toBe(false);
+  expect(importSteps(preview, ticks, 'base').map((step) => step.kind)).toEqual([
+    'education',
+    'certification',
   ]);
 });
 
-test('when the pool refuses the first add, nothing else runs', () => {
-  const preview = previewImport(blockOf(mined), empty, onBank);
-  const { calls, writers } = noting((input) => input.name === undefined);
-  const { steps, failed } = runImport(preview, defaultTicks(preview), writers);
-  expect(calls).toEqual([]);
-  expect(failed.size).toBe(steps.length);
-  expect(runImport(preview, new Set(), writers).steps).toEqual([]);
+test('a preview built again says when the role, the match or a project of the same name changed', () => {
+  const block = blockOf(mined);
+  const before = previewImport(block, empty, onBank);
+  expect(previewChanged(before, previewImport(block, empty, onBank))).toBe(false);
+  // A role with the same employer and start came in since the check.
+  const matched = bankTree([role({})], [], []);
+  expect(previewChanged(before, previewImport(block, matched, onBank))).toBe(true);
+  // A project of the same name came into the matched role.
+  const named = bankTree([role({})], [project({})], []);
+  expect(
+    previewChanged(previewImport(block, matched, onBank), previewImport(block, named, onBank)),
+  ).toBe(true);
+  // A second role with the same employer and start makes the match doubtful.
+  const doubled = bankTree([role({}), role({ id: 'r2' })], [], []);
+  expect(
+    previewChanged(previewImport(block, matched, onBank), previewImport(block, doubled, onBank)),
+  ).toBe(true);
 });

@@ -177,6 +177,7 @@ export function RoleScreen({ id }: { readonly id: string }) {
         scrollKey="role-missing"
         footer={<AgentFooter placeholder="Tell the studio about your work…" />}
       >
+        <ImportReport place={id} className="mx-4 mt-4 desktop:mx-5" />
         <EmptyState
           title={
             discarded ? 'This role was empty, so it was removed' : 'This role is not in your bank'

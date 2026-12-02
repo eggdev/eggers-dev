@@ -1,7 +1,7 @@
 import { PrivateMark } from '@features/studio/components/parts';
 import { datesLabel, partsOf, websiteLabel } from '@repo/bank/contract/checks';
 import type { CoachCheck } from '@repo/bank/contract/coach';
-import { canTick, roleKey } from '@repo/bank/contract/import-plan';
+import { canTick, pickARole, roleKey } from '@repo/bank/contract/import-plan';
 import type { ImportPreview, ProjectPreview, Ticks } from '@repo/bank/contract/import-plan';
 import { Checkbox } from '@repo/design-system/ui/checkbox';
 import { Text } from '@repo/design-system/ui/text';
@@ -158,6 +158,18 @@ export function RoleCard(props: TickProps) {
   ]
     .filter((detail) => detail.trim() !== '')
     .join(' · ');
+  if (role.ambiguous.length > 0) {
+    return (
+      <Card>
+        <View className="gap-1 py-2">
+          <Text variant="label" className="font-semibold">
+            {`${role.ambiguous.length} roles at ${value.employer.trim()} start in the same month`}
+          </Text>
+          <FieldError id="role-ambiguous">{pickARole}</FieldError>
+        </View>
+      </Card>
+    );
+  }
   if (role.match) {
     const at = [role.match.title.trim(), datesLabel(role.match)].filter(Boolean).join(', ');
     return (

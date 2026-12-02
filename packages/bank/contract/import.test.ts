@@ -192,3 +192,27 @@ test('a school and a certification are checked with the bank rules', () => {
   // The link is stored whole, with https:// before a bare one.
   expect(certificationWith({})?.value.link).toBe('https://credly.example/badges/1');
 });
+
+test('three backticks inside a text never end the block, bare or fenced', () => {
+  const block = structuredClone(minedBlock);
+  const context = 'We ran ```make deploy``` by hand,\n```\nthen scripted it.';
+  const withTicks = { ...block, projects: [{ ...block.projects[0], context }] };
+  const bare = JSON.stringify(withTicks, null, 2);
+  expect(blockOf(bare).projects[0]?.value.context).toBe(context);
+  const fenced = `Notes first.\n\n\`\`\`bank-import\n${bare}\n\`\`\`\n`;
+  expect(blockOf(fenced).projects[0]?.value.context).toBe(context);
+  // A fence opens only on a line of its own: three backticks inside a sentence are text.
+  expect(jsonOf('See ```bank-import below.\n```bank-import\n{"a":1}\n```')).toBe('{"a":1}');
+});
+
+test('a certification link is checked with https:// before it, against the limit of the command', () => {
+  const host = 'credly.example/';
+  const bare = `${host}${'b'.repeat(500 - host.length)}`;
+  expect(bare).toHaveLength(500);
+  expect(certificationWith({ link: bare })?.problems).toEqual([
+    'The link has 508 characters with https:// before it. It takes at most 500.',
+  ]);
+  const fits = `${host}${'b'.repeat(492 - host.length)}`;
+  expect(certificationWith({ link: fits })?.problems).toEqual([]);
+  expect(certificationWith({ link: fits })?.value.link).toHaveLength(500);
+});

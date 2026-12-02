@@ -1,49 +1,48 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { FormSection } from '@features/studio/components/bank-parts';
+import { draftOf, keepDraft, noteImport } from '@features/studio/components/import-memory';
 import {
   CredentialCards,
   Note,
   ProjectCard,
   RoleCard,
 } from '@features/studio/components/import-parts';
-import { draftOf, keepDraft, noteImport } from '@features/studio/components/import-report';
+import { useImportWriters } from '@features/studio/components/import-writers';
 import { EmptyState, detailColumn, useOnePress } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
-import { addFact, addProject, addRole, markPrivate } from '@repo/bank/contract/bank';
 import type { Role } from '@repo/bank/contract/bank';
-import { addCertification, addEducation } from '@repo/bank/contract/credentials';
 import { readImport } from '@repo/bank/contract/import';
-import { defaultTicks, previewImport, roleKey, setTick } from '@repo/bank/contract/import-plan';
+import type { ImportBlock } from '@repo/bank/contract/import';
+import {
+  defaultTicks,
+  previewChanged,
+  previewImport,
+  roleKey,
+  setTick,
+} from '@repo/bank/contract/import-plan';
 import type { ImportPreview, ImportTarget, Ticks } from '@repo/bank/contract/import-plan';
-import { countsLabel, importSteps, runImport } from '@repo/bank/contract/import-steps';
-import type { ImportStep, ImportWriters } from '@repo/bank/contract/import-steps';
-import { addTechnology } from '@repo/bank/contract/technology-commands';
+import { runImport } from '@repo/bank/contract/import-run';
+import { countsLabel, importSteps } from '@repo/bank/contract/import-steps';
+import type { ImportStep } from '@repo/bank/contract/import-steps';
 import type { BankTree } from '@repo/bank/contract/tree';
 import { useBank } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
-import { useCommand, useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 /** What the last Check found: the text it read, and its preview or its one problem. */
 type Check =
-  | { readonly text: string; readonly preview: ImportPreview }
+  | {
+      readonly text: string;
+      readonly block: ImportBlock;
+      readonly preview: ImportPreview;
+      /** The bank changed since the check, so this preview was built again and Add waits for the owner. */
+      readonly changed: boolean;
+    }
   | { readonly text: string; readonly problem: string };
-
-/** The commands of an Add, run as the owner through the sync engine, as the forms run them. */
-function useWriters(): ImportWriters {
-  const role = useStampedCommand(addRole);
-  const project = useStampedCommand(addProject);
-  const fact = useStampedCommand(addFact);
-  const technology = useStampedCommand(addTechnology);
-  const education = useStampedCommand(addEducation);
-  const certification = useStampedCommand(addCertification);
-  const mark = useCommand(markPrivate);
-  return { role, project, fact, technology, education, certification, markPrivate: mark };
-}
 
 /**
  * The role that an Add opens: the new role when it went in, or the role in
@@ -144,18 +143,37 @@ function MissingRole() {
   );
 }
 
+/** The title, the back link, the intro and the address of the import screen, on the bank or on a role. */
+function framingOf(home: Role | undefined) {
+  if (!home) {
+    return {
+      title: 'Import work',
+      back: { label: 'Knowledge bank', href: studioPaths.bank },
+      intro:
+        'Paste a bank-import block, as your mining agent wrote it. The studio adds the role, its projects, facts and technologies, and any schools and certifications, exactly as written.',
+      again: studioPaths.importWork,
+    } as const;
+  }
+  const employer = home.employer.trim();
+  return {
+    title: `Import into ${employer || 'this role'}`,
+    back: { label: employer || 'Role', href: studioPaths.role(home.id) },
+    intro:
+      'Paste a bank-import block. Its projects, with their facts and technologies, go to this role exactly as written.',
+    again: studioPaths.importToRole(home.id),
+  };
+}
+
 /** The paste, the check and the preview of an import into the bank, or into `home`. */
 function ImportForm({ tree, home }: { readonly tree: BankTree; readonly home: Role | undefined }) {
   const { PlaceScreen, navigate } = useStudioRouter();
-  const write = useWriters();
+  const write = useImportWriters();
   const once = useOnePress();
   const draftKey = home?.id ?? '';
   const [text, setText] = useState(() => draftOf(draftKey));
   const [check, setCheck] = useState<Check | null>(null);
   const [ticks, setTicks] = useState<Ticks>(new Set());
-  const back = home
-    ? { label: home.employer.trim() || 'Role', href: studioPaths.role(home.id) }
-    : { label: 'Knowledge bank', href: studioPaths.bank };
+  const { title, back, intro, again } = framingOf(home);
   const target: ImportTarget = home ? { kind: 'role', role: home } : { kind: 'bank' };
   const type = (next: string) => {
     setText(next);
@@ -168,38 +186,46 @@ function ImportForm({ tree, home }: { readonly tree: BankTree; readonly home: Ro
       return;
     }
     const preview = previewImport(read.block, tree, target);
-    setCheck({ text, preview });
+    setCheck({ text, block: read.block, preview, changed: false });
     setTicks(defaultTicks(preview));
   };
   const current = check && check.text === text ? check : null;
-  const preview = current && 'preview' in current ? current.preview : undefined;
-  const add = (checked: ImportPreview, counts: string) =>
+  const checked = current && 'preview' in current ? current : undefined;
+  const preview = checked?.preview;
+  // Add builds the plan again on the bank as it is now. When the role, the
+  // match or a project of the same name changed, it shows the new preview
+  // and waits for another press.
+  const add = (counts: string) =>
     once(() => {
-      if (counts === '') {
+      if (!checked || counts === '') {
         return;
       }
-      const { steps, failed } = runImport(checked, ticks, write);
-      const place = placeAfter(checked, steps, failed);
+      const now = previewImport(checked.block, tree, target);
+      if (previewChanged(checked.preview, now)) {
+        setCheck({ ...checked, preview: now, changed: true });
+        setTicks(defaultTicks(now));
+        return;
+      }
+      const { steps, sent, failed } = runImport(now, ticks, write);
+      const place = placeAfter(now, steps, failed);
       noteImport({
         place,
-        source: checked.source,
-        steps,
-        again: home ? studioPaths.importToRole(home.id) : studioPaths.importWork,
+        source: now.source,
+        run: { steps, sent },
+        again,
       });
       navigate(place ? studioPaths.role(place) : studioPaths.bank);
     });
   return (
     <PlaceScreen
-      title={home ? `Import into ${home.employer.trim() || 'this role'}` : 'Import work'}
+      title={title}
       back={back}
       scrollKey={`import-${draftKey}`}
       contentClassName={detailColumn}
       footer={footer}
     >
       <Text variant="caption" tone="muted" className="text-pretty">
-        {home
-          ? 'Paste a bank-import block. Its projects, with their facts and technologies, go to this role exactly as written.'
-          : 'Paste a bank-import block, as your mining agent wrote it. The studio adds the role, its projects, facts and technologies, and any schools and certifications, exactly as written.'}
+        {intro}
       </Text>
       <View className="gap-3">
         <TextField
@@ -222,12 +248,18 @@ function ImportForm({ tree, home }: { readonly tree: BankTree; readonly home: Ro
           {check && !current ? <Note>The text changed. Check it again.</Note> : null}
         </View>
       </View>
+      {checked?.changed ? (
+        <Text variant="caption" tone="danger" role="alert" className="text-pretty">
+          Your bank changed since the check, so the preview below is new. Look at it again, then
+          press Add.
+        </Text>
+      ) : null}
       {preview ? (
         <Preview
           preview={preview}
           ticks={ticks}
           onTick={(key, on) => setTicks(setTick(preview, ticks, key, on))}
-          onAdd={(counts) => add(preview, counts)}
+          onAdd={add}
         />
       ) : null}
     </PlaceScreen>

@@ -84,7 +84,9 @@ prompt and the studio.
   month you left, as YYYY-MM, or leave it empty if you still work there."
 - The block may be pasted bare, or inside its ` ```bank-import ` or
   ` ```json ` fence, with prose around it, as the agent's markdown file
-  holds it.
+  holds it. A text that parses as JSON is read as it is. Otherwise a fence
+  opens and closes only on a line of its own, so three backticks inside a
+  sentence of the block never end it.
 
 ## Screens
 
@@ -111,12 +113,23 @@ prompt and the studio.
    ticking it again ticks their defaults. A new role works the same way for
    its projects.
 5. **Add.** The one primary button counts what it adds, such as "Add 1 role,
-   3 projects, 14 facts, 6 technologies". It opens the new or matched role,
-   or the bank when the block has no role, with a report: "Added 1 role, 3
-   projects, 14 facts". The report follows the bank, so an item that the
-   server refuses later leaves it, and the report lists it under "Not added",
-   with "Back to the import". The pasted text stays on the import screen
-   while the studio is open.
+   3 projects, 14 facts, 6 technologies". Add builds the plan again on the
+   bank as it is then. When the role the projects go to, the match or a
+   project of the same name changed since Check, it shows the new preview,
+   says the bank changed, and waits for another press.
+6. **Report.** Add opens the new or matched role, or the bank when the
+   block has no role, with a report. An item whose transactions the server
+   has not answered shows under "Sending…". Once the server answered, an
+   item in the bank, with its "Private" mark when it is private, shows under
+   "Added", and any other under "Not added". "Try again" runs only the items
+   that are not added, and "Back to the import" opens the pasted text. When
+   the role of the report is not in the bank, such as one that the server
+   refused, the report shows on the bank and on the screen that says the
+   role is not found.
+7. **Memory.** The pasted text and the last report stay in memory while the
+   session lasts. They are never saved on the device, and the end of a
+   session drops them (`afterSessionEnded` in `apps/app/lib/server.ts` and
+   `server.native.ts`).
 
 ## Rules
 
@@ -126,7 +139,8 @@ prompt and the studio.
   `contract/limits.ts`, `YYYY-MM` months and the end not before the start
   (`datesProblem`), the website (`websiteOf`), the year (`yearProblem`) and
   the link of a certification (`linkOf`), and the name of a technology
-  (`technologyOf`). An employer, a project name, a fact's text, a school and a
+  (`technologyOf`). A certification's link is checked again with `https://`
+  before it, against the limit of the command. An employer, a project name, a fact's text, a school and a
   certification's name may not be empty. A technology listed twice in one
   project keeps its first one.
 - **Exactly as written.** No text is trimmed or reworded. The website is
@@ -136,15 +150,17 @@ prompt and the studio.
 - **Matching on the bank.** A role with the same employer, in any case and
   with any spaces, and the same `start` as a role in the bank is that role.
   Its projects go there, the role stays as it is, and the preview says "Adds
-  to your existing role at …". `matchingRole` in `contract/import-plan.ts`
-  decides it.
+  to your existing role at …". `matchingRoles` in `contract/import-plan.ts`
+  finds them. When more than one role matches, the studio picks none: the
+  role cannot be ticked, and its projects say to import from the screen of
+  the role the owner means.
 - **A project of the same name.** A project whose name, in any case, is
   already under the role the projects go to arrives unticked, with "A project
   with this name exists". The owner can tick it to add it anyway. With no
   role in the block, the projects of no employer count.
 - **On a role.** The projects go to that role. The block's role, schools and
   certifications are left out, and the preview says so.
-- **Commands.** `runImport` in `contract/import-steps.ts` runs the bank's own
+- **Commands.** `runImport` in `contract/import-run.ts` runs the bank's own
   commands as the owner through the sync engine, as the forms and the Home
   chat do: `bank/add-role`, `bank/add-project`, `bank/add-fact`,
   `bank/add-technology`, `bank/add-education` and `bank/add-certification`,
@@ -162,14 +178,27 @@ prompt and the studio.
 - **A refused step.** A step whose parent did not go in does not run. When
   the pool refuses the first add, nothing runs. The report lists each item
   that is not in the bank.
+- **A retry adds nothing twice.** The report keeps the steps of the Add,
+  with their IDs and parents. `retryImport` runs them again, and a step
+  whose record the bank holds, with its mark, counts as done. An item that
+  is in the bank without its "Private" mark gets only the mark. So a fact
+  that failed goes in under the project that went in before it, and no
+  project, school or certification goes in twice.
+- **Private items, a known gap.** An add command writes a public record, so
+  a private item is an add, then `bank/mark-private` right after it, in its
+  own transaction. The server applies each transaction on its own, and a
+  long import goes in more than one push, so a public read between the two
+  can see the item. A mark that the server refuses leaves the item out of
+  "Added". Closing the gap needs a `private` input on the add commands.
 
 ## What to read when changing it
 
-- `packages/bank/contract/import.ts`, `import-items.ts`, `import-plan.ts` and
-  `import-steps.ts`, with their tests, and
+- `packages/bank/contract/import.ts`, `import-items.ts`, `import-plan.ts`,
+  `import-steps.ts` and `import-run.ts`, with their tests, and
   `packages/bank/commands/import-commands.test.ts`
 - `features/studio/screens/bank-import-screen.tsx`,
-  `features/studio/components/import-parts.tsx` and `import-report.tsx`
+  `features/studio/components/import-parts.tsx`, `import-report.tsx`,
+  `import-writers.ts` and `import-memory.ts`
 - `features/studio/journeys/bank-import.journey.ts`, which pastes a block
   whose role is refused, fixes it, adds it, and reads the facts on the
   project word for word, then imports into the role, at phone, tablet and

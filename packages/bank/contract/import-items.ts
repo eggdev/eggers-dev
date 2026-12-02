@@ -375,6 +375,10 @@ export function checkCertification(input: unknown): Checked<ImportCertification>
   const link = linkOf(typedLink);
   if (link === undefined) {
     read.problems.push(notALink);
+  } else if (link.length > bankLimits.website && typedLink.length <= bankLimits.website) {
+    read.problems.push(
+      `The link has ${link.length} characters with https:// before it. It takes at most ${bankLimits.website}.`,
+    );
   }
   return {
     value: { ...certification, link: link ?? '' },

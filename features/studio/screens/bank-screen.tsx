@@ -207,7 +207,11 @@ export function BankScreen() {
       footer={<AgentFooter placeholder="Tell the studio about your work…" />}
       contentClassName="pb-8"
     >
-      <ImportReport place="" className="mx-4 mt-4 desktop:mx-5" />
+      <ImportReport
+        place=""
+        roleIds={tree.roles.map((node) => node.role.id)}
+        className="mx-4 mt-4 desktop:mx-5"
+      />
       {empty ? (
         <EmptyState
           title="Your knowledge bank is empty"

@@ -18,7 +18,8 @@ import {
 } from '@repo/bank/contract/bank';
 import { addCertification, addEducation } from '@repo/bank/contract/credentials';
 import { defaultTicks, previewImport } from '@repo/bank/contract/import-plan';
-import { importSteps, runImport } from '@repo/bank/contract/import-steps';
+import { runImport } from '@repo/bank/contract/import-run';
+import { importSteps } from '@repo/bank/contract/import-steps';
 import type { ImportStep } from '@repo/bank/contract/import-steps';
 import { addTechnology } from '@repo/bank/contract/technology-commands';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
@@ -81,15 +82,13 @@ test('on the device, an import shows at once in the order of the block', () => {
   const pool = createPool(bankClient.localChanges, bankClient.contract);
   const stamped =
     <I>(command: Parameters<typeof pool.runStamped>[0]) =>
-    (input: I): { readonly id: string } | undefined => {
-      const id = pool.runStamped(command, { ...input, at }).input?.id;
-      return typeof id === 'string' ? { id } : undefined;
-    };
+    (input: I) =>
+      pool.runStamped(command, { ...input, at });
   const { failed } = runImport(preview, defaultTicks(preview), {
     role: stamped(addRole),
     project: stamped(addProject),
     fact: stamped(addFact),
-    technology: (input) => pool.runStamped(addTechnology, { ...input, at }).input,
+    technology: stamped(addTechnology),
     education: stamped(addEducation),
     certification: stamped(addCertification),
     markPrivate: (mark) => pool.run(markPrivate, { ...mark, at }),

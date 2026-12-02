@@ -44,6 +44,8 @@ export type RolePreview = PreviewItem<ImportRole> & {
   readonly hints: ReadonlyArray<CoachCheck>;
   /** The role in the bank with the same employer and start. The projects go there, and it stays as it is. */
   readonly match: Role | undefined;
+  /** The roles in the bank with the same employer and start, when there is more than one: no role is picked. */
+  readonly ambiguous: ReadonlyArray<Role>;
 };
 
 export type ImportPreview = {
@@ -65,13 +67,22 @@ export const roleKey = 'role';
 /** A name as two names compare: in lower case, with no space. */
 const compareForm = (text: string) => text.toLowerCase().replaceAll(/\s+/gu, '');
 
-/** The role in the bank with this employer, in any case and spacing, and this start. */
-export function matchingRole(tree: BankTree, role: ImportRole): Role | undefined {
+/** The roles in the bank with this employer, in any case and spacing, and this start. */
+export function matchingRoles(tree: BankTree, role: ImportRole): ReadonlyArray<Role> {
   const employer = compareForm(role.employer);
-  return tree.roles.find(
-    (node) => compareForm(node.role.employer) === employer && node.role.start === role.start,
-  )?.role;
+  return tree.roles
+    .filter(
+      (node) => compareForm(node.role.employer) === employer && node.role.start === role.start,
+    )
+    .map((node) => node.role);
 }
+
+/** Why the projects wait while the block's role has a problem. */
+export const fixRoleFirst = 'Fix the role first. Its projects would lose their role.';
+
+/** Why the projects wait while two roles in the bank match the block's role. */
+export const pickARole =
+  'More than one role in your bank has this employer and start. Import from the screen of the role you mean.';
 
 /** The role of a block as a record, for the writing coach. */
 function roleRecordOf(role: ImportRole): Role {
@@ -129,12 +140,11 @@ export function previewImport(
 ): ImportPreview {
   const onRole = target.kind === 'role';
   const role = onRole || !block.role ? null : block.role;
-  const match = role && role.problems.length === 0 ? matchingRole(tree, role.value) : undefined;
+  const matches = role && role.problems.length === 0 ? matchingRoles(tree, role.value) : [];
+  const match = matches.length === 1 ? matches[0] : undefined;
+  const ambiguous = matches.length > 1 ? matches : [];
   const home = onRole ? target.role : match;
-  const blocked =
-    role && role.problems.length > 0
-      ? 'Fix the role first. Its projects would lose their role.'
-      : undefined;
+  const blocked = role && role.problems.length > 0 ? fixRoleFirst : undefined;
   const existing = takenNames(tree, home, role !== null);
   const ignored = onRole
     ? [
@@ -154,6 +164,7 @@ export function previewImport(
           ...role,
           hints: roleChecks(roleRecordOf(role.value)),
           match,
+          ambiguous,
         }
       : null,
     home,
@@ -166,7 +177,7 @@ export function previewImport(
         problems: project.problems,
         hints: projectHints(key, project),
         exists: existing.has(project.value.name.trim().toLowerCase()),
-        blocked,
+        blocked: blocked ?? (ambiguous.length > 0 ? pickARole : undefined),
         technologies: project.technologies.map((item, at) => ({
           key: `${key}.t${at}`,
           ...item,
@@ -191,9 +202,9 @@ export type Ticks = ReadonlySet<string>;
 
 const fine = (item: Checked<unknown>) => item.problems.length === 0;
 
-/** Whether the role of the block goes in as a new role: there is one, and it matched none. */
+/** Whether the role of the block goes in as a new role: there is one, and it matched no role. */
 export const addsRole = (preview: ImportPreview) =>
-  preview.role !== null && preview.role.match === undefined;
+  preview.role !== null && preview.role.match === undefined && preview.role.ambiguous.length === 0;
 
 /** The ticks of a project's parts by default: each technology and each fact for the bank. */
 function projectDefaults(project: ProjectPreview): Array<string> {
@@ -309,4 +320,21 @@ export function setTick(preview: ImportPreview, ticks: Ticks, key: string, on: b
     }
   }
   return next;
+}
+
+/**
+ * Whether a preview that the bank built again says something else about
+ * where the items go: another role, another match, another doubt about the
+ * match, or another project of the same name. The screen then shows the new
+ * preview and asks for Add again.
+ */
+export function previewChanged(before: ImportPreview, after: ImportPreview): boolean {
+  const placeOf = (preview: ImportPreview) =>
+    [
+      preview.home?.id ?? '',
+      preview.role?.match?.id ?? '',
+      (preview.role?.ambiguous ?? []).map((role) => role.id).join(','),
+      ...preview.projects.map((project) => `${project.exists}:${project.blocked ?? ''}`),
+    ].join('|');
+  return placeOf(before) !== placeOf(after);
 }

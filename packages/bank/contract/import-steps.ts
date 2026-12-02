@@ -1,4 +1,3 @@
-import type { BankKind } from '@repo/bank/contract/bank';
 import { technologyIdOf } from '@repo/bank/contract/bank';
 import type { ImportCertification, ImportEducation, ImportRole } from '@repo/bank/contract/import';
 import { addsRole, roleKey } from '@repo/bank/contract/import-plan';
@@ -188,101 +187,6 @@ export function importSteps(
     });
   }
   return steps;
-}
-
-/** An input with its ID left open, so the object pool makes it. */
-type OpenId<I> = Omit<I, 'id'> & { readonly id?: string };
-
-/** The input of a step's command. */
-type InputOf<K extends ImportKind> = Extract<ImportStep, { kind: K }>['input'];
-
-/** What a command that adds a record gives: its input with the ID, or undefined when refused. */
-type Added = { readonly id: string } | undefined;
-
-/**
- * The commands that an Add runs, as the screen's stamped commands. Each one
- * gives undefined when the object pool refused its input.
- */
-export type ImportWriters = {
-  readonly [K in Exclude<ImportKind, 'technology'>]: (input: OpenId<InputOf<K>>) => Added;
-} & {
-  readonly technology: (input: InputOf<'technology'>) => unknown;
-  readonly markPrivate: (mark: {
-    readonly record: BankKind;
-    readonly id: string;
-    readonly private: true;
-  }) => unknown;
-};
-
-/** Runs the command of one step. `open` leaves its ID to the object pool. */
-function runStep(step: ImportStep, write: ImportWriters, open = false): unknown {
-  const id = open ? undefined : step.id;
-  switch (step.kind) {
-    case 'role': {
-      return write.role({ ...step.input, id });
-    }
-    case 'project': {
-      return write.project({ ...step.input, id });
-    }
-    case 'fact': {
-      return write.fact({ ...step.input, id });
-    }
-    case 'technology': {
-      return write.technology(step.input);
-    }
-    case 'education': {
-      return write.education({ ...step.input, id });
-    }
-    case 'certification': {
-      return write.certification({ ...step.input, id });
-    }
-  }
-}
-
-/** The ID of what a command added, or undefined when it refused. */
-function addedId(result: unknown): string | undefined {
-  return typeof result === 'object' &&
-    result !== null &&
-    'id' in result &&
-    typeof result.id === 'string'
-    ? result.id
-    : undefined;
-}
-
-/** An Add that ran: its steps, and the keys of the steps that did not run. */
-export type ImportRun = {
-  readonly steps: ReadonlyArray<ImportStep>;
-  readonly failed: ReadonlySet<string>;
-};
-
-/**
- * Runs an Add of the ticked items in order. The first add goes without an
- * ID, so the object pool makes it, and each later ID derives from it (see
- * `importSteps`). A step under a parent that did not run does not run
- * either. A private item gets its mark right after its add.
- */
-export function runImport(preview: ImportPreview, ticks: Ticks, write: ImportWriters): ImportRun {
-  const [first] = importSteps(preview, ticks, '');
-  if (!first) {
-    return { steps: [], failed: new Set() };
-  }
-  const base = addedId(runStep(first, write, true));
-  const steps = importSteps(preview, ticks, base ?? '');
-  if (base === undefined) {
-    return { steps, failed: new Set(steps.map((step) => step.key)) };
-  }
-  const failed = new Set<string>();
-  for (const [index, step] of steps.entries()) {
-    const parent = 'parent' in step ? step.parent : undefined;
-    if (parent !== undefined && failed.has(parent)) {
-      failed.add(step.key);
-    } else if (index > 0 && runStep(step, write) === undefined) {
-      failed.add(step.key);
-    } else if ('private' in step && step.private) {
-      write.markPrivate({ record: step.kind, id: step.id, private: true });
-    }
-  }
-  return { steps, failed };
 }
 
 const nouns: Record<ImportKind, readonly [string, string]> = {
