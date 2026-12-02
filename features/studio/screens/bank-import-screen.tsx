@@ -118,6 +118,10 @@ function Preview({
   );
 }
 
+/** What the import screen says when the role that the text was pasted for is gone. */
+const lostRoleNote =
+  "The role you pasted this for is no longer in your bank, so it imports into the bank. Check it again: the block's own role goes in, or matches one you have.";
+
 const footer = <AgentFooter placeholder="Tell the studio about your work…" />;
 
 /** The import of a role that is not in the bank: it says so, and offers the import into the bank. */
@@ -165,15 +169,26 @@ function framingOf(home: Role | undefined) {
 }
 
 /** The paste, the check and the preview of an import into the bank, or into `home`. */
-function ImportForm({ tree, home }: { readonly tree: BankTree; readonly home: Role | undefined }) {
+function ImportForm({
+  tree,
+  home,
+  lostRole,
+}: {
+  readonly tree: BankTree;
+  readonly home: Role | undefined;
+  /** The ID of a role that the text was pasted for and that is gone, so the text goes to the bank. */
+  readonly lostRole?: string;
+}) {
   const { PlaceScreen, navigate } = useStudioRouter();
   const write = useImportWriters();
   const once = useOnePress();
-  const draftKey = home?.id ?? '';
+  const draftKey = home?.id ?? lostRole ?? '';
   const [text, setText] = useState(() => draftOf(draftKey));
   const [check, setCheck] = useState<Check | null>(null);
   const [ticks, setTicks] = useState<Ticks>(new Set());
-  const { title, back, intro, again } = framingOf(home);
+  const framing = framingOf(home);
+  const { title, back, intro } = framing;
+  const again = lostRole ? studioPaths.importToRole(lostRole) : framing.again;
   const target: ImportTarget = home ? { kind: 'role', role: home } : { kind: 'bank' };
   const type = (next: string) => {
     setText(next);
@@ -206,12 +221,12 @@ function ImportForm({ tree, home }: { readonly tree: BankTree; readonly home: Ro
         setTicks(defaultTicks(now));
         return;
       }
-      const { steps, sent, failed } = runImport(now, ticks, write);
-      const place = placeAfter(now, steps, failed);
+      const added = runImport(now, ticks, write);
+      const place = placeAfter(now, added.steps, added.failed);
       noteImport({
         place,
         source: now.source,
-        run: { steps, sent },
+        run: added,
         again,
       });
       navigate(place ? studioPaths.role(place) : studioPaths.bank);
@@ -227,6 +242,11 @@ function ImportForm({ tree, home }: { readonly tree: BankTree; readonly home: Ro
       <Text variant="caption" tone="muted" className="text-pretty">
         {intro}
       </Text>
+      {lostRole ? (
+        <Text variant="caption" tone="danger" role="alert" className="text-pretty">
+          {lostRoleNote}
+        </Text>
+      ) : null}
       <View className="gap-3">
         <TextField
           label="Bank-import block"
@@ -274,8 +294,9 @@ function ImportForm({ tree, home }: { readonly tree: BankTree; readonly home: Ro
  * the ticked items, word for word, and opens the role, or the bank, with a
  * report of what went in. On the bank it adds a whole role, or projects of
  * no employer, with schools and certifications. With `roleId` it adds the
- * projects of the block to that role. The pasted text stays while the
- * studio is open.
+ * projects of the block to that role. When that role is gone, the text
+ * pasted for it opens as an import into the bank. The pasted text stays
+ * while the session lasts.
  */
 export function BankImportScreen({ roleId }: { readonly roleId?: string }) {
   const tree = useBank();
@@ -283,5 +304,13 @@ export function BankImportScreen({ roleId }: { readonly roleId?: string }) {
     return <ImportForm tree={tree} home={undefined} />;
   }
   const home = tree.roles.find((node) => node.role.id === roleId)?.role;
-  return home ? <ImportForm tree={tree} home={home} /> : <MissingRole />;
+  if (home) {
+    return <ImportForm tree={tree} home={home} />;
+  }
+  // The role is gone. Text pasted for it is not lost: it opens as an import into the bank.
+  return draftOf(roleId) === '' ? (
+    <MissingRole />
+  ) : (
+    <ImportForm tree={tree} home={undefined} lostRole={roleId} />
+  );
 }

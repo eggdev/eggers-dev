@@ -40,7 +40,7 @@ test('when a session ends, the import drafts and the last import report are forg
   noteImport({
     place: '',
     source: 'old-repo',
-    run: { steps: [], sent: new Map() },
+    run: { steps: [], sent: new Map(), failed: new Set(), plan: () => [], base: undefined },
     again: '/studio/bank/import',
   });
   afterSessionEnded(() => assigned.push('restart'));
