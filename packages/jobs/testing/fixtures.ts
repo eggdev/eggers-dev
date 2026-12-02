@@ -21,6 +21,7 @@ export function greenhouseJson(name: string, postings: ReadonlyArray<FakePosting
       internal_job_id: Number(posting.id) + 1,
       title: posting.title,
       updated_at: '2026-11-20T09:00:00-05:00',
+      first_published: '2026-11-18T08:30:00-05:00',
       requisition_id: null,
       location: { name: posting.place },
       absolute_url: `https://job-boards.greenhouse.io/${name}/jobs/${posting.id}`,
@@ -31,8 +32,11 @@ export function greenhouseJson(name: string, postings: ReadonlyArray<FakePosting
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;'),
-      departments: [],
+      departments: [{ id: 7, name: 'Engineering', parent_id: null, child_ids: [] }],
       offices: [],
+      pay_input_ranges: [
+        { min_cents: 12_000_000, max_cents: 15_000_000, currency_type: 'USD', title: 'US' },
+      ],
     })),
     meta: { total: postings.length },
   };
@@ -55,6 +59,7 @@ export function leverJson(name: string, postings: ReadonlyArray<FakePosting>) {
     additional: '',
     additionalPlain: 'We answer every application.',
     createdAt: 1_763_600_000_000,
+    salaryRange: { currency: 'EUR', interval: 'per-year-salary', min: 70_000, max: 90_000 },
   }));
 }
 
@@ -76,6 +81,10 @@ export function ashbyJson(name: string, postings: ReadonlyArray<FakePosting>) {
       descriptionPlain: posting.html.replaceAll(/<[^>]+>/gu, ''),
       publishedAt: '2026-11-19T10:00:00.000+00:00',
       employmentType: 'FullTime',
+      compensation: {
+        compensationTierSummary: '€80K – €100K',
+        scrapeableCompensationSalarySummary: '€80K - €100K',
+      },
       jobUrl: `https://jobs.ashbyhq.com/${name}/${posting.id}`,
       applyUrl: `https://jobs.ashbyhq.com/${name}/${posting.id}/application`,
     })),

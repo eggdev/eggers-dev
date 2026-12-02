@@ -1,3 +1,13 @@
+import {
+  addContact,
+  applicationFields,
+  contactRecord,
+  editApplication,
+  editContact,
+  postingFields,
+  removeContact,
+  stages,
+} from '@repo/jobs/contract/applications';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
 import { command } from '@repo/sync/contract/command';
@@ -12,10 +22,7 @@ import type { RowOf } from '@repo/sync/contract/record';
  * The contract of jobs: the watched companies, the preferences, the jobs and
  * the state of the pull of job boards. Every record is private to the owner:
  * the package declares no route, so nothing of it reaches a public response.
- * The object pool, the server, the manifest and each tool read this file.
- *
- * The commands take plain values and name each record by its ID. The owner
- * edits each part by hand in the studio.
+ * The commands take plain values and name each record by its ID.
  */
 
 /** The longest value of each text. The fields below, the checks and the screens read them. */
@@ -35,10 +42,6 @@ export const jobsLimits = {
   /** The latest projects that a rating keeps for each matched technology. */
   fitTechnologyProjects: 3,
 } as const;
-
-/** The stages of a job, in the order the owner moves a job through them. */
-export const stages = ['Found', 'Saved', 'Applied', 'Interviewing', 'Closed'] as const;
-export type Stage = (typeof stages)[number];
 
 /**
  * Why the studio could not read a job board: it did not answer, its link no
@@ -108,7 +111,8 @@ export type Preferences = RowOf<typeof preferencesRecord>;
  * a pulled job. `listed` is false once the posting leaves its board. The
  * posting is plain text: the server turns the HTML of a board into text. A
  * job added from a link is `reading` until the server has read the posting,
- * and `failed` with a problem when it could not.
+ * and `failed` with a problem when it could not. The posting details and
+ * the application are in `applications.ts`.
  */
 export const jobRecord = record('Job', {
   fields: {
@@ -127,6 +131,8 @@ export const jobRecord = record('Job', {
     readProblem: problem,
     foundAt: 'string',
     updatedAt: 'string',
+    ...postingFields,
+    ...applicationFields,
   },
   groups: [organizationGroup.ofScope],
 });
@@ -152,10 +158,7 @@ export const pullRecord = record('JobPull', {
 });
 export type Pull = RowOf<typeof pullRecord>;
 
-/**
- * The states of a fit rating: the server is rating the job, it rated it, or
- * it could not. A job with no fit record has no rating.
- */
+/** The states of a fit rating. A job with no fit record has no rating. */
 export const fitStates = ['rating', 'rated', 'failed'] as const;
 
 /** What a fit rating says to do. */
@@ -305,7 +308,7 @@ export const editJob = command('jobs/edit-job', {
   refuses: ['invalid-value'],
 });
 
-/** Sets the stage of a job. A later pull never changes it. */
+/** Sets the stage of a job, and keeps it in its history. A later pull never changes it. */
 export const setStage = command('jobs/set-stage', {
   input: { id: 'string', stage, at: 'now' },
   waits: 'local',
@@ -352,8 +355,8 @@ export const readPostingJob = job('jobs/read-posting', { payload: { jobId: 'stri
 export const rateJobJob = job('jobs/rate', { payload: { jobId: 'string', asked: 'boolean' } });
 
 /**
- * Rates the newest jobs that a pull found since `since`, at most 25 of them,
- * two at a time. A job with a rating already is left alone.
+ * Rates the newest jobs that a pull found since `since`, at most 25 of them
+ * and 100 in a day, two at a time. A job with a rating already is left alone.
  */
 export const rateNewJobsJob = job('jobs/rate-new', { payload: { since: 'string' } });
 
@@ -369,6 +372,7 @@ export const jobsContract = defineContract('jobs', {
     fitRecord,
     fitStatusRecord,
     resumeRecord,
+    contactRecord,
   ],
   commands: [
     addCompany,
@@ -383,6 +387,10 @@ export const jobsContract = defineContract('jobs', {
     rateJob,
     writeResume,
     editResume,
+    editApplication,
+    addContact,
+    editContact,
+    removeContact,
   ],
   loads: [],
   jobs: [pullBoardsJob, readPostingJob, rateJobJob, rateNewJobsJob, checkModelJob, writeResumeJob],

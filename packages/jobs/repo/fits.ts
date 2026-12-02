@@ -12,7 +12,7 @@ import type { FitRow, FitStatusRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, desc, eq, getTableName, gte, ne, notExists } from 'drizzle-orm';
+import { and, count, desc, eq, getTableName, gte, ne, notExists } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -125,6 +125,19 @@ export function unratedPulledJobs(
     .orderBy(desc(jobsJobs.foundAt), jobsJobs.id)
     .limit(limit)
     .pipe(Effect.map((rows) => rows.map((row) => row.id)));
+}
+
+/**
+ * How many ratings of an organization were asked for at or after `since`:
+ * the fits whose `requested_at` is that late. The automatic ratings read it
+ * to stay under their daily cap.
+ */
+export function ratingsSince(db: DrizzleDatabase, organizationId: string, since: Date) {
+  return db
+    .select({ count: count() })
+    .from(jobsFits)
+    .where(and(eq(jobsFits.organizationId, organizationId), gte(jobsFits.requestedAt, since)))
+    .pipe(Effect.map((rows) => rows[0]?.count ?? 0));
 }
 
 /** Each organization that holds at least one job. The check of the model writes their status. */

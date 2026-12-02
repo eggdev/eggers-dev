@@ -1,4 +1,15 @@
 import {
+  addContact,
+  contactRecord,
+  editApplication,
+  editContact,
+  followUpMostDays,
+  followUpOf,
+  isTimeOrEmpty,
+  removeContact,
+  withStage,
+} from '@repo/jobs/contract/applications';
+import {
   addCompany,
   addJob,
   deleteJob,
@@ -110,10 +121,74 @@ export const editJobLocal = localChange(editJob, (draft, input) => {
 export const setStageLocal = localChange(setStage, (draft, input) => {
   const current = draft.get(jobRecord, input.id);
   if (current) {
-    draft.put(jobRecord, { ...current, stage: input.stage, updatedAt: input.at });
+    draft.put(jobRecord, { ...withStage(current, input.stage, input.at), updatedAt: input.at });
   }
 });
 
 export const deleteJobLocal = localChange(deleteJob, (draft, input) => {
   draft.remove(jobRecord, input.id);
+});
+
+/** A time the input names, when it is one; else the stored value. */
+const timeOr = (value: string | null | undefined, stored: string) =>
+  value !== null && value !== undefined && isTimeOrEmpty(value) ? value : stored;
+
+/** Whether a number of days ahead makes a follow-up: 1 to 365. */
+const followUpDaysOk = (days: number | null | undefined): days is number =>
+  typeof days === 'number' && days >= 1 && days <= followUpMostDays;
+
+export const editApplicationLocal = localChange(editApplication, (draft, input) => {
+  const current = draft.get(jobRecord, input.id);
+  if (current) {
+    draft.put(jobRecord, {
+      ...current,
+      appliedVia: input.appliedVia ?? current.appliedVia ?? '',
+      appliedAt: timeOr(input.appliedAt, current.appliedAt ?? ''),
+      followUpAt: followUpDaysOk(input.followUpInDays)
+        ? followUpOf(input.at, input.followUpInDays)
+        : timeOr(input.followUpAt, current.followUpAt ?? ''),
+      notes: input.notes ?? current.notes ?? '',
+      updatedAt: input.at,
+    });
+  }
+});
+
+export const addContactLocal = localChange(addContact, (draft, input) => {
+  if (!draft.get(jobRecord, input.jobId)) {
+    return;
+  }
+  draft.put(contactRecord, {
+    id: input.id,
+    jobId: input.jobId,
+    name: input.name.trim(),
+    kind: input.kind,
+    email: input.email.trim(),
+    profileUrl: input.profileUrl.trim(),
+    notes: input.notes.trim(),
+    lastContactedAt: timeOr(input.lastContactedAt, ''),
+    createdAt: input.at,
+    updatedAt: input.at,
+  });
+});
+
+export const editContactLocal = localChange(editContact, (draft, input) => {
+  const current = draft.get(contactRecord, input.id);
+  if (current) {
+    draft.put(contactRecord, {
+      ...current,
+      name: input.name?.trim() || current.name,
+      kind: input.kind ?? current.kind,
+      email: input.email?.trim() ?? current.email,
+      profileUrl: input.profileUrl?.trim() ?? current.profileUrl,
+      notes: input.notes?.trim() ?? current.notes,
+      lastContactedAt: input.contactedNow
+        ? input.at
+        : timeOr(input.lastContactedAt, current.lastContactedAt),
+      updatedAt: input.at,
+    });
+  }
+});
+
+export const removeContactLocal = localChange(removeContact, (draft, input) => {
+  draft.remove(contactRecord, input.id);
 });

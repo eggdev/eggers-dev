@@ -49,8 +49,54 @@ test('a watched company, its preferences and a job become rows and come back the
     readProblem: 'no-answer',
     foundAt: at,
     updatedAt: at,
+    postedAt: '2026-11-19T08:00:00.000Z',
+    workplace: 'Hybrid',
+    employment: 'Full-time',
+    department: 'Platform',
+    pay: '70,000–90,000 EUR a year',
+    history: [
+      { stage: 'Applied', at },
+      { stage: 'Interviewing', at },
+    ],
+    appliedAt: at,
+    appliedVia: 'referral',
+    followUpAt: '',
+    notes: 'Ask about the on-call.',
   };
   expect(companyToRecord(companyToRow(company, 'org-a'))).toEqual(company);
   expect(preferencesToRecord(preferencesToRow(preferences, 'org-a'))).toEqual(preferences);
   expect(jobToRecord(jobToRow(job, 'org-a'))).toEqual(job);
+});
+
+test('a job that a client read before the application fields comes back empty and not applied', () => {
+  const bare: Job = {
+    id: 'j2',
+    company: 'Fernwick',
+    title: 'Data Engineer',
+    place: '',
+    posting: '',
+    url: '',
+    source: 'typed',
+    postingKey: '',
+    companyId: '',
+    stage: 'Found',
+    listed: true,
+    readState: 'done',
+    readProblem: '',
+    foundAt: at,
+    updatedAt: at,
+  };
+  expect(jobToRecord(jobToRow(bare, 'org-a'))).toEqual({
+    ...bare,
+    postedAt: '',
+    workplace: '',
+    employment: '',
+    department: '',
+    pay: '',
+    history: [],
+    appliedAt: '',
+    appliedVia: '',
+    followUpAt: '',
+    notes: '',
+  });
 });

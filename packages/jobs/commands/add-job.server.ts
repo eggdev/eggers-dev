@@ -2,7 +2,8 @@ import { boardOf, isWebAddress, postingKeyOf } from '@repo/jobs/contract/boards'
 import { addJob } from '@repo/jobs/contract/jobs';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
-import { findJobByPosting, jobChange, saveJob, undismissPosting } from '@repo/jobs/repo/jobs';
+import { undismissPosting } from '@repo/jobs/repo/dismissed';
+import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Outbox } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
@@ -55,6 +56,7 @@ export const addJobServer = serverChange(addJob, {
       }
       const now = new Date(yield* Clock.currentTimeMillis);
       const row = yield* saveJob(db, {
+        ...unappliedJob,
         id: input.id,
         organizationId,
         ...typed,

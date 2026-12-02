@@ -147,8 +147,8 @@ function markPull(organizationId: string, key: string, running: boolean) {
 
 /**
  * Asks for the fit rating of the jobs that a pull found since `since`, after
- * the pull. The rating job rates at most 25 of them, and none when the model
- * is not connected or the bank is empty.
+ * the pull. The rating job rates at most 25 of them and 100 in a day, and
+ * none when the model is not connected or the bank is empty.
  */
 function rateFound(organizationId: string, since: Date, run: string) {
   return Effect.gen(function* () {
@@ -193,7 +193,7 @@ function pullOrganization(organizationId: string, companyId: string, run: string
 
 /**
  * The pull of job boards. A pull asked for by the owner names its
- * organization. The daily schedule names none, so it pulls each
+ * organization. The hourly schedule names none, so it pulls each
  * organization that watches a company.
  */
 export const pullBoards = defineJob(pullBoardsJob, ({ companyId }, { jobId, organizationId }) =>
@@ -207,12 +207,14 @@ export const pullBoards = defineJob(pullBoardsJob, ({ companyId }, { jobId, orga
 );
 
 /**
- * The daily pull. Each day has one job ID, so a server that restarts does
- * not pull twice in a day, and two servers pull once. The day starts at
- * midnight UTC; a server that sleeps then pulls when it next wakes.
+ * The hourly pull, so a new posting reaches the owner within the hour, while
+ * it is among the first. Each hour has one job ID, so a server that restarts
+ * does not pull twice in an hour, and two servers pull once. A server that
+ * sleeps pulls when it next wakes. Each board is still read once a pull,
+ * four at once, and the ratings a pull asks for keep their caps.
  */
-export const pullBoardsDaily = defineSchedule('jobs/pull-boards', {
-  every: '1 day',
+export const pullBoardsHourly = defineSchedule('jobs/pull-boards', {
+  every: '1 hour',
   job: pullBoards,
   payload: { companyId: '' },
 });

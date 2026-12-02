@@ -162,7 +162,10 @@ the same, so loading the local database needs no decode.
 - A local change runs in the same frame as the user action.
 - Only the object pool reads the clock and makes IDs on the client. The lint
   rule `repo-determinism/no-ambient-time` rejects `Date.now()` and the other
-  clock and random calls in client code outside `packages/sync`.
+  clock and random calls in client code outside `packages/sync`. A screen that
+  shows an age, such as "Posted 5h ago", reads `useDisplayClock` of
+  `packages/sync/ui/clock.ts`, which ticks each minute. A command never reads
+  it: its `now` stamp gives its time.
 - Each transaction has an ID. The server applies a transaction once, also when
   the client sends it again. This holds after the trim deleted its event too.
   The accepted outcome then names the sync ID of that first event.

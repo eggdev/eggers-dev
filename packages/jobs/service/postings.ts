@@ -1,7 +1,18 @@
+import { applicationLimits } from '@repo/jobs/contract/applications';
+import type { Workplace } from '@repo/jobs/contract/applications';
 import { isWebAddress } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
+import {
+  ashbyEmployment,
+  ashbyWorkplaces,
+  leverIntervals,
+  leverWorkplaces,
+  payOf,
+  timeOf,
+  workplaceOfPlace,
+} from '@repo/jobs/service/posting-details';
 import { Option, Schema } from 'effect';
 
 /**
@@ -14,17 +25,25 @@ import { Option, Schema } from 'effect';
  * The shapes follow the public documentation of each provider:
  *
  * - Greenhouse Job Board API: `GET boards-api.greenhouse.io/v1/boards/<name>/jobs?content=true`
- *   gives `jobs`, each with `id`, `title`, `location.name`, `absolute_url` and `content`,
- *   which is HTML written as entities. One job is `.../jobs/<ID>`.
+ *   gives `jobs`, each with `id`, `title`, `location.name`, `absolute_url`, `updated_at`,
+ *   `first_published`, `departments` and `content`, which is HTML written as entities.
+ *   One job is `.../jobs/<ID>`; with `pay_transparency=true` it adds `pay_input_ranges`,
+ *   each with `min_cents`, `max_cents` and `currency_type`.
  * - Lever Postings API: `GET api.lever.co/v0/postings/<name>?mode=json` gives a list, each
- *   with `id`, `text`, `categories.location`, `workplaceType`, `hostedUrl`,
- *   `descriptionPlain`, `lists` of `text` and HTML `content`, and `additionalPlain`.
- *   One posting is `.../postings/<name>/<ID>`. An EU board uses `api.eu.lever.co`.
- * - Ashby Job Postings API: `GET api.ashbyhq.com/posting-api/job-board/<name>` gives `jobs`,
- *   each with `title`, `location`, `isListed`, `isRemote`, `descriptionPlain`,
- *   `descriptionHtml` and `jobUrl`. The documentation names no `id`, so a posting is named
- *   by its `id` when there is one, else by the last part of its `jobUrl`. Ashby has no
- *   read of one posting, so the server reads the board and keeps the one.
+ *   with `id`, `text`, `createdAt` in milliseconds, `categories` (`location`, `commitment`,
+ *   `department`, `team`), `workplaceType`, `hostedUrl`, `descriptionPlain`, `lists` of
+ *   `text` and HTML `content`, `additionalPlain`, and `salaryRange` (`currency`,
+ *   `interval`, `min`, `max`) or `salaryDescriptionPlain`. One posting is
+ *   `.../postings/<name>/<ID>`. An EU board uses `api.eu.lever.co`.
+ * - Ashby Job Postings API: `GET api.ashbyhq.com/posting-api/job-board/<name>?includeCompensation=true`
+ *   gives `jobs`, each with `title`, `location`, `department`, `team`, `isListed`,
+ *   `isRemote`, `workplaceType`, `employmentType`, `publishedAt`, `descriptionPlain`,
+ *   `descriptionHtml`, `jobUrl` and `compensation.compensationTierSummary`. The
+ *   documentation names no `id`, so a posting is named by its `id` when there is one, else
+ *   by the last part of its `jobUrl`. Ashby has no read of one posting, so the server reads
+ *   the board and keeps the one.
+ *
+ * A detail a board does not give is '' (or false), never a guess.
  */
 
 /** One posting, as each provider gives it to the pull. */
@@ -36,6 +55,14 @@ export type Posting = {
   readonly posting: string;
   /** The board's own remote mark, or false when it has none. */
   readonly remote: boolean;
+  /** When the board says the posting went up, as an ISO time, or ''. */
+  readonly postedAt: string;
+  readonly workplace: Workplace | '';
+  /** The kind of employment, such as "Full-time", or ''. */
+  readonly employment: string;
+  readonly department: string;
+  /** The pay the board gives, in words, such as "120,000–150,000 USD a year", or ''. */
+  readonly pay: string;
 };
 
 const maybe = <S extends Schema.Top>(schema: S) => Schema.optionalKey(Schema.NullOr(schema));
@@ -46,18 +73,43 @@ const greenhouseJob = Schema.Struct({
   location: maybe(Schema.Struct({ name: maybe(Schema.String) })),
   absolute_url: maybe(Schema.String),
   content: maybe(Schema.String),
+  updated_at: maybe(Schema.String),
+  first_published: maybe(Schema.String),
+  departments: maybe(Schema.Array(Schema.Struct({ name: maybe(Schema.String) }))),
+  pay_input_ranges: maybe(
+    Schema.Array(
+      Schema.Struct({
+        min_cents: maybe(Schema.Number),
+        max_cents: maybe(Schema.Number),
+        currency_type: maybe(Schema.String),
+      }),
+    ),
+  ),
 });
 const greenhouseBoard = Schema.Struct({ jobs: Schema.Array(greenhouseJob) });
 
 const leverPosting = Schema.Struct({
   id: Schema.String,
   text: Schema.String,
+  createdAt: maybe(Schema.Number),
   categories: maybe(
     Schema.Struct({
       location: maybe(Schema.String),
       allLocations: maybe(Schema.Array(Schema.String)),
+      commitment: maybe(Schema.String),
+      department: maybe(Schema.String),
+      team: maybe(Schema.String),
     }),
   ),
+  salaryRange: maybe(
+    Schema.Struct({
+      currency: maybe(Schema.String),
+      interval: maybe(Schema.String),
+      min: maybe(Schema.Number),
+      max: maybe(Schema.Number),
+    }),
+  ),
+  salaryDescriptionPlain: maybe(Schema.String),
   workplaceType: maybe(Schema.String),
   hostedUrl: maybe(Schema.String),
   description: maybe(Schema.String),
@@ -74,6 +126,16 @@ const ashbyJob = Schema.Struct({
   isListed: maybe(Schema.Boolean),
   isRemote: maybe(Schema.Boolean),
   workplaceType: maybe(Schema.String),
+  employmentType: maybe(Schema.String),
+  department: maybe(Schema.String),
+  team: maybe(Schema.String),
+  publishedAt: maybe(Schema.String),
+  compensation: maybe(
+    Schema.Struct({
+      compensationTierSummary: maybe(Schema.String),
+      scrapeableCompensationSalarySummary: maybe(Schema.String),
+    }),
+  ),
   descriptionPlain: maybe(Schema.String),
   descriptionHtml: maybe(Schema.String),
   jobUrl: maybe(Schema.String),
@@ -98,6 +160,7 @@ function posting(fields: Posting): Posting | undefined {
 
 function fromGreenhouse(job: typeof greenhouseJob.Type): Posting | undefined {
   const place = line(job.location?.name ?? '', jobsLimits.place);
+  const range = job.pay_input_ranges?.[0];
   return posting({
     postingId: idOf(String(job.id)),
     title: line(job.title, jobsLimits.title),
@@ -106,7 +169,27 @@ function fromGreenhouse(job: typeof greenhouseJob.Type): Posting | undefined {
     // The content is HTML written as entities: decode it once to get the HTML.
     posting: textOf(decodeEntities(job.content ?? '')),
     remote: false,
+    postedAt: timeOf(job.first_published) || timeOf(job.updated_at),
+    workplace: workplaceOfPlace(place),
+    employment: '',
+    department: line(job.departments?.[0]?.name ?? '', applicationLimits.department),
+    pay: range
+      ? payOf(
+          range.min_cents === null || range.min_cents === undefined ? null : range.min_cents / 100,
+          range.max_cents === null || range.max_cents === undefined ? null : range.max_cents / 100,
+          range.currency_type,
+        )
+      : '',
   });
+}
+
+/** The pay of a Lever posting: its range, else its own words. */
+function leverPay(job: typeof leverPosting.Type): string {
+  const range = job.salaryRange;
+  return (
+    payOf(range?.min, range?.max, range?.currency, leverIntervals[range?.interval ?? '']) ||
+    line(job.salaryDescriptionPlain ?? '', applicationLimits.pay)
+  );
 }
 
 function fromLever(job: typeof leverPosting.Type): Posting | undefined {
@@ -119,6 +202,14 @@ function fromLever(job: typeof leverPosting.Type): Posting | undefined {
     url: linkOf(job.hostedUrl),
     posting: plainText([description, ...lists, job.additionalPlain ?? ''].join('\n\n')),
     remote: job.workplaceType === 'remote',
+    postedAt: timeOf(job.createdAt),
+    workplace: leverWorkplaces[job.workplaceType ?? ''] ?? '',
+    employment: line(job.categories?.commitment ?? '', applicationLimits.employment),
+    department: line(
+      job.categories?.department ?? job.categories?.team ?? '',
+      applicationLimits.department,
+    ),
+    pay: leverPay(job),
   });
 }
 
@@ -142,6 +233,16 @@ function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
       ? plainText(job.descriptionPlain)
       : textOf(job.descriptionHtml ?? ''),
     remote: job.isRemote === true || job.workplaceType === 'Remote',
+    postedAt: timeOf(job.publishedAt),
+    workplace: ashbyWorkplaces[job.workplaceType ?? ''] ?? (job.isRemote === true ? 'Remote' : ''),
+    employment: ashbyEmployment[job.employmentType ?? ''] ?? '',
+    department: line(job.department ?? job.team ?? '', applicationLimits.department),
+    pay: line(
+      job.compensation?.compensationTierSummary ??
+        job.compensation?.scrapeableCompensationSalarySummary ??
+        '',
+      applicationLimits.pay,
+    ),
   });
 }
 
@@ -211,13 +312,13 @@ export function boardApiUrl(board: Board): string {
   const name = encodeURIComponent(board.name);
   switch (board.provider) {
     case 'greenhouse': {
-      return `https://boards-api.greenhouse.io/v1/boards/${name}/jobs?content=true`;
+      return `https://boards-api.greenhouse.io/v1/boards/${name}/jobs?content=true&pay_transparency=true`;
     }
     case 'lever': {
       return `https://${board.eu ? 'api.eu.lever.co' : 'api.lever.co'}/v0/postings/${name}?mode=json`;
     }
     case 'ashby': {
-      return `https://api.ashbyhq.com/posting-api/job-board/${name}`;
+      return `https://api.ashbyhq.com/posting-api/job-board/${name}?includeCompensation=true`;
     }
   }
 }
@@ -228,7 +329,7 @@ export function postingApiUrl(board: Board): string {
   const id = encodeURIComponent(board.postingId);
   switch (board.provider) {
     case 'greenhouse': {
-      return `https://boards-api.greenhouse.io/v1/boards/${name}/jobs/${id}`;
+      return `https://boards-api.greenhouse.io/v1/boards/${name}/jobs/${id}?pay_transparency=true`;
     }
     case 'lever': {
       return `https://${board.eu ? 'api.eu.lever.co' : 'api.lever.co'}/v0/postings/${name}/${id}?mode=json`;

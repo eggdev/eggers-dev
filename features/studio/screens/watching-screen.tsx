@@ -201,7 +201,7 @@ function AddCompany({
 }
 
 /**
- * Watching: the companies whose job boards the studio reads each day, and
+ * Watching: the companies whose job boards the studio reads each hour, and
  * the preferences that decide which postings become jobs. "Pull now" reads
  * every board at once. Each company says when its board was last read and
  * what it gave, or why it could not be read.

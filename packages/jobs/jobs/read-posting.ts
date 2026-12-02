@@ -10,8 +10,8 @@ import { Clock, Effect } from 'effect';
 
 /**
  * Reads the one posting of a job that the owner added from a link, and
- * writes its title, place and text to the job. A field the owner typed
- * stays. The company is the one the owner typed, else the watched company
+ * writes its title, place and text to the job, with the details the board
+ * gives, such as the time it went up. A field the owner typed stays. The company is the one the owner typed, else the watched company
  * of the same board, else the name of the board. A posting that cannot be
  * read marks the job `failed` with its problem, and the owner fills the
  * fields by hand. Reading again gives the same job, so a retry is safe. A
@@ -68,6 +68,11 @@ export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationI
           place: current.place || posting.place,
           posting: current.posting || posting.posting,
           url: posting.url || current.url,
+          postedAt: posting.postedAt === '' ? null : new Date(posting.postedAt),
+          workplace: posting.workplace,
+          employment: posting.employment,
+          department: posting.department,
+          pay: posting.pay,
           // Another job may hold the posting already; then this one stays a job of its own.
           postingKey: holder && holder.id !== current.id ? '' : key,
           companyId: watched?.id ?? '',

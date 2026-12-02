@@ -1,10 +1,17 @@
+import { withStage } from '@repo/jobs/contract/applications';
 import { setStage } from '@repo/jobs/contract/jobs';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
-import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
+import { findJob, jobChange, jobToRecord, jobToRow, saveJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
 
-/** Writes the stage of a job. The pull never writes a stage, so the owner's stage stands. */
+/**
+ * Writes the stage of a job, and keeps it in the history with the time the
+ * owner set it. The first move to Applied or Interviewing sets the time of
+ * the application, and a move to Applied the follow-up a week later, as the
+ * local change does. The pull never writes a stage, so the owner's stage
+ * stands.
+ */
 export const setStageServer = serverChange(setStage, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
@@ -23,9 +30,10 @@ export const setStageServer = serverChange(setStage, {
               true,
             )
           : [];
-      return [
-        ...resume,
-        jobChange(yield* saveJob(db, { ...current, stage: input.stage, updatedAt: now })),
-      ];
+      const staged = jobToRow(
+        withStage(jobToRecord(current), input.stage, input.at),
+        actor.organizationId,
+      );
+      return [...resume, jobChange(yield* saveJob(db, { ...staged, updatedAt: now }))];
     }),
 });

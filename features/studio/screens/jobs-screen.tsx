@@ -4,6 +4,9 @@ import {
   countsOf,
   filterOf,
   jobFilters,
+  jobOrders,
+  orderOf,
+  orderedJobs,
   searchWords,
   shownJobs,
 } from '@features/studio/components/jobs-list';
@@ -16,7 +19,9 @@ import { List } from '@repo/design-system/ui/list';
 import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
+import { followUpDue } from '@repo/jobs/contract/application-summary';
 import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
+import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { TextInput } from 'react-native';
@@ -28,7 +33,7 @@ const searchPause = 200;
 const emptyFilter: Record<string, { title: string; body: string }> = {
   found: {
     title: 'No jobs at Found',
-    body: 'New jobs from the daily pull, and jobs you add by hand, start at Found.',
+    body: 'New jobs from the hourly pull, and jobs you add by hand, start at Found.',
   },
   saved: {
     title: 'No jobs at Saved',
@@ -48,21 +53,33 @@ const emptyFilter: Record<string, { title: string; body: string }> = {
   },
   all: {
     title: 'Every job is closed',
-    body: 'Closed jobs are under Closed. New jobs from the daily pull show here.',
+    body: 'Closed jobs are under Closed. New jobs from the hourly pull show here.',
   },
 };
 
+/** What the order says in the count line and the name of the list. */
+const orderWords = { fit: 'best fit first', newest: 'newest first' } as const;
+
 /**
- * Jobs: every job the daily pull found and every job the owner added, the
- * newest first. The stage filter lives in the address, so a view can be
- * linked to and the Back button keeps it. The stages wrap onto a second row
- * on a narrow screen, so every stage and its count stays in view. The stage
- * of each job changes from its row. When the last read of a board failed,
- * one quiet line says so and opens the watching screen.
+ * Jobs: every job the hourly pull found and every job the owner added, the
+ * best fit first, or the newest first. The stage filter and the order live
+ * in the address, so a view can be linked to and the Back button keeps it.
+ * The stages wrap onto a second row on a narrow screen, so every stage and
+ * its count stays in view. The stage of each job changes from its row. A
+ * follow-up that is due, and a board whose last read failed, each get one
+ * quiet line that opens where to act.
  */
-export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
-  const jobs = useJobs();
+export function JobsScreen({
+  stage: stageId,
+  order: orderId,
+}: {
+  readonly stage?: string;
+  readonly order?: string;
+}) {
   const fits = useFits();
+  const now = useDisplayClock();
+  const order = orderOf(orderId);
+  const jobs = orderedJobs(useJobs(), fits, order, now);
   const companies = useCompanies();
   const { Link, PlaceScreen } = useStudioRouter();
   const filter = filterOf(stageId);
@@ -86,6 +103,7 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
   const words = searchWords(applied);
   const shown = shownJobs(jobs, filter, words);
   const failed = companies.filter((company) => company.lastProblem !== '').length;
+  const due = jobs.filter((job) => followUpDue(job, now)).length;
   return (
     <PlaceScreen
       title="Jobs"
@@ -113,7 +131,7 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
             className="flex-wrap gap-y-1 pointer-coarse:gap-y-3"
           >
             {jobFilters.map((item) => (
-              <Link key={item.id} href={studioPaths.jobsAt(item.id)} replace>
+              <Link key={item.id} href={studioPaths.jobsAt(item.id, order)} replace>
                 <NavItem
                   label={item.label}
                   count={String(counts[item.id] ?? 0)}
@@ -132,8 +150,8 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
           title="No jobs yet"
           body={
             companies.length === 0
-              ? 'Watch the job board of a company, and the studio pulls its jobs each day. You can also add a job by hand.'
-              : 'None of the jobs on your watched boards suit your preferences yet. The studio pulls the boards each day. You can also add a job by hand.'
+              ? 'Watch the job board of a company, and the studio pulls its jobs each hour. You can also add a job by hand.'
+              : 'None of the jobs on your watched boards suit your preferences yet. The studio pulls the boards each hour. You can also add a job by hand.'
           }
           action={
             <View className="flex-row flex-wrap justify-center gap-2">
@@ -163,11 +181,40 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
               autoCorrect={false}
               className="desktop:max-w-md"
             />
-            <Text variant="caption" tone="muted" role="status" className="tabular-nums">
-              {words.length > 0
-                ? `${shown.length === 1 ? '1 job' : `${shown.length} jobs`} in ${filter.label} for “${applied.trim()}”`
-                : `${shown.length === 1 ? '1 job' : `${shown.length} jobs`}, newest first`}
-            </Text>
+            <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <Text variant="caption" tone="muted" role="status" className="tabular-nums">
+                {words.length > 0
+                  ? `${shown.length === 1 ? '1 job' : `${shown.length} jobs`} in ${filter.label} for “${applied.trim()}”`
+                  : `${shown.length === 1 ? '1 job' : `${shown.length} jobs`}, ${orderWords[order]}`}
+              </Text>
+              <Nav variant="top" aria-label="Order of the jobs">
+                {jobOrders.map((item) => (
+                  <Link key={item.id} href={studioPaths.jobsAt(filter.id, item.id)} replace>
+                    <NavItem label={item.label} selected={item.id === order} />
+                  </Link>
+                ))}
+              </Nav>
+            </View>
+            <View className="flex-row flex-wrap gap-2">
+              {due > 0 ? (
+                <Link href={studioPaths.applications}>
+                  <Button size="compact">
+                    <Text variant="caption" tone="danger" className="font-medium">
+                      {due === 1 ? '1 follow-up due' : `${due} follow-ups due`}
+                    </Text>
+                    <Icon name="chevron-right" className="text-fg-muted" />
+                  </Button>
+                </Link>
+              ) : null}
+              <Link href={studioPaths.applications}>
+                <Button size="compact">
+                  <Text variant="caption" className="font-medium">
+                    Applications
+                  </Text>
+                  <Icon name="chevron-right" className="text-fg-muted" />
+                </Button>
+              </Link>
+            </View>
             {failed > 0 ? (
               <Link href={studioPaths.watching}>
                 <Button size="compact" className="self-start">
@@ -196,7 +243,7 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
               body={emptyFilter[filter.id]?.body ?? ''}
               action={
                 filter.id === 'all' ? undefined : (
-                  <Link href={studioPaths.jobs} replace>
+                  <Link href={studioPaths.jobsAt('all', order)} replace>
                     <Button size="small">Show all jobs</Button>
                   </Link>
                 )
@@ -204,9 +251,9 @@ export function JobsScreen({ stage: stageId }: { readonly stage?: string }) {
             />
           ) : null}
           {shown.length > 0 ? (
-            <List variant="flush" aria-label={`${filter.label} jobs, newest first`}>
+            <List variant="flush" aria-label={`${filter.label} jobs, ${orderWords[order]}`}>
               {shown.map((job) => (
-                <JobListRow key={job.id} job={job} fit={fits.get(job.id)} />
+                <JobListRow key={job.id} job={job} fit={fits.get(job.id)} now={now} />
               ))}
             </List>
           ) : null}

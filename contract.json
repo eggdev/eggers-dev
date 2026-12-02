@@ -1,15 +1,8 @@
 {
   "version": 1,
-  "digest": "f6479a010feabc05",
-  "since": "6d74b8b3d508865f",
-  "breaks": [
-    "command-removed:notes/create",
-    "command-removed:notes/rename",
-    "job-removed:notes/count-notes",
-    "record-removed:Note",
-    "record-removed:SpaceNoteCount",
-    "route-removed:notes/import-note"
-  ],
+  "digest": "0ade53cf8aec5aeb",
+  "since": "f6479a010feabc05",
+  "breaks": [],
   "records": [
     {
       "name": "Fact",
@@ -126,20 +119,78 @@
       "name": "Job",
       "contract": "jobs",
       "fields": {
+        "appliedAt": "string?",
+        "appliedVia": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "cold", "other", "recruiter", "referral"]
+          }
+        },
         "company": {
           "kind": "string",
           "min": 0,
           "max": 120
         },
         "companyId": "string",
+        "department": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "employment": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 60
+          }
+        },
+        "followUpAt": "string?",
         "foundAt": "string",
+        "history": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "at": "string",
+                "stage": {
+                  "kind": "enum",
+                  "values": ["Applied", "Closed", "Found", "Interviewing", "Saved"]
+                }
+              }
+            }
+          }
+        },
         "id": "string",
         "listed": "boolean",
+        "notes": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 10000
+          }
+        },
+        "pay": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
         "place": {
           "kind": "string",
           "min": 0,
           "max": 160
         },
+        "postedAt": "string?",
         "posting": {
           "kind": "string",
           "min": 0,
@@ -172,7 +223,50 @@
           "kind": "string",
           "min": 0,
           "max": 500
+        },
+        "workplace": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "Hybrid", "On-site", "Remote"]
+          }
         }
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "JobContact",
+      "contract": "jobs",
+      "fields": {
+        "createdAt": "string",
+        "email": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "id": "string",
+        "jobId": "string",
+        "kind": {
+          "kind": "enum",
+          "values": ["hiring-manager", "other", "recruiter", "referral"]
+        },
+        "lastContactedAt": "string",
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "notes": {
+          "kind": "string",
+          "min": 0,
+          "max": 2000
+        },
+        "profileUrl": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -953,6 +1047,48 @@
       "refuses": ["invalid-value"]
     },
     {
+      "name": "jobs/add-contact",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "email": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "id": "new-id",
+        "jobId": "string",
+        "kind": {
+          "kind": "enum",
+          "values": ["hiring-manager", "other", "recruiter", "referral"]
+        },
+        "lastContactedAt": {
+          "kind": "string",
+          "min": 0,
+          "max": 40
+        },
+        "name": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "notes": {
+          "kind": "string",
+          "min": 0,
+          "max": 2000
+        },
+        "profileUrl": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
       "name": "jobs/add-job",
       "contract": "jobs",
       "input": {
@@ -1014,6 +1150,50 @@
       "refuses": []
     },
     {
+      "name": "jobs/edit-application",
+      "contract": "jobs",
+      "input": {
+        "appliedAt": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 40
+          }
+        },
+        "appliedVia": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "cold", "other", "recruiter", "referral"]
+          }
+        },
+        "at": "now",
+        "followUpAt": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 40
+          }
+        },
+        "followUpInDays": "integer?",
+        "id": "string",
+        "notes": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 10000
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
       "name": "jobs/edit-company",
       "contract": "jobs",
       "input": {
@@ -1033,6 +1213,66 @@
             "kind": "string",
             "min": 0,
             "max": 120
+          }
+        }
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
+      "name": "jobs/edit-contact",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "contactedNow": "boolean?",
+        "email": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 200
+          }
+        },
+        "id": "string",
+        "kind": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["hiring-manager", "other", "recruiter", "referral"]
+          }
+        },
+        "lastContactedAt": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 40
+          }
+        },
+        "name": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 120
+          }
+        },
+        "notes": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 2000
+          }
+        },
+        "profileUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
           }
         }
       },
@@ -1192,6 +1432,17 @@
     },
     {
       "name": "jobs/remove-company",
+      "contract": "jobs",
+      "input": {
+        "id": "string"
+      },
+      "waits": "local",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
+      "name": "jobs/remove-contact",
       "contract": "jobs",
       "input": {
         "id": "string"

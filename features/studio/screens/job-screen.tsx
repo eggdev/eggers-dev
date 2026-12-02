@@ -2,6 +2,13 @@ import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
 import { FitPanel } from '@features/studio/components/fit-parts';
+import {
+  ApplicationPanel,
+  NotesField,
+  PostingDetails,
+  showsApplication,
+} from '@features/studio/components/job-application';
+import { ContactsPanel } from '@features/studio/components/job-contacts';
 import { StageSelect, dayLabel, jobLine } from '@features/studio/components/job-parts';
 import {
   EmptyState,
@@ -22,6 +29,7 @@ import { isWebAddress, problemSentences } from '@repo/jobs/contract/boards';
 import { deleteJob, editJob, jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Job } from '@repo/jobs/contract/jobs';
 import { useJobs } from '@repo/jobs/ui/use-jobs';
+import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId } from 'react';
 import { View } from 'react-native';
@@ -38,7 +46,7 @@ const linkProblem = (text: string) =>
 function sourceLine(job: Job): string {
   const found = dayLabel(job.foundAt);
   if (job.source === 'pull') {
-    return `Found by the daily pull on ${found}.`;
+    return `Found by the hourly pull on ${found}.`;
   }
   return `Added by you on ${found}.`;
 }
@@ -120,12 +128,13 @@ function ReadNote({ job }: { readonly job: Job }) {
 }
 
 /**
- * One job: its title, company and place, its stage, the link to its posting,
- * its fit rating, and the posting as plain text. A job the owner added has
- * fields to edit; a pulled job takes its fields from its board. Delete asks
- * first, and the posting is remembered so a later pull does not add it again.
- * The header names the company, since the page shows the title in large
- * type; with no company it says "Job".
+ * One job: its title, company and place, what the board says about it, its
+ * stage, the link to its posting, the application once the owner applied,
+ * its fit rating, its contacts and notes, and the posting as plain text. A
+ * job the owner added has fields to edit; a pulled job takes its fields from
+ * its board. Delete asks first, and the posting is remembered so a later pull
+ * does not add it again. The header names the company, since the page shows
+ * the title in large type; with no company it says "Job".
  */
 export function JobScreen({ id }: { readonly id: string }) {
   const jobs = useJobs();
@@ -133,6 +142,7 @@ export function JobScreen({ id }: { readonly id: string }) {
   const saving = useSaving();
   const remove = useCommand(deleteJob);
   const stageId = useId();
+  const now = useDisplayClock();
   const job = jobs.find((item) => item.id === id);
   if (!job) {
     return (
@@ -175,6 +185,7 @@ export function JobScreen({ id }: { readonly id: string }) {
             {jobLine(job)}
           </Text>
         ) : null}
+        <PostingDetails job={job} now={now} />
         <Text variant="caption" tone="muted" className="text-pretty">
           {sourceLine(job)}
           {job.listed ? '' : ' Its posting is no longer listed on the job board.'}
@@ -196,11 +207,16 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
+      {showsApplication(job) ? <ApplicationPanel job={job} now={now} track={saving.track} /> : null}
       {/* The fit panel loads after the job, so its space is held to keep the page from shifting. */}
       <View className="min-h-48 gap-4">
         <FitPanel job={job} />
       </View>
       <ResumeScreen id={job.id} />
+      <ContactsPanel jobId={job.id} track={saving.track} />
+      <FormSection title="Notes">
+        <NotesField job={job} track={saving.track} />
+      </FormSection>
       {own ? <OwnFields job={job} track={saving.track} /> : null}
       {own ? null : (
         <View className="gap-3">
