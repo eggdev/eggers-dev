@@ -5,7 +5,6 @@ import { ModelLive } from '@repo/model/runtime/model.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
 import { ModelSpend } from '@repo/model/service/spend';
-import type { SpendStore } from '@repo/model/service/spend';
 import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
 import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
 import { JobAlarm } from '@repo/sync/runtime/job-runner.server';
@@ -15,6 +14,7 @@ import { HttpRouter } from 'effect/http';
 
 import { identity } from '@/identity';
 import { spaceApi } from '@/server';
+import { storageSpend } from '@/spend-ledger';
 import type { Space } from '@/worker';
 
 /**
@@ -41,30 +41,6 @@ const alarmHoldKey = 'dev/alarm-not-before';
 
 /** How many times this isolate built the object. `GET /dev/space` shows it, so a test sees that the object slept. */
 let builds = 0;
-
-/** The storage key of a month's model spend. */
-const spendKey = (month: string) => `model/spend/${month}`;
-
-/**
- * The spend of the model in each month, under `model/spend/<YYYY-MM>` in the
- * object's storage, so the monthly budget holds while the object sleeps. The
- * model package has no table of its own, and its seam is built outside the
- * database of the packages, so it keeps one number a month here.
- */
-function storageSpend(storage: DurableObjectStorage): SpendStore {
-  return {
-    spent: (month) =>
-      Effect.promise(() => storage.get<number>(spendKey(month))).pipe(
-        Effect.map((usd) => usd ?? 0),
-      ),
-    add: (month, usd) =>
-      Effect.promise(() =>
-        storage.transaction(async (txn) => {
-          await txn.put(spendKey(month), ((await txn.get<number>(spendKey(month))) ?? 0) + usd);
-        }),
-      ),
-  };
-}
 
 /** The string bindings of the Worker, as the settings of Effect `Config`. */
 function settingsOf(env: Env): Record<string, string> {

@@ -2,13 +2,15 @@ import { modelProvider } from '@repo/model/config/model';
 import { ClaudeLive } from '@repo/model/runtime/claude.server';
 import { WorkersAiLive } from '@repo/model/runtime/workers-ai.server';
 import { Model } from '@repo/model/service/model';
-import { ModelSpend, budgeted } from '@repo/model/service/spend';
+import { ModelProvider } from '@repo/model/service/provider';
+import { ModelSpend, budgeted, workersAiHold } from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import { Effect, Layer, Stream } from 'effect';
 
 const off = new ModelFailed({ problem: 'not-connected', detail: 'MODEL_PROVIDER is off.' });
-const ModelOff = Layer.succeed(Model)({
+const ProviderOff = Layer.succeed(ModelProvider)({
   connected: false,
+  hold: workersAiHold,
   ask: () => Effect.fail(off),
   chat: () => Stream.fail(off),
 });
@@ -22,7 +24,7 @@ const ProviderLive = Layer.unwrap(
           return ClaudeLive;
         }
         case 'off': {
-          return ModelOff;
+          return ProviderOff;
         }
         default: {
           return WorkersAiLive;
@@ -34,10 +36,11 @@ const ProviderLive = Layer.unwrap(
 
 /**
  * The live model: the provider of `MODEL_PROVIDER`, behind the monthly
- * budget of `ModelSpend`. Each provider records the cost of its calls there.
+ * budget of `ModelSpend`. Each call holds its worst case there before it
+ * runs, and settles to what it cost.
  */
 export const ModelLive = Layer.effect(Model)(
   Effect.gen(function* () {
-    return budgeted(yield* Model, yield* ModelSpend);
+    return budgeted(yield* ModelProvider, yield* ModelSpend);
   }),
 ).pipe(Layer.provide(ProviderLive));

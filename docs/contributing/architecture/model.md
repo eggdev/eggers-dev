@@ -40,8 +40,10 @@ as `AiBinding`. Without it, the model is not connected.
   Only `delta.content` streams; `delta.reasoning` stays out. Each chunk
   counts its own tokens, and a closing event of Workers AI with no `choices`
   counts the whole call.
-- A `length` finish, or as many output tokens as `maxTokens`, is `too-long`.
-  A `content_filter` finish is `refused`.
+- Only a `stop` finish with some text is whole. A `length` finish, or as
+  many output tokens as `maxTokens`, is `too-long`. A `content_filter`
+  finish is `refused`. No finish reason is `no-answer`, as is a stream that
+  closes without one, and any other reason `unreadable`.
 - The code of an error decides its problem. The daily neuron limit (3036),
   the capacity limit (3040) and a gateway rate limit are `busy`. A schema
   that JSON mode could not meet is `unreadable`. The binding does not retry.
@@ -56,22 +58,30 @@ The sections below hold for both providers. The cache breakpoint, thinking,
 Every model call together may cost at most `monthlyModelBudgetUsd`, 10 US
 dollars in a calendar month, UTC.
 
-- `ModelLive` wraps the provider in `budgeted` of `service/spend.ts`. Before
-  each call of a connected model it reads the month's spend, and at or over
-  the budget the call fails as `over-budget` and calls nothing.
-- Each provider records the cost of each call that answered, in
-  `ModelSpend`: on Workers AI its `usage.neurons` at 0.011 dollars per 1,000,
-  or its tokens at `workersAiPrices` when it names none; on Claude its tokens
-  at `claudePrices`. The free daily neurons are left out, so the sum errs
-  high. A cut-off or unreadable answer still counts. A Workers AI talk that
-  the reader ends early records what came; a Claude talk records only once
-  it ends.
-- `apps/api/src/space.ts` keeps the spend in the Durable Object's storage,
-  one number a month under `model/spend/<YYYY-MM>`, so it holds while the
-  object sleeps. The model package has no table, and its seam is built
-  outside the database of the packages.
-- Calls that run at once each pass the check before any records, so a
-  month can end a few cents over.
+- Each provider is a `ModelProvider` of `service/provider.ts`. `ModelLive`
+  wraps it in `budgeted` of `service/spend.ts`. Before each call of a
+  connected provider runs, the ledger holds its worst case: every 3 prompt
+  characters as a token at the provider's dearest input price, and
+  `maxTokens` output tokens. When the month's spent and held dollars and the
+  hold would pass the budget, the call fails as `over-budget` and calls
+  nothing. The hold is taken in one transaction, so two calls at once cannot
+  both take the last of the budget.
+- When the call ends, however it ends, its hold settles in the month it was
+  admitted, to what the provider charged: on Workers AI its `usage.neurons`
+  at 0.011 dollars per 1,000, or its tokens at `workersAiPrices` when it
+  names none; on Claude its tokens at `claudePrices`, the dearer prices of a
+  prompt past 100,000 tokens, for every call. The free daily neurons are
+  left out.
+- A provider charges only a whole usage that it read: an answer's usage,
+  read apart from its text, or a stream that the model finished. A call with
+  no readable usage, a stream that broke, was cancelled or ended with no
+  finish reason, and a settle that fails all stay at the hold, which no bill
+  can pass. A ledger that cannot be read admits nothing. The Claude SDK
+  makes no retry, so one hold covers one attempt.
+- `apps/api/src/spend-ledger.ts` keeps the ledger in the Durable Object's
+  storage, `{ spent, held }` a month under `model/spend/<YYYY-MM>`, so it
+  holds while the object sleeps. The model package has no table, and its
+  seam is built outside the database of the packages.
 - The public chat says the assistant is resting until the 1st of next
   month. The Home chat says that the budget is used up, with the day it
   resets.
@@ -80,9 +90,10 @@ dollars in a calendar month, UTC.
   not know as a missing record. While the month is spent, the studio shows
   the budget line for a `busy` one. A wording suggestion stores
   `unreadable`, as for any other failed call.
-- `GET /studio/chat/spend` gives the owner the month's spend, the budget and
-  the day it resets. Home shows it under the input: "Model spend this
-  month: $1.23 of $10".
+- `GET /studio/chat/spend` gives the owner the month's spend, open holds
+  included, the budget and the day it resets. Home shows it under the
+  input: "Model spend this month: $1.23 of $10". It asks again on each
+  focus of the window, and when a fit rating or a resume starts or settles.
 
 ## A request
 
@@ -126,8 +137,8 @@ not cache, and the call still works.
 - The seam finds the answer by the type of its block, since a thinking block
   can come first.
 - An SDK error becomes one problem, from the most specific class to the
-  least. The SDK retries a rate limit, an overload and a dropped connection
-  twice by itself. The seam adds no retry.
+  least. The SDK makes no retry (`maxRetries: 0`), since each attempt bills
+  and the budget holds one attempt. The seam adds no retry.
 - No log line holds a prompt or an answer. Both hold the owner's career
   information. A log line holds the model, the stop reason, the token counts
   and the problem.
@@ -160,7 +171,7 @@ Gateway. A dev run calls no model: `apps/api/dev.ts` sets
 ## What to read when changing it
 
 - `packages/model/service/model.ts` and `packages/model/runtime/workers-ai.server.ts`
-- `packages/model/service/spend.ts` and `packages/model/contract/budget.ts`, the budget
+- `packages/model/service/spend.ts`, `service/provider.ts` and `contract/budget.ts`, the budget, and `apps/api/src/spend-ledger.ts`, its ledger
 - `packages/jobs/jobs/rate-job.ts`, the first feature that calls `ask`
 - `packages/chat/runtime/routes.server.ts`, the public chat, which calls `chat`
 - [The owner reviews jobs](./owner-reviews-jobs.md#fit)

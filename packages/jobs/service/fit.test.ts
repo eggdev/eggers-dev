@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import { findTechnologies } from '@repo/bank/contract/technologies';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import { bankPromptOf, fitInstructions } from '@repo/jobs/service/fit';
+import { skillEvidenceOf, technologyMatchOf } from '@repo/jobs/service/fit-technologies';
 
 const at = '2026-11-01T00:00:00.000Z';
 
@@ -74,4 +76,35 @@ test('a side role reads as a side project of the person, never as a role at an e
   expect(prompt.factIdOf.get('F1')).toBe('f2');
   expect(lines).toContain('    [F1] Tracks 40 shots a minute.');
   expect(fitInstructions).toContain('its months are not years of employment');
+});
+
+test('a posting that says "MCP" finds a project whose entry was typed as "Model Context Protocol"', () => {
+  const bank = {
+    roles: [role('r1', {})],
+    projects: [project('p1', 'r1', 'Ledger agents')],
+    facts: [fact('f1', 'p1', 'Agents call the ledger 40,000 times a day.')],
+    technologies: [
+      {
+        id: 'p1:modelcontextprotocol',
+        projectId: 'p1',
+        key: 'modelcontextprotocol',
+        name: 'Model Context Protocol',
+        status: 'confirmed' as const,
+        source: 'owner' as const,
+        evidence: '',
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
+  };
+  const matched = technologyMatchOf(findTechnologies(['You will build MCP servers.']), bank);
+  expect(matched).toEqual([{ key: 'mcp', name: 'MCP', count: 1, projectIds: ['p1'] }]);
+  const prompt = bankPromptOf(bank, noPreferences);
+  expect(prompt.technologyKeys.has('mcp')).toBe(true);
+  const [skill] = skillEvidenceOf(matched, [], {
+    texts: ['You will build MCP servers.'],
+    confirmed: prompt.technologyKeys,
+    factIdsOf: () => [],
+  });
+  expect(skill).toMatchObject({ name: 'MCP', status: 'found', projectIds: ['p1'] });
 });

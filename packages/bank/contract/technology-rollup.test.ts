@@ -146,3 +146,16 @@ describe('the roll-up of technologies', () => {
     expect(publicTechnologiesOf(projects, roles, lost)).toEqual([]);
   });
 });
+
+describe('a technology typed before the catalog knew it', () => {
+  test('counts as the catalog entry, once a project, beside a new entry of it', () => {
+    const uses = technologiesOf(projects, roles, [
+      chip('now-a', 'modelcontextprotocol', 'Model Context Protocol'),
+      chip('now-a', 'mcp', 'MCP'),
+      chip('past-a', 'modelcontextprotocol', 'Model Context Protocol'),
+    ]);
+    expect(uses.map((use) => [use.key, use.count, use.projectIds, use.kind])).toEqual([
+      ['mcp', 2, ['now-a', 'past-a'], 'tool'],
+    ]);
+  });
+});

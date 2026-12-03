@@ -33,10 +33,11 @@ before it answers. `packages/model` maps each request's `effort` to
 only the answer's `content` reaches a caller, never its reasoning.
 
 All model spend has a hard cap of 10 US dollars per calendar month, UTC,
-`monthlyModelBudgetUsd`. Each call records its cost: its neurons at 0.011
-dollars per 1,000, or its tokens when it names none, with the free daily
-neurons left out. At the cap, a call fails as `over-budget` and calls
-nothing, on Claude too, until the 1st of the next month.
+`monthlyModelBudgetUsd`, on Claude too. Before a call runs, a ledger in the
+Durable Object holds its worst case in one transaction, and refuses it as
+`over-budget` past the cap. The hold settles to the call's cost (neurons, or
+tokens) in the month it was admitted; a call with no whole usage stays at
+its hold.
 
 ## Consequences
 
@@ -49,9 +50,8 @@ nothing, on Claude too, until the 1st of the next month.
   repeated prefix by itself, so the stable order of the prompt keeps the
   bank cheap. A fit rating costs about 1 cent, and a public question about
   0.2 cents, so 10 dollars is about 1,000 ratings.
-- Calls that run at once each pass the check before any records, so a month
-  can end a few cents over. A talk that the reader ends early records what
-  came on Workers AI, and nothing on Claude.
+- A cancelled talk costs its whole hold, and Claude is priced at its dearer
+  long-prompt tier, so the cap errs low.
 - The free daily neurons cover about 12 ratings, so the account needs
   Workers Paid, which it has. Development and the tests call no model.
 

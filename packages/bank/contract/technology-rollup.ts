@@ -1,6 +1,6 @@
 import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { TechnologyKind } from '@repo/bank/contract/catalog';
-import { kindOf } from '@repo/bank/contract/technologies';
+import { kindOf, matchKeyOf } from '@repo/bank/contract/technologies';
 import { newestFirst } from '@repo/bank/contract/tree';
 
 /**
@@ -8,7 +8,9 @@ import { newestFirst } from '@repo/bank/contract/tree';
  * project: how many projects use each one, which projects, the latest
  * first, and under which roles. The studio, the fit rating and the public
  * chat read this one function, so they count the same way. Only a confirmed
- * technology counts; a suggestion and a dismissed one never do.
+ * technology counts; a suggestion and a dismissed one never do. Each counts
+ * by `matchKeyOf`, so an entry typed before the catalog knew it counts as
+ * the catalog entry.
  */
 
 /** One technology across the projects that use it. */
@@ -77,7 +79,8 @@ export function technologiesOf(
   const chips = new Map<string, Array<ProjectTechnology>>();
   for (const chip of technologies) {
     if (chip.status === 'confirmed' && rank.has(chip.projectId)) {
-      chips.set(chip.key, [...(chips.get(chip.key) ?? []), chip]);
+      const key = matchKeyOf(chip);
+      chips.set(key, [...(chips.get(key) ?? []), chip]);
     }
   }
   const uses = [...chips.entries()].map(([key, list]): TechnologyUse => {

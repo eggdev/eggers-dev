@@ -1,10 +1,11 @@
 import { workersAiSettings } from '@repo/model/config/model';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
-import { Model, workersAiModel } from '@repo/model/service/model';
+import { workersAiModel } from '@repo/model/service/model';
 import type { ModelAnswer, ModelChatRequest, ModelRequest } from '@repo/model/service/model';
-import { ModelSpend, recorderOf, workersAiCostOf } from '@repo/model/service/spend';
-import type { RecordCost } from '@repo/model/service/spend';
+import { ModelProvider } from '@repo/model/service/provider';
+import type { Charge } from '@repo/model/service/provider';
+import { workersAiCostOf, workersAiHold } from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import type { ModelProblem } from '@repo/model/types/model-failed';
 import { Effect, Layer, Option, Schema, Stream } from 'effect';
@@ -15,8 +16,9 @@ import { Effect, Layer, Option, Schema, Stream } from 'effect';
  * and thinks before it answers: its reasoning counts in its output tokens and
  * never reaches the caller. Workers AI caches a repeated prefix by itself,
  * with no breakpoint, so a request keeps only the order of the prompt. The
- * binding does not retry. Each call that answered records its cost, so the
- * monthly budget counts it. Nothing here logs a prompt, a reasoning or an
+ * binding does not retry. A call charges its cost to the monthly budget only
+ * when its usage is whole and readable: an answer's usage, or a stream that
+ * the model finished. Any other call stays at its hold. Nothing here logs a prompt, a reasoning or an
  * answer, since all hold the owner's career information. A log line holds
  * only counts and codes.
  */
@@ -79,9 +81,10 @@ type Usage = typeof Usage.Type;
 const Text = Schema.Struct({ content: Schema.optional(Schema.NullOr(Schema.String)) });
 
 /**
- * One chat completion, or one chunk of its stream. An answer holds a
- * `message`, a chunk a `delta`. The stream closes with an event of Workers
- * AI that holds no `choices`, only the usage of the whole call.
+ * The text of one chat completion, or one chunk of its stream. An answer
+ * holds a `message`, a chunk a `delta`. The stream closes with an event of
+ * Workers AI that holds no `choices`, only the usage of the whole call. The
+ * usage decodes apart, so a malformed answer keeps its usage.
  */
 const Completion = Schema.Struct({
   choices: Schema.optional(
@@ -93,10 +96,15 @@ const Completion = Schema.Struct({
       }),
     ),
   ),
-  usage: Schema.optional(Schema.NullOr(Usage)),
 });
 const completionOf = (raw: unknown) =>
   Option.getOrUndefined(Schema.decodeUnknownOption(Completion)(raw));
+
+const Usages = Schema.Struct({ usage: Schema.optional(Schema.NullOr(Usage)) });
+
+/** The usage of an answer or an event, read apart from its text, or undefined when it has none. */
+const usageIn = (raw: unknown) =>
+  Option.getOrUndefined(Schema.decodeUnknownOption(Usages)(raw))?.usage ?? undefined;
 
 /** The usage of a call, as counts only. The cached part of the prompt is apart from the rest. */
 const usageOf = (usage: Usage | null | undefined) => {
@@ -110,17 +118,30 @@ const usageOf = (usage: Usage | null | undefined) => {
   };
 };
 
-/** What a call cost: its neurons, or its tokens at the model's prices. */
-const costOf = (usage: Usage | null | undefined) =>
-  workersAiCostOf(usageOf(usage), usage?.neurons ?? 0);
+/**
+ * What a call cost: its neurons, or its tokens at the model's prices. A usage
+ * that counts no output tokens is not whole, so it has no cost to charge.
+ */
+const costOf = (usage: Usage | undefined) =>
+  usage?.completion_tokens === undefined
+    ? undefined
+    : workersAiCostOf(usageOf(usage), usage.neurons ?? 0);
+
+/** Charges the cost of a whole usage; a usage that is not whole charges nothing. */
+const chargeOf = (charge: Charge, usage: Usage | undefined) => {
+  const usd = costOf(usage);
+  return usd === undefined ? Effect.void : charge(usd);
+};
 
 /** How a call ended: the last finish reason the model named, and its usage. */
-type End = { readonly stop: string | null; readonly usage: Usage | null | undefined };
+type End = { readonly stop: string | null; readonly usage: Usage | undefined };
 
 /**
- * Logs the end of a call, and fails when the answer is not whole: the model
- * stopped at its token limit, as `length` or as many output tokens as it may
- * write, its thinking included, or a filter stopped it.
+ * Logs the end of a call, and fails when the answer is not whole. Only
+ * `stop`, the model's own end of its turn, is whole. A filter is `refused`.
+ * A stop at the token limit, as `length` or as many output tokens as it may
+ * write, its thinking included, is `too-long`. No finish reason at all is
+ * `no-answer`, and any other reason `unreadable`.
  */
 const ended = ({ stop, usage }: End, maxTokens: number) => {
   const counts = usageOf(usage);
@@ -132,6 +153,12 @@ const ended = ({ stop, usage }: End, maxTokens: number) => {
       return Effect.fail(
         failed('too-long', `The answer stopped at ${counts.outputTokens} tokens.`),
       );
+    }
+    if (stop === null) {
+      return Effect.fail(failed('no-answer', 'The answer ended with no finish reason.'));
+    }
+    if (stop !== 'stop') {
+      return Effect.fail(failed('unreadable', `The answer stopped at ${stop}.`));
     }
     return Effect.succeed(counts);
   });
@@ -178,7 +205,7 @@ export function askWith<A>(
   ai: WorkersAi,
   gateway: string | undefined,
   request: ModelRequest<A>,
-  record: RecordCost,
+  charge: Charge,
 ): Effect.Effect<ModelAnswer<A>, ModelFailed> {
   const inputs = {
     messages: messagesOf({ ...request, turns: [], said: request.question }),
@@ -198,13 +225,10 @@ export function askWith<A>(
       try: (signal) => ai.run(workersAiModel, inputs, optionsOf(gateway, signal)),
       catch: failureOf,
     });
-    const answer = completionOf(raw);
-    yield* record(costOf(answer?.usage));
-    const [choice] = answer?.choices ?? [];
-    const usage = yield* ended(
-      { stop: choice?.finish_reason ?? null, usage: answer?.usage },
-      request.maxTokens,
-    );
+    const usage = usageIn(raw);
+    yield* chargeOf(charge, usage);
+    const [choice] = completionOf(raw)?.choices ?? [];
+    const counts = yield* ended({ stop: choice?.finish_reason ?? null, usage }, request.maxTokens);
     const text = choice?.message?.content?.trim() ?? '';
     if (text === '') {
       return yield* failed('unreadable', 'The answer held no text.');
@@ -212,7 +236,7 @@ export function askWith<A>(
     const json = yield* parse(text, 'The answer was not JSON.');
     return yield* Option.match(request.decode(json), {
       onNone: () => Effect.fail(failed('unreadable', 'The answer was not in the shape asked for.')),
-      onSome: (output) => Effect.succeed({ output, usage }),
+      onSome: (output) => Effect.succeed({ output, usage: counts }),
     });
   }).pipe(Effect.tapError(logFailure));
 }
@@ -222,7 +246,7 @@ const isStream = (value: unknown): value is ReadableStream<Uint8Array> =>
   value instanceof ReadableStream;
 
 /** Adds the counts of one chunk's usage to the counts so far. */
-const plus = (sum: Usage | undefined, usage: Usage | null | undefined): Usage | undefined =>
+const plus = (sum: Usage | undefined, usage: Usage | undefined): Usage | undefined =>
   usage
     ? {
         prompt_tokens: (sum?.prompt_tokens ?? 0) + (usage.prompt_tokens ?? 0),
@@ -241,16 +265,18 @@ const plus = (sum: Usage | undefined, usage: Usage | null | undefined): Usage | 
  * `stream: true`, up to `[DONE]`. Only the `content` of each delta streams:
  * the reasoning that comes first stays out. Each chunk counts its own tokens,
  * and the closing event of Workers AI counts the whole call; that count wins
- * when it comes. A stop at the token limit fails the stream after its text,
- * so the caller never takes a cut reply as whole. Ending the stream early
- * cancels the body and aborts the request. The cost of what came records
- * once the stream ends, early too.
+ * when it comes. The stream must end with the model's own `stop` and some
+ * text; any other end fails it after its text, so the caller never takes a
+ * cut reply as whole. Ending the stream early cancels the body and aborts
+ * the request. A stream that the model finished charges its whole usage;
+ * one that broke, was cancelled or ended with no finish reason charges
+ * nothing and stays at its hold, and its partial usage is logged.
  */
 export function chatWith(
   ai: WorkersAi,
   gateway: string | undefined,
   request: ModelChatRequest,
-  record: RecordCost,
+  charge: Charge,
 ): Stream.Stream<string, ModelFailed> {
   return Stream.suspend(() => {
     const controller = new AbortController();
@@ -263,6 +289,7 @@ export function chatWith(
     let stop: string | null = null;
     let summed: Usage | undefined;
     let total: Usage | undefined;
+    let text = false;
     const opened = Effect.tryPromise({
       try: () => ai.run(workersAiModel, inputs, optionsOf(gateway, controller.signal)),
       catch: failureOf,
@@ -283,25 +310,42 @@ export function chatWith(
       Stream.filter((data) => data !== ''),
       Stream.mapEffect((data) => parse(data, 'An event of the stream was not JSON.')),
       Stream.map((raw) => {
+        const usage = usageIn(raw);
         const chunk = completionOf(raw);
         if (chunk?.choices === undefined) {
-          total = chunk?.usage ?? total;
+          total = usage ?? total;
           return '';
         }
-        summed = plus(summed, chunk.usage);
+        summed = plus(summed, usage);
         const [choice] = chunk.choices;
         stop = choice?.finish_reason ?? stop;
-        return choice?.delta?.content ?? '';
+        const piece = choice?.delta?.content ?? '';
+        text ||= piece.trim() !== '';
+        return piece;
       }),
       Stream.filter((piece) => piece !== ''),
       Stream.onEnd(
-        Effect.suspend(() => ended({ stop, usage: total ?? summed }, request.maxTokens)),
+        Effect.suspend(() =>
+          Effect.andThen(
+            stop === null ? Effect.void : chargeOf(charge, total ?? summed),
+            ended({ stop, usage: total ?? summed }, request.maxTokens),
+          ),
+        ).pipe(
+          Effect.andThen(
+            Effect.suspend(() =>
+              text ? Effect.void : Effect.fail(failed('unreadable', 'The answer held no text.')),
+            ),
+          ),
+        ),
       ),
       Stream.tapError(logFailure),
       Stream.ensuring(
         Effect.suspend(() => {
           controller.abort();
-          return record(costOf(total ?? summed));
+          return Effect.logDebug('A model talk closed', {
+            model: workersAiModel,
+            ...usageOf(total ?? summed),
+          });
         }),
       ),
     );
@@ -310,33 +354,34 @@ export function chatWith(
 
 const notConnected = failed('not-connected', 'The Worker has no AI binding.');
 
-/** The model with the binding, or the model that is not connected. */
-function workersAiModelWith(ai: WorkersAi | null, record: RecordCost, gateway?: string) {
-  return Layer.succeed(Model)(
+/** The provider with the binding, or the provider that is not connected. */
+function workersAiProviderWith(ai: WorkersAi | null, gateway?: string) {
+  return Layer.succeed(ModelProvider)(
     ai === null
       ? {
           connected: false,
+          hold: workersAiHold,
           ask: () => Effect.fail(notConnected),
           chat: () => Stream.fail(notConnected),
         }
       : {
           connected: true,
-          ask: (request) => askWith(ai, gateway, request, record),
-          chat: (request) => chatWith(ai, gateway, request, record),
+          hold: workersAiHold,
+          ask: (request, charge) => askWith(ai, gateway, request, charge),
+          chat: (request, charge) => chatWith(ai, gateway, request, charge),
         },
   );
 }
 
 /**
- * The Workers AI model, from the `AI` binding and `AI_GATEWAY_ID`. With no
+ * The Workers AI provider, from the `AI` binding and `AI_GATEWAY_ID`. With no
  * binding it is not connected, and nothing is called. A blank gateway ID
- * means no gateway. Each call records its cost in `ModelSpend`.
+ * means no gateway.
  */
 export const WorkersAiLive = Layer.unwrap(
   Effect.gen(function* () {
     const ai = yield* AiBinding;
     const id = Option.getOrUndefined((yield* workersAiSettings).gatewayId)?.trim();
-    const record = recorderOf(yield* ModelSpend);
-    return workersAiModelWith(ai, record, id === '' ? undefined : id);
+    return workersAiProviderWith(ai, id === '' ? undefined : id);
   }),
 );

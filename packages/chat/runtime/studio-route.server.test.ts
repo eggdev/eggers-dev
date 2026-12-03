@@ -219,11 +219,11 @@ test('a spent budget says so to the owner, with the day it resets', async () => 
   });
 });
 
-test("the owner reads this month's model spend and its budget", async () => {
+test("the owner reads this month's model spend, its open holds included, and its budget", async () => {
   const store = memorySpend();
   const month = monthOf(new Date());
-  await Effect.runPromise(store.add(month, 1.25));
-  await Effect.runPromise(store.add('2020-01', 7));
+  store.months.set(month, { spent: 1, held: 0.25 });
+  store.months.set('2020-01', { spent: 7, held: 0 });
   const read = readModelSpendRoute
     .handle(HttpServerRequest.fromWeb(new Request('http://api.test/studio/chat/spend')))
     .pipe(

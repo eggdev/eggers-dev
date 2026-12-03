@@ -8,7 +8,7 @@ The one door to a language model, on the server only: a structured answer, or a 
 - `runtime/workers-ai.server.ts` calls Workers AI through the `AI` binding. `runtime/claude.server.ts` calls the Claude API through the official SDK.
 - `config/model.ts` reads `MODEL_PROVIDER`, `AI_GATEWAY_ID`, `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`. With no binding, no key or `MODEL_PROVIDER=off`, the model is not connected.
 - `types/model-failed.ts` names each reason a call can fail.
-- `contract/budget.ts` holds `monthlyModelBudgetUsd`, 10 US dollars a month, and the words a screen shows about it. `service/spend.ts` holds `ModelSpend`, the store of each month's spend, the cost of a call, and `budgeted`, which refuses a call as `over-budget` once the month has spent the budget.
+- `contract/budget.ts` holds `monthlyModelBudgetUsd`, 10 US dollars a month, and the words a screen shows about it. `service/spend.ts` holds `ModelSpend`, the ledger of each month's spent and held dollars, the cost and the worst-case hold of a call, and `budgeted`, which holds each call's worst case before it runs, refuses it as `over-budget` past the budget, and settles it when it ends. `service/provider.ts` declares `ModelProvider`, a provider before the budget.
 - `testing/model.ts` gives a scripted fake, which streams a scripted reply word by word, and a model that is not connected. `testing/workers-ai.ts` gives a fake `AI` binding and the answers of Workers AI in their real shapes. No test calls the API.
 
 The package has no sync contract and no client module. A screen imports only `contract/budget.ts`, which is plain values and functions.

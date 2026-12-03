@@ -251,17 +251,25 @@ export const askStudioRoute = defineRoute(askStudio, (request) =>
 /**
  * This month's model spend, for the owner's line on Home, and the day the
  * budget resets. It answers only the owner: the same actor check as the
- * Home chat. It holds no information of the bank.
+ * Home chat. It holds no information of the bank. The spend counts the
+ * holds of calls that run now.
  */
 export const readModelSpendRoute = defineRoute(readModelSpend, (request) =>
   Effect.gen(function* () {
     yield* (yield* Actors).fromHeaders(request.headers);
     const now = new Date(yield* Clock.currentTimeMillis);
-    const body: ModelSpendBody = {
-      spentUsd: yield* spentThisMonth(yield* ModelSpend),
-      budgetUsd: monthlyModelBudgetUsd,
-      resetsOn: budgetResetOf(now).toISOString(),
-    };
-    return HttpServerResponse.jsonUnsafe(body, { headers: { 'cache-control': 'no-store' } });
+    return yield* spentThisMonth(yield* ModelSpend).pipe(
+      Effect.map((spentUsd) => {
+        const body: ModelSpendBody = {
+          spentUsd,
+          budgetUsd: monthlyModelBudgetUsd,
+          resetsOn: budgetResetOf(now).toISOString(),
+        };
+        return HttpServerResponse.jsonUnsafe(body, { headers: { 'cache-control': 'no-store' } });
+      }),
+      Effect.catchTag('LedgerFailed', () =>
+        Effect.succeed(refusal(503, "This month's model spend could not be read.")),
+      ),
+    );
   }),
 );

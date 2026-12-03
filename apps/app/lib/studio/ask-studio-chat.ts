@@ -127,14 +127,57 @@ export async function refreshModelSpend(): Promise<void> {
   }
 }
 
-/** Subscribes to this month's model spend. The first subscriber asks the server. */
-export function subscribeModelSpend(listener: () => void): () => void {
+const onFocus = () => {
+  void refreshModelSpend();
+};
+
+/**
+ * Subscribes to this month's model spend. The first subscriber asks the
+ * server, and while any subscriber stays, each focus of the window asks
+ * again, so the line is fresh when the owner comes back.
+ */
+function subscribeModelSpend(listener: () => void): () => void {
+  if (spendListeners.size === 0) {
+    globalThis.addEventListener('focus', onFocus);
+  }
   spendListeners.add(listener);
   if (!spendAsked) {
     spendAsked = true;
     void refreshModelSpend();
   }
-  return () => spendListeners.delete(listener);
+  return () => {
+    spendListeners.delete(listener);
+    if (spendListeners.size === 0) {
+      globalThis.removeEventListener('focus', onFocus);
+    }
+  };
+}
+
+let subscribedAt:
+  | { readonly runs: string; readonly subscribe: typeof subscribeModelSpend }
+  | undefined;
+
+/**
+ * The subscription to the spend for one state of the studio's model runs,
+ * for `useSyncExternalStore`. `runs` changes when a fit rating or a resume
+ * starts or settles; React then subscribes again, and the spend is asked
+ * for again, since each run holds and then settles its cost.
+ */
+export function subscribeModelSpendAt(runs: string): typeof subscribeModelSpend {
+  if (subscribedAt?.runs !== runs) {
+    const first = subscribedAt === undefined;
+    subscribedAt = {
+      runs,
+      subscribe: (listener) => {
+        const unsubscribe = subscribeModelSpend(listener);
+        if (!first) {
+          void refreshModelSpend();
+        }
+        return unsubscribe;
+      },
+    };
+  }
+  return subscribedAt.subscribe;
 }
 
 /** The spend that the server gave, or undefined before it answered. */

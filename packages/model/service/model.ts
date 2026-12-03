@@ -21,12 +21,17 @@ export const workersAiPrices = {
 /** The model of the second provider, the Claude API, with `MODEL_PROVIDER=anthropic`. */
 export const claudeModel = 'claude-haiku-5-5';
 
-/** The prices of `claudeModel` for a prompt of at most 100,000 tokens, in US dollars. */
+/**
+ * The prices of `claudeModel`, in US dollars, at the dearer tier of a prompt
+ * past 100,000 tokens, for every call: Claude is the second provider and off
+ * by default, so the budget errs high rather than tracking the tier. A cache
+ * read is a tenth of an input token, and a cache write a quarter more.
+ */
 export const claudePrices = {
-  perMillionInput: 0.1,
-  perMillionCacheRead: 0.01,
-  perMillionCacheWrite: 0.125,
-  perMillionOutput: 0.5,
+  perMillionInput: 0.5,
+  perMillionCacheRead: 0.05,
+  perMillionCacheWrite: 0.625,
+  perMillionOutput: 2.5,
 } as const;
 
 /**

@@ -174,6 +174,26 @@ test('a failed answer ends with a reason for the visitor that never quotes the m
   ]);
 });
 
+test('an answer that ends with no finish reason sends its fragment, then fails, and is never done', async () => {
+  const model = fakeModel();
+  model.answer({ text: 'I led the', failsWith: 'no-answer' });
+  const answer = await run(
+    model.layer,
+    Effect.gen(function* () {
+      yield* fill;
+      return yield* ask(askPublicRouteWith({ windows: visitorLimit() }), {
+        question: 'What did you lead?',
+        turns: [],
+      });
+    }),
+  );
+  expect(answer.events.at(-1)).toEqual({
+    type: 'failed',
+    reason: 'The AI could not answer just now. Try again in a minute.',
+  });
+  expect(answer.events.some((event) => event.type === 'done')).toBe(false);
+});
+
 test('with no model key the chat refuses before it reads anything', async () => {
   const answer = await run(
     ModelNotConnected,

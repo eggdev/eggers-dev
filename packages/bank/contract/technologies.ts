@@ -67,6 +67,17 @@ export function catalogEntryOf(name: string): CatalogEntry | undefined {
 }
 
 /**
+ * The key that a stored technology matches by: the catalog key of its name,
+ * or of its stored key, else its stored key. A technology typed before the
+ * catalog knew it, such as "Model Context Protocol" before MCP, keeps its
+ * stored key and ID, and still matches as the catalog entry. The roll-up and
+ * the fit rating count by this key, so the old entry and a new one on one
+ * project count once.
+ */
+export const matchKeyOf = (technology: { readonly key: string; readonly name: string }) =>
+  catalogEntryOf(technology.name)?.key ?? catalogEntryOf(technology.key)?.key ?? technology.key;
+
+/**
  * The technology that the owner typed: the catalog entry it names, or the
  * name as typed with its own key. Undefined for a name with no letter or
  * digit.

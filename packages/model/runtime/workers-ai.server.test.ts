@@ -38,9 +38,9 @@ const talk: ModelChatRequest = {
   effort: 'low',
 };
 
-/** The costs that the calls of a test recorded, in order. */
+/** The costs that the calls of a test charged, in order. */
 let recorded: Array<number> = [];
-const record = (usd: number) =>
+const charge = (usd: number) =>
   Effect.sync(() => {
     recorded.push(usd);
   });
@@ -49,9 +49,9 @@ beforeEach(() => {
 });
 
 const ask = (ai: WorkersAi, gateway?: string, asked = request) =>
-  Effect.runPromise(Effect.result(askWith(ai, gateway, asked, record)));
+  Effect.runPromise(Effect.result(askWith(ai, gateway, asked, charge)));
 const collect = (ai: WorkersAi, gateway?: string) =>
-  Effect.runPromise(Effect.result(Stream.runCollect(chatWith(ai, gateway, talk, record))));
+  Effect.runPromise(Effect.result(Stream.runCollect(chatWith(ai, gateway, talk, charge))));
 const failure = (problem: string) => ({ _tag: 'Failure', failure: { problem } });
 
 test('a structured request sends the instructions, then the context and the question, in JSON mode', async () => {
@@ -114,8 +114,8 @@ test('a cut-off or filtered answer fails, and a bad answer is unreadable and nev
   const onlyThinking = await ask(fakeAi(completion(null)).ai);
   expect(onlyThinking).toMatchObject(failure('unreadable'));
   expect(JSON.stringify(onlyThinking)).not.toContain('Robin');
-  expect(await ask(fakeAi({}).ai)).toMatchObject(failure('unreadable'));
-  expect(await ask(fakeAi({ response: '{"score":7}' }).ai)).toMatchObject(failure('unreadable'));
+  expect(await ask(fakeAi({}).ai)).toMatchObject(failure('no-answer'));
+  expect(await ask(fakeAi({ response: '{"score":7}' }).ai)).toMatchObject(failure('no-answer'));
   expect(await ask(fakeAi(null, "5024: JSON Mode couldn't be met").ai)).toMatchObject(
     failure('unreadable'),
   );
@@ -221,14 +221,14 @@ test('ending a talk early cancels the stream and aborts the request', async () =
   const { stream, state } = sse([chunk({ content: 'I led ' })], true);
   const { ai, calls } = fakeAi(stream);
   const first = await Effect.runPromise(
-    Stream.runCollect(chatWith(ai, undefined, talk, record).pipe(Stream.take(1))),
+    Stream.runCollect(chatWith(ai, undefined, talk, charge).pipe(Stream.take(1))),
   );
   expect([...first]).toEqual(['I led ']);
   expect(state.cancelled).toBe(true);
   expect(calls[0]?.options?.signal?.aborted).toBe(true);
 });
 
-test('each call records its cost: its neurons, or its tokens when it names none, a cut-off one too', async () => {
+test('an answer charges its cost, its neurons or its tokens, a cut-off one too, and only a whole usage', async () => {
   await ask(fakeAi(completion('{"score":7}')).ai);
   expect(recorded[0]).toBeCloseTo((12 * 0.011) / 1000, 12);
   const noNeurons = completion('{"score":7}', 'stop', {
@@ -241,12 +241,36 @@ test('each call records its cost: its neurons, or its tokens when it names none,
   expect(recorded[1]).toBeCloseTo((88 * 0.3 + 2752 * 0.006 + 99 * 1.2) / 1_000_000, 12);
   await ask(fakeAi(completion(null, 'length', { completion_tokens: 1000, neurons: 100 })).ai);
   expect(recorded[2]).toBeCloseTo((100 * 0.011) / 1000, 12);
-  // A call that never answered has no cost to record.
+  // Malformed content keeps its usage, which reads apart from it.
+  const garbled = { choices: 'not a list', usage: { completion_tokens: 9, neurons: 3 } };
+  expect(await ask(fakeAi(garbled).ai)).toMatchObject(failure('no-answer'));
+  expect(recorded[3]).toBeCloseTo((3 * 0.011) / 1000, 12);
+  // No usage, a usage with no output count, or no answer at all charges nothing: the hold stays.
+  await ask(fakeAi({ ...completion('{"score":7}'), usage: undefined }).ai);
+  await ask(fakeAi(completion('{"score":7}', 'stop', { completion_tokens: undefined })).ai);
   await ask(fakeAi(null, '3040: Capacity temporarily exceeded').ai);
-  expect(recorded).toHaveLength(3);
+  expect(recorded).toHaveLength(4);
 });
 
-test('a talk records the closing count of the whole call, or the sum of its chunks when it ends early', async () => {
+test('an answer or a talk with no finish reason, or another one, is not whole', async () => {
+  expect(await ask(fakeAi(completion('{"score":7}', null as never)).ai)).toMatchObject(
+    failure('no-answer'),
+  );
+  expect(await ask(fakeAi(completion('{"score":7}', 'tool_calls')).ai)).toMatchObject(
+    failure('unreadable'),
+  );
+  // A clean end of the stream after "I led the", with no finish reason, fails and charges nothing.
+  const charged = recorded.length;
+  const eof = sse([chunk({ content: 'I led ' }), chunk({ content: 'the' })]);
+  const outcome = await collect(fakeAi(eof.stream).ai);
+  expect(outcome).toMatchObject(failure('no-answer'));
+  expect(recorded).toHaveLength(charged);
+  // A stop with no text is no answer either.
+  const empty = [thinking('Hmm.'), chunk({ content: '' }, 'stop'), 'data: [DONE]\n\n'];
+  expect(await collect(fakeAi(sse(empty).stream).ai)).toMatchObject(failure('unreadable'));
+});
+
+test('a finished talk charges the closing count of the whole call, and a cut-short one charges nothing', async () => {
   const body = [
     chunk({ content: 'I led' }, 'stop'),
     closing({ prompt_tokens: 40, completion_tokens: 12, neurons: 4 }),
@@ -255,6 +279,10 @@ test('a talk records the closing count of the whole call, or the sum of its chun
   await collect(fakeAi(sse(body).stream).ai);
   expect(recorded).toHaveLength(1);
   expect(recorded[0]).toBeCloseTo((4 * 0.011) / 1000, 12);
+  // The model's own length stop is whole usage too.
+  const cut = [chunk({ content: 'I led' }, 'length', 800), 'data: [DONE]\n\n'];
+  expect(await collect(fakeAi(sse(cut).stream).ai)).toMatchObject(failure('too-long'));
+  expect(recorded).toHaveLength(2);
   const open = sse(
     [
       event({
@@ -267,10 +295,12 @@ test('a talk records the closing count of the whole call, or the sum of its chun
   );
   await Effect.runPromise(
     Stream.runCollect(
-      chatWith(fakeAi(open.stream).ai, undefined, talk, record).pipe(Stream.take(1)),
+      chatWith(fakeAi(open.stream).ai, undefined, talk, charge).pipe(Stream.take(1)),
     ),
   );
-  expect(recorded[1]).toBeCloseTo(0.011 / 1000, 12);
+  const broken = sse([chunk({ content: 'I led' }, null, 5), 'data: {"choices": [\n\n']);
+  expect(await collect(fakeAi(broken.stream).ai)).toMatchObject(failure('unreadable'));
+  expect(recorded).toHaveLength(2);
 });
 
 /** Whether `ModelLive` is connected with these settings and this binding, and what an ask gives. */
@@ -312,13 +342,14 @@ test('Workers AI is the default provider with its gateway, and with no binding, 
   expect(calls).toHaveLength(2);
 });
 
-test('the live model records each cost in the month, and past the budget refuses a call without making it', async () => {
+test('the live model settles each call to its cost in the month, and past the budget refuses a call without making it', async () => {
   const store = memorySpend();
   const month = monthOf(new Date());
   const { ai, calls } = fakeAi(completion('{"score":2}'));
   await live({}, ai, store);
-  expect(await Effect.runPromise(store.spent(month))).toBeCloseTo((12 * 0.011) / 1000, 12);
-  await Effect.runPromise(store.add(month, 10));
+  expect(store.months.get(month)?.spent).toBeCloseTo((12 * 0.011) / 1000, 12);
+  expect(store.months.get(month)?.held).toBeCloseTo(0, 12);
+  store.months.set(month, { spent: 9.999, held: 0 });
   expect(await live({}, ai, store)).toMatchObject({
     connected: true,
     asked: failure('over-budget'),
