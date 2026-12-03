@@ -87,6 +87,9 @@ const at = <A, E>(time: string, effect: Effect.Effect<A, E>) =>
 
 const december = '2026-12-15T10:00:00Z';
 
+/** A month of a ledger in memory, as the ledger reads it. */
+const monthIn = (ledger: SpendLedger, month: string) => Effect.runSync(ledger.month(month));
+
 test('a call that its worst case would take past the budget is refused, and nothing is called', async () => {
   const ledger = memorySpend();
   ledger.months.set('2026-12', { spent: 10 - askHold / 2, held: 0 });
@@ -106,8 +109,8 @@ test('a call that its worst case would take past the budget is refused, and noth
   expect(await at(december, Effect.result(model.ask(request)))).toMatchObject({
     _tag: 'Success',
   });
-  expect(ledger.months.get('2026-12')?.spent).toBeCloseTo(10 - askHold + 0.001, 12);
-  expect(ledger.months.get('2026-12')?.held).toBeCloseTo(0, 12);
+  expect(monthIn(ledger, '2026-12')?.spent).toBeCloseTo(10 - askHold + 0.001, 12);
+  expect(monthIn(ledger, '2026-12')?.held).toBeCloseTo(0, 12);
 });
 
 test('two calls at once with room left for one hold cannot both pass the cap', async () => {
@@ -132,30 +135,31 @@ test('two calls at once with room left for one hold cannot both pass the cap', a
   expect(first).toMatchObject({ _tag: 'Success' });
   expect(second).toMatchObject({ _tag: 'Failure', failure: { problem: 'over-budget' } });
   expect(calls.ask).toBe(1);
-  expect(ledger.months.get('2026-12')?.spent).toBeCloseTo(before + 0.004, 12);
-  expect(ledger.months.get('2026-12')?.held).toBeCloseTo(0, 12);
+  expect(monthIn(ledger, '2026-12')?.spent).toBeCloseTo(before + 0.004, 12);
+  expect(monthIn(ledger, '2026-12')?.held).toBeCloseTo(0, 12);
 });
 
 test('a call that never charges, or fails, or whose settle fails, stays charged at its hold', async () => {
   const ledger = memorySpend();
   const silent = budgeted(providerOf({ ask: () => Effect.succeed(1) }).provider, ledger);
   await at(december, silent.ask(request));
-  expect(ledger.months.get('2026-12')).toEqual({ spent: askHold, held: 0 });
+  expect(monthIn(ledger, '2026-12')).toEqual({ spent: askHold, held: 0 });
   const failing = budgeted(
     providerOf({ ask: () => Effect.fail(new ModelFailed({ problem: 'unreadable', detail: '' })) })
       .provider,
     ledger,
   );
   await at(december, Effect.result(failing.ask(request)));
-  expect(ledger.months.get('2026-12')?.spent).toBeCloseTo(askHold * 2, 12);
+  expect(monthIn(ledger, '2026-12')?.spent).toBeCloseTo(askHold * 2, 12);
   // A settle that fails leaves the hold held, so the next call still sees it.
   const broken: SpendLedger = {
     ...ledger,
     settle: () => Effect.fail(new LedgerFailed({ detail: 'disk full' })),
   };
   await at(december, budgeted(providerOf().provider, broken).ask(request));
-  expect(ledger.months.get('2026-12')?.held).toBeCloseTo(askHold, 12);
-  expect(await Effect.runPromise(ledger.spent('2026-12'))).toBeCloseTo(askHold * 3, 12);
+  expect(monthIn(ledger, '2026-12')?.held).toBeCloseTo(askHold, 12);
+  const month = monthIn(ledger, '2026-12');
+  expect(month.spent + month.held).toBeCloseTo(askHold * 3, 12);
 });
 
 test('a ledger that cannot be read admits nothing', async () => {
@@ -178,7 +182,7 @@ test('a call admitted on the last second of a month is charged to that month', a
       TestClock.adjust(Duration.seconds(5)).pipe(Effect.andThen(charge(0.02)), Effect.as(1)),
   });
   await at('2026-12-31T23:59:58Z', budgeted(provider, ledger).ask(request));
-  expect(ledger.months.get('2026-12')).toEqual({ spent: 0.02, held: 0 });
+  expect(monthIn(ledger, '2026-12')).toEqual({ spent: 0.02, held: 0 });
   expect(ledger.months.get('2027-01')).toBeUndefined();
   expect(monthOf(new Date('2026-12-31T23:59:59-05:00'))).toBe('2027-01');
 });
@@ -188,14 +192,14 @@ test('a talk settles to its charge when it ends, and stays at its hold when cut 
   const chatHold = holdOf(workersAiHold, [talk.instructions, talk.context, talk.said], 800);
   const model = budgeted(providerOf().provider, ledger);
   expect(await at(december, Stream.runCollect(model.chat(talk)))).toEqual(['Hi']);
-  expect(ledger.months.get('2026-12')).toEqual({ spent: 0.001, held: 0 });
+  expect(monthIn(ledger, '2026-12')).toEqual({ spent: 0.001, held: 0 });
   const endless = budgeted(
     providerOf({ chat: () => Stream.concat(Stream.make('I led'), Stream.never) }).provider,
     ledger,
   );
   await at(december, Stream.runCollect(endless.chat(talk).pipe(Stream.take(1))));
-  expect(ledger.months.get('2026-12')?.spent).toBeCloseTo(0.001 + chatHold, 12);
-  expect(ledger.months.get('2026-12')?.held).toBeCloseTo(0, 12);
+  expect(monthIn(ledger, '2026-12')?.spent).toBeCloseTo(0.001 + chatHold, 12);
+  expect(monthIn(ledger, '2026-12')?.held).toBeCloseTo(0, 12);
 });
 
 test('a provider that is not connected calls through with no hold', () => {
@@ -208,32 +212,118 @@ test('a provider that is not connected calls through with no hold', () => {
   expect(ledger.months.size).toBe(0);
 });
 
-test('a hold prices every 3 prompt characters as a token at the dearest input price, and maxTokens out', () => {
+test('a hold prices every prompt character as a token, with the framing, at the dearest input price, and maxTokens out', () => {
   expect(holdOf(workersAiHold, ['abcdef', 'g'], 1000)).toBeCloseTo(
-    (3 * 0.3 + 1000 * 1.2) / 1e6,
+    ((7 + 1000) * 0.3 + 1000 * 1.2) / 1e6,
     15,
   );
-  expect(holdOf(claudeHold, ['abc'], 10)).toBeCloseTo((1 * 0.625 + 10 * 2.5) / 1e6, 15);
+  expect(holdOf(claudeHold, ['abc'], 10)).toBeCloseTo(((3 + 1000) * 0.625 + 10 * 2.5) / 1e6, 15);
 });
 
-test('a Workers AI call costs its neurons, or its tokens; a Claude call the dearer long-prompt prices', () => {
-  const usage = { inputTokens: 88, outputTokens: 99, cacheReadTokens: 2752, cacheWriteTokens: 0 };
-  expect(workersAiCostOf(usage, 20)).toBeCloseTo(0.00022, 12);
+test('a hold of a non-Latin prompt covers the bill of a tokenizer that makes a token of each character', () => {
+  const japanese = '経'.repeat(900);
+  const hold = holdOf(workersAiHold, [japanese], 1000);
+  // DeepSeek made 900 tokens of 900 Japanese characters; the chat template adds a few more.
+  const bill = workersAiCostOf({ prompt: 900 + 40, completion: 1000, cached: 0 });
+  expect(bill).toBeDefined();
+  expect(hold).toBeGreaterThanOrEqual(bill ?? Infinity);
+  // A surrogate pair counts as two characters, so an emoji prompt is held for two tokens each.
+  expect(holdOf(workersAiHold, ['😀'], 0)).toBeCloseTo((1002 * 0.3) / 1e6, 15);
+});
+
+test('a Workers AI call costs its neurons, or its whole token counts, and nothing that is not whole', () => {
+  expect(workersAiCostOf({ neurons: 20 })).toBeCloseTo(0.00022, 12);
+  expect(workersAiCostOf({ neurons: 0, prompt: 5, completion: 5 })).toBe(0);
   const byTokens = (88 * 0.3 + 2752 * 0.006 + 99 * 1.2) / 1_000_000;
-  expect(workersAiCostOf(usage)).toBeCloseTo(byTokens, 12);
-  expect(workersAiCostOf(usage, 0)).toBeCloseTo(byTokens, 12);
-  // A fit rating that a live call measured: its neurons and its tokens agree.
-  const rating = {
-    inputTokens: 75,
-    outputTokens: 7488,
-    cacheReadTokens: 1344,
-    cacheWriteTokens: 0,
-  };
-  expect(workersAiCostOf(rating, 819.6513)).toBeCloseTo(workersAiCostOf(rating), 6);
-  expect(claudeCostOf({ ...usage, cacheWriteTokens: 1000 })).toBeCloseTo(
-    (88 * 0.5 + 2752 * 0.05 + 1000 * 0.625 + 99 * 2.5) / 1_000_000,
+  expect(workersAiCostOf({ prompt: 2840, completion: 99, cached: 2752 })).toBeCloseTo(byTokens, 12);
+  expect(workersAiCostOf({ neurons: null, prompt: 2840, completion: 99 })).toBeCloseTo(
+    (2840 * 0.3 + 99 * 1.2) / 1_000_000,
     12,
   );
+  // A fit rating that a live call measured: its neurons and its tokens agree.
+  expect(workersAiCostOf({ neurons: 819.6513 })).toBeCloseTo(
+    workersAiCostOf({ prompt: 1419, completion: 7488, cached: 1344 }) ?? 0,
+    6,
+  );
+  for (const counts of [
+    { completion: 0 },
+    { prompt: 10 },
+    { prompt: 10, completion: 1.5 },
+    { prompt: -1, completion: 3 },
+    { prompt: 10, completion: 3, cached: 11 },
+    { prompt: Number.NaN, completion: 3 },
+    { neurons: -2 },
+    { neurons: Number.POSITIVE_INFINITY },
+    {},
+  ]) {
+    expect({ counts, cost: workersAiCostOf(counts) }).toEqual({ counts, cost: undefined });
+  }
+});
+
+test('a Claude call costs its whole counts at the dearer long-prompt prices, and nothing that is not whole', () => {
+  expect(
+    claudeCostOf({
+      input_tokens: 88,
+      output_tokens: 99,
+      cache_read_input_tokens: 2752,
+      cache_creation_input_tokens: 1000,
+    }),
+  ).toBeCloseTo((88 * 0.5 + 2752 * 0.05 + 1000 * 0.625 + 99 * 2.5) / 1_000_000, 12);
+  expect(
+    claudeCostOf({ input_tokens: 10, output_tokens: 2, cache_read_input_tokens: null }),
+  ).toBeCloseTo((10 * 0.5 + 2 * 2.5) / 1_000_000, 12);
+  expect(claudeCostOf({ input_tokens: 10 })).toBeUndefined();
+  expect(claudeCostOf({ input_tokens: 10, output_tokens: Number.NaN })).toBeUndefined();
+  expect(
+    claudeCostOf({ input_tokens: 10, output_tokens: 2, cache_read_input_tokens: -1 }),
+  ).toBeUndefined();
+});
+
+test('the ledger writes no amount that is not finite and at least 0', async () => {
+  const ledger = memorySpend();
+  for (const usd of [Number.NaN, Number.POSITIVE_INFINITY, -0.01]) {
+    expect(
+      await Effect.runPromise(Effect.result(ledger.reserve('2026-12', usd, 10))),
+    ).toMatchObject({
+      _tag: 'Failure',
+      failure: { _tag: 'LedgerFailed' },
+    });
+    expect(await Effect.runPromise(Effect.result(ledger.settle('2026-12', 0, usd)))).toMatchObject({
+      _tag: 'Failure',
+    });
+  }
+  expect(ledger.months.size).toBe(0);
+});
+
+test('a malformed stored month admits nothing, and is never written over', async () => {
+  for (const stored of [
+    { spent: Number.NaN, held: 0 },
+    { spent: 1 },
+    'ten',
+    { spent: 1, held: -1 },
+  ]) {
+    const ledger = memorySpend();
+    ledger.months.set('2026-12', stored);
+    const { provider, calls } = providerOf();
+    expect(
+      await at(december, Effect.result(budgeted(provider, ledger).ask(request))),
+    ).toMatchObject({
+      _tag: 'Failure',
+      failure: { problem: 'busy' },
+    });
+    expect(calls.ask).toBe(0);
+    expect(ledger.months.get('2026-12')).toEqual(stored);
+    expect(await Effect.runPromise(Effect.result(ledger.month('2026-12')))).toMatchObject({
+      _tag: 'Failure',
+    });
+  }
+});
+
+test('a month that refused a call says so, for the studio', async () => {
+  const ledger = memorySpend();
+  ledger.months.set('2026-12', { spent: 9.9999, held: 0 });
+  await at(december, Effect.result(budgeted(providerOf().provider, ledger).ask(request)));
+  expect(monthIn(ledger, '2026-12')).toEqual({ spent: 9.9999, held: 0, refused: true });
 });
 
 test('the words of the budget name its sum and the day it resets', () => {

@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 
-import { modelSpend, subscribeModelSpendAt } from '@/lib/studio/ask-studio-chat';
+import { modelSpend, refreshModelSpend, subscribeModelSpendAt } from '@/lib/studio/ask-studio-chat';
 import { modelRunsOf, spendViewOf } from '@/lib/studio/model-spend';
 
 let restore = () => {};
@@ -18,6 +18,7 @@ function spendServer() {
         spentUsd: asked.count / 100,
         budgetUsd: 10,
         resetsOn: '2027-01-01T00:00:00.000Z',
+        refused: false,
       }),
     );
   };
@@ -62,14 +63,48 @@ test('the spend is asked for again when a run starts or settles, and on each foc
   expect(asked.count).toBe(3);
 });
 
-test('the budget line shows only while the month has spent its budget', () => {
-  const resetsOn = '2027-01-01T00:00:00.000Z';
-  expect(spendViewOf({ spentUsd: 9.99, budgetUsd: 10, resetsOn })).toEqual({
+test('an older answer that comes after a newer one is dropped', async () => {
+  const answers: Array<(spentUsd: number) => void> = [];
+  const pending = () =>
+    new Promise<Response>((resolve) => {
+      answers.push((spentUsd) => {
+        resolve(
+          Response.json({
+            spentUsd,
+            budgetUsd: 10,
+            resetsOn: '2027-01-01T00:00:00.000Z',
+            refused: false,
+          }),
+        );
+      });
+    });
+  const spy = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(pending, { preconnect: fetch.preconnect }),
+  );
+  restore = () => spy.mockRestore();
+  const older = refreshModelSpend();
+  const newer = refreshModelSpend();
+  answers[1]?.(9.5);
+  await newer;
+  answers[0]?.(10);
+  await older;
+  expect(modelSpend()?.spentUsd).toBe(9.5);
+});
+
+const resetsOn = '2027-01-01T00:00:00.000Z';
+const usedUp = "This month's model budget of $10 is used up. It resets on January 1, 2027.";
+
+test('the budget line shows once the budget refused a call this month, or the month spent it all', () => {
+  expect(spendViewOf({ spentUsd: 9.99, budgetUsd: 10, resetsOn, refused: false })).toEqual({
     line: 'Model spend this month: $9.99 of $10',
     usedUp: null,
   });
-  expect(spendViewOf({ spentUsd: 10, budgetUsd: 10, resetsOn })?.usedUp).toBe(
-    "This month's model budget of $10 is used up. It resets on January 1, 2027.",
+  // A fit's hold of about 4 cents did not fit in the last cent, so the month refused it.
+  expect(spendViewOf({ spentUsd: 9.99, budgetUsd: 10, resetsOn, refused: true })?.usedUp).toBe(
+    usedUp,
+  );
+  expect(spendViewOf({ spentUsd: 10, budgetUsd: 10, resetsOn, refused: false })?.usedUp).toBe(
+    usedUp,
   );
   expect(spendViewOf()).toBeNull();
 });

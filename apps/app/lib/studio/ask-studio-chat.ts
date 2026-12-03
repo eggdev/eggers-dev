@@ -107,20 +107,37 @@ function spendOf(body: unknown): ModelSpendBody | undefined {
   const spentUsd: unknown = Reflect.get(body, 'spentUsd');
   const budgetUsd: unknown = Reflect.get(body, 'budgetUsd');
   const resetsOn: unknown = Reflect.get(body, 'resetsOn');
+  const refused: unknown = Reflect.get(body, 'refused');
   return typeof spentUsd === 'number' &&
     typeof budgetUsd === 'number' &&
-    typeof resetsOn === 'string'
-    ? { spentUsd, budgetUsd, resetsOn }
+    typeof resetsOn === 'string' &&
+    typeof refused === 'boolean'
+    ? { spentUsd, budgetUsd, resetsOn, refused }
     : undefined;
 }
 
-/** Asks the server for this month's model spend, and tells each listener. A failure keeps the last. */
+/** The number of the last ask for the spend, and of the last whose answer was kept. */
+const asks = { sent: 0, kept: 0 };
+
+/**
+ * Asks the server for this month's model spend, and tells each listener. A
+ * failure keeps the last. An answer to an older ask than the one kept is
+ * dropped, so a slow old answer never hides a newer one.
+ */
 export async function refreshModelSpend(): Promise<void> {
+  asks.sent += 1;
+  const ask = asks.sent;
   try {
     const response = await fetch('/studio/chat/spend', { headers: { accept: 'application/json' } });
-    spend = (response.ok ? spendOf(await response.json()) : undefined) ?? spend;
+    const answer = response.ok ? spendOf(await response.json()) : undefined;
+    if (answer === undefined || ask < asks.kept) {
+      return;
+    }
+    asks.kept = ask;
+    spend = answer;
   } catch {
     // The line keeps its last value, or stays hidden.
+    return;
   }
   for (const listener of spendListeners) {
     listener();

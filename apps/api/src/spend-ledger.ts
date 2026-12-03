@@ -1,5 +1,5 @@
 import { ledgerOf } from '@repo/model/service/spend';
-import type { MonthSpend, SpendLedger } from '@repo/model/service/spend';
+import type { SpendLedger } from '@repo/model/service/spend';
 import { LedgerFailed } from '@repo/model/types/ledger-failed';
 import { Effect } from 'effect';
 
@@ -26,7 +26,9 @@ const spendKey = (month: string) => `model/spend/${month}`;
  * object's storage, so the monthly budget holds while the object sleeps.
  * Each hold and each settle reads and writes its month in one transaction,
  * so two calls at once cannot both take the last of the budget. A failed
- * write changes nothing: a hold that cannot settle stays held. The model
+ * write rolls the transaction back and changes nothing, so a hold that
+ * cannot settle stays held. A malformed month is never written over and
+ * admits nothing. The model
  * package has no table, and its seam is built outside the database of the
  * packages, so it keeps one record a month here.
  */
@@ -34,22 +36,26 @@ export function storageSpend(storage: LedgerStorage): SpendLedger {
   return ledgerOf(
     (month) =>
       Effect.tryPromise({
-        try: () => storage.get<MonthSpend>(spendKey(month)),
+        try: () => storage.get<unknown>(spendKey(month)),
         catch: () => new LedgerFailed({ detail: 'The spend ledger could not be read.' }),
       }),
     (month, update) =>
       Effect.tryPromise({
         try: () =>
           storage.transaction(async (txn) => {
-            const { next, result } = update(
-              (await txn.get<MonthSpend>(spendKey(month))) ?? { spent: 0, held: 0 },
-            );
-            if (next) {
-              await txn.put(spendKey(month), next);
+            const updated = update(await txn.get<unknown>(spendKey(month)));
+            if (updated?.next) {
+              await txn.put(spendKey(month), updated.next);
             }
-            return result;
+            return updated;
           }),
         catch: () => new LedgerFailed({ detail: 'The spend ledger could not be written.' }),
-      }),
+      }).pipe(
+        Effect.flatMap((updated) =>
+          updated
+            ? Effect.succeed(updated.result)
+            : Effect.fail(new LedgerFailed({ detail: 'A stored month is malformed.' })),
+        ),
+      ),
   );
 }

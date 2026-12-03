@@ -23,13 +23,18 @@ export function modelRunsOf(
 }
 
 /**
- * This month's spend as the studio shows it: the owner's line, and, while the
- * month has spent its budget, why a model call cannot run.
+ * This month's spend as the studio shows it: the owner's line, and, once the
+ * budget refused a call this month or the month has spent it all, why a
+ * model call cannot run. A refused fit rating may need a larger hold than a
+ * talk, so the refusal itself decides, not the dollars left.
  */
 export const spendViewOf = (spent?: ModelSpendBody): ModelSpendView | null =>
   spent
     ? {
         line: spendLine(spent.spentUsd, spent.budgetUsd),
-        usedUp: spent.spentUsd >= spent.budgetUsd ? budgetUsedUp(new Date(spent.resetsOn)) : null,
+        usedUp:
+          spent.refused || spent.spentUsd >= spent.budgetUsd
+            ? budgetUsedUp(new Date(spent.resetsOn))
+            : null,
       }
     : null;

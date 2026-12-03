@@ -247,7 +247,19 @@ test('an answer charges its cost, its neurons or its tokens, a cut-off one too, 
   expect(recorded[3]).toBeCloseTo((3 * 0.011) / 1000, 12);
   // No usage, a usage with no output count, or no answer at all charges nothing: the hold stays.
   await ask(fakeAi({ ...completion('{"score":7}'), usage: undefined }).ai);
-  await ask(fakeAi(completion('{"score":7}', 'stop', { completion_tokens: undefined })).ai);
+  await ask(
+    fakeAi(completion('{"score":7}', 'stop', { completion_tokens: undefined, neurons: null })).ai,
+  );
+  // An output count of 0 with no prompt count is not a whole usage.
+  await ask(
+    fakeAi(
+      completion('{"score":7}', 'stop', {
+        completion_tokens: 0,
+        prompt_tokens: undefined,
+        neurons: null,
+      }),
+    ).ai,
+  );
   await ask(fakeAi(null, '3040: Capacity temporarily exceeded').ai);
   expect(recorded).toHaveLength(4);
 });
@@ -279,9 +291,29 @@ test('a finished talk charges the closing count of the whole call, and a cut-sho
   await collect(fakeAi(sse(body).stream).ai);
   expect(recorded).toHaveLength(1);
   expect(recorded[0]).toBeCloseTo((4 * 0.011) / 1000, 12);
-  // The model's own length stop is whole usage too.
-  const cut = [chunk({ content: 'I led' }, 'length', 800), 'data: [DONE]\n\n'];
+  // The model's own length stop charges its closing count too.
+  const cut = [
+    chunk({ content: 'I led' }, 'length', 800),
+    closing({ prompt_tokens: 40, completion_tokens: 800, neurons: 90 }),
+    'data: [DONE]\n\n',
+  ];
   expect(await collect(fakeAi(sse(cut).stream).ai)).toMatchObject(failure('too-long'));
+  expect(recorded).toHaveLength(2);
+  // A stop with no closing count, or a malformed one, charges nothing, though its chunks counted.
+  const untrailed = [chunk({ content: 'I led' }, 'stop', 5), 'data: [DONE]\n\n'];
+  await collect(fakeAi(sse(untrailed).stream).ai);
+  const malformed = [
+    chunk({ content: 'I led' }, 'stop', 5),
+    closing({ prompt_tokens: 'forty', completion_tokens: 5 }),
+    'data: [DONE]\n\n',
+  ];
+  await collect(fakeAi(sse(malformed).stream).ai);
+  const partial = [
+    chunk({ content: 'I led' }, 'stop', 5),
+    closing({ completion_tokens: 5 }),
+    'data: [DONE]\n\n',
+  ];
+  await collect(fakeAi(sse(partial).stream).ai);
   expect(recorded).toHaveLength(2);
   const open = sse(
     [
@@ -347,8 +379,9 @@ test('the live model settles each call to its cost in the month, and past the bu
   const month = monthOf(new Date());
   const { ai, calls } = fakeAi(completion('{"score":2}'));
   await live({}, ai, store);
-  expect(store.months.get(month)?.spent).toBeCloseTo((12 * 0.011) / 1000, 12);
-  expect(store.months.get(month)?.held).toBeCloseTo(0, 12);
+  const settled = Effect.runSync(store.month(month));
+  expect(settled.spent).toBeCloseTo((12 * 0.011) / 1000, 12);
+  expect(settled.held).toBeCloseTo(0, 12);
   store.months.set(month, { spent: 9.999, held: 0 });
   expect(await live({}, ai, store)).toMatchObject({
     connected: true,

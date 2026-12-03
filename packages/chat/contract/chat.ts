@@ -116,11 +116,15 @@ export const readModelSpend = route('chat/read-model-spend', {
   says: "The studio reads this month's model spend and budget, to show the owner on Home.",
 });
 
-/** The body of `readModelSpend`: the dollars spent and the budget, and the day it resets, ISO. */
+/**
+ * The body of `readModelSpend`: the dollars spent and held, the budget, the
+ * day it resets, ISO, and whether the budget refused a call this month.
+ */
 export type ModelSpendBody = {
   readonly spentUsd: number;
   readonly budgetUsd: number;
   readonly resetsOn: string;
+  readonly refused: boolean;
 };
 
 export const chatContract = defineContract('chat', {

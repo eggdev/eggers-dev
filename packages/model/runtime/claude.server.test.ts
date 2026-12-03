@@ -288,14 +288,18 @@ const events: Array<Anthropic.MessageStreamEvent> = [
 ];
 
 /** A stream that sends a thinking piece, two text pieces, then the message with `stop`. */
-function streamOf(stop: Anthropic.Message['stop_reason']): StartStream {
+function streamOf(
+  stop: Anthropic.Message['stop_reason'],
+  text = 'I led the move.',
+  sent = events,
+): StartStream {
   return () => ({
     async *[Symbol.asyncIterator]() {
-      for (const event of events) {
+      for (const event of sent) {
         yield await Promise.resolve(event);
       }
     },
-    finalMessage: () => Promise.resolve(message(stop, 'I led the move.')),
+    finalMessage: () => Promise.resolve(message(stop, text)),
   });
 }
 
@@ -369,4 +373,25 @@ test('a talk ended after its message started charges nothing, so its hold stays;
   expect([...first]).toEqual(['I led ']);
   expect(recorded).toEqual([]);
   expect(clientOptions.maxRetries).toBe(0);
+});
+
+test('a message with no text but blanks is no answer, streamed or whole', async () => {
+  const blank = streamOf('end_turn', '  \n', [
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: '  \n' } },
+  ]);
+  const { charge } = costs();
+  expect(
+    await Effect.runPromise(Effect.result(Stream.runCollect(chatWith(blank, talk, charge)))),
+  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+  expect(
+    await Effect.runPromise(Effect.result(askWith(answering('end_turn', '   '), request, charge))),
+  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+});
+
+test('a message whose usage lacks its output count charges nothing, so its hold stays', async () => {
+  const { recorded, charge } = costs();
+  const partial = message('end_turn', '{"score":3}');
+  const broken = { ...partial, usage: { ...partial.usage, output_tokens: undefined as never } };
+  await Effect.runPromise(askWith(() => Promise.resolve(broken), request, charge));
+  expect(recorded).toEqual([]);
 });

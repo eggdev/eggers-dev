@@ -60,8 +60,9 @@ dollars in a calendar month, UTC.
 
 - Each provider is a `ModelProvider` of `service/provider.ts`. `ModelLive`
   wraps it in `budgeted` of `service/spend.ts`. Before each call of a
-  connected provider runs, the ledger holds its worst case: every 3 prompt
-  characters as a token at the provider's dearest input price, and
+  connected provider runs, the ledger holds its worst case: one input token
+  for each character of the prompt (UTF-16), the JSON schema included, plus
+  1,000 tokens of framing, at the provider's dearest input price, and
   `maxTokens` output tokens. When the month's spent and held dollars and the
   hold would pass the budget, the call fails as `over-budget` and calls
   nothing. The hold is taken in one transaction, so two calls at once cannot
@@ -72,11 +73,16 @@ dollars in a calendar month, UTC.
   names none; on Claude its tokens at `claudePrices`, the dearer prices of a
   prompt past 100,000 tokens, for every call. The free daily neurons are
   left out.
-- A provider charges only a whole usage that it read: an answer's usage,
-  read apart from its text, or a stream that the model finished. A call with
-  no readable usage, a stream that broke, was cancelled or ended with no
-  finish reason, and a settle that fails all stay at the hold, which no bill
-  can pass. A ledger that cannot be read admits nothing. The Claude SDK
+- A provider charges only a whole, valid usage: a finite `neurons` total of
+  at least 0, or prompt and output token counts that are both whole and at
+  least 0, with no more cached tokens than prompt tokens. On Workers AI it is
+  an answer's usage, read apart from its text, or the closing usage event of
+  a stream that the model finished; on Claude, the usage of the whole
+  message. Anything else stays at the hold, which no bill can pass: no
+  usage, a broken count, a stream that broke, was cancelled or ended with no
+  finish reason or usage trailer, and a settle that fails. The ledger writes
+  no amount that is not finite and at least 0, and a malformed stored month
+  fails closed: it admits nothing and is never written over. The Claude SDK
   makes no retry, so one hold covers one attempt.
 - `apps/api/src/spend-ledger.ts` keeps the ledger in the Durable Object's
   storage, `{ spent, held }` a month under `model/spend/<YYYY-MM>`, so it
@@ -87,13 +93,17 @@ dollars in a calendar month, UTC.
   resets.
 - A fit rating and a resume store `busy` for a spent budget, through
   `fitProblemOf`, since an installed build reads a `problem` value it does
-  not know as a missing record. While the month is spent, the studio shows
-  the budget line for a `busy` one. A wording suggestion stores
+  not know as a missing record. While the month has refused a call or spent
+  the budget, the studio shows the budget line for a `busy` one. A wording suggestion stores
   `unreadable`, as for any other failed call.
 - `GET /studio/chat/spend` gives the owner the month's spend, open holds
   included, the budget and the day it resets. Home shows it under the
   input: "Model spend this month: $1.23 of $10". It asks again on each
-  focus of the window, and when a fit rating or a resume starts or settles.
+  focus of the window, and when a fit rating or a resume starts or settles,
+  and drops an answer older than the one it shows. A month that refused a
+  call records it, and the route reports it as `refused`, so a `busy` rating
+  or resume names the budget even when the dollars left are more than a
+  talk needs but less than its hold.
 
 ## A request
 

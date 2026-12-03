@@ -84,6 +84,15 @@ export function failureOf(error: unknown): ModelFailed {
   return failed('no-answer', 'The call to the API failed before an answer.');
 }
 
+/**
+ * Charges the cost of a message when its usage is whole; a usage with a
+ * missing or broken count charges nothing, so the call stays at its hold.
+ */
+const chargeOf = (charge: Charge, message: Anthropic.Message) => {
+  const usd = claudeCostOf(message.usage);
+  return usd === undefined ? Effect.void : charge(usd);
+};
+
 /** The usage of a message, as counts only. */
 function usageOf(message: Anthropic.Message): ModelUsage {
   return {
@@ -128,7 +137,7 @@ export function readMessage<A>(
     return Effect.fail(stopped);
   }
   const text = message.content.find((block) => block.type === 'text')?.text;
-  if (text === undefined) {
+  if (text === undefined || text.trim() === '') {
     return Effect.fail(failed('unreadable', 'The answer held no text.'));
   }
   return Effect.try({
@@ -239,7 +248,8 @@ const textOf = (event: Anthropic.MessageStreamEvent) =>
  * pieces pass: a thinking block streams first and stays out. After the last
  * piece, the stop reason of the whole message decides: a refusal or a stop
  * at the limit fails the stream, so the caller never takes a cut reply as
- * whole. Ending the stream early aborts the request. A talk charges the
+ * whole, and so does a message with no text but blanks. Ending the stream
+ * early aborts the request. A talk charges the
  * usage of its whole message; one that broke or was ended early charges
  * nothing and stays at its hold, and the usage that its events counted so
  * far is logged.
@@ -253,6 +263,7 @@ export function chatWith(
     const controller = new AbortController();
     const events = start(chatBodyOf(request), controller.signal);
     const partial = { inputTokens: 0, outputTokens: 0 };
+    let text = false;
     const end = Effect.tryPromise({
       try: () => events.finalMessage(),
       catch: failureOf,
@@ -264,10 +275,13 @@ export function chatWith(
           ...usageOf(message),
         }),
       ),
-      Effect.tap((message) => charge(claudeCostOf(usageOf(message)))),
+      Effect.tap((message) => chargeOf(charge, message)),
       Effect.flatMap((message) => {
         const stopped = stopProblem(message);
-        return stopped ? Effect.fail(stopped) : Effect.void;
+        if (stopped) {
+          return Effect.fail(stopped);
+        }
+        return text ? Effect.void : Effect.fail(failed('unreadable', 'The answer held no text.'));
       }),
     );
     return Stream.fromAsyncIterable(events, failureOf).pipe(
@@ -282,6 +296,11 @@ export function chatWith(
       ),
       Stream.map(textOf),
       Stream.filter((piece) => piece !== ''),
+      Stream.tap((piece) =>
+        Effect.sync(() => {
+          text ||= piece.trim() !== '';
+        }),
+      ),
       Stream.onEnd(end),
       Stream.tapError(({ problem, detail }) =>
         Effect.logWarning('A model call failed', {
@@ -326,7 +345,7 @@ export function askWith<A>(
         ...usageOf(message),
       }),
     ),
-    Effect.tap((message) => charge(claudeCostOf(usageOf(message)))),
+    Effect.tap((message) => chargeOf(charge, message)),
     Effect.flatMap((message) => readMessage(message, request.decode)),
     Effect.tapError(({ problem, detail }) =>
       Effect.logWarning('A model call failed', { model: modelId, problem, detail }),

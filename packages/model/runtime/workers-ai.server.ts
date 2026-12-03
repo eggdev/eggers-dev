@@ -119,13 +119,18 @@ const usageOf = (usage: Usage | null | undefined) => {
 };
 
 /**
- * What a call cost: its neurons, or its tokens at the model's prices. A usage
- * that counts no output tokens is not whole, so it has no cost to charge.
+ * What a call cost, when its usage is whole and valid: its neurons, or its
+ * tokens at the model's prices. Otherwise undefined, and the hold stays.
  */
 const costOf = (usage: Usage | undefined) =>
-  usage?.completion_tokens === undefined
+  usage === undefined
     ? undefined
-    : workersAiCostOf(usageOf(usage), usage.neurons ?? 0);
+    : workersAiCostOf({
+        neurons: usage.neurons,
+        prompt: usage.prompt_tokens,
+        completion: usage.completion_tokens,
+        cached: usage.prompt_tokens_details?.cached_tokens,
+      });
 
 /** Charges the cost of a whole usage; a usage that is not whole charges nothing. */
 const chargeOf = (charge: Charge, usage: Usage | undefined) => {
@@ -268,9 +273,10 @@ const plus = (sum: Usage | undefined, usage: Usage | undefined): Usage | undefin
  * when it comes. The stream must end with the model's own `stop` and some
  * text; any other end fails it after its text, so the caller never takes a
  * cut reply as whole. Ending the stream early cancels the body and aborts
- * the request. A stream that the model finished charges its whole usage;
- * one that broke, was cancelled or ended with no finish reason charges
- * nothing and stays at its hold, and its partial usage is logged.
+ * the request. A stream that the model finished charges the usage of its
+ * closing event, the whole call's; one with no valid closing usage, or that
+ * broke, was cancelled or ended with no finish reason, charges nothing and
+ * stays at its hold, and the usage that its chunks counted is logged.
  */
 export function chatWith(
   ai: WorkersAi,
@@ -327,7 +333,7 @@ export function chatWith(
       Stream.onEnd(
         Effect.suspend(() =>
           Effect.andThen(
-            stop === null ? Effect.void : chargeOf(charge, total ?? summed),
+            stop === null ? Effect.void : chargeOf(charge, total),
             ended({ stop, usage: total ?? summed }, request.maxTokens),
           ),
         ).pipe(

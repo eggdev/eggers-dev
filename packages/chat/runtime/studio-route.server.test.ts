@@ -235,6 +235,7 @@ test("the owner reads this month's model spend, its open holds included, and its
     spentUsd: 1.25,
     budgetUsd: 10,
     resetsOn: budgetResetOf(new Date()).toISOString(),
+    refused: false,
   });
 });
 
