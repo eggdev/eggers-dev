@@ -1,11 +1,22 @@
-import { expect, test } from 'bun:test';
+import { beforeEach, expect, test } from 'bun:test';
 
+import { monthOf } from '@repo/model/contract/budget';
 import { ModelLive } from '@repo/model/runtime/model.server';
 import { askWith, chatWith, failureOf } from '@repo/model/runtime/workers-ai.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
-import type { WorkersAi, WorkersAiOptions } from '@repo/model/service/ai-binding';
+import type { WorkersAi } from '@repo/model/service/ai-binding';
 import { Model, workersAiModel } from '@repo/model/service/model';
 import type { ModelChatRequest, ModelRequest } from '@repo/model/service/model';
+import { ModelSpend, memorySpend } from '@repo/model/service/spend';
+import {
+  chunk,
+  closing,
+  completion,
+  event,
+  fakeAi,
+  sse,
+  thinking,
+} from '@repo/model/testing/workers-ai';
 import { ConfigProvider, Effect, Layer, Schema, Stream } from 'effect';
 
 const request: ModelRequest<{ readonly score: number }> = {
@@ -27,85 +38,84 @@ const talk: ModelChatRequest = {
   effort: 'low',
 };
 
-type Call = { readonly inputs: unknown; readonly options: WorkersAiOptions | undefined };
-
-/** A fake `AI` binding: each call records itself and takes `answer`, or fails with `error`. */
-function fakeAi(answer: unknown, error?: string) {
-  const calls: Array<Call> = [];
-  const ai: WorkersAi = {
-    run: (model, inputs, options) => {
-      expect(model).toBe(workersAiModel);
-      calls.push({ inputs, options });
-      return error === undefined ? Promise.resolve(answer) : Promise.reject(new Error(error));
-    },
-  };
-  return { ai, calls };
-}
-
-/** A stream of Server-Sent Events that sends `chunks`, then ends, or stays open. It records a cancel. */
-function sse(chunks: ReadonlyArray<string>, open = false) {
-  const state = { cancelled: false };
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const chunk of chunks) {
-        controller.enqueue(new TextEncoder().encode(chunk));
-      }
-      if (!open) {
-        controller.close();
-      }
-    },
-    cancel() {
-      state.cancelled = true;
-    },
+/** The costs that the calls of a test recorded, in order. */
+let recorded: Array<number> = [];
+const record = (usd: number) =>
+  Effect.sync(() => {
+    recorded.push(usd);
   });
-  return { stream, state };
-}
+beforeEach(() => {
+  recorded = [];
+});
 
-const event = (data: Record<string, unknown>) => `data: ${JSON.stringify(data)}\n\n`;
-const ask = (ai: WorkersAi, gateway?: string) =>
-  Effect.runPromise(Effect.result(askWith(ai, gateway, request)));
+const ask = (ai: WorkersAi, gateway?: string, asked = request) =>
+  Effect.runPromise(Effect.result(askWith(ai, gateway, asked, record)));
 const collect = (ai: WorkersAi, gateway?: string) =>
-  Effect.runPromise(Effect.result(Stream.runCollect(chatWith(ai, gateway, talk))));
+  Effect.runPromise(Effect.result(Stream.runCollect(chatWith(ai, gateway, talk, record))));
 const failure = (problem: string) => ({ _tag: 'Failure', failure: { problem } });
 
 test('a structured request sends the instructions, then the context and the question, in JSON mode', async () => {
-  const { ai, calls } = fakeAi({
-    response: '{"score":7}',
-    usage: { prompt_tokens: 50, completion_tokens: 6 },
-  });
+  const { ai, calls } = fakeAi(
+    completion('{ "score": 7 }', 'stop', {
+      prompt_tokens: 2840,
+      completion_tokens: 99,
+      prompt_tokens_details: { cached_tokens: 2752 },
+    }),
+  );
   expect(await ask(ai)).toMatchObject({
     _tag: 'Success',
-    success: { output: { score: 7 }, usage: { inputTokens: 50, outputTokens: 6 } },
+    success: {
+      output: { score: 7 },
+      usage: {
+        inputTokens: 88,
+        outputTokens: 99,
+        cacheReadTokens: 2752,
+        cacheWriteTokens: 0,
+      },
+    },
   });
-  expect(workersAiModel).toBe('@cf/meta/llama-4-scout-17b-16e-instruct');
+  expect(workersAiModel).toBe('@cf/deepseek-ai/deepseek-v4.1-flash-1017');
+  expect(calls[0]?.model).toBe(workersAiModel);
   expect(calls[0]?.inputs).toEqual({
     messages: [
       { role: 'system', content: 'Rate the thing.' },
       { role: 'user', content: 'The stable part.\n\nThe part that changes.' },
     ],
-    max_tokens: 1000,
-    response_format: { type: 'json_schema', json_schema: request.schema },
+    max_completion_tokens: 1000,
+    reasoning_effort: 'low',
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'answer', strict: true, schema: request.schema },
+    },
   });
   expect(calls[0]?.options?.gateway).toBeUndefined();
-  // An answer that JSON mode gives parsed already decodes too.
-  expect(await ask(fakeAi({ response: { score: 4 } }).ai)).toMatchObject({
-    success: { output: { score: 4 } },
-  });
 });
 
-test('a cut-off answer is too long, and a bad answer is unreadable and never quoted', async () => {
-  const cut = fakeAi({ response: '{"sco', usage: { completion_tokens: 1000 } });
-  expect(await ask(cut.ai)).toMatchObject(failure('too-long'));
-  expect(await ask(fakeAi({ response: '{"sco', finish_reason: 'length' }).ai)).toMatchObject(
-    failure('too-long'),
-  );
-  const notJson = await ask(fakeAi({ response: 'Robin Vale led the night shift' }).ai);
+test('each effort maps to a reasoning effort the model takes', async () => {
+  const { ai, calls } = fakeAi(completion('{"score":1}'));
+  await ask(ai, undefined, { ...request, effort: 'medium' });
+  await ask(ai, undefined, { ...request, effort: 'high' });
+  expect(
+    calls.map((call) => (call.inputs as { reasoning_effort: string }).reasoning_effort),
+  ).toEqual(['high', 'max']);
+});
+
+test('a cut-off or filtered answer fails, and a bad answer is unreadable and never quoted', async () => {
+  const atLimit = completion('{"sco', 'stop', { completion_tokens: 1000 });
+  expect(await ask(fakeAi(atLimit).ai)).toMatchObject(failure('too-long'));
+  // Thinking that uses up the limit leaves no answer: the model says `length`.
+  expect(await ask(fakeAi(completion(null, 'length')).ai)).toMatchObject(failure('too-long'));
+  expect(await ask(fakeAi(completion('', 'content_filter')).ai)).toMatchObject(failure('refused'));
+  const notJson = await ask(fakeAi(completion('Robin Vale led the night shift')).ai);
   expect(notJson).toMatchObject(failure('unreadable'));
   expect(JSON.stringify(notJson)).not.toContain('Robin');
-  expect(await ask(fakeAi({ response: '{"score":"high"}' }).ai)).toMatchObject(
-    failure('unreadable'),
-  );
+  expect(await ask(fakeAi(completion('{"score":"high"}')).ai)).toMatchObject(failure('unreadable'));
+  // Reasoning with no content is no answer, and the reasoning is never read as one.
+  const onlyThinking = await ask(fakeAi(completion(null)).ai);
+  expect(onlyThinking).toMatchObject(failure('unreadable'));
+  expect(JSON.stringify(onlyThinking)).not.toContain('Robin');
   expect(await ask(fakeAi({}).ai)).toMatchObject(failure('unreadable'));
+  expect(await ask(fakeAi({ response: '{"score":7}' }).ai)).toMatchObject(failure('unreadable'));
   expect(await ask(fakeAi(null, "5024: JSON Mode couldn't be met").ai)).toMatchObject(
     failure('unreadable'),
   );
@@ -127,15 +137,28 @@ test('each Workers AI error maps to its problem, and the detail holds the code, 
   }
 });
 
-test('a talk streams the text of its events, across chunk boundaries, up to [DONE], through the gateway', async () => {
-  const piece = event({ response: 'the move.' });
+test('a talk streams only the content of its deltas, never the reasoning, across chunk boundaries, up to [DONE]', async () => {
+  const piece = chunk({ content: 'the move.' });
   const body = [
-    event({ response: 'I led ' }),
-    piece.slice(0, 12),
-    piece.slice(12),
-    event({ response: '', usage: { prompt_tokens: 40, completion_tokens: 4 } }),
+    chunk({ role: 'assistant', content: '' }),
+    thinking('Robin asks about the queue.'),
+    thinking(' The bank says Robin led it.'),
+    chunk({ content: 'I led ', reasoning: '.', reasoning_content: '.' }),
+    piece.slice(0, 40),
+    piece.slice(40),
+    chunk({ content: '' }, 'stop'),
+    event({
+      object: 'chat.completion.chunk',
+      choices: [],
+      usage: { completion_tokens: 0 },
+    }),
+    closing({
+      prompt_tokens: 40,
+      completion_tokens: 12,
+      prompt_tokens_details: { cached_tokens: 32 },
+    }),
     'data: [DONE]\n\n',
-    event({ response: 'after the end' }),
+    chunk({ content: 'after the end' }),
   ];
   const { ai, calls } = fakeAi(sse(body).stream);
   const outcome = await collect(ai, 'eggers-dev');
@@ -144,6 +167,7 @@ test('a talk streams the text of its events, across chunk boundaries, up to [DON
     'I led ',
     'the move.',
   ]);
+  expect(JSON.stringify(outcome)).not.toContain('Robin');
   expect(calls[0]?.inputs).toEqual({
     messages: [
       { role: 'system', content: 'Answer as the person.' },
@@ -151,51 +175,106 @@ test('a talk streams the text of its events, across chunk boundaries, up to [DON
       { role: 'assistant', content: 'First answer' },
       { role: 'user', content: 'Newest question' },
     ],
-    max_tokens: 800,
+    max_completion_tokens: 800,
+    reasoning_effort: 'low',
     stream: true,
   });
 });
 
-test('a token that Workers AI sends as a JSON number streams as text', async () => {
-  const body = [
-    event({ response: 'I used it on ' }),
-    event({ response: 3 }),
-    event({ response: ' projects, and ' }),
-    event({ response: 0.5 }),
-    event({ response: ' of them in 2026.' }),
+test('a talk cut off at its limit, filtered, or answered with no stream or a broken event fails', async () => {
+  const named = [
+    chunk({ content: 'I led' }, 'length'),
+    closing({ completion_tokens: 400 }),
     'data: [DONE]\n\n',
   ];
-  const outcome = await collect(fakeAi(sse(body).stream).ai);
-  expect(outcome._tag === 'Success' ? [...outcome.success].join('') : outcome).toBe(
-    'I used it on 3 projects, and 0.5 of them in 2026.',
-  );
-});
-
-test('a talk cut off at its limit, refused, or answered with no stream or a broken event fails', async () => {
-  const atLimit = [event({ response: 'I led' }), event({ usage: { completion_tokens: 800 } })];
-  expect(await collect(fakeAi(sse(atLimit).stream).ai)).toMatchObject(failure('too-long'));
-  const named = [event({ response: 'I led', finish_reason: 'length' }), 'data: [DONE]\n\n'];
   expect(await collect(fakeAi(sse(named).stream).ai)).toMatchObject(failure('too-long'));
+  // The closing count of the whole call decides, though the chunks counted less.
+  const total = [chunk({ content: 'I led' }, null, 3), closing({ completion_tokens: 800 })];
+  expect(await collect(fakeAi(sse(total).stream).ai)).toMatchObject({
+    failure: {
+      problem: 'too-long',
+      detail: 'The answer stopped at 800 tokens.',
+    },
+  });
+  // With no closing event, the counts of the chunks add up, the thinking too.
+  const summed = [
+    thinking('Hmm.'),
+    chunk({ reasoning: 'x' }, null, 500),
+    chunk({ content: 'I' }, null, 299),
+  ];
+  expect(await collect(fakeAi(sse(summed).stream).ai)).toMatchObject({
+    failure: {
+      problem: 'too-long',
+      detail: 'The answer stopped at 800 tokens.',
+    },
+  });
+  const filtered = [chunk({ content: 'I led' }, 'content_filter'), 'data: [DONE]\n\n'];
+  expect(await collect(fakeAi(sse(filtered).stream).ai)).toMatchObject(failure('refused'));
   expect(await collect(fakeAi(null, '3036: neurons used up').ai)).toMatchObject(failure('busy'));
-  expect(await collect(fakeAi({ response: 'whole' }).ai)).toMatchObject(failure('unreadable'));
-  const broken = await collect(fakeAi(sse(['data: {"response": "Robin\n\n']).stream).ai);
+  expect(await collect(fakeAi(completion('whole')).ai)).toMatchObject(failure('unreadable'));
+  const broken = await collect(fakeAi(sse(['data: {"choices": [{"delta": "Robin\n\n']).stream).ai);
   expect(broken).toMatchObject(failure('unreadable'));
   expect(JSON.stringify(broken)).not.toContain('Robin');
 });
 
 test('ending a talk early cancels the stream and aborts the request', async () => {
-  const { stream, state } = sse([event({ response: 'I led ' })], true);
+  const { stream, state } = sse([chunk({ content: 'I led ' })], true);
   const { ai, calls } = fakeAi(stream);
   const first = await Effect.runPromise(
-    Stream.runCollect(chatWith(ai, undefined, talk).pipe(Stream.take(1))),
+    Stream.runCollect(chatWith(ai, undefined, talk, record).pipe(Stream.take(1))),
   );
   expect([...first]).toEqual(['I led ']);
   expect(state.cancelled).toBe(true);
   expect(calls[0]?.options?.signal?.aborted).toBe(true);
 });
 
+test('each call records its cost: its neurons, or its tokens when it names none, a cut-off one too', async () => {
+  await ask(fakeAi(completion('{"score":7}')).ai);
+  expect(recorded[0]).toBeCloseTo((12 * 0.011) / 1000, 12);
+  const noNeurons = completion('{"score":7}', 'stop', {
+    prompt_tokens: 2840,
+    completion_tokens: 99,
+    prompt_tokens_details: { cached_tokens: 2752 },
+    neurons: null,
+  });
+  await ask(fakeAi(noNeurons).ai);
+  expect(recorded[1]).toBeCloseTo((88 * 0.3 + 2752 * 0.006 + 99 * 1.2) / 1_000_000, 12);
+  await ask(fakeAi(completion(null, 'length', { completion_tokens: 1000, neurons: 100 })).ai);
+  expect(recorded[2]).toBeCloseTo((100 * 0.011) / 1000, 12);
+  // A call that never answered has no cost to record.
+  await ask(fakeAi(null, '3040: Capacity temporarily exceeded').ai);
+  expect(recorded).toHaveLength(3);
+});
+
+test('a talk records the closing count of the whole call, or the sum of its chunks when it ends early', async () => {
+  const body = [
+    chunk({ content: 'I led' }, 'stop'),
+    closing({ prompt_tokens: 40, completion_tokens: 12, neurons: 4 }),
+    'data: [DONE]\n\n',
+  ];
+  await collect(fakeAi(sse(body).stream).ai);
+  expect(recorded).toHaveLength(1);
+  expect(recorded[0]).toBeCloseTo((4 * 0.011) / 1000, 12);
+  const open = sse(
+    [
+      event({
+        object: 'chat.completion.chunk',
+        choices: [{ delta: { content: 'I ' } }],
+        usage: { completion_tokens: 2, neurons: 1 },
+      }),
+    ],
+    true,
+  );
+  await Effect.runPromise(
+    Stream.runCollect(
+      chatWith(fakeAi(open.stream).ai, undefined, talk, record).pipe(Stream.take(1)),
+    ),
+  );
+  expect(recorded[1]).toBeCloseTo(0.011 / 1000, 12);
+});
+
 /** Whether `ModelLive` is connected with these settings and this binding, and what an ask gives. */
-const live = (env: Record<string, string>, ai: WorkersAi | null) =>
+const live = (env: Record<string, string>, ai: WorkersAi | null, store = memorySpend()) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const model = yield* Model;
@@ -204,6 +283,7 @@ const live = (env: Record<string, string>, ai: WorkersAi | null) =>
       Effect.provide(
         ModelLive.pipe(
           Layer.provide(Layer.succeed(AiBinding)(ai)),
+          Layer.provide(Layer.succeed(ModelSpend)(store)),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
         ),
       ),
@@ -211,7 +291,7 @@ const live = (env: Record<string, string>, ai: WorkersAi | null) =>
   );
 
 test('Workers AI is the default provider with its gateway, and with no binding, off, or no Claude key nothing is called', async () => {
-  const { ai, calls } = fakeAi({ response: '{"score":2}' });
+  const { ai, calls } = fakeAi(completion('{"score":2}'));
   expect(await live({ AI_GATEWAY_ID: 'eggers-dev' }, ai)).toMatchObject({
     connected: true,
     asked: { _tag: 'Success', success: { output: { score: 2 } } },
@@ -230,4 +310,18 @@ test('Workers AI is the default provider with its gateway, and with no binding, 
     });
   }
   expect(calls).toHaveLength(2);
+});
+
+test('the live model records each cost in the month, and past the budget refuses a call without making it', async () => {
+  const store = memorySpend();
+  const month = monthOf(new Date());
+  const { ai, calls } = fakeAi(completion('{"score":2}'));
+  await live({}, ai, store);
+  expect(await Effect.runPromise(store.spent(month))).toBeCloseTo((12 * 0.011) / 1000, 12);
+  await Effect.runPromise(store.add(month, 10));
+  expect(await live({}, ai, store)).toMatchObject({
+    connected: true,
+    asked: failure('over-budget'),
+  });
+  expect(calls).toHaveLength(1);
 });

@@ -39,6 +39,16 @@ export type StudioChat = {
 export type Studio = {
   /** The Home chat, or null while the studio chat is not connected. */
   readonly chat: StudioChat | null;
+  /** This month's model spend, or null until the server says. */
+  readonly modelSpend: ModelSpendView | null;
+};
+
+/** This month's model spend as the studio shows it. */
+export type ModelSpendView = {
+  /** The owner's line, such as "Model spend this month: $1.23 of $10". */
+  readonly line: string;
+  /** Why a model call cannot run, with the day it resets, while the month has spent its budget. */
+  readonly usedUp: string | null;
 };
 
 const StudioContext = createContext<Studio | null>(null);
@@ -61,3 +71,9 @@ export function useStudio(): Studio {
   }
   return studio;
 }
+
+/**
+ * Why a model call cannot run while this month's budget is spent, or null.
+ * Outside `StudioSource`, as in a test of one panel, it is null.
+ */
+export const useBudgetUsedUp = (): string | null => use(StudioContext)?.modelSpend?.usedUp ?? null;

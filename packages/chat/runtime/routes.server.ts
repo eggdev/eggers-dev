@@ -1,7 +1,14 @@
 import { publicBankOf } from '@repo/bank/contract/public';
 import { publicTechnologySummaryOf } from '@repo/bank/contract/public-technologies';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
-import { askPublic, askStudio, readPublicChat, studioChatLimits } from '@repo/chat/contract/chat';
+import {
+  askPublic,
+  askStudio,
+  readModelSpend,
+  readPublicChat,
+  studioChatLimits,
+} from '@repo/chat/contract/chat';
+import type { ModelSpendBody } from '@repo/chat/contract/chat';
 import { isUnknown, publicChatLimits } from '@repo/chat/contract/public-chat';
 import type { PublicChatEvent } from '@repo/chat/contract/public-chat';
 import { countQuestion } from '@repo/chat/repo/days';
@@ -21,7 +28,9 @@ import { dailyQuestions, visitorLimit, visitorOf } from '@repo/chat/service/visi
 import type { VisitorLimit } from '@repo/chat/service/visitor-limit';
 import { Actors } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
+import { budgetResetOf, monthlyModelBudgetUsd } from '@repo/model/contract/budget';
 import { Model } from '@repo/model/service/model';
+import { ModelSpend, spentThisMonth } from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import { publicProfileOf } from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
@@ -202,8 +211,9 @@ export const readPublicChatRoute = defineRoute(readPublicChat, () =>
 export const askStudioRoute = defineRoute(askStudio, (request) =>
   Effect.gen(function* () {
     const model = yield* Model;
+    const now = new Date(yield* Clock.currentTimeMillis);
     if (!model.connected) {
-      return refusal(503, studioFailureReason('not-connected'));
+      return refusal(503, studioFailureReason('not-connected', now));
     }
     const text = yield* boundedText(request);
     if (text === 'too-large') {
@@ -227,8 +237,31 @@ export const askStudioRoute = defineRoute(askStudio, (request) =>
         }),
       ),
       Effect.catchTag('ModelFailed', ({ problem }) =>
-        Effect.succeed(refusal(problem === 'busy' ? 503 : 502, studioFailureReason(problem))),
+        Effect.succeed(
+          refusal(
+            problem === 'busy' || problem === 'over-budget' ? 503 : 502,
+            studioFailureReason(problem, now),
+          ),
+        ),
       ),
     );
+  }),
+);
+
+/**
+ * This month's model spend, for the owner's line on Home, and the day the
+ * budget resets. It answers only the owner: the same actor check as the
+ * Home chat. It holds no information of the bank.
+ */
+export const readModelSpendRoute = defineRoute(readModelSpend, (request) =>
+  Effect.gen(function* () {
+    yield* (yield* Actors).fromHeaders(request.headers);
+    const now = new Date(yield* Clock.currentTimeMillis);
+    const body: ModelSpendBody = {
+      spentUsd: yield* spentThisMonth(yield* ModelSpend),
+      budgetUsd: monthlyModelBudgetUsd,
+      resetsOn: budgetResetOf(now).toISOString(),
+    };
+    return HttpServerResponse.jsonUnsafe(body, { headers: { 'cache-control': 'no-store' } });
   }),
 );

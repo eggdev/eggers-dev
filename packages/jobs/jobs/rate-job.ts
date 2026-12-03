@@ -6,6 +6,7 @@ import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/f
 import type { FitStop } from '@repo/jobs/contract/hard-stops';
 import { fitStatusId } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
+import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import {
@@ -50,8 +51,11 @@ export const ratedPerDay = 100;
 const day = 24 * 60 * 60 * 1000;
 /** How many ratings of a pull run at once. Few, so the cache of the first serves the rest. */
 const ratingsAtOnce = 2;
-/** The room the model has for its thinking and its answer. */
-const answerTokens = 8000;
+/**
+ * The room the model has for its thinking and its answer. A rating thinks
+ * for 6,000 to 8,000 tokens on a small bank, so a large bank has room too.
+ */
+const answerTokens = 32_000;
 
 const now = Clock.currentTimeMillis.pipe(Effect.map((millis) => new Date(millis)));
 
@@ -246,7 +250,7 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
       .pipe(Effect.result);
     const outcome: Outcome =
       answer._tag === 'Failure'
-        ? { state: 'failed', problem: answer.failure.problem }
+        ? { state: 'failed', problem: fitProblemOf(answer.failure.problem) }
         : {
             state: 'rated',
             fit: checkedFit(

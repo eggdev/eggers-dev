@@ -21,6 +21,7 @@
     "@repo/chat": "workspace:*",
     "@repo/design-system": "workspace:*",
     "@repo/jobs": "workspace:*",
+    "@repo/model": "workspace:*",
     "@repo/profile": "workspace:*",
     "@repo/sync": "workspace:*",
     "expo": "~57.0.30",

@@ -3,6 +3,7 @@ import { migrations } from '@repo/chat/repo/migrations';
 import {
   askPublicRoute,
   askStudioRoute,
+  readModelSpendRoute,
   readPublicChatRoute,
 } from '@repo/chat/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -22,6 +23,6 @@ export function migrateChat(db: DrizzleDatabase) {
  */
 export const chatServer = serverPackage(chatContract, {
   changes: [],
-  routes: [askPublicRoute, readPublicChatRoute, askStudioRoute],
+  routes: [askPublicRoute, readPublicChatRoute, askStudioRoute, readModelSpendRoute],
   migrate: migrateChat,
 });

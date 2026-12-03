@@ -5,6 +5,7 @@ import { useStudio } from '@features/studio/components/studio-source';
 import type {
   CannedAction,
   ChatMessage as Message,
+  ModelSpendView,
   StudioChat,
 } from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
@@ -51,7 +52,13 @@ function ActionLabel({ action }: { readonly action: (typeof cannedActions)[numbe
  * project", starts in the chat. Each other one opens its screen: the form
  * that adds a job, or the jobs at Found.
  */
-function HomeFooter({ chat }: { readonly chat: StudioChat | null }) {
+function HomeFooter({
+  chat,
+  modelSpend,
+}: {
+  readonly chat: StudioChat | null;
+  readonly modelSpend: ModelSpendView | null;
+}) {
   const { Link } = useStudioRouter();
   return (
     <PanelFooter>
@@ -96,6 +103,11 @@ function HomeFooter({ chat }: { readonly chat: StudioChat | null }) {
           maxLength={studioChatLimits.message}
           autoComplete="off"
         />
+        {modelSpend ? (
+          <Text variant="caption" tone="muted">
+            {modelSpend.line}
+          </Text>
+        ) : null}
       </View>
     </PanelFooter>
   );
@@ -160,10 +172,11 @@ function Talk({ chat }: { readonly chat: StudioChat }) {
  * Home: the conversation with the studio. A short talk starts at the top of
  * the panel. A long talk scrolls, and the view follows its newest message.
  * Before the first message, and while the chat is not connected, Home says
- * what the chat is for and what the canned actions do.
+ * what the chat is for and what the canned actions do. Under the input, one
+ * line shows this month's model spend against its budget.
  */
 export function HomeScreen() {
-  const { chat } = useStudio();
+  const { chat, modelSpend } = useStudio();
   const { PlaceScreen } = useStudioRouter();
   const talking = chat !== null && chat.messages.length > 0;
   return (
@@ -171,7 +184,7 @@ export function HomeScreen() {
       title="Home"
       scrollKey="home"
       stickToEnd
-      footer={<HomeFooter chat={chat} />}
+      footer={<HomeFooter chat={chat} modelSpend={modelSpend} />}
       contentClassName="mx-auto w-full max-w-xl grow px-4 pt-8 pb-4 desktop:px-0"
     >
       {talking ? (

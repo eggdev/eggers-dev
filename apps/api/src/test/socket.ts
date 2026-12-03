@@ -3,6 +3,7 @@ import type { Actors } from '@repo/identity/service/actors';
 import { ActorsTest, OwnerTest } from '@repo/identity/testing/actor';
 import { JobBoardsTest } from '@repo/jobs/testing/jobs';
 import type { Model } from '@repo/model/service/model';
+import { ModelSpend, memorySpend } from '@repo/model/service/spend';
 import { ModelNotConnected } from '@repo/model/testing/model';
 import { WakeLocal } from '@repo/sync/runtime/wake.server';
 import { Database } from '@repo/sync/service/database';
@@ -30,6 +31,7 @@ export function testServerWith(
     Layer.provide(actors),
     Layer.provide(boards),
     Layer.provide(model),
+    Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
     Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
@@ -56,6 +58,7 @@ export const apiProcess = () =>
     Layer.provide(ActorsTest()),
     Layer.provide(JobBoardsTest()),
     Layer.provide(ModelNotConnected),
+    Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
     Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
   );

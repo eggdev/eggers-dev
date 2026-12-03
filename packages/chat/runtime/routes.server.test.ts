@@ -141,18 +141,27 @@ test('with an empty bank the chat says it does not know without calling the mode
 
 test('a failed answer ends with a reason for the visitor that never quotes the model', async () => {
   const model = fakeModel();
-  model.answer({ text: 'At Quillfeather I', failsWith: 'too-long' }, { problem: 'busy' });
+  model.answer(
+    { text: 'At Quillfeather I', failsWith: 'too-long' },
+    { problem: 'busy' },
+    { problem: 'over-budget' },
+  );
   const route = askPublicRouteWith({ windows: visitorLimit() });
-  const [cut, busy] = await run(
+  const [cut, busy, spent] = await run(
     model.layer,
     Effect.gen(function* () {
       yield* fill;
       return [
         yield* ask(route, { question: 'Tell me everything.', turns: [] }),
         yield* ask(route, { question: 'And again?', turns: [] }),
+        yield* ask(route, { question: 'Once more?', turns: [] }),
       ];
     }),
   );
+  // A spent budget rests the assistant, and names no sum to the visitor.
+  expect(spent.events).toEqual([
+    { type: 'failed', reason: 'The assistant is resting until the 1st of next month.' },
+  ]);
   expect(cut.events.at(-1)).toEqual({
     type: 'failed',
     reason: 'The answer ran too long. Ask a narrower question.',

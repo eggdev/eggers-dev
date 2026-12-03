@@ -19,6 +19,8 @@ import type {
   ModelRequest,
   ModelUsage,
 } from '@repo/model/service/model';
+import { ModelSpend, claudeCostOf, recorderOf } from '@repo/model/service/spend';
+import type { RecordCost } from '@repo/model/service/spend';
 import { ModelFailed } from '@repo/model/types/model-failed';
 import { Effect, Layer, Option, Redacted, Stream } from 'effect';
 
@@ -236,11 +238,14 @@ const textOf = (event: Anthropic.MessageStreamEvent) =>
  * pieces pass: a thinking block streams first and stays out. After the last
  * piece, the stop reason of the whole message decides: a refusal or a stop
  * at the limit fails the stream, so the caller never takes a cut reply as
- * whole. Ending the stream early aborts the request.
+ * whole. Ending the stream early aborts the request. The cost records from
+ * the whole message, so a talk ended early records nothing; the gateway's
+ * logs still show it.
  */
 export function chatWith(
   start: StartStream,
   request: ModelChatRequest,
+  record: RecordCost,
 ): Stream.Stream<string, ModelFailed> {
   return Stream.suspend(() => {
     const controller = new AbortController();
@@ -256,6 +261,7 @@ export function chatWith(
           ...usageOf(message),
         }),
       ),
+      Effect.tap((message) => record(claudeCostOf(usageOf(message)))),
       Effect.flatMap((message) => {
         const stopped = stopProblem(message);
         return stopped ? Effect.fail(stopped) : Effect.void;
@@ -277,37 +283,52 @@ export function chatWith(
   });
 }
 
+/** Sends one structured request. The live model sends it with the SDK client. */
+export type CreateMessage = (
+  body: Anthropic.MessageCreateParamsNonStreaming,
+  signal: AbortSignal,
+) => Promise<Anthropic.Message>;
+
+/**
+ * One structured request. The cost of the answer records before it is read,
+ * so an answer that fails the check still counts against the budget.
+ */
+export function askWith<A>(
+  create: CreateMessage,
+  request: ModelRequest<A>,
+  record: RecordCost,
+): Effect.Effect<ModelAnswer<A>, ModelFailed> {
+  return Effect.tryPromise({
+    try: (signal) => create(bodyOf(request), signal),
+    catch: failureOf,
+  }).pipe(
+    Effect.tap((message) =>
+      Effect.logInfo('A model call ended', {
+        model: modelId,
+        stopReason: message.stop_reason,
+        ...usageOf(message),
+      }),
+    ),
+    Effect.tap((message) => record(claudeCostOf(usageOf(message)))),
+    Effect.flatMap((message) => readMessage(message, request.decode)),
+    Effect.tapError(({ problem, detail }) =>
+      Effect.logWarning('A model call failed', { model: modelId, problem, detail }),
+    ),
+  );
+}
+
 /** The model with a client, or the model that is not connected. */
-function modelWith(client: Anthropic | undefined) {
+function modelWith(client: Anthropic | undefined, record: RecordCost) {
   return Layer.succeed(Model)({
     connected: client !== undefined,
     ask: (request) =>
       client === undefined
         ? Effect.fail(failed('not-connected', 'ANTHROPIC_API_KEY is not set.'))
-        : Effect.tryPromise({
-            try: (signal) => client.messages.create(bodyOf(request), { signal }),
-            catch: failureOf,
-          }).pipe(
-            Effect.tap((message) =>
-              Effect.logInfo('A model call ended', {
-                model: modelId,
-                stopReason: message.stop_reason,
-                ...usageOf(message),
-              }),
-            ),
-            Effect.flatMap((message) => readMessage(message, request.decode)),
-            Effect.tapError(({ problem, detail }) =>
-              Effect.logWarning('A model call failed', {
-                model: modelId,
-                problem,
-                detail,
-              }),
-            ),
-          ),
+        : askWith((body, signal) => client.messages.create(body, { signal }), request, record),
     chat: (request) =>
       client === undefined
         ? Stream.fail(failed('not-connected', 'ANTHROPIC_API_KEY is not set.'))
-        : chatWith((body, signal) => client.messages.stream(body, { signal }), request),
+        : chatWith((body, signal) => client.messages.stream(body, { signal }), request, record),
   });
 }
 
@@ -317,18 +338,19 @@ function modelWith(client: Anthropic | undefined) {
  * SDK's own log is off, so it never writes a request body.
  */
 export const ClaudeLive = Layer.unwrap(
-  modelSettings.pipe(
-    Effect.map(({ apiKey, baseUrl }) =>
-      modelWith(
-        Option.isSome(apiKey) && Redacted.value(apiKey.value).trim() !== ''
-          ? new Anthropic({
-              apiKey: Redacted.value(apiKey.value),
-              baseURL: Option.getOrUndefined(baseUrl),
-              timeout: attemptTimeout,
-              logLevel: 'off',
-            })
-          : undefined,
-      ),
-    ),
-  ),
+  Effect.gen(function* () {
+    const { apiKey, baseUrl } = yield* modelSettings;
+    const record = recorderOf(yield* ModelSpend);
+    return modelWith(
+      Option.isSome(apiKey) && Redacted.value(apiKey.value).trim() !== ''
+        ? new Anthropic({
+            apiKey: Redacted.value(apiKey.value),
+            baseURL: Option.getOrUndefined(baseUrl),
+            timeout: attemptTimeout,
+            logLevel: 'off',
+          })
+        : undefined,
+      record,
+    );
+  }),
 );

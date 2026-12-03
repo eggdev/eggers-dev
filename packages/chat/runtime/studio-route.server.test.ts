@@ -4,10 +4,12 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
-import { askStudioRoute } from '@repo/chat/runtime/routes.server';
+import { askStudioRoute, readModelSpendRoute } from '@repo/chat/runtime/routes.server';
 import { ChatTest } from '@repo/chat/testing/chat';
 import { testActor } from '@repo/identity/testing/actor';
+import { budgetResetOf, monthOf } from '@repo/model/contract/budget';
 import type { Model } from '@repo/model/service/model';
+import { ModelSpend, memorySpend } from '@repo/model/service/spend';
 import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
 import { Database } from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
@@ -203,6 +205,37 @@ test('a failed model call says why in a sentence for the owner, and with no key 
   });
   const off = await run(ModelNotConnected, say(message('Hello')));
   expect(off).toEqual({ status: 503, body: { reason: 'The studio chat is not connected.' } });
+});
+
+test('a spent budget says so to the owner, with the day it resets', async () => {
+  const model = fakeModel();
+  model.answer({ problem: 'over-budget' });
+  const spent = await run(model.layer, say(message('Hello')));
+  expect(spent.status).toBe(503);
+  expect(spent.body).toEqual({
+    reason: expect.stringMatching(
+      /^This month's model budget of \$10 is used up\. It resets on [A-Z][a-z]+ 1, \d{4}\.$/u,
+    ),
+  });
+});
+
+test("the owner reads this month's model spend and its budget", async () => {
+  const store = memorySpend();
+  const month = monthOf(new Date());
+  await Effect.runPromise(store.add(month, 1.25));
+  await Effect.runPromise(store.add('2020-01', 7));
+  const read = readModelSpendRoute
+    .handle(HttpServerRequest.fromWeb(new Request('http://api.test/studio/chat/spend')))
+    .pipe(
+      Effect.map((response) => HttpServerResponse.toWeb(response)),
+      Effect.flatMap((response) => Effect.promise(() => response.json())),
+      Effect.provide(Layer.succeed(ModelSpend)(store)),
+    );
+  expect(await run(ModelNotConnected, read)).toEqual({
+    spentUsd: 1.25,
+    budgetUsd: 10,
+    resetsOn: budgetResetOf(new Date()).toISOString(),
+  });
 });
 
 test('an empty or too long message, or too many turns, is refused before the model', async () => {

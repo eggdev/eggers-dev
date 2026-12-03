@@ -10,6 +10,7 @@ import {
 } from '@anthropic-ai/sdk';
 import {
   ClaudeLive,
+  askWith,
   bodyOf,
   chatBodyOf,
   chatWith,
@@ -20,6 +21,7 @@ import {
 import type { StartStream } from '@repo/model/runtime/claude.server';
 import { Model, claudeModel as modelId } from '@repo/model/service/model';
 import type { ModelChatRequest, ModelRequest } from '@repo/model/service/model';
+import { ModelSpend, memorySpend } from '@repo/model/service/spend';
 import { ConfigProvider, Effect, Layer, Option, Schema, Stream } from 'effect';
 
 const answer = Schema.Struct({ score: Schema.Number });
@@ -165,7 +167,10 @@ test('with no key the live model is not connected, and a call fails without reac
       };
     }).pipe(
       Effect.provide(
-        ClaudeLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+        ClaudeLive.pipe(
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+          Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
+        ),
       ),
     ),
   );
@@ -240,7 +245,10 @@ test('with no key a talk fails as not connected and streams nothing', async () =
       return yield* Effect.result(Stream.runCollect(model.chat(talk)));
     }).pipe(
       Effect.provide(
-        ClaudeLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+        ClaudeLive.pipe(
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+          Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
+        ),
       ),
     ),
   );
@@ -286,14 +294,49 @@ function streamOf(stop: Anthropic.Message['stop_reason']): StartStream {
   });
 }
 
-test('a live talk streams only the text pieces, and a stop at the limit fails it after the text', async () => {
+/** A record of costs that keeps each one, so a test reads what a call recorded. */
+function costs() {
+  const recorded: Array<number> = [];
+  return {
+    recorded,
+    record: (usd: number) =>
+      Effect.sync(() => {
+        recorded.push(usd);
+      }),
+  };
+}
+
+/** The cost of `message`: 10 input, 600 cache read and 20 output tokens at Haiku 5.5 prices. */
+const messageCost = (10 * 0.1 + 600 * 0.01 + 20 * 0.5) / 1_000_000;
+
+/** An SDK call that answers `message` with this stop and text. */
+const answering = (stop: Anthropic.Message['stop_reason'], text: string) => () =>
+  Promise.resolve(message(stop, text));
+
+test('a structured request records the cost of its answer, an answer that fails its check too', async () => {
+  const { recorded, record } = costs();
   const whole = await Effect.runPromise(
-    Effect.result(Stream.runCollect(chatWith(streamOf('end_turn'), talk))),
+    Effect.result(askWith(answering('end_turn', '{"score":3}'), request, record)),
   );
+  expect(whole).toMatchObject({ _tag: 'Success', success: { output: { score: 3 } } });
+  const cut = await Effect.runPromise(
+    Effect.result(askWith(answering('max_tokens', '{"sco'), request, record)),
+  );
+  expect(cut).toMatchObject({ _tag: 'Failure', failure: { problem: 'too-long' } });
+  expect(recorded).toHaveLength(2);
+  expect(recorded[0]).toBeCloseTo(messageCost, 12);
+});
+
+test('a live talk streams only the text pieces, and a stop at the limit fails it after the text', async () => {
+  const { recorded, record } = costs();
+  const whole = await Effect.runPromise(
+    Effect.result(Stream.runCollect(chatWith(streamOf('end_turn'), talk, record))),
+  );
+  expect(recorded[0]).toBeCloseTo(messageCost, 12);
   expect(whole).toMatchObject({ _tag: 'Success' });
   expect(whole._tag === 'Success' ? [...whole.success] : []).toEqual(['I led ', 'the move.']);
   const cut = await Effect.runPromise(
-    Effect.result(Stream.runCollect(chatWith(streamOf('max_tokens'), talk))),
+    Effect.result(Stream.runCollect(chatWith(streamOf('max_tokens'), talk, record))),
   );
   expect(cut).toMatchObject({
     _tag: 'Failure',

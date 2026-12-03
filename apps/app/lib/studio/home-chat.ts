@@ -8,10 +8,18 @@ import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
 import { useFits, useJobs } from '@repo/jobs/ui/use-jobs';
+import { budgetUsedUp, spendLine } from '@repo/model/contract/budget';
 import { useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useState, useSyncExternalStore } from 'react';
 
-import { askStudioChat, chatStatus, subscribeChatStatus } from '@/lib/studio/ask-studio-chat';
+import {
+  askStudioChat,
+  chatStatus,
+  modelSpend,
+  refreshModelSpend,
+  subscribeChatStatus,
+  subscribeModelSpend,
+} from '@/lib/studio/ask-studio-chat';
 import { detailsOf, jobsOf, linkOf, newJobsReply, postingJob } from '@/lib/studio/home-jobs';
 import { roleLabelOf, roleNamed, whereOf } from '@/lib/studio/role-named';
 
@@ -149,6 +157,7 @@ export function useHomeChat(): Studio {
   // The chat opens once the server says that the model has a key. Until then the input says
   // that it is not connected, as it stays with no key, so the screen does not shift.
   const connected = useSyncExternalStore(subscribeChatStatus, chatStatus, chatStatus);
+  const spent = useSyncExternalStore(subscribeModelSpend, modelSpend, modelSpend);
   const busy = messages.at(-1)?.state === 'waiting';
 
   /** Adds messages to the end of the talk, each with the next ID. */
@@ -255,6 +264,8 @@ export function useHomeChat(): Studio {
       jobs: jobsOf(jobs, fits),
       details: detailsOf(text, jobs, fits),
     });
+    // Each reply cost something, or found the budget spent, so the spend line follows.
+    void refreshModelSpend();
     if ('failed' in answer) {
       setMessages((list) => [
         ...list.slice(0, -1),
@@ -358,5 +369,11 @@ export function useHomeChat(): Studio {
 
   return {
     chat: connected === true ? { messages, draft, setDraft, say, act, acts, busy } : null,
+    modelSpend: spent
+      ? {
+          line: spendLine(spent.spentUsd, spent.budgetUsd),
+          usedUp: spent.spentUsd >= spent.budgetUsd ? budgetUsedUp(new Date(spent.resetsOn)) : null,
+        }
+      : null,
   };
 }

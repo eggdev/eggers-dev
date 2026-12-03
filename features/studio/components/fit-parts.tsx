@@ -10,6 +10,7 @@ import { isStrongFresh, stopped } from '@features/studio/components/jobs-list';
 import { SectionTitle } from '@features/studio/components/parts';
 import { SkillEvidence } from '@features/studio/components/skill-evidence-parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
+import { useBudgetUsedUp } from '@features/studio/components/studio-source';
 import { PostingTechnologies } from '@features/studio/components/technology-chips';
 import { studioPaths } from '@features/studio/gate';
 import { factRecord } from '@repo/bank/contract/bank';
@@ -37,7 +38,7 @@ import { View } from 'react-native';
  */
 
 /** Why a rating did not run or did not finish, in plain words. */
-export const fitProblemSentences: Record<Exclude<FitProblem, ''>, string> = {
+const fitProblemSentences: Record<Exclude<FitProblem, ''>, string> = {
   'not-connected': "The studio's model is not connected.",
   'empty-bank': 'Your knowledge bank holds no facts yet.',
   'no-posting': 'This job has no posting text.',
@@ -49,6 +50,13 @@ export const fitProblemSentences: Record<Exclude<FitProblem, ''>, string> = {
   rejected: 'The model could not take this request.',
   unreadable: 'The model sent an answer the studio cannot read.',
 };
+
+/**
+ * Why a rating or a resume failed, in plain words. A spent budget stores
+ * `busy`, so a `busy` run says the budget is used up while it is.
+ */
+export const fitProblemText = (problem: Exclude<FitProblem, ''>, budgetUsedUp: string | null) =>
+  (problem === 'busy' && budgetUsedUp) || fitProblemSentences[problem];
 
 /** A plain box for the state of a rating: what is true, why, and what to do next. */
 function FitBox({
@@ -227,6 +235,7 @@ type FitInputs = {
   readonly connected: boolean;
   readonly factCount: number;
   readonly rated: boolean;
+  readonly budgetUsedUp: string | null;
 };
 
 /** The box that says why a job cannot be rated now, or null when it can. */
@@ -294,7 +303,7 @@ function fitStateOf(inputs: FitInputs, bankLink: ReactNode): ReactNode {
     return (
       <FitBox
         title="The studio could not rate this job."
-        body={fit.problem === '' ? undefined : fitProblemSentences[fit.problem]}
+        body={fit.problem === '' ? undefined : fitProblemText(fit.problem, inputs.budgetUsedUp)}
         tone="danger"
         action={<RateButton job={job} label="Rate again" />}
       />
@@ -327,7 +336,7 @@ export function FitPanel({ job }: { readonly job: Job }) {
   const jobs = useJobs();
   const now = useDisplayClock();
   const rated = fit !== undefined && fit.score > 0 && fit.state !== 'failed';
-  const inputs = { job, fit, connected, factCount, rated };
+  const inputs = { job, fit, connected, factCount, rated, budgetUsedUp: useBudgetUsedUp() };
   const bankLink = (
     <Link href={studioPaths.bank}>
       <Button size="small">Open the bank</Button>

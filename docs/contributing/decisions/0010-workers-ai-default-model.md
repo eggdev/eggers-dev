@@ -1,6 +1,6 @@
 # 0010: No model key by default
 
-- **Status:** accepted
+- **Status:** superseded by [0014](./0014-deepseek-on-workers-ai.md)
 - **Date:** 2026-12-01
 
 ## Context

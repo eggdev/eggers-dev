@@ -1,9 +1,10 @@
-import type { StudioMessage } from '@repo/chat/contract/chat';
+import type { ModelSpendBody, StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 
 /**
  * The Home chat in the browser: the call to `POST /studio/chat` on the
- * page's own origin. The worker routes it to the API, behind the same
+ * page's own origin, and the read of this month's model spend from
+ * `GET /studio/chat/spend`. The worker routes it to the API, behind the same
  * Cloudflare Access as the studio, and the dev server proxies it. It never
  * rejects: a failure comes back with a reason for the owner.
  * `oxlint.config.ts` names this file, since it reaches the network outside
@@ -92,3 +93,49 @@ export function subscribeChatStatus(listener: () => void): () => void {
 
 /** The status that the server gave, or undefined before it answered. */
 export const chatStatus = (): boolean | undefined => connected;
+
+/** This month's model spend, once the server said; undefined until then, or when it could not. */
+let spend: ModelSpendBody | undefined;
+const spendListeners = new Set<() => void>();
+let spendAsked = false;
+
+/** The spend in a body, when it has the shape of one. */
+function spendOf(body: unknown): ModelSpendBody | undefined {
+  if (typeof body !== 'object' || body === null) {
+    return undefined;
+  }
+  const spentUsd: unknown = Reflect.get(body, 'spentUsd');
+  const budgetUsd: unknown = Reflect.get(body, 'budgetUsd');
+  const resetsOn: unknown = Reflect.get(body, 'resetsOn');
+  return typeof spentUsd === 'number' &&
+    typeof budgetUsd === 'number' &&
+    typeof resetsOn === 'string'
+    ? { spentUsd, budgetUsd, resetsOn }
+    : undefined;
+}
+
+/** Asks the server for this month's model spend, and tells each listener. A failure keeps the last. */
+export async function refreshModelSpend(): Promise<void> {
+  try {
+    const response = await fetch('/studio/chat/spend', { headers: { accept: 'application/json' } });
+    spend = (response.ok ? spendOf(await response.json()) : undefined) ?? spend;
+  } catch {
+    // The line keeps its last value, or stays hidden.
+  }
+  for (const listener of spendListeners) {
+    listener();
+  }
+}
+
+/** Subscribes to this month's model spend. The first subscriber asks the server. */
+export function subscribeModelSpend(listener: () => void): () => void {
+  spendListeners.add(listener);
+  if (!spendAsked) {
+    spendAsked = true;
+    void refreshModelSpend();
+  }
+  return () => spendListeners.delete(listener);
+}
+
+/** The spend that the server gave, or undefined before it answered. */
+export const modelSpend = (): ModelSpendBody | undefined => spend;

@@ -129,7 +129,7 @@ test('a question becomes one user message that quotes the earlier turns in order
   expect(publicChatRequest(profile, '', bank, none, { question: 'Hi?', turns: [] }).said).toBe(
     'Hi?',
   );
-  expect(talk.maxTokens).toBeLessThanOrEqual(1500);
+  expect(talk.maxTokens).toBeLessThanOrEqual(4000);
   expect(talk.effort).toBe('low');
 });
 

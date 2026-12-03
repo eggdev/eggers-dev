@@ -2,13 +2,38 @@ import type { ModelFailed } from '@repo/model/types/model-failed';
 import type { Effect, Option, Stream } from 'effect';
 import { Context } from 'effect';
 
-/** The default model: Llama 4 Scout on Workers AI. Decision 0010 records the choice. */
-export const workersAiModel = '@cf/meta/llama-4-scout-17b-16e-instruct';
+/** The default model: DeepSeek V4.1 Flash on Workers AI. Decision 0014 records the choice. */
+export const workersAiModel = '@cf/deepseek-ai/deepseek-v4.1-flash-1017';
+
+/**
+ * The prices of `workersAiModel`, in US dollars. Workers AI bills neurons;
+ * an answer that names its neurons costs those, and one that does not costs
+ * its tokens. The free neurons of each day are left out, so the monthly
+ * budget errs high.
+ */
+export const workersAiPrices = {
+  perThousandNeurons: 0.011,
+  perMillionInput: 0.3,
+  perMillionCachedInput: 0.006,
+  perMillionOutput: 1.2,
+} as const;
 
 /** The model of the second provider, the Claude API, with `MODEL_PROVIDER=anthropic`. */
 export const claudeModel = 'claude-haiku-5-5';
 
-/** How much the model thinks before it answers. Claude reads it. Workers AI has no such setting. */
+/** The prices of `claudeModel` for a prompt of at most 100,000 tokens, in US dollars. */
+export const claudePrices = {
+  perMillionInput: 0.1,
+  perMillionCacheRead: 0.01,
+  perMillionCacheWrite: 0.125,
+  perMillionOutput: 0.5,
+} as const;
+
+/**
+ * How much the model thinks before it answers. Claude reads it as its
+ * effort, and Workers AI as `reasoning_effort`. Thinking counts in
+ * `maxTokens` on both, so a limit leaves room for it.
+ */
 type Effort = 'low' | 'medium' | 'high';
 
 /**

@@ -104,9 +104,28 @@ export const askStudio = route('chat/ask-studio', {
   says: "The studio posts the owner's message to the Home chat, and gets a reply and the facts to add.",
 });
 
+/**
+ * This month's model spend, for the owner's line on Home. Its path sits
+ * under the Home chat's, so the route of the API Worker and the dev proxy
+ * that reach the Home chat reach it too.
+ */
+export const readModelSpend = route('chat/read-model-spend', {
+  method: 'GET',
+  path: '/studio/chat/spend',
+  body: 'none',
+  says: "The studio reads this month's model spend and budget, to show the owner on Home.",
+});
+
+/** The body of `readModelSpend`: the dollars spent and the budget, and the day it resets, ISO. */
+export type ModelSpendBody = {
+  readonly spentUsd: number;
+  readonly budgetUsd: number;
+  readonly resetsOn: string;
+};
+
 export const chatContract = defineContract('chat', {
   records: [],
   commands: [],
   loads: [],
-  routes: [askPublic, readPublicChat, askStudio],
+  routes: [askPublic, readPublicChat, askStudio, readModelSpend],
 });

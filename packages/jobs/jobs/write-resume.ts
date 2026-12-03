@@ -1,6 +1,7 @@
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { noPreferences } from '@repo/jobs/contract/preferences';
+import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
@@ -34,9 +35,9 @@ import { defineJob, Outbox } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Clock, Effect } from 'effect';
 
-/** The room the model has for its thinking and its answer. */
-const answerTokens = 8000;
-const checkTokens = 3000;
+/** The room the model has for its thinking and its answer, and for its check of the lines. */
+const answerTokens = 32_000;
+const checkTokens = 16_000;
 
 /** The headline and pitch of the profile, or none before the first edit. */
 const resumeProfileOf = (db: DrizzleDatabase, organizationId: string) =>
@@ -123,7 +124,7 @@ const writtenLines = (
       })
       .pipe(Effect.result);
     if (result._tag === 'Failure') {
-      return { problem: result.failure.problem, lines: [] };
+      return { problem: fitProblemOf(result.failure.problem), lines: [] };
     }
     const grounding = groundingOf({ ...bank, profile });
     const lines = draftsOf(result.success.output, prompt).map((draft) => judged(draft, grounding));

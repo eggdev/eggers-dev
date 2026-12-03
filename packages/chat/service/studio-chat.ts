@@ -4,6 +4,7 @@ import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
+import { budgetResetOf, budgetUsedUp } from '@repo/model/contract/budget';
 import type { ModelRequest } from '@repo/model/service/model';
 import type { ModelProblem } from '@repo/model/types/model-failed';
 import { Schema } from 'effect';
@@ -24,7 +25,7 @@ export type BankRecords = {
 };
 
 /** The room the model has for its thinking and its answer. */
-const answerTokens = 6000;
+const answerTokens = 16_000;
 
 /** The most facts that one reply adds or corrects. */
 const mostFacts = 8;
@@ -296,9 +297,15 @@ export function checkedAnswer(
   };
 }
 
-/** Why a message got no reply, in a sentence for the owner. It never quotes the model. */
-export function studioFailureReason(problem: ModelProblem): string {
+/**
+ * Why a message got no reply, at a time, in a sentence for the owner. It
+ * never quotes the model.
+ */
+export function studioFailureReason(problem: ModelProblem, at: Date): string {
   switch (problem) {
+    case 'over-budget': {
+      return budgetUsedUp(budgetResetOf(at));
+    }
     case 'not-connected': {
       return 'The studio chat is not connected.';
     }
