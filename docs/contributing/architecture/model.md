@@ -4,16 +4,17 @@ The product calls a model for each feature that needs one: the fit rating,
 the resume and both chats. Each call goes through one seam, the package
 `packages/model`, on the server only. Cloudflare Workers AI answers by
 default, and the Claude API is the second provider. See
-[decision 0010](../decisions/0010-workers-ai-default-model.md).
+[decision 0014](../decisions/0014-deepseek-on-workers-ai.md).
 
 | Question                       | Answer                                                                                    |
 | ------------------------------ | ----------------------------------------------------------------------------------------- |
-| Which model runs?              | Llama 4 Scout on Workers AI, in `workersAiModel` of `service/model.ts`                    |
+| Which model runs?              | DeepSeek V4.1 Flash on Workers AI, in `workersAiModel` of `service/model.ts`              |
 | Which library calls it?        | None: the Worker's `AI` binding. Claude, in `claudeModel`, uses `@anthropic-ai/sdk`       |
 | Where does the live code live? | `ModelLive` in `runtime/model.server.ts`, which picks the provider                        |
 | Who provides it?               | The composition root of the API, `apps/api/src/space.ts`                                  |
 | Which settings does it read?   | `MODEL_PROVIDER`, `AI_GATEWAY_ID` and the Claude settings, in `config/model.ts`           |
 | What if it is not connected?   | `Model.connected` is false. `ask` and `chat` fail with `not-connected` and call nothing   |
+| What does it cost?             | At most `monthlyModelBudgetUsd`, 10 US dollars a month, in `contract/budget.ts`           |
 | How does a test run it?        | `fakeModel()` in `testing/model.ts` answers from a script. `ModelNotConnected` has no key |
 | Who may call it?               | A job of the outbox, or a route that reads only. A server change never calls it           |
 
@@ -24,12 +25,25 @@ or `off`. Workers AI needs only the binding `AI`, which `space.ts` provides
 as `AiBinding`. Without it, the model is not connected.
 
 - The instructions are the system message. The context and the question are
-  one user message, in that order. Workers AI has no cache breakpoint and no
-  thinking, so it ignores `effort`.
-- `ask` uses JSON mode, `response_format` with the schema. JSON mode may
-  give `response` parsed already. `decode` checks it again.
+  one user message, in that order. Workers AI has no cache breakpoint: it
+  caches a repeated prefix by itself, and reports it as
+  `prompt_tokens_details.cached_tokens`, which becomes `cacheReadTokens`.
+- The model answers as an OpenAI chat completion, and reasons first.
+  `effort` becomes `reasoning_effort`: `low` stays `low`, `medium` is `high`
+  and `high` is `max`. The reasoning counts in `max_completion_tokens`, which
+  is `maxTokens`, so a feature's limit leaves room for it.
+- `ask` uses JSON mode, `response_format` with
+  `{ name, strict, schema }`. The answer is the text of
+  `choices[0].message.content`, parsed as JSON. `decode` checks it again.
+  The reasoning beside it is never read.
 - `chat` reads the Server-Sent Events of `stream: true`, up to `[DONE]`.
-- A `length` finish, or as many output tokens as `maxTokens`, is `too-long`.
+  Only `delta.content` streams; `delta.reasoning` stays out. Each chunk
+  counts its own tokens, and a closing event of Workers AI with no `choices`
+  counts the whole call.
+- Only a `stop` finish with some text is whole. A `length` finish, or as
+  many output tokens as `maxTokens`, is `too-long`. A `content_filter`
+  finish is `refused`. No finish reason is `no-answer`, as is a stream that
+  closes without one, and any other reason `unreadable`.
 - The code of an error decides its problem. The daily neuron limit (3036),
   the capacity limit (3040) and a gateway rate limit are `busy`. A schema
   that JSON mode could not meet is `unreadable`. The binding does not retry.
@@ -38,6 +52,58 @@ as `AiBinding`. Without it, the model is not connected.
 
 The sections below hold for both providers. The cache breakpoint, thinking,
 `stop_reason` and the SDK are Claude's.
+
+## The monthly budget
+
+Every model call together may cost at most `monthlyModelBudgetUsd`, 10 US
+dollars in a calendar month, UTC.
+
+- Each provider is a `ModelProvider` of `service/provider.ts`. `ModelLive`
+  wraps it in `budgeted` of `service/spend.ts`. Before each call of a
+  connected provider runs, the ledger holds its worst case: one input token
+  for each character of the prompt (UTF-16), the JSON schema included, plus
+  1,000 tokens of framing, at the provider's dearest input price, and
+  `maxTokens` output tokens. When the month's spent and held dollars and the
+  hold would pass the budget, the call fails as `over-budget` and calls
+  nothing. The hold is taken in one transaction, so two calls at once cannot
+  both take the last of the budget.
+- When the call ends, however it ends, its hold settles in the month it was
+  admitted, to what the provider charged: on Workers AI its `usage.neurons`
+  at 0.011 dollars per 1,000, or its tokens at `workersAiPrices` when it
+  names none; on Claude its tokens at `claudePrices`, the dearer prices of a
+  prompt past 100,000 tokens, for every call. The free daily neurons are
+  left out.
+- A provider charges only a whole, valid usage: a finite `neurons` total of
+  at least 0, or prompt and output token counts that are both whole and at
+  least 0, with no more cached tokens than prompt tokens. On Workers AI it is
+  an answer's usage, read apart from its text, or the closing usage event of
+  a stream that the model finished; on Claude, the usage of the whole
+  message. Anything else stays at the hold, which no bill can pass: no
+  usage, a broken count, a stream that broke, was cancelled or ended with no
+  finish reason or usage trailer, and a settle that fails. The ledger writes
+  no amount that is not finite and at least 0, and a malformed stored month
+  fails closed: it admits nothing and is never written over. The Claude SDK
+  makes no retry, so one hold covers one attempt.
+- `apps/api/src/spend-ledger.ts` keeps the ledger in the Durable Object's
+  storage, `{ spent, held }` a month under `model/spend/<YYYY-MM>`, so it
+  holds while the object sleeps. The model package has no table, and its
+  seam is built outside the database of the packages.
+- The public chat says the assistant is resting until the 1st of next
+  month. The Home chat says that the budget is used up, with the day it
+  resets.
+- A fit rating and a resume store `busy` for a spent budget, through
+  `fitProblemOf`, since an installed build reads a `problem` value it does
+  not know as a missing record. While the month has refused a call or spent
+  the budget, the studio shows the budget line for a `busy` one. A wording suggestion stores
+  `unreadable`, as for any other failed call.
+- `GET /studio/chat/spend` gives the owner the month's spend, open holds
+  included, the budget and the day it resets. Home shows it under the
+  input: "Model spend this month: $1.23 of $10". It asks again on each
+  focus of the window, and when a fit rating or a resume starts or settles,
+  and drops an answer older than the one it shows. A month that refused a
+  call records it, and the route reports it as `refused`, so a `busy` rating
+  or resume names the budget even when the dollars left are more than a
+  talk needs but less than its hold.
 
 ## A request
 
@@ -81,8 +147,8 @@ not cache, and the call still works.
 - The seam finds the answer by the type of its block, since a thinking block
   can come first.
 - An SDK error becomes one problem, from the most specific class to the
-  least. The SDK retries a rate limit, an overload and a dropped connection
-  twice by itself. The seam adds no retry.
+  least. The SDK makes no retry (`maxRetries: 0`), since each attempt bills
+  and the budget holds one attempt. The seam adds no retry.
 - No log line holds a prompt or an answer. Both hold the owner's career
   information. A log line holds the model, the stop reason, the token counts
   and the problem.
@@ -115,6 +181,7 @@ Gateway. A dev run calls no model: `apps/api/dev.ts` sets
 ## What to read when changing it
 
 - `packages/model/service/model.ts` and `packages/model/runtime/workers-ai.server.ts`
+- `packages/model/service/spend.ts`, `service/provider.ts` and `contract/budget.ts`, the budget, and `apps/api/src/spend-ledger.ts`, its ledger
 - `packages/jobs/jobs/rate-job.ts`, the first feature that calls `ask`
 - `packages/chat/runtime/routes.server.ts`, the public chat, which calls `chat`
 - [The owner reviews jobs](./owner-reviews-jobs.md#fit)

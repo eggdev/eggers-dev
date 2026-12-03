@@ -83,7 +83,7 @@ function modelMatches(texts: ReadonlyArray<string>) {
         question: texts.map((text) => text.replaceAll(/\s+/gu, ' ').trim()).join('\n'),
         schema: technologyAnswerSchema,
         decode: decodeTechnologyAnswer,
-        maxTokens: 600,
+        maxTokens: 8000,
         effort: 'low',
       })
       .pipe(Effect.result);

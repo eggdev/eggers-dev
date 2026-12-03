@@ -9,17 +9,20 @@ import {
   RateLimitError,
 } from '@anthropic-ai/sdk';
 import {
-  ClaudeLive,
+  askWith,
   bodyOf,
   chatBodyOf,
   chatWith,
+  clientOptions,
   failureOf,
   readMessage,
   stopProblem,
 } from '@repo/model/runtime/claude.server';
 import type { StartStream } from '@repo/model/runtime/claude.server';
+import { ModelLive } from '@repo/model/runtime/model.server';
 import { Model, claudeModel as modelId } from '@repo/model/service/model';
 import type { ModelChatRequest, ModelRequest } from '@repo/model/service/model';
+import { ModelSpend, memorySpend } from '@repo/model/service/spend';
 import { ConfigProvider, Effect, Layer, Option, Schema, Stream } from 'effect';
 
 const answer = Schema.Struct({ score: Schema.Number });
@@ -165,7 +168,12 @@ test('with no key the live model is not connected, and a call fails without reac
       };
     }).pipe(
       Effect.provide(
-        ClaudeLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+        ModelLive.pipe(
+          Layer.provide(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MODEL_PROVIDER: 'anthropic' } })),
+          ),
+          Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
+        ),
       ),
     ),
   );
@@ -240,7 +248,12 @@ test('with no key a talk fails as not connected and streams nothing', async () =
       return yield* Effect.result(Stream.runCollect(model.chat(talk)));
     }).pipe(
       Effect.provide(
-        ClaudeLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+        ModelLive.pipe(
+          Layer.provide(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MODEL_PROVIDER: 'anthropic' } })),
+          ),
+          Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
+        ),
       ),
     ),
   );
@@ -275,28 +288,110 @@ const events: Array<Anthropic.MessageStreamEvent> = [
 ];
 
 /** A stream that sends a thinking piece, two text pieces, then the message with `stop`. */
-function streamOf(stop: Anthropic.Message['stop_reason']): StartStream {
+function streamOf(
+  stop: Anthropic.Message['stop_reason'],
+  text = 'I led the move.',
+  sent = events,
+): StartStream {
   return () => ({
     async *[Symbol.asyncIterator]() {
-      for (const event of events) {
+      for (const event of sent) {
         yield await Promise.resolve(event);
       }
     },
-    finalMessage: () => Promise.resolve(message(stop, 'I led the move.')),
+    finalMessage: () => Promise.resolve(message(stop, text)),
   });
 }
 
-test('a live talk streams only the text pieces, and a stop at the limit fails it after the text', async () => {
+/** A charge that keeps each cost, so a test reads what a call charged. */
+function costs() {
+  const recorded: Array<number> = [];
+  return {
+    recorded,
+    charge: (usd: number) =>
+      Effect.sync(() => {
+        recorded.push(usd);
+      }),
+  };
+}
+
+/** The cost of `message`: 10 input, 600 cache read and 20 output tokens at the long-prompt prices. */
+const messageCost = (10 * 0.5 + 600 * 0.05 + 20 * 2.5) / 1_000_000;
+
+/** An SDK call that answers `message` with this stop and text. */
+const answering = (stop: Anthropic.Message['stop_reason'], text: string) => () =>
+  Promise.resolve(message(stop, text));
+
+test('a structured request charges the cost of its answer, an answer that fails its check too', async () => {
+  const { recorded, charge } = costs();
   const whole = await Effect.runPromise(
-    Effect.result(Stream.runCollect(chatWith(streamOf('end_turn'), talk))),
+    Effect.result(askWith(answering('end_turn', '{"score":3}'), request, charge)),
   );
+  expect(whole).toMatchObject({ _tag: 'Success', success: { output: { score: 3 } } });
+  const cut = await Effect.runPromise(
+    Effect.result(askWith(answering('max_tokens', '{"sco'), request, charge)),
+  );
+  expect(cut).toMatchObject({ _tag: 'Failure', failure: { problem: 'too-long' } });
+  expect(recorded).toHaveLength(2);
+  expect(recorded[0]).toBeCloseTo(messageCost, 12);
+});
+
+test('a live talk streams only the text pieces, and a stop at the limit fails it after the text', async () => {
+  const { recorded, charge } = costs();
+  const whole = await Effect.runPromise(
+    Effect.result(Stream.runCollect(chatWith(streamOf('end_turn'), talk, charge))),
+  );
+  expect(recorded[0]).toBeCloseTo(messageCost, 12);
   expect(whole).toMatchObject({ _tag: 'Success' });
   expect(whole._tag === 'Success' ? [...whole.success] : []).toEqual(['I led ', 'the move.']);
   const cut = await Effect.runPromise(
-    Effect.result(Stream.runCollect(chatWith(streamOf('max_tokens'), talk))),
+    Effect.result(Stream.runCollect(chatWith(streamOf('max_tokens'), talk, charge))),
   );
   expect(cut).toMatchObject({
     _tag: 'Failure',
     failure: { problem: 'too-long' },
   });
+});
+
+test('a talk ended after its message started charges nothing, so its hold stays; the SDK retries nothing', async () => {
+  const { recorded, charge } = costs();
+  const started: Anthropic.MessageStreamEvent = {
+    type: 'message_start',
+    message: message(null, ''),
+  };
+  const open: StartStream = () => ({
+    async *[Symbol.asyncIterator]() {
+      yield await Promise.resolve(started);
+      yield await Promise.resolve(events[1] as Anthropic.MessageStreamEvent);
+      await new Promise(() => {});
+    },
+    finalMessage: () => new Promise(() => {}),
+  });
+  const first = await Effect.runPromise(
+    Stream.runCollect(chatWith(open, talk, charge).pipe(Stream.take(1))),
+  );
+  expect([...first]).toEqual(['I led ']);
+  expect(recorded).toEqual([]);
+  expect(clientOptions.maxRetries).toBe(0);
+});
+
+test('a message with no text but blanks is no answer, streamed or whole', async () => {
+  const blank = streamOf('end_turn', '  \n', [
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: '  \n' } },
+  ]);
+  const { charge } = costs();
+  expect(
+    await Effect.runPromise(Effect.result(Stream.runCollect(chatWith(blank, talk, charge)))),
+  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+  expect(
+    await Effect.runPromise(Effect.result(askWith(answering('end_turn', '   '), request, charge))),
+  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+});
+
+test('a message whose usage lacks its output count charges nothing, so its hold stays', async () => {
+  const { recorded, charge } = costs();
+  const partial = message('end_turn', '{"score":3}');
+  const broken = { ...partial, usage: { ...partial.usage, output_tokens: undefined as never } };
+  await Effect.runPromise(askWith(() => Promise.resolve(broken), request, charge));
+  expect(recorded).toEqual([]);
 });

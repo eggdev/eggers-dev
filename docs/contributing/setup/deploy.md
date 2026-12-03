@@ -174,13 +174,16 @@ the owner does them. Store each value in 1Password as you make it.
    `apps/api/wrangler.jsonc` names it, and each Workers AI call goes through
    it, so its logs show each call and its cost.
 2. **Cost backstops.** Workers AI needs no key and no account of its own.
-   Its free tier is 10,000 neurons a day. A public question costs about 250
-   to 300 neurons, with the profile as its context. So the free tier covers
-   roughly 30 to 40 public questions a day. That is an estimate. Check it
-   against the gateway logs after the first week. Past the free tier, Workers
-   Paid bills each 1,000 neurons. On the Free plan a call past it fails, and
-   the chat says that the model is busy. The public chat still stops at 300
-   questions a day, about 24 US dollars a month at most past the free tier.
+   The model, DeepSeek V4.1 Flash, needs Workers Paid. It bills 0.30 US
+   dollars per million input tokens, 1.20 per million output tokens, its
+   reasoning included, and 0.006 per million cached input tokens. A public
+   question costs about 0.2 cents and a fit rating about 1 cent, so the free
+   10,000 neurons a day cover about 12 ratings. Those are estimates; check
+   them against the gateway logs after the first week. The public chat stops
+   at 300 questions a day and the ratings at 100. Past those, all model
+   spend stops at 10 US dollars a calendar month, which the code holds; Home
+   shows the month's spend. See
+   [decision 0014](../decisions/0014-deepseek-on-workers-ai.md).
    - In the gateway `eggers-dev`, turn on rate limiting: 120 requests in 10
      minutes, with a sliding window. That limit holds even when the code of
      the daily cap fails. It passes the busiest hour of the public chat and a
@@ -256,7 +259,7 @@ the owner does them. Store each value in 1Password as you make it.
 
 Workers AI is the default model. Claude Haiku is the second provider, which
 one setting picks. See
-[decision 0010](../decisions/0010-workers-ai-default-model.md).
+[decision 0014](../decisions/0014-deepseek-on-workers-ai.md).
 
 1. **Anthropic.** Create an API key for the product. Save it as
    `Eggers.dev / ANTHROPIC_API_KEY`. Save the Anthropic address of the

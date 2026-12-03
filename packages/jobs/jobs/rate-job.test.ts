@@ -248,21 +248,24 @@ test('a confirmed technology marks the rating stale, and rating again refreshes 
   expect(model.requests[1]?.question).toContain('- Go: in the bank, on 1 project');
 });
 
-test('a refusal and an answer cut off at its limit become a failed rating with its reason', async () => {
+test('a refusal, an answer cut off at its limit, and a spent budget become a failed rating with its reason', async () => {
   const model = fakeModel();
-  model.answer({ problem: 'refused' }, { problem: 'too-long' });
+  model.answer({ problem: 'refused' }, { problem: 'too-long' }, { problem: 'over-budget' });
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
       yield* addTypedJob('j1');
       yield* addTypedJob('j2');
+      yield* addTypedJob('j3');
       yield* runJobs;
       return yield* fits;
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
+  // A spent budget stores `busy`, which every installed build reads; the studio names the budget.
   expect(result.map((fit) => [fit.id, fit.state, fit.problem]).toSorted()).toEqual([
     ['j1', 'failed', 'refused'],
     ['j2', 'failed', 'too-long'],
+    ['j3', 'failed', 'busy'],
   ]);
 });
 

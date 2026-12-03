@@ -7,12 +7,21 @@ import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
+import { resumeRecord } from '@repo/jobs/contract/resume';
 import { useFits, useJobs } from '@repo/jobs/ui/use-jobs';
-import { useStampedCommand } from '@repo/sync/ui/sync-provider';
+import { useRecords, useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useState, useSyncExternalStore } from 'react';
 
-import { askStudioChat, chatStatus, subscribeChatStatus } from '@/lib/studio/ask-studio-chat';
+import {
+  askStudioChat,
+  chatStatus,
+  modelSpend,
+  refreshModelSpend,
+  subscribeChatStatus,
+  subscribeModelSpendAt,
+} from '@/lib/studio/ask-studio-chat';
 import { detailsOf, jobsOf, linkOf, newJobsReply, postingJob } from '@/lib/studio/home-jobs';
+import { modelRunsOf, spendViewOf } from '@/lib/studio/model-spend';
 import { roleLabelOf, roleNamed, whereOf } from '@/lib/studio/role-named';
 
 /**
@@ -149,6 +158,9 @@ export function useHomeChat(): Studio {
   // The chat opens once the server says that the model has a key. Until then the input says
   // that it is not connected, as it stays with no key, so the screen does not shift.
   const connected = useSyncExternalStore(subscribeChatStatus, chatStatus, chatStatus);
+  // The line asks for the spend again when a rating or a resume starts or settles.
+  const runs = modelRunsOf(fits.values(), useRecords(resumeRecord));
+  const spent = useSyncExternalStore(subscribeModelSpendAt(runs), modelSpend, modelSpend);
   const busy = messages.at(-1)?.state === 'waiting';
 
   /** Adds messages to the end of the talk, each with the next ID. */
@@ -255,6 +267,8 @@ export function useHomeChat(): Studio {
       jobs: jobsOf(jobs, fits),
       details: detailsOf(text, jobs, fits),
     });
+    // Each reply cost something, or found the budget spent, so the spend line follows.
+    void refreshModelSpend();
     if ('failed' in answer) {
       setMessages((list) => [
         ...list.slice(0, -1),
@@ -358,5 +372,6 @@ export function useHomeChat(): Studio {
 
   return {
     chat: connected === true ? { messages, draft, setDraft, say, act, acts, busy } : null,
+    modelSpend: spendViewOf(spent),
   };
 }

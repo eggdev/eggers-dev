@@ -141,6 +141,47 @@ describe('the matcher', () => {
     expect(found[0]?.evidence).toBe('Moved the ledger from Postgres to DynamoDB.');
   });
 
+  test('finds MCP in its case or by its full name, so a posting and the bank share one key', () => {
+    expect(keysIn('You will build MCP servers for our agents.')).toEqual(['mcp']);
+    expect(keysIn('Experience with the Model Context Protocol.')).toEqual(['mcp']);
+    expect(keysIn('Paid 3 mcp a week.')).toEqual([]);
+    expect(technologyOf('mcp')).toEqual({ key: 'mcp', name: 'MCP', kind: 'tool' });
+    expect(technologyOf('Model Context Protocol')?.key).toBe('mcp');
+  });
+
+  test('finds the AI, agent and retrieval technologies that postings name', () => {
+    expect(
+      keysIn(
+        'Agents on LangGraph and LlamaIndex, with CrewAI and the Vercel AI SDK.',
+        'Models from OpenAI, Anthropic and Google Gemini, on AWS Bedrock and Hugging Face.',
+        'Serve them with Ollama or vLLM.',
+        'Retrieval in pgvector, Pinecone, Weaviate, Qdrant, ChromaDB or Milvus.',
+      ),
+    ).toEqual([
+      'langgraph',
+      'llamaindex',
+      'crewai',
+      'vercel-ai-sdk',
+      'vercel',
+      'openai-api',
+      'claude-api',
+      'gemini-api',
+      'amazon-bedrock',
+      'aws',
+      'hugging-face',
+      'ollama',
+      'vllm',
+      'pgvector',
+      'pinecone',
+      'weaviate',
+      'qdrant',
+      'chromadb',
+      'milvus',
+    ]);
+    // A common word in lower case stays a word.
+    expect(keysIn('A pinecone fell on the bedrock.')).toEqual([]);
+  });
+
   test('the evidence is the sentence of the match, from one text only', () => {
     const [match] = findTechnologies([
       'We shipped weekly. The admin moved to React in a month! Then it grew.',

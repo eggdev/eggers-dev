@@ -1,6 +1,7 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { isSideRole } from '@repo/bank/contract/role-kind';
+import { matchKeyOf } from '@repo/bank/contract/technologies';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import { fitCheckLimits, gapTypes, gradeOf } from '@repo/jobs/contract/fit-checks';
 import type { FitChecks, GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
@@ -213,7 +214,7 @@ export function bankPromptOf(bank: BankRecords, preferences: PreferenceLists): B
     `Remote jobs count: ${preferences.remote ? 'yes' : 'no'}`,
   );
   const technologyKeys = new Set(
-    bank.technologies.filter((chip) => chip.status === 'confirmed').map((chip) => chip.key),
+    bank.technologies.filter((chip) => chip.status === 'confirmed').map(matchKeyOf),
   );
   return { context: lines.join('\n'), technologyKeys, factIdOf, factTextOf };
 }

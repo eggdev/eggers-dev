@@ -6,6 +6,7 @@ import type {
 } from '@repo/bank/contract/public-technologies';
 import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies';
 import { unknownSentence } from '@repo/chat/contract/public-chat';
+import { publicBudgetUsedUp } from '@repo/model/contract/budget';
 import type { ModelChatRequest } from '@repo/model/service/model';
 import type { ModelProblem } from '@repo/model/types/model-failed';
 import type { PublicProfile } from '@repo/profile/contract/checks';
@@ -20,7 +21,7 @@ import type { PublicProfile } from '@repo/profile/contract/checks';
  */
 
 /** The room the model has for its thinking and one short answer. */
-const answerTokens = 1500;
+const answerTokens = 4000;
 
 /**
  * The instructions of the public chat. They are the same for every
@@ -296,6 +297,9 @@ export function failureReason(problem: ModelProblem): string {
     }
     case 'not-connected': {
       return 'The chat is not connected.';
+    }
+    case 'over-budget': {
+      return publicBudgetUsedUp;
     }
     default: {
       return 'The AI could not answer just now. Try again in a minute.';

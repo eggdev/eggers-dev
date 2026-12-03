@@ -1,7 +1,7 @@
 {
   "version": 1,
   "digest": "7fd9121954f5c88d",
-  "since": "60a1ec857576c8b1",
+  "since": "7fd9121954f5c88d",
   "breaks": [],
   "records": [
     {
@@ -2646,6 +2646,14 @@
         }
       },
       "says": "The studio posts the owner's message to the Home chat, and gets a reply and the facts to add."
+    },
+    {
+      "name": "chat/read-model-spend",
+      "contract": "chat",
+      "method": "GET",
+      "path": "/studio/chat/spend",
+      "body": "none",
+      "says": "The studio reads this month's model spend and budget, to show the owner on Home."
     },
     {
       "name": "chat/read-public",

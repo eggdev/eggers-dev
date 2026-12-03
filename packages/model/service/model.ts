@@ -2,13 +2,43 @@ import type { ModelFailed } from '@repo/model/types/model-failed';
 import type { Effect, Option, Stream } from 'effect';
 import { Context } from 'effect';
 
-/** The default model: Llama 4 Scout on Workers AI. Decision 0010 records the choice. */
-export const workersAiModel = '@cf/meta/llama-4-scout-17b-16e-instruct';
+/** The default model: DeepSeek V4.1 Flash on Workers AI. Decision 0014 records the choice. */
+export const workersAiModel = '@cf/deepseek-ai/deepseek-v4.1-flash-1017';
+
+/**
+ * The prices of `workersAiModel`, in US dollars. Workers AI bills neurons;
+ * an answer that names its neurons costs those, and one that does not costs
+ * its tokens. The free neurons of each day are left out, so the monthly
+ * budget errs high.
+ */
+export const workersAiPrices = {
+  perThousandNeurons: 0.011,
+  perMillionInput: 0.3,
+  perMillionCachedInput: 0.006,
+  perMillionOutput: 1.2,
+} as const;
 
 /** The model of the second provider, the Claude API, with `MODEL_PROVIDER=anthropic`. */
 export const claudeModel = 'claude-haiku-5-5';
 
-/** How much the model thinks before it answers. Claude reads it. Workers AI has no such setting. */
+/**
+ * The prices of `claudeModel`, in US dollars, at the dearer tier of a prompt
+ * past 100,000 tokens, for every call: Claude is the second provider and off
+ * by default, so the budget errs high rather than tracking the tier. A cache
+ * read is a tenth of an input token, and a cache write a quarter more.
+ */
+export const claudePrices = {
+  perMillionInput: 0.5,
+  perMillionCacheRead: 0.05,
+  perMillionCacheWrite: 0.625,
+  perMillionOutput: 2.5,
+} as const;
+
+/**
+ * How much the model thinks before it answers. Claude reads it as its
+ * effort, and Workers AI as `reasoning_effort`. Thinking counts in
+ * `maxTokens` on both, so a limit leaves room for it.
+ */
 type Effort = 'low' | 'medium' | 'high';
 
 /**

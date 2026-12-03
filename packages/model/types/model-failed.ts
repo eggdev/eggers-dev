@@ -11,7 +11,8 @@ import { Schema } from 'effect';
  * - `no-answer`: the API did not answer, or failed on its side;
  * - `key-refused`: the API refused the key, the account or its permissions;
  * - `rejected`: the API rejected the request itself;
- * - `unreadable`: the answer was not in the shape that was asked for.
+ * - `unreadable`: the answer was not in the shape that was asked for;
+ * - `over-budget`: this month's model spend reached its budget, so nothing was called.
  */
 const modelProblems = [
   'not-connected',
@@ -22,6 +23,7 @@ const modelProblems = [
   'key-refused',
   'rejected',
   'unreadable',
+  'over-budget',
 ] as const;
 export type ModelProblem = (typeof modelProblems)[number];
 

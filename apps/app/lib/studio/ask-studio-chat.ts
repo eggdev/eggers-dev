@@ -1,9 +1,10 @@
-import type { StudioMessage } from '@repo/chat/contract/chat';
+import type { ModelSpendBody, StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 
 /**
  * The Home chat in the browser: the call to `POST /studio/chat` on the
- * page's own origin. The worker routes it to the API, behind the same
+ * page's own origin, and the read of this month's model spend from
+ * `GET /studio/chat/spend`. The worker routes it to the API, behind the same
  * Cloudflare Access as the studio, and the dev server proxies it. It never
  * rejects: a failure comes back with a reason for the owner.
  * `oxlint.config.ts` names this file, since it reaches the network outside
@@ -92,3 +93,109 @@ export function subscribeChatStatus(listener: () => void): () => void {
 
 /** The status that the server gave, or undefined before it answered. */
 export const chatStatus = (): boolean | undefined => connected;
+
+/** This month's model spend, once the server said; undefined until then, or when it could not. */
+let spend: ModelSpendBody | undefined;
+const spendListeners = new Set<() => void>();
+let spendAsked = false;
+
+/** The spend in a body, when it has the shape of one. */
+function spendOf(body: unknown): ModelSpendBody | undefined {
+  if (typeof body !== 'object' || body === null) {
+    return undefined;
+  }
+  const spentUsd: unknown = Reflect.get(body, 'spentUsd');
+  const budgetUsd: unknown = Reflect.get(body, 'budgetUsd');
+  const resetsOn: unknown = Reflect.get(body, 'resetsOn');
+  const refused: unknown = Reflect.get(body, 'refused');
+  return typeof spentUsd === 'number' &&
+    typeof budgetUsd === 'number' &&
+    typeof resetsOn === 'string' &&
+    typeof refused === 'boolean'
+    ? { spentUsd, budgetUsd, resetsOn, refused }
+    : undefined;
+}
+
+/** The number of the last ask for the spend, and of the last whose answer was kept. */
+const asks = { sent: 0, kept: 0 };
+
+/**
+ * Asks the server for this month's model spend, and tells each listener. A
+ * failure keeps the last. An answer to an older ask than the one kept is
+ * dropped, so a slow old answer never hides a newer one.
+ */
+export async function refreshModelSpend(): Promise<void> {
+  asks.sent += 1;
+  const ask = asks.sent;
+  try {
+    const response = await fetch('/studio/chat/spend', { headers: { accept: 'application/json' } });
+    const answer = response.ok ? spendOf(await response.json()) : undefined;
+    if (answer === undefined || ask < asks.kept) {
+      return;
+    }
+    asks.kept = ask;
+    spend = answer;
+  } catch {
+    // The line keeps its last value, or stays hidden.
+    return;
+  }
+  for (const listener of spendListeners) {
+    listener();
+  }
+}
+
+const onFocus = () => {
+  void refreshModelSpend();
+};
+
+/**
+ * Subscribes to this month's model spend. The first subscriber asks the
+ * server, and while any subscriber stays, each focus of the window asks
+ * again, so the line is fresh when the owner comes back.
+ */
+function subscribeModelSpend(listener: () => void): () => void {
+  if (spendListeners.size === 0) {
+    globalThis.addEventListener('focus', onFocus);
+  }
+  spendListeners.add(listener);
+  if (!spendAsked) {
+    spendAsked = true;
+    void refreshModelSpend();
+  }
+  return () => {
+    spendListeners.delete(listener);
+    if (spendListeners.size === 0) {
+      globalThis.removeEventListener('focus', onFocus);
+    }
+  };
+}
+
+let subscribedAt:
+  | { readonly runs: string; readonly subscribe: typeof subscribeModelSpend }
+  | undefined;
+
+/**
+ * The subscription to the spend for one state of the studio's model runs,
+ * for `useSyncExternalStore`. `runs` changes when a fit rating or a resume
+ * starts or settles; React then subscribes again, and the spend is asked
+ * for again, since each run holds and then settles its cost.
+ */
+export function subscribeModelSpendAt(runs: string): typeof subscribeModelSpend {
+  if (subscribedAt?.runs !== runs) {
+    const first = subscribedAt === undefined;
+    subscribedAt = {
+      runs,
+      subscribe: (listener) => {
+        const unsubscribe = subscribeModelSpend(listener);
+        if (!first) {
+          void refreshModelSpend();
+        }
+        return unsubscribe;
+      },
+    };
+  }
+  return subscribedAt.subscribe;
+}
+
+/** The spend that the server gave, or undefined before it answered. */
+export const modelSpend = (): ModelSpendBody | undefined => spend;

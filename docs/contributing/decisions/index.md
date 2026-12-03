@@ -53,10 +53,10 @@ A record amended more than once lists each amending record:
 - [0004](./0004-no-design-canvas-tool-for-proposals.md): no design canvas tool, such as Pencil or Paper. Design proposals render in the app, on the real design system.
 - [0008](./0008-render-the-public-page-on-each-request.md): no build-time render and no shared cache for the public page. The server renders it for each request, so a profile edit shows on the next load.
 - [0009](./0009-durable-object-sqlite.md): no database server and no container. One Durable Object holds every table in SQLite, the sync socket and the alarm. No Neon, no Postgres and no D1.
-- [0010](./0010-workers-ai-default-model.md): no model key by default. Workers AI answers through the Worker's `AI` binding, and the Claude API is a second provider that `MODEL_PROVIDER` picks.
 - [0011](./0011-fork-from-clutch-with-a-minimal-process.md): no Clutch sync and no process machinery past the minimum: GitHub Issues, `validate`, four CI checks, owner-approved merges and decision records.
 - [0012](./0012-no-notes-package-and-no-mcp-endpoint.md): no notes example package and no MCP endpoint. Old notes rows and events stay in the space, and the event log never sends a model that no contract declares.
 - [0013](./0013-raise-the-job-search-baseline.md): the job-search baseline rises: a resume line may reword its facts and is checked against them, the owner's writing may get suggestions, and discovery grows past the watched companies.
+- [0014](./0014-deepseek-on-workers-ai.md): no model key by default. DeepSeek V4.1 Flash answers through the Worker's `AI` binding, and the Claude API is a second provider that `MODEL_PROVIDER` picks.
 
 ## Historical
 
@@ -66,3 +66,4 @@ A record amended more than once lists each amending record:
 - [0006](./0006-no-cap-on-the-blocking-checks.md): no cap on the blocking checks and no not-doing list. Record 0011 supersedes it.
 - [0003](./0003-a-pure-clutch-sync-takes-owner-findings-as-approved-upstream.md): a pure Clutch sync's owner findings held no PR. Record 0005 supersedes it, and no model finding holds a merge.
 - [0007](./0007-one-platform-runs-the-code.md): Cloudflare ran the code, with the API in a Container, and Neon was only Postgres. Record 0009 supersedes it, and the data lives in a Durable Object.
+- [0010](./0010-workers-ai-default-model.md): Workers AI answered with Llama 4 Scout. Record 0014 supersedes it, and DeepSeek V4.1 Flash answers.

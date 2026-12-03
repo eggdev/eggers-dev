@@ -24,6 +24,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/model/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/app-build/tsconfig.lib.json"
     },
     {

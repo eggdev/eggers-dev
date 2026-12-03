@@ -4,6 +4,7 @@ import { XPostsLive } from '@repo/jobs/service/x-posts';
 import { ModelLive } from '@repo/model/runtime/model.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
+import { ModelSpend } from '@repo/model/service/spend';
 import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
 import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
 import { JobAlarm } from '@repo/sync/runtime/job-runner.server';
@@ -13,6 +14,7 @@ import { HttpRouter } from 'effect/http';
 
 import { identity } from '@/identity';
 import { spaceApi } from '@/server';
+import { storageSpend } from '@/spend-ledger';
 import type { Space } from '@/worker';
 
 /**
@@ -98,7 +100,9 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
     ).pipe(
       Layer.provide(identity),
       Layer.provide(Layer.mergeAll(JobBoardsLive, HackerNewsLive, XPostsLive)),
-      Layer.provide(ModelLive),
+      Layer.provide(
+        Layer.provideMerge(ModelLive, Layer.succeed(ModelSpend)(storageSpend(ctx.storage))),
+      ),
       Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: settingsOf(env) }))),
     ),

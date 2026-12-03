@@ -23,8 +23,8 @@ import { Clock, Effect, Schema } from 'effect';
  * changes in the bank until the owner accepts.
  */
 
-/** The room the model has for one rewritten part. */
-const answerTokens = 1200;
+/** The room the model has for its thinking and one rewritten part. */
+const answerTokens = 8000;
 
 const suggestionInstructions = `You suggest stronger wording for one part of a person's own account of their work, for a resume and an interview.
 

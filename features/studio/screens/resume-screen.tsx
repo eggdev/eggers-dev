@@ -1,5 +1,5 @@
 import { SavedField } from '@features/studio/components/autosave';
-import { fitProblemSentences } from '@features/studio/components/fit-parts';
+import { fitProblemText } from '@features/studio/components/fit-parts';
 import { SectionTitle } from '@features/studio/components/parts';
 import {
   groundingFrom,
@@ -19,6 +19,7 @@ import {
   SameCompanyNote,
 } from '@features/studio/components/resume-parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
+import { useBudgetUsedUp } from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
 import { factRecord } from '@repo/bank/contract/bank';
 import type { Fact } from '@repo/bank/contract/bank';
@@ -314,6 +315,7 @@ function ResumeStatus({
   readonly rated: boolean;
   readonly connected: boolean;
 }) {
+  const budgetUsedUp = useBudgetUsedUp();
   const kept = (resume?.lines.length ?? 0) > 0;
   if (!connected) {
     return (
@@ -332,7 +334,7 @@ function ResumeStatus({
   if (resume?.state === 'failed' && resume.problem !== '') {
     return (
       <Text role="alert" variant="caption" tone="danger">
-        {`The studio could not write this resume. ${fitProblemSentences[resume.problem]}${kept ? ' The last resume stays below.' : ''}`}
+        {`The studio could not write this resume. ${fitProblemText(resume.problem, budgetUsedUp)}${kept ? ' The last resume stays below.' : ''}`}
       </Text>
     );
   }
