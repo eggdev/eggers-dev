@@ -1,0 +1,183 @@
+import { expect, test } from 'bun:test';
+
+import { CompanyOpeningsTable } from '@features/studio/components/company-openings-table';
+import type { CompanyOpeningRow } from '@features/studio/components/company-openings-table';
+import {
+  emptyOpeningFilters,
+  matchingOpenings,
+  openingChoices,
+  openingsPage,
+} from '@features/studio/components/company-openings-table.model';
+import { StudioRouterProvider } from '@features/studio/components/studio-router';
+import type { StudioRouter } from '@features/studio/components/studio-router';
+import { jobsClient } from '@repo/jobs/runtime/client';
+import { poolState } from '@repo/sync/testing/pool-state';
+import { renderLive } from '@repo/sync/testing/render-live';
+
+const opening = (id: string, fields: Partial<CompanyOpeningRow> = {}): CompanyOpeningRow => ({
+  id,
+  title: `Engineer ${id}`,
+  place: 'London',
+  department: 'Engineering',
+  workplace: 'Remote',
+  postedAt: '',
+  url: `https://example.com/jobs/${id}`,
+  ...fields,
+});
+
+const ids = (rows: ReadonlyArray<CompanyOpeningRow>) => rows.map((row) => row.id);
+
+test('date sorting compares instants across offsets and leaves unknown dates last in both orders', () => {
+  const rows = [
+    opening('unknown'),
+    opening('invalid', { postedAt: 'not a date' }),
+    opening('later', { postedAt: '2026-12-01T08:00:00-08:00' }),
+    opening('earlier', { postedAt: '2026-12-01T15:00:00Z' }),
+    opening('oldest', { postedAt: '2026-11-30' }),
+  ];
+  expect(ids(matchingOpenings(rows, emptyOpeningFilters))).toEqual([
+    'later',
+    'earlier',
+    'oldest',
+    'invalid',
+    'unknown',
+  ]);
+  expect(ids(matchingOpenings(rows, { ...emptyOpeningFilters, order: 'oldest' }))).toEqual([
+    'oldest',
+    'earlier',
+    'later',
+    'invalid',
+    'unknown',
+  ]);
+  expect(ids(rows)).toEqual(['unknown', 'invalid', 'later', 'earlier', 'oldest']);
+});
+
+test('title sorting has deterministic ties and keyword words combine with structured filters', () => {
+  const rows = [
+    opening('b', { title: 'Analyst', department: 'Data' }),
+    opening('z', { title: 'Engineer', workplace: 'Hybrid' }),
+    opening('a', { title: 'Analyst', department: ' Data ' }),
+  ];
+  expect(ids(matchingOpenings(rows, { ...emptyOpeningFilters, order: 'title' }))).toEqual([
+    'a',
+    'b',
+    'z',
+  ]);
+  expect(
+    ids(
+      matchingOpenings(rows, {
+        ...emptyOpeningFilters,
+        keyword: '  REMOTE london analyst ',
+        department: 'Data',
+        workplace: 'Remote',
+      }),
+    ),
+  ).toEqual(['a', 'b']);
+  expect(matchingOpenings(rows, { ...emptyOpeningFilters, keyword: 'unknown' })).toEqual([]);
+  expect(matchingOpenings(rows, { ...emptyOpeningFilters, department: 'Missing' })).toEqual([]);
+  expect(openingChoices([...rows, opening('empty', { department: ' ' })], 'department')).toEqual([
+    { value: 'Data', label: 'Data' },
+    { value: 'Engineering', label: 'Engineering' },
+  ]);
+});
+
+test('paging bounds large boards, the final partial page, and pages after results shrink', () => {
+  const rows = Array.from({ length: 57 }, (_, index) => opening(String(index)));
+  expect(openingsPage(rows, 0)).toMatchObject({ start: 1, end: 25, pageCount: 3 });
+  expect(ids(openingsPage(rows, 1).rows)).toEqual(rows.slice(25, 50).map((row) => row.id));
+  expect(openingsPage(rows, 99)).toMatchObject({ page: 2, start: 51, end: 57 });
+  expect(openingsPage(rows.slice(0, 2), 2)).toMatchObject({ page: 0, start: 1, end: 2 });
+  expect(openingsPage([], 3)).toMatchObject({ page: 0, pageCount: 1, start: 0, end: 0, rows: [] });
+  expect(openingsPage(rows, -1).page).toBe(0);
+});
+
+const router: StudioRouter = {
+  Link: ({ href, children }) => <a href={href}>{children}</a>,
+  ExternalLink: ({ href, className, children }) => (
+    <a href={href} className={className} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ),
+  navigate: () => {},
+  OnLeave: () => null,
+  publicPage: '/',
+  PlaceScreen: ({ children }) => <div>{children}</div>,
+};
+
+const render = (rows: ReadonlyArray<CompanyOpeningRow>) =>
+  renderLive(
+    () => (
+      <StudioRouterProvider router={router}>
+        <CompanyOpeningsTable openings={rows} />
+      </StudioRouterProvider>
+    ),
+    poolState({ lastSyncId: 1, tables: {}, groups: ['org:org-test'] }),
+    jobsClient.localChanges,
+    jobsClient.contract,
+  );
+
+function button(container: HTMLElement, name: string): HTMLElement {
+  const found = [...container.querySelectorAll('[role="button"]')].find(
+    (element) => element.textContent === name,
+  );
+  if (!(found instanceof HTMLElement)) {
+    throw new TypeError(`No button ${name}`);
+  }
+  return found;
+}
+
+function select(container: HTMLElement, suffix: string, value: string) {
+  const field = container.querySelector(`select[id$="-${suffix}"]`);
+  if (!(field instanceof HTMLSelectElement)) {
+    throw new TypeError(`No select ${suffix}`);
+  }
+  field.value = value;
+  field.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+test('table controls page, sort, recover from empty filters, and reset paging on a filter change', async () => {
+  const rows = Array.from({ length: 30 }, (_, index) =>
+    opening(String(index).padStart(2, '0'), {
+      workplace: index === 0 ? 'Hybrid' : 'Remote',
+      department: index === 0 ? 'Design' : 'Engineering',
+      postedAt: index === 0 ? '2026-12-01' : '',
+    }),
+  );
+  const live = await render(rows);
+  try {
+    expect(live.container.querySelectorAll('tbody tr')).toHaveLength(25);
+    await live.change(() => button(live.container, 'Next page').click());
+    expect(live.container.textContent).toContain('26–30 of 30 openings');
+    await live.change(() => select(live.container, 'workplace', 'Hybrid'));
+    expect(live.container.textContent).toContain('1–1 of 1 openings');
+    await live.change(() => select(live.container, 'department', 'Engineering'));
+    expect(live.container.textContent).toContain('No openings match these filters.');
+    await live.change(() => button(live.container, 'Clear filters').click());
+    expect(live.container.querySelectorAll('tbody tr')).toHaveLength(25);
+    await live.change(() => select(live.container, 'order', 'oldest'));
+    expect(live.container.querySelector('tbody tr')?.textContent).toContain('Engineer 00');
+    expect(live.container.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-01');
+  } finally {
+    await live.unmount();
+  }
+});
+
+test('one title link per row uses existing external handling or the matching Studio job', async () => {
+  const live = await render([
+    opening('external'),
+    opening('fallback', { studioJobId: 'saved-1', postedAt: 'bad' }),
+    opening('no-link', { url: 'not-a-web-address', department: '', workplace: '' }),
+  ]);
+  try {
+    const links = live.container.querySelectorAll('tbody a');
+    expect(links).toHaveLength(2);
+    expect(links[0]?.getAttribute('href')).toBe('https://example.com/jobs/external');
+    expect(links[0]?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(links[1]?.getAttribute('href')).toBe('/studio/jobs/saved-1');
+    expect(live.container.querySelectorAll('time')).toHaveLength(0);
+    expect(live.container.textContent).toContain('Unknown');
+    expect(live.container.querySelectorAll('th[scope="col"]')).toHaveLength(3);
+  } finally {
+    await live.unmount();
+  }
+});
