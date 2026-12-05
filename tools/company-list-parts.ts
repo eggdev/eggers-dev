@@ -1,5 +1,6 @@
 import { companiesTextOf } from '@repo/jobs/service/companies';
 import type { Company, OtherAts } from '@repo/jobs/service/companies';
+import { textOf as htmlTextOf } from '@repo/jobs/service/html-text';
 import { candidateKey } from '@tools/job-catalog-parts';
 import type { Candidate } from '@tools/job-catalog-parts';
 
@@ -27,25 +28,12 @@ export function companySlugsOf(sitemap: string): Array<string> {
 /** What the script keeps of a company page: only the name and the website. */
 export type CompanyPage = { readonly name: string; readonly website: string };
 
-const entities: Record<string, string> = {
-  '&amp;': '&',
-  '&quot;': '"',
-  '&#39;': "'",
-  '&#x27;': "'",
-  '&apos;': "'",
-  '&lt;': '<',
-  '&gt;': '>',
-  '&nbsp;': ' ',
-};
-
-/** Text with its HTML entities turned back into characters, and its spaces made one. */
+/**
+ * The text of an HTML fragment on one line: the `textOf` that turns a
+ * posting's HTML into text, with its lines and spaces made one.
+ */
 export function textOf(html: string): string {
-  return html
-    .replaceAll(/<!--.*?-->/gsu, '')
-    .replaceAll(/<[^>]+>/gu, '')
-    .replaceAll(/&(?:amp|quot|#39|#x27|apos|lt|gt|nbsp);/gu, (entity) => entities[entity] ?? entity)
-    .replaceAll(/\s+/gu, ' ')
-    .trim();
+  return htmlTextOf(html).replaceAll(/\s+/gu, ' ').trim();
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
