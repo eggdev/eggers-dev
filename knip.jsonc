@@ -18,6 +18,8 @@
         "tools/localhost-names.mjs",
         // A person runs it by hand to refresh packages/jobs/service/catalog.txt.
         "tools/job-catalog.ts",
+        // A person runs it by hand to refresh packages/jobs/service/companies.txt.
+        "tools/company-list.ts",
       ],
       "project": ["tools/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       // tools/dev.ts runs node_modules/.bin/portless as a child process, which
