@@ -14,7 +14,10 @@ import type { StudioCompany } from '@repo/jobs/ui/studio-companies';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { View } from 'react-native';
 
-type BoardResult = BoardOpenings | 'failed' | null;
+export type BoardResult = {
+  readonly status: 'loading' | 'failed' | 'ready';
+  readonly live: BoardOpenings | null;
+};
 const back = { label: 'Companies', href: studioPaths.companies } as const;
 
 function trackedRows(jobs: ReadonlyArray<Job>, now: number): Array<CompanyOpeningRow> {
@@ -32,6 +35,25 @@ function trackedRows(jobs: ReadonlyArray<Job>, now: number): Array<CompanyOpenin
     }));
 }
 
+function openingRows(
+  jobs: ReadonlyArray<Job>,
+  live: BoardOpenings | null,
+  boardUrl: string,
+  now: number,
+) {
+  const board = boardOf(boardUrl);
+  if (!live || !board) {
+    return trackedRows(jobs, now);
+  }
+  const saved = new Map(
+    jobs.filter((job) => job.postingKey).map((job) => [job.postingKey, job.id]),
+  );
+  return live.openings.map((opening) => ({
+    ...opening,
+    studioJobId: saved.get(postingKeyOf(board, opening.id)),
+  }));
+}
+
 function Openings({
   company,
   boardUrl,
@@ -44,27 +66,30 @@ function Openings({
   readonly refresh: () => void;
 }) {
   const now = useDisplayClock();
-  const board = boardOf(boardUrl);
-  const live = result && result !== 'failed' ? result : null;
-  const tracked = trackedRows(company.jobs, now);
-  const saved = new Map(
-    company.jobs.filter((job) => job.postingKey).map((job) => [job.postingKey, job.id]),
-  );
-  const rows =
-    live && board
-      ? live.openings.map((opening) => ({
-          ...opening,
-          studioJobId: saved.get(postingKeyOf(board, opening.id)),
-        }))
-      : tracked;
-  const loading = Boolean(boardUrl && !result);
+  const { live, status } = result;
+  const rows = openingRows(company.jobs, live, boardUrl, now);
+  const pending = Boolean(boardUrl && status === 'loading');
+  const loading = pending && !live && rows.length === 0;
+  function unavailableMessage() {
+    if (live) {
+      return 'The job board is unavailable. Showing the last board read.';
+    }
+    return rows.length
+      ? 'The job board is unavailable. Showing openings last recorded in Studio.'
+      : 'The job board is unavailable. Try again or visit the employer’s jobs page.';
+  }
   return (
     <View className="gap-4">
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <Text variant="title">Current openings</Text>
         {boardUrl && !loading ? (
-          <Button size="small" onPress={refresh}>
-            {result === 'failed' ? 'Try again' : 'Refresh openings'}
+          <Button
+            size="small"
+            onPress={refresh}
+            disabled={pending}
+            aria-label={status === 'failed' ? 'Try again' : 'Refresh openings'}
+          >
+            {status === 'failed' ? 'Try again' : 'Refresh'}
           </Button>
         ) : null}
       </View>
@@ -74,16 +99,19 @@ function Openings({
         </Text>
       ) : (
         <>
-          {result === 'failed' ? (
+          {status === 'failed' ? (
             <Text role="alert" tone="muted">
-              {tracked.length
-                ? 'The job board is unavailable. Showing openings last recorded in Studio.'
-                : 'The job board is unavailable. Try again or visit the employer’s jobs page.'}
+              {unavailableMessage()}
+            </Text>
+          ) : null}
+          {pending && !live ? (
+            <Text role="status" tone="muted">
+              Showing tracked openings while the board loads.
             </Text>
           ) : null}
           {boardUrl === '' ? (
             <Text tone="muted">
-              {tracked.length
+              {rows.length
                 ? 'Showing openings tracked in Studio. The employer may list more on its careers page.'
                 : 'Studio has no tracked openings for this company.'}
             </Text>
@@ -95,7 +123,7 @@ function Openings({
             >{`From ${company.board?.provider} · Checked ${timeLabel(live.checkedAt)}`}</Text>
           ) : null}
           {rows.length > 0 ? <CompanyOpeningsTable openings={rows} /> : null}
-          {live && rows.length === 0 ? (
+          {live && status !== 'failed' && rows.length === 0 ? (
             <Text tone="muted">The employer currently lists no openings on this board.</Text>
           ) : null}
         </>

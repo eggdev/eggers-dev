@@ -1,5 +1,5 @@
 import { CompanyScreen } from '@features/studio/screens/company-screen';
-import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
+import type { BoardResult } from '@features/studio/screens/company-screen';
 import { boardOf, boardUrlOf } from '@repo/jobs/contract/boards';
 import { useStudioCompanies } from '@repo/jobs/ui/studio-companies';
 import { useFocusEffect } from 'one';
@@ -7,29 +7,30 @@ import { useState } from 'react';
 
 import { readBoardOpenings } from '@/lib/studio/read-board-openings';
 
+const initial: BoardResult = { status: 'loading', live: null };
+
 export function CompanyPage({ id }: { readonly id: string }) {
   const company = useStudioCompanies().find((entry) => entry.id === id);
   const board = boardOf(company?.board?.url ?? '');
   const url = board ? boardUrlOf(board) : '';
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ url: string; value: BoardOpenings | 'failed' } | null>(
-    null,
-  );
+  const [result, setResult] = useState<BoardResult & { url: string }>({ ...initial, url });
   useFocusEffect(() => {
     if (!url) {
       return;
     }
     const controller = new AbortController();
     async function read() {
-      setResult(null);
-      let value: BoardOpenings | 'failed';
+      setResult((last) => ({ url, status: 'loading', live: last.url === url ? last.live : null }));
       try {
-        value = await readBoardOpenings(url, controller.signal);
+        const live = await readBoardOpenings(url, controller.signal);
+        if (!controller.signal.aborted) {
+          setResult({ url, status: 'ready', live });
+        }
       } catch {
-        value = 'failed';
-      }
-      if (!controller.signal.aborted) {
-        setResult({ url, value });
+        if (!controller.signal.aborted) {
+          setResult((last) => ({ ...last, status: 'failed' }));
+        }
       }
     }
     void read();
@@ -40,7 +41,7 @@ export function CompanyPage({ id }: { readonly id: string }) {
       id={id}
       company={company}
       boardUrl={url}
-      result={result?.url === url ? result.value : null}
+      result={result.url === url ? result : initial}
       refresh={() => setAttempt((previous) => previous + 1)}
     />
   );

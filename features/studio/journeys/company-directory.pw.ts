@@ -116,11 +116,19 @@ test('open an organization from the sidebar or phone tabs and browse its current
   expect(reads).toBe(1);
   await accessible(page, 'company profile with openings');
   const detailUrl = page.url();
-  await page.reload();
-  await expect(roles).toHaveCount(3);
   await places.getByRole('link', { name: /^Jobs\b/u }).click();
   await tab.click();
   await expect(page).toHaveURL(detailUrl);
+  await expect(page.getByRole('button', { name: 'Refresh openings' })).toBeEnabled();
+  await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
+  await expect(roles).toHaveCount(1);
+  const beforeRefresh = reads;
+  await page.getByRole('button', { name: 'Refresh openings' }).click();
+  await expect.poll(() => reads).toBeGreaterThan(beforeRefresh);
+  await expect(page.getByRole('button', { name: 'Refresh openings' })).toBeEnabled();
+  await expect(page.getByLabel('Search openings')).toHaveValue('engineer London');
+  await expect(roles.first()).toContainText('Support Engineer');
+  await page.reload();
   await expect(roles).toHaveCount(3);
 });
 

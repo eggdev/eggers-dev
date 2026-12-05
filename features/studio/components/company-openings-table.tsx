@@ -164,6 +164,7 @@ export function CompanyOpeningsTable({
               <FieldLabel htmlFor={`${id}-department`}>Department</FieldLabel>
               <Select
                 id={`${id}-department`}
+                aria-label="Department"
                 value={filters.department}
                 options={[{ value: '', label: 'All departments' }, ...departments]}
                 onChange={(department) => changeFilters({ ...filters, department })}
@@ -175,6 +176,7 @@ export function CompanyOpeningsTable({
               <FieldLabel htmlFor={`${id}-workplace`}>Workplace</FieldLabel>
               <Select
                 id={`${id}-workplace`}
+                aria-label="Workplace"
                 value={filters.workplace}
                 options={[{ value: '', label: 'All workplaces' }, ...workplaces]}
                 onChange={(workplace) => changeFilters({ ...filters, workplace })}
@@ -185,6 +187,7 @@ export function CompanyOpeningsTable({
             <FieldLabel htmlFor={`${id}-listed`}>Listed</FieldLabel>
             <Select
               id={`${id}-listed`}
+              aria-label="Listed"
               value={filters.listed}
               options={listedPeriods}
               onChange={(value) => {
@@ -199,6 +202,7 @@ export function CompanyOpeningsTable({
             <FieldLabel htmlFor={`${id}-order`}>Sort openings</FieldLabel>
             <Select
               id={`${id}-order`}
+              aria-label="Sort openings"
               value={filters.order}
               options={openingOrders}
               onChange={(value) => {
