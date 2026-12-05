@@ -99,6 +99,46 @@ name. Its header states its source and license.
 - **Request volume.** About one request a board a day, so at most 7,200 a
   day for a full catalog.
 
+## The company list
+
+`packages/jobs/service/companies.txt` lists about 1,600 tech companies, one
+a line: name, domain, status, provider, board, and careers page. Its header
+names the columns, the source and the rule. **Nothing reads it yet.** The
+hourly pull, the catalog read and the screens do not use it. It waits until
+the owner's profile can say which companies to watch.
+
+- **Status.** `board` is a Greenhouse, Lever or Ashby board the studio can
+  read, by its board name. `other-ats` is a board of a provider the studio
+  cannot read yet, such as Workday, SmartRecruiters, Workable, Rippling,
+  BambooHR, Recruitee, Teamtailor, iCIMS or Lever's EU host, by its address.
+  `careers-page` is a careers page with no known board. `not-found` is
+  neither.
+- **Source.** The company pages in the sitemap of swetierlist.com, a
+  crowd-voted ranking site. It publishes no license. So the script takes
+  only facts: the company name and its website. It never stores or shows a
+  rank, tier, vote or any other field the site compiled. It never calls
+  `/api/` or `/ph/`, which the site's robots.txt disallows. It reads one page
+  at a time, a little over a second apart, with a generic User-Agent.
+- **How a board is found.** The script reads each company's home page and
+  the careers pages it links to. A Greenhouse, Lever or Ashby board linked
+  there is the company's. Else it tries the boards of the catalog with the
+  company's name, slug or domain, then a few guesses of the board name. Each
+  board gets one request to its provider's public API, Lever one a second.
+  A board from the catalog or a guess counts only when its answer is the
+  company's (`confirms` in `tools/company-list-parts.ts`): a posting on the
+  company's domain, the company name Greenhouse gives, or, for Lever and
+  Ashby, the whole name as the board name and the name in a posting. This
+  keeps two companies with one name apart.
+- **Refresh.** `mise exec -- bun tools/company-list.ts` writes the file
+  again. A full run takes a few hours. It keeps what it learned under
+  `node_modules/.cache/company-list`, so a run that stops goes on where it
+  was. Delete that folder for a fresh run. A board request that gets a 429,
+  a 5xx or no answer is sent again, 3 times at most, with a longer wait each
+  time. A company whose request still failed is not kept, and the log names
+  it, so the next run tries it again.
+- **Reader.** `companiesOf` in `packages/jobs/service/companies.ts` parses
+  the file. Only its test calls it for now.
+
 ## Hacker News "Who is hiring?"
 
 The schedule `jobs/read-hn` runs once a day, through the free Algolia Hacker
@@ -160,6 +200,10 @@ invented catalog goes through the `Catalog` reference.
 - `packages/jobs/jobs/read-catalog.test.ts`: 50 boards a run, 4 at once at
   most, each board once a day; watched boards left out; a posting that left
   its board; watching a company from a catalog job.
+- `packages/jobs/service/companies.test.ts` and `tools/company-list.test.ts`:
+  the company list reads back, a company page gives only its name and
+  website, the board links of each provider, and a board of another company
+  with the same name is not taken.
 - `packages/jobs/service/hn-comments.test.ts`: the comment parser on
   comments in the shape of real posts.
 - `apps/api/src/job-discovery.test.ts`: over the sync socket, a catalog job
