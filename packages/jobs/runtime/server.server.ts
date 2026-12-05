@@ -24,6 +24,7 @@ import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { readX, readXOften } from '@repo/jobs/jobs/read-x';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { migrations } from '@repo/jobs/repo/migrations';
+import { readBoardOpeningsRoute } from '@repo/jobs/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
 import { serverPackage } from '@repo/sync/service/server-package.server';
@@ -36,12 +37,13 @@ export function migrateJobs(db: DrizzleDatabase) {
 /**
  * The server half of the jobs package: the server change of each command,
  * its jobs with the hourly pull, the reads of the catalog, Hacker News and
- * X, the fit ratings and the check of the model, and its migrations. It has
- * no HTTP route, so nothing of jobs is public. The jobs need `JobBoards`,
+ * X, the fit ratings and the check of the model, and its migrations. Its
+ * HTTP route reads one board for the owner. The jobs need `JobBoards`,
  * `HackerNews`, `XPosts` and `Model`, which the composition root of the API
  * provides. The server app lists it in `packages`.
  */
 export const jobsServer = serverPackage(jobsContract, {
+  routes: [readBoardOpeningsRoute],
   changes: [
     addCompanyServer,
     editCompanyServer,

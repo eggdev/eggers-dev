@@ -23,6 +23,10 @@ export function StudioShell() {
             options={{ title: 'Jobs', tabBarIcon: () => ({ sfSymbol: 'briefcase' }) }}
           />
           <NativeTabs.Screen
+            name="companies"
+            options={{ title: 'Companies', tabBarIcon: () => ({ sfSymbol: 'building.2' }) }}
+          />
+          <NativeTabs.Screen
             name="bank"
             options={{ title: 'Bank', tabBarIcon: () => ({ sfSymbol: 'book' }) }}
           />

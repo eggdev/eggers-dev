@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { companiesOf } from '@repo/jobs/service/companies';
+import { companiesOf } from '@repo/jobs/contract/companies';
 import {
   catalogMatchesOf,
   companyFileOf,

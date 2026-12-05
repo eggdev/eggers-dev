@@ -2,7 +2,7 @@ import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
 import { HardStops } from '@features/studio/components/hard-stops-parts';
-import { readStatus } from '@features/studio/components/job-parts';
+import { BrowseCompanies, readStatus } from '@features/studio/components/job-parts';
 import { detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { Preferences, PullPanel, SourcesPanel } from '@features/studio/components/watching-parts';
@@ -218,6 +218,7 @@ export function WatchingScreen() {
     <PlaceScreen
       title="Watching"
       back={back}
+      action={<BrowseCompanies />}
       scrollKey="watching"
       contentClassName={detailColumn}
       footer={<AgentFooter placeholder="Ask about your jobs…" />}

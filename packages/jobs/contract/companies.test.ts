@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import { companiesOf, companiesTextOf } from '@repo/jobs/service/companies';
-import type { Company } from '@repo/jobs/service/companies';
-import companiesText from '@repo/jobs/service/companies.txt';
+import { companiesOf, companiesTextOf } from '@repo/jobs/contract/companies';
+import type { Company } from '@repo/jobs/contract/companies';
+import companiesText from '@repo/jobs/contract/companies.txt';
 
 const invented: ReadonlyArray<Company> = [
   {
@@ -59,5 +59,4 @@ test('the shipped list holds over a thousand companies, each once, with its sour
   expect(companies.filter((company) => company.status === 'board').length).toBeGreaterThan(300);
   expect(companiesText).toContain('# Source of the companies: ');
   expect(companiesText).toContain('# Rule: only facts are taken from it');
-  expect(companiesText).toContain('Nothing reads this file yet.');
 });

@@ -1,5 +1,5 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
-import { JobListRow, boardsLabel } from '@features/studio/components/job-parts';
+import { BrowseCompanies, JobListRow, boardsLabel } from '@features/studio/components/job-parts';
 import {
   countsOf,
   filterOf,
@@ -177,6 +177,7 @@ export function JobsScreen({
           }
           action={
             <View className="flex-row flex-wrap justify-center gap-2">
+              <BrowseCompanies />
               <Link href={studioPaths.watching}>
                 <Button size="small">
                   {companies.length === 0 ? 'Watch a company' : 'Open watching'}
@@ -222,6 +223,7 @@ export function JobsScreen({
               </Nav>
             </View>
             <View className="flex-row flex-wrap gap-2">
+              <BrowseCompanies />
               {due > 0 ? (
                 <Link href={studioPaths.applications}>
                   <Button size="compact">

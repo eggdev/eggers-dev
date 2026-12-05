@@ -140,9 +140,9 @@ The product has two surfaces, and each renders in its own place. See
 - **The studio renders in the browser.** The default render mode is `spa`,
   and the `+spa` folder names the mode too. Its server HTML holds the
   document and no content.
-- **The studio has one tab for each place.** Home, Jobs, Knowledge bank and
+- **The studio has one tab for each place.** Home, Jobs, Companies, Knowledge bank and
   Profile are tabs, and each tab other than Home holds a stack. Jobs pushes a
-  job, then its resume. The knowledge bank pushes a role or a project, and a
+  job, then its resume. Companies opens an employer and its current postings. The knowledge bank pushes a role or a project, and a
   role pushes a project.
 - **The studio screens never import the router.** Only the app imports `one`.
   `apps/app/lib/studio/router.tsx` gives the screens the router's link, its

@@ -1,5 +1,5 @@
-import { companiesTextOf } from '@repo/jobs/service/companies';
-import type { Company, OtherAts } from '@repo/jobs/service/companies';
+import { companiesTextOf } from '@repo/jobs/contract/companies';
+import type { Company, OtherAts } from '@repo/jobs/contract/companies';
 import { textOf as htmlTextOf } from '@repo/jobs/service/html-text';
 import { candidateKey } from '@tools/job-catalog-parts';
 import type { Candidate } from '@tools/job-catalog-parts';
@@ -304,7 +304,7 @@ export function companyFileOf(builtAt: string, companies: ReadonlyArray<Company>
   );
   return companiesTextOf(
     [
-      'Tech companies, with their website, careers page and job board. Nothing reads this file yet.',
+      'Tech companies, with their website, careers page and job board.',
       'Each line is: name, domain, status, provider, board, careers URL, separated by tabs. An unknown field is empty.',
       'Status: board = a Greenhouse, Lever or Ashby board the studio can read, named in the board column.',
       '        other-ats = a job board of another provider, whose address is in the board column.',

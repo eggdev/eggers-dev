@@ -1,4 +1,4 @@
-import type { OtherAts } from '@repo/jobs/service/companies';
+import type { OtherAts } from '@repo/jobs/contract/companies';
 import { domainLabelOf, relates, textOf } from '@tools/company-list-parts';
 import type { Subject } from '@tools/company-list-parts';
 import { candidateKey, candidateOf } from '@tools/job-catalog-parts';

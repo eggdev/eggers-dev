@@ -8,6 +8,7 @@ import {
 } from '@features/studio/components/jobs-list';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
+import { Button } from '@repo/design-system/ui/button';
 import { ListLink } from '@repo/design-system/ui/list';
 import { Select } from '@repo/design-system/ui/select';
 import { Text } from '@repo/design-system/ui/text';
@@ -25,6 +26,15 @@ import { View } from 'react-native';
 const stageOptions = stages.map((stage) => ({ value: stage, label: stage }));
 
 const isStage = (value: string): value is Stage => stages.some((stage) => stage === value);
+
+export function BrowseCompanies() {
+  const { Link } = useStudioRouter();
+  return (
+    <Link href={studioPaths.companies}>
+      <Button size="small">Browse companies</Button>
+    </Link>
+  );
+}
 
 /**
  * The stage of a job as a select. A choice saves at once, as every studio
