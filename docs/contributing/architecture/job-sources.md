@@ -101,18 +101,26 @@ name. Its header states its source and license.
 
 ## The company list
 
-`packages/jobs/service/companies.txt` lists about 1,600 tech companies, one
+`packages/jobs/contract/companies.txt` lists about 1,600 tech companies, one
 a line: name, domain, status, provider, board, and careers page. Its header
-names the columns, the source and the rule. **Nothing reads it yet.** The
-hourly pull, the catalog read and the screens do not use it. It waits until
-the owner's profile can say which companies to watch.
+names the columns, the source and the rule. The **Companies** tab at
+`/studio/companies` joins this list with the owner's watched boards and
+employers from synced jobs. A board identifies a company across display-name
+changes. Jobs and Watching also link to the directory.
 
-- **Status.** `board` is a Greenhouse, Lever or Ashby board the studio can
-  read, by its board name. `other-ats` is a board of a provider the studio
-  cannot read yet, such as Workday, SmartRecruiters, Workable, Rippling,
-  BambooHR, Recruitee, Teamtailor, iCIMS or Lever's EU host, by its address.
-  `careers-page` is a careers page with no known board. `not-found` is
-  neither.
+Opening a company reads its Greenhouse, Lever or Ashby board through the
+owner-only `GET /studio/boards/openings` route. The API validates the board
+address and fetches the provider's fixed API host. It returns the current
+listings and their publication dates independently of the owner's saved
+preferences. This read makes no changes to the Jobs inbox. Other employers
+show their available career links and listed jobs from Studio. A failed
+board read keeps the tracked openings visible and offers a retry.
+
+- **Status.** `board` identifies a verified Greenhouse, Lever or Ashby board
+  by name. `other-ats` records a board URL from the employer's careers page.
+  Most of those boards, including Workday and iCIMS, open externally. The
+  live reader also supports the EU Lever host. `careers-page` records a
+  careers page alone and `not-found` means neither link was found.
 - **Source.** The company pages in the sitemap of swetierlist.com, a
   crowd-voted ranking site. It publishes no license. So the script takes
   only facts: the company name and its website. It never stores or shows a
@@ -136,8 +144,8 @@ the owner's profile can say which companies to watch.
   a 5xx or no answer is sent again, 3 times at most, with a longer wait each
   time. A company whose request still failed is not kept, and the log names
   it, so the next run tries it again.
-- **Reader.** `companiesOf` in `packages/jobs/service/companies.ts` parses
-  the file. Only its test calls it for now.
+- **Reader.** `companiesOf` in `packages/jobs/contract/companies.ts` parses
+  the file when the directory screen loads.
 
 ## Hacker News "Who is hiring?"
 
@@ -200,7 +208,7 @@ invented catalog goes through the `Catalog` reference.
 - `packages/jobs/jobs/read-catalog.test.ts`: 50 boards a run, 4 at once at
   most, each board once a day; watched boards left out; a posting that left
   its board; watching a company from a catalog job.
-- `packages/jobs/service/companies.test.ts` and `tools/company-list.test.ts`:
+- `packages/jobs/contract/companies.test.ts` and `tools/company-list.test.ts`:
   the company list reads back, a company page gives only its name and
   website, the board links of each provider, and a board of another company
   with the same name is not taken.

@@ -8,6 +8,7 @@
 export type IconName =
   | 'home'
   | 'jobs'
+  | 'companies'
   | 'bank'
   | 'profile'
   | 'arrow-up'

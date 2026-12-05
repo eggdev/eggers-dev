@@ -23,9 +23,8 @@ import { candidateKey, checkUrl, checkedOf } from '@tools/job-catalog-parts';
 import type { Candidate } from '@tools/job-catalog-parts';
 
 /**
- * Refreshes the company list, `packages/jobs/service/companies.txt`: tech
- * companies with their website, careers page and job board. Nothing reads
- * the file yet.
+ * Refreshes the company list, `packages/jobs/contract/companies.txt`: tech
+ * companies with their website, careers page and job board for the studio directory.
  *
  * 1. It reads the company pages of the sitemap of swetierlist.com, one at a
  *    time and a little over a second apart, and keeps only the name and the
@@ -48,7 +47,7 @@ import type { Candidate } from '@tools/job-catalog-parts';
  */
 
 const site = 'https://swetierlist.com';
-const output = 'packages/jobs/service/companies.txt';
+const output = 'packages/jobs/contract/companies.txt';
 const catalogFile = 'packages/jobs/service/catalog.txt';
 const cache = 'node_modules/.cache/company-list';
 

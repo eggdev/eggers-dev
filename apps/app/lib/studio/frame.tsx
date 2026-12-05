@@ -11,10 +11,17 @@ import type { Href, OneRouter } from 'one';
 import { Suspense } from 'react';
 import { View } from 'react-native';
 
-/** The four places, in the order of the sidebar and the tab bar. */
+/** The places, in the order of the sidebar and the tab bar. */
 const places = [
   { tab: 'index', label: 'Home', short: 'Home', icon: 'home', root: paths.home },
   { tab: 'jobs', label: 'Jobs', short: 'Jobs', icon: 'jobs', root: paths.jobs },
+  {
+    tab: 'companies',
+    label: 'Companies',
+    short: 'Companies',
+    icon: 'companies',
+    root: paths.companies,
+  },
   { tab: 'bank', label: 'Knowledge bank', short: 'Bank', icon: 'bank', root: paths.bank },
   { tab: 'profile', label: 'Profile', short: 'Profile', icon: 'profile', root: paths.profile },
 ] as const satisfies ReadonlyArray<{
@@ -74,6 +81,9 @@ function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   }
   if (top.name === 'role/[id]') {
     return paths.role(id);
+  }
+  if (tab === 'companies' && top.name === '[id]') {
+    return paths.company(id);
   }
   return top.name === '[id]' ? paths.project(id) : undefined;
 }

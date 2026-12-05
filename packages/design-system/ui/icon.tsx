@@ -33,6 +33,12 @@ const paths = {
       <rect width="20" height="14" x="2" y="6" rx="2" />
     </>
   ),
+  companies: (
+    <>
+      <rect x="3" y="3" width="12" height="18" rx="2" />
+      <path d="M15 9h4a2 2 0 0 1 2 2v10H3m4-14h1m3 0h1m-5 4h1m3 0h1m-5 4h1m3 0h1m-3 6v-3" />
+    </>
+  ),
   bank: (
     <>
       <path d="M12 7v14" />

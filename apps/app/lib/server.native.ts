@@ -8,6 +8,10 @@ import { Platform, Settings } from 'react-native';
  */
 const origin = process.env.EXPO_PUBLIC_API_ORIGIN ?? 'http://localhost:4000';
 
+export function studioApiPath(path: string): string {
+  return new URL(path, origin).href;
+}
+
 /** Where the sync socket is: `/sync` on the API, as `ws` for `http` and `wss` for `https`. */
 export function syncUrl(): string {
   return `${origin.replace(/^http/u, 'ws').replace(/\/$/u, '')}/sync`;

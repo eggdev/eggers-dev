@@ -1,4 +1,4 @@
-# Tech companies, with their website, careers page and job board. Nothing reads this file yet.
+# Tech companies, with their website, careers page and job board.
 # Each line is: name, domain, status, provider, board, careers URL, separated by tabs. An unknown field is empty.
 # Status: board = a Greenhouse, Lever or Ashby board the studio can read, named in the board column.
 #         other-ats = a job board of another provider, whose address is in the board column.

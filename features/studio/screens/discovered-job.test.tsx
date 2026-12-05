@@ -71,6 +71,7 @@ const render = (screen: () => ReactNode, tables: Parameters<typeof poolState>[0]
 
 test('each found job in the list carries the small label of its source', () => {
   const html = render(() => <JobsScreen />, { Job: jobs });
+  expect(html).toContain('Browse companies');
   expect(html).toContain('aria-label="Found by Catalog"');
   expect(html).toContain('aria-label="Found by HN"');
   expect(html).toContain('aria-label="Found by X"');

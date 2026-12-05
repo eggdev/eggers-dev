@@ -259,6 +259,7 @@ export default defineConfig({
         '**/apps/app/lib/public-page/read-public.ts',
         '**/apps/app/lib/public-page/ask-public-chat.ts',
         '**/apps/app/lib/studio/ask-studio-chat.ts',
+        '**/apps/app/lib/studio/read-board-openings.ts',
       ],
       rules: { 'no-restricted-globals': 'off' },
     },

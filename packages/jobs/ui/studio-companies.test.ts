@@ -1,0 +1,84 @@
+import { expect, test } from 'bun:test';
+
+import type { Company } from '@repo/jobs/contract/companies';
+import type { Job, WatchedCompany } from '@repo/jobs/contract/jobs';
+import { studioCompanies } from '@repo/jobs/ui/studio-companies';
+
+const directory: ReadonlyArray<Company> = [
+  {
+    name: 'Fernwick',
+    domain: 'fernwick.example',
+    status: 'board',
+    provider: 'ashby',
+    board: 'fernwick',
+    careers: '',
+  },
+  {
+    name: 'Fernwick',
+    domain: 'fernwick.tools',
+    status: 'other-ats',
+    provider: 'workday',
+    url: 'https://fernwick.tools/jobs',
+    careers: '',
+  },
+];
+const watch: WatchedCompany = {
+  id: 'w1',
+  name: 'Maps team',
+  boardUrl: 'https://jobs.ashbyhq.com/fernwick',
+  lastReadAt: '',
+  lastPostingCount: 0,
+  lastKeptCount: 0,
+  lastProblem: '',
+  createdAt: '',
+  updatedAt: '',
+};
+const job: Job = {
+  id: 'j1',
+  company: 'Old name',
+  title: 'Engineer',
+  place: '',
+  posting: '',
+  url: '',
+  source: 'pull',
+  postingKey: 'ashby:fernwick:123',
+  companyId: '',
+  stage: 'Found',
+  listed: true,
+  readState: 'done',
+  readProblem: '',
+  foundAt: '',
+  updatedAt: '',
+};
+
+test('each company has its own route and a renamed board matches the right employer', () => {
+  const records = studioCompanies(
+    directory,
+    [watch],
+    [
+      job,
+      { ...job, id: 'linked', companyId: watch.id, postingKey: '' },
+      { ...job, id: 'candidate', company: 'Fernwick', postingKey: 'greenhouse:different:1' },
+    ],
+  );
+  expect(new Set(records.map((company) => company.id)).size).toBe(3);
+  const owner = records.find((company) => company.domain === 'fernwick.example');
+  expect(owner?.watched).toBe(true);
+  expect(owner?.jobs.map((item) => item.id)).toEqual(['j1', 'linked']);
+  expect(records.find((company) => company.domain === 'fernwick.tools')?.jobs).toBeEmpty();
+  expect(records.find((company) => company.board?.provider === 'Greenhouse')?.jobs).toHaveLength(1);
+});
+
+test('an employer known only from Studio is browsable, including a watched board before its first posting', () => {
+  const only = { ...job, company: 'Ångström / R&D', postingKey: '', source: 'typed' as const };
+  const records = studioCompanies(
+    [],
+    [watch],
+    [only, { ...only, id: 'j2' }, { ...only, id: 'blank', company: '' }],
+  );
+  expect(records).toHaveLength(2);
+  expect(records.find((company) => company.watched)?.jobs).toBeEmpty();
+  const employer = records.find((company) => company.name === only.company);
+  expect(employer?.jobs.map((item) => item.id)).toEqual(['j1', 'j2']);
+  expect(employer?.id).not.toContain('/');
+});
