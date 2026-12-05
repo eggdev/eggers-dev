@@ -39,7 +39,10 @@ const otherAtsPatterns: ReadonlyArray<{
     pattern: /^https:\/\/((?:jobs|careers)\.smartrecruiters\.com)(\/[^/?#]+)/iu,
   },
   { provider: 'workable', pattern: /^https:\/\/(apply\.workable\.com)(\/[^/?#]+)/iu },
-  { provider: 'rippling', pattern: /^https:\/\/(ats\.rippling\.com)(\/[^/?#]+)/iu },
+  {
+    provider: 'rippling',
+    pattern: /^https:\/\/(ats\.rippling\.com)(?:\/[a-z]{2}-[a-z]{2}(?=\/))?(\/[^/?#]+)/iu,
+  },
   {
     provider: 'bamboohr',
     pattern: /^https:\/\/((?!www\.)[a-z0-9-]+\.bamboohr\.com)(\/(?:careers|jobs))/iu,
@@ -219,4 +222,23 @@ export function careersLinksOf(
     }
   }
   return [...scored.entries()].toSorted((a, b) => b[1] - a[1]).map(([href]) => href);
+}
+
+/** A page of a company's own site: where it ended after redirects, and its HTML. */
+export type Page = { readonly url: string; readonly html: string };
+
+/** Whether a page reads as a careers page, not a home page that answers every path. */
+export function looksLikeCareers(page: Page): boolean {
+  if (foundBoardOf(page.url)) {
+    return true;
+  }
+  const { hostname, pathname: path } = new URL(page.url);
+  // The home of a careers host, such as jobs.netflix.com, is its careers page.
+  if (/^(?:careers?|jobs)\./u.test(hostname)) {
+    return true;
+  }
+  const title = textOf(/<title[^>]*>(.*?)<\/title>/isu.exec(page.html)?.[1] ?? '');
+  return (
+    path !== '/' && /careers?|jobs|join|hiring|open roles|positions/iu.test(`${title} ${path}`)
+  );
 }

@@ -142,59 +142,86 @@ function companyPage(slug: string): Promise<CompanyPage> {
   });
 }
 
-/** The JSON of a board's answer, when the answer has the shape of its API; no answer past 40 MB. */
-async function fetchBoardAnswer(candidate: Candidate): Promise<unknown> {
+/** A board's answer: its JSON, `none` when the provider has no such board, or `failed` when no answer came. */
+type Answer = { readonly json: unknown } | 'none' | 'failed';
+
+/** One request to a board's public API. A 429, a 5xx, a timeout or a dropped connection is `failed`, not `none`. */
+async function fetchBoardAnswer(candidate: Candidate): Promise<Answer> {
   try {
     const response = await fetch(checkUrl(candidate), {
       headers: { 'user-agent': userAgent, accept: 'application/json' },
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
     });
+    if (response.status === 429 || response.status >= 500) {
+      return 'failed';
+    }
     if (!response.ok) {
-      return undefined;
+      return 'none';
     }
     const body = await response.text();
     if (body.length > 40_000_000) {
-      return undefined;
+      return 'none';
     }
     const json: unknown = JSON.parse(body);
-    return checkedOf(candidate, json) ? json : undefined;
+    return checkedOf(candidate, json) ? { json } : 'none';
   } catch {
-    return undefined;
+    return 'failed';
   }
 }
 
-/** One request to a board's public API: its JSON, or undefined when it has no board or does not answer. */
-function boardAnswer(candidate: Candidate): Promise<unknown> {
+/**
+ * A board's answer, at the pace of its provider. A request that failed is
+ * sent again after a longer wait each time, 3 times at most, as a busy API
+ * asks for a slower pace.
+ */
+async function boardAnswer(candidate: Candidate): Promise<Answer> {
   const pace = candidate.provider === 'lever' ? leverPace : boardPace;
-  return pace(() => fetchBoardAnswer(candidate));
+  for (let attempt = 1; ; attempt += 1) {
+    const answer = await pace(() => fetchBoardAnswer(candidate));
+    if (answer !== 'failed' || attempt >= 3) {
+      return answer;
+    }
+    await Bun.sleep(10_000 * attempt);
+  }
 }
 
-/** The first candidate that `accept` takes, trying them in order, or undefined. */
+/**
+ * The first candidate whose answer `accept` takes, trying them in order;
+ * else `failed` when a request got no answer, so the company is tried again
+ * on the next run, or undefined.
+ */
 async function firstOf(
   candidates: ReadonlyArray<Candidate>,
   accept: (candidate: Candidate, json: unknown) => boolean,
-): Promise<Candidate | undefined> {
+): Promise<Candidate | 'failed' | undefined> {
+  let failed = false;
   for (const candidate of candidates) {
-    const json = await boardAnswer(candidate);
-    if (json !== undefined && accept(candidate, json)) {
+    const answer = await boardAnswer(candidate);
+    if (answer === 'failed') {
+      failed = true;
+    } else if (answer !== 'none' && accept(candidate, answer.json)) {
       return candidate;
     }
   }
-  return undefined;
+  return failed ? 'failed' : undefined;
 }
 
-/** Everything the script learns about one company, in the order of its steps. */
+/**
+ * Everything the script learns about one company, in the order of its
+ * steps. `complete` is false when a board request got no answer and no
+ * board was found, so the result is not kept and the next run tries again.
+ */
 async function resolve(
   subject: Subject,
   catalog: ReadonlyArray<CatalogBoardRow>,
-): Promise<Resolved> {
+): Promise<{ readonly resolved: Resolved; readonly complete: boolean }> {
   const own = await siteOf(subject);
   const onSite = siteBoardsOf(subject, own.boards);
   const rest = { careers: own.careers, ...(onSite.otherAts ? { otherAts: onSite.otherAts } : {}) };
-  const done = (candidate: Candidate, origin: Origin): Resolved => ({
-    ...rest,
-    board: { candidate, origin },
+  const done = (candidate: Candidate, origin: Origin) => ({
+    resolved: { ...rest, board: { candidate, origin } },
+    complete: true,
   });
   const tried = new Set<string>();
   const untried = (list: ReadonlyArray<Candidate>) =>
@@ -206,21 +233,29 @@ async function resolve(
       tried.add(key);
       return true;
     });
+  let failed = false;
+  const first = async (
+    list: ReadonlyArray<Candidate>,
+    accept: (candidate: Candidate, json: unknown) => boolean,
+  ) => {
+    const found = await firstOf(untried(list), accept);
+    failed ||= found === 'failed';
+    return found === 'failed' ? undefined : found;
+  };
 
   const check = (candidate: Candidate, json: unknown) => confirms(subject, candidate, json);
   // A board that the company's own site links to, when it is trusted or confirms.
   const trusted = new Set(
     onSite.readable.filter((item) => item.trusted).map((item) => candidateKey(item.candidate)),
   );
-  const linked = untried(onSite.readable.slice(0, 3).map((item) => item.candidate));
-  const fromSite = await firstOf(
-    linked,
+  const fromSite = await first(
+    onSite.readable.slice(0, 3).map((item) => item.candidate),
     (candidate, json) => trusted.has(candidateKey(candidate)) || check(candidate, json),
   );
   if (fromSite) {
     return done(fromSite, 'site');
   }
-  const fromCatalog = await firstOf(untried(catalogMatchesOf(subject, catalog)), check);
+  const fromCatalog = await first(catalogMatchesOf(subject, catalog), check);
   if (fromCatalog) {
     return done(fromCatalog, 'catalog');
   }
@@ -231,12 +266,12 @@ async function resolve(
     { provider: 'ashby', name },
   ]);
   const fromGuess =
-    (await firstOf(untried(quick), check)) ??
-    (await firstOf(
-      untried(guesses.map((name): Candidate => ({ provider: 'lever', name }))),
+    (await first(quick, check)) ??
+    (await first(
+      guesses.map((name): Candidate => ({ provider: 'lever', name })),
       check,
     ));
-  return fromGuess ? done(fromGuess, 'guess') : rest;
+  return fromGuess ? done(fromGuess, 'guess') : { resolved: rest, complete: !failed };
 }
 
 /** Runs `work` over `items`, `atOnce` at a time. */
@@ -285,11 +320,24 @@ async function main() {
   }));
   const named = slugs.filter((slug) => (pages.get(slug)?.name ?? '') !== '');
   let done = 0;
+  const incomplete: Array<string> = [];
   const companies: Array<ReturnType<typeof companyOf>> = [];
   await eachOf(named, 8, async (slug) => {
     const page = pages.get(slug) ?? { name: '', website: '' };
     const subject = { slug, name: page.name, domain: domainOf(page.website) };
-    const resolved = await cached(`resolved/${slug}`, () => resolve(subject, catalog));
+    const known = Bun.file(`${cache}/resolved/${slug}.json`);
+    let resolved: Resolved;
+    if (await known.exists()) {
+      resolved = (await known.json()) as Resolved;
+    } else {
+      const result = await resolve(subject, catalog);
+      ({ resolved } = result);
+      if (result.complete) {
+        await Bun.write(known, JSON.stringify(resolved));
+      } else {
+        incomplete.push(slug);
+      }
+    }
     companies.push(companyOf(page, resolved));
     if (only) {
       log(`${slug}: ${JSON.stringify({ ...subject, ...resolved })}`);
@@ -306,6 +354,11 @@ async function main() {
   }
   log(`${companies.length} companies${only ? '' : ` went into ${output}`}.`);
   log(JSON.stringify(countsOf(companies), null, 2));
+  if (incomplete.length > 0) {
+    log(
+      `${incomplete.length} companies had a board request with no answer and are not kept: run again to try them. ${incomplete.join(', ')}`,
+    );
+  }
 }
 
 if (import.meta.main) {

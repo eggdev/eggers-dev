@@ -1,7 +1,12 @@
-import { domainOf, normal, textOf } from '@tools/company-list-parts';
+import { domainOf, normal } from '@tools/company-list-parts';
 import type { Subject } from '@tools/company-list-parts';
-import { boardsOnPage, careersLinksOf, foundBoardOf } from '@tools/company-site-parts';
-import type { FoundBoard } from '@tools/company-site-parts';
+import {
+  boardsOnPage,
+  careersLinksOf,
+  foundBoardOf,
+  looksLikeCareers,
+} from '@tools/company-site-parts';
+import type { FoundBoard, Page } from '@tools/company-site-parts';
 import { candidateKey } from '@tools/job-catalog-parts';
 
 /*
@@ -13,9 +18,6 @@ import { candidateKey } from '@tools/job-catalog-parts';
 
 /** The User-Agent of every request of the refresh: generic, with no personal details. */
 export const userAgent = 'Mozilla/5.0 (compatible; company-list/1.0)';
-
-/** A page of a company's own site: where it ended after redirects, and its HTML. */
-type Page = { readonly url: string; readonly html: string };
 
 /** One page of a company's own site, following redirects, or undefined when it does not answer. */
 async function ownPage(url: string): Promise<Page | undefined> {
@@ -36,18 +38,6 @@ async function ownPage(url: string): Promise<Page | undefined> {
   } catch {
     return undefined;
   }
-}
-
-/** Whether a page reads as a careers page, not a home page that answers every path. */
-function looksLikeCareers(page: Page): boolean {
-  if (foundBoardOf(page.url)) {
-    return true;
-  }
-  const path = new URL(page.url).pathname;
-  const title = textOf(/<title[^>]*>(.*?)<\/title>/isu.exec(page.html)?.[1] ?? '');
-  return (
-    path !== '/' && /careers?|jobs|join|hiring|open roles|positions/iu.test(`${title} ${path}`)
-  );
 }
 
 /** What a company's own site says: its careers page, and the boards its pages link to. */

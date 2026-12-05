@@ -18,6 +18,7 @@ import {
   boardsOnPage,
   careersLinksOf,
   foundBoardOf,
+  looksLikeCareers,
   siteBoardsOf,
 } from '@tools/company-site-parts';
 
@@ -121,6 +122,7 @@ test('a board link of every provider is found, and a link that names no board is
     ['https://jobs.smartrecruiters.com/Fernwick/123', 'https://jobs.smartrecruiters.com/Fernwick'],
     ['https://apply.workable.com/fernwick/j/1', 'https://apply.workable.com/fernwick'],
     ['https://ats.rippling.com/fernwick/jobs', 'https://ats.rippling.com/fernwick'],
+    ['https://ats.rippling.com/en-GB/fernwick/jobs', 'https://ats.rippling.com/fernwick'],
     ['https://fernwick.bamboohr.com/careers/12', 'https://fernwick.bamboohr.com/careers'],
     ['https://fernwick.recruitee.com/o/role', 'https://fernwick.recruitee.com'],
     ['https://fernwick.teamtailor.com/jobs', 'https://fernwick.teamtailor.com'],
@@ -312,4 +314,19 @@ test('a board on the company own site is trusted when it holds the name or is th
     provider: 'workable',
     url: 'https://apply.workable.com/fernwick-maps',
   });
+});
+
+const careersPage = (url: string, title: string) => ({ url, html: `<title>${title}</title>` });
+
+test('a careers page is told from a home page that answers every path', () => {
+  expect(looksLikeCareers(careersPage('https://fernwick.example/careers', 'Fernwick'))).toBe(true);
+  expect(
+    looksLikeCareers(careersPage('https://fernwick.example/about/team', 'Join Fernwick')),
+  ).toBe(true);
+  expect(looksLikeCareers(careersPage('https://jobs.fernwick.example/', 'Fernwick'))).toBe(true);
+  expect(looksLikeCareers(careersPage('https://jobs.lever.co/fernwick', ''))).toBe(true);
+  expect(looksLikeCareers(careersPage('https://fernwick.example/', 'Fernwick careers'))).toBe(
+    false,
+  );
+  expect(looksLikeCareers(careersPage('https://fernwick.example/pricing', 'Pricing'))).toBe(false);
 });

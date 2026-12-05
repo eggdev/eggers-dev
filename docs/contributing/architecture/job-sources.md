@@ -132,7 +132,10 @@ the owner's profile can say which companies to watch.
 - **Refresh.** `mise exec -- bun tools/company-list.ts` writes the file
   again. A full run takes a few hours. It keeps what it learned under
   `node_modules/.cache/company-list`, so a run that stops goes on where it
-  was. Delete that folder for a fresh run.
+  was. Delete that folder for a fresh run. A board request that gets a 429,
+  a 5xx or no answer is sent again, 3 times at most, with a longer wait each
+  time. A company whose request still failed is not kept, and the log names
+  it, so the next run tries it again.
 - **Reader.** `companiesOf` in `packages/jobs/service/companies.ts` parses
   the file. Only its test calls it for now.
 
