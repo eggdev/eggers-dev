@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "7fd9121954f5c88d",
+  "digest": "227b53ab5f153fff",
   "since": "7fd9121954f5c88d",
   "breaks": [],
   "records": [
@@ -1879,6 +1879,10 @@
           }
         },
         "id": "new-id",
+        "matchByName": {
+          "kind": "optional",
+          "of": "boolean"
+        },
         "place": {
           "kind": "optional",
           "of": {
@@ -1896,6 +1900,14 @@
           }
         },
         "read": "boolean",
+        "readUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
         "title": {
           "kind": "optional",
           "of": {
@@ -2496,7 +2508,15 @@
       "name": "jobs/read-posting",
       "contract": "jobs",
       "payload": {
-        "jobId": "string"
+        "jobId": "string",
+        "readUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        }
       }
     },
     {

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { isBoardKey, jobIndexOf, nameKeyOf } from '@repo/jobs/service/dedupe';
+import { isBoardKey, jobIndexOf, nameKeyOf } from '@repo/jobs/contract/dedupe';
 
 test('a name key ignores case, punctuation, accents and company endings, and reads Sr. as senior', () => {
   expect(nameKeyOf('Quillfeather, Inc.', 'Sr. Front-end Engineer')).toBe(

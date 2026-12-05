@@ -306,7 +306,8 @@ test('the server refuses an unsupported board, a second watch of one board, and 
       yield* act(addJobServer, { id: 'j1', url: `${fernwick}/jobs/5`, read: true, at: nextAt() });
       const duplicate = yield* act(addJobServer, {
         id: 'j2',
-        url: `${fernwick}/jobs/5`,
+        url: 'https://careers.fernwick.example/jobs/five',
+        readUrl: 'https://job-boards.greenhouse.io/fernwick/jobs/5',
         read: true,
         at: nextAt(),
       }).pipe(Effect.flip);

@@ -1,6 +1,6 @@
 import { applicationLimits } from '@repo/jobs/contract/applications';
 import type { Workplace } from '@repo/jobs/contract/applications';
-import { isWebAddress } from '@repo/jobs/contract/boards';
+import { isPostingId, isWebAddress } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
@@ -154,7 +154,7 @@ const linkOf = (value: string | null | undefined) =>
 /** An ID that a posting key may hold, or '' when it is not one. */
 const idOf = (value: string) => {
   const id = value.trim();
-  return /^[A-Za-z0-9._-]{1,100}$/u.test(id) ? id : '';
+  return isPostingId(id) ? id : '';
 };
 
 const line = (text: string, max: number) => plainText(text, max).replaceAll('\n', ' ');

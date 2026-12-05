@@ -1,5 +1,6 @@
 import { boardOf, boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import { readPostingJob } from '@repo/jobs/contract/jobs';
+import { boardFields } from '@repo/jobs/jobs/pull-parts';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { companiesOf, findJob, findJobByPosting, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import { JobBoards } from '@repo/jobs/service/job-boards';
@@ -17,14 +18,15 @@ import { Clock, Effect } from 'effect';
  * fields by hand. Reading again gives the same job, so a retry is safe. A
  * posting that it read asks for a fit rating.
  */
-export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationId, commit }) =>
+export const readPosting = defineJob(readPostingJob, (payload, { organizationId, commit }) =>
   Effect.gen(function* () {
     if (organizationId === null) {
       return;
     }
+    const { jobId, readUrl } = payload;
     const db = yield* Database;
     const job = yield* findJob(db, organizationId, jobId);
-    const board = job ? boardOf(job.url) : undefined;
+    const board = job ? boardOf(readUrl || job.url) : undefined;
     if (!job || job.readState !== 'reading') {
       return;
     }
@@ -61,19 +63,15 @@ export const readPosting = defineJob(readPostingJob, ({ jobId }, { organizationI
         const posting = read.success;
         const key = postingKeyOf(board, posting.postingId);
         const holder = yield* findJobByPosting(tx, organizationId, key);
+        const fields = boardFields(posting, current.url);
         const row = {
           ...current,
+          ...fields,
           company: current.company || watched?.name || board.name,
           title: current.title || posting.title,
           place: current.place || posting.place,
           posting: current.posting || posting.posting,
-          url: posting.url || current.url,
-          postedAt: posting.postedAt === '' ? null : new Date(posting.postedAt),
-          closesAt: posting.closesAt === '' ? null : new Date(posting.closesAt),
-          workplace: posting.workplace,
-          employment: posting.employment,
-          department: posting.department,
-          pay: posting.pay,
+          url: readUrl ? current.url : fields.url,
           // Another job may hold the posting already; then this one stays a job of its own.
           postingKey: holder && holder.id !== current.id ? '' : key,
           companyId: watched?.id ?? '',

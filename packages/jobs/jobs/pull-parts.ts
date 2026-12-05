@@ -1,5 +1,6 @@
 import { postingKeyOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
+import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { dismissedAmong } from '@repo/jobs/repo/dismissed';
@@ -12,7 +13,6 @@ import {
 } from '@repo/jobs/repo/jobs';
 import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
 import { jobKeysOf } from '@repo/jobs/repo/sources';
-import { jobIndexOf } from '@repo/jobs/service/dedupe';
 import type { Posting } from '@repo/jobs/service/postings';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import type { Change } from '@repo/sync/types/protocol';
@@ -22,7 +22,7 @@ import { Effect } from 'effect';
  * The fields of a job that a board gives, as the job keeps them: the text,
  * and the details the board gives, such as the time it went up and the pay.
  */
-function boardFields(posting: Posting, fallbackUrl: string) {
+export function boardFields(posting: Posting, fallbackUrl: string) {
   return {
     title: posting.title,
     place: posting.place,

@@ -6,6 +6,7 @@ import {
   boardUrlOf,
   isWebAddress,
   postingKeyOf,
+  postingUrlOf,
   problemSentences,
 } from '@repo/jobs/contract/boards';
 
@@ -73,6 +74,23 @@ test('an unsupported link says which boards the studio reads', () => {
   );
   expect(boardLinkProblem('')).toBe('Paste the link to the job board.');
   expect(boardLinkProblem('jobs.lever.co/ottermile')).toBeUndefined();
+});
+
+test('an opening gives Jobs a readable posting on the same board and regional host', () => {
+  for (const [url, id, suffix] of [
+    ['https://job-boards.greenhouse.io/Fernwick', '77', '/jobs/77'],
+    ['https://jobs.lever.co/fernwick', 'a-12', '/a-12'],
+    ['https://jobs.eu.lever.co/fernwick', '_abc', '/_abc'],
+    ['https://jobs.ashbyhq.com/Fernwick', '-abc', '/-abc'],
+  ] as const) {
+    const board = boardOf(url);
+    if (!board) {
+      throw new Error(`Unrecognized test board: ${url}`);
+    }
+    expect(postingUrlOf(board, id)).toBe(url + suffix);
+    expect(boardOf(url + suffix)).toEqual({ ...board, postingId: id });
+  }
+  expect(boardOf('https://jobs.ashbyhq.com/Fernwick/..')).toBeUndefined();
 });
 
 test('each read problem has its plain sentence', () => {

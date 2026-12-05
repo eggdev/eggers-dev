@@ -8,7 +8,7 @@ import {
   postedTime,
 } from '@features/studio/components/company-openings-table.model';
 import type { OpeningFilters } from '@features/studio/components/company-openings-table.model';
-import { externalLink } from '@features/studio/components/parts';
+import { externalLink, useOnePress } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
@@ -18,13 +18,20 @@ import { Select } from '@repo/design-system/ui/select';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import type { BoardOpening } from '@repo/jobs/contract/board-openings';
+import { postingUrlOf } from '@repo/jobs/contract/boards';
+import type { Board } from '@repo/jobs/contract/boards';
+import { addJob } from '@repo/jobs/contract/jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
+import { usePendingCommand } from '@repo/sync/ui/sync-provider';
 import { useId, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 export type CompanyOpeningRow = BoardOpening & {
   readonly studioJobId?: string;
+  readonly matchByName?: boolean;
 };
+
+type OpeningSource = { readonly board: Board; readonly company: string };
 
 const dateFormat = new Intl.DateTimeFormat('en', {
   day: 'numeric',
@@ -58,7 +65,63 @@ function OpeningTitle({ opening }: { readonly opening: CompanyOpeningRow }) {
   );
 }
 
-function OpeningRows({ rows }: { readonly rows: ReadonlyArray<CompanyOpeningRow> }) {
+function OpeningAction({ opening, source }: { opening: CompanyOpeningRow; source: OpeningSource }) {
+  const { ExternalLink } = useStudioRouter();
+  const { run, pending, refused } = usePendingCommand(addJob);
+  const once = useOnePress();
+  const url = webAddressOf(opening.url);
+  if (opening.studioJobId) {
+    return (
+      <View className="flex-row flex-wrap items-center gap-x-2">
+        <Text variant="caption" tone="muted" role="status">
+          {pending ? 'Adding to Jobs…' : 'In Jobs'}
+        </Text>
+        {url ? (
+          <ExternalLink href={url} className={externalLink}>
+            Employer posting
+          </ExternalLink>
+        ) : null}
+      </View>
+    );
+  }
+  const add = () => {
+    const readUrl = postingUrlOf(source.board, opening.id);
+    run({
+      company: source.company,
+      title: opening.title,
+      place: opening.place,
+      url: url ?? readUrl,
+      readUrl,
+      matchByName: opening.matchByName,
+      read: true,
+    });
+  };
+  return (
+    <View className="items-start gap-1">
+      <Button
+        size="small"
+        aria-label={`Add to Jobs, ${opening.title}`}
+        disabled={pending}
+        onPress={() => once(add)}
+      >
+        Add to Jobs
+      </Button>
+      {refused ? (
+        <Text role="alert" variant="caption" tone="danger">
+          {refused.reason}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function OpeningRows({
+  rows,
+  source,
+}: {
+  readonly rows: ReadonlyArray<CompanyOpeningRow>;
+  readonly source?: OpeningSource;
+}) {
   if (Platform.OS === 'web') {
     return (
       <div role="region" aria-label="Company openings table" className="min-w-0">
@@ -88,6 +151,7 @@ function OpeningRows({ rows }: { readonly rows: ReadonlyArray<CompanyOpeningRow>
                   <td className="px-2 py-2">
                     <OpeningTitle opening={opening} />
                     {metadata ? <p className="pb-2 break-words text-fg-muted">{metadata}</p> : null}
+                    {source ? <OpeningAction opening={opening} source={source} /> : null}
                   </td>
                   <td className="px-2 py-5 break-words">
                     {opening.place.trim() || 'Not provided'}
@@ -118,6 +182,7 @@ function OpeningRows({ rows }: { readonly rows: ReadonlyArray<CompanyOpeningRow>
               {[opening.place, opening.department, opening.workplace].filter(Boolean).join(' · ')}
             </Text>
             <Text variant="caption">{`Date listed · ${time === undefined ? 'Unknown' : dateFormat.format(time)}`}</Text>
+            {source ? <OpeningAction opening={opening} source={source} /> : null}
           </View>
         );
       })}
@@ -127,8 +192,10 @@ function OpeningRows({ rows }: { readonly rows: ReadonlyArray<CompanyOpeningRow>
 
 export function CompanyOpeningsTable({
   openings,
+  source,
 }: {
   readonly openings: ReadonlyArray<CompanyOpeningRow>;
+  readonly source?: OpeningSource;
 }) {
   const id = useId();
   const [filters, setFilters] = useState<OpeningFilters>(emptyOpeningFilters);
@@ -159,24 +226,26 @@ export function CompanyOpeningsTable({
           placeholder="Title, location or team"
         />
         <View className="flex-row flex-wrap gap-3">
-          {departments.length > 0 ? (
+          {source || departments.length > 0 ? (
             <View className="min-w-32 flex-1 gap-1.5">
               <FieldLabel htmlFor={`${id}-department`}>Department</FieldLabel>
               <Select
                 id={`${id}-department`}
                 aria-label="Department"
+                disabled={departments.length === 0}
                 value={filters.department}
                 options={[{ value: '', label: 'All departments' }, ...departments]}
                 onChange={(department) => changeFilters({ ...filters, department })}
               />
             </View>
           ) : null}
-          {workplaces.length > 0 ? (
+          {source || workplaces.length > 0 ? (
             <View className="min-w-32 flex-1 gap-1.5">
               <FieldLabel htmlFor={`${id}-workplace`}>Workplace</FieldLabel>
               <Select
                 id={`${id}-workplace`}
                 aria-label="Workplace"
+                disabled={workplaces.length === 0}
                 value={filters.workplace}
                 options={[{ value: '', label: 'All workplaces' }, ...workplaces]}
                 onChange={(workplace) => changeFilters({ ...filters, workplace })}
@@ -235,7 +304,7 @@ export function CompanyOpeningsTable({
             : 'No openings match these filters. Try different words or clear the filters.'}
         </Text>
       ) : (
-        <OpeningRows rows={rows} />
+        <OpeningRows rows={rows} source={source} />
       )}
       {pageCount > 1 ? (
         <View

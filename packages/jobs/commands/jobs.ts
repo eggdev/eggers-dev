@@ -9,6 +9,7 @@ import {
   removeContact,
   withStage,
 } from '@repo/jobs/contract/applications';
+import { boardOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import {
   addCompany,
   addJob,
@@ -82,15 +83,16 @@ export const editPreferencesLocal = localChange(editPreferences, (draft, input) 
 });
 
 export const addJobLocal = localChange(addJob, (draft, input) => {
+  const board = input.read ? boardOf(input.readUrl || input.url) : undefined;
   draft.put(jobRecord, {
     id: input.id,
     company: input.company ?? '',
     title: input.title ?? '',
     place: input.place ?? '',
     posting: input.posting ?? '',
-    url: input.url,
+    url: input.url || input.readUrl || '',
     source: input.read ? 'link' : 'typed',
-    postingKey: '',
+    postingKey: board?.postingId ? postingKeyOf(board, board.postingId) : '',
     companyId: '',
     stage: 'Found',
     listed: true,

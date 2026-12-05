@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { testActor } from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
+import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
@@ -35,6 +36,81 @@ const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 const platform = { id: '101', title: 'Platform Engineer', place: 'Oslo', html: '<p>Run it.</p>' };
 const data = { id: '102', title: 'Data Engineer', place: 'Remote', html: '<p>Keep it.</p>' };
 
+test('saving a stale opening preserves a matching typed application and permits distinct board postings', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addJobServer, {
+        id: 'original',
+        url: '',
+        company: 'Fernwick, Inc.',
+        title: 'Sr. Front-end Engineer',
+        read: false,
+        at: nextAt(),
+      });
+      yield* act(setStageServer, { id: 'original', stage: 'Applied', at: nextAt() });
+      const boardJob = {
+        url: 'https://careers.fernwick.example/platform',
+        readUrl: 'https://job-boards.greenhouse.io/fernwick/jobs/101',
+        company: 'Fernwick',
+        title: 'Senior front end engineer',
+        read: true,
+      };
+      const refused = yield* act(addJobServer, {
+        ...boardJob,
+        id: 'stale',
+        matchByName: true,
+        at: nextAt(),
+      }).pipe(Effect.flip);
+      const db = yield* Database;
+      const before = yield* readJobs(db, org);
+      // The board lists two separate requisitions with this title.
+      yield* act(addJobServer, {
+        ...boardJob,
+        id: 'london',
+        place: 'London',
+        matchByName: false,
+        at: nextAt(),
+      });
+      yield* act(addJobServer, {
+        ...boardJob,
+        id: 'paris',
+        place: 'Paris',
+        readUrl: 'https://job-boards.greenhouse.io/fernwick/jobs/102',
+        matchByName: false,
+        at: nextAt(),
+      });
+      return { refused, before, after: yield* readJobs(db, org) };
+    }).pipe(Effect.provide(JobsTest(fakeBoards()))),
+  );
+  expect(result.refused).toMatchObject({
+    code: 'invalid-value',
+    reason: 'This job is in your list already.',
+  });
+  expect(result.before.jobs).toHaveLength(1);
+  expect(result.before.jobs[0]).toMatchObject({ id: 'original', stage: 'Applied' });
+  expect(result.after.jobs.map(({ id }) => id).toSorted()).toEqual(['london', 'original', 'paris']);
+});
+
+test('an unreadable source link refuses the save before creating a job', async () => {
+  const boards = fakeBoards();
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const refusal = yield* act(addJobServer, {
+        id: 'j1',
+        url: 'https://careers.fernwick.example/platform',
+        readUrl: 'https://job-boards.greenhouse.io/fernwick',
+        title: 'Platform Engineer',
+        read: true,
+        at: nextAt(),
+      }).pipe(Effect.flip);
+      return { refusal, jobs: (yield* readJobs(yield* Database, org)).jobs };
+    }).pipe(Effect.provide(JobsTest(boards))),
+  );
+  expect(result.refusal).toMatchObject({ code: 'invalid-value' });
+  expect(result.jobs).toHaveLength(0);
+  expect(boards.reads.size).toBe(0);
+});
+
 test('a pull and a read of one posting keep the time it went up and the details its board gives', async () => {
   const boards = fakeBoards();
   boards.answer(
@@ -59,7 +135,8 @@ test('a pull and a read of one posting keep the time it went up and the details 
       });
       yield* act(addJobServer, {
         id: 'j1',
-        url: 'https://boards.greenhouse.io/fernwick/jobs/101',
+        url: 'https://careers.fernwick.example/platform',
+        readUrl: 'https://job-boards.greenhouse.io/fernwick/jobs/101',
         read: true,
         at: nextAt(),
       });
@@ -83,6 +160,8 @@ test('a pull and a read of one posting keep the time it went up and the details 
     pay: '€80K – €100K',
   });
   expect(byCompany.get('fernwick')).toMatchObject({
+    url: 'https://careers.fernwick.example/platform',
+    postingKey: 'greenhouse:fernwick:101',
     postedAt: '2026-11-18T13:30:00.000Z',
     closesAt: '2027-01-05T07:45:00.000Z',
     department: 'Engineering',

@@ -298,16 +298,14 @@ export const pullNow = command('jobs/pull-now', {
   refuses: [],
 });
 
-/**
- * Adds a job by hand. With a link to a posting on a supported board, the
- * server reads the posting, and `read` lets the screen show it as being read
- * at once. Otherwise the job holds the typed fields. The server refuses a job
- * with no title and no company, and a link that is not a web address.
- */
+/** Adds a job at Found. Jobs reads supported postings and otherwise keeps the typed fields.
+ * The optional readUrl identifies the provider posting when url points to the employer. */
 export const addJob = command('jobs/add-job', {
   input: {
     id: 'new-id',
     url: link,
+    readUrl: optional(link),
+    matchByName: optional('boolean'),
     read: 'boolean',
     company: optional(companyName),
     title: optional(text({ max: jobsLimits.title })),
@@ -373,7 +371,9 @@ export const rateJob = command('jobs/rate-job', {
 export const pullBoardsJob = job('jobs/pull-boards', { payload: { companyId: 'string' } });
 
 /** Reads the one posting of a job that the owner added from a link. */
-export const readPostingJob = job('jobs/read-posting', { payload: { jobId: 'string' } });
+export const readPostingJob = job('jobs/read-posting', {
+  payload: { jobId: 'string', readUrl: optional(link) },
+});
 
 export const readBoardOpenings = route('jobs/read-board-openings', {
   method: 'GET',

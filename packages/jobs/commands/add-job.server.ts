@@ -1,10 +1,15 @@
-import { boardOf, isWebAddress, postingKeyOf } from '@repo/jobs/contract/boards';
+import { boardOf, isWebAddress, postingKeyOf, postingUrlOf } from '@repo/jobs/contract/boards';
+import type { Board } from '@repo/jobs/contract/boards';
+import { jobIndexOf } from '@repo/jobs/contract/dedupe';
+import type { Keyed } from '@repo/jobs/contract/dedupe';
 import { addJob } from '@repo/jobs/contract/jobs';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { undismissPosting } from '@repo/jobs/repo/dismissed';
 import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
+import { jobKeysOf } from '@repo/jobs/repo/sources';
 import { serverChange } from '@repo/sync/commands/server-change.server';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
@@ -23,6 +28,30 @@ function typedOf(input: {
   };
 }
 
+function linkProblem(url: string, readUrl: string | undefined, board: Board | undefined) {
+  if (url && !isWebAddress(url)) {
+    return 'The link is not a web address. Paste the whole link, with https://.';
+  }
+  if (readUrl && (!board?.postingId || readUrl !== postingUrlOf(board, board.postingId))) {
+    return 'Choose a posting on a supported company board.';
+  }
+  return null;
+}
+
+function holdsPosting(
+  db: DrizzleDatabase,
+  organizationId: string,
+  posting: Keyed,
+  matchByName: boolean,
+) {
+  if (matchByName) {
+    return jobKeysOf(db, organizationId).pipe(
+      Effect.map((jobs) => jobIndexOf(jobs).holds(posting)),
+    );
+  }
+  return findJobByPosting(db, organizationId, posting.postingKey).pipe(Effect.map(Boolean));
+}
+
 /**
  * Adds a job by hand. A link to one posting on a supported board makes a job
  * that the server reads after the commit; any other job holds what the owner
@@ -34,14 +63,13 @@ export const addJobServer = serverChange(addJob, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
-      const url = input.url.trim();
-      if (url !== '' && !isWebAddress(url)) {
-        return yield* refuse(
-          'invalid-value',
-          'The link is not a web address. Paste the whole link, with https://.',
-        );
+      const readUrl = input.readUrl?.trim();
+      const url = input.url.trim() || readUrl || '';
+      const board = boardOf(readUrl || url);
+      const problem = linkProblem(url, readUrl, board);
+      if (problem) {
+        return yield* refuse('invalid-value', problem);
       }
-      const board = boardOf(url);
       const read = board !== undefined && board.postingId !== '';
       const typed = typedOf(input);
       if (!read && typed.company === '' && typed.title === '') {
@@ -49,7 +77,14 @@ export const addJobServer = serverChange(addJob, {
       }
       const postingKey = read ? postingKeyOf(board, board.postingId) : '';
       if (postingKey !== '') {
-        if (yield* findJobByPosting(db, organizationId, postingKey)) {
+        if (
+          yield* holdsPosting(
+            db,
+            organizationId,
+            { ...typed, postingKey },
+            Boolean(readUrl && input.matchByName),
+          )
+        ) {
           return yield* refuse('invalid-value', 'This job is in your list already.');
         }
         yield* undismissPosting(db, organizationId, postingKey);
@@ -85,7 +120,7 @@ export const addJobServer = serverChange(addJob, {
         yield* outbox.enqueue(
           db,
           readPosting,
-          { jobId: input.id },
+          { jobId: input.id, readUrl },
           {
             id: `jobs/read-posting:${organizationId}:${input.id}`,
             organizationId,

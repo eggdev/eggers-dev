@@ -109,6 +109,39 @@ const goodAnswer = {
   },
 };
 
+test('a company opening with an employer link gets one fit rating after its posting is read', async () => {
+  const boards = fakeBoards();
+  const board = 'https://job-boards.greenhouse.io/fernwick';
+  const url = 'https://careers.fernwick.example/roles/platform';
+  const readUrl = `${board}/jobs/77`;
+  boards.answer(
+    board,
+    greenhouseJson('fernwick', [
+      { id: '77', title: 'Platform Engineer', place: 'Oslo', html: '<p>Run the platform.</p>' },
+    ]),
+  );
+  const model = fakeModel();
+  model.answer(goodAnswer);
+  const rated = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seedBank;
+      yield* act(addJobServer, {
+        id: 'from-board',
+        url,
+        readUrl,
+        read: true,
+        at: nextAt(),
+      });
+      // The first alarm reads the posting and schedules the rating for the next alarm.
+      yield* runJobs;
+      yield* runJobs;
+      return yield* fits;
+    }).pipe(Effect.provide(JobsTest(boards, model.layer))),
+  );
+  expect(model.requests).toHaveLength(1);
+  expect(rated).toMatchObject([{ id: 'from-board', state: 'rated', score: 7 }]);
+});
+
 test('a rating keeps strengths with facts the bank holds, drops an unknown fact and an invented number, and marks the bank it read', async () => {
   const model = fakeModel();
   model.answer(goodAnswer);

@@ -56,7 +56,12 @@ test('a job the catalog finds reaches the client with its source, and watching i
         // Turning the catalog off and on reads its next boards at once.
         pool.run(setSource, { id: 'catalog', enabled: false, at });
         pool.run(setSource, { id: 'catalog', enabled: true, at: '2026-12-01T12:00:01.000Z' });
-        yield* until(() => pool.ids(jobRecord).length === 1);
+        // The catalog commits each board's jobs before it publishes the completed read.
+        yield* until(
+          () =>
+            pool.ids(jobRecord).length === 1 &&
+            Boolean(pool.get(sourceRecord, 'catalog')?.lastReadAt),
+        );
         const found = pool.get(jobRecord, pool.ids(jobRecord)[0] ?? '');
         const source = pool.get(sourceRecord, 'catalog');
         // "Watch Quillfeather" on the job, as the job screen runs it.
