@@ -1,8 +1,89 @@
-# Repository settings that the tools read: the SAST engine, the core journeys,
-# the performance budgets, the deploy and the worktrees.
+# Repository settings that clutch and the tools read: the template, the
+# capability decisions, the SAST engine, the core journeys, the performance
+# budgets, the deploy and the worktrees.
 
 schemaVersion: 1
 project: eggers-dev
+template:
+  repo: eggdev/clutch
+# One decision for each capability that clutch doctor detects. adopted means
+# doctor finds it. waived is a gap the owner accepts for now. n/a does not fit a
+# product with one owner. clutch doctor --check enforces all three. See
+# https://github.com/eggdev/clutch/blob/main/docs/contributing/capabilities/index.md.
+capabilities:
+  root_agents_md: adopted
+  nested_agent_rules: adopted
+  skills_dir: adopted
+  factory_as_code:
+    status: waived
+    reason: Agents run as T3 Code lanes on the owner's machine. The repository has no factory tree.
+  git_hooks: adopted
+  canonical_check: adopted
+  dev_bootstrap: adopted
+  project_cli:
+    status: waived
+    reason: The package.json scripts, run through mise, are the task runner. The repository has no project CLI of its own.
+  verification_cli: adopted
+  changed_scope_check: adopted
+  flaky_quarantine:
+    status: waived
+    reason: The repository has no flaky-test registry. A flaky test gets fixed, and a GitHub issue tracks a fix that takes longer. See docs/contributing/testing.md.
+  a11y_checks: adopted
+  custom_lint_plugin: adopted
+  suppression_discipline: adopted
+  ratchets:
+    status: waived
+    reason: The repository has no shrink-only baseline yet. The file-size budgets are a fixed cap, not a ratchet.
+  file_size_caps: adopted
+  codeowners:
+    status: n/a
+    reason: The product has one owner, who owns every file.
+  pr_template: adopted
+  ai_review_bot:
+    status: waived
+    reason: No review bot runs on PRs. The agent that delivers a change reviews it in the session before it opens the PR.
+  ai_review_blocking:
+    status: waived
+    reason: No review bot runs on PRs, so no bot finding can block a merge. Failing checks block it instead.
+  ci_failure_explainer:
+    status: waived
+    reason: bun run pr failures <n> prints the failed lines of a failed check. The repository has no babysit-pr skill around it.
+  pr_size_limits:
+    status: waived
+    reason: The repository sets no PR size limit. The owner splits work into small PRs by hand.
+  merge_queue:
+    status: n/a
+    reason: One owner merges one PR at a time, so there is no queue to order.
+  risk_tier_automerge:
+    status: waived
+    reason: Every PR merges through bun run pr merge once its checks pass. There are no risk tiers and GitHub auto-merge is off.
+  protected_main:
+    status: waived
+    reason: main has no branch protection or ruleset. bun run pr merge waits for green checks, but GitHub does not enforce it.
+  secret_scanning:
+    status: waived
+    reason: gitleaks checks staged files before each commit, and CI runs it on each PR and each push to main. GitHub secret scanning and push protection are off.
+  codeql_sast: adopted
+  dep_automation: adopted
+  dep_min_age: adopted
+  ci_security_lint: adopted
+  oidc_ci:
+    status: waived
+    reason: The deploy to Cloudflare uses an API token stored as a GitHub secret. Wrangler has no OIDC exchange for GitHub Actions.
+  security_agent_loop: adopted
+  worktree_parallel: adopted
+  cloud_agent_vm: adopted
+  mcp_config: adopted
+  friction_log:
+    status: waived
+    reason: The repository keeps no friction log or learnings file yet.
+  flake_hunter:
+    status: waived
+    reason: The flake hunt, bun tools/journeys/run.ts --hunt 20, runs by hand. No scheduled job runs it.
+  gardener_bots: adopted
+  factory_observability:
+    status: waived
+    reason: The repository records no agent spend, CI timing or quality signals.
 # The static analysis engine that .github/workflows/sast.yml runs. This repository is
 # public, so auto runs CodeQL.
 sast: auto
@@ -43,3 +124,8 @@ budgets:
 deploy:
   command: [bun, tools/cloudflare-deploy.ts]
   url: https://eggers.dev
+# clutch worktree new makes a checkout here, the same folder that
+# docs/contributing/setup/worktrees.md uses by hand.
+worktree:
+  root: ../eggers-dev.worktrees
+  setup: ['mise trust --quiet', 'mise exec -- bun install']
