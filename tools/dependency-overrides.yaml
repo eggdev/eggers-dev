@@ -15,10 +15,12 @@
 
 - package: cross-spawn
   reason: >-
-    Pins 7.1.0, above GHSA-ghv9-86vm-4v8m (command injection on Windows when
-    spawning batch files, in cross-spawn 7.0.x). Expo's tooling, the React
-    Native debugger and eslint ask for ^7.0.6. 7.1.0 is the newest release past
-    the 3-day minimumReleaseAge.
+    Pins 7.1.2, above GHSA-ghv9-86vm-4v8m (command injection on Windows when
+    spawning batch files, in cross-spawn 7.0.x) and GHSA-w3gc-668g-rf8f
+    (command injection on Windows when the command is not a plain program name
+    or path, below 7.1.1). Expo's tooling, the React Native debugger and eslint
+    ask for ^7.0.6. 7.1.2 is the newest 7.x release past the 3-day
+    minimumReleaseAge.
   revisit: Every package that pulls cross-spawn asks for 7.1 or later.
 
 - package: glob

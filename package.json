@@ -52,7 +52,7 @@
     "@cloudflare/vite-plugin": {
       "ws": "8.23.0"
     },
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.2",
     "glob": "14.0.6",
     "image-size": "2.0.4",
     "lightningcss": "1.30.1",
