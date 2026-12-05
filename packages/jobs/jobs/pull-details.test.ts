@@ -35,6 +35,26 @@ const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 const platform = { id: '101', title: 'Platform Engineer', place: 'Oslo', html: '<p>Run it.</p>' };
 const data = { id: '102', title: 'Data Engineer', place: 'Remote', html: '<p>Keep it.</p>' };
 
+test('an unreadable source link refuses the save before creating a job', async () => {
+  const boards = fakeBoards();
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const refusal = yield* act(addJobServer, {
+        id: 'j1',
+        url: 'https://careers.fernwick.example/platform',
+        readUrl: 'https://job-boards.greenhouse.io/fernwick',
+        title: 'Platform Engineer',
+        read: true,
+        at: nextAt(),
+      }).pipe(Effect.flip);
+      return { refusal, jobs: (yield* readJobs(yield* Database, org)).jobs };
+    }).pipe(Effect.provide(JobsTest(boards))),
+  );
+  expect(result.refusal).toMatchObject({ code: 'invalid-value' });
+  expect(result.jobs).toHaveLength(0);
+  expect(boards.reads.size).toBe(0);
+});
+
 test('a pull and a read of one posting keep the time it went up and the details its board gives', async () => {
   const boards = fakeBoards();
   boards.answer(
@@ -59,7 +79,8 @@ test('a pull and a read of one posting keep the time it went up and the details 
       });
       yield* act(addJobServer, {
         id: 'j1',
-        url: 'https://boards.greenhouse.io/fernwick/jobs/101',
+        url: 'https://careers.fernwick.example/platform',
+        readUrl: 'https://job-boards.greenhouse.io/fernwick/jobs/101',
         read: true,
         at: nextAt(),
       });
@@ -83,6 +104,8 @@ test('a pull and a read of one posting keep the time it went up and the details 
     pay: '€80K – €100K',
   });
   expect(byCompany.get('fernwick')).toMatchObject({
+    url: 'https://careers.fernwick.example/platform',
+    postingKey: 'greenhouse:fernwick:101',
     postedAt: '2026-11-18T13:30:00.000Z',
     closesAt: '2027-01-05T07:45:00.000Z',
     department: 'Engineering',

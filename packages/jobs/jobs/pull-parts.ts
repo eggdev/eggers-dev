@@ -22,7 +22,7 @@ import { Effect } from 'effect';
  * The fields of a job that a board gives, as the job keeps them: the text,
  * and the details the board gives, such as the time it went up and the pay.
  */
-function boardFields(posting: Posting, fallbackUrl: string) {
+export function boardFields(posting: Posting, fallbackUrl: string) {
   return {
     title: posting.title,
     place: posting.place,

@@ -1,6 +1,6 @@
 import { Actors } from '@repo/identity/service/actors';
 import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
-import { boardOf, boardUrlOf, problemSentences } from '@repo/jobs/contract/boards';
+import { boardOf, boardUrlOf, postingUrlOf, problemSentences } from '@repo/jobs/contract/boards';
 import { readBoardOpenings } from '@repo/jobs/contract/jobs';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { defineRoute } from '@repo/sync/service/routes';
@@ -36,9 +36,7 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
             department,
             workplace,
             postedAt,
-            url:
-              link ||
-              `${url}/${board.provider === 'greenhouse' ? 'jobs/' : ''}${encodeURIComponent(id)}`,
+            url: link || postingUrlOf(board, id),
           })),
       };
       return HttpServerResponse.jsonUnsafe(body, { headers });

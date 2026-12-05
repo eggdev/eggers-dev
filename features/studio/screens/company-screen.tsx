@@ -1,6 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { CompanyOpeningsTable } from '@features/studio/components/company-openings-table';
 import type { CompanyOpeningRow } from '@features/studio/components/company-openings-table';
+import { savedOpeningRows } from '@features/studio/components/company-openings-table.model';
 import { timeLabel } from '@features/studio/components/job-parts';
 import { externalLink } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
@@ -8,10 +9,12 @@ import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
-import { boardOf, postingKeyOf } from '@repo/jobs/contract/boards';
+import { boardOf } from '@repo/jobs/contract/boards';
+import { jobRecord } from '@repo/jobs/contract/jobs';
 import type { Job } from '@repo/jobs/contract/jobs';
 import type { StudioCompany } from '@repo/jobs/ui/studio-companies';
 import { useDisplayClock } from '@repo/sync/ui/clock';
+import { useRecords } from '@repo/sync/ui/sync-provider';
 import { View } from 'react-native';
 
 export type BoardResult = {
@@ -35,23 +38,21 @@ function trackedRows(jobs: ReadonlyArray<Job>, now: number): Array<CompanyOpenin
     }));
 }
 
-function openingRows(
-  jobs: ReadonlyArray<Job>,
+function companyOpenings(
+  company: StudioCompany,
   live: BoardOpenings | null,
   boardUrl: string,
+  jobs: ReadonlyArray<Job>,
   now: number,
 ) {
   const board = boardOf(boardUrl);
-  if (!live || !board) {
-    return trackedRows(jobs, now);
+  if (!board) {
+    return { openings: trackedRows(company.jobs, now) };
   }
-  const saved = new Map(
-    jobs.filter((job) => job.postingKey).map((job) => [job.postingKey, job.id]),
-  );
-  return live.openings.map((opening) => ({
-    ...opening,
-    studioJobId: saved.get(postingKeyOf(board, opening.id)),
-  }));
+  return {
+    openings: live ? savedOpeningRows(board, live.openings, jobs) : trackedRows(company.jobs, now),
+    source: { board, company: company.name },
+  };
 }
 
 function Openings({
@@ -66,8 +67,10 @@ function Openings({
   readonly refresh: () => void;
 }) {
   const now = useDisplayClock();
+  const jobs = useRecords(jobRecord);
   const { live, status } = result;
-  const rows = openingRows(company.jobs, live, boardUrl, now);
+  const table = companyOpenings(company, live, boardUrl, jobs, now);
+  const rows = table.openings;
   const pending = Boolean(boardUrl && status === 'loading');
   const loading = pending && !live && rows.length === 0;
   function unavailableMessage() {
@@ -105,7 +108,7 @@ function Openings({
             </Text>
           ) : null}
           {pending && !live ? (
-            <Text role="status" tone="muted">
+            <Text role="status" variant="caption" tone="muted">
               Showing tracked openings while the board loads.
             </Text>
           ) : null}
@@ -122,7 +125,7 @@ function Openings({
               tone="muted"
             >{`From ${company.board?.provider} · Checked ${timeLabel(live.checkedAt)}`}</Text>
           ) : null}
-          {rows.length > 0 ? <CompanyOpeningsTable openings={rows} /> : null}
+          {rows.length > 0 ? <CompanyOpeningsTable {...table} /> : null}
           {live && status !== 'failed' && rows.length === 0 ? (
             <Text tone="muted">The employer currently lists no openings on this board.</Text>
           ) : null}

@@ -112,7 +112,9 @@ Opening a company reads its Greenhouse, Lever or Ashby board through the
 owner-only `GET /studio/boards/openings` route. The API validates the board
 address and fetches the provider's fixed API host. It returns the current
 listings and their publication dates independently of the owner's saved
-preferences. This read makes no changes to the Jobs inbox. Other employers
+preferences. **Add to Jobs** on an opening adds it at Found. Jobs reads the
+posting from its board, keeps the employer link and runs the usual fit rating.
+The opening then links to the same job through later stages. Other employers
 show their available career links and listed jobs from Studio. A failed
 board read keeps the tracked openings visible and offers a retry.
 

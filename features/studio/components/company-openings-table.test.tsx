@@ -7,6 +7,7 @@ import {
   matchingOpenings as match,
   openingChoices,
   openingsPage,
+  savedOpeningRows,
 } from '@features/studio/components/company-openings-table.model';
 import type { OpeningFilters } from '@features/studio/components/company-openings-table.model';
 import { StudioRouterProvider } from '@features/studio/components/studio-router';
@@ -29,6 +30,29 @@ const opening = (id: string, fields: Partial<CompanyOpeningRow> = {}): CompanyOp
 const now = Date.parse('2026-12-05T12:00:00Z');
 const matchingOpenings = (rows: ReadonlyArray<CompanyOpeningRow>, filters: OpeningFilters) =>
   match(rows, filters, now);
+
+test('saved openings match by board identity or a unique earlier link, including keyless jobs', () => {
+  const board = { provider: 'ashby', name: 'Fernwick', eu: false, postingId: '' } as const;
+  const careers = 'https://example.com/careers';
+  const rows = ['1', '2', '3', '4', '5'].map((id) =>
+    opening(id, id >= '4' ? { url: careers } : {}),
+  );
+  const jobs = [
+    { id: 'tracked', postingKey: 'ashby:fernwick:1', url: careers },
+    { id: 'alias', postingKey: '', url: opening('1').url },
+    { id: 'feed', postingKey: 'hn:42', url: opening('2').url },
+    { id: 'linked', postingKey: '', url: 'https://jobs.ashbyhq.com/FERNWICK/3?source=studio' },
+    { id: 'other-board', postingKey: 'ashby:another:4', url: careers },
+    { id: 'generic', postingKey: '', url: careers },
+  ];
+  expect(savedOpeningRows(board, rows, jobs).map((row) => row.studioJobId)).toEqual([
+    'tracked',
+    'feed',
+    'linked',
+    undefined,
+    undefined,
+  ]);
+});
 
 test('listed periods use the publication time and unknown dates have their own filter', () => {
   const rows = [

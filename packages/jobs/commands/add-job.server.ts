@@ -1,4 +1,5 @@
-import { boardOf, isWebAddress, postingKeyOf } from '@repo/jobs/contract/boards';
+import { boardOf, isWebAddress, postingKeyOf, postingUrlOf } from '@repo/jobs/contract/boards';
+import type { Board } from '@repo/jobs/contract/boards';
 import { addJob } from '@repo/jobs/contract/jobs';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
@@ -23,6 +24,16 @@ function typedOf(input: {
   };
 }
 
+function linkProblem(url: string, readUrl: string | undefined, board: Board | undefined) {
+  if (url && !isWebAddress(url)) {
+    return 'The link is not a web address. Paste the whole link, with https://.';
+  }
+  if (readUrl && (!board?.postingId || readUrl !== postingUrlOf(board, board.postingId))) {
+    return 'Choose a posting on a supported company board.';
+  }
+  return null;
+}
+
 /**
  * Adds a job by hand. A link to one posting on a supported board makes a job
  * that the server reads after the commit; any other job holds what the owner
@@ -34,14 +45,13 @@ export const addJobServer = serverChange(addJob, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
       const { organizationId } = actor;
-      const url = input.url.trim();
-      if (url !== '' && !isWebAddress(url)) {
-        return yield* refuse(
-          'invalid-value',
-          'The link is not a web address. Paste the whole link, with https://.',
-        );
+      const readUrl = input.readUrl?.trim();
+      const url = input.url.trim() || readUrl || '';
+      const board = boardOf(readUrl || url);
+      const problem = linkProblem(url, readUrl, board);
+      if (problem) {
+        return yield* refuse('invalid-value', problem);
       }
-      const board = boardOf(url);
       const read = board !== undefined && board.postingId !== '';
       const typed = typedOf(input);
       if (!read && typed.company === '' && typed.title === '') {
@@ -85,7 +95,7 @@ export const addJobServer = serverChange(addJob, {
         yield* outbox.enqueue(
           db,
           readPosting,
-          { jobId: input.id },
+          { jobId: input.id, readUrl },
           {
             id: `jobs/read-posting:${organizationId}:${input.id}`,
             organizationId,

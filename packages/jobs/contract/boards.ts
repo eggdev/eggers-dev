@@ -30,8 +30,13 @@ export const providerNames: Record<Provider, string> = {
 /** The sentence that names the supported boards, for an error and a hint. */
 export const supportedBoards = 'Greenhouse, Lever or Ashby';
 
-/** A board name or a posting ID: letters, digits, dots, dashes and underscores. */
+/** A board name starts with a letter or digit. */
 const part = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u;
+
+/** A provider posting ID that stays one URL path segment. */
+export function isPostingId(id: string): boolean {
+  return id !== '.' && id !== '..' && /^[A-Za-z0-9._-]{1,100}$/u.test(id);
+}
 
 const hosts: Record<string, { readonly provider: Provider; readonly eu: boolean }> = {
   'boards.greenhouse.io': { provider: 'greenhouse', eu: false },
@@ -97,7 +102,7 @@ export function boardOf(link: string): Board | undefined {
   } else {
     postingId = path[1] ?? '';
   }
-  if (!part.test(name) || (postingId !== '' && !part.test(postingId))) {
+  if (!part.test(name) || (postingId !== '' && !isPostingId(postingId))) {
     return undefined;
   }
   return { ...known, name, postingId };
@@ -118,10 +123,18 @@ export function boardUrlOf(board: Board): string {
   }
 }
 
+/** The provider link that lets Jobs read one posting, including on employer-hosted careers sites. */
+export function postingUrlOf(board: Board, postingId: string): string {
+  return `${boardUrlOf(board)}/${board.provider === 'greenhouse' ? 'jobs/' : ''}${encodeURIComponent(postingId)}`;
+}
+
 /** The key of one posting: its provider, its board and its ID on that board. */
 export function postingKeyOf(board: Board, postingId: string): string {
   return `${board.provider}:${board.name.toLowerCase()}:${postingId}`;
 }
+
+/** Whether a posting key names a job board opening rather than a feed item. */
+export const isBoardKey = (key: string) => /^(?:greenhouse|lever|ashby):/u.test(key);
 
 /** Why a link cannot be watched, as a sentence, or undefined when it can. */
 export function boardLinkProblem(link: string): string | undefined {

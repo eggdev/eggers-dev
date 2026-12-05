@@ -1,4 +1,37 @@
 import type { CompanyOpeningRow } from '@features/studio/components/company-openings-table';
+import type { BoardOpening } from '@repo/jobs/contract/board-openings';
+import { boardOf, isBoardKey, postingKeyOf } from '@repo/jobs/contract/boards';
+import type { Board } from '@repo/jobs/contract/boards';
+import type { Job } from '@repo/jobs/contract/jobs';
+
+/** Match every stage in Jobs, including jobs added by URL before a board identity was known. */
+export function savedOpeningRows(
+  board: Board,
+  openings: ReadonlyArray<BoardOpening>,
+  jobs: ReadonlyArray<Pick<Job, 'id' | 'postingKey' | 'url'>>,
+): Array<CompanyOpeningRow> {
+  const saved = new Map<string, string>();
+  const byUrl = new Map<string, string | null>();
+  for (const opening of openings) {
+    // Some employers use the same careers URL for several openings.
+    byUrl.set(opening.url, byUrl.has(opening.url) ? null : postingKeyOf(board, opening.id));
+  }
+  for (const job of jobs) {
+    if (isBoardKey(job.postingKey)) {
+      saved.set(job.postingKey, job.id);
+    } else if (job.url) {
+      const linked = boardOf(job.url);
+      const key = linked ? postingKeyOf(linked, linked.postingId) : byUrl.get(job.url);
+      if (key && !saved.has(key)) {
+        saved.set(key, job.id);
+      }
+    }
+  }
+  return openings.map((opening) => ({
+    ...opening,
+    studioJobId: saved.get(postingKeyOf(board, opening.id)),
+  }));
+}
 
 export const openingOrders = [
   { value: 'newest', label: 'Newest listed' },
