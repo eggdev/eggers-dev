@@ -50,7 +50,9 @@ function companyOpenings(
     return { openings: trackedRows(company.jobs, now) };
   }
   return {
-    openings: live ? savedOpeningRows(board, live.openings, jobs) : trackedRows(company.jobs, now),
+    openings: live
+      ? savedOpeningRows(company.name, board, live.openings, jobs)
+      : trackedRows(company.jobs, now),
     source: { board, company: company.name },
   };
 }

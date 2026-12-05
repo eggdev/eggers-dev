@@ -1,5 +1,3 @@
-import { isBoardKey } from '@repo/jobs/contract/boards';
-
 /**
  * One posting shows once, however many sources find it. A posting on a job
  * board has its board key, `<provider>:<board>:<posting ID>`, and two jobs
@@ -11,6 +9,9 @@ import { isBoardKey } from '@repo/jobs/contract/boards';
  * the same title, such as one job in two cities, keep their own keys and
  * both show.
  */
+
+/** Whether a posting key names a posting on a job board. */
+export const isBoardKey = (key: string) => /^(?:greenhouse|lever|ashby):/u.test(key);
 
 /** Endings of a company name that do not tell two companies apart. */
 const companyEndings =

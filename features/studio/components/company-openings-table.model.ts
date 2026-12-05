@@ -1,36 +1,56 @@
 import type { CompanyOpeningRow } from '@features/studio/components/company-openings-table';
 import type { BoardOpening } from '@repo/jobs/contract/board-openings';
-import { boardOf, isBoardKey, postingKeyOf } from '@repo/jobs/contract/boards';
+import { boardOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
+import { isBoardKey, nameKeyOf } from '@repo/jobs/contract/dedupe';
 import type { Job } from '@repo/jobs/contract/jobs';
+
+/** A null entry means that this clue alone cannot identify a record. */
+function indexUnique(index: Map<string, string | null>, clue: string, id: string | null) {
+  if (clue) {
+    index.set(clue, index.has(clue) ? null : id);
+  }
+}
 
 /** Match every stage in Jobs, including jobs added by URL before a board identity was known. */
 export function savedOpeningRows(
+  company: string,
   board: Board,
   openings: ReadonlyArray<BoardOpening>,
-  jobs: ReadonlyArray<Pick<Job, 'id' | 'postingKey' | 'url'>>,
+  jobs: ReadonlyArray<Pick<Job, 'id' | 'postingKey' | 'url' | 'company' | 'title'>>,
 ): Array<CompanyOpeningRow> {
   const saved = new Map<string, string>();
   const byUrl = new Map<string, string | null>();
-  for (const opening of openings) {
-    // Some employers use the same careers URL for several openings.
-    byUrl.set(opening.url, byUrl.has(opening.url) ? null : postingKeyOf(board, opening.id));
+  const byName = new Map<string, string | null>();
+  const jobsByName = new Map<string, string | null>();
+  const candidates = openings.map((opening) => ({
+    opening,
+    key: postingKeyOf(board, opening.id),
+    name: nameKeyOf(company, opening.title),
+  }));
+  for (const { opening, key, name } of candidates) {
+    indexUnique(byUrl, opening.url, key);
+    indexUnique(byName, name, key);
   }
   for (const job of jobs) {
     if (isBoardKey(job.postingKey)) {
       saved.set(job.postingKey, job.id);
-    } else if (job.url) {
+    } else {
       const linked = boardOf(job.url);
-      const key = linked ? postingKeyOf(linked, linked.postingId) : byUrl.get(job.url);
+      const key = linked?.postingId ? postingKeyOf(linked, linked.postingId) : byUrl.get(job.url);
+      // A job already linked to one posting cannot claim another one by title.
+      indexUnique(jobsByName, nameKeyOf(job.company, job.title), key ? null : job.id);
       if (key && !saved.has(key)) {
         saved.set(key, job.id);
       }
     }
   }
-  return openings.map((opening) => ({
-    ...opening,
-    studioJobId: saved.get(postingKeyOf(board, opening.id)),
-  }));
+  return candidates.map(({ opening, key, name }) => {
+    const legacyJob = jobsByName.get(name);
+    const matchByName = byName.get(name) === key && legacyJob !== null;
+    const studioJobId = saved.get(key) ?? (matchByName ? legacyJob : undefined);
+    return { ...opening, studioJobId: studioJobId ?? undefined, matchByName };
+  });
 }
 
 export const openingOrders = [

@@ -133,9 +133,6 @@ export function postingKeyOf(board: Board, postingId: string): string {
   return `${board.provider}:${board.name.toLowerCase()}:${postingId}`;
 }
 
-/** Whether a posting key names a job board opening rather than a feed item. */
-export const isBoardKey = (key: string) => /^(?:greenhouse|lever|ashby):/u.test(key);
-
 /** Why a link cannot be watched, as a sentence, or undefined when it can. */
 export function boardLinkProblem(link: string): string | undefined {
   if (link.trim() === '') {

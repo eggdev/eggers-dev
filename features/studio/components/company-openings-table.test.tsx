@@ -28,11 +28,11 @@ const opening = (id: string, fields: Partial<CompanyOpeningRow> = {}): CompanyOp
 });
 
 const now = Date.parse('2026-12-05T12:00:00Z');
+const board = { provider: 'ashby', name: 'Fernwick', eu: false, postingId: '' } as const;
 const matchingOpenings = (rows: ReadonlyArray<CompanyOpeningRow>, filters: OpeningFilters) =>
   match(rows, filters, now);
 
 test('saved openings match by board identity or a unique earlier link, including keyless jobs', () => {
-  const board = { provider: 'ashby', name: 'Fernwick', eu: false, postingId: '' } as const;
   const careers = 'https://example.com/careers';
   const rows = ['1', '2', '3', '4', '5'].map((id) =>
     opening(id, id >= '4' ? { url: careers } : {}),
@@ -44,14 +44,71 @@ test('saved openings match by board identity or a unique earlier link, including
     { id: 'linked', postingKey: '', url: 'https://jobs.ashbyhq.com/FERNWICK/3?source=studio' },
     { id: 'other-board', postingKey: 'ashby:another:4', url: careers },
     { id: 'generic', postingKey: '', url: careers },
-  ];
-  expect(savedOpeningRows(board, rows, jobs).map((row) => row.studioJobId)).toEqual([
+  ].map((job) => ({ ...job, company: '', title: '' }));
+  expect(savedOpeningRows('Fernwick', board, rows, jobs).map((row) => row.studioJobId)).toEqual([
     'tracked',
     'feed',
     'linked',
     undefined,
     undefined,
   ]);
+});
+
+test('typed and feed jobs keep their existing records through a unique company and title match', () => {
+  const rows = [
+    opening('senior', { title: 'Senior Front End Engineer' }),
+    opening('data', { title: 'Data Engineer' }),
+    opening('design', { title: 'Designer' }),
+  ];
+  const jobs = [
+    {
+      id: 'typed',
+      company: 'Fernwick, Inc.',
+      title: 'Sr. Front-end Engineer',
+      postingKey: '',
+      url: '',
+    },
+    {
+      id: 'feed',
+      company: 'FERNWICK',
+      title: 'data engineer',
+      postingKey: 'hn:42',
+      url: 'https://news.ycombinator.com/item?id=42',
+    },
+    { id: 'other', company: 'Other Company', title: 'Designer', postingKey: '', url: '' },
+  ];
+  const saved = savedOpeningRows('Fernwick', board, rows, jobs);
+  expect(saved.map((row) => row.studioJobId)).toEqual(['typed', 'feed', undefined]);
+  expect(saved[2]?.matchByName).toBe(true);
+});
+
+test('distinct posting IDs, a previous board link and ambiguous old titles cannot claim a different opening', () => {
+  const rows = [
+    opening('london', { title: 'Engineer', place: 'London' }),
+    opening('paris', { title: 'Engineer', place: 'Paris' }),
+    opening('design', { title: 'Designer' }),
+    opening('data', { title: 'Data Lead' }),
+  ];
+  const jobs = [
+    { id: 'london-job', title: 'Engineer', postingKey: 'ashby:fernwick:london', url: '' },
+    { id: 'old-engineer', title: 'Engineer', postingKey: 'hn:1', url: '' },
+    {
+      id: 'elsewhere',
+      title: 'Designer',
+      postingKey: '',
+      url: 'https://jobs.ashbyhq.com/fernwick/closed-design',
+    },
+    { id: 'lead-1', title: 'Data Lead', postingKey: '', url: '' },
+    { id: 'lead-2', title: 'Data Lead', postingKey: 'hn:2', url: '' },
+  ].map((job) => ({ ...job, company: 'Fernwick' }));
+  const saved = savedOpeningRows('Fernwick', board, rows, jobs);
+  expect(saved.map((row) => row.studioJobId)).toEqual([
+    'london-job',
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(saved.every((row) => !row.matchByName)).toBe(true);
 });
 
 test('listed periods use the publication time and unknown dates have their own filter', () => {

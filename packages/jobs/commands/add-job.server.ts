@@ -1,11 +1,15 @@
 import { boardOf, isWebAddress, postingKeyOf, postingUrlOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
+import { jobIndexOf } from '@repo/jobs/contract/dedupe';
+import type { Keyed } from '@repo/jobs/contract/dedupe';
 import { addJob } from '@repo/jobs/contract/jobs';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { undismissPosting } from '@repo/jobs/repo/dismissed';
 import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
+import { jobKeysOf } from '@repo/jobs/repo/sources';
 import { serverChange } from '@repo/sync/commands/server-change.server';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
@@ -34,6 +38,20 @@ function linkProblem(url: string, readUrl: string | undefined, board: Board | un
   return null;
 }
 
+function holdsPosting(
+  db: DrizzleDatabase,
+  organizationId: string,
+  posting: Keyed,
+  matchByName: boolean,
+) {
+  if (matchByName) {
+    return jobKeysOf(db, organizationId).pipe(
+      Effect.map((jobs) => jobIndexOf(jobs).holds(posting)),
+    );
+  }
+  return findJobByPosting(db, organizationId, posting.postingKey).pipe(Effect.map(Boolean));
+}
+
 /**
  * Adds a job by hand. A link to one posting on a supported board makes a job
  * that the server reads after the commit; any other job holds what the owner
@@ -59,7 +77,14 @@ export const addJobServer = serverChange(addJob, {
       }
       const postingKey = read ? postingKeyOf(board, board.postingId) : '';
       if (postingKey !== '') {
-        if (yield* findJobByPosting(db, organizationId, postingKey)) {
+        if (
+          yield* holdsPosting(
+            db,
+            organizationId,
+            { ...typed, postingKey },
+            Boolean(readUrl && input.matchByName),
+          )
+        ) {
           return yield* refuse('invalid-value', 'This job is in your list already.');
         }
         yield* undismissPosting(db, organizationId, postingKey);

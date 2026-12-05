@@ -28,6 +28,7 @@ import { Platform, View } from 'react-native';
 
 export type CompanyOpeningRow = BoardOpening & {
   readonly studioJobId?: string;
+  readonly matchByName?: boolean;
 };
 
 type OpeningSource = { readonly board: Board; readonly company: string };
@@ -91,6 +92,7 @@ function OpeningAction({ opening, source }: { opening: CompanyOpeningRow; source
       place: opening.place,
       url: url ?? readUrl,
       readUrl,
+      matchByName: opening.matchByName,
       read: true,
     });
   };

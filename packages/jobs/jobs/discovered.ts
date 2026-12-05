@@ -1,5 +1,6 @@
 import type { Board } from '@repo/jobs/contract/boards';
 import { postingKeyOf } from '@repo/jobs/contract/boards';
+import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import type { SourceId } from '@repo/jobs/contract/sources';
@@ -9,7 +10,6 @@ import { dismissedAmong } from '@repo/jobs/repo/dismissed';
 import { jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
 import type { JobRow, SourceRow } from '@repo/jobs/repo/schema';
 import { findSource, jobKeysOf, saveSource, sourceChange } from '@repo/jobs/repo/sources';
-import { jobIndexOf } from '@repo/jobs/service/dedupe';
 import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
 import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';

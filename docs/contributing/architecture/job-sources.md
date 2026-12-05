@@ -19,7 +19,7 @@ them is [the owner reviews jobs](./owner-reviews-jobs.md).
   posting, from any source. A job with no board key, a Hacker News comment or
   an X post with no board link, or a job the owner typed, is matched by its
   company and title in a normal form, and a board posting is matched by name
-  against those jobs too. `jobIndexOf` in `packages/jobs/service/dedupe.ts`
+  against those jobs too. `jobIndexOf` in `packages/jobs/contract/dedupe.ts`
   holds the rule. Two postings of one board with one title, such as one job
   in two cities, keep their own keys.
 - **A deleted job stays gone.** Each found job has a posting key, so
@@ -114,7 +114,9 @@ address and fetches the provider's fixed API host. It returns the current
 listings and their publication dates independently of the owner's saved
 preferences. **Add to Jobs** on an opening adds it at Found. Jobs reads the
 posting from its board, keeps the employer link and runs the usual fit rating.
-The opening then links to the same job through later stages. Other employers
+The opening then links to the same job through later stages. An opening also
+links to an earlier manual or feed job when its company and title identify a
+single match. Separate board listings with the same title keep their own IDs. Other employers
 show their available career links and listed jobs from Studio. A failed
 board read keeps the tracked openings visible and offers a retry.
 

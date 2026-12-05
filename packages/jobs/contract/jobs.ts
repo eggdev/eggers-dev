@@ -305,6 +305,7 @@ export const addJob = command('jobs/add-job', {
     id: 'new-id',
     url: link,
     readUrl: optional(link),
+    matchByName: optional('boolean'),
     read: 'boolean',
     company: optional(companyName),
     title: optional(text({ max: jobsLimits.title })),

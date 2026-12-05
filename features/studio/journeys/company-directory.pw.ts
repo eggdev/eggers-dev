@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 
 import { expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { companiesOf } from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
@@ -45,6 +46,15 @@ const openings = [
     postedAt: '',
   },
 ].map((row) => ({ ...row, place: 'London', url: `${boardUrl}/${row.id}` }));
+
+async function openEmployer(page: Page) {
+  await page.getByLabel('Search companies').fill(employer.domain);
+  await page
+    .getByRole('list', { name: 'Company directory' })
+    .getByText(employer.name, { exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: employer.name, exact: true })).toBeVisible();
+}
 
 test('open an organization from the sidebar or phone tabs and browse its current jobs', async ({
   page,
@@ -206,6 +216,37 @@ test('an employer from Studio links its tracked opening back to the saved job', 
   await expect(page).toHaveURL(jobUrl);
 });
 
+test('a board opening links to the application the owner previously entered by hand', async ({
+  page,
+  baseURL,
+}) => {
+  await ownOrganization(page.context(), baseURL);
+  await page.route('**/studio/boards/openings?**', (route) =>
+    route.fulfill({ json: { openings, checkedAt: '2026-12-05T12:00:00Z' } }),
+  );
+  await page.goto('/studio/jobs/add');
+  await page.getByLabel('Title', { exact: true }).fill('Sr. Engineer');
+  await page.getByLabel('Company', { exact: true }).fill(employer.name);
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sr. Engineer' })).toBeVisible();
+  const original = page.url();
+  await page.getByLabel('Stage', { exact: true }).selectOption({ label: 'Applied' });
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Places' })
+    .getByRole('link', { name: 'Companies', exact: true })
+    .click();
+  await openEmployer(page);
+  const row = page
+    .getByRole('table', { name: 'Company openings' })
+    .getByRole('row', { name: /Senior Engineer/u });
+  await expect(row).toContainText('In Jobs');
+  await expect(row.getByRole('button', { name: /^Add to Jobs\b/u })).toHaveCount(0);
+  await row.getByRole('link', { name: 'Senior Engineer', exact: true }).click();
+  await expect(page).toHaveURL(original);
+  await expect(page.getByLabel('Stage', { exact: true })).toHaveValue('Applied');
+});
+
 test('add a live company opening to Jobs and keep its tracking state when returning', async ({
   page,
   baseURL,
@@ -223,16 +264,8 @@ test('add a live company opening to Jobs and keep its tracking state when return
     reads++;
     await route.fulfill({ json: { openings: [opening], checkedAt: '2026-12-05T12:00:00Z' } });
   });
-  async function openEmployer() {
-    await page.getByLabel('Search companies').fill(employer.domain);
-    await page
-      .getByRole('list', { name: 'Company directory' })
-      .getByText(employer.name, { exact: true })
-      .click();
-    await expect(page.getByRole('heading', { name: employer.name, exact: true })).toBeVisible();
-  }
   await page.goto('/studio/companies');
-  await openEmployer();
+  await openEmployer(page);
   const companyUrl = page.url();
   const row = page
     .getByRole('table', { name: 'Company openings' })
@@ -285,7 +318,7 @@ test('add a live company opening to Jobs and keep its tracking state when return
   await expect(page.getByLabel('How I applied', { exact: true })).toHaveValue('referral');
 
   await places.getByRole('link', { name: 'Companies', exact: true }).click();
-  await openEmployer();
+  await openEmployer(page);
   await expect(page).toHaveURL(companyUrl);
   await expect(title).toHaveAttribute('href', jobHref);
   await expect(add).toHaveCount(0);

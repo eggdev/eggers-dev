@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "bfd12461a035d73d",
+  "digest": "227b53ab5f153fff",
   "since": "7fd9121954f5c88d",
   "breaks": [],
   "records": [
@@ -1879,6 +1879,10 @@
           }
         },
         "id": "new-id",
+        "matchByName": {
+          "kind": "optional",
+          "of": "boolean"
+        },
         "place": {
           "kind": "optional",
           "of": {
