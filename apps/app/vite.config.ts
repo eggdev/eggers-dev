@@ -78,6 +78,10 @@ export default defineConfig({
         target: `http://127.0.0.1:${api.port || '80'}`,
         headers: { host: api.host },
       },
+      '/studio/boards': {
+        target: `http://127.0.0.1:${api.port || '80'}`,
+        headers: { host: api.host },
+      },
     },
   },
   build: {

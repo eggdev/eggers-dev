@@ -11,6 +11,11 @@ export function syncUrl(): string {
   return url.href;
 }
 
+/** Studio HTTP reads use the same origin as the web app. */
+export function studioApiPath(path: string): string {
+  return path;
+}
+
 /** A browser sends its cookies, and can set no header on a socket. */
 export function socketHeaders(): Readonly<Record<string, string>> | undefined {
   return undefined;

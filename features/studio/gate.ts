@@ -6,7 +6,8 @@
 export const studioPaths = {
   home: '/studio',
   jobs: '/studio/jobs',
-  companies: '/studio/jobs/companies',
+  companies: '/studio/companies',
+  company: (id: string) => `/studio/companies/${encodeURIComponent(id)}` as const,
   /** The watched companies and the preferences. */
   watching: '/studio/jobs/watching',
   /** The form that adds a job by hand. */
@@ -47,7 +48,9 @@ export type StudioHref =
       | 'credentials'
       | 'importWork'
       | 'profile']
-  | ReturnType<(typeof studioPaths)['jobsAt' | 'job' | 'project' | 'role' | 'importToRole']>;
+  | ReturnType<
+      (typeof studioPaths)['jobsAt' | 'job' | 'company' | 'project' | 'role' | 'importToRole']
+    >;
 
 /**
  * The one way into the studio, at Home. The studio needs nothing before its

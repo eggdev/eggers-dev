@@ -1,53 +1,40 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { searchWords } from '@features/studio/components/jobs-list';
-import { detailColumn, externalLink } from '@features/studio/components/parts';
-import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
+import { detailColumn } from '@features/studio/components/parts';
+import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
-import { List } from '@repo/design-system/ui/list';
+import { Icon } from '@repo/design-system/ui/icon';
+import { List, ListLink } from '@repo/design-system/ui/list';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
-import type { Company } from '@repo/jobs/contract/companies';
-import { companyDirectory, directoryBoard } from '@repo/jobs/ui/company-directory';
+import { useStudioCompanies } from '@repo/jobs/ui/studio-companies';
+import type { StudioCompany } from '@repo/jobs/ui/studio-companies';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 const pageSize = 25;
-const back = { label: 'Jobs', href: studioPaths.jobs } as const;
-
-function CompanyRow({ company }: { readonly company: Company }) {
-  const { ExternalLink } = useStudioRouter();
-  const board = directoryBoard(company);
-  const boardUrl = webAddressOf(board?.url ?? '');
-  const careers = webAddressOf(company.careers);
+function CompanyRow({ company }: { readonly company: StudioCompany }) {
+  const { Link } = useStudioRouter();
   return (
-    <View role="listitem" className="border-t border-line py-3">
-      <Text role="heading" aria-level={2} variant="label">
-        {company.name}
-      </Text>
-      <View className="flex-row flex-wrap items-center gap-x-3">
-        {company.domain ? (
-          <ExternalLink href={`https://${company.domain}`} className={externalLink}>
-            {company.domain}
-          </ExternalLink>
+    <Link href={studioPaths.company(company.id)}>
+      <ListLink>
+        <View className="min-w-0 flex-1 gap-1">
+          <Text variant="label">{company.name}</Text>
+          {company.domain || company.board ? (
+            <Text variant="caption" tone="muted">
+              {company.domain || company.board?.provider}
+            </Text>
+          ) : null}
+        </View>
+        {company.watched ? (
+          <Text variant="caption" tone="muted">
+            Watching
+          </Text>
         ) : null}
-        {careers && careers !== boardUrl ? (
-          <ExternalLink href={careers} className={externalLink}>
-            Careers
-          </ExternalLink>
-        ) : null}
-        {board && boardUrl ? (
-          <ExternalLink href={boardUrl} className={externalLink}>
-            {`${board.provider} jobs`}
-          </ExternalLink>
-        ) : null}
-      </View>
-      {company.status === 'not-found' ? (
-        <Text variant="caption" tone="muted">
-          No careers page or job board on file.
-        </Text>
-      ) : null}
-    </View>
+        <Icon name="chevron-right" className="text-fg-muted" />
+      </ListLink>
+    </Link>
   );
 }
 
@@ -55,6 +42,7 @@ export function CompaniesScreen() {
   const { PlaceScreen } = useStudioRouter();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  const companyDirectory = useStudioCompanies();
   const words = searchWords(query);
   const matches =
     words.length === 0
@@ -70,7 +58,6 @@ export function CompaniesScreen() {
   return (
     <PlaceScreen
       title="Companies"
-      back={back}
       scrollKey="companies"
       contentClassName={detailColumn}
       footer={<AgentFooter placeholder="Ask about your jobs…" />}
@@ -90,7 +77,7 @@ export function CompaniesScreen() {
           autoComplete="off"
           autoCorrect={false}
         />
-        <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <View className="min-h-11 flex-row flex-wrap items-center justify-between gap-2">
           <Text variant="caption" tone="muted" role="status" className="tabular-nums">
             {total > pageSize ? `${start + 1}–${start + rows.length} of ${count}` : count}
           </Text>
@@ -112,7 +99,7 @@ export function CompaniesScreen() {
         {rows.length > 0 ? (
           <List variant="flush" aria-label="Company directory">
             {rows.map((company) => (
-              <CompanyRow key={`${company.name}/${company.domain}`} company={company} />
+              <CompanyRow key={company.id} company={company} />
             ))}
           </List>
         ) : (

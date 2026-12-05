@@ -17,6 +17,7 @@ export function StudioShell() {
         <Tabs>
           <Tabs.Screen name="index" />
           <Tabs.Screen name="jobs" />
+          <Tabs.Screen name="companies" />
           <Tabs.Screen name="bank" />
           <Tabs.Screen name="profile" />
           <StudioFrame />

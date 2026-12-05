@@ -9,7 +9,7 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
 | Part           | Cloudflare name           | Address                                                                         | Config                    |
 | -------------- | ------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
 | Web Worker     | `eggers-dev`              | Route `eggers.dev/*`                                                            | `apps/app/wrangler.jsonc` |
-| API Worker     | `eggers-dev-api`          | Routes `eggers.dev/sync*` and `eggers.dev/studio/chat*`                         | `apps/api/wrangler.jsonc` |
+| API Worker     | `eggers-dev-api`          | Routes `/sync*`, `/studio/chat*` and `/studio/boards/*` on eggers.dev           | `apps/api/wrangler.jsonc` |
 | Durable Object | class `Space`, one object | Reached only through the API Worker. It holds every table in its SQLite storage | `apps/api/src/space.ts`   |
 | Model          | Workers AI                | The binding `AI` of the API Worker, through AI Gateway `eggers-dev`             | `apps/api/wrangler.jsonc` |
 
@@ -22,7 +22,8 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
   actor, and refuses each other path. See
   [`read-public.ts`](../../../apps/app/lib/public-page/read-public.ts).
 - The browser opens the sync socket on the page's own origin, at
-  `eggers.dev/sync`, and posts to the Home chat at `eggers.dev/studio/chat`.
+  `eggers.dev/sync`, posts to the Home chat at `eggers.dev/studio/chat`, and reads company openings
+  at `eggers.dev/studio/boards/openings`.
   The API Worker's routes are more specific than `eggers.dev/*`, so each one reaches
   the API.
 - The API Worker sends each request to one Durable Object, the owner's space.
@@ -104,7 +105,7 @@ Access is the gate of the studio. The app has no sign-in screen. See
 - No application covers `eggers.dev/`, so the public page needs no sign-in.
   Its reads of the API go through the service binding, inside Cloudflare, so
   no Access application covers them.
-- `eggers.dev/studio` covers each path under it, `/studio/chat` included.
+- `eggers.dev/studio` covers each path under it, including the Home chat and board openings.
 - The API checks the token of Access on each socket and each call, with the
   three `ACCESS_` secrets below. It refuses a request with no valid token.
   A request through the service binding carries no token, so it reaches only

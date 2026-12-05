@@ -6,12 +6,20 @@ export const openingOrders = [
   { value: 'title', label: 'Title A–Z' },
 ] as const;
 
+export const listedPeriods = [
+  { value: '', label: 'Any date' },
+  { value: 'week', label: 'Last 7 days' },
+  { value: 'month', label: 'Last 30 days' },
+  { value: 'unknown', label: 'Date unknown' },
+] as const;
+
 type OpeningOrder = (typeof openingOrders)[number]['value'];
 export type OpeningFilters = {
   readonly keyword: string;
   readonly department: string;
   readonly workplace: string;
   readonly order: OpeningOrder;
+  readonly listed: (typeof listedPeriods)[number]['value'];
 };
 
 export const emptyOpeningFilters: OpeningFilters = {
@@ -19,6 +27,7 @@ export const emptyOpeningFilters: OpeningFilters = {
   department: '',
   workplace: '',
   order: 'newest',
+  listed: '',
 };
 
 const openingsPageSize = 25;
@@ -40,6 +49,7 @@ export function openingChoices(
 export function matchingOpenings(
   openings: ReadonlyArray<CompanyOpeningRow>,
   filters: OpeningFilters,
+  now: number,
 ): Array<CompanyOpeningRow> {
   const words = filters.keyword.toLowerCase().split(/\s+/u).filter(Boolean);
   return openings
@@ -47,7 +57,17 @@ export function matchingOpenings(
       const text = [opening.title, opening.place, opening.department, opening.workplace]
         .join(' ')
         .toLowerCase();
+      const listed = postedTime(opening.postedAt);
+      const when = filters.listed;
+      const inPeriod =
+        when === '' ||
+        (when === 'unknown'
+          ? listed === undefined
+          : listed !== undefined &&
+            listed <= now &&
+            listed >= now - (when === 'week' ? 7 : 30) * 86_400_000);
       return (
+        inPeriod &&
         words.every((word) => text.includes(word)) &&
         (!filters.department || opening.department.trim() === filters.department) &&
         (!filters.workplace || opening.workplace.trim() === filters.workplace)

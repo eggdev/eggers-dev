@@ -28,11 +28,12 @@ import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
+import { route } from '@repo/sync/contract/route';
 
 /**
  * The contract of jobs: the watched companies, the preferences, the jobs and
  * the state of the pull of job boards. Every record is private to the owner:
- * the package declares no route, so nothing of it reaches a public response.
+ * the board openings route also requires the owner's identity.
  * The commands take plain values and name each record by its ID.
  */
 
@@ -374,6 +375,13 @@ export const pullBoardsJob = job('jobs/pull-boards', { payload: { companyId: 'st
 /** Reads the one posting of a job that the owner added from a link. */
 export const readPostingJob = job('jobs/read-posting', { payload: { jobId: 'string' } });
 
+export const readBoardOpenings = route('jobs/read-board-openings', {
+  method: 'GET',
+  path: '/studio/boards/openings',
+  body: 'none',
+  says: 'The owner reads the current openings of one company from its job board.',
+});
+
 export const jobsContract = defineContract('jobs', {
   records: [
     watchedCompanyRecord,
@@ -417,5 +425,5 @@ export const jobsContract = defineContract('jobs', {
     readHackerNewsJob,
     readXJob,
   ],
-  routes: [],
+  routes: [readBoardOpenings],
 });

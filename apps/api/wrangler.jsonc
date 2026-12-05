@@ -19,6 +19,7 @@
     { "pattern": "eggers.dev/sync*", "zone_name": "eggers.dev" },
     // The Home chat of the studio.
     { "pattern": "eggers.dev/studio/chat*", "zone_name": "eggers.dev" },
+    { "pattern": "eggers.dev/studio/boards/*", "zone_name": "eggers.dev" },
   ],
   "vars": {
     "SYNC_ORIGINS": "https://eggers.dev",

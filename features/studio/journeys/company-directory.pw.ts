@@ -1,93 +1,199 @@
 /**
- * company-directory: The owner browses the collected companies from an empty Jobs screen and finds a company's hiring links.
+ * company-directory: Browse the Companies tab and inspect current openings on an employer's board.
  * Contract: docs/contributing/architecture/job-sources.md#the-company-list
- * Entry: Browse companies on `/studio/jobs`
- * Isolation and cleanup: a fresh dev organization, read-only. External links are inspected without contacting employers.
+ * Entry: Companies in the Studio sidebar or phone tab bar.
+ * Isolation and cleanup: a fresh dev organization. Board responses are fixed at the HTTP boundary.
  */
 import { readFileSync } from 'node:fs';
 
 import { expect } from '@playwright/test';
-import { boardUrlOf } from '@repo/jobs/contract/boards';
 import { companiesOf } from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
 
 const companies = companiesOf(readFileSync('packages/jobs/contract/companies.txt', 'utf-8'));
+const selected = companies.find(
+  (company) =>
+    company.status === 'board' && company.provider === 'ashby' && company.domain && company.careers,
+);
+if (selected?.status !== 'board') {
+  throw new Error('The directory journey needs a company with a readable board.');
+}
+const employer = selected;
+const boardUrl = `https://jobs.ashbyhq.com/${employer.board}`;
+const openings = [
+  {
+    id: 'senior',
+    title: 'Senior Engineer',
+    department: 'Engineering',
+    workplace: 'Remote',
+    postedAt: '2026-12-01T12:00:00Z',
+  },
+  {
+    id: 'designer',
+    title: 'Product Designer',
+    department: 'Design',
+    workplace: 'Hybrid',
+    postedAt: '2026-11-10T09:00:00Z',
+  },
+  {
+    id: 'support',
+    title: 'Support Engineer',
+    department: 'Support',
+    workplace: 'Remote',
+    postedAt: '',
+  },
+].map((row) => ({ ...row, place: 'London', url: `${boardUrl}/${row.id}` }));
 
-test('browse and search the shipped directory before watching a company', async ({
+test('open an organization from the sidebar or phone tabs and browse its current jobs', async ({
   page,
   baseURL,
 }) => {
   await ownOrganization(page.context(), baseURL);
+  let reads = 0;
+  await page.route('**/studio/boards/openings?**', async (route) => {
+    expect(new URL(route.request().url()).searchParams.get('url')).toBe(boardUrl);
+    reads++;
+    await route.fulfill({ json: { openings, checkedAt: '2026-12-05T12:00:00Z' } });
+  });
   await page.goto('/studio/jobs');
-  await expect(page.getByText('No jobs yet', { exact: true })).toBeVisible();
-  await page.getByText('Browse companies', { exact: true }).click();
-  await expect(page).toHaveURL(/\/studio\/jobs\/companies$/u);
+  const places = page.getByRole('navigation', { name: 'Places' });
+  const tab = places.getByRole('link', { name: 'Companies', exact: true });
+  await tab.click();
+  await expect(page).toHaveURL(/\/studio\/companies$/u);
+  await expect(tab).toHaveAttribute('aria-current', 'page');
   const list = page.getByRole('list', { name: 'Company directory' });
   const rows = list.getByRole('listitem');
-  await expect(rows.first()).toBeVisible();
-  const size = await rows.count();
-  expect(size).toBeLessThan(companies.length);
+  await expect(rows).toHaveCount(25);
   await expect(
-    page.getByText(`1–${size} of ${companies.length.toLocaleString('en-US')} companies`),
+    page.getByText(`1–25 of ${companies.length.toLocaleString('en-US')} companies`),
   ).toBeVisible();
-  await expect(rows.first().getByRole('heading')).toHaveText(companies[0].name);
+  const firstHref = await rows.first().getByRole('link').getAttribute('href');
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(rows.first().getByRole('heading')).toHaveText(companies[size].name);
-  await page.getByRole('button', { name: 'Previous' }).click();
-  await expect(rows.first().getByRole('heading')).toHaveText(companies[0].name);
-  await page.getByRole('button', { name: 'Next' }).click();
-
+  expect(await rows.first().getByRole('link').getAttribute('href')).not.toBe(firstHref);
+  await expect(page.getByText(/26–50 of/u)).toBeVisible();
   const search = page.getByLabel('Search companies', { exact: true });
-  for (const status of ['board', 'other-ats', 'careers-page', 'not-found'] as const) {
-    const company = companies.find((item) => item.status === status);
-    if (!company) {
-      continue;
-    }
-    await search.fill((company.domain || company.name).toUpperCase());
-    const row = rows.filter({
-      has: page.getByRole('heading', { name: company.name, exact: true }),
-    });
-    await expect(row).toBeVisible();
-    if (company.domain) {
-      await expect(row.getByRole('link', { name: company.domain, exact: true })).toHaveAttribute(
-        'href',
-        `https://${company.domain}`,
-      );
-    }
-    let board = '';
-    if (company.status === 'board') {
-      board = boardUrlOf({
-        provider: company.provider,
-        name: company.board,
-        eu: false,
-        postingId: '',
-      });
-    } else if (company.status === 'other-ats') {
-      board = company.url;
-    }
-    const jobsLink = row.getByRole('link', { name: / jobs$/u });
-    await expect(jobsLink).toHaveCount(board ? 1 : 0);
-    if (board) {
-      await expect(jobsLink).toHaveAttribute('href', board);
-    }
-    if (company.careers && company.careers !== board) {
-      await expect(row.getByRole('link', { name: 'Careers', exact: true })).toHaveAttribute(
-        'href',
-        company.careers,
-      );
-    }
-  }
-  await accessible(page, 'company search results');
-  await search.fill('this-company-does-not-exist.invalid');
+  await search.fill('no-company-here.invalid');
   await expect(page.getByText('No matching companies. Try another name or website.')).toBeVisible();
-  await expect(rows).toHaveCount(0);
-  await search.fill('');
-  await expect(rows.first().getByRole('heading')).toHaveText(companies[0].name);
+  await search.fill(employer.domain.toUpperCase());
+  await accessible(page, 'company directory search');
+  expect(reads).toBe(0);
+  await list.getByText(employer.name, { exact: true }).click();
+  await expect(page.getByRole('heading', { name: employer.name, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: employer.domain })).toHaveAttribute(
+    'href',
+    `https://${employer.domain}`,
+  );
+  await expect(page.getByRole('link', { name: 'Ashby jobs' })).toHaveAttribute('href', boardUrl);
+  if (employer.careers !== boardUrl) {
+    await expect(page.getByRole('link', { name: 'Careers', exact: true })).toHaveAttribute(
+      'href',
+      employer.careers,
+    );
+  }
+  const table = page.getByRole('table', { name: 'Company openings' });
+  const roles = table.getByRole('row').filter({ has: page.getByRole('cell') });
+  await expect(roles.first().getByRole('link')).toHaveText('Senior Engineer');
+  await expect(roles.last()).toContainText('Unknown');
+  await page.getByLabel('Sort openings').press('ArrowDown');
+  await expect(page.getByLabel('Sort openings')).toHaveValue('oldest');
+  await expect(roles.first().getByRole('link')).toHaveText('Product Designer');
+  await expect(roles.last().getByRole('link')).toHaveAttribute('href', `${boardUrl}/support`);
+  await page.getByLabel('Department', { exact: true }).press('ArrowDown');
+  await expect(page.getByLabel('Department', { exact: true })).toHaveValue('Design');
+  await expect(roles).toHaveCount(1);
+  await page.getByLabel('Workplace', { exact: true }).press('End');
+  await expect(page.getByLabel('Workplace', { exact: true })).toHaveValue('Remote');
+  await expect(page.getByText(/No openings match these filters/u)).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByLabel('Search openings').fill('engineer London');
+  await expect(roles).toHaveCount(2);
+  await page.getByLabel('Listed', { exact: true }).press('End');
+  await expect(page.getByLabel('Listed', { exact: true })).toHaveValue('unknown');
+  await expect(roles).toHaveCount(1);
+  await expect(roles.first()).toContainText('Support Engineer');
+  expect(reads).toBe(1);
+  await accessible(page, 'company profile with openings');
+  const detailUrl = page.url();
   await page.reload();
-  await expect(rows.first().getByRole('heading')).toHaveText(companies[0].name);
-  await page.goto('/studio/jobs/watching');
-  await page.getByText('Browse companies', { exact: true }).click();
-  await expect(rows.first().getByRole('heading')).toHaveText(companies[0].name);
+  await expect(roles).toHaveCount(3);
+  await places.getByRole('link', { name: /^Jobs\b/u }).click();
+  await tab.click();
+  await expect(page).toHaveURL(detailUrl);
+  await expect(roles).toHaveCount(3);
+});
+
+test('distinguish a board failure, a board with no openings and an employer without a feed', async ({
+  page,
+  baseURL,
+}) => {
+  await ownOrganization(page.context(), baseURL);
+  let available = false;
+  await page.route('**/studio/boards/openings?**', async (route) => {
+    await route.fulfill(
+      available
+        ? { json: { openings: [], checkedAt: '2026-12-05T12:00:00Z' } }
+        : { status: 502, json: { reason: 'The job board did not answer.' } },
+    );
+  });
+  await page.goto('/studio/jobs/companies');
+  await expect(page).toHaveURL(/\/studio\/companies$/u);
+  const list = page.getByRole('list', { name: 'Company directory' });
+  await page.getByLabel('Search companies').fill(employer.domain);
+  await list.getByText(employer.name, { exact: true }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'The job board is unavailable' }),
+  ).toBeVisible();
+  available = true;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    page.getByText('The employer currently lists no openings on this board.'),
+  ).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Places' })
+    .getByRole('link', { name: 'Companies' })
+    .click();
+  const other = companies.find(
+    (company) => company.status === 'other-ats' && company.provider === 'workday',
+  );
+  if (other?.status !== 'other-ats') {
+    throw new Error('The directory journey needs an external board.');
+  }
+  await page.getByLabel('Search companies').fill(other.domain);
+  await list.getByText(other.name, { exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Workday jobs' })).toHaveAttribute('href', other.url);
+  await expect(page.getByText('Studio has no tracked openings for this company.')).toBeVisible();
+  await page.goto('/studio/companies/does-not-exist');
+  await expect(page.getByText('This company could not be found in the directory.')).toBeVisible();
+});
+
+test('an employer from Studio links its tracked opening back to the saved job', async ({
+  page,
+  baseURL,
+}) => {
+  await ownOrganization(page.context(), baseURL);
+  await page.goto('/studio/jobs/add');
+  await page.getByLabel('Title', { exact: true }).fill('Transit planner');
+  await page.getByLabel('Company', { exact: true }).fill('Fernwick Transit Cooperative');
+  await page.getByRole('textbox', { name: 'Place', exact: true }).fill('Oslo');
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Transit planner' })).toBeVisible();
+  const jobUrl = page.url();
+  await page
+    .getByRole('navigation', { name: 'Places' })
+    .getByRole('link', { name: 'Companies' })
+    .click();
+  await page.getByLabel('Search companies').fill('Fernwick Transit');
+  await page
+    .getByRole('list', { name: 'Company directory' })
+    .getByText('Fernwick Transit Cooperative')
+    .click();
+  const row = page
+    .getByRole('table', { name: 'Company openings' })
+    .getByRole('row', { name: /Transit planner/u });
+  await expect(row).toContainText('Oslo');
+  await expect(row).toContainText('Unknown');
+  await row.getByRole('link').click();
+  await expect(page).toHaveURL(jobUrl);
 });

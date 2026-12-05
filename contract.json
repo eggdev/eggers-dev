@@ -2664,6 +2664,14 @@
       "says": "The server of the public page reads whether the public chat answers, to show or hide it."
     },
     {
+      "name": "jobs/read-board-openings",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/boards/openings",
+      "body": "none",
+      "says": "The owner reads the current openings of one company from its job board."
+    },
+    {
       "name": "profile/read-public",
       "contract": "profile",
       "method": "GET",

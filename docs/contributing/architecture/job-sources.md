@@ -103,18 +103,24 @@ name. Its header states its source and license.
 
 `packages/jobs/contract/companies.txt` lists about 1,600 tech companies, one
 a line: name, domain, status, provider, board, and careers page. Its header
-names the columns, the source and the rule. In Jobs and Watching, **Browse companies**
-opens the directory at `/studio/jobs/companies`. It reads the checked-in
-list, including companies whose careers page or board is unknown.
-The hourly pull reads the owner's watched boards, and the daily catalog
-reads `catalog.txt`.
+names the columns, the source and the rule. The **Companies** tab at
+`/studio/companies` joins this list with the owner's watched boards and
+employers from synced jobs. A board identifies a company across display-name
+changes. Jobs and Watching also link to the directory.
 
-- **Status.** `board` is a Greenhouse, Lever or Ashby board the studio can
-  read, by its board name. `other-ats` is a board of a provider the studio
-  cannot read yet, such as Workday, SmartRecruiters, Workable, Rippling,
-  BambooHR, Recruitee, Teamtailor, iCIMS or Lever's EU host, by its address.
-  `careers-page` is a careers page with no known board. `not-found` is
-  neither.
+Opening a company reads its Greenhouse, Lever or Ashby board through the
+owner-only `GET /studio/boards/openings` route. The API validates the board
+address and fetches the provider's fixed API host. It returns the current
+listings and their publication dates independently of the owner's saved
+preferences. This read makes no changes to the Jobs inbox. Other employers
+show their available career links and listed jobs from Studio. A failed
+board read keeps the tracked openings visible and offers a retry.
+
+- **Status.** `board` identifies a verified Greenhouse, Lever or Ashby board
+  by name. `other-ats` records a board URL from the employer's careers page.
+  Most of those boards, including Workday and iCIMS, open externally. The
+  live reader also supports the EU Lever host. `careers-page` records a
+  careers page alone and `not-found` means neither link was found.
 - **Source.** The company pages in the sitemap of swetierlist.com, a
   crowd-voted ranking site. It publishes no license. So the script takes
   only facts: the company name and its website. It never stores or shows a

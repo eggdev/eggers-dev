@@ -8,7 +8,7 @@ import type { Provider } from '@repo/jobs/contract/boards';
  * reads it.
  */
 
-/** The job boards of other providers, which the studio cannot read yet. Lever's EU host is one of them. */
+/** Board links stored by URL, including other providers and Lever's EU host. */
 export type OtherAts =
   | 'workday'
   | 'smartrecruiters'

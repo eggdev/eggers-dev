@@ -4,10 +4,11 @@ import { CompanyOpeningsTable } from '@features/studio/components/company-openin
 import type { CompanyOpeningRow } from '@features/studio/components/company-openings-table';
 import {
   emptyOpeningFilters,
-  matchingOpenings,
+  matchingOpenings as match,
   openingChoices,
   openingsPage,
 } from '@features/studio/components/company-openings-table.model';
+import type { OpeningFilters } from '@features/studio/components/company-openings-table.model';
 import { StudioRouterProvider } from '@features/studio/components/studio-router';
 import type { StudioRouter } from '@features/studio/components/studio-router';
 import { jobsClient } from '@repo/jobs/runtime/client';
@@ -23,6 +24,27 @@ const opening = (id: string, fields: Partial<CompanyOpeningRow> = {}): CompanyOp
   postedAt: '',
   url: `https://example.com/jobs/${id}`,
   ...fields,
+});
+
+const now = Date.parse('2026-12-05T12:00:00Z');
+const matchingOpenings = (rows: ReadonlyArray<CompanyOpeningRow>, filters: OpeningFilters) =>
+  match(rows, filters, now);
+
+test('listed periods use the publication time and unknown dates have their own filter', () => {
+  const rows = [
+    opening('recent', { postedAt: '2026-12-01' }),
+    opening('older', { postedAt: '2026-11-12' }),
+    opening('undated'),
+  ];
+  expect(
+    matchingOpenings(rows, { ...emptyOpeningFilters, listed: 'week' }).map((row) => row.id),
+  ).toEqual(['recent']);
+  expect(
+    matchingOpenings(rows, { ...emptyOpeningFilters, listed: 'month' }).map((row) => row.id),
+  ).toEqual(['recent', 'older']);
+  expect(
+    matchingOpenings(rows, { ...emptyOpeningFilters, listed: 'unknown' }).map((row) => row.id),
+  ).toEqual(['undated']);
 });
 
 const ids = (rows: ReadonlyArray<CompanyOpeningRow>) => rows.map((row) => row.id);
@@ -149,7 +171,7 @@ test('table controls page, sort, recover from empty filters, and reset paging on
     await live.change(() => button(live.container, 'Next page').click());
     expect(live.container.textContent).toContain('26–30 of 30 openings');
     await live.change(() => select(live.container, 'workplace', 'Hybrid'));
-    expect(live.container.textContent).toContain('1–1 of 1 openings');
+    expect(live.container.textContent).toContain('1 opening');
     await live.change(() => select(live.container, 'department', 'Engineering'));
     expect(live.container.textContent).toContain('No openings match these filters.');
     await live.change(() => button(live.container, 'Clear filters').click());
