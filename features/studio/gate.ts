@@ -6,6 +6,7 @@
 export const studioPaths = {
   home: '/studio',
   jobs: '/studio/jobs',
+  companies: '/studio/jobs/companies',
   /** The watched companies and the preferences. */
   watching: '/studio/jobs/watching',
   /** The form that adds a job by hand. */
@@ -38,6 +39,7 @@ export type StudioHref =
   | (typeof studioPaths)[
       | 'home'
       | 'jobs'
+      | 'companies'
       | 'watching'
       | 'addJob'
       | 'applications'

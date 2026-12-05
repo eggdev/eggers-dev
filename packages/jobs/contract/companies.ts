@@ -4,8 +4,8 @@ import type { Provider } from '@repo/jobs/contract/boards';
  * The company list: tech companies with their website, their careers page
  * and their job board where one was found. `companies.txt` holds it, one
  * company a line, with its source and its rule at the top;
- * `tools/company-list.ts` writes it. Nothing reads it yet: the pull, the
- * catalog and the screens do not use it.
+ * `tools/company-list.ts` writes it and the studio's company directory
+ * reads it.
  */
 
 /** The job boards of other providers, which the studio cannot read yet. Lever's EU host is one of them. */

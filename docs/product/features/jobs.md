@@ -21,6 +21,8 @@ hiring posts on X, read four times a day, at most 50 posts a day.
 
 ## What comes out
 
+- A searchable company directory with links to each company's website, careers page and job
+  board where known. Choose **Browse companies** in Jobs or Watching.
 - A list of jobs that suit the preferences, with the best fit first. A job with no rating yet that
   went up in the last 72 hours sits just below the jobs rated 7 and up, so it is seen while it is
   fresh. A job a hard stop rules out sits last, marked "Skip · hard stop". The owner can switch
