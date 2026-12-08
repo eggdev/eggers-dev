@@ -12,7 +12,7 @@ import {
   skillsOf,
 } from '@features/studio/components/resume-export';
 import type { ResumeEntry, ResumeSources } from '@features/studio/components/resume-export';
-import { hiddenLinesLabel, hiddenLinesOf } from '@features/studio/components/resume-hidden';
+import { HiddenLinesNotice, hiddenLinesOf } from '@features/studio/components/resume-hidden';
 import {
   CoveragePanel,
   CredentialSections,
@@ -209,17 +209,7 @@ function ResumeDocument({
     edit.run({ id: job.id, index: resume.lines.length, text, factIds: [factId] });
   return (
     <View className="gap-5">
-      {hidden > 0 ? (
-        <Text role="status" variant="caption" tone="muted">
-          {`${hiddenLinesLabel(hidden)} hidden because their facts changed. Write the resume again to use the current bank.`}
-        </Text>
-      ) : null}
-      {hidden === 0 && resume.bankVersion !== bankVersion ? (
-        <Text role="status" variant="caption" tone="muted">
-          Your bank changed since this resume. Lines it no longer supports are hidden. Write the
-          resume again to use the current bank.
-        </Text>
-      ) : null}
+      <HiddenLinesNotice hidden={hidden} bankChanged={resume.bankVersion !== bankVersion} />
       <View className="gap-1">
         {name ? <Text variant="label">{name}</Text> : null}
         {contact.length > 0 ? (

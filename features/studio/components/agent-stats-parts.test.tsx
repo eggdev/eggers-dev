@@ -2,7 +2,11 @@ import { expect, test } from 'bun:test';
 
 import { AgentStatsPanel } from '@features/studio/components/agent-stats-parts';
 import { FactList } from '@features/studio/components/fact-list';
-import { hiddenLinesLabel, hiddenLinesOf } from '@features/studio/components/resume-hidden';
+import {
+  HiddenLinesNotice,
+  hiddenLinesLabel,
+  hiddenLinesOf,
+} from '@features/studio/components/resume-hidden';
 import type { AgentStats } from '@repo/bank/contract/agent-stats';
 import { statsFactsOf } from '@repo/bank/contract/agent-stats-facts';
 import type { Fact } from '@repo/bank/contract/bank';
@@ -130,4 +134,18 @@ test('a reworded line about a stats fact that a refresh changed is counted as hi
   expect(hiddenLinesOf(lines, refreshed)).toBe(1);
   expect(hiddenLinesLabel(1)).toBe('1 line is');
   expect(hiddenLinesLabel(3)).toBe('3 lines are');
+});
+
+test('the resume says how many lines it hides, and that the bank changed only when it hides none', async () => {
+  const counted = await render(() => <HiddenLinesNotice hidden={2} bankChanged={false} />);
+  expect(counted.container.textContent).toBe(
+    '2 lines are hidden because their facts changed. Write the resume again to use the current bank.',
+  );
+  await counted.unmount();
+  const changed = await render(() => <HiddenLinesNotice hidden={0} bankChanged />);
+  expect(changed.container.textContent).toContain('Your bank changed since this resume.');
+  await changed.unmount();
+  const quiet = await render(() => <HiddenLinesNotice hidden={0} bankChanged={false} />);
+  expect(quiet.container.textContent).toBe('');
+  await quiet.unmount();
 });
