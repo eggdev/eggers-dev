@@ -2,6 +2,7 @@ import { devActor } from '@repo/identity/config/dev';
 import { Actors } from '@repo/identity/service/actors';
 import type { RequestHeaders } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
+import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import { Effect, Layer } from 'effect';
 
 /** The value of one cookie of a request, or `undefined` when the request has none by that name. */
@@ -57,3 +58,16 @@ export const OwnerDev = Layer.effect(Owner)(
     })),
   ),
 );
+
+/**
+ * The machine callers in development: each request is the development actor
+ * of its headers, as `ActorsDev` reads them, so the collector can send its
+ * document to a local API with `--api http://...` and no Access token. Only
+ * local development and tests use this Layer.
+ */
+export const ServiceTokensDev = Layer.effect(ServiceTokens)(
+  Effect.gen(function* () {
+    const actors = yield* Actors;
+    return { actorFor: (headers) => actors.fromHeaders(headers) };
+  }),
+).pipe(Layer.provide(ActorsDev));

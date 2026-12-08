@@ -1,3 +1,4 @@
+import { factSourceOf } from '@repo/bank/contract/agent-stats';
 import { factRecord, projectRecord, roleRecord } from '@repo/bank/contract/bank';
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import { roleKindOf } from '@repo/bank/contract/role-kind';
@@ -91,6 +92,7 @@ export function factToRecord(row: FactRow): Fact {
     id: row.id,
     projectId: row.projectId,
     text: row.text,
+    source: row.source,
     private: row.private,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -100,6 +102,7 @@ export function factToRecord(row: FactRow): Fact {
 export function factToRow(record: Fact, organizationId: string): FactRow {
   return {
     ...record,
+    source: factSourceOf(record),
     organizationId,
     createdAt: new Date(record.createdAt),
     updatedAt: new Date(record.updatedAt),

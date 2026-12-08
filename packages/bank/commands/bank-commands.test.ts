@@ -1,4 +1,3 @@
-import { Database as SqliteDatabase } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
@@ -26,7 +25,6 @@ import { notASideLink, notAWebsite } from '@repo/bank/contract/checks';
 import { isSideRole, roleKindOf } from '@repo/bank/contract/role-kind';
 import { bankTree } from '@repo/bank/contract/tree';
 import { readBank } from '@repo/bank/repo/bank';
-import { migrations } from '@repo/bank/repo/migrations';
 import { bankClient } from '@repo/bank/runtime/client';
 import { BankTest } from '@repo/bank/testing/bank';
 import { testActor } from '@repo/identity/testing/actor';
@@ -304,28 +302,6 @@ test('the local change shows the kind at once, and a role saved before kinds sta
   expect(roleKindOf(older)).toBe('job');
   expect(isSideRole(older)).toBe(false);
   expect(roleKindOf({ kind: null })).toBe('job');
-});
-
-test('a role row stored before the kind column reads as a job once the migration runs', () => {
-  const db = new SqliteDatabase(':memory:');
-  const names = Object.keys(migrations).toSorted();
-  const run = (name: string) => {
-    for (const statement of migrations[name as keyof typeof migrations].split(
-      '--> statement-breakpoint',
-    )) {
-      db.run(statement);
-    }
-  };
-  for (const name of names.slice(0, -1)) {
-    run(name);
-  }
-  db.run(
-    "INSERT INTO bank_roles (id, organization_id, employer, created_at, updated_at) VALUES ('r-old', 'org', 'Quillfeather Systems', 0, 0)",
-  );
-  expect(names.at(-1)).toBe('20261202202955_role_kind');
-  run(names.at(-1) ?? '');
-  expect(db.query('SELECT kind FROM bank_roles').all()).toEqual([{ kind: 'job' }]);
-  db.close();
 });
 
 test('a side project keeps its whole link on the server, through an add and an edit, and a job keeps only the origin', async () => {

@@ -1,3 +1,5 @@
+import { isStatsFact } from '@repo/bank/contract/agent-stats';
+import { statsShapeOf } from '@repo/bank/contract/agent-stats-facts';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { isSideRole } from '@repo/bank/contract/role-kind';
@@ -204,7 +206,20 @@ export function groundingOf(bank: GroundingBank) {
         return [roles.has(project.roleId) ? `role:${project.roleId}` : `project:${project.id}`];
       }),
     );
-  return { factTexts, sourcesOf, placesOf, parentsOf };
+  /**
+   * The current text of the stats fact that a line quotes whole, at this or an
+   * earlier refresh: a fact of the agent stats that the line cites, whose
+   * shape (`statsShapeOf`, its words with each number, amount and month name
+   * masked) is the line's. Null for any other line.
+   */
+  const followedFact = (line: Pick<ResumeLine, 'text' | 'factIds'>): string | null => {
+    const shape = statsShapeOf(line.text);
+    const fact = line.factIds
+      .map((id) => facts.get(id))
+      .find((cited) => cited && isStatsFact(cited) && statsShapeOf(cited.text) === shape);
+    return fact?.text ?? null;
+  };
+  return { factTexts, sourcesOf, placesOf, parentsOf, followedFact };
 }
 
 /** The refusal of a line that cites work at an employer and a side project together. */
@@ -248,9 +263,9 @@ export function basisOf(sources: ReadonlyArray<string>): string {
 /**
  * Whether the current bank still supports a stored line, so the screen and
  * the exports may show it: its facts are in the bank, its check has ended,
- * its facts belong together (`mixProblem`), and it quotes a fact
- * it names, or its sources are the ones it was checked against and still
- * hold its claims.
+ * its facts belong together (`mixProblem`), and it quotes a fact it names,
+ * follows a stats fact (see `currentLine`), or its sources are the ones it
+ * was checked against and still hold its claims.
  */
 export function groundedLine(line: ResumeLine, grounding: ReturnType<typeof groundingOf>): boolean {
   const sources = grounding.sourcesOf(line);
@@ -260,8 +275,27 @@ export function groundedLine(line: ResumeLine, grounding: ReturnType<typeof grou
   if (mixProblem(line, grounding)) {
     return false;
   }
-  if (quotesFact(line.text, line.factIds, grounding.factTexts)) {
+  if (
+    grounding.followedFact(line) !== null ||
+    quotesFact(line.text, line.factIds, grounding.factTexts)
+  ) {
     return true;
   }
   return line.basis === basisOf(sources) && claimProblem(line.text, sources) === null;
+}
+
+/**
+ * The line as the screen and the exports show it. The agent stats refresh
+ * their facts each day, so a line that quoted a stats fact whole follows
+ * that fact: it shows the fact's current text, and so never states a number
+ * that no current fact holds, and never hides for a refresh alone. Every
+ * other line shows as stored; a reworded line about a stats fact hides once
+ * its numbers change, by its basis.
+ */
+export function currentLine<L extends ResumeLine>(
+  line: L,
+  grounding: ReturnType<typeof groundingOf>,
+): L {
+  const followed = grounding.followedFact(line);
+  return followed === null || followed === line.text ? line : { ...line, text: followed };
 }

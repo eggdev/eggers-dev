@@ -1,3 +1,5 @@
+import { agentStatsId, agentStatsRecord } from '@repo/bank/contract/agent-stats';
+import type { AgentStats } from '@repo/bank/contract/agent-stats';
 import { factRecord, projectRecord, roleRecord, technologyRecord } from '@repo/bank/contract/bank';
 import type { ProjectTechnology } from '@repo/bank/contract/bank';
 import { certificationRecord, educationRecord } from '@repo/bank/contract/credentials';
@@ -60,4 +62,9 @@ export function useCredentials(): {
 /** The writing coach's suggestions, by ID. See `suggestionIdOf`. */
 export function useSuggestions(): ReadonlyMap<string, WordingSuggestion> {
   return new Map(useRecords(suggestionRecord).map((row) => [row.id, row]));
+}
+
+/** The agent stats that the server keeps, or undefined before the first upload. */
+export function useAgentStats(): AgentStats | undefined {
+  return useRecords(agentStatsRecord).find((row) => row.id === agentStatsId);
 }

@@ -1,3 +1,4 @@
+import { isStatsFact } from '@repo/bank/contract/agent-stats';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 
 /**
@@ -95,6 +96,13 @@ export function factCountOf(tree: BankTree): number {
  * mark then counts them, and a confirmed, removed or dismissed technology
  * changes it. A suggestion does not count. A resume reads no technology and
  * passes none, so its mark stays as it was.
+ *
+ * A daily refresh of the agent stats rewrites the numbers of their facts.
+ * Their time does not count, only their number, so a refresh does not flag
+ * every rating and resume as stale: a line that quotes a stats fact follows
+ * it, and a reworded line hides on its own basis. See `followedFact` in
+ * `packages/jobs/contract/resume-grounding.ts`. A fact that a refresh adds
+ * or removes still changes the count, and so the mark.
  */
 export function bankVersionOf(
   roles: ReadonlyArray<Role>,
@@ -103,8 +111,9 @@ export function bankVersionOf(
   technologies?: ReadonlyArray<ProjectTechnology>,
 ): string {
   const confirmed = technologies?.filter((chip) => chip.status === 'confirmed') ?? [];
+  const ownFacts = facts.filter((fact) => !isStatsFact(fact));
   let lastChange = '';
-  for (const item of [...roles, ...projects, ...facts, ...confirmed]) {
+  for (const item of [...roles, ...projects, ...ownFacts, ...confirmed]) {
     if (item.updatedAt > lastChange) {
       lastChange = item.updatedAt;
     }

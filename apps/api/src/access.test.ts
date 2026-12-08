@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 
+import { statsDocument } from '@repo/bank/testing/agent-stats';
 import { Actors } from '@repo/identity/service/actors';
 import type { RequestHeaders } from '@repo/identity/service/actors';
+import { ServiceTokens } from '@repo/identity/service/service-tokens';
+import { ServiceTokenRefused } from '@repo/identity/types/service-token-refused';
 import { SyncRpcs } from '@repo/sync/types/protocol';
 import { SessionEnded } from '@repo/sync/types/session-ended';
 import { SessionExpired } from '@repo/sync/types/session-expired';
@@ -10,7 +13,7 @@ import { RpcClient } from 'effect/rpc';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import type { JWK } from 'jose';
 
-import { ActorsAccess, owner, ownerOf, teamOrigin } from '@/access';
+import { ActorsAccess, ServiceTokensAccess, owner, ownerOf, teamOrigin } from '@/access';
 import { syncUrl, testServerWith, watchedSocketClient } from '@/test/socket';
 
 /*
@@ -207,4 +210,142 @@ test('the team domain reads as a bare host, as Zero Trust shows it, or as a full
   );
   expect(teamOrigin('http://127.0.0.1:4321')).toBe('http://127.0.0.1:4321');
   expect(() => teamOrigin('')).toThrow();
+});
+
+/*
+ * A Cloudflare Access service token: its Access token names the token's
+ * client ID in `common_name` and carries no email. The collector's token has
+ * its own Access application on `/studio/agent-stats`, with its own audience.
+ */
+const statsAudience = 'aud-agent-stats-test';
+const statsClientId = 'c0ffee.access';
+
+function serviceToken(
+  claims: { commonName?: string; aud?: string; email?: string } = {},
+  key = team.privateKey,
+) {
+  return new SignJWT({
+    common_name: claims.commonName ?? statsClientId,
+    ...(claims.email ? { email: claims.email } : {}),
+    type: 'app',
+  })
+    .setProtectedHeader({ alg: 'RS256', kid: 'team-key' })
+    .setIssuer(teamDomain)
+    .setAudience(claims.aud ?? statsAudience)
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(key);
+}
+
+/** The production machine callers, configured for the stand-in team, with the stats token set up or not. */
+const serviceTokens = (setUp = true) =>
+  ServiceTokensAccess.pipe(
+    Layer.provide(
+      ConfigProvider.layer(
+        ConfigProvider.fromEnv({
+          env: {
+            ...env(),
+            ...(setUp
+              ? {
+                  ACCESS_AGENT_STATS_AUD: statsAudience,
+                  ACCESS_AGENT_STATS_CLIENT_ID: statsClientId,
+                }
+              : {}),
+          },
+        }),
+      ),
+    ),
+    Layer.orDie,
+  );
+
+/** What the machine callers answer for these headers: the actor, or the reason of the refusal. */
+async function machineOf(headers: RequestHeaders, setUp = true) {
+  const exit = await Effect.runPromiseExit(
+    Effect.gen(function* () {
+      return yield* (yield* ServiceTokens).actorFor(headers, 'agent-stats');
+    }).pipe(Effect.provide(serviceTokens(setUp))),
+  );
+  if (Exit.isSuccess(exit)) {
+    return exit.value;
+  }
+  const failure = Cause.squash(exit.cause);
+  return failure instanceof ServiceTokenRefused ? failure.reason : 'fault';
+}
+
+test('only the configured service token, on its own application, passes for agent stats', async () => {
+  const cases: Array<[string, Promise<string> | string, typeof owner | string]> = [
+    ['the stats token', serviceToken(), owner],
+    ['another service token', serviceToken({ commonName: 'other.access' }), 'refused'],
+    ["the owner's own token on the stats application", token({ aud: statsAudience }), 'refused'],
+    [
+      'a token that names an email beside the client ID',
+      serviceToken({ email: ownerEmail }),
+      'refused',
+    ],
+    [
+      'the stats token signed for the studio application',
+      serviceToken({ aud: audience }),
+      'no-token',
+    ],
+    ['the stats token signed by another key', serviceToken({}, stranger.privateKey), 'no-token'],
+    ['no token at all', '', 'no-token'],
+  ];
+  for (const [name, value, expected] of cases) {
+    expect(await machineOf(assertion(await value)), name).toEqual(expected);
+  }
+  expect(await machineOf(assertion(await serviceToken()), false)).toBe('not-set-up');
+});
+
+test('every other route refuses a service token: it is never the owner', async () => {
+  // The token carries no email, so the owner's check ends the session on the
+  // studio's application, and faults on any other.
+  expect(await actorOf(assertion(await serviceToken({ aud: audience })))).toBe('ended');
+  expect(await actorOf(assertion(await serviceToken()))).toBe('fault');
+});
+
+test('on the whole API, the stats token uploads agent stats and reaches no other studio route', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const base = (yield* syncUrl).replace('ws', 'http').replace(/\/sync$/u, '');
+      const call = (path: string, init: RequestInit) =>
+        Effect.promise(() =>
+          fetch(new URL(path, base), init).then(async (response) => ({
+            status: response.status,
+            body: await response.text(),
+          })),
+        );
+      const machine = assertion(yield* Effect.promise(() => serviceToken()));
+      const person = assertion(yield* Effect.promise(() => token({ aud: statsAudience })));
+      const studio = assertion(yield* Effect.promise(() => token()));
+      const body = JSON.stringify(statsDocument(new Date().toISOString()));
+      const upload = (headers: Record<string, string>) =>
+        call('/studio/agent-stats', { method: 'POST', headers, body });
+      const asOwner = yield* upload(person);
+      const asStudio = yield* upload(studio);
+      const asStranger = yield* upload({});
+      const asMachine = yield* upload(machine);
+      const again = yield* upload(machine);
+      const spend = yield* call('/studio/chat/spend', { headers: machine });
+      const openings = yield* call('/studio/boards/openings?url=x', { headers: machine });
+      const socket = yield* Effect.promise(() =>
+        socketOutcome(`${base.replace('http', 'ws')}/sync`, machine),
+      );
+      const bank = yield* call('/public/bank', {
+        headers: { 'x-dev-organization-id': owner.organizationId },
+      });
+      return { asOwner, asStudio, asStranger, asMachine, again, spend, openings, socket, bank };
+    }).pipe(
+      Effect.provide(testServerWith(Layer.orDie(actors()), undefined, undefined, serviceTokens())),
+    ),
+  );
+  // The owner signs in for the studio, not for the collector's token.
+  expect(result.asOwner.status).toBe(403);
+  expect(result.asStudio.status).toBe(401);
+  expect(result.asStranger.status).toBe(401);
+  expect(result.asMachine.status).toBe(200);
+  expect(result.again.status).toBe(200);
+  expect(result.spend.status).not.toBe(200);
+  expect(result.openings.status).not.toBe(200);
+  expect(result.socket).toBe('refused');
+  expect(result.bank.body).toContain('Using Claude Code since August 2025');
 });
