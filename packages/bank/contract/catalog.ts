@@ -5,6 +5,11 @@
  * project screen offers them as the owner types.
  *
  * An alias matches in any case, on word boundaries. An alias that starts
+ * with `~` is a related product, not a way to write the name: EKS, GKE and
+ * AKS are each a Kubernetes, and OpenSearch is a fork of Elasticsearch. It
+ * goes to `related`. It matches as an alias does, so a posting that asks for
+ * Kubernetes matches a bank with AKS, but a resume line may name it only
+ * where its facts do (`resume-claims.ts`). An alias that starts
  * with `=` matches only in the case written, such as `=TS`, so that "ts" in
  * a word list does not count. A name matches as an alias does, unless an
  * entry says `nameMatch: 'exact'` or `'none'`. A word that is common in
@@ -30,6 +35,8 @@ export type CatalogEntry = {
   readonly kind: TechnologyKind;
   /** The other ways to write it. `=` first means the case must match too. */
   readonly aliases: ReadonlyArray<string>;
+  /** Related products that count as it for a match, but are not its name, such as EKS for Kubernetes. */
+  readonly related: ReadonlyArray<string>;
   /** How the name itself matches: in any case (the default), only in its case, or not at all. */
   readonly nameMatch?: 'exact' | 'none';
   /** A pattern that a match of an exact alias must stand in, for a word that is common in English. */
@@ -45,15 +52,23 @@ function tech(
   aliases = '',
   options: Options = {},
 ): CatalogEntry {
+  const all = aliases === '' ? [] : aliases.split('|');
   return {
     key,
     name,
     kind,
-    aliases: aliases === '' ? [] : aliases.split('|'),
+    aliases: all.filter((alias) => !alias.startsWith('~')),
+    related: all.filter((alias) => alias.startsWith('~')).map((alias) => alias.slice(1)),
     ...(options.name ? { nameMatch: options.name } : {}),
     ...(options.context ? { context: options.context } : {}),
   };
 }
+
+/** Every alias of an entry that matches it: its spellings, then its related products. */
+export const matchAliasesOf = (entry: CatalogEntry): ReadonlyArray<string> => [
+  ...entry.aliases,
+  ...entry.related,
+];
 
 /**
  * Where "Go" names the language: after "in", "with" or "using", in a list
@@ -87,18 +102,18 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('elixir', 'Elixir', 'language', '', exact),
   tech('erlang', 'Erlang', 'language'),
   tech('haskell', 'Haskell', 'language', '', exact),
-  tech('clojure', 'Clojure', 'language', 'ClojureScript'),
+  tech('clojure', 'Clojure', 'language', '~ClojureScript'),
   tech('ocaml', 'OCaml', 'language'),
   tech('dart', 'Dart', 'language', '', exact),
   tech('lua', 'Lua', 'language', '', exact),
-  tech('r', 'R', 'language', 'R language|R programming|RStudio|=R Shiny', { name: 'none' }),
+  tech('r', 'R', 'language', 'R language|R programming|~RStudio|~=R Shiny', { name: 'none' }),
   tech('julia', 'Julia', 'language', 'Julia language|JuliaLang', { name: 'none' }),
   tech('matlab', 'MATLAB', 'language'),
   tech('zig', 'Zig', 'language', '', exact),
   tech('solidity', 'Solidity', 'language', '', exact),
-  tech('bash', 'Bash', 'language', 'Shell scripting|Shell scripts|Zsh'),
+  tech('bash', 'Bash', 'language', 'Shell scripting|Shell scripts|~Zsh'),
   tech('powershell', 'PowerShell', 'language'),
-  tech('sql', 'SQL', 'language', 'T-SQL|PL/SQL'),
+  tech('sql', 'SQL', 'language', '~T-SQL|~PL/SQL'),
   tech('graphql', 'GraphQL', 'language'),
   tech('html', 'HTML', 'language', 'HTML5'),
   tech('css', 'CSS', 'language', 'CSS3'),
@@ -122,7 +137,7 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('gatsby', 'Gatsby', 'framework', 'GatsbyJS', exact),
   tech('ember', 'Ember.js', 'framework', 'EmberJS'),
   tech('jquery', 'jQuery', 'library'),
-  tech('redux', 'Redux', 'library', 'Redux Toolkit|RTK Query'),
+  tech('redux', 'Redux', 'library', '~Redux Toolkit|~RTK Query'),
   tech('mobx', 'MobX', 'library'),
   tech('zustand', 'Zustand', 'library'),
   tech('react-query', 'TanStack Query', 'library', 'React Query'),
@@ -157,11 +172,11 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('rails', 'Ruby on Rails', 'framework', 'RoR|=Rails'),
   tech('laravel', 'Laravel', 'framework'),
   tech('symfony', 'Symfony', 'framework'),
-  tech('spring', 'Spring Boot', 'framework', 'Spring Framework|SpringBoot|Spring MVC'),
+  tech('spring', 'Spring Boot', 'framework', '~Spring Framework|SpringBoot|~Spring MVC'),
   tech('hibernate', 'Hibernate', 'library', '', exact),
-  tech('dotnet', '.NET', 'framework', 'dotnet|.NET Core|.NET Framework'),
-  tech('aspnet', 'ASP.NET', 'framework', 'ASP.NET Core'),
-  tech('phoenix', 'Phoenix', 'framework', 'Phoenix Framework|Phoenix LiveView', { name: 'none' }),
+  tech('dotnet', '.NET', 'framework', 'dotnet|~.NET Core|~.NET Framework'),
+  tech('aspnet', 'ASP.NET', 'framework', '~ASP.NET Core'),
+  tech('phoenix', 'Phoenix', 'framework', 'Phoenix Framework|~Phoenix LiveView', { name: 'none' }),
   tech('wordpress', 'WordPress', 'platform'),
   tech('drupal', 'Drupal', 'platform'),
   tech('shopify', 'Shopify', 'platform'),
@@ -179,14 +194,14 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('memcached', 'Memcached', 'database'),
   tech('cassandra', 'Cassandra', 'database', 'Apache Cassandra', exact),
   tech('dynamodb', 'DynamoDB', 'database', 'Dynamo DB'),
-  tech('elasticsearch', 'Elasticsearch', 'database', 'Elastic Search|OpenSearch'),
+  tech('elasticsearch', 'Elasticsearch', 'database', 'Elastic Search|~OpenSearch'),
   tech('neo4j', 'Neo4j', 'database'),
   tech('clickhouse', 'ClickHouse', 'database'),
   tech('snowflake', 'Snowflake', 'database', '', exact),
   tech('bigquery', 'BigQuery', 'database', 'Big Query'),
   tech('redshift', 'Redshift', 'database', 'Amazon Redshift'),
   tech('supabase', 'Supabase', 'platform'),
-  tech('firebase', 'Firebase', 'platform', 'Firestore'),
+  tech('firebase', 'Firebase', 'platform', '~Firestore'),
   tech('neon', 'Neon', 'database', 'Neon Postgres|Neon database', { name: 'none' }),
   tech('planetscale', 'PlanetScale', 'database'),
   tech('prisma', 'Prisma', 'library'),
@@ -195,7 +210,7 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('typeorm', 'TypeORM', 'library'),
   tech('kafka', 'Kafka', 'tool', 'Apache Kafka'),
   tech('rabbitmq', 'RabbitMQ', 'tool'),
-  tech('spark', 'Apache Spark', 'tool', 'PySpark|=Spark'),
+  tech('spark', 'Apache Spark', 'tool', '~PySpark|=Spark'),
   tech('hadoop', 'Hadoop', 'tool'),
   tech('airflow', 'Airflow', 'tool', 'Apache Airflow', exact),
   tech('flink', 'Apache Flink', 'tool', '=Flink'),
@@ -249,14 +264,14 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('fly-io', 'Fly.io', 'cloud'),
   tech('digitalocean', 'DigitalOcean', 'cloud', 'Digital Ocean'),
   // Tools, infrastructure and services.
-  tech('docker', 'Docker', 'tool', 'Docker Compose'),
-  tech('kubernetes', 'Kubernetes', 'tool', 'K8s|EKS|GKE|AKS'),
+  tech('docker', 'Docker', 'tool', '~Docker Compose'),
+  tech('kubernetes', 'Kubernetes', 'tool', 'K8s|~EKS|~GKE|~AKS'),
   tech('helm', 'Helm', 'tool', 'Helm charts', exact),
   tech('terraform', 'Terraform', 'tool'),
   tech('pulumi', 'Pulumi', 'tool'),
   tech('ansible', 'Ansible', 'tool'),
   tech('nginx', 'Nginx', 'tool'),
-  tech('linux', 'Linux', 'platform', 'Ubuntu|Debian'),
+  tech('linux', 'Linux', 'platform', '~Ubuntu|~Debian'),
   tech('git', 'Git', 'tool'),
   tech('github', 'GitHub', 'tool'),
   tech('github-actions', 'GitHub Actions', 'tool'),
@@ -290,7 +305,7 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('twilio', 'Twilio', 'platform'),
   tech('auth0', 'Auth0', 'platform'),
   tech('okta', 'Okta', 'platform'),
-  tech('oauth', 'OAuth', 'tool', 'OAuth2|OAuth 2.0|OpenID Connect|OIDC'),
+  tech('oauth', 'OAuth', 'tool', 'OAuth2|OAuth 2.0|~OpenID Connect|~OIDC'),
   tech('grpc', 'gRPC', 'tool'),
   tech('rest', 'REST', 'tool', 'RESTful|REST API|REST APIs', exact),
   tech('websockets', 'WebSockets', 'tool', 'WebSocket'),
@@ -301,7 +316,7 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
   tech('ios', 'iOS', 'platform', '', exact),
   tech('android', 'Android', 'platform'),
   tech('unity', 'Unity', 'platform', 'Unity3D|Unity 3D', exact),
-  tech('unreal', 'Unreal Engine', 'platform', 'UE5|UE4'),
+  tech('unreal', 'Unreal Engine', 'platform', '~UE5|~UE4'),
   tech('salesforce', 'Salesforce', 'platform'),
   tech('ethereum', 'Ethereum', 'platform'),
 ];

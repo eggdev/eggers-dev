@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import { findTechnologies } from '@repo/bank/contract/technologies';
 import { claimProblem } from '@repo/jobs/contract/resume-claims';
 import {
   basisOf,
@@ -283,4 +284,30 @@ test('a role standard title, legal name and place, a project scope, and the scho
       roles: [{ ...role, standardTitle: '', location: '', legalName: '' }],
     }).sourcesOf({ part: 'Result', factIds: ['f1'] }),
   );
+});
+
+test('a related product is no spelling: a fact about AKS lets a line name AKS, never EKS, GKE or Kubernetes', () => {
+  const aks = ['Ran production services on Azure with AKS.'];
+  expect(claimProblem('Ran production services on AKS', aks)).toBeNull();
+  expect(claimProblem('Ran production services on EKS', aks)).toBe(
+    '“EKS” is not in the facts behind this line.',
+  );
+  expect(claimProblem('Ran GKE clusters on Azure', aks)).toBe(
+    '“GKE” is not in the facts behind this line.',
+  );
+  expect(claimProblem('Ran Kubernetes on Azure', aks)).toBe(
+    '“Kubernetes” is not in the facts behind this line.',
+  );
+  // A true spelling still counts.
+  expect(claimProblem('Ran Kubernetes clusters', ['Ran K8s clusters.'])).toBeNull();
+  expect(claimProblem('Tuned PostgreSQL queries', ['Tuned Postgres queries.'])).toBeNull();
+  for (const [said, line, word] of [
+    ['Ran search on Elasticsearch.', 'Ran search on OpenSearch', 'OpenSearch'],
+    ['Ran servers on Ubuntu.', 'Ran servers on Debian', 'Debian'],
+    ['Wrote scripts in Bash.', 'Wrote scripts in Zsh', 'Zsh'],
+  ] as const) {
+    expect(claimProblem(line, [said])).toBe(`“${word}” is not in the facts behind this line.`);
+  }
+  // The fit rating still reads AKS as Kubernetes, so a posting that asks for Kubernetes matches.
+  expect(findTechnologies(aks).map((match) => match.key)).toEqual(['azure', 'kubernetes']);
 });

@@ -5,6 +5,12 @@ import {
   levelVerdicts,
   qualificationKinds,
 } from '@repo/jobs/contract/fit-checks';
+import type {
+  FitChecks,
+  FitDuty,
+  FitPoint,
+  FitQualification,
+} from '@repo/jobs/contract/fit-checks';
 import { stopKinds } from '@repo/jobs/contract/hard-stops';
 import {
   fitRecord,
@@ -43,6 +49,43 @@ function oneOf<const Values extends ReadonlyArray<string>>(
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
 const first = <A>(rows: ReadonlyArray<A>) => rows[0];
 
+/** The qualifications and the duties of a row, which keeps them in one column. */
+export function pointsOfRow(
+  row: Pick<FitRow, 'qualifications'>,
+): Pick<FitChecks, 'qualifications' | 'duties'> {
+  const qualifications: Array<FitQualification> = [];
+  const duties: Array<FitDuty> = [];
+  for (const item of row.qualifications) {
+    const point = {
+      text: item.text,
+      status: oneOf(evidenceStatuses, item.status),
+      factIds: [...item.factIds],
+    };
+    if (item.kind === 'duty') {
+      duties.push(point);
+    } else {
+      qualifications.push({ ...point, kind: oneOf(qualificationKinds, item.kind) });
+    }
+  }
+  return { qualifications, duties };
+}
+
+/** The checks as a row keeps them: the duties join the qualifications in one column. */
+export function storedChecks<Checks extends FitChecks>(
+  checks: Checks,
+): Omit<Checks, 'duties' | 'qualifications'> & {
+  readonly qualifications: ReadonlyArray<FitPoint>;
+} {
+  const { duties, qualifications, ...rest } = checks;
+  return {
+    ...rest,
+    qualifications: [
+      ...qualifications,
+      ...duties.map((duty): FitPoint => ({ ...duty, kind: 'duty' })),
+    ],
+  };
+}
+
 function fitToRecord(row: FitRow): Fit {
   return {
     id: row.id,
@@ -64,12 +107,7 @@ function fitToRecord(row: FitRow): Fit {
     })),
     stops: row.stops.map((stop) => ({ kind: oneOf(stopKinds, stop.kind), text: stop.text })),
     grade: oneOf(['', ...fitGrades] as const, row.grade),
-    qualifications: row.qualifications.map((item) => ({
-      kind: oneOf(qualificationKinds, item.kind),
-      text: item.text,
-      status: oneOf(evidenceStatuses, item.status),
-      factIds: [...item.factIds],
-    })),
+    ...pointsOfRow(row),
     skills: row.skills.map((skill) => ({
       name: skill.name,
       status: oneOf(evidenceStatuses, skill.status),

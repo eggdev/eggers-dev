@@ -18,6 +18,7 @@ import {
   ratingsSince,
   saveFit,
   saveFitStatus,
+  storedChecks,
   unratedFoundJobs,
 } from '@repo/jobs/repo/fits';
 import { findJob, findPreferences } from '@repo/jobs/repo/jobs';
@@ -72,7 +73,7 @@ export function blankFit(organizationId: string, id: string, at: Date): FitRow {
     strengths: [],
     gaps: [],
     technologies: [],
-    ...noChecks,
+    ...storedChecks(noChecks),
     bankVersion: '',
     requestedAt: at,
     ratedAt: null,
@@ -129,7 +130,7 @@ function finishedRow(
   if (outcome.state === 'stopped') {
     return {
       ...base,
-      ...noChecks,
+      ...storedChecks(noChecks),
       ...done,
       score: 1,
       recommendation: 'Skip',
@@ -140,7 +141,7 @@ function finishedRow(
       stops: outcome.stops,
     };
   }
-  return { ...base, ...outcome.fit, ...done };
+  return { ...base, ...storedChecks(outcome.fit), ...done };
 }
 
 /**

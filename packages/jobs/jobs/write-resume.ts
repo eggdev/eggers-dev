@@ -1,12 +1,13 @@
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
+import { pointsOf } from '@repo/jobs/contract/fit-checks';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { groundingOf } from '@repo/jobs/contract/resume-grounding';
-import { findFit } from '@repo/jobs/repo/fits';
+import { findFit, pointsOfRow } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import type { ResumeRow } from '@repo/jobs/repo/schema';
@@ -27,6 +28,7 @@ import {
   verdictsOf,
 } from '@repo/jobs/service/resume';
 import type { Judged, ResumeProfile } from '@repo/jobs/service/resume';
+import { coveredLines, pointLinesOf } from '@repo/jobs/service/resume-points';
 import { Model } from '@repo/model/service/model';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
@@ -96,7 +98,12 @@ const vocabularyOf = (fit: NonNullable<Effect.Success<ReturnType<typeof findFit>
     .filter((technology) => technology.count > 0)
     .map((technology) => technology.name);
 
-/** Writes the lines of a rated job: the writer's call, the rules, then the model's check. */
+/**
+ * Writes the lines of a rated job: the writer's call with every point of the
+ * posting, the rules, the model's check, then a line from its strongest
+ * fact for each backed point that no kept bullet answers, when the rating
+ * read the bank as it is now.
+ */
 const writtenLines = (
   job: NonNullable<Effect.Success<ReturnType<typeof findJob>>>,
   fit: NonNullable<Effect.Success<ReturnType<typeof findFit>>>,
@@ -112,11 +119,18 @@ const writtenLines = (
       strengths: fit.strengths.map((strength) => strength.text),
       gaps: fit.gaps,
     });
+    const points = pointsOf(pointsOfRow(fit));
     const result = yield* model
       .ask({
         instructions: resumeInstructions,
         context: prompt.context,
-        question: resumeQuestionOf(profile, vocabularyOf(fit), postingPromptOf(job), rating),
+        question: resumeQuestionOf(
+          profile,
+          vocabularyOf(fit),
+          postingPromptOf(job),
+          rating,
+          pointLinesOf(points, prompt),
+        ),
         schema: resumeAnswerSchema,
         decode: decodeResumeAnswer,
         maxTokens: answerTokens,
@@ -129,7 +143,15 @@ const writtenLines = (
     const grounding = groundingOf({ ...bank, profile });
     const lines = draftsOf(result.success.output, prompt).map((draft) => judged(draft, grounding));
     const refusalOf = yield* refusalsOf(lines.filter((line) => line.kind === 'reword'));
-    const stored = storedLines(lines, refusalOf, grounding, profile);
+    // A rating of an older bank may cite facts that no longer say its points, so code adds no line from it.
+    const current =
+      fit.bankVersion === bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
+    const stored = coveredLines(
+      storedLines(lines, refusalOf, grounding, profile),
+      current ? points : [],
+      grounding,
+      profile,
+    );
     const bullets = stored.filter((line) => line.part !== 'Summary').length;
     return { problem: bullets === 0 ? ('unreadable' as const) : ('' as const), lines: stored };
   });

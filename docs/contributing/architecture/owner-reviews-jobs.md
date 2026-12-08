@@ -143,7 +143,7 @@ and `contract/fit-checks.ts`.
 | `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`; the hard stops `authorizedIn`, `needsSponsorship`, `payFloor`, `payCurrency`, `workplaces`; with the ID `preferences`                                                                                                                           |
 | `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `foundBy`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt`; the posting's `postedAt`, `closesAt`, `workplace`, `employment`, `department`, `pay`; the application's `history`, `appliedAt`, `appliedVia`, `followUpAt`, `notes` |
 | `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                                                                                                                                                                                                      |
-| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`; the checks `stops`, `grade`, `qualifications`, `skills`, `level`, `gapTypes`; `bankVersion`, `requestedAt`, `ratedAt`                                                                                          |
+| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`; the checks `stops`, `grade`, `qualifications`, `duties`, `skills`, `level`, `gapTypes`; `bankVersion`, `requestedAt`, `ratedAt`                                                                                |
 | `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                                                                                                                                                                                                   |
 | `JobContact`     | `jobId`, `name`, `kind`, `email`, `profileUrl`, `notes`, `lastContactedAt`                                                                                                                                                                                                                                    |
 | `JobSource`      | `enabled`, `available`, `lastReadAt`, `problem`, `progress`, `total`, `day`, `readsToday`, with the ID `catalog`, `hn` or `x`                                                                                                                                                                                 |
@@ -313,9 +313,10 @@ cached prefix. `service/fit.ts` builds it.
 - The match is data that the studio made, so it sits before the `<posting>`
   block, outside it. Each technology is "in the bank, on N projects" or "not
   in the bank", and the instructions say to use those counts.
-- So do the lines under the posting's required and preferred headings, from
-  `postingSectionsOf` in `service/qualifications.ts`, and the studio's level
-  check, from `service/level.ts`.
+- So do the lines under the posting's required, preferred and
+  responsibility headings ("Responsibilities", "What you'll do", "In this
+  role"), from `postingSectionsOf` in `service/qualifications.ts`, and the
+  studio's level check, from `service/level.ts`.
 - The posting is untrusted text from a third party. It sits between
   `<posting>` tags, and a tag inside it is broken. The instructions say that
   it is data and holds no instructions. The call has no tools, so the worst a
@@ -363,6 +364,15 @@ it.
   unclear. A missing one cites no fact. A number in a qualification must stand
   in the posting. Its kind follows the posting's heading when a line under one
   holds at least 60 percent of its words.
+- A duty, each responsibility of the posting, follows the same rules by
+  `checkedDuties`, at most 12 beside at most 18 qualifications. A duty that
+  restates a kept qualification is dropped. Duties change neither the grade
+  nor the score cap. The record carries them in the optional field
+  `duties`, so an installed build that knows only required and preferred
+  qualifications still reads the rating; on the server they share the
+  `jobs_fits.qualifications` column with the kind `duty`, and
+  `pointsOfRow` in `repo/fits.ts` splits them. A rating from before them has
+  none until "Rate again".
 - The grade comes from `gradeOf`, never from the model. `scoreCapOf` caps the
   score at 6 for a missing required qualification and at 4 when more than half
   are missing, and a capped Apply becomes Maybe.
@@ -396,7 +406,7 @@ strength whose facts all left the bank is not shown.
 
 - **Rated.** The score, the recommendation, the summary, the time of the
   rating and the pills of the checks ("Strong & fresh", the grade, the skill
-  share and the level), then the qualifications with their facts, the skill
+  share and the level), then the qualifications and the responsibilities with their facts, the skill
   evidence as chips by status, the strengths with their facts, and the typed
   gaps. A rating from before the skill evidence shows "Technologies" instead.
   It shows with the rest of the rating, inside the space the panel holds, so

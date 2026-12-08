@@ -148,15 +148,17 @@ function StatusMark({ status }: { readonly status: EvidenceStatus }) {
   );
 }
 
-/** One group of qualifications, required or preferred, each with its status and facts. */
+/** One group of points, required, preferred or responsibilities, each with its status and facts. */
 function QualificationGroup({
   title,
   items,
   facts,
+  listLabel,
 }: {
   readonly title: string;
-  readonly items: ReadonlyArray<FitQualification>;
+  readonly items: ReadonlyArray<Omit<FitQualification, 'kind'>>;
   readonly facts: ReadonlyMap<string, Fact>;
+  readonly listLabel?: string;
 }) {
   if (items.length === 0) {
     return null;
@@ -167,7 +169,7 @@ function QualificationGroup({
       <Text variant="caption" tone="subtle" className="tabular-nums">
         {`${title}: ${found} of ${items.length} found`}
       </Text>
-      <View role="list" aria-label={`${title} qualifications`} className="gap-3">
+      <View role="list" aria-label={listLabel ?? `${title} qualifications`} className="gap-3">
         {items.map((item) => (
           <View
             key={item.text}
@@ -189,22 +191,33 @@ function QualificationGroup({
   );
 }
 
+/** The title of the section, by what the rating holds. */
+function qualificationsTitle(qualifications: number, duties: number): string {
+  if (duties === 0) {
+    return 'Qualifications';
+  }
+  return qualifications === 0 ? 'Responsibilities' : 'Qualifications and responsibilities';
+}
+
 /**
  * The qualifications of the posting, required first, then preferred, each
- * found, unclear or missing with the facts behind it, and the grade. A
- * missing required one caps the score; a missing preferred one does not.
+ * found, unclear or missing with the facts behind it, and the grade, then
+ * its responsibilities the same way. A missing required one caps the score;
+ * a missing preferred one or a responsibility does not. A rating from
+ * before the responsibilities shows none.
  */
 export function Qualifications({ fit }: { readonly fit: Fit }) {
   const facts = useFactsById();
   const items = fit.qualifications ?? [];
-  if (items.length === 0) {
+  const duties = fit.duties ?? [];
+  if (items.length === 0 && duties.length === 0) {
     return null;
   }
   const required = items.filter((item) => item.kind === 'required');
   const missing = required.some((item) => item.status === 'missing');
   return (
     <View className="gap-3">
-      <SectionTitle>Qualifications</SectionTitle>
+      <SectionTitle>{qualificationsTitle(items.length, duties.length)}</SectionTitle>
       {fit.grade ? (
         <Text variant="caption" tone="muted" className="text-pretty">
           {`Grade ${fit.grade}. ${gradeSentences[fit.grade]}${missing ? ' A missing required qualification caps the score.' : ''}`}
@@ -214,6 +227,12 @@ export function Qualifications({ fit }: { readonly fit: Fit }) {
       <QualificationGroup
         title="Preferred"
         items={items.filter((item) => item.kind === 'preferred')}
+        facts={facts}
+      />
+      <QualificationGroup
+        title="Responsibilities"
+        listLabel="Responsibilities"
+        items={duties}
         facts={facts}
       />
     </View>

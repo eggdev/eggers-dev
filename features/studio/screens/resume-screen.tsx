@@ -18,6 +18,7 @@ import {
   ResumeExport,
   SameCompanyNote,
 } from '@features/studio/components/resume-parts';
+import { PointsPanel } from '@features/studio/components/resume-points';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { useBudgetUsedUp } from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
@@ -151,8 +152,9 @@ function CheckingLines({ resume }: { readonly resume: Resume }) {
 
 /**
  * The resume: the header from the profile, then Summary, Experience,
- * Projects and Skills, each line with its facts, then the exports and the
- * posting's keyword coverage. Only lines the current bank supports show or
+ * Projects and Skills, each line with its facts, then the exports, every
+ * point of the posting with the lines that answer it, and the posting's
+ * keyword coverage. Only lines the current bank supports show or
  * export. Edits change one line at a time, so a hidden line stays.
  */
 function ResumeDocument({
@@ -201,6 +203,8 @@ function ResumeDocument({
     </View>
   );
   const empty = sections.summary.length + sections.roles.length + sections.projects.length === 0;
+  const addLine = (factId: string, text: string) =>
+    edit.run({ id: job.id, index: resume.lines.length, text, factIds: [factId] });
   return (
     <View className="gap-5">
       {resume.bankVersion === bankVersion ? null : (
@@ -291,15 +295,22 @@ function ResumeDocument({
         <ResumeExport document={document} company={job.company} />
       )}
       {fit?.state === 'rated' && editable ? (
-        <CoveragePanel
-          fit={fit}
-          sections={sections}
-          skills={skills}
-          tree={sources.tree}
-          add={(factId, text) =>
-            edit.run({ id: job.id, index: resume.lines.length, text, factIds: [factId] })
-          }
-        />
+        <>
+          <PointsPanel
+            fit={fit}
+            sections={sections}
+            tree={sources.tree}
+            stale={fit.bankVersion !== bankVersion}
+            add={addLine}
+          />
+          <CoveragePanel
+            fit={fit}
+            sections={sections}
+            skills={skills}
+            tree={sources.tree}
+            add={addLine}
+          />
+        </>
       ) : null}
     </View>
   );

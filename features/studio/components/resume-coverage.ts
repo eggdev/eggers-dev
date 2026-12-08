@@ -2,6 +2,8 @@ import type { ResumeSections } from '@features/studio/components/resume-export';
 import { findTechnologies } from '@repo/bank/contract/technologies';
 import { projectsIn } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
+import { pointsOf, strongestFirst } from '@repo/jobs/contract/fit-checks';
+import type { FitPoint, PointKind } from '@repo/jobs/contract/fit-checks';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import type { Resume } from '@repo/jobs/contract/resume';
 
@@ -99,6 +101,115 @@ export function coverageOf(
   const items = [...technologies, ...requirements, ...gaps];
   const total = items.reduce((sum, item) => sum + points[item.status], 0);
   return { items, score: items.length > 0 ? total / items.length : 0 };
+}
+
+/**
+ * Where one point of the posting stands on the resume:
+ *
+ * - `checked`: the rating found it, and a line cites one of its facts.
+ * - `open`: the rating found it, and no line cites its facts now, as after an
+ *   edit. Its strongest fact is offered as a line.
+ * - `adjacent`: the bank shows work near it, not it. A line that cites a
+ *   near fact addresses it, and counts only as partial.
+ * - `unbacked`: no fact the bank holds now backs it.
+ */
+export type PointState = 'checked' | 'open' | 'adjacent' | 'unbacked';
+
+/** One line that answers a point, with the facts of the point that it cites. */
+type PointAnswer = {
+  readonly index: number;
+  readonly text: string;
+  readonly facts: ReadonlyArray<CoverageOffer>;
+};
+
+export type PointItem = {
+  readonly key: string;
+  readonly kind: PointKind;
+  readonly text: string;
+  readonly state: PointState;
+  readonly answers: ReadonlyArray<PointAnswer>;
+  readonly offer: CoverageOffer | null;
+  /** The project of the first fact near an adjacent point, where a fact about it would go. */
+  readonly projectId: string | null;
+};
+
+export type PointCoverage = {
+  readonly items: ReadonlyArray<PointItem>;
+  readonly checked: number;
+  /** The adjacent points that a line addresses. */
+  readonly adjacent: number;
+  /** Whether every point is found and answered: the owner can claim every box. */
+  readonly everyBox: boolean;
+};
+
+/**
+ * Every point of the posting against the resume: the required and preferred
+ * qualifications and the duties of the rating, each with the lines that cite
+ * its facts. It is worked out from the rating and the lines on each render,
+ * never stored, so it stays right after the owner edits or adds a line. A
+ * bullet counts only for a point it cites a fact of; a Summary line counts
+ * for none, and an unclear point is never checked, whatever cites it. A
+ * rating of an older bank (`stale`) never checks every box: its facts may no
+ * longer say its points.
+ */
+export function pointCoverageOf(
+  fit: Parameters<typeof pointsOf>[0],
+  sections: ResumeSections,
+  tree: BankTree,
+  stale = false,
+): PointCoverage {
+  const entries = [...sections.roles, ...sections.projects].flatMap((section) => section.entries);
+  const facts = new Map(numberedFacts(tree).map((item) => [item.fact.id, item]));
+  const offerOf = (id: string): CoverageOffer | null => {
+    const item = facts.get(id);
+    return item ? { factId: id, number: item.number, text: item.fact.text } : null;
+  };
+  const itemOf = (point: FitPoint, at: number): PointItem => {
+    const held =
+      point.status === 'missing'
+        ? []
+        : strongestFirst(point.factIds, (id) => facts.get(id)?.fact.text);
+    const answers = entries.flatMap(({ index, line }) => {
+      const cited = held.filter((id) => line.factIds.includes(id));
+      return cited.length === 0
+        ? []
+        : [{ index, text: line.text, facts: cited.flatMap((id) => offerOf(id) ?? []) }];
+    });
+    let state: PointState = 'unbacked';
+    if (held.length > 0) {
+      if (point.status === 'unclear') {
+        state = 'adjacent';
+      } else {
+        state = answers.length > 0 ? 'checked' : 'open';
+      }
+    }
+    return {
+      key: `point:${String(at)}`,
+      kind: point.kind,
+      text: point.text,
+      state,
+      answers: state === 'unbacked' ? [] : answers,
+      offer: state === 'open' ? offerOf(held[0] ?? '') : null,
+      projectId: state === 'adjacent' ? (facts.get(held[0] ?? '')?.projectId ?? null) : null,
+    };
+  };
+  const items = pointsOf(fit).map(itemOf);
+  const checked = items.filter((item) => item.state === 'checked').length;
+  return {
+    items,
+    checked,
+    adjacent: items.filter((item) => item.state === 'adjacent' && item.answers.length > 0).length,
+    everyBox: !stale && items.length > 0 && checked === items.length,
+  };
+}
+
+/** The summary of the points: "Every box checked", or how many are checked and how many are adjacent. */
+export function pointSummaryOf(coverage: PointCoverage): string {
+  if (coverage.everyBox) {
+    return 'Every box checked';
+  }
+  const adjacent = coverage.adjacent > 0 ? `, ${String(coverage.adjacent)} adjacent` : '';
+  return `${String(coverage.checked)} of ${String(coverage.items.length)} points${adjacent}`;
 }
 
 /** A company name as two jobs compare it: lower case, with marks and a legal suffix dropped. */

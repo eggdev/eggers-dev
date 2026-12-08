@@ -13,6 +13,11 @@ import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
  *   `grade` grades them as Workday HiredScore does: A has every required one
  *   and most preferred ones, B every required one, C most required ones and D
  *   fewer (ats-systems: `workday/hs-reference-candidate-grades`).
+ * - `duties`: each responsibility of the posting (its "What you'll do"
+ *   lines), found, unclear or missing in the bank like a qualification. They
+ *   came after the qualifications, in their own field, so an installed build
+ *   that knows only required and preferred ones still reads the rating. They
+ *   change neither the grade nor the score cap.
  * - `skills`: each skill and technology the posting names, found (1),
  *   unclear (0.5) or missing (0), as Lever's Talent Fit counts the skills
  *   with evidence (ats-systems: `lever/talent-fit-in-lever`).
@@ -41,6 +46,10 @@ export const evidenceWeights: Record<EvidenceStatus, number> = {
 export const qualificationKinds = ['required', 'preferred'] as const;
 export type QualificationKind = (typeof qualificationKinds)[number];
 
+/** The kinds of a point of the posting: its qualifications and its duties. */
+export const pointKinds = [...qualificationKinds, 'duty'] as const;
+export type PointKind = (typeof pointKinds)[number];
+
 export const fitGrades = ['A', 'B', 'C', 'D'] as const;
 export type FitGrade = (typeof fitGrades)[number];
 
@@ -52,13 +61,29 @@ export type GapType = (typeof gapTypes)[number];
 
 /** The longest values of the checks. */
 export const fitCheckLimits = {
-  qualifications: 14,
+  qualifications: 18,
+  duties: 12,
   skills: 24,
   skillName: 80,
 } as const;
 
 export type FitQualification = {
   readonly kind: QualificationKind;
+  readonly text: string;
+  readonly status: EvidenceStatus;
+  readonly factIds: ReadonlyArray<string>;
+};
+
+/** One duty of the posting: a line of what the job does, with the facts that show it. */
+export type FitDuty = {
+  readonly text: string;
+  readonly status: EvidenceStatus;
+  readonly factIds: ReadonlyArray<string>;
+};
+
+/** One point of the posting: a qualification or a duty. */
+export type FitPoint = {
+  readonly kind: PointKind;
   readonly text: string;
   readonly status: EvidenceStatus;
   readonly factIds: ReadonlyArray<string>;
@@ -77,6 +102,7 @@ export type FitChecks = {
   readonly stops: ReadonlyArray<FitStop>;
   readonly grade: FitGrade | '';
   readonly qualifications: ReadonlyArray<FitQualification>;
+  readonly duties: ReadonlyArray<FitDuty>;
   readonly skills: ReadonlyArray<FitSkill>;
   readonly level: LevelVerdict | '';
   readonly gapTypes: ReadonlyArray<GapType>;
@@ -87,6 +113,7 @@ export const noChecks: FitChecks = {
   stops: [],
   grade: '',
   qualifications: [],
+  duties: [],
   skills: [],
   level: '',
   gapTypes: [],
@@ -107,6 +134,7 @@ export const fitCheckFields = {
       }),
     ),
   ),
+  duties: optional(list(shape({ text: 'string', status, factIds: list('string') }))),
   skills: optional(
     list(
       shape({
@@ -148,4 +176,34 @@ export function gradeOf(qualifications: ReadonlyArray<FitQualification>): FitGra
     return preferred.length === 0 || met(preferred) > preferred.length / 2 ? 'A' : 'B';
   }
   return met(required) > required.length / 2 ? 'C' : 'D';
+}
+
+/**
+ * Every point of a rating: the required and preferred qualifications, then
+ * the duties. A rating from before the duties, or before the checks, has
+ * fewer or none.
+ */
+export function pointsOf(fit: {
+  readonly qualifications?: ReadonlyArray<FitQualification> | null;
+  readonly duties?: ReadonlyArray<FitDuty> | null;
+}): ReadonlyArray<FitPoint> {
+  return [
+    ...(fit.qualifications ?? []),
+    ...(fit.duties ?? []).map((duty): FitPoint => ({ ...duty, kind: 'duty' })),
+  ];
+}
+
+/**
+ * The facts of a point, strongest first: a fact that holds a number, such as
+ * a measured outcome, before one that does not (big-org-recruiter:
+ * `google/how-we-hire`, "accomplished X as measured by Y"). Otherwise the
+ * rating's order stands. Only facts that `textOf` holds stay.
+ */
+export function strongestFirst(
+  factIds: ReadonlyArray<string>,
+  textOf: (id: string) => string | undefined,
+): ReadonlyArray<string> {
+  const held = factIds.filter((id) => (textOf(id) ?? '').trim() !== '');
+  const measured = (id: string) => /\p{N}/u.test(textOf(id) ?? '');
+  return [...held.filter(measured), ...held.filter((id) => !measured(id))];
 }

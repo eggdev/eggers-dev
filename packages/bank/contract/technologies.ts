@@ -1,4 +1,4 @@
-import { catalog } from '@repo/bank/contract/catalog';
+import { catalog, matchAliasesOf } from '@repo/bank/contract/catalog';
 import type { CatalogEntry, TechnologyKind } from '@repo/bank/contract/catalog';
 import { bankLimits } from '@repo/bank/contract/limits';
 
@@ -39,7 +39,7 @@ export function technologyKeyOf(name: string): string {
 
 const terms = (entry: CatalogEntry) => [
   ...(entry.nameMatch === 'none' ? [] : [entry.name]),
-  ...entry.aliases.map((alias) => alias.replace(/^=/u, '')),
+  ...matchAliasesOf(entry).map((alias) => alias.replace(/^=/u, '')),
 ];
 
 let index: Map<string, CatalogEntry> | undefined;
@@ -117,7 +117,7 @@ export function catalogMatches(
   }
   const rank = (entry: CatalogEntry) => {
     const name = entry.name.toLowerCase();
-    const aliases = entry.aliases.map((alias) => alias.replace(/^=/u, '').toLowerCase());
+    const aliases = matchAliasesOf(entry).map((alias) => alias.replace(/^=/u, '').toLowerCase());
     if (name.startsWith(query)) {
       return 0;
     }
@@ -157,7 +157,7 @@ let matchers: ReadonlyArray<Matcher> | undefined;
 function catalogMatchers(): ReadonlyArray<Matcher> {
   matchers ??= catalog.map((entry) => {
     const name = entry.nameMatch === 'none' ? [] : [(entry.nameMatch ? '=' : '') + entry.name];
-    const patterns = [...name, ...entry.aliases].map((alias) => {
+    const patterns = [...name, ...matchAliasesOf(entry)].map((alias) => {
       const exact = alias.startsWith('=');
       return exact && entry.context ? entry.context : termPattern(alias.replace(/^=/u, ''), exact);
     });
@@ -311,7 +311,7 @@ export function checkedNames(
     const entry = catalogEntryOf(name);
     if (entry) {
       const named = entry.nameMatch === 'none' ? [] : [(entry.nameMatch ? '=' : '') + entry.name];
-      const patterns = [...named, ...entry.aliases].map((alias) =>
+      const patterns = [...named, ...matchAliasesOf(entry)].map((alias) =>
         termPattern(alias.replace(/^=/u, ''), alias.startsWith('=')),
       );
       const first = firstPassage(entry.key, texts, patterns);

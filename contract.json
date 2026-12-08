@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "227b53ab5f153fff",
-  "since": "7fd9121954f5c88d",
+  "digest": "ccdf1840b44e7d6c",
+  "since": "227b53ab5f153fff",
   "breaks": [],
   "records": [
     {
@@ -103,6 +103,26 @@
       "contract": "jobs",
       "fields": {
         "bankVersion": "string",
+        "duties": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "factIds": {
+                  "kind": "list",
+                  "of": "string"
+                },
+                "status": {
+                  "kind": "enum",
+                  "values": ["found", "missing", "unclear"]
+                },
+                "text": "string"
+              }
+            }
+          }
+        },
         "gaps": {
           "kind": "list",
           "of": {
