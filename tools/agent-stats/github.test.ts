@@ -3,11 +3,13 @@ import { expect, test } from 'bun:test';
 import { asOf, claudeCommits, fakeSearch, github } from '@tools/agent-stats/fixtures';
 import {
   RateLimitedError,
+  isRateLimit,
   monthComplete,
   paced,
   queryOf,
   readGithub,
 } from '@tools/agent-stats/github';
+import type { Search } from '@tools/agent-stats/github';
 
 test('GitHub attribution counts each agent by month from its first match, and a later run reads only open months', async () => {
   const first = fakeSearch(github);
@@ -36,7 +38,7 @@ test('GitHub attribution counts each agent by month from its first match, and a 
     `${queryOf('octo', 'pullRequests', ['"generated with claude code"'])} created:2026-12-01..2026-12-31`,
     // An agent with no match yet is looked for once each run.
     `oldest ${queryOf('octo', 'commits', ['"co-authored-by: codex"', '"co-authored-by: openai codex"'])}`,
-    `oldest ${queryOf('octo', 'commits', ['"co-authored-by: antigravity"', '"co-authored-by: gemini"'])}`,
+    `oldest ${queryOf('octo', 'commits', ['"co-authored-by: antigravity"'])}`,
   ]);
 });
 
@@ -74,4 +76,32 @@ test('searches wait their turn, and a refusal of the rate limit waits longer bef
   expect(search.calls()).toBe(3);
   refusals = 5;
   expect(search('commits', 'c', false)).rejects.toThrow('secondary rate limit');
+});
+
+test('a month whose search GitHub cut short is read again the next day, not kept as complete', async () => {
+  const queries: Array<string> = [];
+  const search: Search = (_kind, query, oldest) => {
+    queries.push(query);
+    if (oldest) {
+      return Promise.resolve({
+        total: 3,
+        first: query.startsWith(claudeCommits) ? '2026-10-05' : '',
+      });
+    }
+    return Promise.resolve({ total: 3, first: '', incomplete: query.includes('2026-10-01') });
+  };
+  const first = await readGithub(search, 'octo', asOf);
+  queries.length = 0;
+  await readGithub(search, 'octo', '2026-12-09T20:00:00.000Z', first.cache);
+  expect(queries).toContain(`${claudeCommits} author-date:2026-10-01..2026-10-31`);
+  expect(queries).not.toContain(`${claudeCommits} author-date:2026-11-01..2026-11-30`);
+});
+
+test('only a rate limit waits and tries again; another 403, such as SAML, is an error', () => {
+  expect(isRateLimit('gh: API rate limit exceeded for user ID 1. (HTTP 403)')).toBe(true);
+  expect(isRateLimit('You have exceeded a secondary rate limit (HTTP 403)')).toBe(true);
+  expect(isRateLimit('HTTP 429: Too Many Requests')).toBe(true);
+  expect(isRateLimit('Resource protected by organization SAML enforcement. (HTTP 403)')).toBe(
+    false,
+  );
 });

@@ -141,6 +141,15 @@ const refused = (reason: ServiceTokenRefused['reason']) =>
   Effect.fail(new ServiceTokenRefused({ reason }));
 
 /**
+ * Whether a failed verify is the team's keys that could not be read, such as
+ * a timeout of the certs address, rather than a token that is wrong.
+ */
+const keysUnreadable = (error: unknown) =>
+  error instanceof errors.JWKSTimeout ||
+  error instanceof errors.JWKSInvalid ||
+  !(error instanceof errors.JOSEError);
+
+/**
  * The owner, when the request carries an Access token that the team signed
  * for the scope's own application, in its time, for the scope's service
  * token: `common_name` is its client ID and the token names no email. A
@@ -171,14 +180,19 @@ function serviceTokenOf(
         clockTolerance,
         requiredClaims: ['exp'],
       }),
-    catch: () => new ServiceTokenRefused({ reason: 'no-token' }),
+    catch: (error) => error,
   }).pipe(
-    Effect.flatMap(({ payload }) =>
-      payload.common_name === expected.clientId &&
-      (payload.email === undefined || payload.email === '')
-        ? Effect.succeed(owner)
-        : refused('refused'),
-    ),
+    Effect.matchEffect({
+      onFailure: (error) =>
+        Effect.logWarning('The agent stats token did not verify.', String(error)).pipe(
+          Effect.andThen(refused(keysUnreadable(error) ? 'unavailable' : 'no-token')),
+        ),
+      onSuccess: ({ payload }) =>
+        payload.common_name === expected.clientId &&
+        (payload.email === undefined || payload.email === '')
+          ? Effect.succeed(owner)
+          : refused('refused'),
+    }),
   );
 }
 

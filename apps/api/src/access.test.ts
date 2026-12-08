@@ -238,13 +238,14 @@ function serviceToken(
 }
 
 /** The production machine callers, configured for the stand-in team, with the stats token set up or not. */
-const serviceTokens = (setUp = true) =>
+const serviceTokens = (setUp = true, domain = '') =>
   ServiceTokensAccess.pipe(
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromEnv({
           env: {
             ...env(),
+            ...(domain ? { ACCESS_TEAM_DOMAIN: domain } : {}),
             ...(setUp
               ? {
                   ACCESS_AGENT_STATS_AUD: statsAudience,
@@ -259,11 +260,11 @@ const serviceTokens = (setUp = true) =>
   );
 
 /** What the machine callers answer for these headers: the actor, or the reason of the refusal. */
-async function machineOf(headers: RequestHeaders, setUp = true) {
+async function machineOf(headers: RequestHeaders, setUp = true, domain = '') {
   const exit = await Effect.runPromiseExit(
     Effect.gen(function* () {
       return yield* (yield* ServiceTokens).actorFor(headers, 'agent-stats');
-    }).pipe(Effect.provide(serviceTokens(setUp))),
+    }).pipe(Effect.provide(serviceTokens(setUp, domain))),
   );
   if (Exit.isSuccess(exit)) {
     return exit.value;
@@ -348,4 +349,17 @@ test('on the whole API, the stats token uploads agent stats and reaches no other
   expect(result.openings.status).not.toBe(200);
   expect(result.socket).toBe('refused');
   expect(result.bank.body).toContain('Using Claude Code since August 2025');
+});
+
+test('keys of the team that cannot be read answer as unavailable, not as a wrong token', async () => {
+  // A team whose certs address does not answer: nothing listens on port 9.
+  const down = 'http://127.0.0.1:9';
+  const signed = await new SignJWT({ common_name: statsClientId, type: 'app' })
+    .setProtectedHeader({ alg: 'RS256', kid: 'team-key' })
+    .setIssuer(down)
+    .setAudience(statsAudience)
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(team.privateKey);
+  expect(await machineOf(assertion(signed), true, down)).toBe('unavailable');
 });

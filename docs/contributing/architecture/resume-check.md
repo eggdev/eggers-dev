@@ -104,7 +104,8 @@ with a side project's fact lands under Experience. The edit field runs `claimPro
 A line that quotes a fact of the agent stats whole follows the fact: the
 screen and every export show the fact's current text (`currentLine`), so the
 daily refresh of the numbers never hides it and never leaves an old number
-in it. A reworded line about such a fact hides once its numbers change. See
+in it. A reworded line about such a fact hides once its numbers change, and
+the screen counts the lines it hides that way. See
 [the agent stats](./agent-stats.md#freshness-without-churn).
 
 ## What to read when changing it

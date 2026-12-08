@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "e94c11ba-582d-4762-b75d-252483418ec5",
+  "id": "61d98d68-45ab-4e48-86dd-5714fd844866",
   "prevIds": [
     "d08f98e7-8cf4-44e9-b64c-a321f429fdc9"
   ],
@@ -91,6 +91,16 @@
     {
       "table": "bank_agent_stats",
       "name": "hidden",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "bank_agent_stats",
+      "name": "private_keys",
       "type": "text",
       "notNull": true,
       "autoincrement": false,

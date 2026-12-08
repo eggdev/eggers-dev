@@ -1,3 +1,4 @@
+import { isStatsFactId } from '@repo/bank/contract/agent-stats';
 import { addFact } from '@repo/bank/contract/bank';
 import { queueTechnologies } from '@repo/bank/jobs/find-technologies';
 import { factChange, factToRow, findProject, saveFact } from '@repo/bank/repo/bank';
@@ -7,11 +8,15 @@ import { Clock, Effect } from 'effect';
 /**
  * Writes a new fact in a project of the actor's organization. A project that
  * does not exist is refused. A fact with text asks for a search of the
- * project's technologies.
+ * project's technologies. An ID that the agent stats use is refused, so
+ * no add takes over one of their facts.
  */
 export const addFactServer = serverChange(addFact, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
+      if (isStatsFactId(input.id)) {
+        return yield* refuse('invalid-value', 'This ID belongs to your agent stats.');
+      }
       if (!(yield* findProject(db, actor.organizationId, input.projectId))) {
         return yield* refuse('not-found', 'The project of this fact is not in your bank.');
       }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "bf45dfb2f5247a66",
+  "digest": "a08d5b066ec3ceda",
   "since": "ccdf1840b44e7d6c",
   "breaks": [],
   "records": [
@@ -1222,7 +1222,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": []
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/add-project",
@@ -1303,7 +1303,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": []
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/add-role",

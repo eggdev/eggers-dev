@@ -2,8 +2,11 @@ import { expect, test } from 'bun:test';
 
 import { AgentStatsPanel } from '@features/studio/components/agent-stats-parts';
 import { FactList } from '@features/studio/components/fact-list';
+import { hiddenLinesLabel, hiddenLinesOf } from '@features/studio/components/resume-hidden';
 import type { AgentStats } from '@repo/bank/contract/agent-stats';
+import { statsFactsOf } from '@repo/bank/contract/agent-stats-facts';
 import type { Fact } from '@repo/bank/contract/bank';
+import { bankTree } from '@repo/bank/contract/tree';
 import { bankClient } from '@repo/bank/runtime/client';
 import { statsDocument } from '@repo/bank/testing/agent-stats';
 import { poolState } from '@repo/sync/testing/pool-state';
@@ -84,4 +87,47 @@ test('a stats fact shows as text with its Private toggle and delete, and an owne
     0,
   );
   await live.unmount();
+});
+
+/** The stats facts of a document, as the bank holds them. */
+const statsFacts = (document = statsDocument(asOf)) =>
+  statsFactsOf(document).map(({ key, text }) => fact(`agent-stats-${key}`, text, 'agent-stats'));
+
+test('a reworded line about a stats fact that a refresh changed is counted as hidden, and a quoted one is not', () => {
+  const project = {
+    id: 'agent-stats',
+    roleId: '',
+    name: 'Agent-driven development',
+    context: '',
+    action: '',
+    result: '',
+    learning: '',
+    private: false,
+    createdAt: asOf,
+    updatedAt: asOf,
+  };
+  const sourcesOf = (facts: ReadonlyArray<Fact>) => ({
+    tree: bankTree([], [project], facts),
+    technologies: [],
+    profile: undefined,
+    credentials: { education: [], certifications: [] },
+  });
+  const runs = 'agent-stats-t3-runs-claude-code';
+  const lines = [
+    {
+      part: 'Result' as const,
+      text: 'Ran 2,000 Claude Code agent runs across 200 threads in T3 Code since October 2026',
+      factIds: [runs],
+    },
+    {
+      part: 'Action' as const,
+      text: 'Directed 2,000 Claude Code agent runs',
+      factIds: [runs],
+      basis: 'x',
+    },
+  ];
+  const refreshed = sourcesOf(statsFacts(statsDocument('2026-12-09T20:00:00.000Z', 1.1)));
+  expect(hiddenLinesOf(lines, refreshed)).toBe(1);
+  expect(hiddenLinesLabel(1)).toBe('1 line is');
+  expect(hiddenLinesLabel(3)).toBe('3 lines are');
 });

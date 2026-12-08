@@ -133,3 +133,32 @@ test('the raw logs count a streamed response once, and a repeated Codex total on
     },
   ]);
 });
+
+test('a machine whose hosts change stays one machine in the cache, so no day counts twice', () => {
+  const before = usageSummary('host-mini', [
+    {
+      since: '2026-09-10',
+      until: '2026-12-07',
+      buckets: [{ day: '2026-12-07', provider: 'claude', cached: 100, output: 0 }],
+    },
+  ]);
+  // The next read reports a second host ID too, as after an upgrade of T3 Code.
+  const after = usageSummary('host-mini-2', [
+    {
+      since: '2026-09-10',
+      until: '2026-12-08',
+      buckets: [{ day: '2026-12-07', provider: 'claude', cached: 100, output: 0 }],
+    },
+  ]);
+  const read = readUsageSummary(after, 'Mac mini');
+  const both = { ...read, hostIds: ['host-mini', 'host-mini-2'] };
+  const cache = mergedUsage(mergedUsage(emptyUsageCache, [readUsageSummary(before, 'Mac mini')]), [
+    both,
+  ]);
+  expect(Object.keys(cache.machines)).toHaveLength(1);
+  const usage = usageStatsOf(cache, asOf, '2026-12-08');
+  expect(usage.agents[0]?.allTime.total).toBe(100);
+  // A machine renamed but with the same host is one machine too.
+  const renamed = mergedUsage(cache, [{ ...both, label: 'Mini' }]);
+  expect(Object.keys(renamed.machines)).toHaveLength(1);
+});

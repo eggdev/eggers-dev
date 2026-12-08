@@ -214,7 +214,9 @@ export type SuggestionRow = typeof bankSuggestions.$inferSelect;
  * The agent stats of an organization: one row. `document` is the merged
  * document of the uploads, as JSON. `written` lists the keys of the facts
  * that the server keeps now, and `hidden` the keys of the facts that the
- * owner deleted, so a refresh never adds one back. `project_made` says the
+ * owner deleted, so a refresh never adds one back. `private_keys` lists the
+ * keys of the facts the owner marked "Private", so a fact that goes when its
+ * measure drops comes back private. `project_made` says the
  * server made the project once, so a project the owner deleted stays gone.
  */
 export const bankAgentStats = sqliteTable(
@@ -226,6 +228,7 @@ export const bankAgentStats = sqliteTable(
     document: text('document', { mode: 'json' }).$type<AgentStatsDocument>().notNull(),
     written: text('written', { mode: 'json' }).$type<Array<string>>().notNull(),
     hidden: text('hidden', { mode: 'json' }).$type<Array<string>>().notNull(),
+    privateKeys: text('private_keys', { mode: 'json' }).$type<Array<string>>().notNull(),
     projectMade: integer('project_made', { mode: 'boolean' }).notNull().default(false),
     updatedAt: at('updated_at').notNull(),
   },

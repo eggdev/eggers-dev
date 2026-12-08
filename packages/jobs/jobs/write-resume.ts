@@ -1,3 +1,4 @@
+import { isStatsFact } from '@repo/bank/contract/agent-stats';
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { pointsOf } from '@repo/jobs/contract/fit-checks';
@@ -98,6 +99,12 @@ const vocabularyOf = (fit: NonNullable<Effect.Success<ReturnType<typeof findFit>
     .filter((technology) => technology.count > 0)
     .map((technology) => technology.name);
 
+/** The short IDs of the facts that the agent stats keep, which change each day. */
+const measuredOf = (factIdOf: ReadonlyMap<string, string>, bank: BankRecords) => {
+  const stats = new Set(bank.facts.filter(isStatsFact).map((fact) => fact.id));
+  return [...factIdOf].filter(([, id]) => stats.has(id)).map(([short]) => short);
+};
+
 /**
  * Writes the lines of a rated job: the writer's call with every point of the
  * posting, the rules, the model's check, then a line from its strongest
@@ -130,6 +137,7 @@ const writtenLines = (
           postingPromptOf(job),
           rating,
           pointLinesOf(points, prompt),
+          measuredOf(prompt.factIdOf, bank),
         ),
         schema: resumeAnswerSchema,
         decode: decodeResumeAnswer,

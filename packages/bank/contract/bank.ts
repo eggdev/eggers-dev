@@ -277,7 +277,7 @@ export const addProject = command('bank/add-project', {
   },
   waits: 'local',
   access: 'organization',
-  refuses: [],
+  refuses: ['invalid-value'],
 });
 
 /**
@@ -306,12 +306,12 @@ export const deleteProject = command('bank/delete-project', {
   refuses: [],
 });
 
-/** Adds a fact to a project. The server refuses a project that does not exist. */
+/** Adds a fact to a project. The server refuses a project that does not exist, and an ID of the agent stats. */
 export const addFact = command('bank/add-fact', {
   input: { id: 'new-id', projectId: 'string', text: optional(factText), ...addMark, at: 'now' },
   waits: 'local',
   access: 'organization',
-  refuses: [],
+  refuses: ['invalid-value'],
 });
 
 /** Changes the sentence of a fact. The server refuses a fact that the agent stats keep. */

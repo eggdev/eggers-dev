@@ -42,6 +42,7 @@ const refusals = {
   'not-set-up': [503, 'The API names no service token for agent stats.'],
   'no-token': [401, 'The request carries no Cloudflare Access token for agent stats.'],
   refused: [403, 'This token may not send agent stats.'],
+  unavailable: [503, 'The keys of Cloudflare Access could not be read. Try again later.'],
 } as const;
 
 /** The SHA-256 of a text, in hex: the key of one upload, so a repeat commits once. */

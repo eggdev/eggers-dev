@@ -29,7 +29,7 @@ import type {
 const usageAgents: Readonly<Record<string, AgentKey>> = {
   claude: 'claude-code',
   codex: 'codex',
-  antigravity: 'gemini',
+  antigravity: 'antigravity',
 };
 
 /** One machine's tokens by day and agent, with the days its read covers. */
@@ -203,11 +203,8 @@ export function readUsageSummary(json: string, label: string): MachineRead {
 }
 
 /** A short hash of a machine's host IDs, so the document names no host. */
-const hostHashOf = (hostIds: ReadonlyArray<string>) =>
-  createHash('sha256')
-    .update([...hostIds].toSorted().join('\n'))
-    .digest('hex')
-    .slice(0, 12);
+/** A short hash of a text, so the document and the cache name no host. */
+const hashOf = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 12);
 
 /** Stops when two machines name one host, so no session counts twice. */
 export function checkDistinctHosts(reads: ReadonlyArray<MachineRead>) {
@@ -225,41 +222,65 @@ export function checkDistinctHosts(reads: ReadonlyArray<MachineRead>) {
   }
 }
 
-/** The days the collector keeps for each host, by its hash. */
+/** One machine as the cache keeps it: the hash of each of its host IDs, and its days. */
+type CachedMachine = Omit<MachineRead, 'hostIds'> & { readonly hosts: ReadonlyArray<string> };
+
+/** The days the collector keeps for each machine, by the hash of its hosts. */
 export type UsageCache = {
-  readonly version: 1;
-  readonly hosts: Readonly<Record<string, Omit<MachineRead, 'hostIds'>>>;
+  readonly version: 2;
+  readonly machines: Readonly<Record<string, CachedMachine>>;
 };
 
-export const emptyUsageCache: UsageCache = { version: 1, hosts: {} };
+export const emptyUsageCache: UsageCache = { version: 2, machines: {} };
+
+/** The cache of a file: a cache of another version starts empty, and its days come back with the next reads. */
+export const usageCacheOf = (value: unknown): UsageCache =>
+  typeof value === 'object' && value !== null && Reflect.get(value, 'version') === 2
+    ? (value as UsageCache)
+    : emptyUsageCache;
 
 /**
- * The cache with each read: a read replaces the days its window covers, so a
- * day that had tokens and has none now is gone, and keeps the days before
- * it. A machine that could not be read keeps its days as they were.
+ * The cache with each read. A read takes over each kept machine that shares
+ * a host ID or its label with it, so a machine whose hosts changed is still
+ * one machine: the days its window covers come from the read, so a day that
+ * had tokens and has none now is gone, and the days before it stay. A machine
+ * that could not be read keeps its days as they were.
  */
 export function mergedUsage(cache: UsageCache, reads: ReadonlyArray<MachineRead>): UsageCache {
-  const hosts = { ...cache.hosts };
+  const machines: Record<string, CachedMachine> = { ...cache.machines };
   for (const read of reads) {
-    const key = hostHashOf(read.hostIds);
-    const kept = hosts[key];
+    const ids = read.hostIds.map(hashOf);
+    const matching = Object.entries(machines)
+      .filter(([, kept]) => kept.label === read.label || kept.hosts.some((id) => ids.includes(id)))
+      .toSorted(([, a], [, b]) => a.until.localeCompare(b.until));
     const days: Record<string, Partial<Record<AgentKey, Tokens>>> = {};
-    for (const [day, tokens] of Object.entries(kept?.days ?? {})) {
-      if (day < read.since || day > read.until) {
-        days[day] = tokens;
+    const hosts = new Set(ids);
+    let { since } = read;
+    for (const [key, kept] of matching) {
+      for (const [day, tokens] of Object.entries(kept.days)) {
+        if (day < read.since || day > read.until) {
+          days[day] = tokens;
+        }
       }
+      for (const id of kept.hosts) {
+        hosts.add(id);
+      }
+      since = kept.since < since ? kept.since : since;
+      Reflect.deleteProperty(machines, key);
     }
     Object.assign(days, read.days);
-    hosts[key] = {
+    const sorted = [...hosts].toSorted();
+    machines[hashOf(sorted.join('\n'))] = {
+      hosts: sorted,
       label: read.label,
       source: read.source,
-      since: kept && kept.since < read.since ? kept.since : read.since,
+      since,
       until: read.until,
       sessions: read.sessions,
       days,
     };
   }
-  return { version: 1, hosts };
+  return { version: 2, machines };
 }
 
 /** A day plus or minus a number of days. */
@@ -276,7 +297,7 @@ function shiftDay(day: string, by: number): string {
 export function usageStatsOf(cache: UsageCache, asOf: string, today: string): UsageStats {
   const since = shiftDay(today, -(usageWindowDays - 1));
   const inWindow = (day: string) => day >= since && day <= today;
-  const machines: Array<UsageMachine> = Object.entries(cache.hosts)
+  const machines: Array<UsageMachine> = Object.entries(cache.machines)
     .filter(([, host]) => host.until >= since)
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([host, kept]) => ({
@@ -296,7 +317,7 @@ export function usageStatsOf(cache: UsageCache, asOf: string, today: string): Us
     }));
   const agents = agentKeys.flatMap((agent): Array<UsageAgent> => {
     const byDay = new Map<string, Tokens>();
-    for (const host of Object.values(cache.hosts)) {
+    for (const host of Object.values(cache.machines)) {
       for (const [day, ofDay] of Object.entries(host.days)) {
         const tokens = ofDay[agent];
         if (tokens && tokens.total > 0 && day <= today) {

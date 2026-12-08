@@ -23,14 +23,30 @@ import { route } from '@repo/sync/contract/route';
  */
 
 /** The agents, by key. T3 Code's local experiments (pi, qwen) are left out. */
-export const agentKeys = ['claude-code', 'codex', 'gemini'] as const;
+export const agentKeys = ['claude-code', 'codex', 'antigravity'] as const;
 export type AgentKey = (typeof agentKeys)[number];
 
-/** The name of each agent, as a fact writes it. */
+/**
+ * The name of each agent's tool, as a fact writes it. T3 Code's provider
+ * `antigravity` runs Gemini models in Google Antigravity, which is not
+ * Gemini CLI, so the facts name Google Antigravity.
+ */
 export const agentNames: Readonly<Record<AgentKey, string>> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
-  gemini: 'Gemini',
+  antigravity: 'Google Antigravity',
+};
+
+/** What an agent's runs and tokens are, as a fact says it: "Gemini agent runs in Google Antigravity". */
+export const agentRunNames: Readonly<Record<AgentKey, string>> = {
+  'claude-code': 'Claude Code agent runs',
+  codex: 'Codex agent runs',
+  antigravity: 'Gemini agent runs in Google Antigravity',
+};
+export const agentUseNames: Readonly<Record<AgentKey, string>> = {
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  antigravity: 'Gemini in Google Antigravity',
 };
 
 /** One month of GitHub attribution of one agent. */
@@ -193,9 +209,9 @@ export const agentStatsLimits = {
 export const usageWindowDays = 90;
 export const t3RecentDays = 30;
 
-/** The fresh source, unless it is missing or older than the kept one. */
+/** The fresh source, unless it is missing or older than the kept one, compared as times, not as text. */
 const newer = <S extends { readonly asOf: string }>(old: S | null, fresh: S | null) =>
-  fresh !== null && (old === null || fresh.asOf >= old.asOf) ? fresh : old;
+  fresh !== null && (old === null || Date.parse(fresh.asOf) >= Date.parse(old.asOf)) ? fresh : old;
 
 /**
  * The document that the server keeps: each source of the new document, or the
@@ -208,7 +224,7 @@ export function mergedAgentStats(
 ): AgentStatsDocument {
   return {
     version: 1,
-    asOf: kept && kept.asOf > next.asOf ? kept.asOf : next.asOf,
+    asOf: kept && Date.parse(kept.asOf) > Date.parse(next.asOf) ? kept.asOf : next.asOf,
     github: newer(kept?.github ?? null, next.github),
     t3: newer(kept?.t3 ?? null, next.t3),
     usage: newer(kept?.usage ?? null, next.usage),
@@ -224,6 +240,9 @@ export function mergedAgentStats(
  */
 export const agentStatsProjectId = 'agent-stats';
 
+/** Whether an ID is one the agent stats give their facts: `agent-stats-<key>`. */
+export const isStatsFactId = (id: string) => id.startsWith(`${agentStatsProjectId}-`);
+
 /** The ID of the one stats record of an organization. */
 export const agentStatsId = 'agent-stats';
 
@@ -234,7 +253,7 @@ export const agentStatsTechnologies = ['ai-coding-agents', 't3-code'] as const;
 export const agentTechnologies: Readonly<Record<AgentKey, string>> = {
   'claude-code': 'claude-code',
   codex: 'codex',
-  gemini: 'gemini-cli',
+  antigravity: 'antigravity',
 };
 
 /**
@@ -278,7 +297,7 @@ export const statsAgeDays = (asOf: string, now: number) =>
  * Who wrote a fact: the owner, or the agent stats (`agent-stats`), which keep
  * their facts up to date, so the server refuses an edit of their text. A
  * fact saved before the field was the owner's: read a missing one with
- * `factSourceOf`. The migration `20261208200935_agent_stats` gives each fact from before
+ * `factSourceOf`. The migration `20261208211952_agent_stats` gives each fact from before
  * the source `owner`.
  */
 export const factSources = ['owner', 'agent-stats'] as const;

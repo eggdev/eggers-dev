@@ -1,3 +1,4 @@
+import { agentStatsProjectId } from '@repo/bank/contract/agent-stats';
 import { addProject } from '@repo/bank/contract/bank';
 import { queueTechnologies } from '@repo/bank/jobs/find-technologies';
 import { findRole, projectChange, projectToRow, saveProject } from '@repo/bank/repo/bank';
@@ -12,6 +13,9 @@ import { Clock, Effect } from 'effect';
 export const addProjectServer = serverChange(addProject, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
+      if (input.id === agentStatsProjectId) {
+        return yield* refuse('invalid-value', 'This ID belongs to your agent stats.');
+      }
       if (input.roleId !== '' && !(yield* findRole(db, actor.organizationId, input.roleId))) {
         return yield* refuse('not-found', 'The role of this project is not in your bank.');
       }

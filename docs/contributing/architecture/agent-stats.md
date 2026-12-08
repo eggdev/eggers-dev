@@ -1,7 +1,7 @@
 # The agent stats
 
 The knowledge bank holds facts about how much the owner uses AI coding agents:
-Claude Code, Codex and Gemini. A collector measures them on the owner's own
+Claude Code, Codex, and Gemini models in Google Antigravity. A collector measures them on the owner's own
 machines once a day and sends them to the studio. The studio keeps a set of
 facts in step with them, so a fit rating and a resume can cite the owner's
 agentic work with numbers that stay true.
@@ -26,12 +26,15 @@ path, thread title or repository name.
 
 1. **GitHub attribution** (`tools/agent-stats/github.ts`): the owner's
    commits that carry an agent's `Co-Authored-By` trailer
-   (`Co-Authored-By: Claude …`, `Codex`, `OpenAI Codex`, `Antigravity`,
-   `Gemini`), and the owner's pull requests whose body carries the footer
+   (`Co-Authored-By: Claude …`, `Codex`, `OpenAI Codex`, `Antigravity`),
+   and the owner's pull requests whose body carries the footer
    "Generated with [Claude Code]". This is the long history: it does not
    depend on the machine or the account the owner used. Commit search covers
    private repositories that the owner's `gh` sign-in can see, and only their
-   default branch.
+   default branch. A month whose search GitHub cut short
+   (`incomplete_results`) is read again the next day. Only a rate limit waits
+   and tries again; another 403, such as an organization's SAML sign-in, is
+   an error of the source.
 2. **T3 Code's runs** (`tools/agent-stats/t3-runs.ts`): the completed runs in
    `~/.t3/userdata/statev2.sqlite`, opened read-only by its URI with
    `mode=ro`. Per agent: runs, threads, agent hours (the sum of each run's time
@@ -39,7 +42,14 @@ path, thread title or repository name.
    to its threads and how many merged, distinct projects, first and last use,
    and the models the runs selected (`payload_json.$.modelSelection.model`;
    T3 Code records no executed model). The total counts each thread, pull
-   request and project once, and the most runs that ran at one moment.
+   request and project once, and the most runs that ran at one moment. A
+   run's day is its day in the collector's time zone, but never after its UTC
+   day, so the document's own day, which the server reads in UTC, is never
+   passed. Completed runs of a provider instance the collector does not know,
+   or runs with no status "completed" at all, are warned about. T3 Code's
+   provider `antigravity` runs Gemini models in Google Antigravity, which is
+   not Gemini CLI: its key in the document is `antigravity`, and the facts
+   name Google Antigravity.
 3. **T3 Code's token usage** (`tools/agent-stats/usage.ts`): the numbers of
    T3 Code's Usage tab, read from each machine's
    `~/.t3/userdata/usage-summary-cache-v1.json`. The total of a bucket is
@@ -60,7 +70,12 @@ plain sentence that names the missing one. It never guesses.
 
 - A summary's sources name a host ID. Two machines that report one host
   stop the read, so no session counts twice. The document names each host
-  only by a 12-digit hash, with the label the owner gives it.
+  only by a 12-digit hash, with the label the owner gives it: `--label` for
+  this machine, `--ssh host=label` for another. A machine with no label is
+  "Machine 2", "Machine 3" and on, so the document never holds a host name.
+- The cache keeps a machine by the hash of each of its host IDs. A read takes
+  over each kept machine that shares a host ID or its label, so a machine
+  whose host IDs change stays one machine, and no day counts twice.
 - A summary may hold more than one window, one for each range the tab showed.
   The collector takes the window that reaches the latest day, and of those
   the longest.
@@ -85,7 +100,7 @@ The caches live in `~/.cache/eggers-dev/agent-stats/`:
 - `github.json`: each month of each query. A month read more than 3 days
   after its end is complete and never read again, so a daily run reads only
   the open months.
-- `usage-days.json`: each day of each host's tokens. A read replaces the days
+- `usage-days.json`: each day of each machine's tokens. A read replaces the days
   its window covers. All time is every day kept: T3 Code's summary keeps about
   90 days, and the cache keeps the days before.
 
@@ -101,8 +116,10 @@ into a new typed document and refuses anything else: a missing or extra
 field, a count that is not whole or is past `agentStatsLimits`, a day after
 the document, months that do not add up to their total, a total of tokens
 that is not the sum of its parts, two machines of one host, or a document
-more than 30 days old or from the future. The collector runs the same check
-before it sends.
+more than 30 days old or from the future. Times compare as times, not as
+text. The collector runs the same check before it sends, and leaves out each
+source the check would refuse, so one bad source never stops the others, as
+`tools/agent-stats.test.ts` proves.
 
 ## The upload
 
@@ -113,6 +130,7 @@ before it sends.
 | The API names no token: `ACCESS_AGENT_STATS_*` are not set  | 503    |
 | No Access token, or one that does not verify for this route | 401    |
 | A verified token of a person, or of another service token   | 403    |
+| The keys of the Access team cannot be read                  | 503    |
 | A body past 64 KB                                           | 413    |
 | A body that is not JSON, or that `readAgentStats` refuses   | 400    |
 | A whole document                                            | 200    |
@@ -163,19 +181,19 @@ public by default, and states every number it holds, so a resume line that
 quotes it passes the resume check. A count under 10 makes no fact. Tokens
 round down, as 52.7B or 830M, so a fact never states more than was used.
 
-| Key                            | Example                                                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `github-since-<agent>`         | Using Claude Code since August 2025                                                                     |
-| `github-commits-<agent>`       | Co-authored 3,144 commits with Claude Code on GitHub since August 2025                                  |
-| `github-pull-requests-<agent>` | Opened 687 pull requests written with Claude Code on GitHub since January 2026                          |
-| `t3-runs-<agent>`              | Ran 3,744 Claude Code agent runs across 389 threads in T3 Code since October 2026                       |
-| `t3-runs-total`                | Ran 4,592 agent runs with Claude Code, Codex and Gemini in T3 Code since October 2026, up to 12 at once |
-| `t3-agent-hours`               | Logged 584 hours of agent run time in T3 Code since October 2026, summed over runs that overlap         |
-| `t3-pull-requests`             | Linked 614 pull requests to T3 Code agent threads since October 2026, 550 of them merged                |
-| `t3-runs-30-days`              | Ran 3,170 agent runs in T3 Code in the 30 days to December 8, 2026                                      |
-| `usage-tokens-90-days`         | Used 52.6B tokens with Claude Code, Codex and Gemini in the last 90 days, as T3 Code measures it        |
-| `usage-tokens-90-days-<agent>` | Used 41.9B tokens with Claude Code in the last 90 days, as T3 Code measures it                          |
-| `usage-tokens-all-time`        | Used 60.1B tokens with Claude Code, Codex and Gemini since September 2026, as T3 Code measures it       |
+| Key                            | Example                                                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `github-since-<agent>`         | Using Claude Code since August 2025                                                                                 |
+| `github-commits-<agent>`       | Co-authored 3,162 commits with Claude Code on GitHub since August 2025                                              |
+| `github-pull-requests-<agent>` | Opened 689 pull requests written with Claude Code on GitHub since January 2026                                      |
+| `t3-runs-<agent>`              | Ran 416 Gemini agent runs in Google Antigravity across 46 threads in T3 Code since December 2026                    |
+| `t3-runs-total`                | Ran 4,621 agent runs with Claude Code, Codex and Google Antigravity in T3 Code since October 2026, up to 12 at once |
+| `t3-agent-hours`               | Logged 587 hours of agent run time in T3 Code since October 2026, summed over runs that overlap                     |
+| `t3-pull-requests`             | Linked 617 pull requests to T3 Code agent threads since October 2026, 554 of them merged                            |
+| `t3-runs-30-days`              | Ran 3,199 agent runs in T3 Code in the 30 days to December 8, 2026                                                  |
+| `usage-tokens-90-days`         | Used 52.6B tokens with Claude Code, Codex and Google Antigravity in the last 90 days, as T3 Code measures it        |
+| `usage-tokens-90-days-<agent>` | Used 2.8B tokens with Gemini in Google Antigravity in the last 90 days, as T3 Code measures it                      |
+| `usage-tokens-all-time`        | Used 60.1B tokens with Claude Code, Codex and Google Antigravity since September 2026, as T3 Code measures it       |
 
 The examples are the facts of the dry run of 2026-12-08, except all time, which shows only once the kept days reach past the window. The 90-day facts are a lower bound
 when the logs cover less of the window, so they stay true. Nothing imports a figure from
@@ -186,20 +204,32 @@ outside these sources; the owner adds such a figure as a fact of their own.
 - Each stats fact has the ID `agent-stats-<key>` and the source `agent-stats`
   (`Fact.source`, see `contract/agent-stats.ts`). A refresh changes only its
   text, so a fact the owner marked "Private" stays private.
+- A fact whose measure is gone, such as a 30-day count under 10, is removed.
+  Its "Private" mark is kept in `private_keys`, so it comes back private.
 - A fact the owner deleted is kept in `hidden` on the server and never added
-  back. A fact whose measure is gone, such as a 30-day count under 10, is
-  removed.
+  back.
 - A fact the owner wrote, in this project or any other, is never touched,
-  such as "Used Claude Code daily since August 2025".
-- The edit of a fact refuses a stats fact: its numbers are not edited by hand.
-  `packages/bank/service/agent-stats.test.ts` proves it.
+  such as "Used Claude Code daily since August 2025". A row with a stats ID
+  that is not a stats fact of the project is the owner's: its key is hidden
+  from then on. The add of a fact refuses an ID that starts with
+  `agent-stats-`, and the add of a project the ID `agent-stats`.
+- The edit of a fact, the suggestion of stronger wording and its accept
+  refuse a stats fact: its words are not changed by hand.
+  `packages/bank/service/agent-stats.test.ts` and
+  `packages/bank/service/agent-stats-owner.test.ts` prove it.
   The studio shows it as text, with "Kept up to date from your agent use",
   its "Private" toggle and its delete.
 - The project's technologies are confirmed once: AI coding agents, T3 Code,
-  and Claude Code, Codex and Gemini CLI for each agent that has a measure. A
-  technology the owner removed stays dismissed. The catalog lists each, with
-  aliases such as "agentic coding" for AI coding agents and "Antigravity" for
-  Gemini CLI, so a posting that asks for them matches.
+  and Claude Code, Codex and Google Antigravity for each agent that has a
+  measure. A technology the owner removed stays dismissed.
+- The catalog lists each, so a posting that asks for them matches: "agentic
+  coding" for AI coding agents, "OpenAI Codex" and "Codex CLI" for Codex,
+  "Google Antigravity" for Antigravity, "Cursor IDE" for Cursor, "GitHub
+  Copilot". A short name that is also a common word, such as Codex, Cursor or
+  Antigravity, counts only in its case, beside another AI coding tool, as in
+  "Claude Code or Cursor", or before a word such as "agents". So "Codex
+  Alimentarius", "cursor-based pagination" and "Security Copilot" match no
+  tool. `packages/bank/contract/agent-catalog.test.ts` proves it.
 
 ### The record
 
@@ -207,8 +237,8 @@ outside these sources; the owner adds such a figure as a fact of their own.
 The project shows "Stats as of <day>", flags stats older than 3 days, and
 lists the tokens of each agent and machine with the split of cached context,
 output and new input, and the cost estimate. The table `bank_agent_stats`
-keeps it, with the server-only lists `written` and `hidden`. The migration
-`20261208200935_agent_stats` adds the table and `bank_facts.source`, with a
+keeps it, with the server-only lists `written`, `hidden` and `private_keys`. The migration
+`20261208211952_agent_stats` adds the table and `bank_facts.source`, with a
 default of `owner` for each fact from before.
 
 ## Freshness without churn
@@ -223,11 +253,15 @@ states a number that no current fact holds:
    masked (`statsShapeOf`). Such a line shows the fact's current text on the
    screen and in every export (`currentLine`), so "Ran 3,728 … runs" reads
    "Ran 3,790 … runs" the next day. A reworded line about a stats fact hides
-   once its numbers change, by its basis, as any reworded line does.
+   once its numbers change, by its basis, as any reworded line does. The
+   writer is told which facts are daily measures, and to quote each one whole.
 2. **A numeric refresh keeps the mark of the bank.** `bankVersionOf` counts
    the stats facts but leaves out their time, so a fit rating and a resume do
    not read as stale for a refresh alone. A stats fact that a refresh adds or
-   removes changes the count, and so the mark.
+   removes changes the count, and so the mark. Since the mark does not move,
+   the resume says how many lines it hides because their facts changed, such
+   as "1 line is hidden because their facts changed. Write the resume again
+   to use the current bank." (`hiddenLinesOf`).
 
 ## The daily run
 

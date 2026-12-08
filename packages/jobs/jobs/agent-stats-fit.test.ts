@@ -193,6 +193,10 @@ test('the writer cites the stats facts under the resume check, and a quoted line
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
   const lines = (stored?.lines ?? []).map(({ basis: _basis, ...line }) => line);
+  // The writer is told which facts are daily measures, to quote them whole.
+  expect(model.requests[1]?.question).toContain(
+    `Daily measures, which change each day: ${['github-commits-claude-code', 'github-pull-requests-claude-code', 'github-since-claude-code'].map(labelOf).join(', ')}`,
+  );
   expect(lines).toEqual([
     // The line that claimed 5,000 runs falls back to its fact as written,
     // which the quoted line already holds, so one line stands, with the refusal.

@@ -116,7 +116,7 @@ export function time(value: unknown, path: string): string {
 /** A source's `asOf`: a time no later than the document's. */
 export function sourceTime(value: unknown, path: string, asOf: string): string {
   const at = time(value, path);
-  if (at > asOf) {
+  if (Date.parse(at) > Date.parse(asOf)) {
     refuse(path, "is after the document's asOf.");
   }
   return at;

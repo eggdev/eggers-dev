@@ -5,6 +5,7 @@ CREATE TABLE `bank_agent_stats` (
 	`document` text NOT NULL,
 	`written` text NOT NULL,
 	`hidden` text NOT NULL,
+	`private_keys` text NOT NULL,
 	`project_made` integer DEFAULT false NOT NULL,
 	`updated_at` integer NOT NULL,
 	CONSTRAINT `bank_agent_stats_pk` PRIMARY KEY(`organization_id`, `id`)

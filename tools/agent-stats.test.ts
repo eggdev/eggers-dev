@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import path from 'node:path';
 
 import { readAgentStats } from '@repo/bank/contract/agent-stats-check';
-import { collect, upload } from '@tools/agent-stats';
+import { collect, sshMachines, upload } from '@tools/agent-stats';
 import {
   asOf,
   fakeSearch,
@@ -90,4 +90,58 @@ test('the upload sends the service token as Access headers, and refuses to run w
     'CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are not set.',
   );
   expect(dir.root).toBeTruthy();
+});
+
+test('an ssh machine with no label is Machine 2, 3 and on, never its host name', () => {
+  expect(sshMachines(['dev-hub=Mac mini', 'build-box', 'other=a=b'])).toEqual([
+    { host: 'dev-hub', label: 'Mac mini' },
+    { host: 'build-box', label: 'Machine 3' },
+    { host: 'other', label: 'a=b' },
+  ]);
+});
+
+test('a source the studio would refuse is left out, and the others still go', async () => {
+  using dir = tempDir('agent-stats-collect-');
+  const t3Home = path.join(dir.root, '.t3');
+  // A run that completes after the document's moment makes a day the check refuses.
+  t3Database(
+    path.join(t3Home, 'userdata/statev2.sqlite'),
+    [
+      ...runs,
+      {
+        thread: 't1',
+        provider: 'claudeAgent',
+        start: '2026-12-09T10:00:00.000Z',
+        end: '2026-12-09T11:00:00.000Z',
+      },
+    ],
+    threads,
+  );
+  write(path.join(t3Home, 'userdata/usage-summary-cache-v1.json'), spark);
+  const lines: Array<string> = [];
+  const { document, failed } = await collect(
+    {
+      t3Home,
+      home: dir.root,
+      label: 'DGX Spark',
+      ssh: [],
+      cacheDir: path.join(dir.root, 'cache'),
+      timeZone: 'UTC',
+      skip: new Set(['github']),
+      githubLogin: 'octo',
+    },
+    {
+      now: () => Date.parse(asOf),
+      search: fakeSearch(github).search,
+      sshRead: () => Promise.reject(new Error('unused')),
+      githubLogin: () => Promise.resolve('octo'),
+      log: (line) => lines.push(line),
+    },
+  );
+  expect(failed).toEqual(['t3']);
+  expect(document.t3).toBeNull();
+  expect(document.usage?.agents.length).toBeGreaterThan(0);
+  expect(lines[0]).toContain(
+    'The t3 source is left out, since the studio would refuse it: t3.agents[0].lastUse',
+  );
 });

@@ -2,7 +2,13 @@ import { expect, test } from 'bun:test';
 import path from 'node:path';
 
 import { asOf, runs, t3Database, tempDir, threads } from '@tools/agent-stats/fixtures';
-import { checkT3Schema, openT3, peakParallel, readT3Runs } from '@tools/agent-stats/t3-runs';
+import {
+  checkT3Schema,
+  openT3,
+  peakParallel,
+  readT3Runs,
+  runDay,
+} from '@tools/agent-stats/t3-runs';
 
 test('the T3 Code reader counts completed runs, threads, agent hours, linked pull requests and projects, per agent', () => {
   using dir = tempDir('agent-stats-t3-');
@@ -84,4 +90,48 @@ test('the peak counts runs that run at one moment, and one that ends as another 
       { start: 10, end: 20 },
     ]),
   ).toBe(1);
+});
+
+test('a run late in the evening east of UTC never lands after its UTC day', () => {
+  // 23:30 UTC is the next morning in Tokyo; the day stays the UTC day.
+  expect(runDay(Date.parse('2026-12-08T23:30:00.000Z'), 'Asia/Tokyo')).toBe('2026-12-08');
+  // West of UTC the local day is the earlier one, and it stands.
+  expect(runDay(Date.parse('2026-12-09T02:00:00.000Z'), 'America/New_York')).toBe('2026-12-08');
+});
+
+test('the reader warns of completed runs of a provider it does not know, and of runs with no completed status', () => {
+  using dir = tempDir('agent-stats-t3-');
+  const file = path.join(dir.root, 'statev2.sqlite');
+  t3Database(
+    file,
+    [
+      ...runs,
+      {
+        thread: 't1',
+        provider: 'grok',
+        start: '2026-12-01T09:00:00.000Z',
+        end: '2026-12-01T10:00:00.000Z',
+      },
+    ],
+    threads,
+  );
+  const warnings: Array<string> = [];
+  const db = openT3(file);
+  const stats = readT3Runs(db, asOf, 'UTC', (line) => warnings.push(line));
+  db.close();
+  expect(stats.total.runs).toBe(4);
+  expect(warnings).toEqual([
+    '1 completed T3 Code runs have the provider instance "grok", which the stats do not know. They are left out: add it to t3Agents in tools/agent-stats/t3-runs.ts if it is an agent.',
+  ]);
+  const renamed = path.join(dir.root, 'renamed.sqlite');
+  t3Database(
+    renamed,
+    runs.map((run) => ({ ...run, status: 'done' })),
+    threads,
+  );
+  const quiet: Array<string> = [];
+  const other = openT3(renamed);
+  readT3Runs(other, asOf, 'UTC', (line) => quiet.push(line));
+  other.close();
+  expect(quiet[0]).toContain('T3 Code\'s runs have no status "completed", only done.');
 });

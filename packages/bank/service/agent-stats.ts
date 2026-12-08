@@ -15,7 +15,7 @@ import {
   deleteFactRow,
   factChange,
   factRemoval,
-  factsOfProject,
+  findFact,
   findProject,
   projectChange,
   saveFact,
@@ -39,9 +39,11 @@ import { Effect } from 'effect';
  *   it, move it or delete it; a deleted project stays gone, and its facts with it.
  * - Each fact of `statsFactsOf` has the ID `agent-stats-<key>` and the source
  *   `agent-stats`. A refresh changes only its text, so a fact the owner marked
- *   "Private" stays private. A fact the owner deleted is remembered in
- *   `hidden` and never added back. A fact whose measure is gone is removed.
- * - A fact the owner wrote, in this project or any other, is never touched.
+ *   "Private" stays private. A fact whose measure is gone is removed, and its
+ *   "Private" mark is kept in `privateKeys`, so it comes back private. A fact
+ *   the owner deleted is remembered in `hidden` and never added back.
+ * - A fact the owner wrote, in this project or any other, is never touched,
+ *   even one with a stats ID: its key is hidden from then on.
  * - Each technology is confirmed once; one the owner removed stays dismissed.
  */
 
@@ -101,22 +103,34 @@ function syncFacts(
   at: Date,
 ) {
   return Effect.gen(function* () {
-    const stored = new Map<string, FactRow>();
-    for (const fact of yield* factsOfProject(db, organizationId, agentStatsProjectId)) {
-      if (isStatsFact(fact)) {
-        stored.set(fact.id, fact);
-      }
-    }
+    const facts = statsFactsOf(document);
     const hidden = new Set<string>(kept?.hidden);
-    for (const key of kept?.written ?? []) {
-      if (!stored.has(statsFactIdOf(key))) {
+    const privateKeys = new Set<string>(kept?.privateKeys);
+    // Each row by its ID, in any project and of any source: a row with a
+    // stats ID that is not a stats fact of the project is the owner's, so
+    // the key is off-limits from now on.
+    const rows = new Map<string, FactRow>();
+    for (const key of new Set([...facts.map((fact) => fact.key), ...(kept?.written ?? [])])) {
+      const row = yield* findFact(db, organizationId, statsFactIdOf(key));
+      if (!row) {
+        if (kept?.written.includes(key)) {
+          hidden.add(key);
+        }
+      } else if (isStatsFact(row) && row.projectId === agentStatsProjectId) {
+        rows.set(key, row);
+        if (row.private) {
+          privateKeys.add(key);
+        } else {
+          privateKeys.delete(key);
+        }
+      } else {
         hidden.add(key);
       }
     }
-    const wanted = statsFactsOf(document).filter((fact) => !hidden.has(fact.key));
+    const wanted = facts.filter((fact) => !hidden.has(fact.key));
     const changes: Array<Change> = [];
     for (const { key, text } of wanted) {
-      const current = stored.get(statsFactIdOf(key));
+      const current = rows.get(key);
       if (current?.text === text) {
         continue;
       }
@@ -128,20 +142,25 @@ function syncFacts(
             projectId: agentStatsProjectId,
             text,
             source: 'agent-stats',
-            private: false,
+            private: privateKeys.has(key),
             createdAt: at,
             updatedAt: at,
           };
       changes.push(factChange(yield* saveFact(db, row)));
     }
     const keys = new Set(wanted.map((fact) => fact.key));
-    for (const key of kept?.written ?? []) {
-      if (!keys.has(key) && !hidden.has(key)) {
-        const removed = yield* deleteFactRow(db, organizationId, statsFactIdOf(key));
+    for (const [key, row] of rows) {
+      if (!keys.has(key)) {
+        const removed = yield* deleteFactRow(db, organizationId, row.id);
         changes.push(...removed.map(factRemoval));
       }
     }
-    return { changes, written: [...keys], hidden: [...hidden].toSorted() };
+    return {
+      changes,
+      written: [...keys],
+      hidden: [...hidden].toSorted(),
+      privateKeys: [...privateKeys].toSorted(),
+    };
   });
 }
 
@@ -207,11 +226,16 @@ export function syncAgentStats(
     );
     const facts = project
       ? yield* syncFacts(db, organizationId, merged, kept, at)
-      : { changes: [], written: [], hidden: kept?.hidden ?? [] };
+      : {
+          changes: [],
+          written: [],
+          hidden: kept?.hidden ?? [],
+          privateKeys: kept?.privateKeys ?? [],
+        };
     if (project) {
       changes.push(...facts.changes, ...(yield* syncTechnologies(db, organizationId, merged, at)));
     }
-    const { written, hidden } = facts;
+    const { written, hidden, privateKeys } = facts;
     const saved = yield* saveAgentStats(db, {
       id: agentStatsId,
       organizationId,
@@ -219,6 +243,7 @@ export function syncAgentStats(
       document: merged,
       written,
       hidden,
+      privateKeys,
       projectMade: true,
       updatedAt: at,
     });

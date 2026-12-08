@@ -42,7 +42,7 @@ test('a role row stored before the kind column reads as a job once the migration
 });
 
 test("a fact row stored before the source column reads as the owner's once the migration runs", () => {
-  const { db, rest } = migratedUpTo('20261208200935_agent_stats');
+  const { db, rest } = migratedUpTo('20261208211952_agent_stats');
   db.run(
     "INSERT INTO bank_facts (id, organization_id, project_id, text, created_at, updated_at) VALUES ('f-old', 'org', 'p', 'Cut build time by 40%', 0, 0)",
   );

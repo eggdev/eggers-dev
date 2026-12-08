@@ -16,12 +16,12 @@ import { readRawLogs } from '@tools/agent-stats/raw-logs';
 import { dayIn, openT3, readT3Runs } from '@tools/agent-stats/t3-runs';
 import {
   checkDistinctHosts,
-  emptyUsageCache,
   mergedUsage,
   readUsageSummary,
+  usageCacheOf,
   usageStatsOf,
 } from '@tools/agent-stats/usage';
-import type { MachineRead, UsageCache } from '@tools/agent-stats/usage';
+import type { MachineRead } from '@tools/agent-stats/usage';
 
 /*
  * The agent stats collector. It measures how much the owner uses AI coding
@@ -67,6 +67,20 @@ async function readJson<T>(file: string, empty: T): Promise<T> {
   return existsSync(file) ? (JSON.parse(await Bun.file(file).text()) as T) : empty;
 }
 
+const log = (line: string) => process.stderr.write(`${line}\n`);
+
+/**
+ * The machines of `--ssh host=label`. A machine with no label is "Machine 2",
+ * "Machine 3" and on, so the document never holds a host name.
+ */
+export function sshMachines(entries: ReadonlyArray<string>) {
+  return entries.map((entry, index) => {
+    const [host = '', ...rest] = entry.split('=');
+    const label = rest.join('=').trim();
+    return { host, label: label || `Machine ${String(index + 2)}` };
+  });
+}
+
 /** The runs of T3 Code on this machine. */
 function collectT3(options: CollectOptions, asOf: string): T3Stats {
   const file = path.join(options.t3Home, 'userdata/statev2.sqlite');
@@ -75,7 +89,7 @@ function collectT3(options: CollectOptions, asOf: string): T3Stats {
   }
   const db = openT3(file);
   try {
-    return readT3Runs(db, asOf, options.timeZone);
+    return readT3Runs(db, asOf, options.timeZone, log);
   } finally {
     db.close();
   }
@@ -112,7 +126,7 @@ async function collectUsage(
   }
   checkDistinctHosts(reads);
   const cacheFile = path.join(options.cacheDir, 'usage-days.json');
-  const cache = mergedUsage(await readJson<UsageCache>(cacheFile, emptyUsageCache), reads);
+  const cache = mergedUsage(usageCacheOf(await readJson<unknown>(cacheFile, null)), reads);
   await Bun.write(cacheFile, JSON.stringify(cache));
   return usageStatsOf(cache, asOf, today);
 }
@@ -133,6 +147,46 @@ async function collectGithub(
   );
   await Bun.write(cacheFile, JSON.stringify(cache));
   return stats;
+}
+
+const sources = ['github', 't3', 'usage'] as const;
+
+/** The source a problem of the check names first, such as `t3` for `t3.agents[0].lastUse …`. */
+const sourceOf = (problem: string, document: AgentStatsDocument) =>
+  sources.find((name) => problem.startsWith(`${name}.`) && document[name] !== null);
+
+/**
+ * The document with each source the studio would refuse left out, so one bad
+ * source never stops the others. Each source left out joins `failed`.
+ */
+function checkedDocument(
+  document: AgentStatsDocument,
+  failed: Array<string>,
+  deps: Pick<CollectDeps, 'now' | 'log'>,
+): AgentStatsDocument {
+  const left = new Set<(typeof sources)[number]>();
+  const without = (): AgentStatsDocument => ({
+    version: 1,
+    asOf: document.asOf,
+    github: left.has('github') ? null : document.github,
+    t3: left.has('t3') ? null : document.t3,
+    usage: left.has('usage') ? null : document.usage,
+  });
+  for (let round = 0; round <= sources.length; round += 1) {
+    const checked = without();
+    const read = readAgentStats(structuredClone(checked), deps.now());
+    if (!('problem' in read)) {
+      return checked;
+    }
+    const source = sourceOf(read.problem, checked);
+    if (!source) {
+      throw new Error(`The collector wrote a document the studio would refuse: ${read.problem}`);
+    }
+    deps.log(`The ${source} source is left out, since the studio would refuse it: ${read.problem}`);
+    failed.push(source);
+    left.add(source);
+  }
+  return without();
 }
 
 /**
@@ -174,11 +228,7 @@ export async function collect(
     usage: await attempt('usage', () => collectUsage(options, deps, asOf, today)),
     github: await attempt('github', () => collectGithub(options, deps, asOf)),
   };
-  const read = readAgentStats(structuredClone(document), deps.now());
-  if ('problem' in read) {
-    throw new Error(`The collector wrote a document the studio would refuse: ${read.problem}`);
-  }
-  return { document, failed };
+  return { document: checkedDocument(document, failed, deps), failed };
 }
 
 /** Sends the document to the studio with the service token, and gives the answer's status and reason. */
@@ -221,8 +271,6 @@ async function runCommand(command: ReadonlyArray<string>): Promise<string> {
   return out;
 }
 
-const log = (line: string) => process.stderr.write(`${line}\n`);
-
 if (import.meta.main) {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -254,10 +302,7 @@ if (import.meta.main) {
       t3Home: values['t3-home'],
       home: homedir(),
       label: values.label,
-      ssh: values.ssh.map((entry) => {
-        const [host = '', label] = entry.split('=');
-        return { host, label: label || host };
-      }),
+      ssh: sshMachines(values.ssh),
       cacheDir: values.cache,
       timeZone: values['time-zone'],
       skip,

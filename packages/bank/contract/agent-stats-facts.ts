@@ -1,4 +1,10 @@
-import { agentKeys, agentNames, usageWindowDays } from '@repo/bank/contract/agent-stats';
+import {
+  agentKeys,
+  agentNames,
+  agentRunNames,
+  agentUseNames,
+  usageWindowDays,
+} from '@repo/bank/contract/agent-stats';
 import type { AgentKey, AgentStatsDocument } from '@repo/bank/contract/agent-stats';
 
 /**
@@ -62,7 +68,7 @@ export function tokenText(value: number): string {
   return countText(value);
 }
 
-/** Names as a sentence lists them: "Claude Code, Codex and Gemini". */
+/** Names as a sentence lists them: "Claude Code, Codex and Google Antigravity". */
 export function listText(names: ReadonlyArray<string>): string {
   return names.length <= 1
     ? (names[0] ?? '')
@@ -107,7 +113,7 @@ function t3Facts(t3: AgentStatsDocument['t3']): Array<StatsFact> {
     .filter((item) => item.runs >= leastCount)
     .map((item) => ({
       key: `t3-runs-${item.agent}`,
-      text: `Ran ${countText(item.runs)} ${agentNames[item.agent]} agent runs across ${countText(item.threads)} threads in T3 Code since ${monthYear(item.firstUse)}`,
+      text: `Ran ${countText(item.runs)} ${agentRunNames[item.agent]} across ${countText(item.threads)} threads in T3 Code since ${monthYear(item.firstUse)}`,
     }));
   const { total } = t3;
   const since = monthYear(total.firstUse);
@@ -159,7 +165,7 @@ function usageFacts(usage: AgentStatsDocument['usage']): Array<StatsFact> {
     for (const item of agents.filter((entry) => entry.last90Days.total >= leastTokens)) {
       facts.push({
         key: `usage-tokens-90-days-${item.agent}`,
-        text: `Used ${tokenText(item.last90Days.total)} tokens with ${agentNames[item.agent]} in the last ${String(usageWindowDays)} days, as T3 Code measures it`,
+        text: `Used ${tokenText(item.last90Days.total)} tokens with ${agentUseNames[item.agent]} in the last ${String(usageWindowDays)} days, as T3 Code measures it`,
       });
     }
   }

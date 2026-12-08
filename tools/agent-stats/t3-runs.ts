@@ -1,6 +1,6 @@
 import { Database, constants } from 'bun:sqlite';
 
-import { t3RecentDays } from '@repo/bank/contract/agent-stats';
+import { agentKeys, t3RecentDays } from '@repo/bank/contract/agent-stats';
 import type { AgentKey, T3Agent, T3Stats } from '@repo/bank/contract/agent-stats';
 
 /*
@@ -16,7 +16,7 @@ import type { AgentKey, T3Agent, T3Stats } from '@repo/bank/contract/agent-stats
 const t3Agents: Readonly<Record<string, AgentKey>> = {
   claudeAgent: 'claude-code',
   codex: 'codex',
-  antigravity: 'gemini',
+  antigravity: 'antigravity',
 };
 
 /** The tables and columns the reader needs. */
@@ -82,6 +82,17 @@ export const dayIn = (time: number, timeZone: string) =>
     day: '2-digit',
   }).format(time);
 
+/**
+ * The day of a run: its day in the time zone, but never a day after its UTC
+ * day, so a run late in the evening east of UTC never lands after the
+ * document's own day, which the server reads in UTC.
+ */
+export function runDay(time: number, timeZone: string): string {
+  const local = dayIn(time, timeZone);
+  const utc = new Date(time).toISOString().slice(0, 10);
+  return local < utc ? local : utc;
+}
+
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -104,7 +115,25 @@ function pullRequestsOf(payload: string): ReadonlyMap<string, boolean> {
 }
 
 /** The completed runs of the agents, each with the time it ran. */
-function runsOf(db: Database): ReadonlyArray<Run> {
+/** The provider instances of local experiments, which the stats leave out on purpose. */
+const experiments = new Set(['qwen', 'pi']);
+
+/**
+ * The completed runs of the agents, each with the time it ran. A completed
+ * run of a provider instance the reader does not know, or a database with
+ * runs and none completed, is warned about: T3 Code may have renamed one.
+ */
+function runsOf(db: Database, warn: (line: string) => void): ReadonlyArray<Run> {
+  const statuses = db
+    .query<{ status: string; n: number }, []>(
+      'SELECT status, COUNT(*) AS n FROM orchestration_v2_projection_runs GROUP BY status',
+    )
+    .all();
+  if (statuses.length > 0 && !statuses.some((row) => row.status === 'completed')) {
+    warn(
+      `T3 Code's runs have no status "completed", only ${statuses.map((row) => row.status).join(', ')}. Its statuses changed: update tools/agent-stats/t3-runs.ts.`,
+    );
+  }
   const rows = db
     .query<
       {
@@ -124,8 +153,13 @@ function runsOf(db: Database): ReadonlyArray<Run> {
         WHERE status = 'completed' AND completed_at IS NOT NULL`,
     )
     .all();
-  return rows.flatMap((row): Array<Run> => {
-    const agent = t3Agents[row.provider_instance_id ?? ''];
+  const unknown = new Map<string, number>();
+  const runs = rows.flatMap((row): Array<Run> => {
+    const instance = row.provider_instance_id ?? '';
+    const agent = t3Agents[instance];
+    if (!agent && !experiments.has(instance)) {
+      unknown.set(instance, (unknown.get(instance) ?? 0) + 1);
+    }
     const end = Date.parse(row.completed_at ?? '');
     const start = Date.parse(row.started ?? row.requested_at);
     if (!agent || Number.isNaN(end) || Number.isNaN(start)) {
@@ -135,6 +169,12 @@ function runsOf(db: Database): ReadonlyArray<Run> {
       { threadId: row.thread_id, agent, start: Math.min(start, end), end, model: row.model ?? '' },
     ];
   });
+  for (const [instance, count] of unknown) {
+    warn(
+      `${String(count)} completed T3 Code runs have the provider instance "${instance || '(none)'}", which the stats do not know. They are left out: add it to t3Agents in tools/agent-stats/t3-runs.ts if it is an agent.`,
+    );
+  }
+  return runs;
 }
 
 const hoursOf = (runs: ReadonlyArray<Run>) =>
@@ -177,9 +217,14 @@ function modelsOf(runs: ReadonlyArray<Run>) {
  * for an agent when a thread that the agent ran in links it, and once in the
  * total. Days are in `timeZone`.
  */
-export function readT3Runs(db: Database, asOf: string, timeZone: string): T3Stats {
+export function readT3Runs(
+  db: Database,
+  asOf: string,
+  timeZone: string,
+  warn: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
+): T3Stats {
   checkT3Schema(db);
-  const runs = runsOf(db);
+  const runs = runsOf(db, warn);
   const threads = new Map(
     db
       .query<{ thread_id: string; project_id: string; payload_json: string }, []>(
@@ -203,13 +248,13 @@ export function readT3Runs(db: Database, asOf: string, timeZone: string): T3Stat
     const merged = [...links.values()].filter(Boolean).length;
     return { pullRequests: links.size, merged, projects: projects.size };
   };
-  const agents = (['claude-code', 'codex', 'gemini'] as const).flatMap((agent): Array<T3Agent> => {
+  const agents = agentKeys.flatMap((agent): Array<T3Agent> => {
     const own = runs.filter((run) => run.agent === agent);
     if (own.length === 0) {
       return [];
     }
     const threadIds = new Set(own.map((run) => run.threadId));
-    const days = own.map((run) => dayIn(run.start, timeZone)).toSorted();
+    const days = own.map((run) => runDay(run.start, timeZone)).toSorted();
     return [
       {
         agent,

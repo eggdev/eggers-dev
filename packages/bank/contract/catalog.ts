@@ -78,6 +78,31 @@ export const matchAliasesOf = (entry: CatalogEntry): ReadonlyArray<string> => [
 export const goContext =
   /(?<![\p{L}\p{N}_])(?:(?:in|with|using|and|or|of|on)\s+Go(?![\p{L}\p{N}_-])|Go(?=\s*[,/]|-based|\s+(?:and|or|services?|code|backend|microservices?|modules?|binar(?:y|ies)|programs?|developers?|engineers?|APIs?|servers?|stack|toolchain|SDK|librar(?:y|ies)|runtime|routines?|1\.\d+)(?![\p{L}\p{N}_])))/gu;
 
+/** The AI coding tools that a short name of another one stands beside in a list. */
+const aiTools = String.raw`(?:Claude Code|GitHub Copilot|Copilot|Cursor|Windsurf|Codex|Antigravity|Gemini CLI|Cline|Aider)`;
+
+/** A list separator: a comma, a slash or an ampersand, and "or" or "and". */
+const listSep = String.raw`(?:\s*[,/&]\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)`;
+
+/**
+ * Where a short name that is also a common word names an AI coding tool: in
+ * its case, in a list beside another AI coding tool, as in "Claude Code or
+ * Cursor", or before one of `after`, as in "Codex agents". So "a database
+ * cursor", "Cursor-based pagination", "Codex Alimentarius" and "antigravity
+ * research" do not count.
+ */
+function besideAiTools(word: string, after: string): RegExp {
+  const end = String.raw`(?![\p{L}\p{N}_-])`;
+  return new RegExp(
+    [
+      String.raw`(?<=${aiTools}${listSep})${word}${end}`,
+      String.raw`(?<![\p{L}\p{N}_])${word}(?=${listSep}${aiTools}(?![\p{L}\p{N}_]))`,
+      String.raw`(?<![\p{L}\p{N}_])${word}(?=\s+(?:${after})(?![\p{L}\p{N}_]))`,
+    ].join('|'),
+    'gu',
+  );
+}
+
 const exact = { name: 'exact' } as const;
 
 export const catalog: ReadonlyArray<CatalogEntry> = [
@@ -247,11 +272,20 @@ export const catalog: ReadonlyArray<CatalogEntry> = [
     'AI coding agent|coding agents|coding agent|agentic coding|agentic software development|agent-driven development|AI-assisted coding|AI-assisted development|AI pair programming',
   ),
   tech('claude-code', 'Claude Code', 'tool'),
-  tech('codex', 'Codex', 'tool', 'OpenAI Codex|Codex CLI'),
-  tech('gemini-cli', 'Gemini CLI', 'tool', 'Antigravity|Google Antigravity'),
+  tech('codex', 'Codex', 'tool', 'OpenAI Codex|Codex CLI|=Codex', {
+    name: 'none',
+    context: besideAiTools('Codex', 'agents?|CLI|cloud|app'),
+  }),
+  tech('gemini-cli', 'Gemini CLI', 'tool'),
+  tech('antigravity', 'Google Antigravity', 'tool', '=Antigravity', {
+    context: besideAiTools('Antigravity', 'agents?|IDE|CLI|editor'),
+  }),
   tech('t3-code', 'T3 Code', 'tool'),
-  tech('cursor', 'Cursor', 'tool', 'Cursor IDE', exact),
-  tech('github-copilot', 'GitHub Copilot', 'tool', '=Copilot'),
+  tech('cursor', 'Cursor', 'tool', 'Cursor IDE|Cursor AI|Cursor editor|=Cursor', {
+    name: 'none',
+    context: besideAiTools('Cursor', 'IDE|AI|editor|agents?|rules'),
+  }),
+  tech('github-copilot', 'GitHub Copilot', 'tool'),
   tech('pgvector', 'pgvector', 'database'),
   tech('pinecone', 'Pinecone', 'database', '', exact),
   tech('weaviate', 'Weaviate', 'database'),

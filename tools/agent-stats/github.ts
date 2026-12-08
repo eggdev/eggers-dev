@@ -33,14 +33,21 @@ const githubPhrases: Readonly<
     commits: ['"co-authored-by: codex"', '"co-authored-by: openai codex"'],
     pullRequests: [],
   },
-  gemini: {
-    commits: ['"co-authored-by: antigravity"', '"co-authored-by: gemini"'],
+  // Google Antigravity signs its commits `Co-Authored-By: Antigravity`. A
+  // Gemini CLI trailer would be another product, so it does not count here.
+  antigravity: {
+    commits: ['"co-authored-by: antigravity"'],
     pullRequests: [],
   },
 };
 
 /** What one search answers: the number of matches, and the date of the first one in the order asked. */
-type SearchAnswer = { readonly total: number; readonly first: string };
+type SearchAnswer = {
+  readonly total: number;
+  readonly first: string;
+  /** GitHub timed out part of the search, so the total may be short. */
+  readonly incomplete?: boolean;
+};
 
 /** One search of GitHub: commits or issues (pull requests), with the results oldest first when `oldest` is set. */
 export type Search = (
@@ -109,6 +116,13 @@ function firstDateOf(items: unknown): string {
   return typeof date === 'string' ? date.slice(0, 10) : '';
 }
 
+/**
+ * Whether a refusal of the search API is its rate limit, which waits and
+ * tries again. Another 403, such as a SAML sign-in an organization asks for,
+ * is an error.
+ */
+export const isRateLimit = (text: string) => /rate limit|HTTP 429/iu.test(text);
+
 /** The search of `gh api`, with the owner's own `gh` sign-in. A refusal of the rate limit throws `RateLimitedError`. */
 export const ghSearch: Search = async (kind, query, oldest) => {
   const sort = kind === 'commits' ? 'author-date' : 'created';
@@ -123,7 +137,7 @@ export const ghSearch: Search = async (kind, query, oldest) => {
     child.exited,
   ]);
   if (code !== 0) {
-    if (/rate limit|HTTP 403|HTTP 429/iu.test(`${err}${out}`)) {
+    if (isRateLimit(`${err}${out}`)) {
       throw new RateLimitedError(`GitHub refused a search: ${err.trim()}`);
     }
     throw new Error(`gh api search/${kind} failed: ${err.trim()}`);
@@ -132,7 +146,11 @@ export const ghSearch: Search = async (kind, query, oldest) => {
   if (!isRecord(answer) || typeof answer.total_count !== 'number') {
     throw new Error(`gh api search/${kind} gave no total_count.`);
   }
-  return { total: answer.total_count, first: firstDateOf(answer.items) };
+  return {
+    total: answer.total_count,
+    first: firstDateOf(answer.items),
+    incomplete: answer.incomplete_results === true,
+  };
 };
 
 /** The cache of the searches: per query, its first day and each month read. */
@@ -144,7 +162,10 @@ export type GithubCache = {
       {
         readonly first: string;
         readonly months: Readonly<
-          Record<string, { readonly count: number; readonly readAt: string }>
+          Record<
+            string,
+            { readonly count: number; readonly readAt: string; readonly incomplete?: boolean }
+          >
         >;
       }
     >
@@ -208,15 +229,20 @@ async function countByMonth(
   if (first === '') {
     return { first: '', months: {} };
   }
-  const months: Record<string, { count: number; readAt: string }> = { ...cached?.months };
+  const months: Record<string, { count: number; readAt: string; incomplete?: boolean }> = {
+    ...cached?.months,
+  };
   for (const month of monthsBetween(first.slice(0, 7), asOf.slice(0, 7))) {
     const kept = months[month];
-    if (kept && monthComplete(month, kept.readAt)) {
+    // A month whose search GitHub cut short is read again, never kept as complete.
+    if (kept && !kept.incomplete && monthComplete(month, kept.readAt)) {
       continue;
     }
     const range = `${dateField}:${month}-01..${lastDayOf(month)}`;
-    const { total } = await search(kind, `${base} ${range}`, false);
-    months[month] = { count: total, readAt: asOf };
+    const { total, incomplete } = await search(kind, `${base} ${range}`, false);
+    months[month] = incomplete
+      ? { count: total, readAt: asOf, incomplete }
+      : { count: total, readAt: asOf };
   }
   return { first, months };
 }
