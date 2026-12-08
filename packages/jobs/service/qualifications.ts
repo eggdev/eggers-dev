@@ -1,12 +1,14 @@
 import { fitCheckLimits } from '@repo/jobs/contract/fit-checks';
 import type {
   EvidenceStatus,
+  FitDuty,
   FitQualification,
   QualificationKind,
 } from '@repo/jobs/contract/fit-checks';
 
 /**
- * The required and the preferred qualifications of a posting. The posting's
+ * The required and the preferred qualifications of a posting, and its
+ * duties: the lines under "Responsibilities" or "What you'll do". The posting's
  * own headings say which is which ("Requirements", "Minimum
  * qualifications", "Nice to have", "Preferred", "Bonus"), and so does a
  * line that ends "a plus". The model lists the qualifications and the studio
@@ -20,8 +22,10 @@ const requiredHeading =
   /^(?:requirements?|(?:minimum|basic|required|key|core)\s+(?:qualifications?|requirements?|skills|experience)|qualifications?|must[- ]haves?|what you(?:'ll| will)? (?:need|bring)|what we(?:'re| are) looking for|who you are|you (?:have|bring|will have)|about you|skills(?: and | & )experience|your experience|experience(?: and | & )skills)\b/iu;
 const preferredHeading =
   /^(?:preferred(?:\s+(?:qualifications?|skills|experience|requirements?))?|nice[- ]to[- ]haves?|(?:it(?:'s| is| would be|'d be)\s+)?(?:a\s+)?(?:plus|bonus)(?:es)?(?:\s+points)?|bonus(?:\s+points)?|pluses|extra credit|desired(?:\s+(?:qualifications?|skills))?|good to have|ideally)\b/iu;
+const dutyHeading =
+  /^(?:(?:key |main |core |your )?responsibilities|what you(?:'ll| will)? (?:do|be doing|work on|own)|in this role(?:,? you(?:'ll| will))?|day[- ]to[- ]day|a day in the life|your (?:role|impact|mission)|(?:the work|you will|you'll)$)\b/iu;
 const otherHeading =
-  /^(?:responsibilities|what you(?:'ll| will) do|the role|about (?:us|the (?:role|team|company|job))|benefits|perks|compensation|pay|salary|how to apply|why (?:join|us|work)|our (?:values|team|mission)|location|what we offer|in this role)\b/iu;
+  /^(?:the role|about (?:us|the (?:role|team|company|job))|benefits|perks|compensation|pay|salary|how to apply|why (?:join|us|work)|our (?:values|team|mission)|location|what we offer)\b/iu;
 const preferredInline =
   /\b(?:a plus|is a bonus|bonus points|nice to have|preferred|would be great|is an advantage|an advantage)\b/iu;
 
@@ -40,16 +44,20 @@ const isHeading = (line: string) =>
 export type PostingSections = {
   readonly required: ReadonlyArray<string>;
   readonly preferred: ReadonlyArray<string>;
+  /** The lines under the responsibilities. A split from before the duties has none. */
+  readonly duties?: ReadonlyArray<string>;
 };
 
 /**
- * The lines of a posting under its required and its preferred headings. A
- * line elsewhere that says it is "a plus" or "preferred" counts as preferred.
+ * The lines of a posting under its required, its preferred and its duty
+ * headings. A line outside the duties that says it is "a plus" or
+ * "preferred" counts as preferred.
  */
 export function postingSectionsOf(posting: string): PostingSections {
   const required: Array<string> = [];
   const preferred: Array<string> = [];
-  let section: QualificationKind | 'other' = 'other';
+  const duties: Array<string> = [];
+  let section: QualificationKind | 'duty' | 'other' = 'other';
   for (const raw of posting.split('\n')) {
     const line = cleanLine(raw);
     if (line === '') {
@@ -60,26 +68,34 @@ export function postingSectionsOf(posting: string): PostingSections {
       section = 'preferred';
     } else if (isHeading(line) && requiredHeading.test(heading)) {
       section = 'required';
+    } else if (isHeading(line) && dutyHeading.test(heading)) {
+      section = 'duty';
     } else if (isHeading(line) && (otherHeading.test(heading) || line.endsWith(':'))) {
       section = 'other';
+    } else if (section === 'duty') {
+      duties.push(line);
     } else if (section === 'preferred' || preferredInline.test(line)) {
       preferred.push(line);
     } else if (section === 'required') {
       required.push(line);
     }
   }
-  return { required, preferred };
+  return { required, preferred, duties };
 }
 
 /** The sections as lines of the prompt, so the model reads the posting's own split. */
 export function sectionLinesOf(sections: PostingSections): ReadonlyArray<string> {
-  if (sections.required.length === 0 && sections.preferred.length === 0) {
-    return ['The studio found no heading of required or preferred qualifications in the posting.'];
+  const duties = sections.duties ?? [];
+  if (sections.required.length === 0 && sections.preferred.length === 0 && duties.length === 0) {
+    return [
+      'The studio found no heading of required or preferred qualifications or of duties in the posting.',
+    ];
   }
   return [
     "The studio found these lines under the posting's headings. Use this split.",
     ...sections.required.map((line) => `- Required: ${line}`),
     ...sections.preferred.map((line) => `- Preferred: ${line}`),
+    ...duties.map((line) => `- Duty: ${line}`),
   ];
 }
 
@@ -152,6 +168,7 @@ export type QualificationCheck = {
 export function checkedQualifications(
   answers: ReadonlyArray<QualificationAnswer>,
   check: QualificationCheck,
+  most: number = fitCheckLimits.qualifications,
 ): ReadonlyArray<FitQualification> {
   const seen = new Set<string>();
   const kept: Array<FitQualification> = [];
@@ -180,7 +197,33 @@ export function checkedQualifications(
         a.position - b.position,
     )
     .map(({ item }) => item)
-    .slice(0, fitCheckLimits.qualifications);
+    .slice(0, most);
+}
+
+/** A duty of the model, before the check. */
+export type DutyAnswer = Omit<QualificationAnswer, 'kind'>;
+
+/**
+ * The duties as the studio keeps them, by the rules of
+ * `checkedQualifications`: a number must stand in the posting, "found" needs
+ * a fact the bank holds and no unconfirmed technology, a missing one cites no
+ * fact, and repeats are dropped. A duty that restates a qualification the
+ * rating keeps is dropped too, so no point counts twice.
+ */
+export function checkedDuties(
+  answers: ReadonlyArray<DutyAnswer>,
+  check: QualificationCheck,
+  qualifications: ReadonlyArray<FitQualification> = [],
+): ReadonlyArray<FitDuty> {
+  const known = new Set(qualifications.map((item) => item.text.toLowerCase()));
+  return checkedQualifications(
+    answers.map((answer) => ({ ...answer, kind: 'required' })),
+    { ...check, sections: { required: [], preferred: [] } },
+    fitCheckLimits.duties + known.size,
+  )
+    .filter((item) => !known.has(item.text.toLowerCase()))
+    .map(({ text, status, factIds }) => ({ text, status, factIds }))
+    .slice(0, fitCheckLimits.duties);
 }
 
 /**

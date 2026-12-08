@@ -1,7 +1,7 @@
 import type { Stage, Workplace } from '@repo/jobs/contract/applications';
 import type {
   FitGrade,
-  FitQualification,
+  FitPoint,
   FitSkill,
   GapType,
   LevelVerdict,
@@ -218,7 +218,9 @@ export type FitTechnology = {
  * server writes a row. `rated_at` is null before the first rating ends.
  * `technologies` is the match of the posting's technologies, as the last
  * rating made it. The checks of `contract/fit-checks.ts` came later, each
- * with a default that reads as none.
+ * with a default that reads as none. `qualifications` holds every point of
+ * the posting, the duties too with the kind `duty`, so the duties needed no
+ * new column; `repo/fits.ts` splits them into their own field of the record.
  */
 export const jobsFits = sqliteTable(
   'jobs_fits',
@@ -242,7 +244,7 @@ export const jobsFits = sqliteTable(
     stops: text('stops', { mode: 'json' }).$type<ReadonlyArray<FitStop>>().notNull().default([]),
     grade: text('grade').$type<FitGrade | ''>().notNull().default(''),
     qualifications: text('qualifications', { mode: 'json' })
-      .$type<ReadonlyArray<FitQualification>>()
+      .$type<ReadonlyArray<FitPoint>>()
       .notNull()
       .default([]),
     skills: text('skills', { mode: 'json' }).$type<ReadonlyArray<FitSkill>>().notNull().default([]),

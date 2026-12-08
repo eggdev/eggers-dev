@@ -25,6 +25,7 @@ export const fitAnswerSchema = {
     'strengths',
     'gaps',
     'qualifications',
+    'duties',
     'skills',
     'technologies',
   ],
@@ -71,6 +72,20 @@ export const fitAnswerSchema = {
         },
       },
     },
+    duties: {
+      type: 'array',
+      maxItems: fitCheckLimits.duties,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text', 'status', 'facts'],
+        properties: {
+          text: { type: 'string' },
+          status: { type: 'string', enum: [...evidenceStatuses] },
+          facts: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
     skills: {
       type: 'array',
       maxItems: fitCheckLimits.skills,
@@ -111,6 +126,15 @@ const FitAnswer = Schema.Struct({
       Schema.Struct({
         text: Schema.String,
         kind: Schema.Literals(qualificationKinds),
+        status: Schema.Literals(evidenceStatuses),
+        facts: Schema.Array(Schema.String),
+      }),
+    ),
+  ),
+  duties: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        text: Schema.String,
         status: Schema.Literals(evidenceStatuses),
         facts: Schema.Array(Schema.String),
       }),

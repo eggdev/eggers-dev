@@ -3,10 +3,12 @@ import { expect, test } from 'bun:test';
 import { gradeOf } from '@repo/jobs/contract/fit-checks';
 import type { FitQualification } from '@repo/jobs/contract/fit-checks';
 import {
+  checkedDuties,
   checkedQualifications,
   kindOf,
   postingSectionsOf,
   scoreCapOf,
+  sectionLinesOf,
 } from '@repo/jobs/service/qualifications';
 import type { QualificationCheck } from '@repo/jobs/service/qualifications';
 
@@ -32,6 +34,7 @@ test("a posting's headings split its required and preferred lines, and an inline
       'Bonus points if you have written on-call guides',
       'Kafka knowledge is a plus.',
     ],
+    duties: [],
   });
   // A heading with a curly apostrophe, as a board's HTML writes it, counts too.
   expect(
@@ -39,11 +42,44 @@ test("a posting's headings split its required and preferred lines, and an inline
   ).toEqual({
     required: ['Go in production'],
     preferred: [],
+    duties: [],
   });
   expect(postingSectionsOf('We build maps. You will love it here.')).toEqual({
     required: [],
     preferred: [],
+    duties: [],
   });
+});
+
+test("a posting's responsibilities are its duties, and an intro under the role stays out", () => {
+  const sections = postingSectionsOf(
+    [
+      'About the role',
+      'You run the queues behind our maps.',
+      'What you’ll do:',
+      '- Run the payments queue in production',
+      '- Write the on-call guide',
+      'Requirements',
+      '- 5+ years of backend experience',
+      'Responsibilities',
+      '- Mentor two engineers',
+      'Benefits',
+      '- Four weeks off',
+    ].join('\n'),
+  );
+  expect(sections).toEqual({
+    required: ['5+ years of backend experience'],
+    preferred: [],
+    duties: [
+      'Run the payments queue in production',
+      'Write the on-call guide',
+      'Mentor two engineers',
+    ],
+  });
+  expect(sectionLinesOf(sections)).toContain('- Duty: Write the on-call guide');
+  expect(postingSectionsOf('In this role, you will:\n- Own the maps API').duties).toEqual([
+    'Own the maps API',
+  ]);
 });
 
 test("the posting's heading wins over the model's kind, and a line under none keeps it", () => {
@@ -91,6 +127,32 @@ test('a found qualification cites a real fact; without one, or naming an unconfi
   ]);
   // A number that the posting does not hold drops the qualification; a repeat is kept once.
   expect(kept.some((item) => item.text.includes('12'))).toBe(false);
+});
+
+test('a duty keeps the rules of a qualification, and one that restates a kept qualification is dropped', () => {
+  const qualifications = checkedQualifications(
+    [{ text: 'Running queues in production', kind: 'required', status: 'found', facts: ['F1'] }],
+    check,
+  );
+  expect(
+    checkedDuties(
+      [
+        { text: 'Run the payments queue', status: 'found', facts: ['F1'] },
+        { text: 'Write on-call guides in Go', status: 'found', facts: ['F2'] },
+        { text: 'Lead 40 engineers', status: 'missing', facts: [] },
+        { text: 'Own the incident process', status: 'missing', facts: ['F2'] },
+        { text: 'Mentor others', status: 'found', facts: ['F99'] },
+        { text: 'Running queues in production', status: 'found', facts: ['F1'] },
+      ],
+      check,
+      qualifications,
+    ),
+  ).toEqual([
+    { text: 'Run the payments queue', status: 'found', factIds: ['f-queue'] },
+    { text: 'Write on-call guides in Go', status: 'unclear', factIds: ['f-guide'] },
+    { text: 'Own the incident process', status: 'missing', factIds: [] },
+    { text: 'Mentor others', status: 'unclear', factIds: [] },
+  ]);
 });
 
 let serial = 0;
