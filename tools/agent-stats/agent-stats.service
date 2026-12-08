@@ -1,0 +1,20 @@
+# The daily run of the agent stats collector, as a systemd user service.
+# It reads T3 Code on this machine and the Mac mini over ssh, counts the
+# owner's agent-attributed work on GitHub with the owner's `gh` sign-in, and
+# sends the document to the studio with the Access service token of the
+# 1Password environment `agent-stats`. It calls no model.
+# See docs/contributing/architecture/agent-stats.md#the-daily-run.
+[Unit]
+Description=Send the agent stats to the eggers.dev studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/dev/eggers-dev
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/op-env-run agent-stats -- %h/.local/bin/mise exec -- bun tools/agent-stats.ts --label "DGX Spark" --ssh "dev-hub=Mac mini"
+# The GitHub searches wait for the search API's rate limit, so a first run
+# can take several minutes.
+TimeoutStartSec=45min
+Nice=10

@@ -1,0 +1,135 @@
+import { expect, test } from 'bun:test';
+
+import { asOf, codexEvent, mini, spark, usageSummary } from '@tools/agent-stats/fixtures';
+import { claudeResponses, codexResponses } from '@tools/agent-stats/raw-logs';
+import {
+  checkDistinctHosts,
+  emptyUsageCache,
+  mergedUsage,
+  readUsageSummary,
+  usageStatsOf,
+} from '@tools/agent-stats/usage';
+
+test("T3 Code's usage adds the machines only per agent, with the tab's total, and leaves out pi", () => {
+  const reads = [readUsageSummary(spark, 'DGX Spark'), readUsageSummary(mini, 'Mac mini')];
+  checkDistinctHosts(reads);
+  const usage = usageStatsOf(mergedUsage(emptyUsageCache, reads), asOf, '2026-12-08');
+  const claude = usage.agents.find((item) => item.agent === 'claude-code');
+  // Reasoning is part of output, so the total leaves it out, as the tab does.
+  expect(claude?.last90Days).toEqual({
+    total: 3333,
+    uncachedInput: 0,
+    cachedInput: 3300,
+    cacheCreation: 0,
+    output: 33,
+    reasoning: 99,
+    costUsd: 3.75,
+  });
+  expect(usage.agents.map((item) => item.agent)).toEqual(['claude-code', 'codex']);
+  expect(
+    usage.machines.map((machine) => [
+      machine.label,
+      machine.agents.map((item) => item.tokens.total),
+    ]),
+  ).toEqual(
+    expect.arrayContaining([
+      ['DGX Spark', [3030, 505]],
+      ['Mac mini', [303]],
+    ]),
+  );
+  expect(usage.since).toBe('2026-09-10');
+  expect(JSON.stringify(usage)).not.toMatch(/host-|someone/u);
+});
+
+test('two machines that report one host stop the read, so no session counts twice', () => {
+  expect(() =>
+    checkDistinctHosts([readUsageSummary(spark, 'DGX Spark'), readUsageSummary(spark, 'Again')]),
+  ).toThrow('both report the host host-spark');
+});
+
+test('a summary that lacks a field stops with a plain message', () => {
+  const broken = spark.replace('"cachedInputTokens"', '"cachedTokens"');
+  expect(() => readUsageSummary(broken, 'DGX Spark')).toThrow(
+    "T3 Code's usage summary has no buckets[0].totals.cachedInputTokens. Its format changed",
+  );
+});
+
+test('the cache keeps days past the summary window, so all time grows past 90 days', () => {
+  const old = usageSummary('host-spark', [
+    {
+      since: '2026-06-01',
+      until: '2026-08-30',
+      buckets: [{ day: '2026-06-02', provider: 'claude', cached: 7000, output: 0 }],
+    },
+  ]);
+  const cache = mergedUsage(mergedUsage(emptyUsageCache, [readUsageSummary(old, 'DGX Spark')]), [
+    readUsageSummary(spark, 'DGX Spark'),
+  ]);
+  const claude = usageStatsOf(cache, asOf, '2026-12-08').agents.find(
+    (item) => item.agent === 'claude-code',
+  );
+  expect(claude?.allTime.total).toBe(10_030);
+  expect(claude?.last90Days.total).toBe(3030);
+  expect(claude?.since).toBe('2026-06-02');
+  expect(claude?.months.map((month) => month.month)).toEqual(['2026-06', '2026-12']);
+});
+
+test('the raw logs count a streamed response once, and a repeated Codex total once', () => {
+  const claude = [
+    JSON.stringify({
+      type: 'assistant',
+      timestamp: '2026-12-08T10:00:00Z',
+      requestId: 'r1',
+      message: {
+        id: 'm1',
+        content: 'secret',
+        usage: {
+          input_tokens: 2,
+          cache_read_input_tokens: 100,
+          cache_creation_input_tokens: 10,
+          output_tokens: 5,
+        },
+      },
+    }),
+    JSON.stringify({
+      type: 'assistant',
+      timestamp: '2026-12-08T10:00:01Z',
+      requestId: 'r1',
+      message: {
+        id: 'm1',
+        content: 'secret',
+        usage: {
+          input_tokens: 2,
+          cache_read_input_tokens: 100,
+          cache_creation_input_tokens: 10,
+          output_tokens: 5,
+        },
+      },
+    }),
+    JSON.stringify({ type: 'user', message: { content: 'a prompt' } }),
+  ].join('\n');
+  const counted = claudeResponses(claude, 'UTC', new Set());
+  expect(counted).toHaveLength(1);
+  expect(counted[0]?.tokens.total).toBe(117);
+  const codex = codexResponses([codexEvent(53), codexEvent(53), codexEvent(106)].join('\n'), 'UTC');
+  expect(codex.map((item) => item.tokens)).toEqual([
+    {
+      total: 53,
+      uncachedInput: 10,
+      cachedInput: 40,
+      cacheCreation: 0,
+      output: 3,
+      reasoning: 1,
+      costUsd: 0,
+    },
+    {
+      total: 53,
+      uncachedInput: 10,
+      cachedInput: 40,
+      cacheCreation: 0,
+      output: 3,
+      reasoning: 1,
+      costUsd: 0,
+    },
+  ]);
+});
