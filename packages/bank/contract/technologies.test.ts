@@ -27,7 +27,11 @@ describe('the catalog', () => {
 
   test('no name or alias of one entry names another entry', () => {
     for (const entry of catalog) {
-      const names = [...(entry.nameMatch === 'none' ? [] : [entry.name]), ...entry.aliases];
+      const names = [
+        ...(entry.nameMatch === 'none' ? [] : [entry.name]),
+        ...entry.aliases,
+        ...entry.related,
+      ];
       for (const name of names) {
         expect({ name, key: catalogEntryOf(name.replace(/^=/u, ''))?.key }).toEqual({
           name,

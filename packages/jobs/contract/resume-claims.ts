@@ -184,6 +184,46 @@ const words = (text: string) =>
     (match) => ({ word: match[0].replace(/['’]s$/u, ''), at: match.index }),
   );
 
+/** A catalog term without its mark of exact case. */
+const plain = (term: string) => term.replace(/^=/u, '');
+
+/**
+ * The technology of the line that its sources do not hold, or null. A
+ * catalog technology must be in the sources. A spelling of it, such as K8s
+ * for Kubernetes, needs one of its spellings there. A related product, such
+ * as EKS or AKS for Kubernetes, needs that product itself: a fact about AKS
+ * never lets a line say EKS, or Kubernetes.
+ */
+function technologyProblem(
+  line: string,
+  source: string,
+  said: ReturnType<typeof findTechnologies>,
+  known: ReturnType<typeof findTechnologies>,
+): string | null {
+  const keys = new Set(known.map((match) => match.key));
+  for (const match of said) {
+    if (!keys.has(match.key)) {
+      return match.name;
+    }
+    const entry = catalogEntryOf(match.name);
+    if (!entry) {
+      continue;
+    }
+    const spellings = [entry.name, ...entry.aliases].map(plain);
+    const related = entry.related
+      .map(plain)
+      .find((term) => standsIn(line, term) && !standsIn(source, term));
+    if (related) {
+      return related;
+    }
+    const spelled = spellings.find((term) => standsIn(line, term));
+    if (spelled && !spellings.some((term) => standsIn(source, term))) {
+      return spelled;
+    }
+  }
+  return null;
+}
+
 /**
  * Why the sources do not hold the line, or null when they do. Each number
  * and amount word, each catalog technology, and each name, acronym, month and
@@ -198,11 +238,10 @@ export function claimProblem(text: string, sources: ReadonlyArray<string>): stri
   if (amountIssue) {
     return amountIssue;
   }
-  const known = new Set(findTechnologies(sources).map((match) => match.key));
   const said = findTechnologies([line]);
-  const unknown = said.find((match) => !known.has(match.key));
-  if (unknown) {
-    return `“${unknown.name}” is not in the facts behind this line.`;
+  const unsaid = technologyProblem(line, source, said, findTechnologies(sources));
+  if (unsaid) {
+    return `“${unsaid}” is not in the facts behind this line.`;
   }
   const covered = new Set<string>();
   const cover = (term: string) => {
@@ -212,7 +251,7 @@ export function claimProblem(text: string, sources: ReadonlyArray<string>): stri
   };
   for (const match of said) {
     const entry = catalogEntryOf(match.name);
-    for (const term of [match.name, ...(entry?.aliases ?? [])]) {
+    for (const term of [match.name, ...(entry?.aliases ?? []), ...(entry?.related ?? [])]) {
       if (standsIn(line, term.replace(/^=/u, ''))) {
         cover(term.replace(/^=/u, ''));
       }
