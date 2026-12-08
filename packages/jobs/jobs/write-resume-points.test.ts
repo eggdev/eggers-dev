@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { addRoleServer } from '@repo/bank/commands/add-role.server';
-import { deleteFactServer } from '@repo/bank/commands/delete-fact.server';
+import { editFactServer } from '@repo/bank/commands/edit-fact.server';
 import { testActor } from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
@@ -210,37 +210,58 @@ test('code adds a line for a backed point the writer skipped; an adjacent line t
   expect(lines.some((line) => /\bGo\b/u.test(line.text))).toBe(false);
 });
 
-test('a rating with no duties still writes, code fills a backed point the writer left out, and a backed point whose fact is gone gets no line', async () => {
-  const model = fakeModel();
-  model.answer(
-    {
-      json: {
-        ...rating.json,
-        qualifications: [
-          { text: 'Queue work in production', kind: 'required', status: 'found', facts: ['F1'] },
-          { text: 'Write on-call guides', kind: 'required', status: 'found', facts: ['F2'] },
-        ],
+const twoPointRating = {
+  json: {
+    ...rating.json,
+    qualifications: [
+      { text: 'Queue work in production', kind: 'required', status: 'found', facts: ['F1'] },
+      { text: 'Write on-call guides', kind: 'required', status: 'found', facts: ['F2'] },
+    ],
+  },
+};
+/** The writer answers the queue point with a bullet, and the on-call point only in the Summary. */
+const summaryOnly = {
+  json: {
+    summary: [{ text: 'Wrote the on-call guide that new engineers use.', facts: ['F2'] }],
+    lines: [
+      {
+        part: 'Result',
+        text: 'Cut the queue backlog by 40 percent in one quarter.',
+        facts: ['F1'],
       },
-    },
-    { json: { summary: [], lines: [] } },
-  );
+    ],
+  },
+};
+
+test('a Summary line answers no point: code still adds a bullet for a backed point only the Summary cites', async () => {
+  const model = fakeModel();
+  model.answer(twoPointRating, summaryOnly);
+  const resume = await writePointsResume(model);
+  expect(resume?.state).toBe('ready');
+  expect(resume?.lines.map((line) => [line.part, line.text, line.factIds])).toEqual([
+    ['Summary', 'Wrote the on-call guide that new engineers use.', ['f-guide']],
+    ['Result', 'Cut the queue backlog by 40 percent in one quarter.', ['f-backlog']],
+    ['Action', 'Wrote the on-call guide that new engineers use.', ['f-guide']],
+  ]);
+});
+
+test('a rating of an older bank adds no line by code: its facts may no longer say its points', async () => {
+  const model = fakeModel();
+  model.answer(twoPointRating, summaryOnly);
   const resume = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
       yield* addTypedJob('j1', pointsPosting);
       yield* runJobs;
-      yield* act(deleteFactServer, { id: 'f-guide' });
+      // The fact behind the on-call point changes, and nobody rates the job again.
+      yield* act(editFactServer, { id: 'f-guide', text: 'Read the on-call guide once.' });
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
       return yield* readResume;
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
-  // The writer wrote nothing; code still puts the one backed point the bank holds on the resume.
   expect(resume?.state).toBe('ready');
-  expect(resume?.lines.map((line) => [line.part, line.text, line.factIds])).toEqual([
-    ['Result', 'Cut the queue backlog by 40 percent in one quarter.', ['f-backlog']],
-  ]);
-  expect(String(model.requests[1]?.question)).toContain(
-    'Write nothing about them:\n- P2 (required): Write on-call guides',
-  );
+  expect(
+    resume?.lines.filter((line) => line.part !== 'Summary').map((line) => line.factIds),
+  ).toEqual([['f-backlog']]);
 });

@@ -68,13 +68,17 @@ export function pointLinesOf(
 }
 
 /**
- * The stored lines, and after them a line for each backed point that no line
- * answers: a point is backed when the rating found it, and a line answers it
- * when the line cites one of its facts. The added line is the point's
- * strongest fact that the bank still holds, as the owner wrote it, through
- * the fallback of a refused line, so it states nothing new and needs no
- * check. The writer may skip a point; this makes sure no backed point is
- * left off. An adjacent or missing point gets no line here.
+ * The stored lines, and after them a bullet for each backed point that no
+ * bullet answers: a point is backed when the rating found it, and a bullet
+ * answers it when the bullet cites one of its facts. A Summary line does
+ * not count: it sits under no role, and feeds neither Experience nor Skills.
+ * The added line is the point's strongest fact that the bank still holds,
+ * as the owner wrote it, through the fallback of a refused line, so it
+ * states nothing new and needs no check. It is added by the fact, even when
+ * another line holds the same sentence from another fact. The writer may
+ * skip a point; this makes sure no backed point is left off. An adjacent or
+ * missing point gets no line here, and a caller passes no points from a
+ * rating whose bank has changed since.
  */
 export function coveredLines(
   lines: ReadonlyArray<ResumeLine>,
@@ -84,13 +88,14 @@ export function coveredLines(
 ): ReadonlyArray<ResumeLine> {
   const out = [...lines];
   for (const point of points) {
-    const cited = new Set(out.flatMap((line) => line.factIds));
+    const cited = new Set(
+      out.filter((line) => line.part !== 'Summary').flatMap((line) => line.factIds),
+    );
     if (point.status !== 'found' || point.factIds.some((id) => cited.has(id))) {
       continue;
     }
     const factIds = strongestFirst(point.factIds, (id) => grounding.factTexts.get(id));
-    const used = new Set(out.map((line) => line.text));
-    const fact = fallbackOf({ part: 'Action', text: '', factIds }, grounding, profile, used);
+    const fact = fallbackOf({ part: 'Action', text: '', factIds }, grounding, profile, new Set());
     if (fact) {
       const part = /\p{N}/u.test(fact.text) ? 'Result' : 'Action';
       out.push({ ...fact, part, basis: basisOf(grounding.sourcesOf(fact) ?? []) });

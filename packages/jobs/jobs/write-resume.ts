@@ -101,7 +101,8 @@ const vocabularyOf = (fit: NonNullable<Effect.Success<ReturnType<typeof findFit>
 /**
  * Writes the lines of a rated job: the writer's call with every point of the
  * posting, the rules, the model's check, then a line from its strongest
- * fact for each backed point that no kept line answers.
+ * fact for each backed point that no kept bullet answers, when the rating
+ * read the bank as it is now.
  */
 const writtenLines = (
   job: NonNullable<Effect.Success<ReturnType<typeof findJob>>>,
@@ -142,9 +143,12 @@ const writtenLines = (
     const grounding = groundingOf({ ...bank, profile });
     const lines = draftsOf(result.success.output, prompt).map((draft) => judged(draft, grounding));
     const refusalOf = yield* refusalsOf(lines.filter((line) => line.kind === 'reword'));
+    // A rating of an older bank may cite facts that no longer say its points, so code adds no line from it.
+    const current =
+      fit.bankVersion === bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const stored = coveredLines(
       storedLines(lines, refusalOf, grounding, profile),
-      points,
+      current ? points : [],
       grounding,
       profile,
     );
