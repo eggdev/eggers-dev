@@ -1,4 +1,5 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
+import { AgentStatsPanel } from '@features/studio/components/agent-stats-parts';
 import { FieldEdit, SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection, PrivateSwitch, factsLabel } from '@features/studio/components/bank-parts';
 import {
@@ -14,6 +15,7 @@ import { EmptyState, detailColumn } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { TechnologySection } from '@features/studio/components/technology-parts';
 import { studioPaths } from '@features/studio/gate';
+import { agentStatsProjectId, isStatsFact } from '@repo/bank/contract/agent-stats';
 import { deleteProject, editProject } from '@repo/bank/contract/bank';
 import type { Project } from '@repo/bank/contract/bank';
 import { projectChecks } from '@repo/bank/contract/coach';
@@ -21,7 +23,7 @@ import { bankLimits } from '@repo/bank/contract/limits';
 import { isSideRole } from '@repo/bank/contract/role-kind';
 import { suggestionIdOf } from '@repo/bank/contract/suggestions';
 import { projectsIn } from '@repo/bank/contract/tree';
-import { useBank, useSuggestions, useTechnologies } from '@repo/bank/ui/use-bank';
+import { useAgentStats, useBank, useSuggestions, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
@@ -30,6 +32,7 @@ import { Switch } from '@repo/design-system/ui/switch';
 import { Tabs } from '@repo/design-system/ui/tabs';
 import { Text } from '@repo/design-system/ui/text';
 import { mayFocusField } from '@repo/design-system/ui/text-field';
+import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId, useState } from 'react';
 import { View } from 'react-native';
@@ -82,6 +85,8 @@ export function ProjectScreen({ id }: { readonly id: string }) {
   const tree = useBank();
   const technologies = useTechnologies();
   const suggestions = useSuggestions();
+  const stats = useAgentStats();
+  const now = useDisplayClock();
   const { Link, PlaceScreen, navigate, OnLeave } = useStudioRouter();
   const saving = useSaving();
   const edit = useCommand(editProject);
@@ -224,6 +229,9 @@ export function ProjectScreen({ id }: { readonly id: string }) {
           checks={projectChecks(project, facts)}
           done="Each part reads the way recruiters look for it: a measured result, your own part, a scope and a lesson."
         />
+        {stats && (project.id === agentStatsProjectId || facts.some(isStatsFact)) ? (
+          <AgentStatsPanel stats={stats} now={now} />
+        ) : null}
         <Tabs
           label="Parts of the project"
           value={tab}

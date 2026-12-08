@@ -22,6 +22,9 @@
     },
     {
       "path": "../../packages/journeys/tsconfig.spec.json"
+    },
+    {
+      "path": "../../packages/bank/tsconfig.spec.json"
     }
   ]
 }
