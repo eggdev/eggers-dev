@@ -41,8 +41,9 @@ from the same records.
 2. **Rules.** `claimProblem` in `contract/resume-claims.ts` refuses a reworded line when any of these is not
    in its sources: an amount (digits with their currency and magnitude, so
    "$1.2M" matches "$1.2 million" and "40%" matches "40 percent"), a spelled
-   number or a word such as "doubled", a catalog technology (its aliases
-   match, so "Postgres" stands for "PostgreSQL"), a proper noun, acronym,
+   number or a word such as "doubled", a catalog technology (its spellings
+   match, so "Postgres" stands for "PostgreSQL"; a related product does not,
+   so a fact about AKS never lets a line say EKS or Kubernetes), a proper noun, acronym,
    capitalized month or title word. A posting's term for something the
    sources already say passes through a short list of the same things, such
    as "CI/CD" for "deploy pipeline". The reason names the word.
@@ -89,10 +90,15 @@ Each stored line keeps `basis`, a hash of the sources it was checked
 against. The screen shows a reworded line only while its sources hash the
 same and still hold its claims. A quote shows while it still quotes. A line
 that is `checking` shows only as "Checking…" and is left out of every
-export. A line that cites a job's fact and a side project's fact together
-is refused (`mixesSideAndJob`) when it is written or edited, and its first
-fact as written takes its place. A stored line that cites both, such as one
-from before a role turned into a side project, never shows, so no bullet
+export. `mixProblem` holds which facts may share a line. A line that cites a
+job's fact and a side project's fact together is refused (`mixesSideAndJob`)
+when it is written or edited, and its first fact as written takes its place.
+A bullet that cites facts of two roles, or of a role and a project of no
+role, is refused the same way (`mixesParents`): the resume puts a bullet
+under the parent of its first fact, so the other role's work would read as
+work at this one, and the pooled sources of both would let a claim pass. A
+Summary line may join roles. A stored line that breaks either rule, such as
+one from before a role turned into a side project, never shows, so no bullet
 with a side project's fact lands under Experience. The edit field runs `claimProblem` as the owner types.
 
 ## What to read when changing it

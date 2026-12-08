@@ -106,21 +106,24 @@ function PointRow({
 /**
  * Every point of the posting, required, preferred and responsibilities, with
  * the lines that answer each one. "Every box checked" means the bank backs
- * each point and a line cites a fact of each, so the owner can claim them
- * all. Adding a fact appends it as written, as one line.
+ * each point and a bullet cites a fact of each, so the owner can claim them
+ * all. A rating of an older bank (`stale`) says so and never checks every
+ * box. Adding a fact appends it as written, as one line.
  */
 export function PointsPanel({
   fit,
   sections,
   tree,
+  stale,
   add,
 }: {
   readonly fit: Parameters<typeof pointCoverageOf>[0];
   readonly sections: Parameters<typeof pointCoverageOf>[1];
   readonly tree: BankTree;
+  readonly stale: boolean;
   readonly add: (factId: string, text: string) => void;
 }) {
-  const coverage = pointCoverageOf(fit, sections, tree);
+  const coverage = pointCoverageOf(fit, sections, tree, stale);
   if (coverage.items.length === 0) {
     return null;
   }
@@ -130,10 +133,13 @@ export function PointsPanel({
       <Text role="status" variant="body" className="font-medium tabular-nums">
         {pointSummaryOf(coverage)}
       </Text>
+      {stale ? (
+        <Text role="alert" variant="caption" className="text-pretty">
+          Your bank changed since this rating. Rate again before relying on Every point.
+        </Text>
+      ) : null}
       <Text variant="caption" tone="muted" className="text-pretty">
-        Each point of the posting, as the fit rating found it, with the lines that answer it. A
-        point is checked when a line cites a fact that backs it. Rate the job again to read its
-        responsibilities too.
+        {`Each point of the posting, as the fit rating found it, with the lines that answer it. A point is checked when a bullet cites a fact that backs it.${(fit.duties ?? []).length === 0 ? ' Rate the job again to read its responsibilities too.' : ''}`}
       </Text>
       <View role="list" aria-label="Points of the posting" className="gap-3">
         {coverage.items.map((item) => (

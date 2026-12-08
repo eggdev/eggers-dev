@@ -147,18 +147,18 @@ export type PointCoverage = {
  * qualifications and the duties of the rating, each with the lines that cite
  * its facts. It is worked out from the rating and the lines on each render,
  * never stored, so it stays right after the owner edits or adds a line. A
- * line counts only for a point it cites a fact of; an unclear point is never
- * checked, whatever cites it.
+ * bullet counts only for a point it cites a fact of; a Summary line counts
+ * for none, and an unclear point is never checked, whatever cites it. A
+ * rating of an older bank (`stale`) never checks every box: its facts may no
+ * longer say its points.
  */
 export function pointCoverageOf(
   fit: Parameters<typeof pointsOf>[0],
   sections: ResumeSections,
   tree: BankTree,
+  stale = false,
 ): PointCoverage {
-  const entries = [
-    ...sections.summary,
-    ...[...sections.roles, ...sections.projects].flatMap((section) => section.entries),
-  ];
+  const entries = [...sections.roles, ...sections.projects].flatMap((section) => section.entries);
   const facts = new Map(numberedFacts(tree).map((item) => [item.fact.id, item]));
   const offerOf = (id: string): CoverageOffer | null => {
     const item = facts.get(id);
@@ -199,7 +199,7 @@ export function pointCoverageOf(
     items,
     checked,
     adjacent: items.filter((item) => item.state === 'adjacent' && item.answers.length > 0).length,
-    everyBox: items.length > 0 && checked === items.length,
+    everyBox: !stale && items.length > 0 && checked === items.length,
   };
 }
 

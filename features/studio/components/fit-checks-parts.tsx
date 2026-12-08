@@ -191,6 +191,14 @@ function QualificationGroup({
   );
 }
 
+/** The title of the section, by what the rating holds. */
+function qualificationsTitle(qualifications: number, duties: number): string {
+  if (duties === 0) {
+    return 'Qualifications';
+  }
+  return qualifications === 0 ? 'Responsibilities' : 'Qualifications and responsibilities';
+}
+
 /**
  * The qualifications of the posting, required first, then preferred, each
  * found, unclear or missing with the facts behind it, and the grade, then
@@ -209,7 +217,7 @@ export function Qualifications({ fit }: { readonly fit: Fit }) {
   const missing = required.some((item) => item.status === 'missing');
   return (
     <View className="gap-3">
-      <SectionTitle>Qualifications</SectionTitle>
+      <SectionTitle>{qualificationsTitle(items.length, duties.length)}</SectionTitle>
       {fit.grade ? (
         <Text variant="caption" tone="muted" className="text-pretty">
           {`Grade ${fit.grade}. ${gradeSentences[fit.grade]}${missing ? ' A missing required qualification caps the score.' : ''}`}

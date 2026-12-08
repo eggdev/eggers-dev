@@ -93,28 +93,39 @@ in three groups, each fact as its short ID, the newest role's first:
   bullet must cite at least one of its facts. One bullet may answer several
   points, so the resume keeps within its 24 bullets.
 - **Adjacent:** unclear in the rating, with the facts near it. The writer may
-  give it at most one bullet, or a share of one, which states the near work
-  exactly as its facts say, the most recent and most production-grade first,
-  such as "Ran production services on Azure (AKS, Functions); earlier
-  deployed workloads on AWS". It names the posting's term only when a cited
-  fact does. The resume check holds the line like any other, so a line that
-  claims AWS from an Azure fact is refused.
+  give it at most one bullet in each role, or a share of one, which states
+  the near work exactly as its facts say, the most recent and most
+  production-grade first. Evidence from two roles stays in two bullets, each
+  under its own role, or goes in the Summary: "Ran production services on
+  Azure (AKS, Functions)" under the current role, and "Deployed batch
+  workloads on AWS" under the earlier one. A line names the posting's term
+  only when a cited fact does. The resume check holds the line like any
+  other, so a line that claims AWS from an Azure fact is refused, and so is a
+  line that names EKS from a fact about AKS.
 - **Not shown:** missing, or found or unclear with no fact the bank holds
   now. The writer writes nothing about it.
 
 Code makes sure, not the model. After the check, `coveredLines` walks the
-backed points. A point that no kept line cites a fact of gets its strongest
-fact, as the owner wrote it, through the fallback of a refused line: a fact
-with a number first, by `strongestFirst`. So no backed point is left off, and
-the added line states nothing new. Adjacent and missing points never get a
-line from code.
+backed points. A point that no kept bullet cites a fact of gets its
+strongest fact, as the owner wrote it, through the fallback of a refused
+line: a fact with a number first, by `strongestFirst`. A Summary line
+answers no point, since it sits under no role and feeds neither Experience
+nor Skills. The line goes in by its fact, even when another line holds the
+same sentence from another fact. So no backed point is left off, and the
+added line states nothing new. Adjacent and missing points never get a line
+from code. Nor does any point of a rating whose `bankVersion` is not the
+bank's now: its facts may no longer say its points.
 
 `pointCoverageOf` in `resume-coverage.ts` works out the "Every point" view
 on the device from the rating's points and the factIds of the lines the
 current bank supports. It is never stored, so it follows each edit and each
-added line. A line answers a point only when it cites one of its facts. An
-unclear point is adjacent, never checked, whatever cites it. A rating from
-before the duties shows its qualifications only; "Rate again" adds them.
+added line. A bullet answers a point only when it cites one of its facts; a
+Summary line answers none. An unclear point is adjacent, never checked,
+whatever cites it. When the bank changed since the rating, the view says
+"Your bank changed since this rating. Rate again before relying on Every
+point." and never says "Every box checked". A rating from before the duties
+shows its qualifications only, and the view says that "Rate again" adds
+them.
 
 The owner edits one line at a time, by its index, and adds a line at the index
 past the last one. When the bank changes, the screen flags it and hides each
@@ -132,8 +143,10 @@ Experience holds the jobs only. A side role goes under Projects, before the
 projects of no employer: its name, then `sideDetail`, the owner's part, its
 link and its dates, so no line calls it an employer. The writer's
 instructions say the same: a side project is never written as an employer or
-a job. A bullet that cites a job's fact and a side project's fact is refused,
-so no bullet with a side project's fact lands under Experience; see
+a job. A bullet keeps to the facts of one role, or of one project of no
+role, and one that joins two is refused, so no bullet with a side project's
+fact lands under Experience, and no earlier role's work reads as work at the
+current one; see
 [the resume check](./resume-check.md). The
 schools and the certifications come from their bank records as they are,
 private ones too, since only the owner sends a resume. Skills are the confirmed technologies of the projects behind the

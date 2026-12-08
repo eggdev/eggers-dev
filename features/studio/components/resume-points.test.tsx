@@ -186,6 +186,7 @@ const router: StudioRouter = {
 const renderPanel = (
   fit: Parameters<typeof pointCoverageOf>[0],
   add: (factId: string, text: string) => void,
+  stale = false,
 ) =>
   renderLive(
     () => (
@@ -194,6 +195,7 @@ const renderPanel = (
           fit={fit}
           sections={resumeSections(lines, sources)}
           tree={sources.tree}
+          stale={stale}
           add={add}
         />
       </StudioRouterProvider>
@@ -245,6 +247,8 @@ test('the view says "Every box checked" when each point is found and answered, a
   const live = await renderPanel({ qualifications: [pointsFit.qualifications[0]] }, () => {});
   try {
     expect(live.container.querySelector('[role="status"]')?.textContent).toBe('Every box checked');
+    // A rating from before the duties says how to read them.
+    expect(live.container.textContent).toContain('Rate the job again to read its responsibilities');
   } finally {
     await live.unmount();
   }
@@ -253,5 +257,46 @@ test('the view says "Every box checked" when each point is found and answered, a
     expect(none.container.textContent).toBe('');
   } finally {
     await none.unmount();
+  }
+});
+
+test('a Summary line answers no point: only a bullet that cites its fact checks it', () => {
+  const summary = {
+    part: 'Summary',
+    text: 'Cut the queue backlog by 40 percent in one quarter.',
+    factIds: ['f-backlog'],
+  } satisfies Resume['lines'][number];
+  const onlySummary = [summary, ...lines.slice(1)];
+  const coverage = pointCoverageOf(
+    { qualifications: [pointsFit.qualifications[0]] },
+    resumeSections(onlySummary, sources),
+    sources.tree,
+  );
+  expect(coverage.items.map((item) => [item.state, item.offer?.number ?? null])).toEqual([
+    ['open', 1],
+  ]);
+});
+
+test('a rating of an older bank says so, and never says "Every box checked"', async () => {
+  const older = { qualifications: [pointsFit.qualifications[0]] };
+  expect(pointCoverageOf(older, resumeSections(lines, sources), sources.tree, true).everyBox).toBe(
+    false,
+  );
+  const live = await renderPanel(older, () => {}, true);
+  try {
+    expect(live.container.querySelector('[role="alert"]')?.textContent).toBe(
+      'Your bank changed since this rating. Rate again before relying on Every point.',
+    );
+    expect(live.container.querySelector('[role="status"]')?.textContent).toBe('1 of 1 points');
+  } finally {
+    await live.unmount();
+  }
+  // A rating with duties has read the responsibilities, so it does not ask for another.
+  const current = await renderPanel(pointsFit, () => {});
+  try {
+    expect(current.container.querySelector('[role="alert"]')).toBeNull();
+    expect(current.container.textContent).not.toContain('Rate the job again');
+  } finally {
+    await current.unmount();
   }
 });

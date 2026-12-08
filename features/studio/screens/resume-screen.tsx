@@ -296,7 +296,13 @@ function ResumeDocument({
       )}
       {fit?.state === 'rated' && editable ? (
         <>
-          <PointsPanel fit={fit} sections={sections} tree={sources.tree} add={addLine} />
+          <PointsPanel
+            fit={fit}
+            sections={sections}
+            tree={sources.tree}
+            stale={fit.bankVersion !== bankVersion}
+            add={addLine}
+          />
           <CoveragePanel
             fit={fit}
             sections={sections}
