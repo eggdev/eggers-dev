@@ -65,6 +65,14 @@ or a sentence of the pitch. A line that names a fact the bank lacks has
 nothing to fall back to and is dropped. A run writes the lines only when the
 bank and the profile did not change since it read them.
 
+The same fallback fills a backed point of the posting that no kept line
+answers: `coveredLines` adds its strongest fact as the owner wrote it, so it
+needs no check. An adjacent line, written for a point the bank shows only
+work near, meets every gate above like any other line: it may state only
+what its facts say, so naming the posting's technology with no fact behind
+it is refused. See
+[every point of the posting](./owner-gets-a-resume.md#every-point-of-the-posting).
+
 ## The owner's edits
 
 `jobs/edit-resume` runs the same gates. A quote saves at once. A line that
@@ -73,7 +81,7 @@ fails the rules is refused with its reason. Any other line saves as
 since no command calls the model. A supported line stays. A refused one
 falls back as above. With no model, a reworded edit is refused after the
 commit. The index past the last line adds a line, which is how "Add a line
-from fact F#" works.
+from fact F#" and "Add line from fact F#" under every point work.
 
 ## On the screen
 
@@ -92,7 +100,8 @@ with a side project's fact lands under Experience. The edit field runs `claimPro
 `packages/jobs/contract/resume-grounding.test.ts` holds the quote and the
 rules. `packages/jobs/jobs/write-resume.test.ts` writes a resume with a
 scripted model, where a line that adds a number is refused, falls back to
-its fact and keeps the refusal. `packages/jobs/commands/edit-resume.test.ts`
+its fact and keeps the refusal, a skipped backed point gets its fact, and an
+adjacent line that names AWS from no fact is refused. `packages/jobs/commands/edit-resume.test.ts`
 holds the edits, the model's check after the commit, and the case with no
 model. Open `service/resume.ts` for the prompts: a small model must still
 follow them, so keep each rule short and keep the example.
