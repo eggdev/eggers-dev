@@ -193,12 +193,47 @@ export function groundingOf(bank: GroundingBank) {
         return [isSideRole(role) ? 'side' : 'job'];
       }),
     );
-  return { factTexts, sourcesOf, placesOf };
+  /** The parent of each cited fact: its role, or its project when it has no role. */
+  const parentsOf = (factIds: ReadonlyArray<string>): ReadonlySet<string> =>
+    new Set(
+      factIds.flatMap((id) => {
+        const project = projects.get(facts.get(id)?.projectId ?? '');
+        if (!project) {
+          return [];
+        }
+        return [roles.has(project.roleId) ? `role:${project.roleId}` : `project:${project.id}`];
+      }),
+    );
+  return { factTexts, sourcesOf, placesOf, parentsOf };
 }
 
 /** The refusal of a line that cites work at an employer and a side project together. */
 export const mixesSideAndJob =
   'This line joins work at an employer with a side project. A resume keeps them apart.';
+
+/** The refusal of a bullet that cites facts of two roles, or of a role and a project of no role. */
+export const mixesParents =
+  'This line joins work from two places. Each bullet sits under one role or project, so it keeps to the facts of one.';
+
+/**
+ * Why the facts of a line do not belong together, or null. No line joins
+ * work at an employer with a side project. A bullet keeps to the facts of
+ * one parent, a role or a project of no role, since the resume puts it under
+ * the parent of its first fact: work of an earlier role must never read as
+ * work at the current one. A Summary line may join any facts but those two.
+ */
+export function mixProblem(
+  line: Pick<ResumeLine, 'part' | 'factIds'>,
+  grounding: ReturnType<typeof groundingOf>,
+): string | null {
+  const places = grounding.placesOf(line.factIds);
+  if (places.has('job') && places.has('side')) {
+    return mixesSideAndJob;
+  }
+  return line.part !== 'Summary' && grounding.parentsOf(line.factIds).size > 1
+    ? mixesParents
+    : null;
+}
 
 /** A short, stable hash of the sources, so a stored line can tell that its sources changed. FNV-1a, 32 bits. */
 export function basisOf(sources: ReadonlyArray<string>): string {
@@ -213,7 +248,7 @@ export function basisOf(sources: ReadonlyArray<string>): string {
 /**
  * Whether the current bank still supports a stored line, so the screen and
  * the exports may show it: its facts are in the bank, its check has ended,
- * it does not cite a job and a side project together, and it quotes a fact
+ * its facts belong together (`mixProblem`), and it quotes a fact
  * it names, or its sources are the ones it was checked against and still
  * hold its claims.
  */
@@ -222,8 +257,7 @@ export function groundedLine(line: ResumeLine, grounding: ReturnType<typeof grou
   if (!sources || line.checking) {
     return false;
   }
-  const places = grounding.placesOf(line.factIds);
-  if (places.has('job') && places.has('side')) {
+  if (mixProblem(line, grounding)) {
     return false;
   }
   if (quotesFact(line.text, line.factIds, grounding.factTexts)) {

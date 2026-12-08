@@ -6,6 +6,7 @@ import {
   basisOf,
   groundedLine,
   groundingOf,
+  mixesParents,
   mixesSideAndJob,
   sideSource,
 } from '@repo/jobs/contract/resume-grounding';
@@ -109,8 +110,80 @@ test('a bullet that cites a job and a side project is refused, and its first fac
     factIds: ['f-job'],
     refused: { reason: mixesSideAndJob },
   });
-  // The same two facts are fine while Orbit is a job, and a stored line that mixes them hides once it is not.
-  expect(judged(draft, groundingOf(asJob)).kind).toBe('quote');
+  // While Orbit is a job the two facts belong to two roles, which no bullet joins either, and a stored line that mixes them hides.
+  expect(judged(draft, groundingOf(asJob))).toEqual({
+    draft,
+    kind: 'refused',
+    reason: mixesParents,
+  });
   expect(groundedLine(draft, grounding)).toBe(false);
-  expect(resumeInstructions).toContain("Never cite a side project's facts and a role's facts");
+  expect(groundedLine(draft, groundingOf(asJob))).toBe(false);
+  expect(resumeInstructions).toContain(
+    'Never join facts of two roles, or of a role and a side project',
+  );
+});
+
+/** Two jobs, two projects in the current one, and a project of no role. */
+const twoRoles = {
+  roles: [
+    role('r-now', 'Quillfeather Systems', { start: '2022-01' }),
+    role('r-old', 'Brindlewood Maps', { start: '2018-01', end: '2021-12' }),
+  ],
+  projects: [
+    project('p-azure', 'r-now', 'Platform'),
+    project('p-queue', 'r-now', 'Payments queue'),
+    project('p-aws', 'r-old', 'Batch jobs'),
+    project('p-talk', '', 'Conference talk'),
+  ],
+  facts: [
+    fact('f-azure', 'p-azure', 'Ran production services on Azure with AKS and Functions.'),
+    fact('f-queue', 'p-queue', 'Cut the queue backlog by 40 percent.'),
+    fact('f-aws', 'p-aws', 'Deployed batch workloads on AWS.'),
+    fact('f-talk', 'p-talk', 'Spoke about queues at a regional conference.'),
+  ],
+  technologies: [],
+  profile: { headline: '', pitch: '' },
+};
+
+test('a bullet keeps to the facts of one role or one project of no role; a summary line may join roles', () => {
+  const grounding = groundingOf(twoRoles);
+  // The older role's AWS work would read as work at the current employer, and the pooled sources would let "AWS" pass.
+  const pooled = {
+    part: 'Action' as const,
+    text: 'Ran production services on AWS',
+    factIds: ['f-azure', 'f-aws'],
+  };
+  expect(judged(pooled, grounding)).toEqual({
+    draft: pooled,
+    kind: 'refused',
+    reason: mixesParents,
+  });
+  const [fallback] = storedLines([judged(pooled, grounding)], () => null, grounding, {
+    headline: '',
+    pitch: '',
+  });
+  expect(fallback).toMatchObject({
+    text: 'Ran production services on Azure with AKS and Functions.',
+    factIds: ['f-azure'],
+    refused: { reason: mixesParents },
+  });
+  // A job's fact with a project of no role would put project work under Experience.
+  const withTalk = {
+    part: 'Result' as const,
+    text: 'Cut the queue backlog by 40 percent.',
+    factIds: ['f-queue', 'f-talk'],
+  };
+  expect(judged(withTalk, grounding)).toMatchObject({ kind: 'refused', reason: mixesParents });
+  expect(groundedLine(withTalk, grounding)).toBe(false);
+  // Two projects of one role may share a bullet.
+  const oneRole = { ...withTalk, factIds: ['f-queue', 'f-azure'] };
+  expect(judged(oneRole, grounding).kind).toBe('quote');
+  expect(groundedLine(oneRole, grounding)).toBe(true);
+  // A summary line sits under no role, so it may join them.
+  const summary = {
+    part: 'Summary' as const,
+    text: 'Cut the queue backlog by 40 percent.',
+    factIds: ['f-queue', 'f-aws'],
+  };
+  expect(judged(summary, grounding).kind).toBe('quote');
 });
