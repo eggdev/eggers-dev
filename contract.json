@@ -1,9 +1,20 @@
 {
   "version": 1,
-  "digest": "ccdf1840b44e7d6c",
-  "since": "227b53ab5f153fff",
+  "digest": "a08d5b066ec3ceda",
+  "since": "ccdf1840b44e7d6c",
   "breaks": [],
   "records": [
+    {
+      "name": "AgentStats",
+      "contract": "bank",
+      "fields": {
+        "asOf": "string",
+        "document": "json",
+        "id": "string",
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
     {
       "name": "Certification",
       "contract": "bank",
@@ -89,6 +100,13 @@
         "id": "string",
         "private": "boolean",
         "projectId": "string",
+        "source": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["agent-stats", "owner"]
+          }
+        },
         "text": {
           "kind": "string",
           "min": 0,
@@ -1204,7 +1222,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": []
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/add-project",
@@ -1285,7 +1303,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": []
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/add-role",
@@ -1613,7 +1631,7 @@
       "waits": "local",
       "access": "organization",
       "permission": null,
-      "refuses": []
+      "refuses": ["invalid-value"]
     },
     {
       "name": "bank/edit-project",
@@ -2560,6 +2578,20 @@
       "path": "/public/bank",
       "body": "none",
       "says": "The server of the public page reads the bank without what the owner marked Private."
+    },
+    {
+      "name": "bank/upload-agent-stats",
+      "contract": "bank",
+      "method": "POST",
+      "path": "/studio/agent-stats",
+      "body": {
+        "asOf": "string",
+        "github": "json",
+        "t3": "json",
+        "usage": "json",
+        "version": "integer"
+      },
+      "says": "The agent stats collector on the owner's machine sends the measures of the day."
     },
     {
       "name": "chat/ask-public",

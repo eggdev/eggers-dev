@@ -98,9 +98,10 @@ not built.
 Access is the gate of the studio. The app has no sign-in screen. See
 [a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md).
 
-| Access application  | Destinations                           | Policy                                    |
-| ------------------- | -------------------------------------- | ----------------------------------------- |
-| `Eggers.dev studio` | `eggers.dev/studio`, `eggers.dev/sync` | Allow: the owner's email, and no one else |
+| Access application       | Destinations                           | Policy                                                                     |
+| ------------------------ | -------------------------------------- | -------------------------------------------------------------------------- |
+| `Eggers.dev studio`      | `eggers.dev/studio`, `eggers.dev/sync` | Allow: the owner's email, and no one else                                  |
+| `Eggers.dev agent stats` | `eggers.dev/studio/agent-stats`        | Service Auth: the service token `eggers.dev agent stats`, and nothing else |
 
 - No application covers `eggers.dev/`, so the public page needs no sign-in.
   Its reads of the API go through the service binding, inside Cloudflare, so
@@ -112,19 +113,32 @@ Access is the gate of the studio. The app has no sign-in screen. See
   the public routes. See
   [a stranger reaches the studio](../architecture/stranger-reaches-the-studio.md#rules-the-journey-holds).
 
+### The agent stats token
+
+The agent stats collector sends its document to `POST /studio/agent-stats`
+with a Cloudflare Access service token. Its own application on that one path
+is more specific than the studio's, so Access lets only that token through
+there. The API checks the token again: its application's audience, its
+client ID in `common_name`, and no email. Every other route refuses it. Until
+the two `ACCESS_AGENT_STATS_` secrets are set, the route answers 503. See
+[the agent stats](../architecture/agent-stats.md#the-upload).
+
 ## Secrets
 
 Each value lives in 1Password, in the vault of the project. The repository
 holds only the names.
 
-| Name                    | Where it is set                       | What it is                                                                         |
-| ----------------------- | ------------------------------------- | ---------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | GitHub repository secret              | The deploy token. Only the Deploy workflow reads it                                |
-| `CLOUDFLARE_ACCOUNT_ID` | GitHub repository secret              | The account that holds both Workers                                                |
-| `ACCESS_TEAM_DOMAIN`    | Secret of the Worker `eggers-dev-api` | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://`  |
-| `ACCESS_AUD`            | Secret of the Worker `eggers-dev-api` | The Application Audience (AUD) tag of `Eggers.dev studio`                          |
-| `ACCESS_OWNER_EMAIL`    | Secret of the Worker `eggers-dev-api` | The one email that the studio application allows                                   |
-| `X_BEARER_TOKEN`        | Secret of the Worker `eggers-dev-api` | The app bearer token of the X API, for hiring posts on X. Capped at 50 posts a day |
+| Name                                             | Where it is set                                 | What it is                                                                           |
+| ------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `CLOUDFLARE_API_TOKEN`                           | GitHub repository secret                        | The deploy token. Only the Deploy workflow reads it                                  |
+| `CLOUDFLARE_ACCOUNT_ID`                          | GitHub repository secret                        | The account that holds both Workers                                                  |
+| `ACCESS_TEAM_DOMAIN`                             | Secret of the Worker `eggers-dev-api`           | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://`    |
+| `ACCESS_AUD`                                     | Secret of the Worker `eggers-dev-api`           | The Application Audience (AUD) tag of `Eggers.dev studio`                            |
+| `ACCESS_OWNER_EMAIL`                             | Secret of the Worker `eggers-dev-api`           | The one email that the studio application allows                                     |
+| `X_BEARER_TOKEN`                                 | Secret of the Worker `eggers-dev-api`           | The app bearer token of the X API, for hiring posts on X. Capped at 50 posts a day   |
+| `ACCESS_AGENT_STATS_AUD`                         | Secret of the Worker `eggers-dev-api`, optional | The Application Audience (AUD) tag of `Eggers.dev agent stats`                       |
+| `ACCESS_AGENT_STATS_CLIENT_ID`                   | Secret of the Worker `eggers-dev-api`, optional | The client ID of the service token `eggers.dev agent stats`, such as `abc123.access` |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | 1Password environment `agent-stats`             | The service token, which the collector sends. Never a Worker secret                  |
 
 The Durable Object reads the secrets and the variables of the API Worker
 with Effect `Config`. The deploy token never reaches a runtime. See

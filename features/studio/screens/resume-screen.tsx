@@ -12,6 +12,7 @@ import {
   skillsOf,
 } from '@features/studio/components/resume-export';
 import type { ResumeEntry, ResumeSources } from '@features/studio/components/resume-export';
+import { HiddenLinesNotice, hiddenLinesOf } from '@features/studio/components/resume-hidden';
 import {
   CoveragePanel,
   CredentialSections,
@@ -175,6 +176,7 @@ function ResumeDocument({
   const bankVersion = useBankVersion({ technologies: true });
   const edit = usePendingCommand(editResume);
   const sections = resumeSections(resume.lines, sources);
+  const hidden = hiddenLinesOf(resume.lines, sources);
   const postingKeys = (fit?.technologies ?? []).map((technology) => technology.key) ?? [];
   const skills = skillsOf(sections, sources, postingKeys);
   const document = resumeDocumentOf(sources.profile, sections, skills, sources.credentials);
@@ -207,12 +209,7 @@ function ResumeDocument({
     edit.run({ id: job.id, index: resume.lines.length, text, factIds: [factId] });
   return (
     <View className="gap-5">
-      {resume.bankVersion === bankVersion ? null : (
-        <Text role="status" variant="caption" tone="muted">
-          Your bank changed since this resume. Lines it no longer supports are hidden. Write the
-          resume again to use the current bank.
-        </Text>
-      )}
+      <HiddenLinesNotice hidden={hidden} bankChanged={resume.bankVersion !== bankVersion} />
       <View className="gap-1">
         {name ? <Text variant="label">{name}</Text> : null}
         {contact.length > 0 ? (

@@ -1,3 +1,4 @@
+import { isStatsFact } from '@repo/bank/contract/agent-stats';
 import { partLabels, suggestionStoppedAfterMs } from '@repo/bank/contract/coach';
 import { isGrounded, normalized, plainVerbs } from '@repo/bank/contract/grounding';
 import { bankLimits } from '@repo/bank/contract/limits';
@@ -234,7 +235,8 @@ export function queueSuggestion(
     if (part === 'fact') {
       const fact = yield* findFact(db, organizationId, recordId);
       projectId = fact?.projectId ?? '';
-      original = fact?.text;
+      // The agent stats keep their facts; nothing rewords them.
+      original = fact && !isStatsFact(fact) ? fact.text : undefined;
     } else {
       original = (yield* findProject(db, organizationId, recordId))?.[part];
     }

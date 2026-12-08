@@ -1,10 +1,13 @@
 import { Actors } from '@repo/identity/service/actors';
 import type { RequestHeaders } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
+import { ServiceTokens } from '@repo/identity/service/service-tokens';
+import type { ServiceTokenScope } from '@repo/identity/service/service-tokens';
 import type { Actor } from '@repo/identity/types/actor';
+import { ServiceTokenRefused } from '@repo/identity/types/service-token-refused';
 import { SessionEnded, sessionEndedCode } from '@repo/sync/types/session-ended';
 import { SessionExpired, sessionExpiredCode } from '@repo/sync/types/session-expired';
-import { Config, Effect, Layer } from 'effect';
+import { Config, Effect, Layer, Option } from 'effect';
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
 
@@ -112,3 +115,106 @@ export const ActorsAccess = Layer.effect(Actors)(
 export const OwnerAccess = Layer.succeed(Owner)({
   organizationOf: () => Effect.succeed(owner.organizationId),
 });
+
+/**
+ * The service token of each machine scope: the Access application that
+ * guards its one route, and the client ID of the one token its policy lets
+ * through. Each is optional, so an API with none set up keeps the route
+ * closed. See docs/contributing/setup/deploy.md#the-agent-stats-token.
+ */
+const serviceTokenSettings = Config.all({
+  /** The Application Audience (AUD) tag of the Access application on `/studio/agent-stats`. */
+  agentStatsAudience: Config.option(Config.String('ACCESS_AGENT_STATS_AUD')),
+  /** The client ID of the service token of the collector, such as `abc123.access`. */
+  agentStatsClientId: Config.option(Config.String('ACCESS_AGENT_STATS_CLIENT_ID')),
+});
+
+/** The audience and the client ID of one scope's token, or none when it is not set up. */
+export type ServiceTokenSettings = {
+  readonly teamDomain: string;
+  readonly scopes: Readonly<
+    Partial<Record<ServiceTokenScope, { readonly audience: string; readonly clientId: string }>>
+  >;
+};
+
+const refused = (reason: ServiceTokenRefused['reason']) =>
+  Effect.fail(new ServiceTokenRefused({ reason }));
+
+/**
+ * Whether a failed verify is the team's keys that could not be read, such as
+ * a timeout of the certs address, rather than a token that is wrong.
+ */
+const keysUnreadable = (error: unknown) =>
+  error instanceof errors.JWKSTimeout ||
+  error instanceof errors.JWKSInvalid ||
+  !(error instanceof errors.JOSEError);
+
+/**
+ * The owner, when the request carries an Access token that the team signed
+ * for the scope's own application, in its time, for the scope's service
+ * token: `common_name` is its client ID and the token names no email. A
+ * person's token, the token of another client, or a token of another
+ * application is refused, so the service token reaches this one route and
+ * no other: `ownerOf` refuses it everywhere else, since it has no email.
+ */
+function serviceTokenOf(
+  settings: ServiceTokenSettings,
+  keys: JWTVerifyGetKey,
+  headers: RequestHeaders,
+  scope: ServiceTokenScope,
+) {
+  const expected = settings.scopes[scope];
+  if (!expected) {
+    return refused('not-set-up');
+  }
+  const token = headers[assertionHeader];
+  if (token === undefined || token === '') {
+    return refused('no-token');
+  }
+  return Effect.tryPromise({
+    try: () =>
+      jwtVerify(token, keys, {
+        issuer: settings.teamDomain,
+        audience: expected.audience,
+        algorithms: ['RS256'],
+        clockTolerance,
+        requiredClaims: ['exp'],
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.matchEffect({
+      onFailure: (error) =>
+        Effect.logWarning('The agent stats token did not verify.', String(error)).pipe(
+          Effect.andThen(refused(keysUnreadable(error) ? 'unavailable' : 'no-token')),
+        ),
+      onSuccess: ({ payload }) =>
+        payload.common_name === expected.clientId &&
+        (payload.email === undefined || payload.email === '')
+          ? Effect.succeed(owner)
+          : refused('refused'),
+    }),
+  );
+}
+
+/** The machine callers of production, each narrowed to its scope's application and token. */
+export const ServiceTokensAccess = Layer.effect(ServiceTokens)(
+  Config.all({
+    teamDomain: Config.String('ACCESS_TEAM_DOMAIN'),
+    tokens: serviceTokenSettings,
+  }).pipe(
+    Effect.map(({ teamDomain, tokens }) => {
+      const team = teamOrigin(teamDomain);
+      const audience = Option.getOrUndefined(tokens.agentStatsAudience);
+      const clientId = Option.getOrUndefined(tokens.agentStatsClientId);
+      const settings: ServiceTokenSettings = {
+        teamDomain: team,
+        scopes: audience && clientId ? { 'agent-stats': { audience, clientId } } : {},
+      };
+      const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', team));
+      return {
+        actorFor: (headers: RequestHeaders, scope: ServiceTokenScope) =>
+          serviceTokenOf(settings, keys, headers, scope),
+      };
+    }),
+  ),
+);

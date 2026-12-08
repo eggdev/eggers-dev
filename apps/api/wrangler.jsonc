@@ -20,6 +20,10 @@
     // The Home chat of the studio.
     { "pattern": "eggers.dev/studio/chat*", "zone_name": "eggers.dev" },
     { "pattern": "eggers.dev/studio/boards/*", "zone_name": "eggers.dev" },
+    // The upload of the agent stats collector. Its own Access application
+    // lets only the collector's service token through. See
+    // apps/api/src/access.ts and docs/contributing/setup/deploy.md.
+    { "pattern": "eggers.dev/studio/agent-stats", "zone_name": "eggers.dev" },
   ],
   "vars": {
     "SYNC_ORIGINS": "https://eggers.dev",
@@ -50,6 +54,9 @@
       // owner's cap is 50 posts a day. See packages/jobs/jobs/read-x.ts.
       "X_BEARER_TOKEN",
     ],
+    // Optional: the Access application of /studio/agent-stats and the client
+    // ID of the collector's service token, ACCESS_AGENT_STATS_AUD and
+    // ACCESS_AGENT_STATS_CLIENT_ID. Without them the route answers 503.
   },
   // One object, named `owner`, serves every request. See apps/api/src/space.ts.
   "durable_objects": {

@@ -1,6 +1,7 @@
 import { SavedField } from '@features/studio/components/autosave';
 import { PrivateToggle, factsLabel } from '@features/studio/components/bank-parts';
 import { SuggestWording } from '@features/studio/components/coach-parts';
+import { isStatsFact } from '@repo/bank/contract/agent-stats';
 import { addFact, deleteFact, editFact } from '@repo/bank/contract/bank';
 import type { Fact } from '@repo/bank/contract/bank';
 import { bankLimits } from '@repo/bank/contract/limits';
@@ -21,7 +22,9 @@ import { View } from 'react-native';
  * sentence, so it needs no new line. "Add a fact" adds an empty fact with
  * the focus in it. Each fact has its own "Private" toggle, a delete that
  * asks first, and the writing coach's suggestion of stronger wording. A
- * delete takes the row away, so the focus moves to "Add a fact".
+ * delete takes the row away, so the focus moves to "Add a fact". A fact that
+ * the agent stats keep shows as text, not a field: its numbers are not
+ * edited by hand. It keeps its "Private" toggle and its delete.
  */
 export function FactList({
   projectId,
@@ -69,23 +72,34 @@ export function FactList({
                 role="listitem"
                 className="flex-row flex-wrap items-start gap-2 rounded-surface border border-line bg-surface p-2"
               >
-                <SavedField
-                  variant="inline"
-                  multiline
-                  label={`Fact ${number}`}
-                  value={fact.text}
-                  save={(text) => track(edit({ id: fact.id, text }))}
-                  maxLength={bankLimits.fact}
-                  placeholder="Write one true sentence"
-                  autoFocus={fact.id === focused}
-                  blurOnSubmit
-                  onSubmitEditing={(event) => {
-                    if (event.nativeEvent.text.trim() !== '') {
-                      addOne();
-                    }
-                  }}
-                  className="field-sizing-content h-auto min-h-10 min-w-0 basis-full px-2 py-2 desktop:flex-1 desktop:basis-0"
-                />
+                {isStatsFact(fact) ? (
+                  <View className="min-w-0 basis-full gap-1 px-2 py-2 desktop:flex-1 desktop:basis-0">
+                    <Text variant="body" selectable aria-label={`Fact ${number}`}>
+                      {fact.text}
+                    </Text>
+                    <Text variant="caption" tone="muted">
+                      Kept up to date from your agent use
+                    </Text>
+                  </View>
+                ) : (
+                  <SavedField
+                    variant="inline"
+                    multiline
+                    label={`Fact ${number}`}
+                    value={fact.text}
+                    save={(text) => track(edit({ id: fact.id, text }))}
+                    maxLength={bankLimits.fact}
+                    placeholder="Write one true sentence"
+                    autoFocus={fact.id === focused}
+                    blurOnSubmit
+                    onSubmitEditing={(event) => {
+                      if (event.nativeEvent.text.trim() !== '') {
+                        addOne();
+                      }
+                    }}
+                    className="field-sizing-content h-auto min-h-10 min-w-0 basis-full px-2 py-2 desktop:flex-1 desktop:basis-0"
+                  />
+                )}
                 <View className="ml-auto flex-row items-center gap-2">
                   <PrivateToggle
                     id={fact.id}
@@ -96,7 +110,11 @@ export function FactList({
                   <InlineConfirm
                     iconOnly
                     label={`Delete fact ${number}`}
-                    question="Delete this fact?"
+                    question={
+                      isStatsFact(fact)
+                        ? 'Delete this fact? The daily refresh will not add it back.'
+                        : 'Delete this fact?'
+                    }
                     askingClassName="py-1"
                     onConfirm={() => {
                       track(remove({ id: fact.id }));
@@ -104,7 +122,7 @@ export function FactList({
                     }}
                   />
                 </View>
-                {fact.text.trim() === '' ? null : (
+                {fact.text.trim() === '' || isStatsFact(fact) ? null : (
                   <View className="basis-full px-2 pb-1">
                     <SuggestWording
                       part="fact"

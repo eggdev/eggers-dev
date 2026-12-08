@@ -130,6 +130,8 @@ feature folder with other parts. The
 - [The writing coach](./writing-coach.md): the plain checks of the bank, the
   suggestion of stronger wording, and the grounding check that keeps it to
   what the project says
+- [The agent stats](./agent-stats.md): the daily measure of the owner's use of
+  AI coding agents, its upload with one service token, and the facts it keeps
 
 The user journeys walk each user through the screens, one page each:
 

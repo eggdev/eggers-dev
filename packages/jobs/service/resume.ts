@@ -38,6 +38,7 @@ How to write a bullet:
 - Write no heading, date, name or contact detail. The studio adds them from the bank.
 - A side project is the person's own work, not a job. Never write it as an employer, a job or a title, such as "Worked at" or "Employed by". The studio puts its bullets under Projects.
 - Each bullet cites the facts of one role, or of one project outside any role. Never join facts of two roles, or of a role and a side project, in one bullet: the studio puts a bullet under the role of its first fact. Such a bullet is thrown away.
+- A fact the question lists as a daily measure changes each day. Quote it whole, word for word, so the bullet follows it. A reworded one hides at the next change.
 
 Example. Facts: [F1] Moved the deploy pipeline from Jenkins to GitHub Actions. [F2] Deploys went from 40 minutes to 8 minutes.
 Good: {"part": "Result", "text": "Cut deploy time from 40 to 8 minutes by moving the CI/CD pipeline from Jenkins to GitHub Actions", "facts": ["F1", "F2"]}
@@ -99,9 +100,15 @@ export function resumeQuestionOf(
   posting: string,
   rating: string,
   points: ReadonlyArray<string>,
+  measured: ReadonlyArray<string> = [],
 ) {
   return [
     `The person's headline: ${profile.headline.trim() || '(none)'}`,
+    ...(measured.length > 0
+      ? [
+          `Daily measures, which change each day: ${measured.join(', ')}. Quote each one you use whole, word for word, alone in its bullet.`,
+        ]
+      : []),
     `The person's pitch: ${profile.pitch.trim().replaceAll('\n', ' ') || '(none)'}`,
     vocabulary.length > 0
       ? `Words of the posting that the bank also holds, to use where a fact says the same thing: ${vocabulary.join(', ')}`

@@ -1,3 +1,4 @@
+import { agentStatsRecord, factSources, uploadAgentStats } from '@repo/bank/contract/agent-stats';
 import {
   addCertification,
   addEducation,
@@ -34,13 +35,11 @@ import { route } from '@repo/sync/contract/route';
 
 /**
  * The contract of the knowledge bank: the owner's work as a tree of three
- * levels, plus the owner's schools and certifications. A role holds
- * projects, and a project holds facts. Each one is
- * stored once, and the studio and the public page read the same records.
- * The object pool, the server, the manifest and each tool read this file.
- *
- * The commands take plain values and name each record by its ID, so the
- * Home chat can run the same commands later.
+ * levels (a role holds projects, a project holds facts), plus schools and
+ * certifications. Each is stored once, and the studio and the public page
+ * read the same records. The object pool, the server, the manifest and each
+ * tool read this file. The commands take plain values and name each record
+ * by its ID, so the Home chat can run the same commands.
  */
 
 /**
@@ -167,12 +166,13 @@ export const projectRecord = record('Project', {
 });
 export type Project = RowOf<typeof projectRecord>;
 
-/** A fact: one true sentence about the work of one project. A private fact stays off the public page. */
+/** A fact: one true sentence of one project. A private fact stays off the public page. `source` is in `fact-source.ts`. */
 export const factRecord = record('Fact', {
   fields: {
     id: 'string',
     projectId: 'string',
     text: factText,
+    source: optional(oneOf(...factSources)),
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
@@ -277,7 +277,7 @@ export const addProject = command('bank/add-project', {
   },
   waits: 'local',
   access: 'organization',
-  refuses: [],
+  refuses: ['invalid-value'],
 });
 
 /**
@@ -306,20 +306,20 @@ export const deleteProject = command('bank/delete-project', {
   refuses: [],
 });
 
-/** Adds a fact to a project. The server refuses a project that does not exist. */
+/** Adds a fact to a project. The server refuses a project that does not exist, and an ID of the agent stats. */
 export const addFact = command('bank/add-fact', {
   input: { id: 'new-id', projectId: 'string', text: optional(factText), ...addMark, at: 'now' },
   waits: 'local',
   access: 'organization',
-  refuses: [],
+  refuses: ['invalid-value'],
 });
 
-/** Changes the sentence of a fact. */
+/** Changes the sentence of a fact. The server refuses a fact that the agent stats keep. */
 export const editFact = command('bank/edit-fact', {
   input: { id: 'string', text: factText, at: 'now' },
   waits: 'local',
   access: 'organization',
-  refuses: [],
+  refuses: ['invalid-value'],
 });
 
 /** Deletes one fact. A fact that is gone already stays gone. */
@@ -348,10 +348,7 @@ export const markPrivate = command('bank/mark-private', {
   refuses: [],
 });
 
-/**
- * The public read of the bank: what a visitor may know, and nothing else.
- * The public page calls it from the server for each request.
- */
+/** The public read of the bank: what a visitor may know, and nothing else, for each request of the public page. */
 export const readPublicBank = route('bank/read-public', {
   method: 'GET',
   path: '/public/bank',
@@ -368,6 +365,7 @@ export const bankContract = defineContract('bank', {
     educationRecord,
     certificationRecord,
     suggestionRecord,
+    agentStatsRecord,
   ],
   commands: [
     addRole,
@@ -396,5 +394,5 @@ export const bankContract = defineContract('bank', {
   ],
   loads: [],
   jobs: [findTechnologiesJob, suggestWordingJob],
-  routes: [readPublicBank],
+  routes: [readPublicBank, uploadAgentStats],
 });

@@ -6,7 +6,7 @@ import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { projectsIn } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
-import { groundedLine, groundingOf } from '@repo/jobs/contract/resume-grounding';
+import { currentLine, groundedLine, groundingOf } from '@repo/jobs/contract/resume-grounding';
 import type { Profile } from '@repo/profile/contract/profile';
 
 type Line = Resume['lines'][number];
@@ -109,7 +109,8 @@ function sideDetail(role: Role): string {
  * that cites a job and a side project together, so no bullet with a side
  * project's fact ever lands under Experience. Learning lines
  * from an older resume are left out, and so are lines whose check has not
- * ended.
+ * ended. A line that quotes a stats fact shows the fact's current text
+ * (`currentLine`).
  */
 export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSources): ResumeSections {
   const grounding = groundingFrom(sources);
@@ -120,10 +121,11 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
   );
   const summary: Array<ResumeEntry> = [];
   const byParent = new Map<string, Array<ResumeEntry>>();
-  for (const [index, line] of lines.entries()) {
-    if (line.part === 'Learning' || !groundedLine(line, grounding)) {
+  for (const [index, stored] of lines.entries()) {
+    if (stored.part === 'Learning' || !groundedLine(stored, grounding)) {
       continue;
     }
+    const line = currentLine(stored, grounding);
     if (line.part === 'Summary') {
       summary.push({ index, line });
       continue;

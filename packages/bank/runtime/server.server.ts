@@ -25,7 +25,7 @@ import { bankContract } from '@repo/bank/contract/bank';
 import { findTechnologiesOf } from '@repo/bank/jobs/find-technologies';
 import { suggestWordings } from '@repo/bank/jobs/suggest-wording';
 import { migrations } from '@repo/bank/repo/migrations';
-import { readPublicBankRoute } from '@repo/bank/runtime/routes.server';
+import { readPublicBankRoute, uploadAgentStatsRoute } from '@repo/bank/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
 import { serverPackage } from '@repo/sync/service/server-package.server';
@@ -68,6 +68,6 @@ export const bankServer = serverPackage(bankContract, {
     dismissSuggestionServer,
   ],
   jobs: [findTechnologiesOf, suggestWordings],
-  routes: [readPublicBankRoute],
+  routes: [readPublicBankRoute, uploadAgentStatsRoute],
   migrate: migrateBank,
 });

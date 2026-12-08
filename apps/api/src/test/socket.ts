@@ -1,6 +1,7 @@
 import { BunHttpServer } from '@effect/platform-bun';
 import type { Actors } from '@repo/identity/service/actors';
-import { ActorsTest, OwnerTest } from '@repo/identity/testing/actor';
+import type { ServiceTokens } from '@repo/identity/service/service-tokens';
+import { ActorsTest, OwnerTest, ServiceTokensTest } from '@repo/identity/testing/actor';
 import { JobBoardsTest } from '@repo/jobs/testing/jobs';
 import type { Model } from '@repo/model/service/model';
 import { ModelSpend, memorySpend } from '@repo/model/service/spend';
@@ -26,9 +27,11 @@ export function testServerWith(
   actors: Layer.Layer<Actors>,
   boards = JobBoardsTest(),
   model: Layer.Layer<Model> = ModelNotConnected,
+  serviceTokens: Layer.Layer<ServiceTokens> = ServiceTokensTest(),
 ) {
   return api(DatabaseTest()).pipe(
     Layer.provide(actors),
+    Layer.provide(serviceTokens),
     Layer.provide(boards),
     Layer.provide(model),
     Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
@@ -56,6 +59,7 @@ export const apiProcess = () =>
     ),
   ).pipe(
     Layer.provide(ActorsTest()),
+    Layer.provide(ServiceTokensTest()),
     Layer.provide(JobBoardsTest()),
     Layer.provide(ModelNotConnected),
     Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),

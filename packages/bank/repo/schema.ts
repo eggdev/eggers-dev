@@ -1,3 +1,4 @@
+import type { AgentStatsDocument } from '@repo/bank/contract/agent-stats';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /** A time, as milliseconds since the epoch. */
@@ -74,7 +75,10 @@ export const bankProjects = sqliteTable(
 
 export type ProjectRow = typeof bankProjects.$inferSelect;
 
-/** The facts. Each one belongs to one project. */
+/**
+ * The facts. Each one belongs to one project. `source` is `owner`, or
+ * `agent-stats` for a fact that the agent stats keep.
+ */
 export const bankFacts = sqliteTable(
   'bank_facts',
   {
@@ -82,6 +86,9 @@ export const bankFacts = sqliteTable(
     organizationId: text('organization_id').notNull(),
     projectId: text('project_id').notNull(),
     text: text('text').notNull().default(''),
+    source: text('source', { enum: ['owner', 'agent-stats'] })
+      .notNull()
+      .default('owner'),
     private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
     createdAt: at('created_at').notNull(),
     updatedAt: at('updated_at').notNull(),
@@ -202,3 +209,30 @@ export const bankSuggestions = sqliteTable(
 );
 
 export type SuggestionRow = typeof bankSuggestions.$inferSelect;
+
+/**
+ * The agent stats of an organization: one row. `document` is the merged
+ * document of the uploads, as JSON. `written` lists the keys of the facts
+ * that the server keeps now, and `hidden` the keys of the facts that the
+ * owner deleted, so a refresh never adds one back. `private_keys` lists the
+ * keys of the facts the owner marked "Private", so a fact that goes when its
+ * measure drops comes back private. `project_made` says the
+ * server made the project once, so a project the owner deleted stays gone.
+ */
+export const bankAgentStats = sqliteTable(
+  'bank_agent_stats',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    asOf: text('as_of').notNull(),
+    document: text('document', { mode: 'json' }).$type<AgentStatsDocument>().notNull(),
+    written: text('written', { mode: 'json' }).$type<Array<string>>().notNull(),
+    hidden: text('hidden', { mode: 'json' }).$type<Array<string>>().notNull(),
+    privateKeys: text('private_keys', { mode: 'json' }).$type<Array<string>>().notNull(),
+    projectMade: integer('project_made', { mode: 'boolean' }).notNull().default(false),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+
+export type AgentStatsRow = typeof bankAgentStats.$inferSelect;
