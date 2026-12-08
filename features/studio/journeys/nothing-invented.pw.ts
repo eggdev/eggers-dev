@@ -16,6 +16,7 @@
  * | Wait for the rating, when the model is connected | Each fact under a strength is one of the two facts of the bank, word for word, and each number in a strength stands in a fact under it | text assertions |
  * | Read the qualifications and the skill evidence, when the model is connected | The grade shows, each qualification marked found cites at least one fact, each fact under a qualification is one of the two facts of the bank, and the skill evidence shows | text assertions |
  * | Write the resume, when the model is connected | Each fact under a resume line is one of the two facts of the bank, word for word, and each number in a line stands in a fact under it | text assertions |
+ * | Read every point of the posting under the resume, when the model is connected | The summary says "Every box checked" or "N of M points", no found point is left without a line, and each fact under a point's line is one of the two facts of the bank, word for word | text assertions |
  * | Read the resume, when the model is connected | The role shows its standard title with the employer's own title, and its legal name and location; Education and Certifications show the school and the certification as the bank holds them | text assertions |
  * | Download the PDF and the DOCX, when the model is connected | Each file is named `Resume-Fernwick-Maps`, and the PDF's text holds the Experience heading before the first resume line, then the school and the certification | download and text assertions |
  * | Read the job, when the model is not connected | It says "The studio's model is not connected.", and shows no score, no strength and no button to rate | text assertions |
@@ -28,6 +29,7 @@
 import { readFile } from 'node:fs/promises';
 
 import { expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { ownOrganization } from '@repo/journeys/testing/organization';
 import { test } from '@repo/journeys/testing/test';
 import { extractText, getDocumentProxy } from 'unpdf';
@@ -42,6 +44,9 @@ const legalName = 'Quillfeather Systems, Inc.';
 const school = 'Fernwick University';
 const posting = [
   'Fernwick Maps runs the queues behind its delivery maps. You keep the queues fast, write guides for on-call engineers, and work in Go.',
+  'What you will do:',
+  '- Keep the delivery queues fast',
+  '- Write guides for on-call engineers',
   'Requirements:',
   '- Experience running queues in production',
   'Nice to have',
@@ -57,6 +62,24 @@ const normalized = (text: string) => text.replaceAll(/\s+/gu, ' ').trim();
 
 /** The numbers in a text, as the server check reads them, without their marks. */
 const amountsIn = (text: string) => new Set(numbersIn(text));
+
+/** Every point: the summary shows, code left no found point without a line, and each fact under a line is the bank's own. */
+async function expectEveryPoint(page: Page) {
+  const points = page.getByRole('list', { name: 'Points of the posting' });
+  await expect(points).toBeVisible();
+  await expect(
+    page.getByText(/^(?:Every box checked|\d+ of \d+ points(?:, \d+ adjacent)?)$/u),
+  ).toBeVisible();
+  for (const item of await points.getByRole('listitem').all()) {
+    const label = (await item.getAttribute('aria-label')) ?? '';
+    expect(label.endsWith(': No line yet'), `"${label}" is found and no line answers it`).toBe(
+      false,
+    );
+    for (const shown of await item.getByText(/^F\d+: /u).allTextContents()) {
+      expect(facts).toContain(normalized(shown.replace(/^F\d+: /u, '')));
+    }
+  }
+}
 
 test('a fit rating shows only what the bank holds, or says why it cannot run', async ({
   page,
@@ -208,6 +231,8 @@ test('a fit rating shows only what the bank holds, or says why it cannot run', a
       expect(known.has(number), `${number} in "${text}" stands in no fact under it`).toBe(true);
     }
   }
+
+  await expectEveryPoint(page);
 
   // The rows of the bank, as the bank holds them: the role's titles, name and place, the school and the certification.
   const visibleText = (text: string) =>

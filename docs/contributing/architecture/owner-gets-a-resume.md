@@ -24,12 +24,21 @@ Each line names the facts behind it. This journey proves the hard invariant
    Summary, Experience (each role with its title, employer, location and
    dates, and its bullets), Projects (the side projects, then the projects of
    no employer), Education, Certifications and Skills. A refused line shows what the check
-   refused and why. The posting's keyword coverage and a note about another
-   resume at the same company follow.
-4. **The facts behind a line.** The owner opens a line and sees the facts
+   refused and why. Every point of the posting, the posting's keyword
+   coverage and a note about another resume at the same company follow.
+4. **Every point.** Each required and preferred qualification and each
+   responsibility of the posting, with its kind and the lines that answer
+   it, and the facts behind them. The top says "Every box checked" when the
+   bank backs each point and a line answers each, or "N of M points" with the
+   adjacent ones as partial. A backed point with no line, as after an edit,
+   offers "Add line from fact F3". An adjacent point shows the line that
+   states the work near it. A point no fact backs says "No fact backs this
+   yet" and leads into the bank. The owner applies only where they can
+   claim every box.
+5. **The facts behind a line.** The owner opens a line and sees the facts
    behind it. Each title, employer, date and number comes from those facts.
-5. **Edit and keep.** The owner rewords a line, and the check holds it. The
-   owner adds a line from a fact the coverage offers. The owner takes the
+6. **Edit and keep.** The owner rewords a line, and the check holds it. The
+   owner adds a line from a fact that every point or the coverage offers. The owner takes the
    resume as a PDF, a DOCX or plain text.
 
 ## States
@@ -47,7 +56,9 @@ Each line names the facts behind it. This journey proves the hard invariant
 
 When the model is connected, the journey `nothing-invented` writes the resume
 of a rated job. It checks that each fact under a line is a bank fact word for
-word, and that each number in a line stands in a fact under it. It downloads
+word, and that each number in a line stands in a fact under it. It reads
+every point, and checks that no backed point is left without a line and that
+each fact under a point's line is a bank fact. It downloads
 the PDF and the DOCX, and reads the PDF's text in order. See
 [project intent](../project-intent.md#end-to-end-journeys).
 
@@ -70,6 +81,40 @@ each line. [The resume check](./resume-check.md) holds each line before the
 resume is complete, and on each edit. A refused line becomes the fact as the
 owner wrote it, with the refusal. An answer with no supported bullet fails,
 and so does a run whose bank or profile changed meanwhile.
+
+### Every point of the posting
+
+The writer reads every point of the fit rating, from `pointsOf` in
+`contract/fit-checks.ts`: the required and preferred qualifications and the
+duties. `pointLinesOf` in `service/resume-points.ts` writes them into the question
+in three groups, each fact as its short ID, the newest role's first:
+
+- **Backed:** found in the rating, with the facts behind it. At least one
+  bullet must cite at least one of its facts. One bullet may answer several
+  points, so the resume keeps within its 24 bullets.
+- **Adjacent:** unclear in the rating, with the facts near it. The writer may
+  give it at most one bullet, or a share of one, which states the near work
+  exactly as its facts say, the most recent and most production-grade first,
+  such as "Ran production services on Azure (AKS, Functions); earlier
+  deployed workloads on AWS". It names the posting's term only when a cited
+  fact does. The resume check holds the line like any other, so a line that
+  claims AWS from an Azure fact is refused.
+- **Not shown:** missing, or found or unclear with no fact the bank holds
+  now. The writer writes nothing about it.
+
+Code makes sure, not the model. After the check, `coveredLines` walks the
+backed points. A point that no kept line cites a fact of gets its strongest
+fact, as the owner wrote it, through the fallback of a refused line: a fact
+with a number first, by `strongestFirst`. So no backed point is left off, and
+the added line states nothing new. Adjacent and missing points never get a
+line from code.
+
+`pointCoverageOf` in `resume-coverage.ts` works out the "Every point" view
+on the device from the rating's points and the factIds of the lines the
+current bank supports. It is never stored, so it follows each edit and each
+added line. A line answers a point only when it cites one of its facts. An
+unclear point is adjacent, never checked, whatever cites it. A rating from
+before the duties shows its qualifications only; "Rate again" adds them.
 
 The owner edits one line at a time, by its index, and adds a line at the index
 past the last one. When the bank changes, the screen flags it and hides each
@@ -97,9 +142,13 @@ small writer with the standard Helvetica fonts) and the DOCX
 (`resume-export-docx.ts`, WordprocessingML zipped with fflate) load on the
 first press. Copy gives plain text. On a phone, Share opens the share sheet
 with the text. `resume-coverage.ts` scores the posting's keywords on Lever
-Talent Fit's 1, 0.5 and 0.
+Talent Fit's 1, 0.5 and 0, and works out every point.
 
 `packages/jobs/commands/edit-resume.test.ts`, `jobs/write-resume.test.ts` and
 `contract/resume-grounding.test.ts` prove these rules with the scripted fake
-model and SQLite in memory. `features/studio/components/resume-export.test.ts` proves the sections, the
-PDF's reading order with pdf.js, the DOCX's structure and the coverage.
+model and SQLite in memory, `jobs/write-resume.test.ts` the points too: a
+backed point the writer skipped gets its fact from code, an adjacent line
+that cites its facts stays, and one that claims the posting's term is
+refused. `features/studio/components/resume-export.test.ts` proves the sections, the
+PDF's reading order with pdf.js, the DOCX's structure, the coverage and every
+point, after an edit too.
