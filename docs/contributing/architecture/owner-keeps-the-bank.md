@@ -94,21 +94,23 @@ journey proves the hard invariant "nothing private reaches the public page".
 
 ## How it works
 
-The bank is seven records of the organization group. `bankContract` in
+The bank is eight records of the organization group. `bankContract` in
 `packages/bank/contract/bank.ts` lists them. The schools and certifications
-are declared in `contract/credentials.ts`, and the suggestions in
-`contract/suggestions.ts`. A role, a project, a fact, a school and a
+are declared in `contract/credentials.ts`, the suggestions in
+`contract/suggestions.ts`, and the agent stats in `contract/agent-stats.ts`
+(see [the agent stats](./agent-stats.md)). A role, a project, a fact, a school and a
 certification each have a "Private" mark, `private`.
 
 | Record              | Fields                                                                                                                            |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `Role`              | `kind`, `employer`, `website`, `title`, `standardTitle`, `location`, `legalName`, `start` and `end` as `YYYY-MM` or '', `private` |
 | `Project`           | `roleId`, '' for no employer, `name`, `context`, `action`, `result`, `learning`, `teamSize`, `partners`, `reach`, `active`        |
-| `Fact`              | `projectId`, `text`, `private`                                                                                                    |
+| `Fact`              | `projectId`, `text`, `source`, `private`                                                                                          |
 | `ProjectTechnology` | `projectId`, `key`, `name`, `status`, `source`, `evidence`                                                                        |
 | `Education`         | `school`, `degree`, `field`, `start` and `end` as `YYYY-MM` or '', `honors`, `private`                                            |
 | `Certification`     | `name`, `issuer`, `year` as `YYYY` or '', `expires` as `YYYY-MM` or '', `link`, `private`                                         |
 | `WordingSuggestion` | `projectId`, `recordId`, `part`, `state`, `problem`, `original`, `text`. See [the writing coach](./writing-coach.md)              |
+| `AgentStats`        | `asOf`, `document`: the merged upload of the agent stats. Only the server writes it                                               |
 
 An empty `end` is a role that the owner holds now. `website` is the
 employer's `https://` origin, such as `https://nba.com`, or ''. It came after
@@ -158,7 +160,11 @@ Twenty-three commands write the bank, and the studio runs each one on the sync s
   and `bank/dismiss-suggestion`
 
 Each command takes plain values and names its record by ID, so the Home chat
-can run the same commands. The add of a role, a project, a fact, a school
+can run the same commands. A fact's `source` is `owner`, or `agent-stats` for
+a fact that the agent stats keep; a fact from before the field is the
+owner's. The edit of a fact refuses a fact of the agent stats, as
+`packages/bank/service/agent-stats.test.ts` proves, and the studio
+shows it as text with its "Private" toggle and its delete. The add of a role, a project, a fact, a school
 and a certification takes an optional `private`. With `true`, the server
 and the device write the record "Private" in the transaction that adds it,
 so no public read ever sees it; the import sends it for each private item.

@@ -53,6 +53,10 @@ and the owner's setup creates it.
   | No token, a token that does not verify, or keys of the team that cannot be read | A server fault: the upgrade answers 500 | Keeps its data, and tries again          |
 
 - A clock up to 30 seconds from the clock of Access still passes.
+- A Cloudflare Access service token names no person, so `ActorsAccess`
+  refuses it. Only `POST /studio/agent-stats` takes one, the collector's, on
+  its own Access application. See
+  [the agent stats](./agent-stats.md#credential-narrowing).
 - The API Worker sets `NODE_ENV=production` and
   `API_IDENTITY=cloudflare-access`, so production never uses the development
   actors, which trust the `x-dev-*` headers and cookies. In production, an

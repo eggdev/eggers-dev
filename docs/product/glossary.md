@@ -48,6 +48,7 @@ these words.
 | **Technology**          | A language, framework, database, cloud or tool that a project uses, such as Next.js. It shows as a chip on the project. |
 | **Suggestion**          | A technology that the studio found in a project's own words. It counts only once the owner confirms it.                 |
 | **Actively working on** | The switch on a project that the owner works on now. Such a project comes first among the latest.                       |
+| **Agent stats**         | The daily measure of the owner's use of AI coding agents, and the facts the studio keeps in step with it.               |
 
 ## Jobs, fit and resume
 

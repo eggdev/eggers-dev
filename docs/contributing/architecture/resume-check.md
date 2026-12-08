@@ -101,6 +101,12 @@ Summary line may join roles. A stored line that breaks either rule, such as
 one from before a role turned into a side project, never shows, so no bullet
 with a side project's fact lands under Experience. The edit field runs `claimProblem` as the owner types.
 
+A line that quotes a fact of the agent stats whole follows the fact: the
+screen and every export show the fact's current text (`currentLine`), so the
+daily refresh of the numbers never hides it and never leaves an old number
+in it. A reworded line about such a fact hides once its numbers change. See
+[the agent stats](./agent-stats.md#freshness-without-churn).
+
 ## What to read when changing it
 
 `packages/jobs/contract/resume-grounding.test.ts` holds the quote and the

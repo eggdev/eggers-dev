@@ -43,6 +43,11 @@ about the person. Separate facts can be pointed to, corrected and used again.
 - The technologies the owner types on a project, and the suggestions the owner confirms or
   dismisses.
 - The switch "Actively working on" of a project.
+- The agent stats: a daily measure of how much the owner uses AI coding agents, from GitHub
+  attribution and T3 Code. They keep a project "Agent-driven development" with facts such as
+  "Using Claude Code since August 2025". The owner can mark one "Private" or delete it, and the
+  refresh respects that; the numbers are not edited by hand. See
+  [the agent stats](../../contributing/architecture/agent-stats.md).
 
 ## What comes out
 
