@@ -169,8 +169,8 @@ export function RoleCard(props: TickProps) {
         <View className="gap-1 py-2">
           <Text variant="label" className="font-semibold">
             {side
-              ? `${role.ambiguous.length} side projects named ${value.employer.trim()} start in the same month`
-              : `${role.ambiguous.length} roles at ${value.employer.trim()} start in the same month`}
+              ? `${role.ambiguous.length} side projects named ${value.employer.trim()} match these months`
+              : `${role.ambiguous.length} roles at ${value.employer.trim()} match these months`}
           </Text>
           <FieldError id="role-ambiguous">{pickARole}</FieldError>
         </View>
@@ -188,6 +188,9 @@ export function RoleCard(props: TickProps) {
               : `Adds to your existing role at ${role.match.employer.trim()}`}
           </Text>
           <Note>{`${at ? `${at}. ` : ''}The ${side ? 'side project' : 'role'} stays as it is. Its projects below go to it.`}</Note>
+          {role.byOverlap ? (
+            <Note>{`This block says ${datesText(value)}. Your bank keeps ${datesLabel(role.match)}.`}</Note>
+          ) : null}
         </View>
       </Card>
     );
@@ -267,6 +270,9 @@ export function ProjectCard({
                   {fact.value.tier === 'bank+question' ? (
                     <Note>{`Question: ${fact.value.question.trim() || 'Check this fact before you add it.'}`}</Note>
                   ) : null}
+                  {fact.same ? (
+                    <Note>{`${fact.same.inBank ? 'Already in your bank' : 'Also earlier in this block'}: “${fact.same.text.trim()}” (${fact.same.project.trim() || 'Project'})`}</Note>
+                  ) : null}
                   {fact.value.private ? <PrivateMark /> : null}
                   <Problems problems={fact.problems} />
                 </View>
@@ -278,6 +284,9 @@ export function ProjectCard({
     </Card>
   );
 }
+
+/** What a school or certification that the bank holds already says. */
+const alreadyHeld = 'Already in your bank. Tick it to add it anyway.';
 
 /** The schools and the certifications of a block, each with its tick. */
 export function CredentialCards(props: TickProps) {
@@ -303,6 +312,7 @@ export function CredentialCards(props: TickProps) {
                 .filter((detail) => detail.trim() !== '')
                 .join(' · ') || 'No degree or dates'}
             </Note>
+            {school.exists ? <Note>{alreadyHeld}</Note> : null}
             {school.value.private ? <PrivateMark /> : null}
             <Problems problems={school.problems} />
           </Body>
@@ -327,6 +337,7 @@ export function CredentialCards(props: TickProps) {
                 .filter((detail) => detail.trim() !== '')
                 .join(' · ') || 'No issuer or year'}
             </Note>
+            {certification.exists ? <Note>{alreadyHeld}</Note> : null}
             {certification.value.private ? <PrivateMark /> : null}
             <Problems problems={certification.problems} />
           </Body>

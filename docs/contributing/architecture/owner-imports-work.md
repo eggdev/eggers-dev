@@ -112,7 +112,10 @@ prompt and the studio.
 2. **Preview.** Each item shows as the bank will store it, with a tick: the
    role, each project with its parts, its scope, its technologies and its
    facts, and each school and certification. A fact with tier
-   `bank+question` arrives unticked, with its question under it. The writing
+   `bank+question` arrives unticked, with its question under it. An item
+   that the bank holds already arrives unticked, with what it found (see
+   "What the bank holds already"), and the owner can tick it to add it
+   anyway. The writing
    coach's checks (`roleChecks` and `projectChecks` of
    `packages/bank/contract/coach.ts`) show on the role and each project as
    hints. They block nothing.
@@ -127,9 +130,10 @@ prompt and the studio.
    its projects.
 5. **Add.** The one primary button counts what it adds, such as "Add 1 role,
    3 projects, 14 facts, 6 technologies". Add builds the plan again on the
-   bank as it is then. When the role the projects go to, the match or a
-   project of the same name changed since Check, it shows the new preview,
-   says the bank changed, and waits for another press.
+   bank as it is then. When the role the projects go to, the match, a
+   project of the same name, or a fact, school or certification that the
+   bank holds changed since Check, it shows the new preview, says the bank
+   changed, and waits for another press.
 6. **Report.** Add opens the new or matched role, or the bank when the
    block has no role, with a report. An item whose transactions the server
    has not answered shows under "Sending…". Once the server answered, an
@@ -162,18 +166,43 @@ prompt and the studio.
   for "postgres", as one that the owner types does.
 - **Matching on the bank.** A role of the same `kind`, with the same
   employer, in any case and with any spaces, and the same `start` as a role
-  in the bank is that role. A side role never matches a job, and a job never
-  matches a side role. A role that a device saved before kinds is a job.
-  Its projects go there, the role stays as it is, and the preview says "Adds
-  to your existing role at …", or "Adds to your existing side project …".
-  `matchingRoles` in `contract/import-plan.ts`
-  finds them. When more than one role matches, the studio picks none: the
-  role cannot be ticked, and its projects say to import from the screen of
-  the role the owner means.
-- **A project of the same name.** A project whose name, in any case, is
-  already under the role the projects go to arrives unticked, with "A project
-  with this name exists". The owner can tick it to add it anyway. With no
-  role in the block, the projects of no employer count.
+  in the bank is that role. When no role has that start, a role of the same
+  kind and employer whose months overlap the block's role by more than one
+  month is that role, since a resume may put the start a month off. An
+  empty `end` runs to now. A promotion that starts in the month the last
+  title ended shares only that month, so each title stays its own role. A
+  side role never matches a job, and a job never matches a side role. A
+  role that a device saved before kinds is a job. Its projects go there, the
+  role stays as it is, and the preview says "Adds to your existing role at
+  …", or "Adds to your existing side project …". A role matched by overlap
+  also says the block's months and the months the bank keeps.
+  `matchingRoles` in `contract/import-plan.ts` finds them. When more than
+  one role matches, the studio picks none: the role cannot be ticked, and
+  its projects say to import from the screen of the role the owner means.
+- **A project of the same name.** A project whose name, in any case,
+  spacing and punctuation, is already under the role the projects go to
+  arrives unticked, with "A project with this name exists". The owner can
+  tick it to add it anyway. With no role in the block, the projects of no
+  employer count.
+- **What the bank holds already.** `contract/import-duplicates.ts` finds
+  it, and each item it finds arrives unticked, so nothing goes in twice
+  unless the owner ticks it:
+  - A fact that says the same as a fact anywhere in the bank: under any
+    role or project, of no employer, private, or a fact of the agent stats.
+    Two facts say the same when their texts are equal in any case, spacing
+    and punctuation, or when they have the same numbers and most of the same
+    words: at least 60% of the words of both (Jaccard), and at least 80% of
+    the shorter one's, leaving out words such as "the" and "by". So "Cut
+    costs 30%" and "Cut costs 40%" are two facts, and "1,000" is "1000". The
+    preview says "Already in your bank: “…” (the project)". A fact that
+    says the same as one earlier in the block arrives unticked too, with
+    "Also earlier in this block".
+  - A school with the same school and degree, or a certification with the
+    same name and issuer, in any case, spacing and punctuation, says
+    "Already in your bank". A certification with no issuer, in the block or
+    in the bank, matches by its name.
+  - A technology is never in the way: one that the bank has on other
+    projects goes on a new project as usual.
 - **On a role.** The projects go to that role. The block's role, schools and
   certifications are left out, and the preview says so.
 - **Commands.** `runImport` in `contract/import-run.ts` runs the bank's own
@@ -206,7 +235,8 @@ prompt and the studio.
 ## What to read when changing it
 
 - `packages/bank/contract/import.ts`, `import-items.ts`, `import-plan.ts`,
-  `import-steps.ts` and `import-run.ts`, with their tests, and
+  `import-duplicates.ts`, `import-steps.ts` and `import-run.ts`, with their
+  tests, and
   `packages/bank/commands/import-commands.test.ts`
 - `features/studio/screens/bank-import-screen.tsx`,
   `features/studio/components/import-parts.tsx`, `import-report.tsx`,

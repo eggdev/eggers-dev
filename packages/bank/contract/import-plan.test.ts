@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
 
-import type { Project, Role } from '@repo/bank/contract/bank';
 import {
   canTick,
   defaultTicks,
@@ -11,51 +10,19 @@ import {
   roleKey,
   setTick,
 } from '@repo/bank/contract/import-plan';
-import type { ImportTarget } from '@repo/bank/contract/import-plan';
 import { countsLabel, importSteps } from '@repo/bank/contract/import-steps';
 import { bankTree } from '@repo/bank/contract/tree';
-import { blockOf, minedBlock } from '@repo/bank/testing/import';
-
-const at = '2026-12-01T12:00:00.000Z';
-
-const role = (fields: Partial<Role>): Role => ({
-  id: 'r1',
-  employer: 'Quillby',
-  title: 'Engineer',
-  start: '2019-04',
-  end: '',
-  private: false,
-  createdAt: at,
-  updatedAt: at,
-  ...fields,
-});
-
-const project = (fields: Partial<Project>): Project => ({
-  id: 'p-old',
-  roleId: 'r1',
-  name: 'Route planner rewrite',
-  context: '',
-  action: '',
-  result: '',
-  learning: '',
-  private: false,
-  createdAt: at,
-  updatedAt: at,
-  ...fields,
-});
-
-const onBank: ImportTarget = { kind: 'bank' };
-const empty = bankTree([], [], []);
-const mined = JSON.stringify(minedBlock);
-const minedRole = {
-  ...minedBlock.role,
-  kind: 'job' as const,
-  website: 'https://www.quillby.example',
-};
-
-/** The mined block with its role and projects changed, read. */
-const blockWith = (fields: Record<string, unknown>) =>
-  blockOf(JSON.stringify({ ...structuredClone(minedBlock), ...fields }));
+import {
+  blockOf,
+  blockWith,
+  empty,
+  mined,
+  minedBlock,
+  minedRole,
+  onBank,
+  project,
+  role,
+} from '@repo/bank/testing/import';
 
 test('on an empty bank, every item without a problem is ticked, except a fact that waits on its question', () => {
   const preview = previewImport(blockOf(mined), empty, onBank);
@@ -89,8 +56,9 @@ test('a role with the same employer, in any case and spacing, and the same start
   expect(steps.map((step) => step.kind)).not.toContain('role');
   const added = steps.find((step) => step.kind === 'project');
   expect(added?.kind === 'project' && added.input.roleId).toBe('r1');
-  // Another start is another role.
-  expect(matchingRoles(bankTree([role({ start: '2019-05' })], [], []), minedRole)).toEqual([]);
+  expect(preview.role?.byOverlap).toBe(false);
+  // A role that starts the month the block's role ended, as a promotion does, is another role.
+  expect(matchingRoles(bankTree([role({ start: '2022-08' })], [], []), minedRole)).toEqual([]);
 });
 
 test('a project whose name is in its role already is flagged and unticked, and the owner may tick it', () => {
@@ -111,7 +79,10 @@ test('a project whose name is in its role already is flagged and unticked, and t
 test('on a role screen the projects go to that role, and the block role, schools and certifications are left out', () => {
   const target = role({ id: 'r9', employer: 'Fernwick', start: '2010-01' });
   const tree = bankTree([target], [project({ roleId: 'r9', name: 'Route Planner Rewrite' })], []);
-  const preview = previewImport(blockOf(mined), tree, { kind: 'role', role: target });
+  const preview = previewImport(blockOf(mined), tree, {
+    kind: 'role',
+    role: target,
+  });
   expect(preview.role).toBeNull();
   expect(preview.education).toEqual([]);
   expect(preview.certifications).toEqual([]);
@@ -148,7 +119,13 @@ test('a role with a problem cannot go in, and its projects say to fix the role f
 
 test('an item with a problem is never ticked; unticking a project or a new role unticks what is under it', () => {
   const block = blockWith({
-    projects: [{ ...minedBlock.projects[0], technologies: ['Kafka', ''], facts: [{ text: '' }] }],
+    projects: [
+      {
+        ...minedBlock.projects[0],
+        technologies: ['Kafka', ''],
+        facts: [{ text: '' }],
+      },
+    ],
   });
   const preview = previewImport(block, empty, onBank);
   const ticks = defaultTicks(preview);
@@ -177,8 +154,16 @@ test('a block with no role adds its projects to no employer, and matches names t
 test('the commands of an Add keep the order of the block, with IDs given out in sorted order', () => {
   const block = blockWith({
     projects: [
-      { name: 'First', facts: [{ text: 'A.' }, { text: 'B.' }, { text: 'C.', private: true }] },
-      { name: 'Second', private: true, technologies: ['Postgres'], facts: [{ text: 'D.' }] },
+      {
+        name: 'First',
+        facts: [{ text: 'A.' }, { text: 'B.' }, { text: 'C.', private: true }],
+      },
+      {
+        name: 'Second',
+        private: true,
+        technologies: ['Postgres'],
+        facts: [{ text: 'D.' }],
+      },
     ],
   });
   const preview = previewImport(block, empty, onBank);
@@ -210,14 +195,23 @@ test('the commands of an Add keep the order of the block, with IDs given out in 
       private: false,
     },
   });
-  expect(first).toMatchObject({ parent: roleKey, input: { roleId: roleStep?.id, name: 'First' } });
+  expect(first).toMatchObject({
+    parent: roleKey,
+    input: { roleId: roleStep?.id, name: 'First' },
+  });
   expect(factA).toMatchObject({
     parent: 'p0',
     input: { projectId: first?.id, text: 'A.', private: false },
   });
   // A private item carries its mark in its add.
-  expect(steps[4]).toMatchObject({ kind: 'fact', input: { text: 'C.', private: true } });
-  expect(steps[5]).toMatchObject({ kind: 'project', input: { name: 'Second', private: true } });
+  expect(steps[4]).toMatchObject({
+    kind: 'fact',
+    input: { text: 'C.', private: true },
+  });
+  expect(steps[5]).toMatchObject({
+    kind: 'project',
+    input: { name: 'Second', private: true },
+  });
   expect(steps.find((step) => step.label === 'PostgreSQL')).toMatchObject({
     input: { key: 'postgresql', name: 'PostgreSQL' },
   });
@@ -274,7 +268,12 @@ test('a role matches only a role of its own kind, and a side role adds with its 
   expect(matchingRoles(bankTree([side], [], []), minedRole)).toEqual([]);
 
   const block = blockWith({
-    role: { kind: 'side', employer: 'Basketball', title: 'Creator', start: '2024-03' },
+    role: {
+      kind: 'side',
+      employer: 'Basketball',
+      title: 'Creator',
+      start: '2024-03',
+    },
   });
   const preview = previewImport(block, bankTree([job], [], []), onBank);
   expect(preview.role?.match).toBeUndefined();
