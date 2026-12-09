@@ -170,3 +170,11 @@ test('with no service token in the environment, nothing is sent', async () => {
   );
   expect(studio.requests).toEqual([]);
 });
+
+test('the token goes only to https or localhost', async () => {
+  const studio = fakeStudio([]);
+  await expect(listRoles('http://studio.example', env, studio.send)).rejects.toThrow(
+    'The token goes only to https:// or localhost, not http://studio.example.',
+  );
+  expect(studio.requests).toEqual([]);
+});

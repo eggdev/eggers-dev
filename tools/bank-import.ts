@@ -66,7 +66,11 @@ async function sendBlock(
       'BANK_IMPORT_CLIENT_ID and BANK_IMPORT_CLIENT_SECRET are not set. Run the import through op-env-run, with the bank-import service token.',
     );
   }
-  const response = await send(new URL('/studio/bank-import', url), {
+  const target = new URL('/studio/bank-import', url);
+  if (target.protocol !== 'https:' && target.hostname !== 'localhost') {
+    throw new Error(`The token goes only to https:// or localhost, not ${target.origin}.`);
+  }
+  const response = await send(target, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
