@@ -24,6 +24,10 @@
     // lets only the collector's service token through. See
     // apps/api/src/access.ts and docs/contributing/setup/deploy.md.
     { "pattern": "eggers.dev/studio/agent-stats", "zone_name": "eggers.dev" },
+    // The machine import of bank-import blocks. Its own Access application
+    // lets only the import's service token through. See
+    // docs/contributing/setup/deploy.md#the-bank-import-token.
+    { "pattern": "eggers.dev/studio/bank-import", "zone_name": "eggers.dev" },
   ],
   "vars": {
     "SYNC_ORIGINS": "https://eggers.dev",
@@ -57,6 +61,9 @@
     // Optional: the Access application of /studio/agent-stats and the client
     // ID of the collector's service token, ACCESS_AGENT_STATS_AUD and
     // ACCESS_AGENT_STATS_CLIENT_ID. Without them the route answers 503.
+    // Optional: the Access application of /studio/bank-import and the client
+    // ID of the import's service token, ACCESS_BANK_IMPORT_AUD and
+    // ACCESS_BANK_IMPORT_CLIENT_ID. Without them the route answers 503.
   },
   // One object, named `owner`, serves every request. See apps/api/src/space.ts.
   "durable_objects": {

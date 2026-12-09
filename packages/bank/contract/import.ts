@@ -127,7 +127,7 @@ const delimiter = /^[ \t]*```[ \t]*([\w+-]*)[ \t]*$/u;
  * only on a line of its own, so three backticks inside a sentence of the
  * block never end it.
  */
-function fencesOf(
+export function fencesOf(
   text: string,
 ): ReadonlyArray<{ readonly language: string; readonly body: string }> {
   const lines = text.split(/\r?\n/u);

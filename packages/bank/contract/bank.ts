@@ -9,6 +9,7 @@ import {
   editEducation,
   educationRecord,
 } from '@repo/bank/contract/credentials';
+import { importBankBlock } from '@repo/bank/contract/import-route';
 import { addMark, bankLimits, monthText as month } from '@repo/bank/contract/limits';
 import { roleKindField } from '@repo/bank/contract/role-kind';
 import {
@@ -394,5 +395,5 @@ export const bankContract = defineContract('bank', {
   ],
   loads: [],
   jobs: [findTechnologiesJob, suggestWordingJob],
-  routes: [readPublicBank, uploadAgentStats],
+  routes: [readPublicBank, uploadAgentStats, importBankBlock],
 });
