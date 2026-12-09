@@ -14,8 +14,10 @@ import type { Effect } from 'effect';
  *
  * - `agent-stats`: the collector of `tools/agent-stats.ts`, on
  *   `POST /studio/agent-stats`.
+ * - `bank-import`: the import of `tools/bank-import.ts`, on
+ *   `POST /studio/bank-import`.
  */
-const serviceTokenScopes = ['agent-stats'] as const;
+const serviceTokenScopes = ['agent-stats', 'bank-import'] as const;
 export type ServiceTokenScope = (typeof serviceTokenScopes)[number];
 
 /** Finds the actor of a machine request for one scope, or refuses it. */

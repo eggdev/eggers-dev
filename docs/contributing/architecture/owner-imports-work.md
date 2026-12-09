@@ -232,12 +232,58 @@ prompt and the studio.
   builds the steps again on it: no retry sends an empty ID or parent. So a fact that failed goes in under the project that went in before it, and no
   project, school or certification goes in twice.
 
+## The machine import
+
+An agent on the owner's machine can import blocks without the screen.
+`tools/bank-import.ts <file>` sends each ` ```bank-import ` fence of a
+markdown file, or one bare block, in turn to `POST /studio/bank-import`, the
+route `bank/import-block`, with the Cloudflare Access service token of the
+scope `bank-import` (see
+[the bank import token](../setup/deploy.md#the-bank-import-token)).
+
+| Command                                                                                | What it does                                   |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `op-env-run bank-import -- mise exec -- bun tools/bank-import.ts --list-roles`         | Prints every role with its ID                  |
+| `op-env-run bank-import -- mise exec -- bun tools/bank-import.ts mined.md --dry-run`   | Prints what each block would add, adds nothing |
+| `op-env-run bank-import -- mise exec -- bun tools/bank-import.ts mined.md --role <id>` | Imports onto that role, as `?role=` does       |
+
+- **The screen's plan.** The body is `{ "text", "roleId"?, "dryRun"? }`.
+  `importBankBlock` in `packages/bank/service/bank-import.ts` reads the block
+  with `readImport`, previews it with `previewImport` on the bank as it is,
+  with its schools and certifications, and takes `defaultTicks`. So every
+  rule above holds: a fact, school, certification or project that the bank
+  holds already, a fact that waits on its question, and an item with a
+  problem stay out. There is no way to tick one in; the owner adds it on the
+  screen.
+- **The bank's own commands.** The steps of `importSteps` run through the
+  server half of `bank/add-role`, `add-project`, `add-fact`,
+  `add-technology`, `add-education` and `add-certification`, so each is
+  checked as a form's add is: private items are written private,
+  technologies confirmed, and facts have the source `owner`. Every add of
+  one block commits in one transaction, and the open studios get its
+  changes. A refused add rolls the whole block back, and the route answers 422.
+- **Once.** The plan is built again inside the transaction. The second send
+  of the same block finds everything in the bank and adds nothing, and an
+  import that adds nothing commits nothing.
+- **The answer.** `roles` lists every role (ID, kind, employer, title,
+  start, end), so the caller can pick a `roleId`. `items` lists each role,
+  project, fact, technology, school and certification in the order of the
+  block with `added` (or `wouldAdd` on a dry run), the `id` of each record
+  added, and for each one left out, its `reason` in the preview's words.
+  `home` is the role the projects go to, and `ignored` what a role target
+  leaves out. A block that cannot be read answers 200 with its `problem`
+  and nothing added, so an empty dry run lists the roles. An unknown
+  `roleId` answers 404 with the roles. `contract/import-report.ts` builds
+  the report.
+
 ## What to read when changing it
 
 - `packages/bank/contract/import.ts`, `import-items.ts`, `import-plan.ts`,
-  `import-duplicates.ts`, `import-steps.ts` and `import-run.ts`, with their
-  tests, and
+  `import-duplicates.ts`, `import-steps.ts`, `import-run.ts` and
+  `import-report.ts`, with their tests, and
   `packages/bank/commands/import-commands.test.ts`
+- `packages/bank/service/bank-import.ts`, `tools/bank-import.ts` and
+  `apps/api/src/bank-import.test.ts`, with their tests, for the machine import
 - `features/studio/screens/bank-import-screen.tsx`,
   `features/studio/components/import-parts.tsx`, `import-report.tsx`,
   `import-writers.ts` and `import-memory.ts`

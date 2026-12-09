@@ -1,7 +1,7 @@
 {
   "version": 1,
   "digest": "a08d5b066ec3ceda",
-  "since": "ccdf1840b44e7d6c",
+  "since": "a08d5b066ec3ceda",
   "breaks": [],
   "records": [
     {
@@ -2571,6 +2571,18 @@
     }
   ],
   "routes": [
+    {
+      "name": "bank/import-block",
+      "contract": "bank",
+      "method": "POST",
+      "path": "/studio/bank-import",
+      "body": {
+        "dryRun": "boolean?",
+        "roleId": "string?",
+        "text": "string"
+      },
+      "says": "An agent on the owner's machine imports a bank-import block, as the import screen does."
+    },
     {
       "name": "bank/read-public",
       "contract": "bank",

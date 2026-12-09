@@ -102,6 +102,7 @@ Access is the gate of the studio. The app has no sign-in screen. See
 | ------------------------ | -------------------------------------- | -------------------------------------------------------------------------- |
 | `Eggers.dev studio`      | `eggers.dev/studio`, `eggers.dev/sync` | Allow: the owner's email, and no one else                                  |
 | `Eggers.dev agent stats` | `eggers.dev/studio/agent-stats`        | Service Auth: the service token `eggers.dev agent stats`, and nothing else |
+| `Eggers.dev bank import` | `eggers.dev/studio/bank-import`        | Service Auth: the service token `eggers.dev bank import`, and nothing else |
 
 - No application covers `eggers.dev/`, so the public page needs no sign-in.
   Its reads of the API go through the service binding, inside Cloudflare, so
@@ -123,22 +124,54 @@ client ID in `common_name`, and no email. Every other route refuses it. Until
 the two `ACCESS_AGENT_STATS_` secrets are set, the route answers 503. See
 [the agent stats](../architecture/agent-stats.md#the-upload).
 
+### The bank import token
+
+`tools/bank-import.ts` sends bank-import blocks to `POST /studio/bank-import`
+with its own Cloudflare Access service token, so an agent on the owner's
+machine can import mined work without the studio screen. It works like the
+agent stats token: its own application on that one path, a Service Auth
+policy for that one token, and the API checks the audience, the client ID in
+`common_name` and no email. Every other route refuses it, and the agent stats
+token is refused here. Until the two `ACCESS_BANK_IMPORT_` secrets are set,
+the route answers 503. To set it up:
+
+1. Zero Trust > Access > Service Auth > Service Tokens: create the token
+   `eggers.dev bank import`. Keep its client ID and client secret in
+   1Password, in the environment `bank-import`, as `BANK_IMPORT_CLIENT_ID`
+   and `BANK_IMPORT_CLIENT_SECRET`.
+2. Zero Trust > Access > Applications: add the self-hosted application
+   `Eggers.dev bank import` on `eggers.dev/studio/bank-import`, with one
+   policy: action Service Auth, include the service token
+   `eggers.dev bank import`. Copy its Application Audience (AUD) tag.
+3. Set the two secrets of the API Worker:
+   `bunx wrangler secret put ACCESS_BANK_IMPORT_AUD --config apps/api/wrangler.jsonc`
+   with the AUD tag, and
+   `bunx wrangler secret put ACCESS_BANK_IMPORT_CLIENT_ID --config apps/api/wrangler.jsonc`
+   with the client ID.
+4. Check it: `op-env-run bank-import -- mise exec -- bun tools/bank-import.ts --list-roles`
+   prints the roles of the bank.
+
+See [the machine import](../architecture/owner-imports-work.md#the-machine-import).
+
 ## Secrets
 
 Each value lives in 1Password, in the vault of the project. The repository
 holds only the names.
 
-| Name                                             | Where it is set                                 | What it is                                                                           |
-| ------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `CLOUDFLARE_API_TOKEN`                           | GitHub repository secret                        | The deploy token. Only the Deploy workflow reads it                                  |
-| `CLOUDFLARE_ACCOUNT_ID`                          | GitHub repository secret                        | The account that holds both Workers                                                  |
-| `ACCESS_TEAM_DOMAIN`                             | Secret of the Worker `eggers-dev-api`           | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://`    |
-| `ACCESS_AUD`                                     | Secret of the Worker `eggers-dev-api`           | The Application Audience (AUD) tag of `Eggers.dev studio`                            |
-| `ACCESS_OWNER_EMAIL`                             | Secret of the Worker `eggers-dev-api`           | The one email that the studio application allows                                     |
-| `X_BEARER_TOKEN`                                 | Secret of the Worker `eggers-dev-api`           | The app bearer token of the X API, for hiring posts on X. Capped at 50 posts a day   |
-| `ACCESS_AGENT_STATS_AUD`                         | Secret of the Worker `eggers-dev-api`, optional | The Application Audience (AUD) tag of `Eggers.dev agent stats`                       |
-| `ACCESS_AGENT_STATS_CLIENT_ID`                   | Secret of the Worker `eggers-dev-api`, optional | The client ID of the service token `eggers.dev agent stats`, such as `abc123.access` |
-| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | 1Password environment `agent-stats`             | The service token, which the collector sends. Never a Worker secret                  |
+| Name                                                 | Where it is set                                 | What it is                                                                           |
+| ---------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `CLOUDFLARE_API_TOKEN`                               | GitHub repository secret                        | The deploy token. Only the Deploy workflow reads it                                  |
+| `CLOUDFLARE_ACCOUNT_ID`                              | GitHub repository secret                        | The account that holds both Workers                                                  |
+| `ACCESS_TEAM_DOMAIN`                                 | Secret of the Worker `eggers-dev-api`           | The Access team domain, `<team>.cloudflareaccess.com`, with or without `https://`    |
+| `ACCESS_AUD`                                         | Secret of the Worker `eggers-dev-api`           | The Application Audience (AUD) tag of `Eggers.dev studio`                            |
+| `ACCESS_OWNER_EMAIL`                                 | Secret of the Worker `eggers-dev-api`           | The one email that the studio application allows                                     |
+| `X_BEARER_TOKEN`                                     | Secret of the Worker `eggers-dev-api`           | The app bearer token of the X API, for hiring posts on X. Capped at 50 posts a day   |
+| `ACCESS_AGENT_STATS_AUD`                             | Secret of the Worker `eggers-dev-api`, optional | The Application Audience (AUD) tag of `Eggers.dev agent stats`                       |
+| `ACCESS_AGENT_STATS_CLIENT_ID`                       | Secret of the Worker `eggers-dev-api`, optional | The client ID of the service token `eggers.dev agent stats`, such as `abc123.access` |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`     | 1Password environment `agent-stats`             | The service token, which the collector sends. Never a Worker secret                  |
+| `ACCESS_BANK_IMPORT_AUD`                             | Secret of the Worker `eggers-dev-api`, optional | The Application Audience (AUD) tag of `Eggers.dev bank import`                       |
+| `ACCESS_BANK_IMPORT_CLIENT_ID`                       | Secret of the Worker `eggers-dev-api`, optional | The client ID of the service token `eggers.dev bank import`, such as `abc123.access` |
+| `BANK_IMPORT_CLIENT_ID`, `BANK_IMPORT_CLIENT_SECRET` | 1Password environment `bank-import`             | The service token, which `tools/bank-import.ts` sends. Never a Worker secret         |
 
 The Durable Object reads the secrets and the variables of the API Worker
 with Effect `Config`. The deploy token never reaches a runtime. See

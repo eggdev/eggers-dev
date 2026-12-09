@@ -120,14 +120,23 @@ export const OwnerAccess = Layer.succeed(Owner)({
  * The service token of each machine scope: the Access application that
  * guards its one route, and the client ID of the one token its policy lets
  * through. Each is optional, so an API with none set up keeps the route
- * closed. See docs/contributing/setup/deploy.md#the-agent-stats-token.
+ * closed. See docs/contributing/setup/deploy.md#the-agent-stats-token and
+ * docs/contributing/setup/deploy.md#the-bank-import-token.
  */
 const serviceTokenSettings = Config.all({
-  /** The Application Audience (AUD) tag of the Access application on `/studio/agent-stats`. */
-  agentStatsAudience: Config.option(Config.String('ACCESS_AGENT_STATS_AUD')),
-  /** The client ID of the service token of the collector, such as `abc123.access`. */
-  agentStatsClientId: Config.option(Config.String('ACCESS_AGENT_STATS_CLIENT_ID')),
-});
+  'agent-stats': Config.all({
+    /** The Application Audience (AUD) tag of the Access application on `/studio/agent-stats`. */
+    audience: Config.option(Config.String('ACCESS_AGENT_STATS_AUD')),
+    /** The client ID of the service token of the collector, such as `abc123.access`. */
+    clientId: Config.option(Config.String('ACCESS_AGENT_STATS_CLIENT_ID')),
+  }),
+  'bank-import': Config.all({
+    /** The Application Audience (AUD) tag of the Access application on `/studio/bank-import`. */
+    audience: Config.option(Config.String('ACCESS_BANK_IMPORT_AUD')),
+    /** The client ID of the service token of the import, such as `abc123.access`. */
+    clientId: Config.option(Config.String('ACCESS_BANK_IMPORT_CLIENT_ID')),
+  }),
+} satisfies Record<ServiceTokenScope, unknown>);
 
 /** The audience and the client ID of one scope's token, or none when it is not set up. */
 export type ServiceTokenSettings = {
@@ -184,7 +193,7 @@ function serviceTokenOf(
   }).pipe(
     Effect.matchEffect({
       onFailure: (error) =>
-        Effect.logWarning('The agent stats token did not verify.', String(error)).pipe(
+        Effect.logWarning(`The ${scope} service token did not verify.`, String(error)).pipe(
           Effect.andThen(refused(keysUnreadable(error) ? 'unavailable' : 'no-token')),
         ),
       onSuccess: ({ payload }) =>
@@ -196,6 +205,16 @@ function serviceTokenOf(
   );
 }
 
+/** The audience and the client ID of a scope, when both are set. */
+function scopeOf(read: {
+  readonly audience: Option.Option<string>;
+  readonly clientId: Option.Option<string>;
+}) {
+  const audience = Option.getOrUndefined(read.audience);
+  const clientId = Option.getOrUndefined(read.clientId);
+  return audience && clientId ? { audience, clientId } : undefined;
+}
+
 /** The machine callers of production, each narrowed to its scope's application and token. */
 export const ServiceTokensAccess = Layer.effect(ServiceTokens)(
   Config.all({
@@ -204,11 +223,14 @@ export const ServiceTokensAccess = Layer.effect(ServiceTokens)(
   }).pipe(
     Effect.map(({ teamDomain, tokens }) => {
       const team = teamOrigin(teamDomain);
-      const audience = Option.getOrUndefined(tokens.agentStatsAudience);
-      const clientId = Option.getOrUndefined(tokens.agentStatsClientId);
+      const agentStats = scopeOf(tokens['agent-stats']);
+      const bankImport = scopeOf(tokens['bank-import']);
       const settings: ServiceTokenSettings = {
         teamDomain: team,
-        scopes: audience && clientId ? { 'agent-stats': { audience, clientId } } : {},
+        scopes: {
+          ...(agentStats ? { 'agent-stats': agentStats } : {}),
+          ...(bankImport ? { 'bank-import': bankImport } : {}),
+        },
       };
       const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', team));
       return {
