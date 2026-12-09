@@ -21,12 +21,17 @@ import {
   roleKey,
   setTick,
 } from '@repo/bank/contract/import-plan';
-import type { ImportPreview, ImportTarget, Ticks } from '@repo/bank/contract/import-plan';
+import type {
+  BankCredentials,
+  ImportPreview,
+  ImportTarget,
+  Ticks,
+} from '@repo/bank/contract/import-plan';
 import { runImport } from '@repo/bank/contract/import-run';
 import { countsLabel, importSteps } from '@repo/bank/contract/import-steps';
 import type { ImportStep } from '@repo/bank/contract/import-steps';
 import type { BankTree } from '@repo/bank/contract/tree';
-import { useBank } from '@repo/bank/ui/use-bank';
+import { useBank, useCredentials } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
@@ -171,10 +176,13 @@ function framingOf(home: Role | undefined) {
 /** The paste, the check and the preview of an import into the bank, or into `home`. */
 function ImportForm({
   tree,
+  credentials,
   home,
   lostRole,
 }: {
   readonly tree: BankTree;
+  /** The owner's schools and certifications, so those of the block that the bank holds start unticked. */
+  readonly credentials: BankCredentials;
   readonly home: Role | undefined;
   /** The ID of a role that the text was pasted for and that is gone, so the text goes to the bank. */
   readonly lostRole?: string;
@@ -200,7 +208,7 @@ function ImportForm({
       setCheck({ text, problem: read.problem });
       return;
     }
-    const preview = previewImport(read.block, tree, target);
+    const preview = previewImport(read.block, tree, target, credentials);
     setCheck({ text, block: read.block, preview, changed: false });
     setTicks(defaultTicks(preview));
   };
@@ -208,14 +216,14 @@ function ImportForm({
   const checked = current && 'preview' in current ? current : undefined;
   const preview = checked?.preview;
   // Add builds the plan again on the bank as it is now. When the role, the
-  // match or a project of the same name changed, it shows the new preview
-  // and waits for another press.
+  // match, a project of the same name or what the bank holds already
+  // changed, it shows the new preview and waits for another press.
   const add = (counts: string) =>
     once(() => {
       if (!checked || counts === '') {
         return;
       }
-      const now = previewImport(checked.block, tree, target);
+      const now = previewImport(checked.block, tree, target, credentials);
       if (previewChanged(checked.preview, now)) {
         setCheck({ ...checked, preview: now, changed: true });
         setTicks(defaultTicks(now));
@@ -300,17 +308,18 @@ function ImportForm({
  */
 export function BankImportScreen({ roleId }: { readonly roleId?: string }) {
   const tree = useBank();
+  const credentials = useCredentials();
   if (!roleId) {
-    return <ImportForm tree={tree} home={undefined} />;
+    return <ImportForm tree={tree} credentials={credentials} home={undefined} />;
   }
   const home = tree.roles.find((node) => node.role.id === roleId)?.role;
   if (home) {
-    return <ImportForm tree={tree} home={home} />;
+    return <ImportForm tree={tree} credentials={credentials} home={home} />;
   }
   // The role is gone. Text pasted for it is not lost: it opens as an import into the bank.
   return draftOf(roleId) === '' ? (
     <MissingRole />
   ) : (
-    <ImportForm tree={tree} home={undefined} lostRole={roleId} />
+    <ImportForm tree={tree} credentials={credentials} home={undefined} lostRole={roleId} />
   );
 }

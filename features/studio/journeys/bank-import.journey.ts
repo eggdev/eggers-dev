@@ -1,5 +1,5 @@
 /**
- * bank-import: The owner pastes a bank-import block that an agent mined from an old repository, fixes the role the check refused, adds the role with its projects, facts, technologies and school word for word, then imports a second block into that role, where a project of the same name arrives unticked, and a third block whose role is a side project, which lands in the bank's group of side projects.
+ * bank-import: The owner pastes a bank-import block that an agent mined from an old repository, fixes the role the check refused, adds the role with its projects, facts, technologies and school word for word, then imports a second block into that role, where a project of the same name and a fact the bank holds already arrive unticked, and a third block whose role is a side project, which lands in the bank's group of side projects.
  * State: retained
  * Contract: docs/contributing/architecture/owner-imports-work.md
  * Actor and platform: the dev actor in the studio, web
@@ -14,13 +14,13 @@
  * | Paste the block with the end month, and press Check | The preview ticks the role, both projects, their facts for the bank and their technologies, and shows the question of the fact that waits on it; axe finds no violation | text, button and axe assertions, `bank-import-preview` screenshots |
  * | Press "Add 1 role, 2 projects, 3 facts, 2 technologies, 1 school" | The role opens with the report of what was added, and lists both projects by name | heading and text assertions |
  * | Open the first project | Its facts are the pasted sentences word for word, in order, and the unticked fact is not there | field assertions |
- * | On the role, open "Import", paste a block with a project of the same name and a new one, and press Check | The preview says the block's role is left out, and flags the project that exists, unticked | text and button assertions |
+ * | On the role, open "Import", paste a block with a project of the same name and a new one, and press Check | The preview says the block's role is left out, and flags the project that exists and the fact the bank holds, unticked | text and button assertions |
  * | Press "Add 1 project, 1 fact" | The role lists the new project, and the existing one once | text assertions |
  * | On the bank, press "Add a side project" in the empty group of side projects | A new side project opens with Name and Your part, and no Legal name | heading and field assertions |
  * | From the bank, open "Import", paste a block whose role has `"kind": "side"`, press Check, then Add | The side project opens with its Name, Your part and its whole link with its path and query, and no field that only an employer has | heading and field assertions |
  * | Open the bank | The side project and its project show under the heading "Side projects", after the role | heading and text assertions |
  *
- * Failure condition: a refused role lets its projects through, a sentence reaches the bank changed, a fact that waits on its question arrives ticked, a project of the same name is added without the owner ticking it, or a side project lands as a job.
+ * Failure condition: a refused role lets its projects through, a sentence reaches the bank changed, a fact that waits on its question arrives ticked, a project of the same name or a fact the bank holds is added without the owner ticking it, or a side project lands as a job.
  * Driver: `mise exec -- bun run journey bank-import`
  * Evidence: the Playwright list output, the screenshots in `test-results/visual/`, and a trace and the axe report in `test-results/journeys/` on failure
  * Limits: each rule of the check, the match of a role in the bank and the order of the records on the server are proven by `packages/bank/contract/import.test.ts`, `packages/bank/contract/import-plan.test.ts` and `packages/bank/commands/import-commands.test.ts`. A refusal by the server in the middle of an Add cannot be staged against the dev servers, so the report of what was not added is proven by its run in `import-plan.test.ts` only.
@@ -132,7 +132,13 @@ const second = JSON.stringify({
   role: { employer: 'Someone Else', start: '2001-01' },
   projects: [
     { name: 'dispatch planner REWRITE', facts: [{ text: 'A second copy.' }] },
-    { name: billing, facts: [{ text: 'Finance closed the month 3 days sooner.' }] },
+    {
+      name: billing,
+      facts: [
+        { text: 'Finance closed the month 3 days sooner.' },
+        { text: 'cut route planning from 40 seconds to 2' },
+      ],
+    },
   ],
 });
 
@@ -194,6 +200,7 @@ export const bankImport = journey('the owner imports mined work word for word', 
   tap(button('Check')),
   see(text('The role in this block is left out. Its projects go to this role.')),
   see(text('A project with this name exists. Tick it to add it anyway.')),
+  see(text(`Already in your bank: “${facts[0] ?? ''}” (${planner})`)),
   tap(button('Add 1 project, 1 fact')),
   see(heading(employer, 1)),
   see(text('Imported from larkspur-billing')),
