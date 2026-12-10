@@ -1,6 +1,6 @@
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { claimProblem } from '@repo/jobs/contract/resume-claims';
-import { quotesFact } from '@repo/jobs/contract/resume-grounding';
+import { quotesFact, sentencesOf } from '@repo/jobs/contract/resume-grounding';
 import { judged, lengthProblem } from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
 
@@ -59,9 +59,29 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
     const restSources = grounding.sourcesOf({ ...draft, factIds: without });
     return restSources === null || claimProblem(draft.text, restSources) !== null;
   });
-  return kept.length > 0 && kept.length < draft.factIds.length
-    ? { ...draft, factIds: kept }
-    : draft;
+  if (kept.length > 0 && kept.length < draft.factIds.length) {
+    return { ...draft, factIds: kept };
+  }
+  if (kept.length === 0) {
+    // No distinguishing token matched: keep only the single best-overlapping fact so a paraphrase
+    // of shared words never falsely credits an unmentioned second fact for point coverage.
+    let best = draft.factIds[0];
+    let bestScore = -1;
+    for (const id of draft.factIds) {
+      const words = factWords.get(id) ?? new Set<string>();
+      const hits = [...words].filter((word) => lineWords.has(word)).length;
+      const score = hits / Math.max(1, words.size);
+      if (score > bestScore) {
+        best = id;
+        bestScore = score;
+      }
+    }
+    const singleSources = best ? grounding.sourcesOf({ ...draft, factIds: [best] }) : null;
+    if (best && singleSources && claimProblem(draft.text, singleSources) === null) {
+      return { ...draft, factIds: [best] };
+    }
+  }
+  return draft;
 }
 
 /** The rules of a written line, with the length of a bullet or a summary sentence. */
@@ -70,8 +90,13 @@ export function judge(draft: Draft, grounding: Grounding, over: string | null = 
   const verdict = judged(narrowed, grounding);
   const checkLength =
     verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');
+  const multiSentence =
+    narrowed.part === 'Summary' && sentencesOf(narrowed.text).length > 1
+      ? 'Each summary entry holds one sentence.'
+      : null;
   const long = checkLength
-    ? (lengthProblem(narrowed.text, narrowed.part === 'Summary' ? summaryLength : undefined) ??
+    ? (multiSentence ??
+      lengthProblem(narrowed.text, narrowed.part === 'Summary' ? summaryLength : undefined) ??
       over)
     : null;
   return long ? { draft: narrowed, kind: 'refused', reason: long } : verdict;
@@ -93,11 +118,18 @@ export function pastSummary(
   });
 }
 
-/** Keeps summary lines within the 45-word whole-summary cap, including profile fallbacks. */
+/** Keeps summary lines within per-sentence and 45-word aggregate caps, including profile fallbacks. */
 export function capSummaryWords(lines: ReadonlyArray<ResumeLine>): ReadonlyArray<ResumeLine> {
   const kept: Array<ResumeLine> = [];
   let words = 0;
   for (const line of lines) {
+    if (
+      kept.length >= 2 ||
+      sentencesOf(line.text).length > 1 ||
+      lengthProblem(line.text, summaryLength) !== null
+    ) {
+      continue;
+    }
     const count = wordCount(line.text);
     if (words + count > summaryWords) {
       continue;

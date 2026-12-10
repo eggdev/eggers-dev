@@ -176,6 +176,28 @@ test('a concurrent role takes 3 to 4, and budgets scale down when their minimums
   );
   expect(packed.slots).toHaveLength(resumeLimits.lines);
   expect(fifteen.every((id) => slotsOf(packed, id).length >= 1)).toBe(true);
+  // Three primary roles + 18 early roles (21 jobs): every job gets at least 1 slot within the 24 cap.
+  const earlyIds = Array.from({ length: 18 }, (_, at) => `e${String(at)}`);
+  const mixed = planResume(
+    {
+      roles: [
+        role('p0', '2025-01', '', { resumeRole: 'primary' }),
+        role('p1', '2023-01', '2024-12', { resumeRole: 'primary' }),
+        role('p2', '2021-01', '2022-12', { resumeRole: 'primary' }),
+        ...earlyIds.map((id, at) =>
+          role(id, `${String(2002 + at)}-01`, `${String(2002 + at)}-12`, { resumeRole: 'early' }),
+        ),
+      ],
+      projects: ['p0', 'p1', 'p2', ...earlyIds].map((id) => project(`pr-${id}`, id)),
+      facts: ['p0', 'p1', 'p2', ...earlyIds].flatMap((id) => factsOf(`pr-${id}`, 5)),
+      technologies: [],
+    },
+    {},
+    [],
+    '2026-12',
+  );
+  expect(mixed.slots).toHaveLength(resumeLimits.lines);
+  expect(['p0', 'p1', 'p2', ...earlyIds].every((id) => slotsOf(mixed, id).length >= 1)).toBe(true);
 });
 
 /** Three roles that did A/B testing, and a newest role that did not. */
@@ -339,4 +361,10 @@ test('altitude reads the tier first, then the bank: scale lifts a fact, commit-l
   expect(
     altitudeOf(fact('x', 'p', 'Owned billing'), project('q', 'r', { reach: '1M users' })),
   ).toBeGreaterThan(altitudeOf(fact('y', 'p', 'Owned billing'), p));
+  expect(altitudeOf(fact('seats', 'p', 'Supported 116 seats'), p)).toBeGreaterThan(
+    altitudeOf(fact('line', 'p', 'Changed line 116'), p),
+  );
+  expect(altitudeOf(fact('cov', 'p', 'Coverage about 40%'), p)).toBeGreaterThan(
+    altitudeOf(fact('line', 'p', 'Changed line 116'), p),
+  );
 });

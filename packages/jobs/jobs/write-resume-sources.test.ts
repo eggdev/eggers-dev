@@ -293,3 +293,59 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
     'Senior Software Engineer at Quillfeather Systems since Jan 2021',
   ]);
 });
+
+test('multi-sentence summary entries are refused and overlong single-sentence profile fallbacks are dropped', async () => {
+  const model = fakeModel();
+  const threeSentenceFact = 'Built the queue. Cut latency 40%. Scaled across four regions.';
+  // 34 words, under 45 aggregate cap, but past the 30-word per-sentence cap.
+  const longFallback =
+    'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, and cloud providers every single day.';
+  model.answer(
+    rating,
+    {
+      json: {
+        slots: [{ slotId: 'S1', part: 'Result', text: threeSentenceFact }],
+      },
+    },
+    // First summary attempt passes the 3-sentence fact verbatim as one entry.
+    {
+      json: {
+        summary: [{ text: threeSentenceFact, bullets: ['B1'] }],
+      },
+    },
+    // Rewrite still cites unknown B99 -> triggers profile fallback, which must be dropped for exceeding 30 words / 220 chars.
+    {
+      json: {
+        summary: [{ text: 'Still citing bad bullet', bullets: ['B99'] }],
+      },
+    },
+  );
+  const resume = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r1',
+        employer: 'Quillfeather Systems',
+        title: 'Platform Engineer',
+        start: '2021-01',
+      });
+      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
+      yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: threeSentenceFact });
+      yield* act(editProfileServer, { headline: '', pitch: longFallback });
+      yield* act(addJobServer, {
+        id: 'j2',
+        url: '',
+        read: false,
+        company: 'Brindlewood Maps',
+        title: 'Platform Engineer',
+        place: 'Oslo',
+        posting: 'Run the platform.',
+      });
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j2' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j2');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  expect(String(model.requests[3]?.question)).toContain('Each summary entry holds one sentence.');
+  expect(resume?.lines.filter((line) => line.part === 'Summary')).toEqual([]);
+});

@@ -214,3 +214,135 @@ test('a multi-fact slot that quotes only one fact narrows its citations so uncov
     ['Built the payments queue retry worker for outages.', ['f-retry']],
   ]);
 });
+
+test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twice-refused slot falls back to its highest-ranked fact', async () => {
+  // Part A: paraphrase of shared words narrows to one fact so coveredLines adds the unmentioned point.
+  const modelA = fakeModel();
+  modelA.answer(
+    {
+      json: {
+        score: 8,
+        recommendation: 'Apply',
+        summary: 'Queue and mentoring fit.',
+        strengths: [],
+        gaps: [],
+        qualifications: [
+          { kind: 'required', text: 'Build payment queues', status: 'found', facts: ['F1'] },
+          { kind: 'required', text: 'Mentor engineers', status: 'found', facts: ['F2'] },
+        ],
+      },
+    },
+    {
+      json: {
+        slots: [{ slotId: 'S1', part: 'Action', text: 'Implemented the payments queue' }],
+      },
+    },
+    { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } },
+    { json: { summary: [] } },
+  );
+  const resumeA = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r1',
+        employer: 'Quillfeather Systems',
+        title: 'Platform Engineer',
+        start: '2021-01',
+      });
+      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
+      yield* act(addFactServer, {
+        id: 'f-built',
+        projectId: 'p1',
+        text: 'Built the payments queue.',
+      });
+      yield* act(addFactServer, {
+        id: 'f-mentor',
+        projectId: 'p1',
+        text: 'Mentored engineers on the payments queue.',
+      });
+      yield* act(addJobServer, {
+        id: 'j3',
+        url: '',
+        read: false,
+        company: 'Fernwick Maps',
+        title: 'Platform Engineer',
+        place: 'Oslo',
+        posting: 'Build payment queues and mentor engineers.',
+      });
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j3' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j3');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), modelA.layer))),
+  );
+  expect(resumeA?.lines.map((line) => [line.text, line.factIds])).toEqual([
+    ['Implemented the payments queue', ['f-built']],
+    ['Mentored engineers on the payments queue.', ['f-mentor']],
+  ]);
+
+  // Part B: twice-refused bullet mentioning only the lower-ranked fact still falls back to the highest-ranked fact.
+  const modelB = fakeModel();
+  modelB.answer(
+    rating,
+    {
+      json: {
+        slots: [
+          {
+            slotId: 'S1',
+            part: 'Action',
+            text: 'Director who mentored engineers on the payments queue',
+          },
+        ],
+      },
+    },
+    {
+      json: {
+        slots: [
+          {
+            slotId: 'S1',
+            part: 'Action',
+            text: 'Principal who mentored engineers on the payments queue',
+          },
+        ],
+      },
+    },
+    { json: { summary: [] } },
+  );
+  const resumeB = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r1',
+        employer: 'Quillfeather Systems',
+        title: 'Platform Engineer',
+        start: '2021-01',
+      });
+      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
+      yield* act(addFactServer, {
+        id: 'f-high',
+        projectId: 'p1',
+        text: 'Cut the payments queue backlog by 40 percent.',
+        tier: 'impact',
+      });
+      yield* act(addFactServer, {
+        id: 'f-low',
+        projectId: 'p1',
+        text: 'Mentored engineers on the payments queue.',
+        tier: 'ops',
+      });
+      yield* act(addJobServer, {
+        id: 'j4',
+        url: '',
+        read: false,
+        company: 'Fernwick Maps',
+        title: 'Platform Engineer',
+        place: 'Oslo',
+        posting: 'Run the payments queue.',
+      });
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j4' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j4');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), modelB.layer))),
+  );
+  expect(resumeB?.lines[0]?.factIds).toEqual(['f-high']);
+  expect(resumeB?.lines[0]?.text).toBe('Cut the payments queue backlog by 40 percent.');
+});

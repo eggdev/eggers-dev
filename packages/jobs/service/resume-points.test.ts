@@ -189,4 +189,37 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
   expect(preserved).toHaveLength(24);
   expect(preserved.some((line) => line.factIds.includes('f-open'))).toBe(true);
   expect(preserved.some((line) => line.factIds.includes('f-extra'))).toBe(true);
+
+  // Six primary roles at min=4 (24 bullets): same-role replacement succeeds because that role stays at 4.
+  const sixIds = ['r0', 'r1', 'r2', 'r3', 'r4', 'r5'];
+  const sixGrounding = groundingOf({
+    roles: sixIds.map((id) => role(id, `Co ${id}`)),
+    projects: sixIds.map((id) => project(`p-${id}`, id)),
+    facts: [
+      ...sixIds.flatMap((id) => [
+        fact(`${id}-a`, `p-${id}`, `Owned core service ${id}.`),
+        fact(`${id}-b`, `p-${id}`, `Ran deploys ${id}.`),
+        fact(`${id}-c`, `p-${id}`, `Updated scripts ${id}.`),
+        fact(`${id}-d`, `p-${id}`, `Maintained docs ${id}.`),
+      ]),
+      fact('r0-point', 'p-r0', 'Built A/B testing with Amplitude.'),
+    ],
+    technologies: [],
+    profile,
+  });
+  const sixLines = sixIds.flatMap((id) => [
+    { part: 'Action' as const, text: `Owned core service ${id}.`, factIds: [`${id}-a`] },
+    { part: 'Action' as const, text: `Ran deploys ${id}.`, factIds: [`${id}-b`] },
+    { part: 'Action' as const, text: `Updated scripts ${id}.`, factIds: [`${id}-c`] },
+    { part: 'Action' as const, text: `Maintained docs ${id}.`, factIds: [`${id}-d`] },
+  ]);
+  const sixReplaced = coveredLines(sixLines, [point(['r0-point'])], sixGrounding, profile, {
+    backfill: new Set(['r0-c', 'r0-d']),
+    budgets: sixIds.map((id) => ({ parent: `role:${id}`, min: 4, max: 5, ceiling: 5 })),
+  });
+  expect(sixReplaced).toHaveLength(24);
+  expect(sixReplaced.some((line) => line.factIds.includes('r0-point'))).toBe(true);
+  expect(
+    sixReplaced.filter((line) => sixGrounding.parentsOf(line.factIds).has('role:r0')),
+  ).toHaveLength(4);
 });

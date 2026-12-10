@@ -247,7 +247,20 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     }
     const ordered = plan.slots.map((slot): Checked => {
       const line = lines.get(slot.slotId);
-      return line ?? { verdict: judge(asWritten(slot), grounding), reason: null };
+      if (!line) {
+        return { verdict: judge(asWritten(slot), grounding), reason: null };
+      }
+      if (line.reason === null) {
+        return line;
+      }
+      // Restore the slot's full ranked fact order so fallbackOf always picks its highest-ranked fact.
+      return {
+        ...line,
+        verdict: {
+          ...line.verdict,
+          draft: { ...line.verdict.draft, factIds: slot.factIds },
+        },
+      };
     });
     return { problem: '', lines: storedOf(ordered, grounding, context.profile) } satisfies Written;
   });

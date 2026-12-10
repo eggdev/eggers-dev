@@ -178,3 +178,47 @@ test('a summary may state the career arc: the titles, employers and dates of the
   expect(groundedLine({ ...line, basis: basisOf(summary) }, career)).toBe(true);
   expect(groundedLine({ ...line, basis: 'other' }, career)).toBe(false);
 });
+
+test('swapping cited projects between employers invalidates the summary, and a no-role project gets no job headers', () => {
+  const twoProjects = {
+    ...baseBank,
+    projects: [
+      { ...baseBank.projects[0], id: 'p-pay', roleId: 'r-a', name: 'Payments' },
+      { ...baseBank.projects[0], id: 'p-hire', roleId: 'r-b', name: 'Hiring' },
+      { ...baseBank.projects[0], id: 'p-ind', roleId: '', name: 'Open CLI' },
+    ],
+    facts: [
+      { id: 'f-pay', projectId: 'p-pay', text: 'Built the payments service.', ...stamps },
+      { id: 'f-hire', projectId: 'p-hire', text: 'Led hiring.', ...stamps },
+      { id: 'f-ind', projectId: 'p-ind', text: 'Shipped an open CLI tool.', ...stamps },
+    ],
+  };
+  const before = groundingOf(twoProjects);
+  const sourcesBefore = before.sourcesOf({ part: 'Summary', factIds: ['f-pay', 'f-hire'] }) ?? [];
+  const summaryLine = {
+    part: 'Summary' as const,
+    text: 'Built the payments service at Alpha Co and led hiring at Brown Labs',
+    factIds: ['f-pay', 'f-hire'],
+    basis: basisOf(sourcesBefore),
+  };
+  expect(groundedLine(summaryLine, before)).toBe(true);
+
+  const swapped = groundingOf({
+    ...twoProjects,
+    projects: [
+      { ...twoProjects.projects[0], roleId: 'r-b' },
+      { ...twoProjects.projects[1], roleId: 'r-a' },
+      twoProjects.projects[2],
+    ],
+  });
+  const sourcesAfter = swapped.sourcesOf({ part: 'Summary', factIds: ['f-pay', 'f-hire'] }) ?? [];
+  expect(basisOf(sourcesAfter)).not.toBe(basisOf(sourcesBefore));
+  expect(groundedLine(summaryLine, swapped)).toBe(false);
+
+  // An independent project (no role) never receives employer job headers.
+  const indSources = before.sourcesOf({ part: 'Summary', factIds: ['f-ind'] }) ?? [];
+  expect(indSources.some((source) => source.startsWith('Job:'))).toBe(false);
+  expect(claimProblem('Shipped an open CLI tool at Alpha Co', indSources)).toBe(
+    '“Alpha” is not in the facts behind this line.',
+  );
+});

@@ -69,8 +69,8 @@ export function coveredLines(
       (line) =>
         line !== without && line.part !== 'Summary' && line.factIds.some((id) => ids.includes(id)),
     );
-  /** The last backfill bullet whose leaving opens no backed point and drops no role below its minimum or to zero. */
-  const spare = (onlyParent?: string) =>
+  /** The last backfill bullet whose leaving opens no backed point and drops no role below its minimum after replacement. */
+  const spare = (replacingParent: string, onlyParent?: string) =>
     out.findLastIndex((line) => {
       if (
         line.part === 'Summary' ||
@@ -83,7 +83,8 @@ export function coveredLines(
       if (onlyParent !== undefined && parent !== onlyParent) {
         return false;
       }
-      if (budgets.size > 0 && parent && countOf(parent) <= Math.max(1, floorOf(parent))) {
+      const after = countOf(parent) - 1 + (parent === replacingParent ? 1 : 0);
+      if (budgets.size > 0 && parent && after < Math.max(1, floorOf(parent))) {
         return false;
       }
       return backed.every((ids) => !answered(ids) || answered(ids, line));
@@ -120,7 +121,7 @@ export function coveredLines(
     const parent = parentOf(fact.factIds);
     const overRole = budgets.size > 0 && parent !== '' && countOf(parent) >= ceilingOf(parent);
     if (overRole) {
-      const sameRoleSpare = spare(parent);
+      const sameRoleSpare = spare(parent, parent);
       if (sameRoleSpare >= 0) {
         out.splice(sameRoleSpare, 1);
         out.push(line);
@@ -131,7 +132,8 @@ export function coveredLines(
       out.push(line);
       continue;
     }
-    const at = spare();
+    const sameRoleAtCap = parent ? spare(parent, parent) : -1;
+    const at = sameRoleAtCap >= 0 ? sameRoleAtCap : spare(parent);
     if (at >= 0) {
       out.splice(at, 1);
       out.push(line);

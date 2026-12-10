@@ -117,6 +117,39 @@ function jobBudget(role: Role, latestEnd: number, now: number) {
   return tenure >= 24 ? { min: 2, max: 3, tier1: false } : { min: 1, max: 2, tier1: false };
 }
 
+function scaleMinimums(all: ReadonlyArray<Unit>): void {
+  const floor = all.reduce((sum, unit) => sum + unit.min, 0);
+  if (floor <= resumeLimits.lines) {
+    return;
+  }
+  const want = new Map(all.map((unit) => [unit, unit.min]));
+  let remaining: number = resumeLimits.lines;
+  for (const unit of all) {
+    if (unit.min === 0) {
+      continue;
+    }
+    unit.min = remaining > 0 ? 1 : 0;
+    remaining = Math.max(0, remaining - unit.min);
+  }
+  const extraWant = all.reduce(
+    (sum, unit) => sum + Math.max(0, (want.get(unit) ?? 0) - unit.min),
+    0,
+  );
+  if (remaining === 0 || extraWant === 0) {
+    return;
+  }
+  const pool = remaining;
+  for (const unit of all) {
+    const extra = Math.max(0, (want.get(unit) ?? 0) - unit.min);
+    if (extra === 0 || remaining === 0) {
+      continue;
+    }
+    const add = Math.min(extra, remaining, Math.floor((extra * pool) / extraWant));
+    unit.min += add;
+    remaining -= add;
+  }
+}
+
 /** The units of the plan, in the bank's order, each with its clusters and budget. */
 function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
   const tree = bankTree(bank.roles, bank.projects, bank.facts);
@@ -162,18 +195,7 @@ function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
     unit.tier1 = budget.tier1 && unit.min >= 3;
     unit.rank = unit.job ? jobs.indexOf(unit) : jobs.length + all.indexOf(unit);
   }
-  const floor = all.reduce((sum, unit) => sum + unit.min, 0);
-  if (floor > resumeLimits.lines) {
-    let remaining: number = resumeLimits.lines;
-    for (const unit of all) {
-      if (unit.min === 0) {
-        continue;
-      }
-      const scaled = Math.max(1, Math.floor((unit.min * resumeLimits.lines) / floor));
-      unit.min = Math.min(scaled, remaining);
-      remaining = Math.max(0, remaining - unit.min);
-    }
-  }
+  scaleMinimums(all);
   return all;
 }
 

@@ -27,12 +27,14 @@ of the person's own, not an employer or a job. The model's check reads it,
 and a role that turns into a side project, or back, changes the basis of
 each reworded line about it. A job adds no such sentence, so the lines of
 jobs keep their basis. A Summary line adds the profile's headline and pitch, each
-school and certification, and the career envelope: one attributed line per
-kept job (`Job: Title at Employer, dates`, excluding side roles and roles
-marked `omit`) plus its confirmed technologies scoped by employer, so
-swapping titles between employers changes the basis. A Summary citing a side
-project receives side-project technologies only, never job headers, so side
-work cannot claim an employer. So a summary of the career arc, such as
+school and certification, and the career envelope (`resume-career.ts`): one
+attributed line per kept job (`Job: Title at Employer, dates`, excluding side
+roles and roles marked `omit`), its confirmed technologies scoped by employer,
+and each cited fact bound to its project and employer (`Fact (Project at
+Employer): ...`), so swapping titles or projects between employers changes
+the basis. A Summary citing only side or independent projects receives
+side-project technologies only, never job headers, so non-job work cannot
+claim an employer. So a summary of the career arc, such as
 "Senior Software Engineer at Quillfeather Systems since Mar 2017", passes on
 the server and the screen alike, and an invented title, employer, number or
 technology is still refused. An empty field adds nothing, so a line keeps its
