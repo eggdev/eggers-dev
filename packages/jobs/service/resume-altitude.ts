@@ -1,6 +1,5 @@
 import { isStatsFact } from '@repo/bank/contract/agent-stats';
 import type { Fact, Project, ProjectTechnology } from '@repo/bank/contract/bank';
-import { catalog } from '@repo/bank/contract/catalog';
 
 /**
  * How high a fact sits in a career story, and the clusters of facts that one
@@ -20,8 +19,12 @@ const unmarkedBase = 15;
  * PR number, a release note, a date range of a few deploys, a line count, a
  * tool file. Each one lowers an unmarked fact.
  */
+/** Local micro-benchmark phrasing (never production latency that mentions "local edge servers"). */
+const localMicroBenchmark =
+  /\blocal\b(?:\s+\S+){0,3}\s+(?:benchmark|regression|timing|profile)|\b(?:warm|micro)\s+benchmark\b/iu;
+
 const trivia = [
-  /local (?:warm )?benchmark|\blocal\b[^\n]*\b\d+(?:\.\d+)?\s*ms\b|\b\d+(?:\.\d+)?\s*ms\b[^\n]*\blocal\b/iu,
+  localMicroBenchmark,
   /\bPR #?\d/iu,
   /first released in v|\bv\d+\.\d+\.\d+\b/iu,
   /\bbetween (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*/iu,
@@ -38,7 +41,7 @@ const trivia = [
 ];
 
 /** Local micro-benchmarks do not qualify for the percentage performance bonus. */
-const localBenchmark = /benchmark|\blocal\b[^\n]*\bms\b|\bms\b[^\n]*\blocal\b/iu;
+const localBenchmark = /benchmark|\blocal\b(?:\s+\S+){0,3}\s+(?:regression|timing|profile)/iu;
 
 /** Words of ownership and leadership, which lift an unmarked fact (never bare "users"). */
 const leading =
@@ -137,30 +140,43 @@ const stopWords = new Set(
     ' ',
   ),
 );
-/** Catalog technology names kept intact as one token so "TypeScript" never counts as two shared words. */
-const catalogWords = new Set(
-  catalog.flatMap((entry) => [entry.name, ...entry.aliases]).map((name) => name.toLowerCase()),
-);
+type WordBag = {
+  /** Distinct lowercased source tokens (so "OpenSearch" or "TypeScript-based" counts as one token). */
+  readonly exact: ReadonlySet<string>;
+  /** CamelCase sub-parts, so "ScoreStrip" can match separate words "Score" and "Strip". */
+  readonly parts: ReadonlySet<string>;
+};
 
-// Split camelCase on non-catalog identifiers so "ScoreStrip" matches "Score Strip" while "TypeScript" stays one word.
-const contentWords = (text: string) =>
-  new Set(
-    [...text.matchAll(/\p{L}[\p{L}\p{N}-]{2,}/gu)]
-      .flatMap(([raw]) => {
-        const lower = raw.toLowerCase();
-        if (catalogWords.has(lower)) {
-          return [lower];
-        }
-        return raw
-          .replaceAll(/([a-z])([A-Z])/gu, '$1 $2')
-          .toLowerCase()
-          .split(' ')
-          .filter((part) => part.length >= 3);
-      })
-      .filter((word) => !stopWords.has(word)),
-  );
-const shared = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  [...a].filter((word) => b.has(word)).length;
+const contentWords = (text: string): WordBag => {
+  const exact = new Set<string>();
+  const parts = new Set<string>();
+  for (const [raw] of text.matchAll(/\p{L}[\p{L}\p{N}-]{2,}/gu)) {
+    const lower = raw.toLowerCase();
+    if (stopWords.has(lower)) {
+      continue;
+    }
+    exact.add(lower);
+    const split = raw
+      .replaceAll(/([a-z])([A-Z])/gu, '$1 $2')
+      .toLowerCase()
+      .split(' ')
+      .filter((part) => part.length >= 3 && !stopWords.has(part));
+    for (const part of split) {
+      parts.add(part);
+    }
+  }
+  return { exact, parts };
+};
+
+/**
+ * Shared content-word count between two facts. Each source token counts at
+ * most once (so sharing "OpenSearch" or "TypeScript-based" alone is 1, never
+ * 2), while separate words "Score" and "Strip" both match "ScoreStrip" (2).
+ */
+const countMatches = (from: WordBag, against: WordBag) =>
+  [...from.exact].filter((word) => against.exact.has(word) || against.parts.has(word)).length;
+
+const shared = (a: WordBag, b: WordBag) => Math.max(countMatches(a, b), countMatches(b, a));
 
 /** One bullet's worth of facts: 1 to 3 facts of one project, the highest first. */
 export type Cluster = {

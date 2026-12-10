@@ -77,6 +77,12 @@ test('micro-benchmark percentages, decimal ms regressions, and raw test counts n
     'Reduced p95 latency from 800 milliseconds to 120 milliseconds for 1M daily users.',
   );
 
+  const prodLatencyEdge = fact(
+    'lat-edge',
+    'p',
+    'Reduced p95 latency from 800 ms to 120 ms for 1M daily users by caching responses at local edge servers.',
+  );
+
   expect(altitudeOf(warmBench, p)).toBeLessThan(10);
   expect(altitudeOf(msReg, p)).toBeLessThan(10);
   expect(altitudeOf(testCount, p)).toBeLessThan(10);
@@ -85,6 +91,7 @@ test('micro-benchmark percentages, decimal ms regressions, and raw test counts n
   expect(altitudeOf(product, p)).toBeGreaterThan(altitudeOf(testCount, p));
   expect(altitudeOf(prodLatencyMs, p)).toBe(altitudeOf(prodLatencyWords, p));
   expect(altitudeOf(prodLatencyDec, p)).toBe(altitudeOf(prodLatencyWords, p));
+  expect(altitudeOf(prodLatencyEdge, p)).toBe(altitudeOf(prodLatencyWords, p));
   expect(altitudeOf(prodLatencyDec, p)).toBeGreaterThan(altitudeOf(product, p));
 });
 
@@ -104,25 +111,20 @@ test('camelCase ScoreStrip merges with Score Strip, catalog technologies stay on
   expect(clusters).toHaveLength(1);
   expect(clusters[0]?.facts.map((item) => item.id)).toEqual(['f1', 'f2']);
 
-  // Single catalog technology names (TypeScript, PostgreSQL) do not split into two shared words.
-  const tsClusters = clustersOf(
-    p,
+  // Single compound technology names (TypeScript, TypeScript-based, OpenSearch, PostgreSQL) count as one shared word.
+  for (const pair of [
+    ['Tuned TypeScript geospatial queries.', 'Authored TypeScript onboarding tutorials.'],
     [
-      fact('ts1', 'p-strip', 'Tuned TypeScript geospatial queries.'),
-      fact('ts2', 'p-strip', 'Authored TypeScript onboarding tutorials.'),
+      'Tuned TypeScript-based geospatial queries.',
+      'Authored TypeScript-based onboarding tutorials.',
     ],
-    [],
-  );
-  expect(tsClusters).toHaveLength(2);
-  const pgClusters = clustersOf(
-    p,
-    [
-      fact('pg1', 'p-strip', 'Tuned PostgreSQL geospatial indexes.'),
-      fact('pg2', 'p-strip', 'Authored PostgreSQL onboarding tutorials.'),
-    ],
-    [],
-  );
-  expect(pgClusters).toHaveLength(2);
+    ['Tuned OpenSearch geospatial queries.', 'Authored OpenSearch onboarding tutorials.'],
+    ['Tuned PostgreSQL geospatial indexes.', 'Authored PostgreSQL onboarding tutorials.'],
+  ] as const) {
+    expect(
+      clustersOf(p, [fact('a', 'p-strip', pair[0]), fact('b', 'p-strip', pair[1])], []),
+    ).toHaveLength(2);
+  }
 
   // Distinct clusters from the same project or overlapping domain topic pay sameRolePenalty.
   const other = project('p-other', 'r1');
@@ -167,6 +169,7 @@ test('unmarked roles over eight years old or with zero tech decay to one bullet,
     ],
     projects: [
       project('p-now', 'r-now'),
+      project('p-now-tech', 'r-now'),
       project('p-future', 'r-future'),
       project('p-coach', 'r-coach'),
       project('p-old', 'r-old'),
@@ -184,8 +187,9 @@ test('unmarked roles over eight years old or with zero tech decay to one bullet,
     ],
     technologies: [
       {
-        id: 'p-now:typescript',
-        projectId: 'p-now',
+        // Tech on a fact-less sibling project of r-now still counts as tech coverage for r-now.
+        id: 'p-now-tech:typescript',
+        projectId: 'p-now-tech',
         key: 'typescript',
         name: 'TypeScript',
         status: 'confirmed',

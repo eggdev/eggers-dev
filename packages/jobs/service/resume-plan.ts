@@ -126,10 +126,16 @@ function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
     ...jobs.map((unit) => Math.min(now, monthOf(unit.role?.end ?? '') ?? now)),
   );
   const bankHasTech = bank.technologies.some((chip) => chip.status === 'confirmed');
+  const projectRole = new Map(bank.projects.map((project) => [project.id, project.roleId]));
+  const rolesWithTech = new Set(
+    bank.technologies
+      .filter((chip) => chip.status === 'confirmed')
+      .map((chip) => projectRole.get(chip.projectId) ?? '')
+      .filter(Boolean),
+  );
   for (const unit of all) {
     unit.clusters.sort((a, b) => b.altitude - a.altitude || a.id.localeCompare(b.id));
-    const hasTech =
-      !bankHasTech || unit.clusters.some((cluster) => cluster.technologies.length > 0);
+    const hasTech = !bankHasTech || (unit.role !== null && rolesWithTech.has(unit.role.id));
     const budget =
       unit.job && unit.role
         ? jobBudget(unit.role, latestEnd, now, hasTech)
