@@ -17,8 +17,14 @@ import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume
  * side project and not an employer: the model's check reads it, and a role
  * that turns into a side project, or back, changes the basis of each
  * reworded line about it, so the screen hides the line until it is written
- * or checked again. A Summary line adds the profile's headline and pitch, and
- * each school and certification. Two rules hold a line:
+ * or checked again. A Summary line adds the profile's headline and pitch,
+ * each school and certification, and the career envelope: the title,
+ * standard title, employer, legal name and dates of each job the resume
+ * keeps (not a side role, not one marked `omit`), and the confirmed
+ * technologies of the projects of the roles it keeps. So a summary of the
+ * career arc passes on the server and the screen alike, and a title,
+ * employer, number or technology the bank does not hold is still refused.
+ * Two rules hold a line:
  *
  * - A quote: the line matches a whole fact it names or one complete sentence
  *   of it, with or without a final period. No model checks it.
@@ -107,6 +113,9 @@ function hashSources(sources: ReadonlyArray<string>): string {
   return hash.toString(36).slice(0, resumeLimits.basis);
 }
 
+/** Whether a resume keeps a role: it is in the bank and not marked `omit`. */
+const keptRole = (role: Role | undefined) => role !== undefined && role.resumeRole !== 'omit';
+
 /** Where the project of a fact belongs: a job, a side project, or no role. */
 export type FactPlace = 'job' | 'side' | 'none';
 
@@ -165,9 +174,30 @@ export function groundingOf(bank: GroundingBank) {
     ]),
     ...(bank.certifications ?? []).flatMap((item) => [item.name, item.issuer, item.year]),
   ];
+  const career = [
+    ...bank.roles.flatMap((role) =>
+      keptRole(role) && !isSideRole(role)
+        ? [
+            role.title,
+            role.standardTitle ?? '',
+            role.employer,
+            role.legalName ?? '',
+            ...monthWords(role.start),
+            ...monthWords(role.end),
+          ]
+        : [],
+    ),
+    ...bank.technologies.flatMap((chip) => {
+      const project = projects.get(chip.projectId);
+      const held = project && (project.roleId === '' || keptRole(roles.get(project.roleId)));
+      return chip.status === 'confirmed' && held ? [chip.name] : [];
+    }),
+  ];
+  /** The sources of a line. `envelope` false gives a Summary line's sources from before the career envelope. */
   const sourceTexts = (
     line: Pick<ResumeLine, 'part' | 'factIds'>,
     chips: ReadonlyArray<ProjectTechnology>,
+    envelope = true,
   ): ReadonlyArray<string> | null => {
     const cited = [...new Set(line.factIds)].map((id) => facts.get(id));
     if (
@@ -180,7 +210,9 @@ export function groundingOf(bank: GroundingBank) {
       fact ? [fact.text, ...rowsOf(projects.get(fact.projectId), chips)] : [],
     );
     const profile =
-      line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch, ...credentials] : [];
+      line.part === 'Summary'
+        ? [bank.profile.headline, bank.profile.pitch, ...credentials, ...(envelope ? career : [])]
+        : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
   };
   const technologiesByCreation = bank.technologies.toSorted((a, b) =>
@@ -195,11 +227,19 @@ export function groundingOf(bank: GroundingBank) {
     // Older lines hashed sources in bank order. SQLite's project index reads
     // chips in insertion order within each project, which IndexedDB may not
     // preserve. Try that order by creation time as well as the raw order.
+    // None of them held the career envelope, so a Summary line checked
+    // before it also matches its sorted sources without the envelope.
     const matches = (chips: ReadonlyArray<ProjectTechnology>) => {
-      const legacy = sourceTexts(line, chips);
+      const legacy = sourceTexts(line, chips, false);
       return legacy !== null && line.basis === hashSources(legacy);
     };
-    return matches(bank.technologies) || matches(technologiesByCreation);
+    const unenveloped =
+      line.part === 'Summary' ? sourceTexts(line, bank.technologies, false) : null;
+    return (
+      matches(bank.technologies) ||
+      matches(technologiesByCreation) ||
+      (unenveloped !== null && line.basis === hashSources(unenveloped.toSorted()))
+    );
   };
   /** Where each cited fact belongs, by its role; a fact not in the bank is left out. */
   const placesOf = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>

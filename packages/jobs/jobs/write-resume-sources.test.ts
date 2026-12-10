@@ -98,23 +98,41 @@ const rating = {
   },
 };
 
-test('the resume prompt holds the standard title, the place, the scope, the schools and the certifications, and a summary line may name a school', async () => {
+test('the writer reads the standard title, the place and the scope; the summary reads the schools and certifications, and may name a school and the career', async () => {
   const model = fakeModel();
   model.answer(
     rating,
     {
       json: {
-        summary: [{ text: 'Platform engineer with a BSc in Computer Science', facts: [] }],
-        lines: [
+        slots: [
           {
+            slotId: 'S1',
             part: 'Result',
             text: 'Cut the queue backlog by 40 percent in one quarter.',
-            facts: ['F1'],
           },
         ],
       },
     },
-    { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } },
+    {
+      json: {
+        summary: [
+          { text: 'Platform engineer with a BSc in Computer Science', bullets: [] },
+          // The career envelope: the role's own titles, employer and dates need no bullet.
+          {
+            text: 'Senior Software Engineer at Quillfeather Systems since Jan 2021, cutting the queue backlog by 40 percent',
+            bullets: ['B1'],
+          },
+        ],
+      },
+    },
+    {
+      json: {
+        checks: [
+          { line: 1, verdict: 'supported', phrase: '' },
+          { line: 2, verdict: 'supported', phrase: '' },
+        ],
+      },
+    },
   );
   const resume = await Effect.runPromise(
     Effect.gen(function* () {
@@ -125,13 +143,78 @@ test('the resume prompt holds the standard title, the place, the scope, the scho
       return yield* findResume(yield* Database, org, 'j1');
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
-  const context = String(model.requests[1]?.context);
-  expect(context).toContain('  Standard title: Senior Software Engineer');
-  expect(context).toContain('  Location: Oslo, Norway');
-  expect(context).toContain('    Team size: 6 engineers');
-  expect(context).toContain('Education: Fernwick University, BSc, Computer Science');
-  expect(context).toContain('Certification: Cloud Architect, Cloudco, 2023');
-  const summary = resume?.lines.find((line) => line.part === 'Summary');
-  expect(summary?.text).toBe('Platform engineer with a BSc in Computer Science');
-  expect(summary?.refused ?? null).toBeNull();
+  const writer = String(model.requests[1]?.question);
+  expect(writer).toContain(
+    'Role: Platform Engineer (Senior Software Engineer), Quillfeather Systems, Oslo, Norway, Jan 2021 – Present',
+  );
+  expect(writer).toContain('Project: Payments queue. Team size: 6 engineers');
+  expect(writer).not.toContain('Fernwick');
+  const summary = String(model.requests[2]?.question);
+  expect(summary).toContain('Education: Fernwick University, BSc, Computer Science');
+  expect(summary).toContain('Certification: Cloud Architect, Cloudco, 2023');
+  expect(summary).toContain('Earliest job start: Jan 2021');
+  expect(
+    resume?.lines
+      .filter((line) => line.part === 'Summary')
+      .map((line) => [line.text, line.refused]),
+  ).toEqual([
+    ['Platform engineer with a BSc in Computer Science', undefined],
+    [
+      'Senior Software Engineer at Quillfeather Systems since Jan 2021, cutting the queue backlog by 40 percent',
+      undefined,
+    ],
+  ]);
+});
+
+test('a summary past 45 words in all gets its last sentence written once more', async () => {
+  const model = fakeModel();
+  const long =
+    'Platform engineer who keeps queues fast and writes the guides that keep the payments platform calm for every engineer on call through each long night and quiet weekend';
+  const supported = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
+  model.answer(
+    rating,
+    {
+      json: {
+        slots: [
+          {
+            slotId: 'S1',
+            part: 'Result',
+            text: 'Cut the queue backlog by 40 percent in one quarter.',
+          },
+        ],
+      },
+    },
+    {
+      json: {
+        summary: [
+          { text: long, bullets: [] },
+          {
+            text: 'Cut the queue backlog by 40 percent in one quarter as a Senior Software Engineer at Quillfeather Systems',
+            bullets: ['B1'],
+          },
+        ],
+      },
+    },
+    supported,
+    {
+      json: {
+        summary: [{ text: 'Platform engineer with a BSc in Computer Science', bullets: [] }],
+      },
+    },
+    supported,
+  );
+  const resume = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seed;
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j1' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j1');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  expect(String(model.requests[4]?.question)).toContain('past the 45 of both sentences');
+  expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([
+    long,
+    'Platform engineer with a BSc in Computer Science',
+  ]);
 });

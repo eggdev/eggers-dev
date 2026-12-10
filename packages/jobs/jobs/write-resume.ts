@@ -1,9 +1,7 @@
-import { isStatsFact } from '@repo/bank/contract/agent-stats';
-import { bankVersionOf } from '@repo/bank/contract/tree';
+import { isSideRole } from '@repo/bank/contract/role-kind';
+import { bankTree, bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { pointsOf } from '@repo/jobs/contract/fit-checks';
-import { noPreferences } from '@repo/jobs/contract/preferences';
-import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
@@ -13,23 +11,12 @@ import { findJob } from '@repo/jobs/repo/jobs';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import type { ResumeRow } from '@repo/jobs/repo/schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { bankPromptOf, postingPromptOf } from '@repo/jobs/service/fit';
-import {
-  checkAnswerSchema,
-  checkInstructions,
-  checkQuestionOf,
-  decodeCheckAnswer,
-  decodeResumeAnswer,
-  draftsOf,
-  judged,
-  resumeAnswerSchema,
-  resumeInstructions,
-  resumeQuestionOf,
-  storedLines,
-  verdictsOf,
-} from '@repo/jobs/service/resume';
-import type { Judged, ResumeProfile } from '@repo/jobs/service/resume';
-import { coveredLines, pointLinesOf } from '@repo/jobs/service/resume-points';
+import { judged, storedLines } from '@repo/jobs/service/resume';
+import type { ResumeProfile } from '@repo/jobs/service/resume';
+import { omittedFactIdsOf, planResume } from '@repo/jobs/service/resume-plan';
+import { coveredLines } from '@repo/jobs/service/resume-points';
+import { refusalsOf, writtenBullets, writtenSummary } from '@repo/jobs/service/resume-run';
+import { monthText, roleHeaderOf } from '@repo/jobs/service/resume-slots';
 import { Model } from '@repo/model/service/model';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
@@ -37,10 +24,6 @@ import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { defineJob, Outbox } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Clock, Effect } from 'effect';
-
-/** The room the model has for its thinking and its answer, and for its check of the lines. */
-const answerTokens = 32_000;
-const checkTokens = 16_000;
 
 /** The headline and pitch of the profile, or none before the first edit. */
 const resumeProfileOf = (db: DrizzleDatabase, organizationId: string) =>
@@ -59,109 +42,97 @@ export const resumeGroundingOf = (db: DrizzleDatabase, organizationId: string) =
     return { bank, profile, grounding: groundingOf({ ...bank, profile }) };
   });
 
-/**
- * The model's check of the reworded lines, as a function that gives the
- * reason it refuses one, or null. A model that cannot answer refuses each
- * one, so its fact as written takes its place.
- */
-const refusalsOf = (rewords: ReadonlyArray<Judged>) =>
-  Effect.gen(function* () {
-    if (rewords.length === 0) {
-      return () => null;
-    }
-    const model = yield* Model;
-    const result = yield* model
-      .ask({
-        instructions: checkInstructions,
-        context: '',
-        question: checkQuestionOf(
-          rewords.map((line) => ({
-            text: line.draft.text,
-            sources: line.kind === 'refused' ? [] : line.sources,
-          })),
-        ),
-        schema: checkAnswerSchema,
-        decode: decodeCheckAnswer,
-        maxTokens: checkTokens,
-        effort: 'low',
-      })
-      .pipe(Effect.result);
-    const verdict =
-      result._tag === 'Failure'
-        ? () => 'The studio could not check this line.'
-        : verdictsOf(result.success.output, rewords.length);
-    return (line: Judged) => verdict(rewords.indexOf(line) + 1);
-  });
+type Fit = NonNullable<Effect.Success<ReturnType<typeof findFit>>>;
 
 /** The words of the posting that the bank holds: the technologies of the rating with projects behind them. */
-const vocabularyOf = (fit: NonNullable<Effect.Success<ReturnType<typeof findFit>>>) =>
+const vocabularyOf = (fit: Fit) =>
   fit.technologies
     .filter((technology) => technology.count > 0)
     .map((technology) => technology.name);
 
-/** The short IDs of the facts that the agent stats keep, which change each day. */
-const measuredOf = (factIdOf: ReadonlyMap<string, string>, bank: BankRecords) => {
-  const stats = new Set(bank.facts.filter(isStatsFact).map((fact) => fact.id));
-  return [...factIdOf].filter(([, id]) => stats.has(id)).map(([short]) => short);
-};
+/** The jobs a summary may name, newest first, with the month the earliest one started. */
+function careerOf(bank: BankRecords) {
+  const jobs = bankTree(bank.roles, bank.projects, bank.facts)
+    .roles.map((node) => node.role)
+    .filter((role) => !isSideRole(role) && role.resumeRole !== 'omit');
+  const starts = jobs.map((role) => role.start).filter((start) => /^\d{4}-\d{2}$/u.test(start));
+  return {
+    roles: jobs.map(roleHeaderOf),
+    since: starts.length > 0 ? monthText(starts.toSorted()[0] ?? '') : '',
+  };
+}
+
+/** The schools and certifications as lines of the summary's question. */
+const credentialsOf = (bank: BankRecords) => [
+  ...(bank.education ?? []).map(
+    (school) =>
+      `Education: ${[school.school, school.degree, school.field, school.honors].filter((part) => part.trim()).join(', ')}`,
+  ),
+  ...(bank.certifications ?? []).map(
+    (item) =>
+      `Certification: ${[item.name, item.issuer, item.year].filter((part) => part.trim()).join(', ')}`,
+  ),
+];
 
 /**
- * Writes the lines of a rated job: the writer's call with every point of the
- * posting, the rules, the model's check, then a line from its strongest
- * fact for each backed point that no kept bullet answers, when the rating
- * read the bank as it is now.
+ * Writes the lines of a rated job: the plan of `resume-plan.ts`, the
+ * writer's calls on its slots with the check and one rewrite, a line from
+ * its strongest fact for each backed point that no kept bullet answers when
+ * the rating read the bank as it is now, then the summary from the bullets.
  */
 const writtenLines = (
   job: NonNullable<Effect.Success<ReturnType<typeof findJob>>>,
-  fit: NonNullable<Effect.Success<ReturnType<typeof findFit>>>,
+  fit: Fit,
   bank: BankRecords,
   profile: ResumeProfile,
 ) =>
   Effect.gen(function* () {
-    const model = yield* Model;
-    const prompt = bankPromptOf(bank, noPreferences);
-    const rating = JSON.stringify({
-      score: fit.score,
-      summary: fit.summary,
-      strengths: fit.strengths.map((strength) => strength.text),
-      gaps: fit.gaps,
-    });
     const points = pointsOf(pointsOfRow(fit));
-    const result = yield* model
-      .ask({
-        instructions: resumeInstructions,
-        context: prompt.context,
-        question: resumeQuestionOf(
-          profile,
-          vocabularyOf(fit),
-          postingPromptOf(job),
-          rating,
-          pointLinesOf(points, prompt),
-          measuredOf(prompt.factIdOf, bank),
-        ),
-        schema: resumeAnswerSchema,
-        decode: decodeResumeAnswer,
-        maxTokens: answerTokens,
-        effort: 'medium',
-      })
-      .pipe(Effect.result);
-    if (result._tag === 'Failure') {
-      return { problem: fitProblemOf(result.failure.problem), lines: [] };
-    }
+    const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
+    const plan = planResume(bank, fit, points, asOf);
     const grounding = groundingOf({ ...bank, profile });
-    const lines = draftsOf(result.success.output, prompt).map((draft) => judged(draft, grounding));
-    const refusalOf = yield* refusalsOf(lines.filter((line) => line.kind === 'reword'));
+    const target = { title: job.title, company: job.company };
+    const written = yield* writtenBullets(plan, {
+      bank,
+      job: target,
+      vocabulary: vocabularyOf(fit),
+      grounding,
+      profile,
+    });
+    if (written.problem !== '') {
+      return written;
+    }
     // A rating of an older bank may cite facts that no longer say its points, so code adds no line from it.
     const current =
       fit.bankVersion === bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
-    const stored = coveredLines(
-      storedLines(lines, refusalOf, grounding, profile),
-      current ? points : [],
+    const bullets = coveredLines(written.lines, current ? points : [], grounding, profile, {
+      backfill: new Set(
+        plan.slots.filter((slot) => slot.reason === 'backfill').flatMap((slot) => slot.factIds),
+      ),
+      omitted: omittedFactIdsOf(bank),
+    });
+    if (bullets.length === 0) {
+      return { problem: 'unreadable' as const, lines: [] };
+    }
+    const summary = yield* writtenSummary(
+      {
+        job: target,
+        rating: JSON.stringify({
+          score: fit.score,
+          summary: fit.summary,
+          strengths: fit.strengths.map((strength) => strength.text),
+          gaps: fit.gaps,
+        }),
+        headline: profile.headline,
+        pitch: profile.pitch,
+        ...careerOf(bank),
+        credentials: credentialsOf(bank),
+        bullets,
+      },
       grounding,
       profile,
     );
-    const bullets = stored.filter((line) => line.part !== 'Summary').length;
-    return { problem: bullets === 0 ? ('unreadable' as const) : ('' as const), lines: stored };
+    return { problem: '' as const, lines: [...summary, ...bullets] };
   });
 
 /**

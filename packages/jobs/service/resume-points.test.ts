@@ -64,6 +64,51 @@ test('a backed point gets its line by its fact, even when another role holds the
   ]);
 });
 
+/** A full resume: one bullet of a backed point, and 23 of a backfill fact. */
+const cover = groundingOf({
+  roles: [role('r-now', 'Quillfeather Systems'), role('r-old', 'Brindlewood Maps')],
+  projects: [project('p-now', 'r-now'), project('p-old', 'r-old')],
+  facts: [
+    fact('f-point', 'p-now', 'Cut the queue backlog by 40 percent.'),
+    fact('f-fill', 'p-now', 'Wrote the on-call guide.'),
+    fact('f-open', 'p-old', 'Ran incident reviews.'),
+    fact('f-omit', 'p-old', 'Coached the swim team.'),
+  ],
+  technologies: [],
+  profile,
+});
+const full = [
+  { part: 'Result' as const, text: 'Cut the queue backlog by 40 percent.', factIds: ['f-point'] },
+  ...Array.from({ length: 23 }, (_, index) => ({
+    part: 'Action' as const,
+    text: `Wrote the on-call guide, part ${String(index + 1)}.`,
+    factIds: ['f-fill'],
+  })),
+];
+
+test('at the cap, a backed point takes the place of the last backfill bullet, never one that answers a point, and never grows the resume', () => {
+  const points = [point(['f-point']), point(['f-open'])];
+  const lines = coveredLines(full, points, cover, profile, {
+    backfill: new Set(['f-fill', 'f-point']),
+  });
+  expect(lines).toHaveLength(24);
+  expect(lines.at(-1)?.factIds).toEqual(['f-open']);
+  expect(lines.filter((line) => line.factIds.includes('f-fill'))).toHaveLength(22);
+  expect(lines[0]?.factIds).toEqual(['f-point']);
+  // With no backfill bullet to give way, the point stays open.
+  expect(coveredLines(full, points, cover, profile)).toEqual(full);
+});
+
+test('code never adds a fact of a role marked omit', () => {
+  const omitted = new Set(['f-omit']);
+  expect(
+    coveredLines([], [point(['f-omit', 'f-open'])], cover, profile, { omitted }).map(
+      (line) => line.factIds,
+    ),
+  ).toEqual([['f-open']]);
+  expect(coveredLines([], [point(['f-omit'])], cover, profile, { omitted })).toEqual([]);
+});
+
 test('only a bullet answers a point, and an answered point gets nothing more', () => {
   const summary = { part: 'Summary' as const, text: 'Writes guides.', factIds: ['f-now'] };
   expect(coveredLines([summary], [point(['f-now'])], grounding, profile)).toHaveLength(2);
