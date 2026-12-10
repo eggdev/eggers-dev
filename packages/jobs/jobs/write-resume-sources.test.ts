@@ -218,3 +218,78 @@ test('a summary past 45 words in all gets its last sentence written once more', 
     'Platform engineer with a BSc in Computer Science',
   ]);
 });
+
+test('an unknown summary bullet triggers repair, and summary quotes and profile fallbacks obey the word cap', async () => {
+  const model = fakeModel();
+  const longFact =
+    'Cut the payments queue backlog by 40 percent in one quarter by redesigning retries, worker leases, alert routing, and on-call escalation across six platform engineers and four regional clusters nationwide with zero downtime.';
+  const longPitch =
+    'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, business units, and cloud providers every single day without fail.';
+  const supported = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
+  model.answer(
+    rating,
+    {
+      json: {
+        slots: [{ slotId: 'S1', part: 'Result', text: longFact }],
+      },
+    },
+    // First summary attempt: sentence 1 quotes the 31-word fact (over 30-word cap), sentence 2 cites unknown B99.
+    {
+      json: {
+        summary: [
+          { text: longFact, bullets: ['B1'] },
+          { text: 'Platform engineer since Jan 2021', bullets: ['B99'] },
+        ],
+      },
+    },
+    // Rewrite fixes sentence 1 to a short grounded line, and still leaves sentence 2 citing B99 -> falls back to profile, capped at 45 words.
+    {
+      json: {
+        summary: [
+          {
+            text: 'Senior Software Engineer at Quillfeather Systems since Jan 2021',
+            bullets: ['B1'],
+          },
+          { text: 'Still citing bad bullet', bullets: ['B99'] },
+        ],
+      },
+    },
+    supported,
+  );
+  const resume = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r1',
+        employer: 'Quillfeather Systems',
+        title: 'Platform Engineer',
+        standardTitle: 'Senior Software Engineer',
+        start: '2021-01',
+      });
+      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
+      yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: longFact });
+      yield* act(editProfileServer, { headline: '', pitch: longPitch });
+      yield* act(addJobServer, {
+        id: 'j1',
+        url: '',
+        read: false,
+        company: 'Brindlewood Maps',
+        title: 'Platform Engineer',
+        place: 'Oslo',
+        posting: 'Run the platform.',
+      });
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j1' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j1');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  // Request 3 is the summary rewrite: it must include both the length refusal and the unknown B99 refusal.
+  const rewrite = String(model.requests[3]?.question);
+  expect(rewrite).toContain('B99');
+  expect(rewrite).toContain('past the 30 it may hold');
+  const summaryLines = resume?.lines.filter((line) => line.part === 'Summary') ?? [];
+  // Sentence 1 is kept; sentence 2's 40-word profile fallback would exceed 45 total words (9 + 40 = 49), so capSummaryWords drops it.
+  expect(summaryLines.map((line) => line.text)).toEqual([
+    'Senior Software Engineer at Quillfeather Systems since Jan 2021',
+  ]);
+});

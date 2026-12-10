@@ -115,7 +115,6 @@ export const slotAnswerSchema = (ids: ReadonlyArray<string>) =>
     properties: {
       slots: {
         type: 'array',
-        maxItems: ids.length,
         items: {
           type: 'object',
           additionalProperties: false,
@@ -212,7 +211,6 @@ export const summaryAnswerSchema = {
   properties: {
     summary: {
       type: 'array',
-      maxItems: 2,
       items: {
         type: 'object',
         additionalProperties: false,
@@ -264,24 +262,50 @@ export function summaryQuestionOf(prompt: SummaryPrompt): string {
   ].join('\n');
 }
 
+/** One decoded summary sentence, with a refusal reason when it named an unknown bullet ID. */
+export type SummaryDraft = {
+  readonly draft: Draft;
+  readonly badBullet: string | null;
+};
+
 /**
- * The summary drafts of an answer: at most two, each citing the facts of the
- * bullets it names. A sentence that names a bullet the question did not hold
- * is left out.
+ * The summary sentences of an answer: at most two, each citing the facts of
+ * the bullets it names. A sentence that names an unknown bullet ID stays in
+ * with its reason so the one-shot rewrite can fix it rather than dropping it.
  */
-export function summaryDraftsOf(
+export function summaryEntriesOf(
   answer: typeof SummaryAnswer.Type,
   bullets: ReadonlyArray<ResumeLine>,
-): ReadonlyArray<Draft> {
+): ReadonlyArray<SummaryDraft> {
   return answer.summary
-    .flatMap((said): Array<Draft> => {
+    .flatMap((said): Array<SummaryDraft> => {
       const text = normalized(said.text);
-      const cited = said.bullets.map((id) => bullets[Number(id.trim().replace(/^B/iu, '')) - 1]);
-      if (!text || text.length > resumeLimits.line || cited.some((line) => line === undefined)) {
+      if (!text || text.length > resumeLimits.line) {
         return [];
       }
-      const factIds = [...new Set(cited.flatMap((line) => line?.factIds ?? []))];
-      return [{ part: 'Summary', text, factIds }];
+      const bad = said.bullets.find((id) => {
+        const match = /^B(\d+)$/iu.exec(id.trim());
+        const at = match ? Number(match[1]) - 1 : -1;
+        return at < 0 || at >= bullets.length;
+      });
+      if (bad !== undefined) {
+        const range =
+          bullets.length > 0
+            ? `Cite only B1 to B${String(bullets.length)}.`
+            : 'There are no bullets to cite.';
+        return [
+          {
+            draft: { part: 'Summary', text, factIds: [] },
+            badBullet: `This sentence cites unknown bullet “${bad.trim()}”. ${range}`,
+          },
+        ];
+      }
+      const cited = said.bullets.flatMap((id) => {
+        const line = bullets[Number(id.trim().replace(/^B/iu, '')) - 1];
+        return line ? [line] : [];
+      });
+      const factIds = [...new Set(cited.flatMap((line) => line.factIds))];
+      return [{ draft: { part: 'Summary', text, factIds }, badBullet: null }];
     })
     .slice(0, 2);
 }

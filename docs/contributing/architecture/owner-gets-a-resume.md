@@ -126,8 +126,10 @@ its own, and smaller roles share calls of at most 8 slots, so a resume of 8
 roles makes 3 or 4 calls of a few kilobytes each, never the whole bank
 (`writerGroupsOf` in `resume-slots.ts`). A call reads only its slots: the
 role and project rows, the technologies, the facts and the points. The
-answer names each slot by its ID, and code attaches the slot's fact IDs, so
-the model never picks or mixes a citation. A daily measure takes no call:
+answer names each slot by its ID, and code attaches the slot's fact IDs and
+narrows them (`narrowedDraft` in `resume-judge.ts`) to the facts the line
+actually expresses, so the model never picks or mixes a citation and an
+unmentioned fact never credits a point. A daily measure takes no call:
 its fact goes in whole. A bullet tells one accomplishment in 16 to 28 words,
 outcome first when the facts hold one. A line refused by the rules, its
 length or the model's check, or a slot the writer skipped, gets one rewrite
@@ -139,9 +141,11 @@ facts, and when every call fails the run fails.
 kept bullets, the jobs the resume keeps with their dates, the earliest start
 month, the headline and pitch, the schools and certifications, and the
 rating: at most two sentences and 45 words that argue for the target role.
-Each sentence cites the bullets it draws on. A refused sentence gets one
-rewrite, then falls back to an unused profile sentence, or goes; it never
-becomes a project bullet.
+Each sentence cites the bullets it draws on; an unknown bullet ID triggers
+the rewrite rather than dropping the line. A refused sentence gets one
+rewrite, then falls back to an unused profile sentence within the 45-word
+cap, or goes; it never becomes a project bullet. Summary quotes obey the
+same length limits.
 
 ### Every point of the posting
 
@@ -163,9 +167,10 @@ Code makes sure, not the model. After the writer, `coveredLines` in
 falls back to its highest fact, which may not be the point's, so a point no
 kept bullet cites a fact of gets its strongest fact, as the owner wrote it:
 a fact with a number first, by `strongestFirst`, never one of a role marked
-`omit`. The bullets stay within 24: at the cap, the added line takes the
-place of the last backfill bullet that answers no point alone, or the point
-stays open. A Summary line answers no point, since it sits under no role and
+`omit`. The bullets stay within 24 and within each role's budget ceiling: a role at
+its ceiling replaces its own spare backfill bullet rather than overflowing,
+and at the 24-bullet cap replacement never drops another role below its
+minimum, or the point stays open. A Summary line answers no point, since it sits under no role and
 feeds neither Experience nor Skills. Adjacent and missing points never get a
 line from code. Nor does any point of a rating whose `bankVersion` is not
 the bank's now: its facts may no longer say its points.

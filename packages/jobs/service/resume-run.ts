@@ -8,13 +8,12 @@ import {
   checkQuestionOf,
   decodeCheckAnswer,
   fallbackOf,
-  judged,
-  lengthProblem,
   resumeInstructions,
   storedLines,
   verdictsOf,
 } from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged, ResumeProfile } from '@repo/jobs/service/resume';
+import { capSummaryWords, judge, pastSummary, wordCount } from '@repo/jobs/service/resume-judge';
 import type { PlannedSlot, ResumePlan } from '@repo/jobs/service/resume-plan';
 import {
   decodeSlotAnswer,
@@ -25,12 +24,12 @@ import {
   slotDraftsOf,
   slotQuestionOf,
   summaryAnswerSchema,
-  summaryDraftsOf,
+  summaryEntriesOf,
   summaryInstructions,
   summaryQuestionOf,
   writerGroupsOf,
 } from '@repo/jobs/service/resume-slots';
-import type { SummaryPrompt, TargetJob } from '@repo/jobs/service/resume-slots';
+import type { SummaryDraft, SummaryPrompt, TargetJob } from '@repo/jobs/service/resume-slots';
 import { Model } from '@repo/model/service/model';
 import { Effect } from 'effect';
 
@@ -47,10 +46,6 @@ const checkTokens = 16_000;
 
 /** The refusal of a line that the model's check could not read, which a rewrite cannot fix. */
 const notChecked = 'The studio could not check this line.';
-
-/** The length of a summary sentence, and of the whole summary. */
-const summaryLength = { words: 30, characters: 220 } as const;
-const summaryWords = 45;
 
 /**
  * The model's check of the reworded lines, as a function that gives the
@@ -88,29 +83,6 @@ export const refusalsOf = (rewords: ReadonlyArray<Judged>) =>
 
 /** One line under the check: its verdict and the reason it is refused, or null. */
 type Checked = { readonly verdict: Judged; readonly reason: string | null };
-
-/** The rules of a written line, with the length of a bullet or a summary sentence. */
-const judge = (draft: Draft, grounding: Grounding, over: string | null = null): Judged => {
-  const verdict = judged(draft, grounding);
-  const long =
-    verdict.kind === 'reword'
-      ? (lengthProblem(draft.text, draft.part === 'Summary' ? summaryLength : undefined) ?? over)
-      : null;
-  return long ? { draft, kind: 'refused', reason: long } : verdict;
-};
-
-const wordCount = (text: string) => text.split(/\s+/u).filter(Boolean).length;
-
-/** Why each summary sentence runs past the 45 words of the whole summary, counting `before` words already kept. */
-const pastSummary = (drafts: ReadonlyArray<Draft>, before = 0) => {
-  let words = before;
-  return drafts.map((draft) => {
-    words += wordCount(draft.text);
-    return words > summaryWords
-      ? `The summary runs to ${String(words)} words, past the ${String(summaryWords)} of both sentences.`
-      : null;
-  });
-};
 
 /** Each draft through the rules, then one model check of the reworded ones. */
 const checkAll = (
@@ -280,11 +252,36 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     return { problem: '', lines: storedOf(ordered, grounding, context.profile) } satisfies Written;
   });
 
+/** Checks decoded summary entries, turning unknown bullet citations into repairable refusals. */
+const checkSummaryEntries = (
+  entries: ReadonlyArray<SummaryDraft>,
+  grounding: Grounding,
+  before = 0,
+) =>
+  Effect.gen(function* () {
+    const over = pastSummary(
+      entries.map((entry) => entry.draft),
+      before,
+    );
+    const verdicts = entries.map((entry, at): Judged =>
+      entry.badBullet === null
+        ? judge(entry.draft, grounding, over[at] ?? null)
+        : { draft: entry.draft, kind: 'refused', reason: entry.badBullet },
+    );
+    const refusalOf = yield* refusalsOf(verdicts.filter((verdict) => verdict.kind === 'reword'));
+    return verdicts.map((verdict): Checked => {
+      if (verdict.kind === 'refused') {
+        return { verdict, reason: verdict.reason };
+      }
+      return { verdict, reason: verdict.kind === 'reword' ? refusalOf(verdict) : null };
+    });
+  });
+
 /**
  * The summary, after the bullets: one call that reads the kept bullets, the
  * work history and the profile, the check of its sentences, and one rewrite
  * of the refused ones. A sentence still refused falls back to an unused
- * profile sentence, or goes. A failed call writes no summary.
+ * profile sentence within the word cap, or goes. A failed call writes no summary.
  */
 export const writtenSummary = (
   prompt: Omit<SummaryPrompt, 'refusals'>,
@@ -305,7 +302,7 @@ export const writtenSummary = (
           effort: 'medium',
         })
         .pipe(
-          Effect.map((answer) => summaryDraftsOf(answer.output, prompt.bullets)),
+          Effect.map((answer) => summaryEntriesOf(answer.output, prompt.bullets)),
           Effect.result,
         );
     const answer = yield* ask();
@@ -313,25 +310,27 @@ export const writtenSummary = (
     if (answer._tag === 'Failure') {
       return none;
     }
-    const lines = yield* checkAll(answer.success, grounding, pastSummary(answer.success));
+    const lines = yield* checkSummaryEntries(answer.success, grounding);
     const refused = lines.filter(fixable);
     if (refused.length === 0) {
-      return storedOf(lines, grounding, profile);
+      return capSummaryWords(storedOf(lines, grounding, profile));
     }
     const repaired = yield* ask(
       refused.map((line) => ({ text: line.verdict.draft.text, reason: line.reason ?? '' })),
     );
     if (repaired._tag === 'Failure' || repaired.success.length === 0) {
-      return storedOf(lines, grounding, profile);
+      return capSummaryWords(storedOf(lines, grounding, profile));
     }
     const rewritten = repaired.success.slice(0, refused.length);
     const kept = lines.filter((line) => !fixable(line));
     const before = kept.reduce((sum, line) => sum + wordCount(line.verdict.draft.text), 0);
-    const checked = yield* checkAll(rewritten, grounding, pastSummary(rewritten, before));
+    const checked = yield* checkSummaryEntries(rewritten, grounding, before);
     const again = new Map(refused.map((line, at) => [line, checked[at] ?? line]));
-    return storedOf(
-      lines.map((line) => again.get(line) ?? line),
-      grounding,
-      profile,
+    return capSummaryWords(
+      storedOf(
+        lines.map((line) => again.get(line) ?? line),
+        grounding,
+        profile,
+      ),
     );
   });

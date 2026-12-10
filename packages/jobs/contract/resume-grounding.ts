@@ -116,6 +116,20 @@ function hashSources(sources: ReadonlyArray<string>): string {
 /** Whether a resume keeps a role: it is in the bank and not marked `omit`. */
 const keptRole = (role: Role | undefined) => role !== undefined && role.resumeRole !== 'omit';
 
+/** One attributed source line per kept job, so title–employer–date pairings stay bound in both the verifier and the basis hash. */
+function roleSource(role: Role): string {
+  const titles = [
+    ...new Set([role.title, role.standardTitle ?? ''].map((v) => v.trim()).filter(Boolean)),
+  ];
+  const employers = [
+    ...new Set([role.employer, role.legalName ?? ''].map((v) => v.trim()).filter(Boolean)),
+  ];
+  const start = monthWords(role.start)[0] ?? '';
+  const end = role.end ? (monthWords(role.end)[0] ?? '') : 'Present';
+  const dates = start || role.end ? `, ${start || 'start'} to ${end}` : '';
+  return `Job: ${titles.join(' / ') || 'role'} at ${employers.join(' / ') || 'employer'}${dates}`;
+}
+
 /** Where the project of a fact belongs: a job, a side project, or no role. */
 export type FactPlace = 'job' | 'side' | 'none';
 
@@ -174,25 +188,53 @@ export function groundingOf(bank: GroundingBank) {
     ]),
     ...(bank.certifications ?? []).flatMap((item) => [item.name, item.issuer, item.year]),
   ];
-  const career = [
-    ...bank.roles.flatMap((role) =>
-      keptRole(role) && !isSideRole(role)
-        ? [
-            role.title,
-            role.standardTitle ?? '',
-            role.employer,
-            role.legalName ?? '',
-            ...monthWords(role.start),
-            ...monthWords(role.end),
-          ]
-        : [],
-    ),
-    ...bank.technologies.flatMap((chip) => {
+  const jobRoles = bank.roles.filter((role) => keptRole(role) && !isSideRole(role));
+  const jobRoleIds = new Set(jobRoles.map((role) => role.id));
+  const techByScope = (onlyJobs: boolean) => {
+    const byOwner = new Map<string, Set<string>>();
+    for (const chip of bank.technologies) {
+      if (chip.status !== 'confirmed') {
+        continue;
+      }
       const project = projects.get(chip.projectId);
-      const held = project && (project.roleId === '' || keptRole(roles.get(project.roleId)));
-      return chip.status === 'confirmed' && held ? [chip.name] : [];
-    }),
-  ];
+      if (!project) {
+        continue;
+      }
+      const role = roles.get(project.roleId);
+      const isJob = project.roleId !== '' && jobRoleIds.has(project.roleId);
+      const isSide = role !== undefined && isSideRole(role) && keptRole(role);
+      const isOutside = project.roleId === '';
+      if (onlyJobs ? !isJob : !isSide && !isOutside) {
+        continue;
+      }
+      const label = isJob
+        ? `Job technologies (${role?.employer.trim() || 'employer'})`
+        : `Side project technologies (${role?.employer.trim() || project.name.trim() || 'project'})`;
+      const names = byOwner.get(label) ?? new Set<string>();
+      names.add(chip.name.trim());
+      byOwner.set(label, names);
+    }
+    return [...byOwner.entries()].map(
+      ([label, names]) => `${label}: ${[...names].filter(Boolean).toSorted().join(', ')}`,
+    );
+  };
+  const jobCareer = [...jobRoles.map(roleSource), ...techByScope(true)];
+  const sideCareer = techByScope(false);
+  /** The places of a line's cited facts, used both for `placesOf` and Summary envelope scoping. */
+  const factPlaces = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>
+    new Set(
+      factIds.flatMap((id): Array<FactPlace> => {
+        const fact = facts.get(id);
+        if (!fact) {
+          return [];
+        }
+        const role = roles.get(projects.get(fact.projectId)?.roleId ?? '');
+        if (!role) {
+          return ['none'];
+        }
+        return [isSideRole(role) ? 'side' : 'job'];
+      }),
+    );
   /** The sources of a line. `envelope` false gives a Summary line's sources from before the career envelope. */
   const sourceTexts = (
     line: Pick<ResumeLine, 'part' | 'factIds'>,
@@ -209,9 +251,15 @@ export function groundingOf(bank: GroundingBank) {
     const texts = cited.flatMap((fact) =>
       fact ? [fact.text, ...rowsOf(projects.get(fact.projectId), chips)] : [],
     );
+    const places = factPlaces(line.factIds);
+    // A Summary citing a side project never receives job headers so side work cannot claim an employer.
+    let careerSources: ReadonlyArray<string> = [];
+    if (envelope) {
+      careerSources = places.has('side') ? sideCareer : jobCareer;
+    }
     const profile =
       line.part === 'Summary'
-        ? [bank.profile.headline, bank.profile.pitch, ...credentials, ...(envelope ? career : [])]
+        ? [bank.profile.headline, bank.profile.pitch, ...credentials, ...careerSources]
         : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
   };
@@ -242,20 +290,7 @@ export function groundingOf(bank: GroundingBank) {
     );
   };
   /** Where each cited fact belongs, by its role; a fact not in the bank is left out. */
-  const placesOf = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>
-    new Set(
-      factIds.flatMap((id): Array<FactPlace> => {
-        const fact = facts.get(id);
-        if (!fact) {
-          return [];
-        }
-        const role = roles.get(projects.get(fact.projectId)?.roleId ?? '');
-        if (!role) {
-          return ['none'];
-        }
-        return [isSideRole(role) ? 'side' : 'job'];
-      }),
-    );
+  const placesOf = factPlaces;
   /** The parent of each cited fact: its role, or its project when it has no role. */
   const parentsOf = (factIds: ReadonlyArray<string>): ReadonlySet<string> =>
     new Set(

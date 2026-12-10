@@ -50,7 +50,13 @@ export type PlannedSlot = {
 };
 
 /** The bullets one role or project may hold: `role:<id>`, or `project:<id>` for a project of no role. */
-type RoleBudget = { readonly parent: string; readonly min: number; readonly max: number };
+export type RoleBudget = {
+  readonly parent: string;
+  readonly min: number;
+  readonly max: number;
+  /** The role's un-clamped bullet ceiling, so coverage repair respects role limits without blocking sparse roles. */
+  readonly ceiling: number;
+};
 
 export type ResumePlan = {
   readonly slots: ReadonlyArray<PlannedSlot>;
@@ -66,6 +72,7 @@ type Unit = {
   readonly clusters: Array<Cluster>;
   min: number;
   max: number;
+  ceiling: number;
   used: number;
   tier1: boolean;
 };
@@ -131,6 +138,7 @@ function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
       clusters: [],
       min: 0,
       max: 0,
+      ceiling: 0,
       used: 0,
       tier1: false,
     };
@@ -148,6 +156,7 @@ function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
       unit.job && unit.role
         ? jobBudget(unit.role, latestEnd, now)
         : { min: jobs.length === 0 ? 1 : 0, max: jobs.length === 0 ? 2 : 1, tier1: false };
+    unit.ceiling = budget.max;
     unit.max = Math.min(budget.max, unit.clusters.length);
     unit.min = Math.min(budget.min, unit.max);
     unit.tier1 = budget.tier1 && unit.min >= 3;
@@ -155,9 +164,14 @@ function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
   }
   const floor = all.reduce((sum, unit) => sum + unit.min, 0);
   if (floor > resumeLimits.lines) {
+    let remaining: number = resumeLimits.lines;
     for (const unit of all) {
-      unit.min =
-        unit.min > 0 ? Math.max(1, Math.floor((unit.min * resumeLimits.lines) / floor)) : 0;
+      if (unit.min === 0) {
+        continue;
+      }
+      const scaled = Math.max(1, Math.floor((unit.min * resumeLimits.lines) / floor));
+      unit.min = Math.min(scaled, remaining);
+      remaining = Math.max(0, remaining - unit.min);
     }
   }
   return all;
@@ -216,6 +230,15 @@ export function planResume(
   const overlap = (cluster: Cluster) =>
     live.filter(({ ids }) => cluster.facts.some((fact) => ids.includes(fact.id))).length;
   const total = () => chosen.size;
+  /** Slots still needed for every other unit to reach its scaled minimum. */
+  const reservedOther = (unit: Unit) =>
+    units.reduce(
+      (sum, other) => sum + (other === unit ? 0 : Math.max(0, other.min - other.used)),
+      0,
+    );
+  /** Whether this unit can take another slot without starving any other unit's minimum. */
+  const canTake = (unit: Unit) =>
+    unit.used < unit.max && total() + 1 + reservedOther(unit) <= resumeLimits.lines;
   const choose = (cluster: Cluster, reason: SlotReason) => {
     const unit = unitOf.get(cluster.id);
     if (!unit || chosen.has(cluster.id) || total() >= resumeLimits.lines) {
@@ -243,7 +266,7 @@ export function planResume(
 
   for (const unit of units.filter((each) => each.tier1)) {
     const picks: Array<Cluster> = [];
-    while (picks.length < Math.min(2, unit.max)) {
+    while (picks.length < Math.min(2, unit.max) && canTake(unit)) {
       const best = open(unit)
         .map((cluster) => ({
           cluster,
@@ -277,7 +300,7 @@ export function planResume(
     );
     const roomy = (cluster: Cluster) => {
       const unit = unitOf.get(cluster.id);
-      return unit !== undefined && unit.used < unit.max;
+      return unit !== undefined && canTake(unit);
     };
     const jobs = candidates.filter((cluster) => unitOf.get(cluster.id)?.job && roomy(cluster));
     const pool = jobs.length > 0 ? jobs : candidates.filter(roomy);
@@ -340,6 +363,11 @@ export function planResume(
       adjacentPointTexts: textsOf(cluster, false),
       reason,
     })),
-    budgets: units.map((unit) => ({ parent: unit.parent, min: unit.min, max: unit.max })),
+    budgets: units.map((unit) => ({
+      parent: unit.parent,
+      min: unit.min,
+      max: unit.max,
+      ceiling: unit.ceiling,
+    })),
   };
 }

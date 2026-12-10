@@ -27,10 +27,12 @@ of the person's own, not an employer or a job. The model's check reads it,
 and a role that turns into a side project, or back, changes the basis of
 each reworded line about it. A job adds no such sentence, so the lines of
 jobs keep their basis. A Summary line adds the profile's headline and pitch, each
-school and certification, and the career envelope: the title, standard
-title, employer, legal name and dates of each job the resume keeps (not a
-side role, not one marked `omit`), and the confirmed technologies of the
-projects of the roles it keeps. So a summary of the career arc, such as
+school and certification, and the career envelope: one attributed line per
+kept job (`Job: Title at Employer, dates`, excluding side roles and roles
+marked `omit`) plus its confirmed technologies scoped by employer, so
+swapping titles between employers changes the basis. A Summary citing a side
+project receives side-project technologies only, never job headers, so side
+work cannot claim an employer. So a summary of the career arc, such as
 "Senior Software Engineer at Quillfeather Systems since Mar 2017", passes on
 the server and the screen alike, and an invented title, employer, number or
 technology is still refused. An empty field adds nothing, so a line keeps its
@@ -135,8 +137,9 @@ the screen counts the lines it hides that way. See
 
 ## What to read when changing it
 
-`packages/jobs/contract/resume-grounding.test.ts` holds the quote, the
-rules and the career envelope. `packages/jobs/jobs/write-resume.test.ts`
+`packages/jobs/contract/resume-grounding.test.ts` holds the quote and rules
+tests, and `resume-grounding-summary.test.ts` holds the career envelope and
+attribution tests. `packages/jobs/jobs/write-resume.test.ts`
 writes a resume with a scripted model, where a line that adds a number is
 written once more, falls back to its fact when refused again and keeps the
 refusal, and a refused summary falls back to the profile or goes.

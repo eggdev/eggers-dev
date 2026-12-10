@@ -5,6 +5,7 @@ import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { basisOf } from '@repo/jobs/contract/resume-grounding';
 import { fallbackOf } from '@repo/jobs/service/resume';
 import type { Grounding, ResumeProfile } from '@repo/jobs/service/resume';
+import type { RoleBudget } from '@repo/jobs/service/resume-plan';
 
 /**
  * The last guard of every backed point of the posting: the line that code
@@ -20,6 +21,8 @@ export type CoverOptions = {
   readonly backfill?: ReadonlySet<string>;
   /** The facts that no line may state, such as those of a role marked `omit`. */
   readonly omitted?: ReadonlySet<string>;
+  /** The per-role bullet floors and ceilings from the plan, so coverage repair never starves an older role or overflows a role's cap. */
+  readonly budgets?: ReadonlyArray<RoleBudget>;
 };
 
 /**
@@ -47,36 +50,83 @@ export function coveredLines(
   const out = [...lines];
   const omitted = options.omitted ?? new Set<string>();
   const backfill = options.backfill ?? new Set<string>();
+  const budgets = new Map((options.budgets ?? []).map((budget) => [budget.parent, budget]));
   const backed = points.flatMap((point) => {
     const ids = point.factIds.filter((id) => !omitted.has(id) && grounding.factTexts.has(id));
     return point.status === 'found' && ids.length > 0 ? [ids] : [];
   });
   const bullets = () => out.filter((line) => line.part !== 'Summary');
+  const parentOf = (factIds: ReadonlyArray<string>) => [...grounding.parentsOf(factIds)][0] ?? '';
+  const countOf = (parent: string) =>
+    parent ? bullets().filter((line) => parentOf(line.factIds) === parent).length : 0;
+  const ceilingOf = (parent: string) => {
+    const budget = budgets.get(parent);
+    return budget ? (budget.ceiling ?? budget.max) : resumeLimits.lines;
+  };
+  const floorOf = (parent: string) => budgets.get(parent)?.min ?? 0;
   const answered = (ids: ReadonlyArray<string>, without?: ResumeLine) =>
     out.some(
       (line) =>
         line !== without && line.part !== 'Summary' && line.factIds.some((id) => ids.includes(id)),
     );
-  /** The last backfill bullet whose leaving opens no backed point. */
-  const spare = () =>
-    out.findLastIndex(
-      (line) =>
-        line.part !== 'Summary' &&
-        line.factIds.length > 0 &&
-        line.factIds.every((id) => backfill.has(id)) &&
-        backed.every((ids) => !answered(ids) || answered(ids, line)),
-    );
+  /** The last backfill bullet whose leaving opens no backed point and drops no role below its minimum or to zero. */
+  const spare = (onlyParent?: string) =>
+    out.findLastIndex((line) => {
+      if (
+        line.part === 'Summary' ||
+        line.factIds.length === 0 ||
+        !line.factIds.every((id) => backfill.has(id))
+      ) {
+        return false;
+      }
+      const parent = parentOf(line.factIds);
+      if (onlyParent !== undefined && parent !== onlyParent) {
+        return false;
+      }
+      if (budgets.size > 0 && parent && countOf(parent) <= Math.max(1, floorOf(parent))) {
+        return false;
+      }
+      return backed.every((ids) => !answered(ids) || answered(ids, line));
+    });
   for (const ids of backed) {
     if (answered(ids)) {
       continue;
     }
-    const factIds = strongestFirst(ids, (id) => grounding.factTexts.get(id));
-    const fact = fallbackOf({ part: 'Action', text: '', factIds }, grounding, profile, new Set());
+    const ordered = strongestFirst(ids, (id) => grounding.factTexts.get(id));
+    const preferred =
+      budgets.size > 0
+        ? [
+            ...ordered.filter((id) => {
+              const parent = parentOf([id]);
+              return countOf(parent) < ceilingOf(parent);
+            }),
+            ...ordered.filter((id) => {
+              const parent = parentOf([id]);
+              return countOf(parent) >= ceilingOf(parent);
+            }),
+          ]
+        : ordered;
+    const fact = fallbackOf(
+      { part: 'Action', text: '', factIds: preferred },
+      grounding,
+      profile,
+      new Set(),
+    );
     if (!fact) {
       continue;
     }
     const part = /\p{N}/u.test(fact.text) ? 'Result' : 'Action';
     const line: ResumeLine = { ...fact, part, basis: basisOf(grounding.sourcesOf(fact) ?? []) };
+    const parent = parentOf(fact.factIds);
+    const overRole = budgets.size > 0 && parent !== '' && countOf(parent) >= ceilingOf(parent);
+    if (overRole) {
+      const sameRoleSpare = spare(parent);
+      if (sameRoleSpare >= 0) {
+        out.splice(sameRoleSpare, 1);
+        out.push(line);
+      }
+      continue;
+    }
     if (bullets().length < resumeLimits.lines) {
       out.push(line);
       continue;

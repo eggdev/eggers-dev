@@ -103,12 +103,12 @@ const career: PlanBank = {
 test('every job the resume keeps shows, by its budget, and a role marked omit gives no fact', () => {
   const plan = planResume(career, {}, [], '2026-12');
   expect(plan.budgets).toEqual([
-    { parent: 'role:lv', min: 4, max: 5 },
+    { parent: 'role:lv', min: 4, max: 5, ceiling: 5 },
     // Ended 26 months before the latest role, after 31 months: still primary.
-    { parent: 'role:nba', min: 4, max: 5 },
-    { parent: 'role:ms', min: 1, max: 2 },
-    { parent: 'role:syn', min: 2, max: 3 },
-    { parent: 'role:ga', min: 1, max: 1 },
+    { parent: 'role:nba', min: 4, max: 5, ceiling: 5 },
+    { parent: 'role:ms', min: 1, max: 2, ceiling: 2 },
+    { parent: 'role:syn', min: 2, max: 3, ceiling: 3 },
+    { parent: 'role:ga', min: 1, max: 1, ceiling: 1 },
   ]);
   expect(['lv', 'nba', 'ms', 'syn', 'ga'].map((id) => slotsOf(plan, id).length)).toEqual([
     4, 4, 1, 2, 1,
@@ -140,7 +140,7 @@ test('a concurrent role takes 3 to 4, and budgets scale down when their minimums
     [],
     '2026-12',
   );
-  expect(concurrent.budgets).toEqual([{ parent: 'role:bar', min: 3, max: 4 }]);
+  expect(concurrent.budgets).toEqual([{ parent: 'role:bar', min: 3, max: 4, ceiling: 4 }]);
   const many = Array.from({ length: 7 }, (_, at) => `r${String(at)}`);
   const crowded = planResume(
     {
@@ -159,6 +159,23 @@ test('a concurrent role takes 3 to 4, and budgets scale down when their minimums
   expect(crowded.budgets.every((budget) => budget.min === 3)).toBe(true);
   expect(crowded.slots.length).toBeLessThanOrEqual(resumeLimits.lines);
   expect(many.every((id) => slotsOf(crowded, id).length >= 3)).toBe(true);
+  // Fifteen primary roles reserve one bullet each before any role takes a second anchor.
+  const fifteen = Array.from({ length: 15 }, (_, at) => `f${String(at)}`);
+  const packed = planResume(
+    {
+      roles: fifteen.map((id, at) =>
+        role(id, `${String(2010 + at)}-01`, `${String(2011 + at)}-06`, { resumeRole: 'primary' }),
+      ),
+      projects: fifteen.map((id) => project(`p-${id}`, id)),
+      facts: fifteen.flatMap((id) => factsOf(`p-${id}`, 5)),
+      technologies: [],
+    },
+    {},
+    [],
+    '2026-12',
+  );
+  expect(packed.slots).toHaveLength(resumeLimits.lines);
+  expect(fifteen.every((id) => slotsOf(packed, id).length >= 1)).toBe(true);
 });
 
 /** Three roles that did A/B testing, and a newest role that did not. */

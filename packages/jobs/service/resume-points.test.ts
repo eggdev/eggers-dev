@@ -118,3 +118,75 @@ test('only a bullet answers a point, and an answered point gets nothing more', (
     coveredLines([], [{ ...point(['f-now']), status: 'unclear' }], grounding, profile),
   ).toEqual([]);
 });
+
+test('role budgets stop coveredLines from growing past a role ceiling or deleting an older role floor', () => {
+  // Below 24 bullets, a role at ceiling replaces its own spare backfill instead of growing past ceiling.
+  const budgets = [
+    { parent: 'role:r-now', min: 1, max: 2, ceiling: 2 },
+    { parent: 'role:r-old', min: 1, max: 1, ceiling: 1 },
+  ];
+  const current = [
+    { part: 'Result' as const, text: 'Cut the queue backlog by 40 percent.', factIds: ['f-point'] },
+    { part: 'Action' as const, text: 'Wrote the on-call guide.', factIds: ['f-fill'] },
+    { part: 'Action' as const, text: 'Ran incident reviews.', factIds: ['f-open'] },
+  ];
+  const extraCover = groundingOf({
+    roles: [role('r-now', 'Quillfeather Systems'), role('r-old', 'Brindlewood Maps')],
+    projects: [project('p-now', 'r-now'), project('p-old', 'r-old')],
+    facts: [
+      fact('f-point', 'p-now', 'Cut the queue backlog by 40 percent.'),
+      fact('f-fill', 'p-now', 'Wrote the on-call guide.'),
+      fact('f-extra', 'p-now', 'Built the billing export pipeline.'),
+      fact('f-open', 'p-old', 'Ran incident reviews.'),
+    ],
+    technologies: [],
+    profile,
+  });
+  const replaced = coveredLines(
+    current,
+    [point(['f-point']), point(['f-extra'])],
+    extraCover,
+    profile,
+    { backfill: new Set(['f-fill']), budgets },
+  );
+  expect(
+    replaced.filter((line) => extraCover.parentsOf(line.factIds).has('role:r-now')),
+  ).toHaveLength(2);
+  expect(replaced.map((line) => line.factIds)).toEqual([['f-point'], ['f-open'], ['f-extra']]);
+  // Without a spare backfill in that role, the point stays open instead of overflowing ceiling.
+  const capped = coveredLines(
+    current,
+    [point(['f-point']), point(['f-extra'])],
+    extraCover,
+    profile,
+    { budgets },
+  );
+  expect(capped).toEqual(current);
+
+  // At 24 bullets, replacement never deletes an older role's sole bullet even when marked backfill.
+  const atCap = [
+    { part: 'Result' as const, text: 'Cut the queue backlog by 40 percent.', factIds: ['f-point'] },
+    ...Array.from({ length: 22 }, (_, index) => ({
+      part: 'Action' as const,
+      text: `Wrote the on-call guide, part ${String(index + 1)}.`,
+      factIds: ['f-fill'],
+    })),
+    { part: 'Action' as const, text: 'Ran incident reviews.', factIds: ['f-open'] },
+  ];
+  const preserved = coveredLines(
+    atCap,
+    [point(['f-point']), point(['f-extra'])],
+    extraCover,
+    profile,
+    {
+      backfill: new Set(['f-open', 'f-fill']),
+      budgets: [
+        { parent: 'role:r-now', min: 1, max: 23, ceiling: 23 },
+        { parent: 'role:r-old', min: 1, max: 1, ceiling: 1 },
+      ],
+    },
+  );
+  expect(preserved).toHaveLength(24);
+  expect(preserved.some((line) => line.factIds.includes('f-open'))).toBe(true);
+  expect(preserved.some((line) => line.factIds.includes('f-extra'))).toBe(true);
+});

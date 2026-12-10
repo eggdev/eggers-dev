@@ -10,6 +10,7 @@ import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { findResume } from '@repo/jobs/repo/resumes';
+import { slotAnswerSchema, summaryAnswerSchema } from '@repo/jobs/service/resume-slots';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
 import { fakeModel } from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
@@ -124,5 +125,92 @@ test('each group of slots gets its own call at once; a failed call keeps its slo
     [facts[1][2], ['f-a2'], undefined],
     [facts[2][2], ['f-a3'], undefined],
     ['Built the route planner for delivery drivers', ['f-b1'], undefined],
+  ]);
+});
+
+test('slot and summary schemas omit maxItems so Claude structured outputs accept them', () => {
+  expect(JSON.stringify(slotAnswerSchema(['S1', 'S2']))).not.toContain('"maxItems"');
+  expect(JSON.stringify(summaryAnswerSchema)).not.toContain('"maxItems"');
+});
+
+test('a multi-fact slot that quotes only one fact narrows its citations so uncovered backed points still get added', async () => {
+  const model = fakeModel();
+  model.answer(
+    {
+      json: {
+        score: 8,
+        recommendation: 'Apply',
+        summary: 'Queue work fits.',
+        strengths: [],
+        gaps: [],
+        qualifications: [
+          {
+            kind: 'required',
+            text: 'Cut queue backlogs',
+            status: 'found',
+            facts: ['F1'],
+          },
+          {
+            kind: 'required',
+            text: 'Build retry workers',
+            status: 'found',
+            facts: ['F2'],
+          },
+        ],
+      },
+    },
+    // Both facts cluster into S1 (same project, overlapping queue words); writer quotes only the backlog fact.
+    {
+      json: {
+        slots: [
+          {
+            slotId: 'S1',
+            part: 'Result',
+            text: 'Cut the payments queue backlog by 40 percent.',
+          },
+        ],
+      },
+    },
+    { json: { summary: [] } },
+  );
+  const resume = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r1',
+        employer: 'Quillfeather Systems',
+        title: 'Platform Engineer',
+        start: '2021-01',
+      });
+      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
+      yield* act(addFactServer, {
+        id: 'f-backlog',
+        projectId: 'p1',
+        text: 'Cut the payments queue backlog by 40 percent.',
+      });
+      yield* act(addFactServer, {
+        id: 'f-retry',
+        projectId: 'p1',
+        text: 'Built the payments queue retry worker for outages.',
+      });
+      yield* act(addJobServer, {
+        id: 'j2',
+        url: '',
+        read: false,
+        company: 'Fernwick Maps',
+        title: 'Platform Engineer',
+        place: 'Oslo',
+        posting: 'Cut queue backlogs and build retry workers.',
+      });
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j2' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j2');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  expect(resume?.state).toBe('ready');
+  // The quoted bullet cites only f-backlog, so coveredLines adds f-retry to cover "Build retry workers".
+  expect(resume?.lines.map((line) => [line.text, line.factIds])).toEqual([
+    ['Cut the payments queue backlog by 40 percent.', ['f-backlog']],
+    ['Built the payments queue retry worker for outages.', ['f-retry']],
   ]);
 });

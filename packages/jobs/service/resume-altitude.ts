@@ -30,11 +30,12 @@ const trivia = [
   /false pass/iu,
 ];
 
-/** Words of scale and of leading, which lift an unmarked fact. */
+/** Words of ownership and leadership, which lift an unmarked fact (never bare "users"). */
 const leading =
-  /\b(?:led|lead|owned|launched|founded|co-?founded|architected|designed|mentored|hired|managed|grew|scaled|revenue|customers?|users|subscribers|seats|million|billion)\b/iu;
-/** An amount of scale: money, "1M+", "100K" or "500+". */
-const scale = /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\b|\b\d+\+/iu;
+  /\b(?:led|tech-led|owned|launched|founded|co-?founded|architected|mentored|hired|managed|grew|scaled|drove|coordinated|trained|primary technical resource|end to end|from the ground up)\b/iu;
+/** Quantified business, user, org, or adoption scale: "$10K", "1M+ daily users", "116 seats", "90% adoption", "40% coverage". */
+const scale =
+  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+%\s*(?:adoption|monthly|weekly|coverage|reduction|increase|faster|improvement)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+%\b|\b(?:revenue|profit)\b/iu;
 
 /** The score of one fact: its tier when the owner marked one, else the bank's own signals. */
 export function altitudeOf(fact: Fact, project?: Project): number {
@@ -45,7 +46,7 @@ export function altitudeOf(fact: Fact, project?: Project): number {
   signals += (project?.partners ?? '').trim() ? 1 : 0;
   signals += fact.source === 'owner' ? 1 : 0;
   signals += leading.test(text) ? 3 : 0;
-  signals += scale.test(text) ? 3 : 0;
+  signals += scale.test(text) ? 5 : 0;
   signals += /\p{N}/u.test(text) ? 1 : 0;
   signals -= trivia.filter((pattern) => pattern.test(text)).length * 6;
   const tier = fact.tier ?? '';
@@ -57,13 +58,16 @@ export function altitudeOf(fact: Fact, project?: Project): number {
 
 /** Domain words that name the same kind of work across roles, for the cross-role topic check. */
 const domainTopics: ReadonlyArray<readonly [string, RegExp]> = [
-  ['design-system', /design system|component librar|reusable (?:\w+ )?components|storybook/iu],
+  [
+    'design-system',
+    /design system|component librar|reusable (?:\w+ )?components|atomic component|storybook/iu,
+  ],
   ['ab-testing', /\ba\/b test|\bab test|experiment/iu],
   ['ci-cd', /ci\/cd|continuous (?:integration|deploy|delivery)|github actions|jenkins|pipeline/iu],
   ['auth', /\bauth\w*|\blog-?in\b|\bsso\b|oauth|sign[- ]in/iu],
   ['mcp', /\bmcp\b|model context protocol/iu],
   ['checkout', /checkout|payments?\b|subscriptions?\b|billing/iu],
-  ['testing', /\btest(?:s|ing)?\b|coverage|pytest|jest|playwright|\be2e\b/iu],
+  ['testing', /test coverage|coverage threshold|test fixtures|mock service worker/iu],
 ];
 
 /** The topics of a text and a project's technologies: domain topics, then `tech:` keys. */

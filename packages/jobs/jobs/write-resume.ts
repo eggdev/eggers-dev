@@ -110,6 +110,7 @@ const writtenLines = (
         plan.slots.filter((slot) => slot.reason === 'backfill').flatMap((slot) => slot.factIds),
       ),
       omitted: omittedFactIdsOf(bank),
+      budgets: plan.budgets,
     });
     if (bullets.length === 0) {
       return { problem: 'unreadable' as const, lines: [] };
