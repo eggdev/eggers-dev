@@ -1,7 +1,7 @@
 import { resumeLimits } from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
 import { claimProblem, normalized } from '@repo/jobs/contract/resume-claims';
-import { basisOf, mixProblem, quotesFact, sentencesOf } from '@repo/jobs/contract/resume-grounding';
+import { basisOf, mixProblem, quotesFact } from '@repo/jobs/contract/resume-grounding';
 import type { groundingOf } from '@repo/jobs/contract/resume-grounding';
 import { Schema } from 'effect';
 
@@ -194,6 +194,30 @@ export function verdictsOf(answer: typeof CheckAnswer.Type, count: number) {
     verdicts.has(line) ? (verdicts.get(line) ?? null) : 'The studio could not check this line.';
 }
 
+const summarySegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+// Keep initials and person titles attached (e.g. "U.S. Navy", "Dr. Smith"), but let
+// company endings such as "Acme Inc. Led hiring." split cleanly as two sentences.
+const summaryKeepTogether = /(?<!\p{L})(?:\p{L}|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc)\.["')\]]*$/iu;
+
+/** Sentences of a Summary entry or profile field, used identically by fallback selection and caps. */
+export function summarySentencesOf(text: string): ReadonlyArray<string> {
+  const clean = normalized(text);
+  const out: Array<string> = [];
+  let start = 0;
+  for (const { segment, index } of summarySegmenter.segment(clean)) {
+    const end = index + segment.length;
+    if (end < clean.length && summaryKeepTogether.test(segment.trimEnd())) {
+      continue;
+    }
+    const part = clean.slice(start, end).trim();
+    if (part) {
+      out.push(part);
+    }
+    start = end;
+  }
+  return out;
+}
+
 /**
  * A refused Summary line can use only a profile sentence. A refused bullet
  * uses the first of its cited facts, as written, that the resume does not
@@ -207,7 +231,10 @@ export function fallbackOf(
   used: ReadonlySet<string>,
 ): Draft | null {
   if (draft.part === 'Summary') {
-    const text = [...sentencesOf(profile.headline), ...sentencesOf(profile.pitch)].find(
+    const text = [
+      ...summarySentencesOf(profile.headline),
+      ...summarySentencesOf(profile.pitch),
+    ].find(
       (candidate) =>
         !used.has(candidate) && lengthProblem(candidate, { words: 30, characters: 220 }) === null,
     );

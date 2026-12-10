@@ -294,26 +294,33 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
   ]);
 });
 
-test('multi-sentence summary entries including Inc. boundaries are refused, and profile fallback skips overlong sentences', async () => {
+test('multi-sentence Inc. summaries are refused while U.S. Navy passes, and profile fallback splits headlines cleanly', async () => {
   const model = fakeModel();
   const abbrevMulti = 'Built platforms at Acme Inc. Led hiring.';
-  // 34 words, past the 30-word per-sentence cap, followed by a valid short pitch sentence.
+  const usNavy = 'Built tooling for the U.S. Navy.';
+  // Overlong first sentence (>30 words) followed by a two-sentence headline and a short pitch.
   const longFallback =
     'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, and cloud providers every single day. I build payment queues.';
   model.answer(
     rating,
     {
       json: {
-        slots: [{ slotId: 'S1', part: 'Result', text: abbrevMulti }],
+        slots: [
+          { slotId: 'S1', part: 'Result', text: abbrevMulti },
+          { slotId: 'S2', part: 'Action', text: usNavy },
+        ],
       },
     },
-    // First summary attempt passes a 2-sentence entry split after "Inc.".
+    // Sentence 1 has 2 sentences across "Inc." (must refuse); sentence 2 quotes "U.S. Navy." (must pass as 1 sentence).
     {
       json: {
-        summary: [{ text: abbrevMulti, bullets: ['B1'] }],
+        summary: [
+          { text: abbrevMulti, bullets: ['B1'] },
+          { text: usNavy, bullets: ['B2'] },
+        ],
       },
     },
-    // Rewrite still cites unknown B99 -> triggers profile fallback, which must skip the overlong first sentence and keep "I build payment queues.".
+    // Rewrite still cites unknown B99 -> triggers profile fallback, skipping the overlong sentence to pick "I build payment queues.".
     {
       json: {
         summary: [{ text: 'Still citing bad bullet', bullets: ['B99'] }],
@@ -330,6 +337,7 @@ test('multi-sentence summary entries including Inc. boundaries are refused, and 
       });
       yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
       yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: abbrevMulti });
+      yield* act(addFactServer, { id: 'f2', projectId: 'p1', text: usNavy });
       yield* act(editProfileServer, { headline: '', pitch: longFallback });
       yield* act(addJobServer, {
         id: 'j2',
@@ -349,5 +357,6 @@ test('multi-sentence summary entries including Inc. boundaries are refused, and 
   expect(String(model.requests[3]?.question)).toContain('Each summary entry holds one sentence.');
   expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([
     'I build payment queues.',
+    usNavy,
   ]);
 });

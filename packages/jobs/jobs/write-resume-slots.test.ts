@@ -228,7 +228,7 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
         gaps: [],
         qualifications: [
           { kind: 'required', text: 'Build payment queues', status: 'found', facts: ['F1'] },
-          { kind: 'required', text: 'Mentor engineers', status: 'found', facts: ['F2'] },
+          { kind: 'required', text: 'Document queue services', status: 'found', facts: ['F2'] },
         ],
       },
     },
@@ -254,12 +254,12 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
       yield* act(addFactServer, {
         id: 'f-built',
         projectId: 'p1',
-        text: 'Built the payments queue for refunds.',
+        text: 'Built the payments queue for refunds and documented retries.',
       });
       yield* act(addFactServer, {
-        id: 'f-mentor',
+        id: 'f-doc',
         projectId: 'p1',
-        text: 'Mentored engineers on the payments queue service.',
+        text: 'Documented the payments queue service.',
       });
       yield* act(addJobServer, {
         id: 'j3',
@@ -268,7 +268,7 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
         company: 'Fernwick Maps',
         title: 'Platform Engineer',
         place: 'Oslo',
-        posting: 'Build payment queues and mentor engineers.',
+        posting: 'Build payment queues and document queue services.',
       });
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j3' });
@@ -278,7 +278,7 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
   );
   expect(resumeA?.lines.map((line) => [line.text, line.factIds])).toEqual([
     ['Built the payments queue service for refunds', ['f-built']],
-    ['Mentored engineers on the payments queue service.', ['f-mentor']],
+    ['Documented the payments queue service.', ['f-doc']],
   ]);
 
   // Part B: twice-refused bullet mentioning only the lower-ranked fact still falls back to the highest-ranked fact.
