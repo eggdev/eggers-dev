@@ -234,7 +234,9 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
     },
     {
       json: {
-        slots: [{ slotId: 'S1', part: 'Action', text: 'Implemented the payments queue' }],
+        slots: [
+          { slotId: 'S1', part: 'Action', text: 'Built the payments queue service for refunds' },
+        ],
       },
     },
     { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } },
@@ -252,12 +254,12 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
       yield* act(addFactServer, {
         id: 'f-built',
         projectId: 'p1',
-        text: 'Built the payments queue.',
+        text: 'Built the payments queue for refunds.',
       });
       yield* act(addFactServer, {
         id: 'f-mentor',
         projectId: 'p1',
-        text: 'Mentored engineers on the payments queue.',
+        text: 'Mentored engineers on the payments queue service.',
       });
       yield* act(addJobServer, {
         id: 'j3',
@@ -275,8 +277,8 @@ test('a paraphrased multi-fact slot never credits an unmentioned fact, and a twi
     }).pipe(Effect.provide(JobsTest(fakeBoards(), modelA.layer))),
   );
   expect(resumeA?.lines.map((line) => [line.text, line.factIds])).toEqual([
-    ['Implemented the payments queue', ['f-built']],
-    ['Mentored engineers on the payments queue.', ['f-mentor']],
+    ['Built the payments queue service for refunds', ['f-built']],
+    ['Mentored engineers on the payments queue service.', ['f-mentor']],
   ]);
 
   // Part B: twice-refused bullet mentioning only the lower-ranked fact still falls back to the highest-ranked fact.

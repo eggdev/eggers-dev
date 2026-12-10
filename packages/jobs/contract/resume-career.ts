@@ -36,7 +36,7 @@ function roleSource(role: Role): string {
   return `Job: ${titles.join(' / ') || 'role'} at ${employers.join(' / ') || 'employer'}${dates}`;
 }
 
-/** One attributed source line binding a cited Summary fact to its project and employer or side scope. */
+/** One attributed source line binding a cited Summary fact to its project, role title, employer and dates. */
 export function factSource(
   fact: Fact,
   project: Project | undefined,
@@ -44,7 +44,11 @@ export function factSource(
 ): string {
   const name = project?.name.trim() || 'project';
   if (role && !isSideRole(role)) {
-    return `Fact (${name} at ${role.employer.trim() || 'employer'}): ${fact.text}`;
+    const title = role.title.trim() || 'role';
+    const employer = role.employer.trim() || 'employer';
+    const start = monthWords(role.start)[0] ?? role.start.trim();
+    const when = start ? `, ${start}` : '';
+    return `Fact (${name}, ${title} at ${employer}${when}): ${fact.text}`;
   }
   const kind = role ? `side project ${role.employer.trim() || name}` : 'independent project';
   return `Fact (${name}, ${kind}): ${fact.text}`;

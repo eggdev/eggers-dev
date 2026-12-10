@@ -30,9 +30,9 @@ jobs keep their basis. A Summary line adds the profile's headline and pitch, eac
 school and certification, and the career envelope (`resume-career.ts`): one
 attributed line per kept job (`Job: Title at Employer, dates`, excluding side
 roles and roles marked `omit`), its confirmed technologies scoped by employer,
-and each cited fact bound to its project and employer (`Fact (Project at
-Employer): ...`), so swapping titles or projects between employers changes
-the basis. A Summary citing only side or independent projects receives
+and each cited fact bound to its project, role title, employer and start date
+(`Fact (Project, Title at Employer, start): ...`), so swapping titles or
+projects between roles or employers changes the basis. A Summary citing only side or independent projects receives
 side-project technologies only, never job headers, so non-job work cannot
 claim an employer. So a summary of the career arc, such as
 "Senior Software Engineer at Quillfeather Systems since Mar 2017", passes on

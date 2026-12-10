@@ -221,4 +221,42 @@ test('swapping cited projects between employers invalidates the summary, and a n
   expect(claimProblem('Shipped an open CLI tool at Alpha Co', indSources)).toBe(
     '“Alpha” is not in the facts behind this line.',
   );
+
+  // Swapping projects between two roles at the SAME employer (e.g. a promotion) also changes the basis.
+  const promoted = {
+    ...twoProjects,
+    roles: [
+      {
+        ...roleA,
+        id: 'r-eng',
+        employer: 'Alpha Co',
+        title: 'Engineer',
+        start: '2019-01',
+        end: '2021-12',
+      },
+      { ...roleA, id: 'r-dir', employer: 'Alpha Co', title: 'Director', start: '2022-01', end: '' },
+    ],
+    projects: [
+      { ...twoProjects.projects[0], id: 'p-pay', roleId: 'r-eng', name: 'Payments' },
+      { ...twoProjects.projects[1], id: 'p-hire', roleId: 'r-dir', name: 'Hiring' },
+    ],
+  };
+  const promoBefore = groundingOf(promoted);
+  const promoSources =
+    promoBefore.sourcesOf({ part: 'Summary', factIds: ['f-pay', 'f-hire'] }) ?? [];
+  const promoLine = {
+    part: 'Summary' as const,
+    text: 'Built the payments service as Engineer and led hiring as Director at Alpha Co',
+    factIds: ['f-pay', 'f-hire'],
+    basis: basisOf(promoSources),
+  };
+  expect(groundedLine(promoLine, promoBefore)).toBe(true);
+  const promoSwapped = groundingOf({
+    ...promoted,
+    projects: [
+      { ...promoted.projects[0], roleId: 'r-dir' },
+      { ...promoted.projects[1], roleId: 'r-eng' },
+    ],
+  });
+  expect(groundedLine(promoLine, promoSwapped)).toBe(false);
 });

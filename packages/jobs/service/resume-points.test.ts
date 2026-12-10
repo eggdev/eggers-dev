@@ -222,4 +222,34 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
   expect(
     sixReplaced.filter((line) => sixGrounding.parentsOf(line.factIds).has('role:r0')),
   ).toHaveLength(4);
+
+  // When a point has two candidate facts and the stronger one's role has no spare, repair uses the second candidate's feasible role.
+  const twoCandidateGrounding = groundingOf({
+    roles: sixIds.map((id) => role(id, `Co ${id}`)),
+    projects: sixIds.map((id) => project(`p-${id}`, id)),
+    facts: [
+      ...sixIds.flatMap((id) => [
+        fact(`${id}-a`, `p-${id}`, `Owned core service ${id}.`),
+        fact(`${id}-b`, `p-${id}`, `Ran deploys ${id}.`),
+        fact(`${id}-c`, `p-${id}`, `Updated scripts ${id}.`),
+        fact(`${id}-d`, `p-${id}`, `Maintained docs ${id}.`),
+      ]),
+      fact('r1-strong', 'p-r1', 'Ran 50 A/B experiments with Amplitude.'),
+      fact('r0-second', 'p-r0', 'Built A/B testing with LaunchDarkly.'),
+    ],
+    technologies: [],
+    profile,
+  });
+  const fallbackCandidate = coveredLines(
+    sixLines,
+    [point(['r1-strong', 'r0-second'])],
+    twoCandidateGrounding,
+    profile,
+    {
+      backfill: new Set(['r0-d']),
+      budgets: sixIds.map((id) => ({ parent: `role:${id}`, min: 4, max: 5, ceiling: 5 })),
+    },
+  );
+  expect(fallbackCandidate).toHaveLength(24);
+  expect(fallbackCandidate.some((line) => line.factIds.includes('r0-second'))).toBe(true);
 });

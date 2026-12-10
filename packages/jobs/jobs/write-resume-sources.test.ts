@@ -294,26 +294,26 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
   ]);
 });
 
-test('multi-sentence summary entries are refused and overlong single-sentence profile fallbacks are dropped', async () => {
+test('multi-sentence summary entries including Inc. boundaries are refused, and profile fallback skips overlong sentences', async () => {
   const model = fakeModel();
-  const threeSentenceFact = 'Built the queue. Cut latency 40%. Scaled across four regions.';
-  // 34 words, under 45 aggregate cap, but past the 30-word per-sentence cap.
+  const abbrevMulti = 'Built platforms at Acme Inc. Led hiring.';
+  // 34 words, past the 30-word per-sentence cap, followed by a valid short pitch sentence.
   const longFallback =
-    'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, and cloud providers every single day.';
+    'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, and cloud providers every single day. I build payment queues.';
   model.answer(
     rating,
     {
       json: {
-        slots: [{ slotId: 'S1', part: 'Result', text: threeSentenceFact }],
+        slots: [{ slotId: 'S1', part: 'Result', text: abbrevMulti }],
       },
     },
-    // First summary attempt passes the 3-sentence fact verbatim as one entry.
+    // First summary attempt passes a 2-sentence entry split after "Inc.".
     {
       json: {
-        summary: [{ text: threeSentenceFact, bullets: ['B1'] }],
+        summary: [{ text: abbrevMulti, bullets: ['B1'] }],
       },
     },
-    // Rewrite still cites unknown B99 -> triggers profile fallback, which must be dropped for exceeding 30 words / 220 chars.
+    // Rewrite still cites unknown B99 -> triggers profile fallback, which must skip the overlong first sentence and keep "I build payment queues.".
     {
       json: {
         summary: [{ text: 'Still citing bad bullet', bullets: ['B99'] }],
@@ -324,12 +324,12 @@ test('multi-sentence summary entries are refused and overlong single-sentence pr
     Effect.gen(function* () {
       yield* act(addRoleServer, {
         id: 'r1',
-        employer: 'Quillfeather Systems',
+        employer: 'Acme Inc.',
         title: 'Platform Engineer',
         start: '2021-01',
       });
       yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
-      yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: threeSentenceFact });
+      yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: abbrevMulti });
       yield* act(editProfileServer, { headline: '', pitch: longFallback });
       yield* act(addJobServer, {
         id: 'j2',
@@ -347,5 +347,7 @@ test('multi-sentence summary entries are refused and overlong single-sentence pr
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
   expect(String(model.requests[3]?.question)).toContain('Each summary entry holds one sentence.');
-  expect(resume?.lines.filter((line) => line.part === 'Summary')).toEqual([]);
+  expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([
+    'I build payment queues.',
+  ]);
 });

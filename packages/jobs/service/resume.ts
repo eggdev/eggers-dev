@@ -208,7 +208,8 @@ export function fallbackOf(
 ): Draft | null {
   if (draft.part === 'Summary') {
     const text = [...sentencesOf(profile.headline), ...sentencesOf(profile.pitch)].find(
-      (candidate) => !used.has(candidate),
+      (candidate) =>
+        !used.has(candidate) && lengthProblem(candidate, { words: 30, characters: 220 }) === null,
     );
     return text ? { part: 'Summary', text, factIds: [] } : null;
   }

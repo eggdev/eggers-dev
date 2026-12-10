@@ -107,36 +107,41 @@ export function coveredLines(
             }),
           ]
         : ordered;
-    const fact = fallbackOf(
-      { part: 'Action', text: '', factIds: preferred },
-      grounding,
-      profile,
-      new Set(),
-    );
-    if (!fact) {
-      continue;
-    }
-    const part = /\p{N}/u.test(fact.text) ? 'Result' : 'Action';
-    const line: ResumeLine = { ...fact, part, basis: basisOf(grounding.sourcesOf(fact) ?? []) };
-    const parent = parentOf(fact.factIds);
-    const overRole = budgets.size > 0 && parent !== '' && countOf(parent) >= ceilingOf(parent);
-    if (overRole) {
-      const sameRoleSpare = spare(parent, parent);
-      if (sameRoleSpare >= 0) {
-        out.splice(sameRoleSpare, 1);
-        out.push(line);
+    // Try each preferred candidate in order until one fits within role ceilings and the 24-bullet cap.
+    for (const candidateId of preferred) {
+      const fact = fallbackOf(
+        { part: 'Action', text: '', factIds: [candidateId] },
+        grounding,
+        profile,
+        new Set(),
+      );
+      if (!fact) {
+        continue;
       }
-      continue;
-    }
-    if (bullets().length < resumeLimits.lines) {
-      out.push(line);
-      continue;
-    }
-    const sameRoleAtCap = parent ? spare(parent, parent) : -1;
-    const at = sameRoleAtCap >= 0 ? sameRoleAtCap : spare(parent);
-    if (at >= 0) {
-      out.splice(at, 1);
-      out.push(line);
+      const part = /\p{N}/u.test(fact.text) ? 'Result' : 'Action';
+      const line: ResumeLine = { ...fact, part, basis: basisOf(grounding.sourcesOf(fact) ?? []) };
+      const parent = parentOf(fact.factIds);
+      const overRole = budgets.size > 0 && parent !== '' && countOf(parent) >= ceilingOf(parent);
+      if (overRole) {
+        const sameRoleSpare = spare(parent, parent);
+        if (sameRoleSpare >= 0) {
+          out.splice(sameRoleSpare, 1);
+          out.push(line);
+          break;
+        }
+        continue;
+      }
+      if (bullets().length < resumeLimits.lines) {
+        out.push(line);
+        break;
+      }
+      const sameRoleAtCap = parent ? spare(parent, parent) : -1;
+      const at = sameRoleAtCap >= 0 ? sameRoleAtCap : spare(parent);
+      if (at >= 0) {
+        out.splice(at, 1);
+        out.push(line);
+        break;
+      }
     }
   }
   return out;

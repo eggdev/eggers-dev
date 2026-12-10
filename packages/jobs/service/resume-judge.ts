@@ -1,6 +1,6 @@
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { claimProblem } from '@repo/jobs/contract/resume-claims';
-import { quotesFact, sentencesOf } from '@repo/jobs/contract/resume-grounding';
+import { claimProblem, normalized } from '@repo/jobs/contract/resume-claims';
+import { quotesFact } from '@repo/jobs/contract/resume-grounding';
 import { judged, lengthProblem } from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
 
@@ -13,6 +13,12 @@ import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
 /** The length of a summary sentence, and of the whole summary. */
 const summaryLength = { words: 30, characters: 220 } as const;
 const summaryWords = 45;
+
+/** Strict sentence counter for Summary caps (does not merge boundaries after `Inc.`). */
+const summarySegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+const summarySentenceCount = (text: string) =>
+  [...summarySegmenter.segment(normalized(text))].filter((part) => part.segment.trim().length > 0)
+    .length;
 
 /** Words too common to prove that a reworded bullet expresses a second fact. */
 const fillerWords = new Set(
@@ -52,7 +58,10 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
         .filter((other) => other !== id)
         .flatMap((other) => [...(factWords.get(other) ?? [])]),
     );
-    if ([...words].some((word) => !otherWords.has(word) && lineWords.has(word))) {
+    const unique = [...words].filter((word) => !otherWords.has(word));
+    const uniqueHits = unique.filter((word) => lineWords.has(word)).length;
+    const needed = Math.min(unique.length, Math.max(2, Math.ceil(unique.length / 2)));
+    if (unique.length > 0 && uniqueHits >= needed) {
       return true;
     }
     const without = draft.factIds.filter((other) => other !== id);
@@ -91,7 +100,7 @@ export function judge(draft: Draft, grounding: Grounding, over: string | null = 
   const checkLength =
     verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');
   const multiSentence =
-    narrowed.part === 'Summary' && sentencesOf(narrowed.text).length > 1
+    narrowed.part === 'Summary' && summarySentenceCount(narrowed.text) > 1
       ? 'Each summary entry holds one sentence.'
       : null;
   const long = checkLength
@@ -125,7 +134,7 @@ export function capSummaryWords(lines: ReadonlyArray<ResumeLine>): ReadonlyArray
   for (const line of lines) {
     if (
       kept.length >= 2 ||
-      sentencesOf(line.text).length > 1 ||
+      summarySentenceCount(line.text) > 1 ||
       lengthProblem(line.text, summaryLength) !== null
     ) {
       continue;
