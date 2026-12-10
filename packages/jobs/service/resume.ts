@@ -195,9 +195,12 @@ export function verdictsOf(answer: typeof CheckAnswer.Type, count: number) {
 }
 
 const summarySegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
-// Keep initials and person titles attached (e.g. "U.S. Navy", "Dr. Smith"), but let
-// company endings such as "Acme Inc. Led hiring." split cleanly as two sentences.
-const summaryKeepTogether = /(?<!\p{L})(?:\p{L}|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc)\.["')\]]*$/iu;
+// Titles like "Dr. Smith" stay attached; initials like "U.S. Navy" stay attached
+// unless the next segment begins a new sentence (e.g. "across the U.S. Led hiring.").
+const titleKeepTogether = /(?<!\p{L})(?:mr|mrs|ms|dr|prof|sr|jr|st|vs)\.["')\]]*$/iu;
+const initialKeepTogether = /(?<!\p{L})(?:\p{L}|etc)\.["')\]]*$/iu;
+const nextSentenceStart =
+  /^(?:[A-Z][a-z]{2,}ed|Led|Built|Cut|Grew|Ran|Drove|Wrote|Made|Set|Won|Met|Held|Kept|Brought|Taught|The|An?|This|That|These|Those|Since|Over|Across|During|Previously|Currently|Experienced|Specializing|Focused|Senior|Staff|Lead|Principal)\b/u;
 
 /** Sentences of a Summary entry or profile field, used identically by fallback selection and caps. */
 export function summarySentencesOf(text: string): ReadonlyArray<string> {
@@ -206,8 +209,15 @@ export function summarySentencesOf(text: string): ReadonlyArray<string> {
   let start = 0;
   for (const { segment, index } of summarySegmenter.segment(clean)) {
     const end = index + segment.length;
-    if (end < clean.length && summaryKeepTogether.test(segment.trimEnd())) {
-      continue;
+    if (end < clean.length) {
+      const trimmed = segment.trimEnd();
+      const rest = clean.slice(end).trimStart();
+      if (
+        titleKeepTogether.test(trimmed) ||
+        (initialKeepTogether.test(trimmed) && !nextSentenceStart.test(rest))
+      ) {
+        continue;
+      }
     }
     const part = clean.slice(start, end).trim();
     if (part) {

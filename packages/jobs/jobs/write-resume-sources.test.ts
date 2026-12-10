@@ -294,11 +294,11 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
   ]);
 });
 
-test('multi-sentence Inc. summaries are refused while U.S. Navy passes, and profile fallback splits headlines cleanly', async () => {
+test('multi-sentence Inc. and U.S. summaries are refused while U.S. Navy passes, and profile fallback splits headlines cleanly', async () => {
   const model = fakeModel();
   const abbrevMulti = 'Built platforms at Acme Inc. Led hiring.';
+  const usMulti = 'Built platforms across the U.S. Led hiring.';
   const usNavy = 'Built tooling for the U.S. Navy.';
-  // Overlong first sentence (>30 words) followed by a two-sentence headline and a short pitch.
   const longFallback =
     'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, and cloud providers every single day. I build payment queues.';
   model.answer(
@@ -306,21 +306,21 @@ test('multi-sentence Inc. summaries are refused while U.S. Navy passes, and prof
     {
       json: {
         slots: [
-          { slotId: 'S1', part: 'Result', text: abbrevMulti },
+          { slotId: 'S1', part: 'Result', text: usMulti },
           { slotId: 'S2', part: 'Action', text: usNavy },
         ],
       },
     },
-    // Sentence 1 has 2 sentences across "Inc." (must refuse); sentence 2 quotes "U.S. Navy." (must pass as 1 sentence).
+    // Sentence 1 has 2 sentences across sentence-final "U.S." (must refuse); sentence 2 quotes "U.S. Navy." (must pass as 1 sentence).
     {
       json: {
         summary: [
-          { text: abbrevMulti, bullets: ['B1'] },
+          { text: usMulti, bullets: ['B1'] },
           { text: usNavy, bullets: ['B2'] },
         ],
       },
     },
-    // Rewrite still cites unknown B99 -> triggers profile fallback, skipping the overlong sentence to pick "I build payment queues.".
+    // Rewrite still cites unknown B99 -> triggers profile fallback, splitting the 2-sentence Acme Inc. headline into its valid first sentence.
     {
       json: {
         summary: [{ text: 'Still citing bad bullet', bullets: ['B99'] }],
@@ -336,9 +336,9 @@ test('multi-sentence Inc. summaries are refused while U.S. Navy passes, and prof
         start: '2021-01',
       });
       yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
-      yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: abbrevMulti });
+      yield* act(addFactServer, { id: 'f1', projectId: 'p1', text: usMulti });
       yield* act(addFactServer, { id: 'f2', projectId: 'p1', text: usNavy });
-      yield* act(editProfileServer, { headline: '', pitch: longFallback });
+      yield* act(editProfileServer, { headline: abbrevMulti, pitch: longFallback });
       yield* act(addJobServer, {
         id: 'j2',
         url: '',
@@ -356,7 +356,7 @@ test('multi-sentence Inc. summaries are refused while U.S. Navy passes, and prof
   );
   expect(String(model.requests[3]?.question)).toContain('Each summary entry holds one sentence.');
   expect(resume?.lines.filter((line) => line.part === 'Summary').map((line) => line.text)).toEqual([
-    'I build payment queues.',
+    'Built platforms at Acme Inc.',
     usNavy,
   ]);
 });
