@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { coverageOf, pointCoverageOf } from '@features/studio/components/resume-coverage';
 import {
   headerOf,
   resumeDocumentOf,
@@ -210,4 +211,48 @@ test('a phone of ten plain digits prints as a US number, and any other stays as 
   expect(phoneOf('(914) 907-3990')).toBe('(914) 907-3990');
   expect(phoneOf('+47 555 0100')).toBe('+47 555 0100');
   expect(phoneOf('+19149073990')).toBe('+19149073990');
+});
+
+test('omitted roles stay out of Summary and coverage offers, and standardTitle alone keeps a role row', () => {
+  const withStandardOnly: ResumeSources = {
+    ...sources,
+    tree: bankTree(
+      [
+        ...sources.tree.roles.map((node) => node.role),
+        { ...role('r-std', '', '', '2017-01', '2018-01'), standardTitle: 'Researcher' },
+      ],
+      sources.tree.roles.flatMap((node) => node.projects.map((item) => item.project)),
+      sources.tree.roles.flatMap((node) => node.projects.flatMap((item) => item.facts)),
+    ),
+  };
+  const sections = resumeSections(
+    [{ part: 'Summary', text: 'Poured drinks for a busy room.', factIds: ['f-pub'] }, ...lines],
+    withStandardOnly,
+  );
+  expect(sections.summary).toEqual([]);
+  expect(sections.roles.map(({ role: shown }) => shown.id)).toContain('r-std');
+
+  const cov = coverageOf(
+    {
+      technologies: [{ key: 'terraform', name: 'Terraform', count: 1, projectIds: ['p-pub'] }],
+      strengths: [{ text: 'Ran bar service', factIds: ['f-pub'] }],
+      gaps: [],
+    },
+    sections,
+    [],
+    withStandardOnly.tree,
+  );
+  expect(cov.items.every((item) => item.offer === null)).toBe(true);
+
+  const pts = pointCoverageOf(
+    {
+      qualifications: [
+        { kind: 'required', text: 'Service experience', status: 'found', factIds: ['f-pub'] },
+      ],
+      duties: [],
+    },
+    sections,
+    withStandardOnly.tree,
+  );
+  expect(pts.items[0]?.offer).toBeNull();
 });

@@ -91,7 +91,9 @@ const isOmittedRole = (role: Role) => role.resumeRole === 'omit';
 
 /** Whether a role names anything, so a row with no bullet still says something. */
 const isNamed = (role: Role) =>
-  [role.employer, role.title, role.legalName ?? ''].some((value) => value.trim() !== '');
+  [role.employer, role.title, role.standardTitle ?? '', role.legalName ?? ''].some(
+    (value) => value.trim() !== '',
+  );
 
 /**
  * The lines that the current bank still supports, in place: Summary lines
@@ -127,12 +129,15 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
       continue;
     }
     const line = currentLine(stored, grounding);
+    if (line.factIds.some((id) => omitted.has(nodeOf.get(id)?.roleId ?? ''))) {
+      continue;
+    }
     if (line.part === 'Summary') {
       summary.push({ index, line });
       continue;
     }
     const project = nodeOf.get(line.factIds[0] ?? '');
-    if (project && !omitted.has(project.roleId)) {
+    if (project) {
       const parent = project.roleId || `project:${project.id}`;
       byParent.set(parent, [...(byParent.get(parent) ?? []), { index, line }]);
     }
@@ -155,7 +160,7 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
       : [],
     projects: [
       ...sources.tree.roles
-        .filter(({ role }) => isSideRole(role))
+        .filter(({ role }) => isSideRole(role) && !isOmittedRole(role))
         .flatMap(withEntries)
         .map(({ role, entries }) => ({
           key: role.id,
