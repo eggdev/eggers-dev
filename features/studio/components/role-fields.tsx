@@ -12,10 +12,23 @@ import {
 import { bankLimits } from '@repo/bank/contract/limits';
 import { isSideRole, roleKindOf } from '@repo/bank/contract/role-kind';
 import { cn } from '@repo/design-system/ui/cn';
+import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { Icon } from '@repo/design-system/ui/icon';
+import { Select } from '@repo/design-system/ui/select';
 import { Switch } from '@repo/design-system/ui/switch';
-import { use, useState } from 'react';
+import { Text } from '@repo/design-system/ui/text';
+import { use, useId, useState } from 'react';
 import { View } from 'react-native';
+
+type ResumeRole = NonNullable<Role['resumeRole']>;
+
+const resumeRoleOptions: ReadonlyArray<{ readonly value: ResumeRole; readonly label: string }> = [
+  { value: '', label: 'Automatic' },
+  { value: 'primary', label: 'Primary (4–5 bullets)' },
+  { value: 'concurrent', label: 'Concurrent (3–4 bullets)' },
+  { value: 'early', label: 'Earlier (1 bullet)' },
+  { value: 'omit', label: 'Leave off resumes' },
+];
 
 /*
  * The fields of a role on its screen. The switch "Side project" makes the
@@ -37,6 +50,7 @@ export type RoleEdit = Partial<
     | 'legalName'
     | 'start'
     | 'end'
+    | 'resumeRole'
   >
 >;
 
@@ -142,10 +156,43 @@ function Website({ role, save }: { readonly role: Role; readonly save: (edit: Ro
   );
 }
 
+function ResumeRoleField({
+  value,
+  save,
+}: {
+  readonly value: ResumeRole;
+  readonly save: (edit: RoleEdit) => void;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const edited = use(FieldEdit);
+  return (
+    <View className="gap-1.5">
+      <FieldLabel htmlFor={id}>On resumes</FieldLabel>
+      <Text variant="caption" tone="subtle" id={hintId}>
+        How much room this role gets on a resume. Automatic decides from its dates.
+      </Text>
+      <Select
+        id={id}
+        value={value}
+        options={resumeRoleOptions}
+        aria-describedby={hintId}
+        onChange={(next) => {
+          const picked = resumeRoleOptions.find((option) => option.value === next);
+          if (picked) {
+            edited?.();
+            save({ resumeRole: picked.value });
+          }
+        }}
+      />
+    </View>
+  );
+}
+
 /**
  * The fields of a role, each saving on its own: the switch "Side project",
  * the employer or the name, the website, the legal name, the title or the
- * owner's part, the standard title, the location and the dates.
+ * owner's part, the standard title, the location, the resume weight and the dates.
  */
 export function RoleFields({
   role,
@@ -223,6 +270,7 @@ export function RoleFields({
             autoComplete="off"
             autoCapitalize="words"
           />
+          <ResumeRoleField value={role.resumeRole ?? ''} save={save} />
         </>
       )}
       <Dates role={role} save={save} />

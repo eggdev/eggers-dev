@@ -20,15 +20,24 @@ const unmarkedBase = 15;
  * tool file. Each one lowers an unmarked fact.
  */
 const trivia = [
-  /local warm benchmark/iu,
+  /local warm benchmark|\b\d+\.\d+\s*ms\b/iu,
   /\bPR #?\d/iu,
-  /first released in v/iu,
+  /first released in v|\bv\d+\.\d+\.\d+\b/iu,
   /\bbetween (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*/iu,
-  /lines (?:removed|added|deleted)/iu,
-  /\.nvmrc/iu,
+  /\b\d+\s+lines\b|lines (?:removed|added|deleted)/iu,
+  /\.nvmrc|\bDockerfiles?\b/iu,
+  /\bNode\s+\d+\s+to\s+(?:Node\s+)?\d+\b/iu,
   /patch releases?/iu,
   /false pass/iu,
+  /fake cursor/iu,
+  /\b\d+\s+merged commits\b/iu,
+  /every \d+ seconds/iu,
+  /\b\d[\d,]*\s*MB\s+heap\b/iu,
+  /\b\d+\s+(?:pytest|jest|unit)\s+tests?\b/iu,
 ];
+
+/** Micro-benchmarks do not qualify for the business/user scale bonus. */
+const microBenchmark = /benchmark|\bms\b/iu;
 
 /** Words of ownership and leadership, which lift an unmarked fact (never bare "users"). */
 const leading =
@@ -37,7 +46,7 @@ const leading =
 const scale =
   /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+%\s*(?:adoption|monthly|weekly|coverage|reduction|increase|faster|improvement)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+%|\b(?:revenue|profit)\b/iu;
 
-/** The score of one fact: its tier when the owner marked one, else the bank's own signals. */
+/** The score of one fact: its tier when the owner marked one, else the bank's own signals. Trivia always demotes outside the tier clamp. */
 export function altitudeOf(fact: Fact, project?: Project): number {
   const { text } = fact;
   let signals = 0;
@@ -46,14 +55,14 @@ export function altitudeOf(fact: Fact, project?: Project): number {
   signals += (project?.partners ?? '').trim() ? 1 : 0;
   signals += fact.source === 'owner' ? 1 : 0;
   signals += leading.test(text) ? 3 : 0;
-  signals += scale.test(text) ? 5 : 0;
+  signals += !microBenchmark.test(text) && scale.test(text) ? 5 : 0;
   signals += /\p{N}/u.test(text) ? 1 : 0;
-  signals -= trivia.filter((pattern) => pattern.test(text)).length * 6;
+  const triviaHits = trivia.filter((pattern) => pattern.test(text)).length;
   const tier = fact.tier ?? '';
   if (tier === '') {
-    return unmarkedBase + signals;
+    return unmarkedBase + signals - triviaHits * 12;
   }
-  return tierScores[tier] + Math.max(-3, Math.min(3, signals)) / 2;
+  return tierScores[tier] + Math.max(-3, Math.min(3, signals)) / 2 - triviaHits * 4;
 }
 
 /** Domain words that name the same kind of work across roles, for the cross-role topic check. */
@@ -102,15 +111,37 @@ export function topicPenalty(topics: ReadonlySet<string>, covered: ReadonlySet<s
   return domain + Math.min(3, tech);
 }
 
+/** Penalty when a role already chose another cluster from the same project or domain topic. */
+export function sameRolePenalty(cluster: Cluster, chosenInRole: ReadonlyArray<Cluster>): number {
+  let penalty = 0;
+  for (const prev of chosenInRole) {
+    if (prev.project === cluster.project) {
+      penalty += 4;
+    }
+    for (const topic of cluster.topics) {
+      if (!topic.startsWith('tech:') && prev.topics.has(topic)) {
+        penalty += 4;
+      }
+    }
+  }
+  return Math.min(8, penalty);
+}
+
 /** Words too common to tie two facts together. */
 const stopWords = new Set(
-  'that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
+  'the and for are was its our his her who how all can did has had not out one two any may new per via off set run get put use that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
     ' ',
   ),
 );
+// Split camelCase so "ScoreStrip" shares "score" and "strip" with "Score Strip".
 const contentWords = (text: string) =>
   new Set(
-    [...text.toLowerCase().matchAll(/\p{L}[\p{L}\p{N}-]{3,}/gu)]
+    [
+      ...text
+        .replaceAll(/([a-z])([A-Z])/gu, '$1 $2')
+        .toLowerCase()
+        .matchAll(/\p{L}[\p{L}\p{N}-]{2,}/gu),
+    ]
       .map(([word]) => word)
       .filter((word) => !stopWords.has(word)),
   );

@@ -21,25 +21,45 @@ const fillerWords = new Set(
   ),
 );
 
+/** Lightweight English suffix stemmer so "coordinating" matches "coordinated" during post-verification narrowing. */
+const stemOf = (word: string) => {
+  if (word.length <= 4) {
+    return word;
+  }
+  return word.replace(/(?:ating|ated|ings?|ions?|ers?|ied|ies|ed|es|s)$/u, '');
+};
+
 const tokensOf = (text: string) =>
   new Set(
     [...text.toLowerCase().matchAll(/\p{L}[\p{L}\p{N}-]{1,}|\p{N}+/gu)]
       .map(([word]) => word)
-      .filter((word) => !fillerWords.has(word)),
+      .filter((word) => !fillerWords.has(word))
+      .map(stemOf)
+      .filter((word) => word.length >= 2),
   );
 
-/**
- * Narrows a multi-fact bullet's cited IDs to the facts its text actually
- * expresses, so quoting or rewording only one fact of a cluster never
- * credits an unexpressed fact for point coverage.
- */
-function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
+/** Before LLM verification, narrow only exact single-fact quotes so reworded multi-fact syntheses keep all sources for the verifier. */
+function quoteNarrowed(draft: Draft, grounding: Grounding): Draft {
   if (draft.part === 'Summary' || draft.factIds.length <= 1) {
     return draft;
   }
   const quoted = draft.factIds.filter((id) => quotesFact(draft.text, [id], grounding.factTexts));
-  if (quoted.length > 0) {
-    return { ...draft, factIds: quoted };
+  return quoted.length > 0 ? { ...draft, factIds: quoted } : draft;
+}
+
+/**
+ * After LLM verification succeeds, narrows a reworded multi-fact bullet's
+ * cited IDs to the facts its text actually expresses (updating its sources
+ * so server and client `basis` agree), preventing unexpressed facts from
+ * falsely crediting point coverage.
+ */
+export function narrowedVerdict(verdict: Judged, grounding: Grounding): Judged {
+  if (verdict.kind !== 'reword') {
+    return verdict;
+  }
+  const { draft } = verdict;
+  if (draft.part === 'Summary' || draft.factIds.length <= 1) {
+    return verdict;
   }
   const lineWords = tokensOf(draft.text);
   const factWords = new Map(
@@ -54,8 +74,7 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
     );
     const unique = [...words].filter((word) => !otherWords.has(word));
     const uniqueHits = unique.filter((word) => lineWords.has(word)).length;
-    const multiUniqueHit =
-      unique.length >= 2 && uniqueHits >= Math.max(2, Math.ceil(unique.length / 2));
+    const multiUniqueHit = uniqueHits >= 2;
     const fullFactHit =
       uniqueHits >= 1 && words.size > 0 && [...words].every((word) => lineWords.has(word));
     if (multiUniqueHit || fullFactHit) {
@@ -65,11 +84,11 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
     const restSources = grounding.sourcesOf({ ...draft, factIds: without });
     return restSources === null || claimProblem(draft.text, restSources) !== null;
   });
+  let narrowedIds: ReadonlyArray<string> | null = null;
   if (kept.length > 0 && kept.length < draft.factIds.length) {
-    return { ...draft, factIds: kept };
-  }
-  if (kept.length === 0) {
-    // No distinguishing token matched: keep only the single best-overlapping fact so a paraphrase
+    narrowedIds = kept;
+  } else if (kept.length === 0) {
+    // No distinguishing stem matched: keep only the single best-overlapping fact so a paraphrase
     // of shared words never falsely credits an unmentioned second fact for point coverage.
     let best = draft.factIds[0];
     let bestScore = -1;
@@ -84,15 +103,20 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
     }
     const singleSources = best ? grounding.sourcesOf({ ...draft, factIds: [best] }) : null;
     if (best && singleSources && claimProblem(draft.text, singleSources) === null) {
-      return { ...draft, factIds: [best] };
+      narrowedIds = [best];
     }
   }
-  return draft;
+  if (!narrowedIds) {
+    return verdict;
+  }
+  const nextDraft: Draft = { ...draft, factIds: narrowedIds };
+  const nextSources = grounding.sourcesOf(nextDraft);
+  return nextSources ? { ...verdict, draft: nextDraft, sources: nextSources } : verdict;
 }
 
 /** The rules of a written line, with the length of a bullet or a summary sentence. */
 export function judge(draft: Draft, grounding: Grounding, over: string | null = null): Judged {
-  const narrowed = narrowedDraft(draft, grounding);
+  const narrowed = quoteNarrowed(draft, grounding);
   const verdict = judged(narrowed, grounding);
   const checkLength =
     verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');

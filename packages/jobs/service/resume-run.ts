@@ -13,7 +13,13 @@ import {
   verdictsOf,
 } from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged, ResumeProfile } from '@repo/jobs/service/resume';
-import { capSummaryWords, judge, pastSummary, wordCount } from '@repo/jobs/service/resume-judge';
+import {
+  capSummaryWords,
+  judge,
+  narrowedVerdict,
+  pastSummary,
+  wordCount,
+} from '@repo/jobs/service/resume-judge';
 import type { PlannedSlot, ResumePlan } from '@repo/jobs/service/resume-plan';
 import {
   decodeSlotAnswer,
@@ -251,7 +257,7 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
         return { verdict: judge(asWritten(slot), grounding), reason: null };
       }
       if (line.reason === null) {
-        return line;
+        return { ...line, verdict: narrowedVerdict(line.verdict, grounding) };
       }
       // Restore the slot's full ranked fact order so fallbackOf always picks its highest-ranked fact.
       return {

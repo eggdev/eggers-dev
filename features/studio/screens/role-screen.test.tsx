@@ -51,8 +51,24 @@ const render = (stored: Role) =>
 test('a job shows the switch off, and every field of an employer', () => {
   const html = render(role);
   expect(html).toContain('Side project');
-  for (const label of ['Employer', 'Legal name', 'Title', 'Standard title', 'Location']) {
+  for (const label of [
+    'Employer',
+    'Legal name',
+    'Title',
+    'Standard title',
+    'Location',
+    'On resumes',
+  ]) {
     expect(html).toContain(`>${label}<`);
+  }
+  for (const option of [
+    'Automatic',
+    'Primary (4–5 bullets)',
+    'Concurrent (3–4 bullets)',
+    'Earlier (1 bullet)',
+    'Leave off resumes',
+  ]) {
+    expect(html).toContain(option);
   }
   expect(html).toContain('I work here now');
   expect(html).toContain('No industry-standard title');
@@ -63,7 +79,7 @@ test('a side project names its fields as one, and hides the fields only an emplo
   for (const label of ['Name', 'Your part', 'Website']) {
     expect(html).toContain(`>${label}<`);
   }
-  for (const label of ['Employer', 'Legal name', 'Standard title', 'Location']) {
+  for (const label of ['Employer', 'Legal name', 'Standard title', 'Location', 'On resumes']) {
     expect(html).not.toContain(`>${label}<`);
   }
   expect(html).toContain('I still work on it');

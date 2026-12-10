@@ -29,7 +29,8 @@ How to write a bullet:
 - Put the outcome first, in the shape "accomplished X, as measured by Y, by doing Z", when the facts hold an outcome and a measure.
 - Use the posting's words for a thing that a fact already says, such as "CI/CD" for a fact's "deploy pipeline". Name a technology of the project only when the bullet is about work that used it.
 - State only what the slot's facts say. Never add a number, a title, a date, an employer, a skill, a technology, a team size or a result. Never round a number, and never work out a new one, such as a percent.
-- Keep every qualifier, cause and attribution as the facts say them: "in a local warm benchmark", "entry point to", "targeting", "helped", "not". Never make the scope bigger: no "scaled", "drove growth" or "created" where the facts say less.
+- Keep every qualifier, subject, cause and attribution as the facts say them: "in a local warm benchmark", "entry point to", "targeting", "helped", "not". Keep the product or team subject when a fact names one (e.g. "PayFlow achieved 90% adoption", "Co-led committee where a team-built workflow cut copy/paste time 80%"): never drop the product name or take personal credit for a coached team's result. Never join two separate facts with "by", "through" or "while" unless one fact states that cause. Never make the scope bigger: no "scaled", "drove growth" or "created" where the facts say less.
+- Omit commit/PR counts, version tags ("first released in v…"), line counts and internal test-double names unless they are the only evidence of the work.
 - Write each slot from its own facts only. Never join facts of two roles, or of a role and a side project, in one bullet: code keeps the facts of each slot.
 - An adjacent point: the facts show work near it, not the point itself. State the near work exactly as the facts say, and never claim the point.
 - A side project is the person's own work, not a job. Never write it as an employer, a job or a title, such as "Worked at" or "Employed by".
@@ -116,10 +117,10 @@ export function editedLine(verdict: Exclude<Judged, { kind: 'refused' }>, ground
 export const checkInstructions = `You check the lines of a resume against their sources. Each line comes with its sources: the facts, the role, the project and the technologies it may use.
 
 Read each line clause by clause. A clause is supported only when a source states it with the same:
-- attribution: who did the work, and for whom;
+- attribution: who did the work and which product or team achieved the result; dropping a product subject such as "PayFlow" or rewriting a coached team's outcome ("One team-built workflow cut…") as direct personal action ("Cut…") adds;
 - qualifiers: words such as "in a local warm benchmark", "entry point to", "targeting", "helped" or "part of" stay;
 - negation: a "not", a "tried to" or a "planned" stays;
-- cause: a line says one thing caused another only when a source says so;
+- cause: a line says one thing caused another—including joining two separate facts with "by", "through" or "while"—only when a source states that link;
 - scope: the same size, reach, team and result, never bigger.
 
 For each line, answer with:

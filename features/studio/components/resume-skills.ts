@@ -1,6 +1,7 @@
 import type { ResumeSections, ResumeSources } from '@features/studio/components/resume-export';
 import { catalog } from '@repo/bank/contract/catalog';
 import type { TechnologyKind } from '@repo/bank/contract/catalog';
+import { findTechnologies } from '@repo/bank/contract/technologies';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { projectsIn } from '@repo/bank/contract/tree';
 
@@ -33,16 +34,45 @@ export function skillsOf(
   const factProject = new Map(
     nodes.flatMap((node) => node.facts.map((fact) => [fact.id, node.project.id] as const)),
   );
-  const shown = new Set(
-    [...sections.roles, ...sections.projects]
+  const shownRoles = new Set(
+    sections.roles
       .flatMap((section) => section.entries)
       .flatMap((entry) => entry.line.factIds.map((id) => factProject.get(id) ?? '')),
+  );
+  const shown = new Set([
+    ...shownRoles,
+    ...sections.projects
+      .flatMap((section) => section.entries)
+      .flatMap((entry) => entry.line.factIds.map((id) => factProject.get(id) ?? '')),
+  ]);
+  const experienceTechs = new Set(
+    technologiesOf(
+      nodes.map((node) => node.project).filter((project) => shownRoles.has(project.id)),
+      sources.tree.roles.map((node) => node.role),
+      sources.technologies,
+    ).map((use) => use.key),
+  );
+  const bulletNamed = new Set(
+    findTechnologies(
+      [...sections.summary, ...sections.roles.flatMap((section) => section.entries)].map(
+        ({ line }) => line.text,
+      ),
+    ).map((match) => match.key),
   );
   const uses = technologiesOf(
     nodes.map((node) => node.project).filter((project) => shown.has(project.id)),
     sources.tree.roles.map((node) => node.role),
     sources.technologies,
   );
+  const tierOf = (key: string) => {
+    if (postingKeys.includes(key)) {
+      return 0;
+    }
+    if (bulletNamed.has(key)) {
+      return 1;
+    }
+    return experienceTechs.has(key) ? 2 : 3;
+  };
   const rank = (key: string) => {
     const at = postingKeys.indexOf(key);
     return at === -1 ? postingKeys.length : at;
@@ -50,7 +80,12 @@ export function skillsOf(
   return uses
     .filter((use) => use.kind !== null || postingKeys.includes(use.key))
     .map((use, position) => ({ use, position }))
-    .toSorted((a, b) => rank(a.use.key) - rank(b.use.key) || a.position - b.position)
+    .toSorted(
+      (a, b) =>
+        tierOf(a.use.key) - tierOf(b.use.key) ||
+        rank(a.use.key) - rank(b.use.key) ||
+        a.position - b.position,
+    )
     .slice(0, skillLimit)
     .map(({ use }) => ({
       key: use.key,

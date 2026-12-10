@@ -115,20 +115,23 @@ const writtenLines = (
     if (bullets.length === 0) {
       return { problem: 'unreadable' as const, lines: [] };
     }
+    const sideBullets = new Set(
+      bullets.flatMap((line, at) => (grounding.placesOf(line.factIds).has('side') ? [at] : [])),
+    );
     const summary = yield* writtenSummary(
       {
         job: target,
+        // Pass only matched strengths (not raw summary/gaps prose) so the model does not echo missing skills or target titles.
         rating: JSON.stringify({
           score: fit.score,
-          summary: fit.summary,
           strengths: fit.strengths.map((strength) => strength.text),
-          gaps: fit.gaps,
         }),
         headline: profile.headline,
         pitch: profile.pitch,
         ...careerOf(bank),
         credentials: credentialsOf(bank),
         bullets,
+        sideBullets,
       },
       grounding,
       profile,
