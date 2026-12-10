@@ -1,7 +1,7 @@
 import { bulletParts, resumeLimits, resumeParts } from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
 import { claimProblem, normalized } from '@repo/jobs/contract/resume-claims';
-import { basisOf, mixProblem, quotesFact } from '@repo/jobs/contract/resume-grounding';
+import { basisOf, mixProblem, quotesFact, sentencesOf } from '@repo/jobs/contract/resume-grounding';
 import type { groundingOf } from '@repo/jobs/contract/resume-grounding';
 import type { BankPrompt } from '@repo/jobs/service/fit';
 import { Schema } from 'effect';
@@ -277,16 +277,9 @@ export function verdictsOf(answer: typeof CheckAnswer.Type, count: number) {
     verdicts.has(line) ? (verdicts.get(line) ?? null) : 'The studio could not check this line.';
 }
 
-/** The sentences of a text, each normalized. */
-const sentencesOf = (text: string) =>
-  normalized(text)
-    .split(/(?<=[.!?])\s+/u)
-    .filter(Boolean);
-
 /**
- * The line that takes the place of a refused one: the first fact it names as
- * the owner wrote it, or for a Summary line, the headline or a sentence of
- * the pitch. One that the resume holds already is skipped.
+ * A refused Summary line can use only a profile sentence. A refused bullet
+ * can use one of its cited facts as written. Skip text the resume already holds.
  */
 export function fallbackOf(
   draft: Draft,
@@ -294,17 +287,17 @@ export function fallbackOf(
   profile: ResumeProfile,
   used: ReadonlySet<string>,
 ): Draft | null {
+  if (draft.part === 'Summary') {
+    const text = [...sentencesOf(profile.headline), ...sentencesOf(profile.pitch)].find(
+      (candidate) => !used.has(candidate),
+    );
+    return text ? { part: 'Summary', text, factIds: [] } : null;
+  }
   for (const id of draft.factIds) {
     const text = normalized(grounding.factTexts.get(id) ?? '');
     if (text && !used.has(text)) {
       return { part: draft.part, text, factIds: [id] };
     }
-  }
-  if (draft.part === 'Summary') {
-    const text = [normalized(profile.headline), ...sentencesOf(profile.pitch)].find(
-      (candidate) => candidate && !used.has(candidate),
-    );
-    return text ? { part: 'Summary', text, factIds: [] } : null;
   }
   return null;
 }
@@ -313,8 +306,8 @@ export function fallbackOf(
  * The stored lines: each line that passed, with the hash of its sources, and
  * in place of each refused one, its fallback with the refusal. `refusalOf`
  * gives the reason the model's check refused a reworded line, or null. A
- * refused line whose fallback the resume holds already gives its refusal to
- * that line, so the owner still sees it.
+ * refused bullet whose fallback the resume holds already gives its refusal
+ * to that bullet, so the owner still sees it.
  */
 export function storedLines(
   lines: ReadonlyArray<Judged>,
@@ -334,6 +327,9 @@ export function storedLines(
     if (fallback) {
       const sources = grounding.sourcesOf(fallback) ?? [];
       keep({ ...fallback, refused, basis: basisOf(sources) });
+      return;
+    }
+    if (draft.part === 'Summary') {
       return;
     }
     const twin = draft.factIds

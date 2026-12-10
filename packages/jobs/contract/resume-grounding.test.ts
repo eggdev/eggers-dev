@@ -10,7 +10,6 @@ import {
   quotesFact,
 } from '@repo/jobs/contract/resume-grounding';
 
-/** Whether `text` quotes `fact`: the start of one of its sentences, cut at a word end. */
 const quotes = (fact: string, text: string) => quotesFact(text, ['f'], new Map([['f', fact]]));
 
 /** Passages that flip the meaning of their fact. No quote may store them. */
@@ -28,22 +27,35 @@ test('a quote that drops the start of its sentence and flips its meaning is no q
   }
 });
 
-test('a quote starts a sentence and stops at a word end', () => {
+test('a quote matches one complete sentence or the full fact, with an optional final period', () => {
   const fact = 'Led the payments team. Cut the backlog by 40 percent! It took a quarter.';
   expect(quotes(fact, 'Led the payments team.')).toBe(true);
-  expect(quotes(fact, 'Cut the backlog by 40 percent! It took a quarter.')).toBe(true);
-  expect(quotes(fact, 'Cut the backlog')).toBe(true);
-  expect(quotes(fact, 'the backlog by 40 percent!')).toBe(false);
+  expect(quotes(fact, 'Led the payments team')).toBe(true);
+  expect(quotes(fact, 'Cut the backlog by 40 percent!')).toBe(true);
+  expect(quotes(fact, 'It took a quarter')).toBe(true);
+  expect(quotes(fact, fact.slice(0, -1))).toBe(true);
+  expect(quotes('Led the payments team', 'Led the payments team.')).toBe(true);
+  expect(quotes(fact, 'Cut the backlog by 40 percent! It took a quarter.')).toBe(false);
+  expect(quotes(fact, 'Cut the backlog')).toBe(false);
   expect(quotes('Tried and failed to grow revenue.', 'Tried and fail')).toBe(false);
+});
+
+test('a quote cannot cut a qualifier from the end of a benchmark result', () => {
+  const fact = 'Reduced query time from 3.3 ms to 0.3 ms in a local warm benchmark.';
+  expect(quotes(fact, 'Reduced query time from 3.3 ms to 0.3 ms')).toBe(false);
+  expect(quotes(fact, 'Reduced query time from 3.3 ms to 0.3 ms.')).toBe(false);
+  expect(quotes('Tuned the API for the U.S. Navy in a lab.', 'Tuned the API for the U.S.')).toBe(
+    false,
+  );
 });
 
 test('numbers in a quote stay whole, with their sign, range, ratio and bound', () => {
   const cases = [
-    ['Shipped to 1/3 of the 30 teams.', 'Shipped to 1/3 of the 30', '3 of the 30'],
-    ['Growth was 10–20% a year.', 'Growth was 10–20%', '20% a year.'],
+    ['Shipped to 1/3 of the 30 teams.', 'Shipped to 1/3 of the 30 teams', '3 of the 30 teams.'],
+    ['Growth was 10–20% a year.', 'Growth was 10–20% a year', '20% a year.'],
     ['The change was −10 percent.', 'The change was −10 percent.', '10 percent.'],
     ['Served 1 999 users.', 'Served 1 999 users.', '999 users.'],
-    ['Kept errors <5% all year.', 'Kept errors <5%', '5% all year.'],
+    ['Kept errors <5% all year.', 'Kept errors <5% all year', '5% all year.'],
     ['Took 0.5 seconds.', 'Took 0.5 seconds.', '5 seconds.'],
   ] as const;
   for (const [fact, whole, cut] of cases) {
@@ -179,26 +191,52 @@ test('the sources of a line are its facts, their rows and confirmed technologies
   expect(sourcesOf({ part: 'Result', factIds: ['gone'] })).toBeNull();
 });
 
-test('a stored line shows while its facts hold it: a quote always, a reworded line while its sources are unchanged', () => {
-  const grounding = groundingOf(bank);
-  const quote = { part: 'Result', text: 'Cut the queue backlog', factIds: ['f1'] } as const;
-  const sources = grounding.sourcesOf(quote) ?? [];
-  const reworded = {
+test('server and client permutations agree on new bases and keep older checked lines grounded', () => {
+  const server = {
+    ...bank,
+    roles: [role, { ...role, id: 'r2' }],
+    projects: [project, { ...project, id: 'p2', roleId: 'r2' }],
+    technologies: [
+      { ...chip, id: 'p1:redis', key: 'redis', name: 'Redis' },
+      { ...chip, createdAt: '2026-11-02T00:00:00.000Z' },
+      { ...chip, id: 'p1:bun', key: 'bun', name: 'Bun', createdAt: '2026-11-03T00:00:00.000Z' },
+    ],
+  };
+  const client = {
+    ...server,
+    roles: server.roles.toReversed(),
+    projects: server.projects.toReversed(),
+    facts: server.facts.toReversed(),
+    technologies: server.technologies.toSorted((a, b) => a.id.localeCompare(b.id)),
+  };
+  const line = {
     part: 'Result',
     text: 'Reduced the PostgreSQL queue backlog by 40%',
     factIds: ['f1'],
-    basis: basisOf(sources),
   } as const;
-  expect(groundedLine(quote, grounding)).toBe(true);
-  expect(groundedLine(reworded, grounding)).toBe(true);
-  expect(groundedLine({ ...reworded, checking: true }, grounding)).toBe(false);
-  expect(groundedLine({ ...reworded, basis: 'other' }, grounding)).toBe(false);
-  expect(groundedLine({ ...quote, factIds: ['f2'] }, grounding)).toBe(false);
-  const changed = groundingOf({
-    ...bank,
-    facts: [fact('f1', 'Cut the queue backlog by 30 percent.')],
-  });
-  expect(groundedLine(reworded, changed)).toBe(false);
+  const onServer = groundingOf(server);
+  const onClient = groundingOf(client);
+  const sources = onServer.sourcesOf(line) ?? [];
+  expect(onClient.sourcesOf(line)).toEqual(sources);
+  expect(basisOf(sources.toReversed())).toBe(basisOf(sources));
+  const canonical = { ...line, basis: basisOf(sources) };
+  // The old hash of the fact, project, Redis, PostgreSQL, Bun, then the role fields.
+  const legacy = { ...line, basis: '1qnyspb' };
+  expect(canonical.basis).not.toBe(legacy.basis);
+  for (const grounding of [onServer, onClient]) {
+    expect(groundedLine(canonical, grounding)).toBe(true);
+    expect(groundedLine(legacy, grounding)).toBe(true);
+    expect(groundedLine({ ...legacy, text: 'Ran the queue on Kubernetes' }, grounding)).toBe(false);
+  }
+  const quote = { ...line, text: 'Cut the queue backlog by 40 percent' };
+  expect(groundedLine(quote, onClient)).toBe(true);
+  expect(groundedLine({ ...quote, text: 'Cut the queue backlog' }, onClient)).toBe(false);
+  expect(groundedLine({ ...quote, factIds: ['f2'] }, onClient)).toBe(false);
+  expect(groundedLine({ ...canonical, checking: true }, onClient)).toBe(false);
+  expect(groundedLine({ ...canonical, basis: 'other' }, onClient)).toBe(false);
+  const changed = groundingOf({ ...client, technologies: [chip] });
+  expect(groundedLine(canonical, changed)).toBe(false);
+  expect(groundedLine(legacy, changed)).toBe(false);
 });
 
 test('a role standard title, legal name and place, a project scope, and the schools and certifications count as sources', () => {

@@ -1,0 +1,59 @@
+import { expect, test } from 'bun:test';
+
+import { claimProblem } from '@repo/jobs/contract/resume-claims';
+
+test('digits inside acronyms and technology names are not standalone amounts', () => {
+  const sources = ['Wrote E2E tests for B2B apps on Kubernetes and Amazon S3.'];
+  expect(claimProblem('Wrote B2B E2E tests on K8s and S3', sources)).toBeNull();
+  expect(claimProblem('Added E2E tests', ['Added tests.'])).toContain('“E2E”');
+  expect(claimProblem('Raised A$5M', ['Raised €5M from investors.'])).toContain('“A$5m”');
+  expect(claimProblem('Raised US$5M', ['Raised €5M from investors.'])).toContain('“US$5m”');
+  for (const amount of ['$5M', '40%', '2x', '80%', '12', '2', '3', '8']) {
+    expect(claimProblem(`Improved by ${amount}`, sources)).toContain(`“${amount.toLowerCase()}”`);
+  }
+});
+
+test('slash-joined words must each be grounded unless the combination is already covered', () => {
+  const sources = [
+    'Built web and mobile apps in TypeScript and React.',
+    'Added retry and quarantine to the deploy pipeline.',
+  ];
+  expect(claimProblem('Built web/mobile apps in TypeScript/React', sources)).toBeNull();
+  expect(claimProblem('Added retry/quarantine to CI/CD', sources)).toBeNull();
+  expect(claimProblem('Built web/desktop apps', sources)).toContain('“web/desktop”');
+  expect(claimProblem('Used retry/deduplication', sources)).toContain('“retry/deduplication”');
+  expect(claimProblem('Used TypeScript/Angular', sources)).toContain('“Angular”');
+});
+
+test('lowercase architect and head may be verbs but titles still need a source', () => {
+  const sources = ['Designed services and led the platform team.'];
+  for (const line of [
+    'Helped to architect the services',
+    'Helped architect a new service',
+    'Can architect our services',
+    'Designed and architected services',
+    'Will head the platform team',
+  ]) {
+    expect(claimProblem(line, sources)).toBeNull();
+  }
+  for (const [line, word] of [
+    ['Systems Architect for services', 'Architect'],
+    ['Cloud Architect for services', 'Architect'],
+    ['Lead Architect for services', 'Architect'],
+    ['Worked as an architect', 'architect'],
+    ['Worked as architect for services', 'architect'],
+    ['Promoted to head engineer', 'head'],
+    ['Promoted to architect role', 'architect'],
+    ['Moved to head platform engineering', 'head'],
+    ['Served as engineer and architect across services', 'architect'],
+    ['Joined as designer and architect leading services', 'architect'],
+    ['Worked as designer and head coach', 'head'],
+    ['Head of platform', 'Head'],
+    ['Led reviews as head of platform', 'head'],
+    ['Worked as a designer and architect', 'architect'],
+    ['Worked as a designer and architect for the team', 'architect'],
+    ['Worked as a co-founder', 'co-founder'],
+  ] as const) {
+    expect(claimProblem(line, sources)).toContain(`“${word}”`);
+  }
+});

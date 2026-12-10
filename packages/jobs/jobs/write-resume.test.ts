@@ -106,7 +106,8 @@ const answer = {
   json: {
     summary: [
       { text: 'Platform engineer who keeps queues fast', facts: [] },
-      { text: 'Platform engineer with 12 years of queue work', facts: [] },
+      { text: 'Platform engineer with 12 years of queue work', facts: ['F1'] },
+      { text: 'Handled 80% of all queue work', facts: ['F1'] },
     ],
     lines: [
       {
@@ -175,6 +176,15 @@ test('saving a rated job writes a checked resume: rewording stays, an added clai
       },
     },
     {
+      part: 'Summary',
+      text: 'I keep queues fast.',
+      factIds: [],
+      refused: {
+        text: 'Handled 80% of all queue work',
+        reason: '“80%” is not in the facts behind this line.',
+      },
+    },
+    {
       part: 'Result',
       text: 'Cut the queue backlog by 40 percent in one quarter.',
       factIds: ['f-backlog'],
@@ -222,6 +232,35 @@ test('a model check that fails refuses each reworded line, and the facts as writ
     reasons.filter((reason) => reason === 'The studio could not check this line.'),
   ).toHaveLength(2);
   expect(result?.lines.every((line) => !line.text.includes('every new hire'))).toBe(true);
+});
+
+test('a refused summary with no profile sentence is dropped even when it cites a valid bullet', async () => {
+  const model = fakeModel();
+  model.answer(
+    rating,
+    {
+      json: {
+        summary: [{ text: 'Cut the backlog across every service', facts: ['F1'] }],
+        lines: [answer.json.lines[0]],
+      },
+    },
+    { json: { checks: [{ line: 1, verdict: 'adds', phrase: 'across every service' }] } },
+  );
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seedBank;
+      yield* addTypedJob('j1');
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
+      yield* runJobs;
+      return yield* readResume;
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  expect(result?.state).toBe('ready');
+  expect(result?.lines.map(({ basis: _basis, ...line }) => line)).toEqual([
+    { part: 'Result', text: answer.json.lines[0]?.text, factIds: ['f-backlog'] },
+  ]);
+  expect(String(model.requests[2]?.question)).toContain('Cut the backlog across every service');
 });
 
 test('a resume is refused before a rating exists', async () => {
