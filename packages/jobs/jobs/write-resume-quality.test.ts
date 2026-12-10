@@ -311,31 +311,31 @@ test('narrowing preserves shared numeric claims, verifies exact kept citations, 
         title: 'Platform Engineer',
         start: '2022-03',
       });
-      yield* act(addProjectServer, { id: 'p-bill', roleId: 'r1', name: 'Billing dashboard' });
+      yield* act(addProjectServer, { id: 'p-1-bill', roleId: 'r1', name: 'Billing dashboard' });
       yield* act(addFactServer, {
-        id: 'f-dispute',
-        projectId: 'p-bill',
+        id: 'f-1-dispute',
+        projectId: 'p-1-bill',
         text: 'Resolved invoice disputes and refunds on the billing dashboard.',
       });
       yield* act(addFactServer, {
-        id: 'f-cust-a',
-        projectId: 'p-bill',
+        id: 'f-2-cust-a',
+        projectId: 'p-1-bill',
         text: 'The billing dashboard served 500 customers across enterprise accounts.',
       });
       yield* act(addFactServer, {
-        id: 'f-cust-b',
-        projectId: 'p-bill',
+        id: 'f-3-cust-b',
+        projectId: 'p-1-bill',
         text: 'Maintained uptime for the billing dashboard serving 500 customers.',
       });
-      yield* act(addProjectServer, { id: 'p-arch', roleId: 'r1', name: 'Ledger archiving' });
+      yield* act(addProjectServer, { id: 'p-2-arch', roleId: 'r1', name: 'Ledger archiving' });
       yield* act(addFactServer, {
-        id: 'f-arch',
-        projectId: 'p-arch',
+        id: 'f-4-arch',
+        projectId: 'p-2-arch',
         text: 'Automated nightly ledger archiving so historical records remained searchable.',
       });
       yield* act(addFactServer, {
-        id: 'f-dr',
-        projectId: 'p-arch',
+        id: 'f-5-dr',
+        projectId: 'p-2-arch',
         text: 'Led the nightly ledger disaster-recovery process beating restoration deadlines.',
       });
       yield* act(addJobServer, {
@@ -364,11 +364,11 @@ test('narrowing preserves shared numeric claims, verifies exact kept citations, 
     'Built billing dashboards for 500 customers.',
   ]);
   const bullets = resume?.lines.filter((line) => line.part !== 'Summary') ?? [];
-  // S1 retains a 500-customer source (f-cust-a) alongside f-dispute so it stays grounded (not hidden by client).
+  // S1 retains a 500-customer source (f-2-cust-a) alongside f-1-dispute so it stays grounded (not hidden by client).
   const billLine = bullets.find((line) => line.text.includes('500 customers'));
-  expect(billLine?.factIds).toEqual(['f-cust-a', 'f-dispute']);
-  // S2 narrows to f-arch only ("beating" did not match "be"), so coveredLines adds f-dr.
+  expect(billLine?.factIds).toEqual(['f-2-cust-a', 'f-1-dispute']);
+  // S2 narrows to f-4-arch only ("beating" did not match "be"), so coveredLines adds f-5-dr.
   const archLine = bullets.find((line) => line.text.includes('nightly ledger archiving process'));
-  expect(archLine?.factIds).toEqual(['f-arch']);
-  expect(bullets.some((line) => line.factIds.includes('f-dr'))).toBe(true);
+  expect(archLine?.factIds).toEqual(['f-4-arch']);
+  expect(bullets.some((line) => line.factIds.includes('f-5-dr'))).toBe(true);
 });
