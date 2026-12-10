@@ -7,9 +7,6 @@ import {
   resumeDocumentOf,
   resumeHeadings,
   resumeSections,
-  roleDetail,
-  roleTitle,
-  skillsOf,
 } from '@features/studio/components/resume-export';
 import type { ResumeEntry, ResumeSources } from '@features/studio/components/resume-export';
 import { HiddenLinesNotice, hiddenLinesOf } from '@features/studio/components/resume-hidden';
@@ -20,6 +17,8 @@ import {
   SameCompanyNote,
 } from '@features/studio/components/resume-parts';
 import { PointsPanel } from '@features/studio/components/resume-points';
+import { roleDetail, roleTitle } from '@features/studio/components/resume-roles';
+import { skillLine, skillsOf } from '@features/studio/components/resume-skills';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { useBudgetUsedUp } from '@features/studio/components/studio-source';
 import { studioPaths } from '@features/studio/gate';
@@ -245,7 +244,7 @@ function ResumeDocument({
                   {roleDetail(role)}
                 </Text>
               </View>
-              {lines(entries, `Lines of ${roleTitle(role)}`)}
+              {entries.length > 0 ? lines(entries, `Lines of ${roleTitle(role)}`) : null}
             </View>
           ))}
         </View>
@@ -271,12 +270,14 @@ function ResumeDocument({
         </View>
       ) : null}
       <CredentialSections document={document} />
-      {skills.length > 0 ? (
+      {document.skills.length > 0 ? (
         <View className="gap-2">
           <Text variant="label">{resumeHeadings.skills}</Text>
-          <Text variant="caption" selectable>
-            {skills.map((skill) => skill.name).join(', ')}
-          </Text>
+          {document.skills.map((group) => (
+            <Text key={group.label} variant="caption" selectable>
+              {skillLine(group)}
+            </Text>
+          ))}
         </View>
       ) : null}
       {edit.refused ? (

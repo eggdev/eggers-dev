@@ -17,6 +17,8 @@ const at = (name: string) => integer(name, { mode: 'timestamp_ms' });
  * `location` is the place of the work or "Remote", and `legal_name` is the
  * employer's name for a resume, where '' means `employer`. `kind` is `job`
  * for work at an employer, or `side` for a side project of the owner's own.
+ * `resume_role` is what a resume does with the role, where '' is not marked
+ * (see `resumeRoles` in `contract/bank.ts`).
  */
 export const bankRoles = sqliteTable(
   'bank_roles',
@@ -32,6 +34,9 @@ export const bankRoles = sqliteTable(
     standardTitle: text('standard_title').notNull().default(''),
     location: text('location').notNull().default(''),
     legalName: text('legal_name').notNull().default(''),
+    resumeRole: text('resume_role', { enum: ['', 'primary', 'concurrent', 'early', 'omit'] })
+      .notNull()
+      .default(''),
     start: text('start').notNull().default(''),
     end: text('end').notNull().default(''),
     private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
@@ -77,7 +82,8 @@ export type ProjectRow = typeof bankProjects.$inferSelect;
 
 /**
  * The facts. Each one belongs to one project. `source` is `owner`, or
- * `agent-stats` for a fact that the agent stats keep.
+ * `agent-stats` for a fact that the agent stats keep. `tier` is the owner's
+ * tier of the fact, where '' is not marked (see `factTiers` in `contract/bank.ts`).
  */
 export const bankFacts = sqliteTable(
   'bank_facts',
@@ -89,6 +95,9 @@ export const bankFacts = sqliteTable(
     source: text('source', { enum: ['owner', 'agent-stats'] })
       .notNull()
       .default('owner'),
+    tier: text('tier', { enum: ['', 'impact', 'architecture', 'implementation', 'ops'] })
+      .notNull()
+      .default(''),
     private: integer('is_private', { mode: 'boolean' }).notNull().default(false),
     createdAt: at('created_at').notNull(),
     updatedAt: at('updated_at').notNull(),

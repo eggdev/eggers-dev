@@ -1,5 +1,6 @@
 import { resumeHeadings } from '@features/studio/components/resume-export';
 import type { ResumeDocument } from '@features/studio/components/resume-export';
+import { skillLine } from '@features/studio/components/resume-skills';
 import { strToU8, zipSync } from 'fflate';
 
 /**
@@ -93,7 +94,7 @@ function paragraphsOf(document: ResumeDocument): ReadonlyArray<Paragraph> {
   }
   if (document.skills.length > 0) {
     heading(resumeHeadings.skills);
-    out.push({ text: document.skills.join(', ') });
+    out.push(...document.skills.map((group) => ({ text: skillLine(group) })));
   }
   return out;
 }

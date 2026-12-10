@@ -1,8 +1,10 @@
+import { datesOf, roleDetail, roleTitle } from '@features/studio/components/resume-roles';
+import { skillGroupsOf, skillLine } from '@features/studio/components/resume-skills';
+import type { ResumeSkill, SkillGroup } from '@features/studio/components/resume-skills';
 import type { ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import type { Credentials } from '@repo/bank/contract/public';
 import { isSideRole } from '@repo/bank/contract/role-kind';
-import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { projectsIn } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
@@ -24,7 +26,7 @@ type Line = Resume['lines'][number];
 
 /** One line of the resume, with its index in the record, which an edit names. */
 export type ResumeEntry = { readonly index: number; readonly line: Line };
-/** The bullets of one job, in the order the resume holds them. */
+/** The bullets of one job, in the order the resume holds them. A job with none is a work-history row. */
 type ResumeRole = { readonly role: Role; readonly entries: ReadonlyArray<ResumeEntry> };
 /**
  * The bullets of one entry under Projects: a side role, by its name, with
@@ -66,23 +68,6 @@ export function groundingFrom({ tree, technologies, profile, credentials }: Resu
   });
 }
 
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** A bank month such as 2021-03 as "Mar 2021". Any other text stays as it is. */
-function monthLabel(value: string): string {
-  const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
-  const name = months[Number(month) - 1];
-  return year && name ? `${name} ${year}` : value;
-}
-
-/** Dates as "Mar 2021 – Jun 2024", or "Mar 2021 – Present" with no end, or "Jun 2018" with only an end. */
-function datesOf(dates: { readonly start: string; readonly end: string }): string {
-  if (!dates.start) {
-    return dates.end ? monthLabel(dates.end) : '';
-  }
-  return `${monthLabel(dates.start)} – ${dates.end ? monthLabel(dates.end) : 'Present'}`;
-}
-
 /** A web address without its scheme and `www.`, as a resume prints it. */
 const shortUrl = (url: string) =>
   url
@@ -101,6 +86,13 @@ function sideDetail(role: Role): string {
     .join(' | ');
 }
 
+/** Whether the owner marked a role to stay off the resume, with its bullets. */
+const isOmittedRole = (role: Role) => role.resumeRole === 'omit';
+
+/** Whether a role names anything, so a row with no bullet still says something. */
+const isNamed = (role: Role) =>
+  [role.employer, role.title, role.legalName ?? ''].some((value) => value.trim() !== '');
+
 /**
  * The lines that the current bank still supports, in place: Summary lines
  * first, then each bullet under the role of the first fact it names, in the
@@ -111,6 +103,12 @@ function sideDetail(role: Role): string {
  * from an older resume are left out, and so are lines whose check has not
  * ended. A line that quotes a stats fact shows the fact's current text
  * (`currentLine`).
+ *
+ * Experience keeps the whole work history: each job, newest first, even one
+ * with no bullet, which shows as its title and detail alone, so the timeline
+ * has no gap. A job the owner marked `omit` stays off, with its bullets, and
+ * so does a blank one with no bullet. A resume with no bullet at all lists
+ * no job, so an unwritten resume shows no hollow Experience.
  */
 export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSources): ResumeSections {
   const grounding = groundingFrom(sources);
@@ -118,6 +116,9 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
     projectsIn(sources.tree).flatMap((node) =>
       node.facts.map((fact) => [fact.id, node.project] as const),
     ),
+  );
+  const omitted = new Set(
+    sources.tree.roles.filter(({ role }) => isOmittedRole(role)).map(({ role }) => role.id),
   );
   const summary: Array<ResumeEntry> = [];
   const byParent = new Map<string, Array<ResumeEntry>>();
@@ -131,7 +132,7 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
       continue;
     }
     const project = nodeOf.get(line.factIds[0] ?? '');
-    if (project) {
+    if (project && !omitted.has(project.roleId)) {
       const parent = project.roleId || `project:${project.id}`;
       byParent.set(parent, [...(byParent.get(parent) ?? []), { index, line }]);
     }
@@ -140,9 +141,18 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
     const entries = byParent.get(role.id);
     return entries ? [{ role, entries }] : [];
   };
+  const anyBullet = byParent.size > 0;
+  const timeline = ({ role }: { readonly role: Role }) => {
+    const entries = byParent.get(role.id) ?? [];
+    return entries.length > 0 || isNamed(role) ? [{ role, entries }] : [];
+  };
   return {
     summary,
-    roles: sources.tree.roles.filter(({ role }) => !isSideRole(role)).flatMap(withEntries),
+    roles: anyBullet
+      ? sources.tree.roles
+          .filter(({ role }) => !isSideRole(role) && !isOmittedRole(role))
+          .flatMap(timeline)
+      : [],
     projects: [
       ...sources.tree.roles
         .filter(({ role }) => isSideRole(role))
@@ -170,53 +180,27 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
   };
 }
 
+/**
+ * A phone number as a resume prints it: ten plain digits as a US number,
+ * such as "(914) 907-3990". Any other text, such as a number written with its
+ * own marks or an international one, stays as typed.
+ */
+function phoneText(phone: string): string {
+  const [, area, exchange, line] = /^(\d{3})(\d{3})(\d{4})$/u.exec(phone.trim()) ?? [];
+  return area && exchange && line ? `(${area}) ${exchange}-${line}` : phone;
+}
+
 /** The name and the contact details from the profile: email, phone, place, then each link. */
 export function headerOf(profile: Profile | undefined) {
   const contact = [
     profile?.email ?? '',
-    profile?.phone ?? '',
+    phoneText(profile?.phone ?? ''),
     profile?.place ?? '',
     ...(profile?.links.map((link) => shortUrl(link.url)) ?? []),
   ]
     .map((value) => value.trim())
     .filter(Boolean);
   return { name: profile?.name.trim() ?? '', contact };
-}
-
-/**
- * The skills of the resume: the confirmed technologies of the projects
- * behind its bullets, the posting's ones first in its order, then the most
- * used. A technology of a project with no bullet stays off, so each skill has
- * evidence in the experience, which Workday needs since it never parses a
- * Skills section (Workday's resume parsing concept page).
- */
-export function skillsOf(
-  sections: ResumeSections,
-  sources: ResumeSources,
-  postingKeys: ReadonlyArray<string>,
-): ReadonlyArray<{ readonly key: string; readonly name: string }> {
-  const nodes = projectsIn(sources.tree);
-  const factProject = new Map(
-    nodes.flatMap((node) => node.facts.map((fact) => [fact.id, node.project.id] as const)),
-  );
-  const shown = new Set(
-    [...sections.roles, ...sections.projects]
-      .flatMap((section) => section.entries)
-      .flatMap((entry) => entry.line.factIds.map((id) => factProject.get(id) ?? '')),
-  );
-  const uses = technologiesOf(
-    nodes.map((node) => node.project).filter((project) => shown.has(project.id)),
-    sources.tree.roles.map((node) => node.role),
-    sources.technologies,
-  );
-  const rank = (key: string) => {
-    const at = postingKeys.indexOf(key);
-    return at === -1 ? postingKeys.length : at;
-  };
-  return uses
-    .map((use, position) => ({ use, position }))
-    .toSorted((a, b) => rank(a.use.key) - rank(b.use.key) || a.position - b.position)
-    .map(({ use }) => ({ key: use.key, name: use.name }));
 }
 
 /** The resume as the exports write it: plain strings in reading order. */
@@ -236,34 +220,8 @@ export type ResumeDocument = {
   }>;
   readonly education: ReadonlyArray<{ readonly school: string; readonly detail: string }>;
   readonly certifications: ReadonlyArray<string>;
-  readonly skills: ReadonlyArray<string>;
+  readonly skills: ReadonlyArray<SkillGroup>;
 };
-
-/**
- * The title of a role on a resume: the industry-standard title, which
- * Microsoft's parser matches on (its transparency page), with the employer's
- * own title after it where the two differ, such as "Senior Software Engineer
- * (Member of Technical Staff)". A role with no standard title shows its own.
- */
-export function roleTitle(role: Role): string {
-  const own = role.title.trim();
-  const standard = (role.standardTitle ?? '').trim();
-  if (!standard) {
-    return own || 'Untitled role';
-  }
-  return own && own.toLowerCase() !== standard.toLowerCase() ? `${standard} (${own})` : standard;
-}
-
-/** The second line of a role: the employer's legal name, or the employer, then the place and the dates. */
-export function roleDetail(role: Role): string {
-  return [
-    (role.legalName ?? '').trim() || role.employer.trim(),
-    (role.location ?? '').trim(),
-    datesOf(role),
-  ]
-    .filter(Boolean)
-    .join(' | ');
-}
 
 /** A month as it sorts, the latest first: no end means now. */
 const sortEnd = (end: string) => end || '9999-12';
@@ -312,7 +270,7 @@ const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) 
 export function resumeDocumentOf(
   profile: Profile | undefined,
   sections: ResumeSections,
-  skills: ReadonlyArray<{ readonly name: string }>,
+  skills: ReadonlyArray<ResumeSkill>,
   credentials: Credentials,
 ): ResumeDocument {
   return {
@@ -330,7 +288,7 @@ export function resumeDocumentOf(
     })),
     education: educationOf(credentials.education),
     certifications: certificationsOf(credentials.certifications),
-    skills: skills.map((skill) => skill.name),
+    skills: skillGroupsOf(skills),
   };
 }
 
@@ -380,7 +338,7 @@ export function resumeText(document: ResumeDocument): string {
     ]),
   );
   section(resumeHeadings.certifications, document.certifications);
-  section(resumeHeadings.skills, document.skills.length > 0 ? [document.skills.join(', ')] : []);
+  section(resumeHeadings.skills, document.skills.map(skillLine));
   return blocks.filter(Boolean).join('\n\n');
 }
 

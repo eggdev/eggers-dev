@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "a08d5b066ec3ceda",
+  "digest": "87838ab1f823ab55",
   "since": "a08d5b066ec3ceda",
   "breaks": [],
   "records": [
@@ -111,6 +111,13 @@
           "kind": "string",
           "min": 0,
           "max": 500
+        },
+        "tier": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "architecture", "impact", "implementation", "ops"]
+          }
         },
         "updatedAt": "string"
       },
@@ -915,6 +922,13 @@
           }
         },
         "private": "boolean",
+        "resumeRole": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "concurrent", "early", "omit", "primary"]
+          }
+        },
         "standardTitle": {
           "kind": "optional",
           "of": {
@@ -1217,6 +1231,13 @@
             "min": 0,
             "max": 500
           }
+        },
+        "tier": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "architecture", "impact", "implementation", "ops"]
+          }
         }
       },
       "waits": "local",
@@ -1353,6 +1374,13 @@
         "private": {
           "kind": "optional",
           "of": "boolean"
+        },
+        "resumeRole": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "concurrent", "early", "omit", "primary"]
+          }
         },
         "standardTitle": {
           "kind": "optional",
@@ -1626,6 +1654,13 @@
           "kind": "string",
           "min": 0,
           "max": 500
+        },
+        "tier": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "architecture", "impact", "implementation", "ops"]
+          }
         }
       },
       "waits": "local",
@@ -1754,6 +1789,13 @@
             "kind": "string",
             "min": 0,
             "max": 120
+          }
+        },
+        "resumeRole": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["", "concurrent", "early", "omit", "primary"]
           }
         },
         "standardTitle": {

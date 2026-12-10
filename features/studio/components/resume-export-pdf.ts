@@ -1,5 +1,6 @@
 import { resumeHeadings } from '@features/studio/components/resume-export';
 import type { ResumeDocument } from '@features/studio/components/resume-export';
+import { skillLine } from '@features/studio/components/resume-skills';
 
 /**
  * The resume as a PDF of text, written from its structure: one column, the
@@ -187,6 +188,11 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
       draw(line, 'regular', 10, page.margin + 14);
     }
   };
+  const paragraphs = (texts: ReadonlyArray<string>) => {
+    for (const text of texts) {
+      paragraph(text, 'regular', 10);
+    }
+  };
   const heading = (text: string) => {
     room(48);
     y -= 10;
@@ -202,9 +208,7 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
   paragraph(document.contact.join('  |  '), 'regular', 9.5, 0, 13);
   if (document.summary.length > 0) {
     heading(resumeHeadings.summary);
-    for (const line of document.summary) {
-      paragraph(line, 'regular', 10);
-    }
+    paragraphs(document.summary);
   }
   if (document.experience.length > 0) {
     heading(resumeHeadings.experience);
@@ -247,13 +251,11 @@ function contentOf(document: ResumeDocument): ReadonlyArray<string> {
   }
   if (document.certifications.length > 0) {
     heading(resumeHeadings.certifications);
-    for (const line of document.certifications) {
-      paragraph(line, 'regular', 10);
-    }
+    paragraphs(document.certifications);
   }
   if (document.skills.length > 0) {
     heading(resumeHeadings.skills);
-    paragraph(document.skills.join(', '), 'regular', 10);
+    paragraphs(document.skills.map(skillLine));
   }
   return pages.map((lines) => lines.join('\n'));
 }

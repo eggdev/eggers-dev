@@ -70,6 +70,7 @@ export const addRoleLocal = localChange(addRole, (draft, input) => {
     standardTitle: input.standardTitle ?? '',
     location: input.location ?? '',
     legalName: input.legalName ?? '',
+    resumeRole: input.resumeRole ?? '',
     start: input.start ?? '',
     end: input.end ?? '',
     private: input.private ?? false,
@@ -90,6 +91,7 @@ export const editRoleLocal = localChange(editRole, (draft, input) => {
       standardTitle: input.standardTitle ?? current.standardTitle ?? '',
       location: input.location ?? current.location ?? '',
       legalName: input.legalName ?? current.legalName ?? '',
+      resumeRole: input.resumeRole ?? current.resumeRole ?? '',
       start: input.start ?? current.start,
       end: input.end ?? current.end,
       updatedAt: input.at,
@@ -149,6 +151,7 @@ export const addFactLocal = localChange(addFact, (draft, input) => {
     id: input.id,
     projectId: input.projectId,
     text: input.text ?? '',
+    tier: input.tier ?? '',
     private: input.private ?? false,
     createdAt: input.at,
     updatedAt: input.at,
@@ -158,7 +161,12 @@ export const addFactLocal = localChange(addFact, (draft, input) => {
 export const editFactLocal = localChange(editFact, (draft, input) => {
   const current = draft.get(factRecord, input.id);
   if (current) {
-    draft.put(factRecord, { ...current, text: input.text, updatedAt: input.at });
+    draft.put(factRecord, {
+      ...current,
+      text: input.text,
+      tier: input.tier ?? current.tier ?? '',
+      updatedAt: input.at,
+    });
   }
 });
 
