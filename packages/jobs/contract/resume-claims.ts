@@ -74,7 +74,7 @@ const magnitudes: Readonly<Record<string, string>> = {
 };
 
 const amount =
-  /([$€£¥]?)(\p{N}+(?:[.,]\p{N}+)*)(?:\s?(thousand|million|billion|percent|times)\b|(k|mm|m|bn|b|x|×|%)(?!\p{L}))?/giu;
+  /(?<![\p{L}\p{N}])([$€£¥]?)(\p{N}+(?:[.,]\p{N}+)*)(?:\s?(thousand|million|billion|percent|times)\b|(k|mm|m|bn|b|x|×|%))?(?![\p{L}\p{N}]|[.,]\p{N})/giu;
 
 /** Each amount of a text as currency, digits and magnitude, such as "$|5|m" for "$5M" or "|40|%" for "40 percent". */
 function amountsOf(text: string): ReadonlyArray<string> {
@@ -156,6 +156,12 @@ const titleWords = new Set([
 ]);
 const months = new Set<string>(monthNames.flat());
 
+/** Lowercase "architect" and "head" can be actions, not job titles. */
+const usesTitleAsVerb = (word: string, line: string, at: number) =>
+  (word === 'architect' || word === 'head') &&
+  /(?:^|\s)(?:to|will|can|and|helped)\s+$/iu.test(line.slice(0, at)) &&
+  /^\s+(?!(?:of|for|at|in|with|on|responsible)\b)\p{L}/iu.test(line.slice(at + word.length));
+
 /** Where each sentence of a line starts: the start, and after a stop, a colon, a semicolon or a dash. */
 const sentenceStart = (text: string, at: number) =>
   at === 0 || /(?:[.!?:;]|\s[–—-])\s+$/u.test(text.slice(0, at));
@@ -176,6 +182,17 @@ function namesSomething(word: string, opensSentence: boolean) {
   const marked = /[\p{N}./+#&]/u.test(word) || /\p{Ll}\p{Lu}/u.test(word);
   const acronym = /^\p{Lu}{2,}s?$/u.test(word);
   return marked || acronym || (/^\p{Lu}/u.test(word) && !opensSentence);
+}
+
+/** Slash compounds need a source for every part. Hyphens alone do not make a name. */
+function needsSource(word: string, opens: boolean, held: (part: string) => boolean) {
+  if (titleWords.has(word.toLowerCase())) {
+    return true;
+  }
+  const slash = word.includes('/');
+  return word
+    .split(/[-/]/u)
+    .some((part, index) => (slash || namesSomething(part, opens && index === 0)) && !held(part));
 }
 
 /** The words of a text, with where each starts. A word keeps inner marks, as "Node.js", "CI/CD" and "C++" do. */
@@ -267,22 +284,19 @@ export function claimProblem(text: string, sources: ReadonlyArray<string>): stri
   }
   const held = (word: string) =>
     covered.has(word.toLowerCase()) ||
-    (monthNames
+    monthNames
       .find((names) => names.some((name) => name === word.toLowerCase()))
-      ?.some((name) => standsIn(source, name)) ??
-      false) ||
+      ?.some((name) => standsIn(source, name)) ||
     standsIn(source, word) ||
     (word.endsWith('s') && standsIn(source, word.slice(0, -1)));
   for (const { word, at } of words(line)) {
     if (amountWords.test(word.toLowerCase()) && !standsIn(source, word)) {
       return `“${word}” is not in the facts behind this line.`;
     }
-    if (held(word)) {
+    if (held(word) || usesTitleAsVerb(word, line, at)) {
       continue;
     }
-    const parts = word.split('-');
-    const opens = sentenceStart(line, at);
-    if (parts.some((part, index) => namesSomething(part, opens && index === 0) && !held(part))) {
+    if (needsSource(word, sentenceStart(line, at), held)) {
       return `“${word}” is not in the facts behind this line.`;
     }
   }

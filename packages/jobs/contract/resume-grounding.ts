@@ -20,67 +20,54 @@ import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume
  * or checked again. A Summary line adds the profile's headline and pitch, and
  * each school and certification. Two rules hold a line:
  *
- * - A quote: the line starts a sentence of a fact it names and stops at a
- *   word end. It states nothing new, so no model checks it.
+ * - A quote: the line matches a whole fact it names or one complete sentence
+ *   of it, with or without a final period. No model checks it.
  * - A reworded line: each number, date, name, title and technology in it
  *   stands in its sources (`claimProblem`), and the model's check finds that
  *   it states nothing they do not. The server runs that check; see
  *   `service/resume.ts`.
  */
 
-const numbers = /[+\-−]?\p{N}+(?:[.,]\p{N}+)*/gu;
+const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+const withoutPeriod = (text: string) => text.replace(/(?<!\.)\.$/u, '');
+// The segmenter may split "the U.S. Navy" or "Acme Inc. North". Leave those
+// ambiguous boundaries to the model so a quote cannot cut off a qualifier.
+const abbreviationEnd =
+  /(?<!\p{L})(?:\p{L}|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|inc|ltd|corp)\.["')\]]*$/iu;
 
-/** Each number of the passage is a whole number of the fact, with its sign. */
-const numbersKept = (fact: string, text: string) => {
-  const known = new Set(fact.match(numbers));
-  return (text.match(numbers) ?? []).every((value) => known.has(value));
-};
-
-/** The passage starts the fact, or starts a sentence of it. */
-const startsSentence = (fact: string, at: number) =>
-  at === 0 || /[.!?]["')\]]* $/u.test(fact.slice(0, at));
-
-/** The passage ends at a word end, and a number at its end is whole: not 1 of "1 999", 10 of "10–20%" or 40 of "40%". */
-function endsCleanly(fact: string, text: string, end: number) {
-  const rest = fact.slice(end);
-  return /\p{N}$/u.test(text) ? !/^(?:\S| \p{N})/u.test(rest) : !/^[\p{L}\p{N}]/u.test(rest);
-}
-
-/** A number that opens the passage is not the tail of a ratio, range, bound or spaced number in the fact. */
-function firstNumberWhole(fact: string, text: string, at: number) {
-  const first = /[+\-−]?\p{N}/u.exec(text);
-  if (first?.index !== 0) {
-    return true;
+/** The normalized sentences of a text, without cuts at likely abbreviations. */
+export function sentencesOf(text: string): ReadonlyArray<string> {
+  const fact = normalized(text);
+  const sentences: Array<string> = [];
+  let start = 0;
+  for (const { segment, index } of sentenceSegmenter.segment(fact)) {
+    const end = index + segment.length;
+    if (end < fact.length && abbreviationEnd.test(segment.trimEnd())) {
+      continue;
+    }
+    sentences.push(fact.slice(start, end).trim());
+    start = end;
   }
-  const before = fact[at + first.index - 1] ?? '';
-  const twoBefore = fact[at + first.index - 2] ?? '';
-  return !/[/–−<>~≤≥+-]/u.test(before) && !(before === ' ' && /\p{N}/u.test(twoBefore));
+  return sentences;
 }
 
-/** Whether `text` starts a sentence of `fact` and stops at a word end. Both are normalized. */
 function quoteOf(fact: string, text: string) {
-  if (!text || !numbersKept(fact, text)) {
+  if (!text || !fact.includes(text)) {
     return false;
   }
-  for (let at = fact.indexOf(text); at >= 0; at = fact.indexOf(text, at + 1)) {
-    if (
-      startsSentence(fact, at) &&
-      firstNumberWhole(fact, text, at) &&
-      endsCleanly(fact, text, at + text.length)
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return (
+    withoutPeriod(fact) === text ||
+    sentencesOf(fact).some((sentence) => withoutPeriod(sentence) === text)
+  );
 }
 
-/** Whether the text quotes a fact that the line names: the start of one of its sentences. */
+/** Whether the text quotes a whole cited fact or one of its complete sentences. */
 export function quotesFact(
   text: string,
   factIds: ReadonlyArray<string>,
   facts: ReadonlyMap<string, string>,
 ): boolean {
-  const said = normalized(text);
+  const said = withoutPeriod(normalized(text));
   return factIds.some((id) => quoteOf(normalized(facts.get(id) ?? ''), said));
 }
 
@@ -110,6 +97,16 @@ function monthWords(value: string): ReadonlyArray<string> {
 export const sideSource = (name: string) =>
   `${name.trim() || 'This'} is a side project of the person's own, not an employer or a job.`;
 
+/** FNV-1a, 32 bits. Older lines hashed the sources without sorting. */
+function hashSources(sources: ReadonlyArray<string>): string {
+  let hash = 0x81_1c_9d_c5;
+  for (const char of sources.join('\n')) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01_00_01_93) >>> 0;
+  }
+  return hash.toString(36).slice(0, resumeLimits.basis);
+}
+
 /** Where the project of a fact belongs: a job, a side project, or no role. */
 export type FactPlace = 'job' | 'side' | 'none';
 
@@ -126,12 +123,15 @@ export function groundingOf(bank: GroundingBank) {
   const factTexts = new Map(bank.facts.map((fact) => [fact.id, fact.text]));
   const projects = new Map(bank.projects.map((project) => [project.id, project]));
   const roles = new Map(bank.roles.map((role) => [role.id, role]));
-  const rowsOf = (project: Project | undefined): ReadonlyArray<string> => {
+  const rowsOf = (
+    project: Project | undefined,
+    chips: ReadonlyArray<ProjectTechnology>,
+  ): ReadonlyArray<string> => {
     if (!project) {
       return [];
     }
     const role = roles.get(project.roleId);
-    const technologies = bank.technologies.filter(
+    const technologies = chips.filter(
       (chip) => chip.projectId === project.id && chip.status === 'confirmed',
     );
     return [
@@ -165,7 +165,10 @@ export function groundingOf(bank: GroundingBank) {
     ]),
     ...(bank.certifications ?? []).flatMap((item) => [item.name, item.issuer, item.year]),
   ];
-  const sourcesOf = (line: Pick<ResumeLine, 'part' | 'factIds'>): ReadonlyArray<string> | null => {
+  const sourceTexts = (
+    line: Pick<ResumeLine, 'part' | 'factIds'>,
+    chips: ReadonlyArray<ProjectTechnology>,
+  ): ReadonlyArray<string> | null => {
     const cited = [...new Set(line.factIds)].map((id) => facts.get(id));
     if (
       cited.some((fact) => fact === undefined) ||
@@ -174,11 +177,29 @@ export function groundingOf(bank: GroundingBank) {
       return null;
     }
     const texts = cited.flatMap((fact) =>
-      fact ? [fact.text, ...rowsOf(projects.get(fact.projectId))] : [],
+      fact ? [fact.text, ...rowsOf(projects.get(fact.projectId), chips)] : [],
     );
     const profile =
       line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch, ...credentials] : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
+  };
+  const sourcesOf = (line: Pick<ResumeLine, 'part' | 'factIds'>) =>
+    sourceTexts(line, bank.technologies)?.toSorted() ?? null;
+  const matchesLegacyBasis = (line: ResumeLine) => {
+    if (!line.basis) {
+      return false;
+    }
+    // Older lines hashed sources in bank order. SQLite's project index reads
+    // chips in insertion order within each project, which IndexedDB may not
+    // preserve. Try that order by creation time as well as the raw order.
+    const matches = (chips: ReadonlyArray<ProjectTechnology>) => {
+      const legacy = sourceTexts(line, chips);
+      return legacy !== null && line.basis === hashSources(legacy);
+    };
+    return (
+      matches(bank.technologies) ||
+      matches(bank.technologies.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)))
+    );
   };
   /** Where each cited fact belongs, by its role; a fact not in the bank is left out. */
   const placesOf = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>
@@ -219,7 +240,7 @@ export function groundingOf(bank: GroundingBank) {
       .find((cited) => cited && isStatsFact(cited) && statsShapeOf(cited.text) === shape);
     return fact?.text ?? null;
   };
-  return { factTexts, sourcesOf, placesOf, parentsOf, followedFact };
+  return { factTexts, sourcesOf, placesOf, parentsOf, followedFact, matchesLegacyBasis };
 }
 
 /** The refusal of a line that cites work at an employer and a side project together. */
@@ -250,14 +271,9 @@ export function mixProblem(
     : null;
 }
 
-/** A short, stable hash of the sources, so a stored line can tell that its sources changed. FNV-1a, 32 bits. */
+/** A short, order-independent hash, so a stored line can tell that its sources changed. */
 export function basisOf(sources: ReadonlyArray<string>): string {
-  let hash = 0x81_1c_9d_c5;
-  for (const char of sources.join('\n')) {
-    hash ^= char.codePointAt(0) ?? 0;
-    hash = Math.imul(hash, 0x01_00_01_93) >>> 0;
-  }
-  return hash.toString(36).slice(0, resumeLimits.basis);
+  return hashSources(sources.toSorted());
 }
 
 /**
@@ -281,7 +297,10 @@ export function groundedLine(line: ResumeLine, grounding: ReturnType<typeof grou
   ) {
     return true;
   }
-  return line.basis === basisOf(sources) && claimProblem(line.text, sources) === null;
+  return (
+    (line.basis === basisOf(sources) || grounding.matchesLegacyBasis(line)) &&
+    claimProblem(line.text, sources) === null
+  );
 }
 
 /**

@@ -7,14 +7,14 @@ holds: nothing invents a number, a title, a date or an employer. This page is
 how the check holds both. The journey is
 [the owner gets a resume](./owner-gets-a-resume.md).
 
-| Question               | Answer                                                               |
-| ---------------------- | -------------------------------------------------------------------- |
-| What it holds          | Each resume line, written by the model or by the owner               |
-| Against what           | The facts the line names, their roles and projects, and the profile  |
-| When                   | Before a written resume is complete, and on each edit                |
-| Where it runs          | On the server; the screen runs the rules again on the current bank   |
-| What a refusal becomes | The fact as the owner wrote it, with the refused text and the reason |
-| Proves                 | Hard invariant 4, with `nothing-invented` and the tests named below  |
+| Question               | Answer                                                                            |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| What it holds          | Each resume line, written by the model or by the owner                            |
+| Against what           | The facts the line names, their roles and projects, and the profile               |
+| When                   | Before a written resume is complete, and on each edit                             |
+| Where it runs          | On the server; the screen runs the rules again on the current bank                |
+| What a refusal becomes | A cited fact for a bullet or an unused profile sentence for Summary, if available |
+| Proves                 | Hard invariant 4, with `nothing-invented` and the tests named below               |
 
 ## Sources
 
@@ -34,17 +34,20 @@ from the same records.
 
 ## Three gates
 
-1. **Quote.** A line that starts a sentence of a fact it names and stops at a
-   word end states nothing new. It passes without a model. Numbers stay
-   whole, with their sign, range, ratio and bound, so "Did not lead" never
-   becomes "lead" and 40 never comes out of "40%".
+1. **Quote.** A line that matches a whole cited fact or one complete
+   sentence of it passes without a model. A final period is optional.
+   A sentence fragment cannot use this shortcut, even if it only drops
+   a trailing qualifier.
 2. **Rules.** `claimProblem` in `contract/resume-claims.ts` refuses a reworded line when any of these is not
    in its sources: an amount (digits with their currency and magnitude, so
    "$1.2M" matches "$1.2 million" and "40%" matches "40 percent"), a spelled
    number or a word such as "doubled", a catalog technology (its spellings
    match, so "Postgres" stands for "PostgreSQL"; a related product does not,
    so a fact about AKS never lets a line say EKS or Kubernetes), a proper noun, acronym,
-   capitalized month or title word. A posting's term for something the
+   capitalized month or title word. Digits inside names such as "E2E" do not
+   count as amounts. Slash-joined terms can use individually grounded words,
+   and lowercase verbs such as "to architect" do not claim a title.
+   A posting's term for something the
    sources already say passes through a short list of the same things, such
    as "CI/CD" for "deploy pipeline". The reason names the word.
 3. **Model.** Every reworded line that passes the rules goes to one call of
@@ -59,12 +62,12 @@ claim.
 
 ## Refusal
 
-`storedLines` in `packages/jobs/service/resume.ts` puts the first fact a
-refused line names, as the owner wrote it, in its place, with `refused`:
-the text and the reason. A refused Summary line falls back to the headline
-or a sentence of the pitch. A line that names a fact the bank lacks has
-nothing to fall back to and is dropped. A run writes the lines only when the
-bank and the profile did not change since it read them.
+`storedLines` in `packages/jobs/service/resume.ts` replaces a refused
+bullet with a cited fact as written, carrying the refused text and reason.
+A refused Summary line uses an unused sentence from the profile's headline
+or pitch, never a cited project fact. If no profile sentence is available,
+the Summary line is dropped without marking a bullet as refused. A run
+writes the lines only when the bank and profile have not changed.
 
 The same fallback fills a backed point of the posting that no kept line
 answers: `coveredLines` adds its strongest fact as the owner wrote it, so it
@@ -87,12 +90,14 @@ from fact F#" and "Add line from fact F#" under every point work.
 ## On the screen
 
 Each stored line keeps `basis`, a hash of the sources it was checked
-against. The screen shows a reworded line only while its sources hash the
-same and still hold its claims. A quote shows while it still quotes. A line
+against. New hashes sort the sources so SQLite and IndexedDB agree even
+when they return rows in different orders. The screen also accepts a
+matching older, unsorted hash. In either case the sources must still hold
+the line's claims. A quote shows while it still quotes. A line
 that is `checking` shows only as "Checking…" and is left out of every
 export. `mixProblem` holds which facts may share a line. A line that cites a
 job's fact and a side project's fact together is refused (`mixesSideAndJob`)
-when it is written or edited, and its first fact as written takes its place.
+when it is written or edited. A refused bullet falls back to a cited fact.
 A bullet that cites facts of two roles, or of a role and a project of no
 role, is refused the same way (`mixesParents`): the resume puts a bullet
 under the parent of its first fact, so the other role's work would read as

@@ -90,7 +90,11 @@ test('a reworded line about a role goes stale when the role turns into a side pr
   };
   expect(groundedLine(sideLine, groundingOf(asSide))).toBe(true);
   expect(groundedLine(sideLine, groundingOf(asJob))).toBe(false);
-  const quote: ResumeLine = { part: 'Action', text: 'Built a scheduler', factIds: ['f-orbit'] };
+  const quote: ResumeLine = {
+    part: 'Action',
+    text: 'Built a scheduler that runs 900 jobs a day.',
+    factIds: ['f-orbit'],
+  };
   expect(groundedLine(quote, groundingOf(asJob))).toBe(true);
   expect(groundedLine(quote, groundingOf(asSide))).toBe(true);
 });

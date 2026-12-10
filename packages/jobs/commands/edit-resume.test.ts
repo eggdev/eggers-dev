@@ -89,7 +89,8 @@ test('a quote of a fact is saved at once, with normalized text, its quoted facts
       yield* act(editResumeServer, {
         id: 'j1',
         index: 1,
-        text: '  Wrote the   on-call guide ',
+        text: '  Wrote the   on-call guide that new engineers use ',
+        factIds: ['f-backlog', 'f-guide'],
         at: nextAt(),
       });
       return yield* readResume;
@@ -102,7 +103,7 @@ test('a quote of a fact is saved at once, with normalized text, its quoted facts
   });
   expect(result?.lines[1]).toMatchObject({
     part: 'Action',
-    text: 'Wrote the on-call guide',
+    text: 'Wrote the on-call guide that new engineers use',
     factIds: ['f-guide'],
   });
   expect(result?.lines[1]?.basis).toMatch(/^[0-9a-z]+$/u);
