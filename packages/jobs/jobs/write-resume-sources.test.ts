@@ -297,7 +297,7 @@ test('an unknown summary bullet triggers repair, and summary quotes and profile 
 test('multi-sentence Inc. and U.S. summaries are refused while U.S. Navy passes, and profile fallback splits headlines cleanly', async () => {
   const model = fakeModel();
   const abbrevMulti = 'Built platforms at Acme Inc. Led hiring.';
-  const usMulti = 'Built platforms across the U.S. Led hiring.';
+  const usMulti = 'Built platforms across the U.S. Oversaw hiring.';
   const usNavy = 'Built tooling for the U.S. Navy.';
   const longFallback =
     'Platform engineer building resilient payment queues, distributed retries, observability pipelines, incident playbooks, deployment tooling, capacity models, release checks, and database migrations for high-throughput teams across multiple regions, availability zones, and cloud providers every single day. I build payment queues.';

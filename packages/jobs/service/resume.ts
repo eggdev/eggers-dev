@@ -195,12 +195,11 @@ export function verdictsOf(answer: typeof CheckAnswer.Type, count: number) {
 }
 
 const summarySegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
-// Titles like "Dr. Smith" stay attached; initials like "U.S. Navy" stay attached
-// unless the next segment begins a new sentence (e.g. "across the U.S. Led hiring.").
+// Titles like "Dr. Smith" stay attached; initials like "U.S." stay attached only when
+// followed by a proper-noun continuation ("U.S. Navy.", "U.S. Air Force", "U.S. Department of Defense").
 const titleKeepTogether = /(?<!\p{L})(?:mr|mrs|ms|dr|prof|sr|jr|st|vs)\.["')\]]*$/iu;
-const initialKeepTogether = /(?<!\p{L})(?:\p{L}|etc)\.["')\]]*$/iu;
-const nextSentenceStart =
-  /^(?:[A-Z][a-z]{2,}ed|Led|Built|Cut|Grew|Ran|Drove|Wrote|Made|Set|Won|Met|Held|Kept|Brought|Taught|The|An?|This|That|These|Those|Since|Over|Across|During|Previously|Currently|Experienced|Specializing|Focused|Senior|Staff|Lead|Principal)\b/u;
+const initialKeepTogether = /(?<!\p{L})\p{L}\.["')\]]*$/u;
+const properNounContinuation = /^[A-Z][\p{L}-]+(?:[.!?]?$|\s+(?:of\s+)?[A-Z])/u;
 
 /** Sentences of a Summary entry or profile field, used identically by fallback selection and caps. */
 export function summarySentencesOf(text: string): ReadonlyArray<string> {
@@ -214,7 +213,7 @@ export function summarySentencesOf(text: string): ReadonlyArray<string> {
       const rest = clean.slice(end).trimStart();
       if (
         titleKeepTogether.test(trimmed) ||
-        (initialKeepTogether.test(trimmed) && !nextSentenceStart.test(rest))
+        (initialKeepTogether.test(trimmed) && properNounContinuation.test(rest))
       ) {
         continue;
       }
