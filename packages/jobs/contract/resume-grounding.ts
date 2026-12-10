@@ -33,7 +33,7 @@ const withoutPeriod = (text: string) => text.replace(/(?<!\.)\.$/u, '');
 // The segmenter may split "the U.S. Navy" or "Acme Inc. North". Leave those
 // ambiguous boundaries to the model so a quote cannot cut off a qualifier.
 const abbreviationEnd =
-  /(?<!\p{L})(?:\p{L}|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|inc|ltd|corp)\.["')\]]*$/iu;
+  /(?<!\p{L})(?:\p{L}|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|co|inc|ltd|corp)\.["')\]]*$/iu;
 
 /** The normalized sentences of a text, without cuts at likely abbreviations. */
 export function sentencesOf(text: string): ReadonlyArray<string> {
@@ -183,6 +183,9 @@ export function groundingOf(bank: GroundingBank) {
       line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch, ...credentials] : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
   };
+  const technologiesByCreation = bank.technologies.toSorted((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
   const sourcesOf = (line: Pick<ResumeLine, 'part' | 'factIds'>) =>
     sourceTexts(line, bank.technologies)?.toSorted() ?? null;
   const matchesLegacyBasis = (line: ResumeLine) => {
@@ -196,10 +199,7 @@ export function groundingOf(bank: GroundingBank) {
       const legacy = sourceTexts(line, chips);
       return legacy !== null && line.basis === hashSources(legacy);
     };
-    return (
-      matches(bank.technologies) ||
-      matches(bank.technologies.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)))
-    );
+    return matches(bank.technologies) || matches(technologiesByCreation);
   };
   /** Where each cited fact belongs, by its role; a fact not in the bank is left out. */
   const placesOf = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>

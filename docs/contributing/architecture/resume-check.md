@@ -46,7 +46,7 @@ from the same records.
    so a fact about AKS never lets a line say EKS or Kubernetes), a proper noun, acronym,
    capitalized month or title word. Digits inside names such as "E2E" do not
    count as amounts. Slash-joined terms can use individually grounded words,
-   and lowercase verbs such as "to architect" do not claim a title.
+   and lowercase verb phrases such as "to architect the …" do not claim a title.
    A posting's term for something the
    sources already say passes through a short list of the same things, such
    as "CI/CD" for "deploy pipeline". The reason names the word.

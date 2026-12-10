@@ -74,13 +74,13 @@ const magnitudes: Readonly<Record<string, string>> = {
 };
 
 const amount =
-  /(?<![\p{L}\p{N}])([$€£¥]?)(\p{N}+(?:[.,]\p{N}+)*)(?:\s?(thousand|million|billion|percent|times)\b|(k|mm|m|bn|b|x|×|%))?(?![\p{L}\p{N}]|[.,]\p{N})/giu;
+  /(?<![\p{L}\p{N}])((?:[A-Z]{1,3})?[$€£¥])?(\p{N}+(?:[.,]\p{N}+)*)(?:\s?(thousand|million|billion|percent|times)\b|(k|mm|m|bn|b|x|×|%))?(?![\p{L}\p{N}]|[.,]\p{N})/giu;
 
 /** Each amount of a text as currency, digits and magnitude, such as "$|5|m" for "$5M" or "|40|%" for "40 percent". */
 function amountsOf(text: string): ReadonlyArray<string> {
   const found = [...text.matchAll(amount)].map(([, currency = '', digits = '', word, mark]) => {
     const unit = magnitudes[(word ?? mark ?? '').toLowerCase()] ?? '';
-    return `${currency}|${digits.replaceAll(',', '')}|${unit}`;
+    return `${currency.toUpperCase()}|${digits.replaceAll(',', '')}|${unit}`;
   });
   const spelled = [...text.toLowerCase().matchAll(/\p{L}+/gu)].flatMap(([word]) => {
     const digits = numberWords[word];
@@ -156,11 +156,11 @@ const titleWords = new Set([
 ]);
 const months = new Set<string>(monthNames.flat());
 
-/** Lowercase "architect" and "head" can be actions, not job titles. */
+/** Lowercase "architect" and "head" may be verbs only before an object determiner, never as job titles. */
 const usesTitleAsVerb = (word: string, line: string, at: number) =>
   (word === 'architect' || word === 'head') &&
-  /(?:^|\s)(?:to|will|can|and|helped)\s+$/iu.test(line.slice(0, at)) &&
-  /^\s+(?!(?:of|for|at|in|with|on|responsible)\b)\p{L}/iu.test(line.slice(at + word.length));
+  /(?:^|\s)(?:to|will|can|helped)\s+$/iu.test(line.slice(0, at)) &&
+  /^\s+(?:the|a|an|our|their|its|this|that|these|those|new)\b/iu.test(line.slice(at + word.length));
 
 /** Where each sentence of a line starts: the start, and after a stop, a colon, a semicolon or a dash. */
 const sentenceStart = (text: string, at: number) =>
