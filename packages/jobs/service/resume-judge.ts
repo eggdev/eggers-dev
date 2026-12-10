@@ -16,17 +16,25 @@ const summaryWords = 45;
 
 /** Words too common to prove that a reworded bullet expresses a second fact. */
 const fillerWords = new Set(
-  'to of in on at by for and the was are its our his her who how all can did has had not out one two any may new per via off set run get put use that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
+  'to of in on at by for and the was are be its our his her who how all can did has had not out one two any may new per via off set run get put use that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
     ' ',
   ),
 );
 
-/** Lightweight English suffix stemmer so "coordinating" matches "coordinated" during post-verification narrowing. */
+/**
+ * Lightweight English suffix stemmer so inflections like "coordinating" and
+ * "coordinated" share a stem without collapsing short words ("beating" -> "be").
+ */
 const stemOf = (word: string) => {
   if (word.length <= 4) {
     return word;
   }
-  return word.replace(/(?:ating|ated|ings?|ions?|ers?|ied|ies|ed|es|s)$/u, '');
+  const verb = word.replace(/(?:ating|ated)$/u, '');
+  if (verb !== word && verb.length >= 3) {
+    return verb;
+  }
+  const stem = word.replace(/(?:ings?|ions?|ers?|ied|ies|ed|es|s)$/u, '');
+  return stem.length >= 3 ? stem : word;
 };
 
 const tokensOf = (text: string) =>
@@ -35,31 +43,47 @@ const tokensOf = (text: string) =>
       .map(([word]) => word)
       .filter((word) => !fillerWords.has(word))
       .map(stemOf)
-      .filter((word) => word.length >= 2),
+      .filter((word) => word.length >= 3 && !fillerWords.has(word)),
   );
 
-/** Before LLM verification, narrow only exact single-fact quotes so reworded multi-fact syntheses keep all sources for the verifier. */
-function quoteNarrowed(draft: Draft, grounding: Grounding): Draft {
+/** Restores dropped facts in order if removing several together drops a shared claim. */
+function completeCitations(
+  draft: Draft,
+  candidate: ReadonlyArray<string>,
+  grounding: Grounding,
+): ReadonlyArray<string> {
+  const chosen = [...candidate];
+  const valid = (factIds: ReadonlyArray<string>) => {
+    const sources = grounding.sourcesOf({ ...draft, factIds });
+    return sources !== null && claimProblem(draft.text, sources) === null;
+  };
+  if (valid(chosen)) {
+    return chosen;
+  }
+  for (const id of draft.factIds) {
+    if (chosen.includes(id)) {
+      continue;
+    }
+    chosen.push(id);
+    if (valid(chosen)) {
+      return draft.factIds.filter((factId) => chosen.includes(factId));
+    }
+  }
+  return draft.factIds;
+}
+
+/**
+ * Narrows a multi-fact bullet's cited IDs to the facts its text actually
+ * expresses before LLM verification, so the verifier always checks the exact
+ * stored sources and an unexpressed fact never credits point coverage.
+ */
+function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
   if (draft.part === 'Summary' || draft.factIds.length <= 1) {
     return draft;
   }
   const quoted = draft.factIds.filter((id) => quotesFact(draft.text, [id], grounding.factTexts));
-  return quoted.length > 0 ? { ...draft, factIds: quoted } : draft;
-}
-
-/**
- * After LLM verification succeeds, narrows a reworded multi-fact bullet's
- * cited IDs to the facts its text actually expresses (updating its sources
- * so server and client `basis` agree), preventing unexpressed facts from
- * falsely crediting point coverage.
- */
-export function narrowedVerdict(verdict: Judged, grounding: Grounding): Judged {
-  if (verdict.kind !== 'reword') {
-    return verdict;
-  }
-  const { draft } = verdict;
-  if (draft.part === 'Summary' || draft.factIds.length <= 1) {
-    return verdict;
+  if (quoted.length > 0) {
+    return { ...draft, factIds: quoted };
   }
   const lineWords = tokensOf(draft.text);
   const factWords = new Map(
@@ -84,9 +108,9 @@ export function narrowedVerdict(verdict: Judged, grounding: Grounding): Judged {
     const restSources = grounding.sourcesOf({ ...draft, factIds: without });
     return restSources === null || claimProblem(draft.text, restSources) !== null;
   });
-  let narrowedIds: ReadonlyArray<string> | null = null;
+  let candidate: ReadonlyArray<string> | null = null;
   if (kept.length > 0 && kept.length < draft.factIds.length) {
-    narrowedIds = kept;
+    candidate = kept;
   } else if (kept.length === 0) {
     // No distinguishing stem matched: keep only the single best-overlapping fact so a paraphrase
     // of shared words never falsely credits an unmentioned second fact for point coverage.
@@ -101,22 +125,20 @@ export function narrowedVerdict(verdict: Judged, grounding: Grounding): Judged {
         bestScore = score;
       }
     }
-    const singleSources = best ? grounding.sourcesOf({ ...draft, factIds: [best] }) : null;
-    if (best && singleSources && claimProblem(draft.text, singleSources) === null) {
-      narrowedIds = [best];
+    if (best) {
+      candidate = [best];
     }
   }
-  if (!narrowedIds) {
-    return verdict;
+  if (!candidate) {
+    return draft;
   }
-  const nextDraft: Draft = { ...draft, factIds: narrowedIds };
-  const nextSources = grounding.sourcesOf(nextDraft);
-  return nextSources ? { ...verdict, draft: nextDraft, sources: nextSources } : verdict;
+  const complete = completeCitations(draft, candidate, grounding);
+  return complete.length < draft.factIds.length ? { ...draft, factIds: complete } : draft;
 }
 
 /** The rules of a written line, with the length of a bullet or a summary sentence. */
 export function judge(draft: Draft, grounding: Grounding, over: string | null = null): Judged {
-  const narrowed = quoteNarrowed(draft, grounding);
+  const narrowed = narrowedDraft(draft, grounding);
   const verdict = judged(narrowed, grounding);
   const checkLength =
     verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');

@@ -37,7 +37,7 @@ How to write a bullet:
 - Write no heading, date, name or contact detail. The studio adds them from the bank.
 - A slot that comes with a refusal was refused once: write it again so that it fixes the refusal, from its facts only.
 
-Example. Facts: [1] Moved the deploy pipeline from Jenkins to GitHub Actions. [2] Deploys went from 40 minutes to 8 minutes.
+Example. Facts: [1] Moved the deploy pipeline from Jenkins to GitHub Actions. [2] The migration cut deploy time from 40 minutes to 8 minutes.
 Good: {"slotId": "S1", "part": "Result", "text": "Cut deploy time from 40 to 8 minutes by moving the CI/CD pipeline from Jenkins to GitHub Actions"}
 Bad: "Cut deploy time by 80% for 12 teams". No fact says 80% or 12 teams.`;
 

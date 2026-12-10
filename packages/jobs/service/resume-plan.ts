@@ -121,12 +121,18 @@ function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
   const jobs = all.filter((unit) => unit.job);
   const months = bank.roles.flatMap((role) => [monthOf(role.start), monthOf(role.end)]);
   const now = monthOf(asOf) ?? Math.max(0, ...months.filter((month) => month !== null));
-  const latestEnd = Math.max(0, ...jobs.map((unit) => monthOf(unit.role?.end ?? '') ?? now));
+  const latestEnd = Math.max(
+    0,
+    ...jobs.map((unit) => Math.min(now, monthOf(unit.role?.end ?? '') ?? now)),
+  );
+  const bankHasTech = bank.technologies.some((chip) => chip.status === 'confirmed');
   for (const unit of all) {
     unit.clusters.sort((a, b) => b.altitude - a.altitude || a.id.localeCompare(b.id));
+    const hasTech =
+      !bankHasTech || unit.clusters.some((cluster) => cluster.technologies.length > 0);
     const budget =
       unit.job && unit.role
-        ? jobBudget(unit.role, latestEnd, now)
+        ? jobBudget(unit.role, latestEnd, now, hasTech)
         : { min: jobs.length === 0 ? 1 : 0, max: jobs.length === 0 ? 2 : 1, tier1: false };
     unit.ceiling = budget.max;
     unit.max = Math.min(budget.max, unit.clusters.length);

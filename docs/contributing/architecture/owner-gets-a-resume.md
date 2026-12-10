@@ -93,7 +93,8 @@ same inputs give the same plan. It never calls a model.
   sets each role's budget. A role marked `omit` gives no fact. Each other job
   with a fact gets a budget of bullets: `primary` 4 to 5, `concurrent` 3 to 4,
   `early` 1. An unmarked role of 18 months or more that ended within 30
-  months of the latest role counts as primary; one that ended more than 8 years
+  months of the latest role counts as primary; one with no confirmed software
+  technologies (when the bank has them) or that ended more than 8 years
   before the latest role decays to early (1 bullet); an older one within 8 years
   of two years or more gets 2 to 3, a shorter one 1 to 2. A side role or a project of no role
   gets at most 1, or 1 to 2 when the bank holds no job. When the minimums
@@ -128,12 +129,11 @@ its own, and smaller roles share calls of at most 8 slots, so a resume of 8
 roles makes 3 or 4 calls of a few kilobytes each, never the whole bank
 (`writerGroupsOf` in `resume-slots.ts`). A call reads only its slots: the
 role and project rows, the technologies, the facts and the points. The
-answer names each slot by its ID, and code attaches the slot's fact IDs
-(`quoteNarrowed` before verification for exact single-fact quotes, then
-`narrowedVerdict` in `resume-judge.ts` after verification succeeds) to the facts
-the line actually expresses, so the model never picks or mixes a citation,
-multi-fact syntheses keep all sources during verification, and an unmentioned
-fact never credits a point. A daily measure takes no call:
+answer names each slot by its ID, and code attaches the slot's fact IDs and
+narrows them (`narrowedDraft` in `resume-judge.ts`) to the facts the line
+actually expresses before verification, validating the full kept source set so
+the verifier always checks the exact stored sources and an unmentioned fact
+never credits a point. A daily measure takes no call:
 its fact goes in whole. A bullet tells one accomplishment in 16 to 28 words,
 outcome first when the facts hold one. A line refused by the rules, its
 length or the model's check, or a slot the writer skipped, gets one rewrite

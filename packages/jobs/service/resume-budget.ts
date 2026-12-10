@@ -16,15 +16,16 @@ export const monthOf = (value: string) => {
  * none: a primary role 4 to 5, a concurrent one 3 to 4, an early one 1, a
  * foundational one of two years or more 2 to 3, a shorter one 1 to 2. An
  * unmarked role of 18 months or more that ended within 30 months of the
- * latest role counts as primary; one that ended more than 8 years (96 months)
+ * latest role counts as primary; one with no confirmed software technologies
+ * (in a bank that has them) or that ended more than 8 years (96 months)
  * before the latest role decays to early (1 bullet).
  */
-export function jobBudget(role: Role, latestEnd: number, now: number) {
+export function jobBudget(role: Role, latestEnd: number, now: number, hasTech = true) {
   const tag = role.resumeRole ?? '';
   const start = monthOf(role.start);
-  const end = monthOf(role.end) ?? now;
-  const tenure = start === null ? 0 : end - start;
-  if (tag === 'early' || (tag === '' && latestEnd - end > 96)) {
+  const end = Math.min(now, monthOf(role.end) ?? now);
+  const tenure = start === null ? 0 : Math.max(0, end - start);
+  if (tag === 'early' || (tag === '' && (!hasTech || latestEnd - end > 96))) {
     return { min: 1, max: 1, tier1: false };
   }
   if (tag === 'concurrent') {

@@ -47,7 +47,7 @@ const fact = (id: string, projectId: string, text: string, extra: Partial<Fact> 
   ...extra,
 });
 
-test('micro-benchmark percentages, decimal ms regressions, and raw test counts never outrank product facts', () => {
+test('micro-benchmark percentages, decimal ms regressions, and raw test counts never outrank product facts, while production latency keeps scale', () => {
   const p = project('p', 'r');
   const warmBench = fact(
     'bench',
@@ -61,6 +61,21 @@ test('micro-benchmark percentages, decimal ms regressions, and raw test counts n
   );
   const testCount = fact('tests', 'p', 'Wrote 99 pytest tests covering sync and SQL migrations.');
   const product = fact('prod', 'p', 'Built production LLM workflows for receipt classification.');
+  const prodLatencyMs = fact(
+    'lat-ms',
+    'p',
+    'Reduced p95 latency from 800 ms to 120 ms for 1M daily users.',
+  );
+  const prodLatencyDec = fact(
+    'lat-dec',
+    'p',
+    'Reduced p95 latency from 800.0 ms to 120.0 ms for 1M daily users.',
+  );
+  const prodLatencyWords = fact(
+    'lat-words',
+    'p',
+    'Reduced p95 latency from 800 milliseconds to 120 milliseconds for 1M daily users.',
+  );
 
   expect(altitudeOf(warmBench, p)).toBeLessThan(10);
   expect(altitudeOf(msReg, p)).toBeLessThan(10);
@@ -68,6 +83,9 @@ test('micro-benchmark percentages, decimal ms regressions, and raw test counts n
   expect(altitudeOf(product, p)).toBeGreaterThan(altitudeOf(warmBench, p));
   expect(altitudeOf(product, p)).toBeGreaterThan(altitudeOf(msReg, p));
   expect(altitudeOf(product, p)).toBeGreaterThan(altitudeOf(testCount, p));
+  expect(altitudeOf(prodLatencyMs, p)).toBe(altitudeOf(prodLatencyWords, p));
+  expect(altitudeOf(prodLatencyDec, p)).toBe(altitudeOf(prodLatencyWords, p));
+  expect(altitudeOf(prodLatencyDec, p)).toBeGreaterThan(altitudeOf(product, p));
 });
 
 const firstCluster = (target: Project, facts: ReadonlyArray<Fact>) => {
@@ -78,13 +96,33 @@ const firstCluster = (target: Project, facts: ReadonlyArray<Fact>) => {
   return cluster;
 };
 
-test('camelCase ScoreStrip and spaced Score Strip merge into one cluster and same-role repeats pay a penalty', () => {
+test('camelCase ScoreStrip merges with Score Strip, catalog technologies stay one token, and same-role repeats pay a penalty', () => {
   const p = project('p-strip', 'r1');
   const f1 = fact('f1', 'p-strip', 'Owned React UI for NBA.com Score Strip across live games.');
   const f2 = fact('f2', 'p-strip', 'Built a site-wide ScoreStrip fed by the Core API feed.');
   const clusters = clustersOf(p, [f1, f2], []);
   expect(clusters).toHaveLength(1);
   expect(clusters[0]?.facts.map((item) => item.id)).toEqual(['f1', 'f2']);
+
+  // Single catalog technology names (TypeScript, PostgreSQL) do not split into two shared words.
+  const tsClusters = clustersOf(
+    p,
+    [
+      fact('ts1', 'p-strip', 'Tuned TypeScript geospatial queries.'),
+      fact('ts2', 'p-strip', 'Authored TypeScript onboarding tutorials.'),
+    ],
+    [],
+  );
+  expect(tsClusters).toHaveLength(2);
+  const pgClusters = clustersOf(
+    p,
+    [
+      fact('pg1', 'p-strip', 'Tuned PostgreSQL geospatial indexes.'),
+      fact('pg2', 'p-strip', 'Authored PostgreSQL onboarding tutorials.'),
+    ],
+    [],
+  );
+  expect(pgClusters).toHaveLength(2);
 
   // Distinct clusters from the same project or overlapping domain topic pay sameRolePenalty.
   const other = project('p-other', 'r1');
@@ -106,25 +144,60 @@ test('camelCase ScoreStrip and spaced Score Strip merge into one cluster and sam
   expect(sameRolePenalty(unrelated, [c1])).toBe(0);
 });
 
-test('unmarked roles that ended over eight years ago decay to one bullet while newer ones keep up to three', () => {
+test('unmarked roles over eight years old or with zero tech decay to one bullet, and future end dates clamp to now', () => {
   // 2026-12 as integer month index: 2017-04 is 116 months earlier, 2019-12 is 84 months earlier.
   const latestEnd = 2026 * 12 + 11;
   const oldRole = role('r-old', '2013-08', '2017-04');
   const midRole = role('r-mid', '2017-03', '2019-12');
   expect(jobBudget(oldRole, latestEnd, latestEnd)).toEqual({ min: 1, max: 1, tier1: false });
   expect(jobBudget(midRole, latestEnd, latestEnd)).toEqual({ min: 2, max: 3, tier1: false });
+  expect(jobBudget(role('r-coach', '2024-01', ''), latestEnd, latestEnd, false)).toEqual({
+    min: 1,
+    max: 1,
+    tier1: false,
+  });
 
-  // End-to-end plan confirms old unmarked role stays at 1 bullet even with multiple strong facts.
+  // End-to-end plan confirms old role and zero-tech role cap at 1, and a future end never demotes a current job.
   const bank: PlanBank = {
-    roles: [role('r-now', '2024-01', ''), oldRole],
-    projects: [project('p-now', 'r-now'), project('p-old', 'r-old')],
+    roles: [
+      role('r-now', '2024-01', ''),
+      role('r-future', '2025-01', '2040-12'),
+      role('r-coach', '2023-01', ''),
+      oldRole,
+    ],
+    projects: [
+      project('p-now', 'r-now'),
+      project('p-future', 'r-future'),
+      project('p-coach', 'r-coach'),
+      project('p-old', 'r-old'),
+    ],
     facts: [
-      fact('f-now', 'p-now', 'Led platform architecture for 500K users.'),
+      fact('f-now-1', 'p-now', 'Led platform architecture for 500K users.'),
+      fact('f-now-2', 'p-now', 'Built streaming ingestion pipeline across regions.'),
+      fact('f-now-3', 'p-now', 'Designed zero-downtime schema rollout checks.'),
+      fact('f-now-4', 'p-now', 'Owned incident response playbooks for payments.'),
+      fact('f-fut-1', 'p-future', 'Shipped contract deliverables for cloud rollout.'),
+      fact('f-coach-1', 'p-coach', 'Coached 150 swimmers across regional championships.'),
+      fact('f-coach-2', 'p-coach', 'Scheduled seasonal swim meets for 20 lanes.'),
       fact('f-old-1', 'p-old', 'Managed 150 swimmers across regional championships.'),
       fact('f-old-2', 'p-old', 'Coordinated 20 coaches for seasonal training schedules.'),
     ],
-    technologies: [],
+    technologies: [
+      {
+        id: 'p-now:typescript',
+        projectId: 'p-now',
+        key: 'typescript',
+        name: 'TypeScript',
+        status: 'confirmed',
+        source: 'owner',
+        evidence: '',
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
   };
   const plan = planResume(bank, {}, [], '2026-12');
+  expect(plan.slots.filter((slot) => slot.roleId === 'r-now')).toHaveLength(4);
+  expect(plan.slots.filter((slot) => slot.roleId === 'r-coach')).toHaveLength(1);
   expect(plan.slots.filter((slot) => slot.roleId === 'r-old')).toHaveLength(1);
 });

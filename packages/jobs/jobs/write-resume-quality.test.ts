@@ -153,6 +153,7 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
         gaps: [],
         qualifications: [
           { kind: 'required', text: 'Live sports data', status: 'found', facts: ['F2'] },
+          { kind: 'required', text: 'Schema migration CLI', status: 'found', facts: ['F3'] },
         ],
       },
     },
@@ -168,6 +169,11 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
             slotId: 'S2',
             part: 'Result',
             text: 'Published a live basketball analytics app.',
+          },
+          {
+            slotId: 'S3',
+            part: 'Action',
+            text: 'Released a standalone schema migration CLI.',
           },
         ],
       },
@@ -192,6 +198,7 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
       });
       yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Billing' });
       yield* act(addProjectServer, { id: 'p-side', roleId: 'r-side', name: 'Basketball app' });
+      yield* act(addProjectServer, { id: 'p-solo', roleId: '', name: 'Open CLI' });
       yield* act(addFactServer, {
         id: 'f1',
         projectId: 'p1',
@@ -202,6 +209,11 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
         projectId: 'p-side',
         text: 'Published a live basketball analytics app.',
       });
+      yield* act(addFactServer, {
+        id: 'f-solo',
+        projectId: 'p-solo',
+        text: 'Released a standalone schema migration CLI.',
+      });
       yield* act(addJobServer, {
         id: 'j2',
         url: '',
@@ -209,7 +221,7 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
         company: 'Courtview',
         title: 'Staff Engineer',
         place: 'Oslo',
-        posting: 'Build live sports data systems.',
+        posting: 'Build live sports data systems and schema migration tools.',
       });
       yield* runJobs;
       yield* act(writeResumeServer, { id: 'j2' });
@@ -221,5 +233,142 @@ test('summary prompt marks side-project bullets so the writer keeps them separat
   expect(summaryQuestion).toContain(
     'B2 [side project]: Published a live basketball analytics app.',
   );
+  expect(summaryQuestion).toContain(
+    'B3 [side project]: Released a standalone schema migration CLI.',
+  );
   expect(summaryQuestion).toContain('B1: Owned billing services at Quillfeather Systems.');
+});
+
+test('narrowing preserves shared numeric claims, verifies exact kept citations, blocks short-stem leaks, and splits 2-sentence single summaries', async () => {
+  const model = fakeModel();
+  model.answer(
+    {
+      json: {
+        score: 8,
+        recommendation: 'Apply',
+        summary: 'Billing and archiving fit.',
+        strengths: [{ text: 'Billing dashboard', facts: ['F1'] }],
+        gaps: [],
+        qualifications: [
+          { kind: 'required', text: 'Billing dashboard', status: 'found', facts: ['F1'] },
+          { kind: 'required', text: 'Disaster recovery', status: 'found', facts: ['F5'] },
+        ],
+      },
+    },
+    {
+      json: {
+        slots: [
+          // S1 has 3 facts (F1 disputes/refunds, F2 500 customers, F3 500 customers): must retain one 500-customer source so groundedLine stays true.
+          {
+            slotId: 'S1',
+            part: 'Result',
+            text: 'Resolved invoice disputes and refunds on the billing dashboard serving 500 customers',
+          },
+          // S2 has F4 (ledger archiving) + F5 (disaster-recovery process beating deadlines): "beating" must not stem to "be".
+          {
+            slotId: 'S2',
+            part: 'Action',
+            text: 'Automated the nightly ledger archiving process so historical records could be retained',
+          },
+        ],
+      },
+    },
+    // Verifier checks BOTH narrowed rewords (S1 keeps F1+F2; S2 keeps F4 only).
+    {
+      json: {
+        checks: [
+          { line: 1, verdict: 'supported', phrase: '' },
+          { line: 2, verdict: 'supported', phrase: '' },
+        ],
+      },
+    },
+    // Single summary entry with 2 sentences splits cleanly into 2 single-sentence entries.
+    {
+      json: {
+        summary: [
+          {
+            text: 'Platform Engineer at Quillfeather Systems. Built billing dashboards for 500 customers.',
+            bullets: ['B1'],
+          },
+        ],
+      },
+    },
+    {
+      json: {
+        checks: [
+          { line: 1, verdict: 'supported', phrase: '' },
+          { line: 2, verdict: 'supported', phrase: '' },
+        ],
+      },
+    },
+  );
+
+  const resume = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r1',
+        employer: 'Quillfeather Systems',
+        title: 'Platform Engineer',
+        start: '2022-03',
+      });
+      yield* act(addProjectServer, { id: 'p-bill', roleId: 'r1', name: 'Billing dashboard' });
+      yield* act(addFactServer, {
+        id: 'f-dispute',
+        projectId: 'p-bill',
+        text: 'Resolved invoice disputes and refunds on the billing dashboard.',
+      });
+      yield* act(addFactServer, {
+        id: 'f-cust-a',
+        projectId: 'p-bill',
+        text: 'The billing dashboard served 500 customers across enterprise accounts.',
+      });
+      yield* act(addFactServer, {
+        id: 'f-cust-b',
+        projectId: 'p-bill',
+        text: 'Maintained uptime for the billing dashboard serving 500 customers.',
+      });
+      yield* act(addProjectServer, { id: 'p-arch', roleId: 'r1', name: 'Ledger archiving' });
+      yield* act(addFactServer, {
+        id: 'f-arch',
+        projectId: 'p-arch',
+        text: 'Automated nightly ledger archiving so historical records remained searchable.',
+      });
+      yield* act(addFactServer, {
+        id: 'f-dr',
+        projectId: 'p-arch',
+        text: 'Led the nightly ledger disaster-recovery process beating restoration deadlines.',
+      });
+      yield* act(addJobServer, {
+        id: 'j3',
+        url: '',
+        read: false,
+        company: 'Fernwick Maps',
+        title: 'Platform Engineer',
+        place: 'Oslo',
+        posting: 'Build billing dashboards and run disaster recovery.',
+      });
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j3' });
+      yield* runJobs;
+      return yield* findResume(yield* Database, org, 'j3');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+
+  // Verifier request (#2) only receives F4 for line 2 (exact narrowed citations), never unkept F5.
+  const verifyQuestion = String(model.requests[2]?.question ?? '');
+  expect(verifyQuestion).not.toContain('beating restoration deadlines');
+
+  const summaryTexts = resume?.lines.filter((line) => line.part === 'Summary').map((l) => l.text);
+  expect(summaryTexts).toEqual([
+    'Platform Engineer at Quillfeather Systems.',
+    'Built billing dashboards for 500 customers.',
+  ]);
+  const bullets = resume?.lines.filter((line) => line.part !== 'Summary') ?? [];
+  // S1 retains a 500-customer source (f-cust-a) alongside f-dispute so it stays grounded (not hidden by client).
+  const billLine = bullets.find((line) => line.text.includes('500 customers'));
+  expect(billLine?.factIds).toEqual(['f-cust-a', 'f-dispute']);
+  // S2 narrows to f-arch only ("beating" did not match "be"), so coveredLines adds f-dr.
+  const archLine = bullets.find((line) => line.text.includes('nightly ledger archiving process'));
+  expect(archLine?.factIds).toEqual(['f-arch']);
+  expect(bullets.some((line) => line.factIds.includes('f-dr'))).toBe(true);
 });

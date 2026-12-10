@@ -116,7 +116,10 @@ const writtenLines = (
       return { problem: 'unreadable' as const, lines: [] };
     }
     const sideBullets = new Set(
-      bullets.flatMap((line, at) => (grounding.placesOf(line.factIds).has('side') ? [at] : [])),
+      bullets.flatMap((line, at) => {
+        const places = grounding.placesOf(line.factIds);
+        return places.has('side') || places.has('none') ? [at] : [];
+      }),
     );
     const summary = yield* writtenSummary(
       {

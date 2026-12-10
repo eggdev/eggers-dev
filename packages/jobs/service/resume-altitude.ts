@@ -1,5 +1,6 @@
 import { isStatsFact } from '@repo/bank/contract/agent-stats';
 import type { Fact, Project, ProjectTechnology } from '@repo/bank/contract/bank';
+import { catalog } from '@repo/bank/contract/catalog';
 
 /**
  * How high a fact sits in a career story, and the clusters of facts that one
@@ -20,7 +21,7 @@ const unmarkedBase = 15;
  * tool file. Each one lowers an unmarked fact.
  */
 const trivia = [
-  /local warm benchmark|\b\d+\.\d+\s*ms\b/iu,
+  /local (?:warm )?benchmark|\blocal\b[^\n]*\b\d+(?:\.\d+)?\s*ms\b|\b\d+(?:\.\d+)?\s*ms\b[^\n]*\blocal\b/iu,
   /\bPR #?\d/iu,
   /first released in v|\bv\d+\.\d+\.\d+\b/iu,
   /\bbetween (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*/iu,
@@ -36,15 +37,17 @@ const trivia = [
   /\b\d+\s+(?:pytest|jest|unit)\s+tests?\b/iu,
 ];
 
-/** Micro-benchmarks do not qualify for the business/user scale bonus. */
-const microBenchmark = /benchmark|\bms\b/iu;
+/** Local micro-benchmarks do not qualify for the percentage performance bonus. */
+const localBenchmark = /benchmark|\blocal\b[^\n]*\bms\b|\bms\b[^\n]*\blocal\b/iu;
 
 /** Words of ownership and leadership, which lift an unmarked fact (never bare "users"). */
 const leading =
   /\b(?:led|tech-led|owned|launched|founded|co-?founded|architected|mentored|hired|managed|grew|scaled|drove|coordinated|trained|primary technical resource|end to end|from the ground up)\b/iu;
 /** Quantified business, user, org, or adoption scale: "$10K", "1M+ daily users", "116 seats", "90% adoption", "40% coverage". */
-const scale =
-  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+%\s*(?:adoption|monthly|weekly|coverage|reduction|increase|faster|improvement)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+%|\b(?:revenue|profit)\b/iu;
+const businessScale =
+  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+(?:\.\d+)?%\s*(?:adoption|monthly|weekly|coverage)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+(?:\.\d+)?%|\b(?:revenue|profit)\b/iu;
+/** Percentage speedup/improvement outside local micro-benchmarks. */
+const perfPercent = /\b\d+(?:\.\d+)?%\s*(?:reduction|increase|faster|improvement)\b/iu;
 
 /** The score of one fact: its tier when the owner marked one, else the bank's own signals. Trivia always demotes outside the tier clamp. */
 export function altitudeOf(fact: Fact, project?: Project): number {
@@ -55,7 +58,8 @@ export function altitudeOf(fact: Fact, project?: Project): number {
   signals += (project?.partners ?? '').trim() ? 1 : 0;
   signals += fact.source === 'owner' ? 1 : 0;
   signals += leading.test(text) ? 3 : 0;
-  signals += !microBenchmark.test(text) && scale.test(text) ? 5 : 0;
+  signals +=
+    businessScale.test(text) || (!localBenchmark.test(text) && perfPercent.test(text)) ? 5 : 0;
   signals += /\p{N}/u.test(text) ? 1 : 0;
   const triviaHits = trivia.filter((pattern) => pattern.test(text)).length;
   const tier = fact.tier ?? '';
@@ -133,16 +137,26 @@ const stopWords = new Set(
     ' ',
   ),
 );
-// Split camelCase so "ScoreStrip" shares "score" and "strip" with "Score Strip".
+/** Catalog technology names kept intact as one token so "TypeScript" never counts as two shared words. */
+const catalogWords = new Set(
+  catalog.flatMap((entry) => [entry.name, ...entry.aliases]).map((name) => name.toLowerCase()),
+);
+
+// Split camelCase on non-catalog identifiers so "ScoreStrip" matches "Score Strip" while "TypeScript" stays one word.
 const contentWords = (text: string) =>
   new Set(
-    [
-      ...text
-        .replaceAll(/([a-z])([A-Z])/gu, '$1 $2')
-        .toLowerCase()
-        .matchAll(/\p{L}[\p{L}\p{N}-]{2,}/gu),
-    ]
-      .map(([word]) => word)
+    [...text.matchAll(/\p{L}[\p{L}\p{N}-]{2,}/gu)]
+      .flatMap(([raw]) => {
+        const lower = raw.toLowerCase();
+        if (catalogWords.has(lower)) {
+          return [lower];
+        }
+        return raw
+          .replaceAll(/([a-z])([A-Z])/gu, '$1 $2')
+          .toLowerCase()
+          .split(' ')
+          .filter((part) => part.length >= 3);
+      })
       .filter((word) => !stopWords.has(word)),
   );
 const shared = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>

@@ -3,6 +3,7 @@ import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bulletParts, resumeLimits } from '@repo/jobs/contract/resume';
 import type { ResumeLine, ResumePart } from '@repo/jobs/contract/resume';
 import { monthNames, normalized } from '@repo/jobs/contract/resume-claims';
+import { summarySentencesOf } from '@repo/jobs/service/resume';
 import type { Draft } from '@repo/jobs/service/resume';
 import type { PlannedSlot } from '@repo/jobs/service/resume-plan';
 import { Schema } from 'effect';
@@ -312,6 +313,15 @@ export function summaryEntriesOf(
         return line ? [line] : [];
       });
       const factIds = [...new Set(cited.flatMap((line) => line.factIds))];
+      if (answer.summary.length === 1) {
+        const sentences = summarySentencesOf(text);
+        if (sentences.length === 2) {
+          return sentences.map((sentence) => ({
+            draft: { part: 'Summary', text: sentence, factIds },
+            badBullet: null,
+          }));
+        }
+      }
       return [{ draft: { part: 'Summary', text, factIds }, badBullet: null }];
     })
     .slice(0, 2);
