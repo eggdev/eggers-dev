@@ -89,11 +89,14 @@ changed meanwhile.
 each bullet before any model call, from the bank and the fit rating, so the
 same inputs give the same plan. It never calls a model.
 
-- **Roles and budgets.** A role marked `omit` gives no fact. Each other job
+- **Roles and budgets.** `jobBudget` in `packages/jobs/service/resume-budget.ts`
+  sets each role's budget. A role marked `omit` gives no fact. Each other job
   with a fact gets a budget of bullets: `primary` 4 to 5, `concurrent` 3 to 4,
   `early` 1. An unmarked role of 18 months or more that ended within 30
-  months of the latest role counts as primary; an older one of two years or
-  more gets 2 to 3, a shorter one 1 to 2. A side role or a project of no role
+  months of the latest role counts as primary; one with no confirmed software
+  technologies (when the bank has them) or that ended more than 8 years
+  before the latest role decays to early (1 bullet); an older one within 8 years
+  of two years or more gets 2 to 3, a shorter one 1 to 2. A side role or a project of no role
   gets at most 1, or 1 to 2 when the bank holds no job. When the minimums
   pass the 24 bullets of a resume, they scale down; no plan holds more.
 - **Altitude and clusters.** `resume-altitude.ts` ranks each fact by the
@@ -128,8 +131,9 @@ roles makes 3 or 4 calls of a few kilobytes each, never the whole bank
 role and project rows, the technologies, the facts and the points. The
 answer names each slot by its ID, and code attaches the slot's fact IDs and
 narrows them (`narrowedDraft` in `resume-judge.ts`) to the facts the line
-actually expresses, so the model never picks or mixes a citation and an
-unmentioned fact never credits a point. A daily measure takes no call:
+actually expresses before verification, validating the full kept source set so
+the verifier always checks the exact stored sources and an unmentioned fact
+never credits a point. A daily measure takes no call:
 its fact goes in whole. A bullet tells one accomplishment in 16 to 28 words,
 outcome first when the facts hold one. A line refused by the rules, its
 length or the model's check, or a slot the writer skipped, gets one rewrite
@@ -218,7 +222,9 @@ current one; see
 [the resume check](./resume-check.md). The
 schools and the certifications come from their bank records as they are,
 private ones too, since only the owner sends a resume. Skills are the confirmed technologies of the projects behind the
-bullets, the posting's first, at most 24 (`skillLimit`). A name the catalog
+bullets, ordered by the posting's technologies first, then technologies named in
+kept Summary or Experience bullets, then remaining Experience project chips,
+then side-project chips, at most 24 (`skillLimit`). A name the catalog
 lacks stays off unless the posting asks for it. `skillGroupsOf` groups them
 by catalog kind into one line each: Languages, Frameworks & Libraries, Data &
 Platforms, and Cloud & Tools, which takes a posting's name the catalog lacks.

@@ -19,25 +19,40 @@ const unmarkedBase = 15;
  * PR number, a release note, a date range of a few deploys, a line count, a
  * tool file. Each one lowers an unmarked fact.
  */
+/** Local micro-benchmark phrasing (never production latency that mentions "local edge servers"). */
+const localMicroBenchmark =
+  /\blocal\b(?:\s+\S+){0,3}\s+(?:benchmark|regression|timing|profile)|\b(?:warm|micro)\s+benchmark\b/iu;
+
 const trivia = [
-  /local warm benchmark/iu,
+  localMicroBenchmark,
   /\bPR #?\d/iu,
-  /first released in v/iu,
+  /first released in v|\bv\d+\.\d+\.\d+\b/iu,
   /\bbetween (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*/iu,
-  /lines (?:removed|added|deleted)/iu,
-  /\.nvmrc/iu,
+  /\b\d+\s+lines\b|lines (?:removed|added|deleted)/iu,
+  /\.nvmrc|\bDockerfiles?\b/iu,
+  /\bNode\s+\d+\s+to\s+(?:Node\s+)?\d+\b/iu,
   /patch releases?/iu,
   /false pass/iu,
+  /fake cursor/iu,
+  /\b\d+\s+merged commits\b/iu,
+  /every \d+ seconds/iu,
+  /\b\d[\d,]*\s*MB\s+heap\b/iu,
+  /\b\d+\s+(?:pytest|jest|unit)\s+tests?\b/iu,
 ];
+
+/** Local micro-benchmarks do not qualify for the percentage performance bonus. */
+const localBenchmark = /benchmark|\blocal\b(?:\s+\S+){0,3}\s+(?:regression|timing|profile)/iu;
 
 /** Words of ownership and leadership, which lift an unmarked fact (never bare "users"). */
 const leading =
   /\b(?:led|tech-led|owned|launched|founded|co-?founded|architected|mentored|hired|managed|grew|scaled|drove|coordinated|trained|primary technical resource|end to end|from the ground up)\b/iu;
 /** Quantified business, user, org, or adoption scale: "$10K", "1M+ daily users", "116 seats", "90% adoption", "40% coverage". */
-const scale =
-  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+%\s*(?:adoption|monthly|weekly|coverage|reduction|increase|faster|improvement)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+%|\b(?:revenue|profit)\b/iu;
+const businessScale =
+  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+(?:\.\d+)?%\s*(?:adoption|monthly|weekly|coverage)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+(?:\.\d+)?%|\b(?:revenue|profit)\b/iu;
+/** Percentage speedup/improvement outside local micro-benchmarks. */
+const perfPercent = /\b\d+(?:\.\d+)?%\s*(?:reduction|increase|faster|improvement)\b/iu;
 
-/** The score of one fact: its tier when the owner marked one, else the bank's own signals. */
+/** The score of one fact: its tier when the owner marked one, else the bank's own signals. Trivia always demotes outside the tier clamp. */
 export function altitudeOf(fact: Fact, project?: Project): number {
   const { text } = fact;
   let signals = 0;
@@ -46,14 +61,15 @@ export function altitudeOf(fact: Fact, project?: Project): number {
   signals += (project?.partners ?? '').trim() ? 1 : 0;
   signals += fact.source === 'owner' ? 1 : 0;
   signals += leading.test(text) ? 3 : 0;
-  signals += scale.test(text) ? 5 : 0;
+  signals +=
+    businessScale.test(text) || (!localBenchmark.test(text) && perfPercent.test(text)) ? 5 : 0;
   signals += /\p{N}/u.test(text) ? 1 : 0;
-  signals -= trivia.filter((pattern) => pattern.test(text)).length * 6;
+  const triviaHits = trivia.filter((pattern) => pattern.test(text)).length;
   const tier = fact.tier ?? '';
   if (tier === '') {
-    return unmarkedBase + signals;
+    return unmarkedBase + signals - triviaHits * 12;
   }
-  return tierScores[tier] + Math.max(-3, Math.min(3, signals)) / 2;
+  return tierScores[tier] + Math.max(-3, Math.min(3, signals)) / 2 - triviaHits * 4;
 }
 
 /** Domain words that name the same kind of work across roles, for the cross-role topic check. */
@@ -102,20 +118,65 @@ export function topicPenalty(topics: ReadonlySet<string>, covered: ReadonlySet<s
   return domain + Math.min(3, tech);
 }
 
+/** Penalty when a role already chose another cluster from the same project or domain topic. */
+export function sameRolePenalty(cluster: Cluster, chosenInRole: ReadonlyArray<Cluster>): number {
+  let penalty = 0;
+  for (const prev of chosenInRole) {
+    if (prev.project === cluster.project) {
+      penalty += 4;
+    }
+    for (const topic of cluster.topics) {
+      if (!topic.startsWith('tech:') && prev.topics.has(topic)) {
+        penalty += 4;
+      }
+    }
+  }
+  return Math.min(8, penalty);
+}
+
 /** Words too common to tie two facts together. */
 const stopWords = new Set(
-  'that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
+  'the and for are was its our his her who how all can did has had not out one two any may new per via off set run get put use that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
     ' ',
   ),
 );
-const contentWords = (text: string) =>
-  new Set(
-    [...text.toLowerCase().matchAll(/\p{L}[\p{L}\p{N}-]{3,}/gu)]
-      .map(([word]) => word)
-      .filter((word) => !stopWords.has(word)),
-  );
-const shared = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  [...a].filter((word) => b.has(word)).length;
+type WordBag = {
+  /** Distinct lowercased source tokens (so "OpenSearch" or "TypeScript-based" counts as one token). */
+  readonly exact: ReadonlySet<string>;
+  /** CamelCase sub-parts, so "ScoreStrip" can match separate words "Score" and "Strip". */
+  readonly parts: ReadonlySet<string>;
+};
+
+const contentWords = (text: string): WordBag => {
+  const exact = new Set<string>();
+  const parts = new Set<string>();
+  for (const [raw] of text.matchAll(/\p{L}[\p{L}\p{N}-]{2,}/gu)) {
+    const lower = raw.toLowerCase();
+    if (stopWords.has(lower)) {
+      continue;
+    }
+    exact.add(lower);
+    const split = raw
+      .replaceAll(/([a-z])([A-Z])/gu, '$1 $2')
+      .toLowerCase()
+      .split(' ')
+      .filter((part) => part.length >= 3 && !stopWords.has(part));
+    for (const part of split) {
+      parts.add(part);
+    }
+  }
+  return { exact, parts };
+};
+
+/**
+ * Shared content-word count between two facts. Each source token counts at
+ * most once (so sharing "OpenSearch" or "TypeScript-based" alone is 1, never
+ * 2), while separate words "Score" and "Strip" both match "ScoreStrip" (2).
+ */
+const countMatches = (from: WordBag, against: WordBag) =>
+  [...from.exact].filter((word) => against.exact.has(word) || against.parts.has(word)).length;
+
+const shared = (a: WordBag, b: WordBag) => Math.max(countMatches(a, b), countMatches(b, a));
 
 /** One bullet's worth of facts: 1 to 3 facts of one project, the highest first. */
 export type Cluster = {

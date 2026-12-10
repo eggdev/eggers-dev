@@ -256,3 +256,49 @@ test('omitted roles stay out of Summary and coverage offers, and standardTitle a
   );
   expect(pts.items[0]?.offer).toBeNull();
 });
+
+test('skills keep confirmed technologies named in Experience bullets ahead of 24+ other chips', () => {
+  const azureFact = fact(
+    'f-azure',
+    'p-queue',
+    'Deployed services to Azure Functions through GitHub OIDC.',
+  );
+  const azureLine: Resume['lines'] = [
+    {
+      part: 'Action',
+      text: azureFact.text,
+      factIds: ['f-azure'],
+    },
+    { part: 'Result', text: 'Shipped basketball analytics side project.', factIds: ['f-side'] },
+  ];
+  const sideRole = { ...role('r-side', 'Hoops', 'Creator', '2024-01', ''), kind: 'side' as const };
+  const sideProject = project('p-side', 'r-side', 'Hoops');
+  const sideFact = fact('f-side', 'p-side', 'Shipped basketball analytics side project.');
+  const extraChips = catalog
+    .filter((entry) => entry.key !== 'azure' && entry.key !== 'go')
+    .slice(0, 30)
+    .flatMap((entry) => [
+      chip('p-side', entry.key, entry.name),
+      chip('p-queue', entry.key, entry.name),
+    ]);
+  const fullSources: ResumeSources = {
+    ...sources,
+    tree: bankTree(
+      [...sources.tree.roles.map((node) => node.role), sideRole],
+      [
+        ...sources.tree.roles.flatMap((node) => node.projects.map((item) => item.project)),
+        sideProject,
+      ],
+      [
+        ...sources.tree.roles.flatMap((node) => node.projects.flatMap((item) => item.facts)),
+        azureFact,
+        sideFact,
+      ],
+    ),
+    technologies: [...extraChips, chip('p-queue', 'azure', 'Azure')],
+  };
+  const sections = resumeSections(azureLine, fullSources);
+  const curated = skillsOf(sections, fullSources, ['go']);
+  expect(curated).toHaveLength(skillLimit);
+  expect(curated[0]?.key).toBe('azure');
+});

@@ -4,8 +4,9 @@ import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import type { FitPoint } from '@repo/jobs/contract/fit-checks';
 import { resumeLimits } from '@repo/jobs/contract/resume';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { clustersOf, topicPenalty } from '@repo/jobs/service/resume-altitude';
+import { clustersOf, sameRolePenalty, topicPenalty } from '@repo/jobs/service/resume-altitude';
 import type { Cluster } from '@repo/jobs/service/resume-altitude';
+import { jobBudget, monthOf, scaleMinimums } from '@repo/jobs/service/resume-budget';
 
 /**
  * The plan of a resume, before any model call: which facts each bullet
@@ -77,11 +78,6 @@ type Unit = {
   tier1: boolean;
 };
 
-const monthOf = (value: string) => {
-  const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
-  return year && month ? Number(year) * 12 + Number(month) - 1 : null;
-};
-
 /** The facts of each role the owner marked `omit`, which no line of a resume states. */
 export function omittedFactIdsOf(bank: Pick<PlanBank, 'roles' | 'projects' | 'facts'>) {
   const omitted = new Set(
@@ -91,63 +87,6 @@ export function omittedFactIdsOf(bank: Pick<PlanBank, 'roles' | 'projects' | 'fa
     bank.projects.filter((project) => omitted.has(project.roleId)).map((project) => project.id),
   );
   return new Set(bank.facts.filter((fact) => projects.has(fact.projectId)).map((fact) => fact.id));
-}
-
-/**
- * The budget of a job by its mark, or by its tenure and recency when it has
- * none: a primary role 4 to 5, a concurrent one 3 to 4, an early one 1, a
- * foundational one of two years or more 2 to 3, a shorter one 1 to 2. An
- * unmarked role of 18 months or more that ended within 30 months of the
- * latest role counts as primary.
- */
-function jobBudget(role: Role, latestEnd: number, now: number) {
-  const tag = role.resumeRole ?? '';
-  const start = monthOf(role.start);
-  const end = monthOf(role.end) ?? now;
-  const tenure = start === null ? 0 : end - start;
-  if (tag === 'early') {
-    return { min: 1, max: 1, tier1: false };
-  }
-  if (tag === 'concurrent') {
-    return { min: 3, max: 4, tier1: true };
-  }
-  if (tag === 'primary' || (tenure >= 18 && latestEnd - end <= 30)) {
-    return { min: 4, max: 5, tier1: true };
-  }
-  return tenure >= 24 ? { min: 2, max: 3, tier1: false } : { min: 1, max: 2, tier1: false };
-}
-
-function scaleMinimums(all: ReadonlyArray<Unit>): void {
-  const floor = all.reduce((sum, unit) => sum + unit.min, 0);
-  if (floor <= resumeLimits.lines) {
-    return;
-  }
-  const want = new Map(all.map((unit) => [unit, unit.min]));
-  let remaining: number = resumeLimits.lines;
-  for (const unit of all) {
-    if (unit.min === 0) {
-      continue;
-    }
-    unit.min = remaining > 0 ? 1 : 0;
-    remaining = Math.max(0, remaining - unit.min);
-  }
-  const extraWant = all.reduce(
-    (sum, unit) => sum + Math.max(0, (want.get(unit) ?? 0) - unit.min),
-    0,
-  );
-  if (remaining === 0 || extraWant === 0) {
-    return;
-  }
-  const pool = remaining;
-  for (const unit of all) {
-    const extra = Math.max(0, (want.get(unit) ?? 0) - unit.min);
-    if (extra === 0 || remaining === 0) {
-      continue;
-    }
-    const add = Math.min(extra, remaining, Math.floor((extra * pool) / extraWant));
-    unit.min += add;
-    remaining -= add;
-  }
 }
 
 /** The units of the plan, in the bank's order, each with its clusters and budget. */
@@ -182,12 +121,24 @@ function unitsOf(bank: PlanBank, asOf: string): Array<Unit> {
   const jobs = all.filter((unit) => unit.job);
   const months = bank.roles.flatMap((role) => [monthOf(role.start), monthOf(role.end)]);
   const now = monthOf(asOf) ?? Math.max(0, ...months.filter((month) => month !== null));
-  const latestEnd = Math.max(0, ...jobs.map((unit) => monthOf(unit.role?.end ?? '') ?? now));
+  const latestEnd = Math.max(
+    0,
+    ...jobs.map((unit) => Math.min(now, monthOf(unit.role?.end ?? '') ?? now)),
+  );
+  const bankHasTech = bank.technologies.some((chip) => chip.status === 'confirmed');
+  const projectRole = new Map(bank.projects.map((project) => [project.id, project.roleId]));
+  const rolesWithTech = new Set(
+    bank.technologies
+      .filter((chip) => chip.status === 'confirmed')
+      .map((chip) => projectRole.get(chip.projectId) ?? '')
+      .filter(Boolean),
+  );
   for (const unit of all) {
     unit.clusters.sort((a, b) => b.altitude - a.altitude || a.id.localeCompare(b.id));
+    const hasTech = !bankHasTech || (unit.role !== null && rolesWithTech.has(unit.role.id));
     const budget =
       unit.job && unit.role
-        ? jobBudget(unit.role, latestEnd, now)
+        ? jobBudget(unit.role, latestEnd, now, hasTech)
         : { min: jobs.length === 0 ? 1 : 0, max: jobs.length === 0 ? 2 : 1, tier1: false };
     unit.ceiling = budget.max;
     unit.max = Math.min(budget.max, unit.clusters.length);
@@ -280,9 +231,15 @@ export function planResume(
         return owner && owner.rank < unit.rank ? [...(clusterById.get(id)?.topics ?? [])] : [];
       }),
     );
+  const chosenIn = (unit: Unit) =>
+    [...chosen.keys()].flatMap((id) => {
+      const prev = unitOf.get(id) === unit ? clusterById.get(id) : undefined;
+      return prev ? [prev] : [];
+    });
   const worth = (cluster: Cluster, unit: Unit) =>
     cluster.altitude -
-    topicPenalty(cluster.topics, newerTopics(unit)) +
+    topicPenalty(cluster.topics, newerTopics(unit)) -
+    sameRolePenalty(cluster, chosenIn(unit)) +
     (posted.has(cluster.project.id) ? 1 : 0);
   const open = (unit: Unit) => unit.clusters.filter((cluster) => !chosen.has(cluster.id));
 
