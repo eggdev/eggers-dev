@@ -102,37 +102,27 @@ const rating = {
     gaps: [],
   },
 };
-const answer = {
-  json: {
-    summary: [
-      { text: 'Platform engineer who keeps queues fast', facts: [] },
-      { text: 'Platform engineer with 12 years of queue work', facts: ['F1'] },
-      { text: 'Handled 80% of all queue work', facts: ['F1'] },
-    ],
-    lines: [
-      {
-        part: 'Result',
-        text: 'Cut the queue backlog by 40 percent in one quarter.',
-        facts: ['F1'],
-      },
-      { part: 'Action', text: 'Wrote the on-call guide that every new hire reads', facts: ['F2'] },
-      { part: 'Result', text: 'Cut the queue backlog by 60% in one quarter', facts: ['F1'] },
-      { part: 'Action', text: 'Wrote an on-call guide for new engineers', facts: ['F2'] },
-      { part: 'Context', text: 'CEO at Invented Corp', facts: ['F999'] },
-      { part: 'Learning', text: 'Learned to write guides.', facts: ['F2'] },
-    ],
-  },
-};
-/** The model's check of the three reworded lines that pass the rules, in their order. */
-const checks = {
-  json: {
-    checks: [
-      { line: 1, verdict: 'supported', phrase: '' },
-      { line: 2, verdict: 'adds', phrase: 'every new hire' },
-      { line: 3, verdict: 'supported', phrase: '' },
-    ],
-  },
-};
+const slot = (slotId: string, part: string, text: string) => ({ slotId, part, text });
+const slots = (...items: Array<ReturnType<typeof slot>>) => ({ json: { slots: items } });
+/** The bullets the writer may give: the three slots are F3 (the highest), F1 and F2, in that order. */
+const quotes = slots(
+  slot('S1', 'Action', 'Led incident reviews for a team of 8.'),
+  slot('S2', 'Result', 'Cut the queue backlog by 40 percent in one quarter.'),
+  slot('S3', 'Action', 'Wrote the on-call guide that new engineers use.'),
+);
+const answer = slots(
+  slot('S1', 'Action', 'Led incident reviews for a team of 8'),
+  slot('S2', 'Result', 'Cut the queue backlog by 60% in one quarter'),
+  slot('S3', 'Action', 'Wrote the on-call guide that every new hire reads'),
+  slot('S9', 'Context', 'CEO at Invented Corp'),
+);
+const refusal = (text: string, amount: string) => ({
+  text,
+  reason: `“${amount}” is not in the facts behind this line.`,
+});
+const adds = (phrase: string) => ({ json: { checks: [{ line: 1, verdict: 'adds', phrase }] } });
+const supported = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
+const noSummary = { json: { summary: [] } };
 const seedProfile = Effect.gen(function* () {
   yield* act(editProfileServer, {
     headline: 'Platform engineer',
@@ -140,10 +130,45 @@ const seedProfile = Effect.gen(function* () {
     at: nextAt(),
   });
 });
+/** Rates a typed job, then writes its resume with "Write resume", and reads it. */
+const writeRated = (model: ReturnType<typeof fakeModel>, profile = true) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      yield* seedBank;
+      if (profile) {
+        yield* seedProfile;
+      }
+      yield* addTypedJob('j1');
+      yield* runJobs;
+      yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
+      yield* runJobs;
+      return yield* readResume;
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
 
-test('saving a rated job writes a checked resume: rewording stays, an added claim falls back to its fact, and the refusal is kept', async () => {
+test('saving a rated job writes a checked resume: a refused slot is written once more, a slot refused twice falls back to its fact with the refusal, and the summary comes last', async () => {
   const model = fakeModel();
-  model.answer(rating, answer, checks);
+  model.answer(
+    rating,
+    answer,
+    { json: { checks: [{ line: 1, verdict: 'adds', phrase: 'every new hire' }] } },
+    // The rewrite: S2 adds a number again, S3 now holds to its fact.
+    slots(
+      slot('S2', 'Result', 'Cut the queue backlog by 60% in two quarters'),
+      slot('S3', 'Action', 'Wrote an on-call guide for new engineers'),
+    ),
+    supported,
+    {
+      json: {
+        summary: [
+          { text: 'Platform engineer who keeps queues fast', bullets: [] },
+          { text: 'Platform engineer with 12 years of queue work', bullets: ['B2'] },
+        ],
+      },
+    },
+    supported,
+    { json: { summary: [{ text: 'Handled 80% of all queue work', bullets: ['B2'] }] } },
+  );
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
@@ -160,107 +185,78 @@ test('saving a rated job writes a checked resume: rewording stays, an added clai
   );
   expect(result.waiting?.state).toBe('writing');
   expect(result.ready?.state).toBe('ready');
-  const lines = (result.ready?.lines ?? []).map(({ basis, ...line }) => {
-    expect(basis).toBeTruthy();
-    return line;
-  });
-  expect(lines).toEqual([
-    { part: 'Summary', text: 'Platform engineer who keeps queues fast', factIds: [] },
-    {
-      part: 'Summary',
-      text: 'Platform engineer',
-      factIds: [],
-      refused: {
-        text: 'Platform engineer with 12 years of queue work',
-        reason: '“12” is not in the facts behind this line.',
-      },
-    },
-    {
-      part: 'Summary',
-      text: 'I keep queues fast.',
-      factIds: [],
-      refused: {
-        text: 'Handled 80% of all queue work',
-        reason: '“80%” is not in the facts behind this line.',
-      },
-    },
-    {
-      part: 'Result',
-      text: 'Cut the queue backlog by 40 percent in one quarter.',
-      factIds: ['f-backlog'],
-      refused: {
-        text: 'Cut the queue backlog by 60% in one quarter',
-        reason: '“60%” is not in the facts behind this line.',
-      },
-    },
-    {
-      part: 'Action',
-      text: 'Wrote the on-call guide that new engineers use.',
-      factIds: ['f-guide'],
-      refused: {
-        text: 'Wrote the on-call guide that every new hire reads',
-        reason: 'The facts behind this line do not say “every new hire”.',
-      },
-    },
-    { part: 'Action', text: 'Wrote an on-call guide for new engineers', factIds: ['f-guide'] },
+  const lines = result.ready?.lines ?? [];
+  expect(lines.every((line) => Boolean(line.basis))).toBe(true);
+  expect(lines.map((line) => [line.part, line.text, line.factIds, line.refused])).toEqual([
+    ['Summary', 'Platform engineer who keeps queues fast', [], undefined],
+    ['Summary', 'Platform engineer', [], refusal('Handled 80% of all queue work', '80%')],
+    ['Action', 'Led incident reviews for a team of 8', ['f-reviews'], undefined],
+    [
+      'Result',
+      'Cut the queue backlog by 40 percent in one quarter.',
+      ['f-backlog'],
+      refusal('Cut the queue backlog by 60% in two quarters', '60%'),
+    ],
+    ['Action', 'Wrote an on-call guide for new engineers', ['f-guide'], undefined],
   ]);
   expect(result.removed).toBeUndefined();
-  expect(model.requests).toHaveLength(3);
-  const check = String(model.requests[2]?.question);
+  expect(model.requests).toHaveLength(8);
+  const rewrite = String(model.requests[3]?.question);
+  expect(rewrite).toContain(
+    'Refused once: "Cut the queue backlog by 60% in one quarter". Why: “60%”',
+  );
+  expect(rewrite).toContain('Why: The facts behind this line do not say “every new hire”.');
+  expect(rewrite).not.toContain('Slot S1');
+  const check = String(model.requests[6]?.question);
   expect(check).toContain('Line 1: Platform engineer who keeps queues fast');
   expect(check).toContain('I keep queues fast. I write guides.');
   expect(check).not.toContain('Brindlewood');
 });
 
-test('a model check that fails refuses each reworded line, and the facts as written take their place', async () => {
-  const model = fakeModel();
-  model.answer(rating, answer, { problem: 'busy' });
-  const result = await Effect.runPromise(
-    Effect.gen(function* () {
-      yield* seedBank;
-      yield* seedProfile;
-      yield* addTypedJob('j1');
-      yield* runJobs;
-      yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
-      yield* runJobs;
-      return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
-  );
-  expect(result?.state).toBe('ready');
-  const reasons = result?.lines.map((line) => line.refused?.reason ?? '') ?? [];
-  expect(
-    reasons.filter((reason) => reason === 'The studio could not check this line.'),
-  ).toHaveLength(2);
-  expect(result?.lines.every((line) => !line.text.includes('every new hire'))).toBe(true);
-});
-
-test('a refused summary with no profile sentence is dropped even when it cites a valid bullet', async () => {
+test('a model check that fails refuses each reworded line, and the facts as written take their place with no rewrite', async () => {
   const model = fakeModel();
   model.answer(
     rating,
-    {
-      json: {
-        summary: [{ text: 'Cut the backlog across every service', facts: ['F1'] }],
-        lines: [answer.json.lines[0]],
-      },
-    },
-    { json: { checks: [{ line: 1, verdict: 'adds', phrase: 'across every service' }] } },
+    slots(
+      quotes.json.slots[0] ?? slot('S1', 'Action', ''),
+      slot('S2', 'Result', 'Cut the payments queue backlog by 40 percent'),
+      slot('S3', 'Action', 'Wrote the on-call guide every new hire reads'),
+    ),
+    { problem: 'busy' },
+    noSummary,
   );
-  const result = await Effect.runPromise(
-    Effect.gen(function* () {
-      yield* seedBank;
-      yield* addTypedJob('j1');
-      yield* runJobs;
-      yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
-      yield* runJobs;
-      return yield* readResume;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
-  );
+  const result = await writeRated(model);
   expect(result?.state).toBe('ready');
-  expect(result?.lines.map(({ basis: _basis, ...line }) => line)).toEqual([
-    { part: 'Result', text: answer.json.lines[0]?.text, factIds: ['f-backlog'] },
+  expect(result?.lines.map((line) => [line.text, line.refused?.reason ?? ''])).toEqual([
+    ['Led incident reviews for a team of 8.', ''],
+    [
+      'Cut the queue backlog by 40 percent in one quarter.',
+      'The studio could not check this line.',
+    ],
+    ['Wrote the on-call guide that new engineers use.', 'The studio could not check this line.'],
   ]);
-  expect(String(model.requests[2]?.question)).toContain('Cut the backlog across every service');
+  expect(model.requests).toHaveLength(4);
+});
+
+test('a refused summary with no profile sentence is dropped after one rewrite, even when it cites a valid bullet', async () => {
+  const model = fakeModel();
+  model.answer(
+    rating,
+    quotes,
+    { json: { summary: [{ text: 'Cut the backlog across every service', bullets: ['B2'] }] } },
+    adds('across every service'),
+    { json: { summary: [{ text: 'Cut the backlog across all services', bullets: ['B2'] }] } },
+    adds('across all services'),
+  );
+  const result = await writeRated(model, false);
+  expect(result?.state).toBe('ready');
+  expect(result?.lines.map((line) => [line.part, line.text, line.refused])).toEqual(
+    quotes.json.slots.map((each) => [each.part, each.text, undefined]),
+  );
+  expect(String(model.requests[3]?.question)).toContain('Cut the backlog across every service');
+  expect(String(model.requests[4]?.question)).toContain(
+    'Why: The facts behind this line do not say “across every service”.',
+  );
 });
 
 test('a resume is refused before a rating exists', async () => {
@@ -292,21 +288,23 @@ test('a model failure is retained as a resume failure, never a fabricated result
   expect(result).toMatchObject({ state: 'failed', problem: 'refused', lines: [] });
 });
 
-test('the resume prompt holds the strengths as text, with no fact IDs of the bank', async () => {
+test('each writer call holds only its slots, with no fact IDs of the bank, and the summary reads the strengths as text', async () => {
   const model = fakeModel();
-  model.answer(rating, answer);
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      yield* seedBank;
-      yield* addTypedJob('j1');
-      yield* runJobs;
-      yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
-      yield* runJobs;
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
-  );
+  model.answer(rating, quotes, noSummary);
+  await writeRated(model, false);
   const question = String(model.requests[1]?.question);
-  expect(question).toContain('Has cut a queue backlog');
+  expect(model.requests[1]?.context).toBe('');
+  expect(question).toContain(
+    'Slot S2\nRole: Platform Engineer, Quillfeather Systems, Jan 2021 – Present',
+  );
+  expect(question).toContain('- [1] Cut the queue backlog by 40 percent in one quarter.');
   expect(question).not.toContain('f-backlog');
+  expect(question).not.toContain('Run the platform');
+  const summary = String(model.requests[2]?.question);
+  expect(summary).toContain('Has cut a queue backlog');
+  expect(summary).toContain('B2: Cut the queue backlog by 40 percent in one quarter.');
+  expect(summary).toContain('Earliest job start: Jan 2021');
+  expect(summary).not.toContain('f-backlog');
 });
 
 test('an empty bank fails the resume without asking the model', async () => {
@@ -331,7 +329,7 @@ test('an empty bank fails the resume without asking the model', async () => {
 
 test('a failed rewrite keeps the last lines, and saves or new ratings never replace them', async () => {
   const model = fakeModel();
-  model.answer(rating, answer, checks, { problem: 'busy' }, rating);
+  model.answer(rating, quotes, noSummary, { problem: 'busy' }, rating);
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;

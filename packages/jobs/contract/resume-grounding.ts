@@ -5,7 +5,8 @@ import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { isSideRole } from '@repo/bank/contract/role-kind';
 import { resumeLimits } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume-claims';
+import { careerEnvelopeOf, factSource, monthWords } from '@repo/jobs/contract/resume-career';
+import { claimProblem, normalized } from '@repo/jobs/contract/resume-claims';
 
 /**
  * The check of a resume line against its sources, which the server runs
@@ -17,8 +18,14 @@ import { claimProblem, monthNames, normalized } from '@repo/jobs/contract/resume
  * side project and not an employer: the model's check reads it, and a role
  * that turns into a side project, or back, changes the basis of each
  * reworded line about it, so the screen hides the line until it is written
- * or checked again. A Summary line adds the profile's headline and pitch, and
- * each school and certification. Two rules hold a line:
+ * or checked again. A Summary line adds the profile's headline and pitch,
+ * each school and certification, and the career envelope: the title,
+ * standard title, employer, legal name and dates of each job the resume
+ * keeps (not a side role, not one marked `omit`), and the confirmed
+ * technologies of the projects of the roles it keeps. So a summary of the
+ * career arc passes on the server and the screen alike, and a title,
+ * employer, number or technology the bank does not hold is still refused.
+ * Two rules hold a line:
  *
  * - A quote: the line matches a whole fact it names or one complete sentence
  *   of it, with or without a final period. No model checks it.
@@ -82,16 +89,6 @@ export type GroundingBank = {
   readonly education?: ReadonlyArray<Education>;
   readonly certifications?: ReadonlyArray<Certification>;
 };
-
-/** A bank month such as 2021-03 as the words a line may use for it: "Mar 2021", "March 2021". */
-function monthWords(value: string): ReadonlyArray<string> {
-  const [, year, month] = /^(\d{4})-(\d{2})$/u.exec(value) ?? [];
-  const names = monthNames[Number(month) - 1];
-  if (year && names) {
-    return names.map((name) => `${name} ${year}`);
-  }
-  return value ? [value] : [];
-}
 
 /** The source of a side role: what it is, so no line may call it an employer. */
 export const sideSource = (name: string) =>
@@ -165,9 +162,27 @@ export function groundingOf(bank: GroundingBank) {
     ]),
     ...(bank.certifications ?? []).flatMap((item) => [item.name, item.issuer, item.year]),
   ];
+  const { jobCareer, sideCareer } = careerEnvelopeOf(roles, projects, bank.technologies);
+  /** The places of a line's cited facts, used both for `placesOf` and Summary envelope scoping. */
+  const factPlaces = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>
+    new Set(
+      factIds.flatMap((id): Array<FactPlace> => {
+        const fact = facts.get(id);
+        if (!fact) {
+          return [];
+        }
+        const role = roles.get(projects.get(fact.projectId)?.roleId ?? '');
+        if (!role) {
+          return ['none'];
+        }
+        return [isSideRole(role) ? 'side' : 'job'];
+      }),
+    );
+  /** The sources of a line. `envelope` false gives a Summary line's sources from before the career envelope. */
   const sourceTexts = (
     line: Pick<ResumeLine, 'part' | 'factIds'>,
     chips: ReadonlyArray<ProjectTechnology>,
+    envelope = true,
   ): ReadonlyArray<string> | null => {
     const cited = [...new Set(line.factIds)].map((id) => facts.get(id));
     if (
@@ -176,11 +191,27 @@ export function groundingOf(bank: GroundingBank) {
     ) {
       return null;
     }
-    const texts = cited.flatMap((fact) =>
-      fact ? [fact.text, ...rowsOf(projects.get(fact.projectId), chips)] : [],
-    );
+    const texts = cited.flatMap((fact) => {
+      if (!fact) {
+        return [];
+      }
+      const project = projects.get(fact.projectId);
+      const role = project ? roles.get(project.roleId) : undefined;
+      const head =
+        line.part === 'Summary' && envelope ? factSource(fact, project, role) : fact.text;
+      return [head, ...rowsOf(project, chips)];
+    });
+    const places = factPlaces(line.factIds);
+    // A Summary citing only side or independent projects never receives employer job headers.
+    let careerSources: ReadonlyArray<string> = [];
+    if (envelope) {
+      careerSources =
+        places.has('side') || (places.has('none') && !places.has('job')) ? sideCareer : jobCareer;
+    }
     const profile =
-      line.part === 'Summary' ? [bank.profile.headline, bank.profile.pitch, ...credentials] : [];
+      line.part === 'Summary'
+        ? [bank.profile.headline, bank.profile.pitch, ...credentials, ...careerSources]
+        : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
   };
   const technologiesByCreation = bank.technologies.toSorted((a, b) =>
@@ -195,27 +226,22 @@ export function groundingOf(bank: GroundingBank) {
     // Older lines hashed sources in bank order. SQLite's project index reads
     // chips in insertion order within each project, which IndexedDB may not
     // preserve. Try that order by creation time as well as the raw order.
+    // None of them held the career envelope, so a Summary line checked
+    // before it also matches its sorted sources without the envelope.
     const matches = (chips: ReadonlyArray<ProjectTechnology>) => {
-      const legacy = sourceTexts(line, chips);
+      const legacy = sourceTexts(line, chips, false);
       return legacy !== null && line.basis === hashSources(legacy);
     };
-    return matches(bank.technologies) || matches(technologiesByCreation);
+    const unenveloped =
+      line.part === 'Summary' ? sourceTexts(line, bank.technologies, false) : null;
+    return (
+      matches(bank.technologies) ||
+      matches(technologiesByCreation) ||
+      (unenveloped !== null && line.basis === hashSources(unenveloped.toSorted()))
+    );
   };
   /** Where each cited fact belongs, by its role; a fact not in the bank is left out. */
-  const placesOf = (factIds: ReadonlyArray<string>): ReadonlySet<FactPlace> =>
-    new Set(
-      factIds.flatMap((id): Array<FactPlace> => {
-        const fact = facts.get(id);
-        if (!fact) {
-          return [];
-        }
-        const role = roles.get(projects.get(fact.projectId)?.roleId ?? '');
-        if (!role) {
-          return ['none'];
-        }
-        return [isSideRole(role) ? 'side' : 'job'];
-      }),
-    );
+  const placesOf = factPlaces;
   /** The parent of each cited fact: its role, or its project when it has no role. */
   const parentsOf = (factIds: ReadonlyArray<string>): ReadonlySet<string> =>
     new Set(

@@ -25,7 +25,7 @@ import { Effect } from 'effect';
 /*
  * The agent stats facts in a fit rating and a resume, with a scripted model:
  * a posting that asks for AI coding agents finds them, and the writer cites
- * them under the resume check.
+ * them on the resume whole, as daily measures.
  */
 
 const org = testActor.organizationId;
@@ -150,31 +150,9 @@ test('a posting that asks for AI coding agents finds them in the stats facts and
   ]);
 });
 
-const resume = {
-  json: {
-    summary: [],
-    lines: [
-      {
-        part: 'Result',
-        text: 'Ran 2,000 Claude Code agent runs across 200 threads in T3 Code since October 2026',
-        facts: [labelOf(runs)],
-      },
-      {
-        part: 'Action',
-        text: 'Directed 2,300 agent runs with Claude Code and Codex in T3 Code',
-        facts: [labelOf('t3-runs-total')],
-      },
-      { part: 'Result', text: 'Ran 5,000 Claude Code agent runs', facts: [labelOf(runs)] },
-    ],
-  },
-};
-
-/** The model's check of the one reworded line that passes the rules. */
-const checks = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
-
-test('the writer cites the stats facts under the resume check, and a quoted line follows the next refresh', async () => {
+test('a daily measure goes on the resume as its fact, whole, with no writer call, and a quoted line follows the next refresh', async () => {
   const model = fakeModel();
-  model.answer(rating, resume, checks);
+  model.answer(rating, { json: { summary: [] } });
   const [stored, refreshed] = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedStats();
@@ -192,36 +170,22 @@ test('the writer cites the stats facts under the resume check, and a quoted line
       return [written, yield* bankRecordsOf(yield* Database, org)] as const;
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
-  const lines = (stored?.lines ?? []).map(({ basis: _basis, ...line }) => line);
-  // The writer is told which facts are daily measures, to quote them whole.
-  expect(model.requests[1]?.question).toContain(
-    `Daily measures, which change each day: ${['github-commits-claude-code', 'github-pull-requests-claude-code', 'github-since-claude-code'].map(labelOf).join(', ')}`,
-  );
-  expect(lines).toEqual([
-    // The line that claimed 5,000 runs falls back to its fact as written,
-    // which the quoted line already holds, so one line stands, with the refusal.
-    {
-      part: 'Result',
-      text: 'Ran 2,000 Claude Code agent runs across 200 threads in T3 Code since October 2026',
-      factIds: [statsFactIdOf(runs)],
-      refused: {
-        text: 'Ran 5,000 Claude Code agent runs',
-        reason: '“5000” is not in the facts behind this line.',
-      },
-    },
-    {
-      part: 'Action',
-      text: 'Directed 2,300 agent runs with Claude Code and Codex in T3 Code',
-      factIds: [statsFactIdOf('t3-runs-total')],
-    },
+  // The rating, then the summary: no writer call words a daily measure.
+  expect(model.requests).toHaveLength(2);
+  expect(model.requests[1]?.instructions).toContain('summary at the top');
+  const lines = stored?.lines ?? [];
+  // The adjacent point's fact and the backed point's, each quoted whole, the higher first.
+  expect(lines.map((line) => line.factIds)).toEqual([
+    [statsFactIdOf(runs)],
+    [statsFactIdOf('t3-runs-total')],
   ]);
-  // After the next day's refresh, the quoted line shows the new numbers and
-  // the reworded one hides, so no line states a number no fact holds.
+  expect(lines[0]?.text).toBe(
+    'Ran 2,000 Claude Code agent runs across 200 threads in T3 Code since October 2026',
+  );
+  // After the next day's refresh, each quoted line shows the new numbers, so no line states an old one.
   const grounding = groundingOf({ ...refreshed, profile: { headline: '', pitch: '' } });
-  const [quoted, reworded] = stored?.lines ?? [];
-  expect(quoted && groundedLine(quoted, grounding)).toBe(true);
-  expect(quoted && currentLine(quoted, grounding).text).toBe(
+  expect(lines.every((line) => groundedLine(line, grounding))).toBe(true);
+  expect(lines[0] && currentLine(lines[0], grounding).text).toBe(
     'Ran 2,200 Claude Code agent runs across 220 threads in T3 Code since October 2026',
   );
-  expect(reworded && groundedLine(reworded, grounding)).toBe(false);
 });

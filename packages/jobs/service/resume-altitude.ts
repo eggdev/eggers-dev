@@ -1,0 +1,193 @@
+import { isStatsFact } from '@repo/bank/contract/agent-stats';
+import type { Fact, Project, ProjectTechnology } from '@repo/bank/contract/bank';
+
+/**
+ * How high a fact sits in a career story, and the clusters of facts that one
+ * resume bullet may state. `resume-plan.ts` reads both. Nothing here calls a
+ * model, so the same bank always gives the same clusters in the same order.
+ * See docs/contributing/architecture/owner-gets-a-resume.md#the-plan.
+ */
+
+/** The owner's tier of a fact, as a score: an outcome first, running it last. */
+const tierScores = { impact: 40, architecture: 30, implementation: 20, ops: 10 } as const;
+
+/** Where an unmarked fact starts: near a build, until the bank's own signals move it. */
+const unmarkedBase = 15;
+
+/**
+ * Commit-log detail that reads as trivia on a resume: a local benchmark, a
+ * PR number, a release note, a date range of a few deploys, a line count, a
+ * tool file. Each one lowers an unmarked fact.
+ */
+const trivia = [
+  /local warm benchmark/iu,
+  /\bPR #?\d/iu,
+  /first released in v/iu,
+  /\bbetween (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*/iu,
+  /lines (?:removed|added|deleted)/iu,
+  /\.nvmrc/iu,
+  /patch releases?/iu,
+  /false pass/iu,
+];
+
+/** Words of ownership and leadership, which lift an unmarked fact (never bare "users"). */
+const leading =
+  /\b(?:led|tech-led|owned|launched|founded|co-?founded|architected|mentored|hired|managed|grew|scaled|drove|coordinated|trained|primary technical resource|end to end|from the ground up)\b/iu;
+/** Quantified business, user, org, or adoption scale: "$10K", "1M+ daily users", "116 seats", "90% adoption", "40% coverage". */
+const scale =
+  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+%\s*(?:adoption|monthly|weekly|coverage|reduction|increase|faster|improvement)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+%|\b(?:revenue|profit)\b/iu;
+
+/** The score of one fact: its tier when the owner marked one, else the bank's own signals. */
+export function altitudeOf(fact: Fact, project?: Project): number {
+  const { text } = fact;
+  let signals = 0;
+  signals += (project?.reach ?? '').trim() ? 3 : 0;
+  signals += (project?.teamSize ?? '').trim() ? 2 : 0;
+  signals += (project?.partners ?? '').trim() ? 1 : 0;
+  signals += fact.source === 'owner' ? 1 : 0;
+  signals += leading.test(text) ? 3 : 0;
+  signals += scale.test(text) ? 5 : 0;
+  signals += /\p{N}/u.test(text) ? 1 : 0;
+  signals -= trivia.filter((pattern) => pattern.test(text)).length * 6;
+  const tier = fact.tier ?? '';
+  if (tier === '') {
+    return unmarkedBase + signals;
+  }
+  return tierScores[tier] + Math.max(-3, Math.min(3, signals)) / 2;
+}
+
+/** Domain words that name the same kind of work across roles, for the cross-role topic check. */
+const domainTopics: ReadonlyArray<readonly [string, RegExp]> = [
+  [
+    'design-system',
+    /design system|component librar|reusable (?:\w+ )?components|atomic component|storybook/iu,
+  ],
+  ['ab-testing', /\ba\/b test|\bab test|experiment/iu],
+  ['ci-cd', /ci\/cd|continuous (?:integration|deploy|delivery)|github actions|jenkins|pipeline/iu],
+  ['auth', /\bauth\w*|\blog-?in\b|\bsso\b|oauth|sign[- ]in/iu],
+  ['mcp', /\bmcp\b|model context protocol/iu],
+  ['checkout', /checkout|payments?\b|subscriptions?\b|billing/iu],
+  ['testing', /test coverage|coverage threshold|test fixtures|mock service worker/iu],
+];
+
+/** The topics of a text and a project's technologies: domain topics, then `tech:` keys. */
+function topicsOf(
+  texts: ReadonlyArray<string>,
+  technologyKeys: ReadonlyArray<string>,
+): ReadonlySet<string> {
+  const text = texts.join('\n');
+  return new Set([
+    ...domainTopics.flatMap(([topic, pattern]) => (pattern.test(text) ? [topic] : [])),
+    ...technologyKeys.map((key) => `tech:${key}`),
+  ]);
+}
+
+/**
+ * The penalty of a cluster whose topics a newer role covers already: a
+ * domain topic weighs 6, a technology 1, at most 3 for technologies. So an
+ * older role shows a different strength rather than repeat one.
+ */
+export function topicPenalty(topics: ReadonlySet<string>, covered: ReadonlySet<string>): number {
+  let domain = 0;
+  let tech = 0;
+  for (const topic of topics) {
+    if (covered.has(topic)) {
+      if (topic.startsWith('tech:')) {
+        tech += 1;
+      } else {
+        domain += 6;
+      }
+    }
+  }
+  return domain + Math.min(3, tech);
+}
+
+/** Words too common to tie two facts together. */
+const stopWords = new Set(
+  'that this with from into over when then than their them they were have been which while about after before across using used each more most other some such only also very just make made work team teams'.split(
+    ' ',
+  ),
+);
+const contentWords = (text: string) =>
+  new Set(
+    [...text.toLowerCase().matchAll(/\p{L}[\p{L}\p{N}-]{3,}/gu)]
+      .map(([word]) => word)
+      .filter((word) => !stopWords.has(word)),
+  );
+const shared = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  [...a].filter((word) => b.has(word)).length;
+
+/** One bullet's worth of facts: 1 to 3 facts of one project, the highest first. */
+export type Cluster = {
+  readonly id: string;
+  readonly project: Project;
+  readonly facts: ReadonlyArray<Fact>;
+  readonly altitude: number;
+  readonly isDailyMeasure: boolean;
+  readonly topics: ReadonlySet<string>;
+  readonly technologies: ReadonlyArray<string>;
+};
+
+/** The most facts one bullet states, so a bullet tells one accomplishment. */
+const clusterFacts = 3;
+
+/**
+ * The clusters of one project. Each fact with text sits in one cluster. A
+ * fact of the agent stats stays alone, since its numbers change each day and
+ * a bullet quotes it whole. Every other cluster starts from the highest fact
+ * left, and takes at most two more that share at least two content words
+ * with it, the most shared first. So no bullet joins unrelated work.
+ */
+export function clustersOf(
+  project: Project,
+  facts: ReadonlyArray<Fact>,
+  technologies: ReadonlyArray<ProjectTechnology>,
+): ReadonlyArray<Cluster> {
+  const chips = technologies.filter(
+    (chip) => chip.projectId === project.id && chip.status === 'confirmed',
+  );
+  const names = chips
+    .map((chip) => chip.name)
+    .toSorted((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+  const keys = chips.map((chip) => chip.key).toSorted();
+  const ranked = facts
+    .filter((fact) => fact.text.trim() !== '')
+    .map((fact) => ({ fact, altitude: altitudeOf(fact, project), words: contentWords(fact.text) }))
+    .toSorted((a, b) => b.altitude - a.altitude || a.fact.id.localeCompare(b.fact.id));
+  const left = new Set(ranked);
+  const clusters: Array<Cluster> = [];
+  const add = (members: ReadonlyArray<(typeof ranked)[number]>, daily: boolean) => {
+    for (const member of members) {
+      left.delete(member);
+    }
+    const [top, ...rest] = members;
+    clusters.push({
+      id: `${project.id}#${String(clusters.length + 1)}`,
+      project,
+      facts: members.map((member) => member.fact),
+      altitude: (top?.altitude ?? 0) + rest.length * 0.25,
+      isDailyMeasure: daily,
+      topics: topicsOf([project.name, ...members.map((member) => member.fact.text)], keys),
+      technologies: names,
+    });
+  };
+  for (const item of ranked) {
+    if (!left.has(item)) {
+      continue;
+    }
+    if (isStatsFact(item.fact)) {
+      add([item], true);
+      continue;
+    }
+    const companions = [...left]
+      .filter((other) => other !== item && !isStatsFact(other.fact))
+      .map((other) => ({ other, count: shared(item.words, other.words) }))
+      .filter(({ count }) => count >= 2)
+      .toSorted((a, b) => b.count - a.count || b.other.altitude - a.other.altitude)
+      .slice(0, clusterFacts - 1)
+      .map(({ other }) => other)
+      .toSorted((a, b) => b.altitude - a.altitude);
+    add([item, ...companions], false);
+  }
+  return clusters;
+}

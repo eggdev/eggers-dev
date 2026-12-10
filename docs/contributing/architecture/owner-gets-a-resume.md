@@ -77,45 +77,103 @@ any model call. A failed run keeps the last lines, so a rewrite never wipes an
 edited resume. A run that stays writing for five minutes counts as stopped, and
 "Write resume again" restarts it.
 
-The model rewords the bank's facts toward the posting and names the facts of
-each line. [The resume check](./resume-check.md) holds each line before the
-resume is complete, and on each edit. A refused line becomes the fact as the
-owner wrote it, with the refusal. An answer with no supported bullet fails,
-and so does a run whose bank or profile changed meanwhile.
+Code plans the resume, and the model only words it. [The resume check](./resume-check.md)
+holds each line before the resume is complete, and on each edit. A refused
+line becomes the fact as the owner wrote it, with the refusal. An answer
+with no supported bullet fails, and so does a run whose bank or profile
+changed meanwhile.
+
+### The plan
+
+`planResume` in `packages/jobs/service/resume-plan.ts` picks the facts of
+each bullet before any model call, from the bank and the fit rating, so the
+same inputs give the same plan. It never calls a model.
+
+- **Roles and budgets.** A role marked `omit` gives no fact. Each other job
+  with a fact gets a budget of bullets: `primary` 4 to 5, `concurrent` 3 to 4,
+  `early` 1. An unmarked role of 18 months or more that ended within 30
+  months of the latest role counts as primary; an older one of two years or
+  more gets 2 to 3, a shorter one 1 to 2. A side role or a project of no role
+  gets at most 1, or 1 to 2 when the bank holds no job. When the minimums
+  pass the 24 bullets of a resume, they scale down; no plan holds more.
+- **Altitude and clusters.** `resume-altitude.ts` ranks each fact by the
+  owner's `tier` first (`impact`, `architecture`, `implementation`, `ops`),
+  else by the bank's own signals: the project's reach, team and partners,
+  words of scale and leading, and a penalty for commit-log trivia such as "local
+  warm benchmark" or "PR #". A slot holds 1 to 3 facts of one project that
+  share their words, the highest first, so a bullet tells one accomplishment.
+  A fact of the agent stats stays alone, since a bullet quotes it whole.
+- **Allocation.** Each recent primary or concurrent role first reserves its
+  top two clusters, so its flagship work survives keyword matches. Then the
+  backed points, then the adjacent ones, walk in the order required, duty,
+  preferred, the fewest matching roles first. A point that a chosen slot
+  shows already costs nothing. Otherwise it takes the best cluster of the
+  newest role with room, less a load penalty, so a rare older skill claims
+  its newest role and a common one spreads out. A side project takes a point
+  only when no job can. Last, each job below its minimum takes its highest
+  clusters left, so the whole work history shows. A topic that a newer role
+  covers, such as a design system or A/B testing, counts against an older
+  role's cluster, so each role shows a different strength.
+
+Each slot carries its ID, its role or project, its fact IDs and texts, the
+project's confirmed technologies, and the points it answers.
+
+### The writer
+
+`writtenBullets` in `packages/jobs/service/resume-run.ts` sends the slots to
+the model in small calls at once: a role with 3 or more slots gets a call of
+its own, and smaller roles share calls of at most 8 slots, so a resume of 8
+roles makes 3 or 4 calls of a few kilobytes each, never the whole bank
+(`writerGroupsOf` in `resume-slots.ts`). A call reads only its slots: the
+role and project rows, the technologies, the facts and the points. The
+answer names each slot by its ID, and code attaches the slot's fact IDs and
+narrows them (`narrowedDraft` in `resume-judge.ts`) to the facts the line
+actually expresses, so the model never picks or mixes a citation and an
+unmentioned fact never credits a point. A daily measure takes no call:
+its fact goes in whole. A bullet tells one accomplishment in 16 to 28 words,
+outcome first when the facts hold one. A line refused by the rules, its
+length or the model's check, or a slot the writer skipped, gets one rewrite
+with the reason, in one call for all of them; refused again, it becomes its
+slot's highest fact as written. A call that fails leaves its slots as their
+facts, and when every call fails the run fails.
+
+`writtenSummary` writes the summary last, in one small call that reads the
+kept bullets, the jobs the resume keeps with their dates, the earliest start
+month, the headline and pitch, the schools and certifications, and the
+rating: at most two sentences and 45 words that argue for the target role.
+Each sentence cites the bullets it draws on; an unknown bullet ID triggers
+the rewrite rather than dropping the line. A refused sentence gets one
+rewrite, then falls back to an unused profile sentence within the 45-word
+cap, or goes; it never becomes a project bullet. Summary quotes obey the
+same length limits.
 
 ### Every point of the posting
 
-The writer reads every point of the fit rating, from `pointsOf` in
-`contract/fit-checks.ts`: the required and preferred qualifications and the
-duties. `pointLinesOf` in `service/resume-points.ts` writes them into the question
-in three groups, each fact as its short ID, the newest role's first:
+Each point of the fit rating, from `pointsOf` in `contract/fit-checks.ts`,
+reaches the writer on the slot whose facts show it:
 
-- **Backed:** found in the rating, with the facts behind it. At least one
-  bullet must cite at least one of its facts. One bullet may answer several
-  points, so the resume keeps within its 24 bullets.
-- **Adjacent:** unclear in the rating, with the facts near it. The writer may
-  give it at most one bullet in each role, or a share of one, which states
-  the near work exactly as its facts say, the most recent and most
-  production-grade first. Evidence from two roles stays in two bullets, each
-  under its own role, or goes in the Summary: "Ran production services on
-  Azure (AKS, Functions)" under the current role, and "Deployed batch
-  workloads on AWS" under the earlier one. A line names the posting's term
-  only when a cited fact does. The resume check holds the line like any
-  other, so a line that claims AWS from an Azure fact is refused, and so is a
-  line that names EKS from a fact about AKS.
-- **Not shown:** missing, or found or unclear with no fact the bank holds
-  now. The writer writes nothing about it.
+- **Backed:** found in the rating. The plan gives it a slot that cites one
+  of its facts, and one slot may answer several points.
+- **Adjacent:** unclear in the rating. The slot states the near work exactly
+  as its facts say, and never claims the point: "Ran production services on
+  Azure (AKS, Functions)" from an Azure fact when the posting asks for AWS.
+  The resume check holds the line like any other, so a line that claims AWS
+  from an Azure fact is refused, and so is a line that names EKS from a fact
+  about AKS.
+- **Not shown:** missing, or with no fact the bank holds now. No slot names it.
 
-Code makes sure, not the model. After the check, `coveredLines` walks the
-backed points. A point that no kept bullet cites a fact of gets its
-strongest fact, as the owner wrote it, through the fallback of a refused
-line: a fact with a number first, by `strongestFirst`. A Summary line
-answers no point, since it sits under no role and feeds neither Experience
-nor Skills. The line goes in by its fact, even when another line holds the
-same sentence from another fact. So no backed point is left off, and the
-added line states nothing new. Adjacent and missing points never get a line
-from code. Nor does any point of a rating whose `bankVersion` is not the
-bank's now: its facts may no longer say its points.
+Code makes sure, not the model. After the writer, `coveredLines` in
+`service/resume-points.ts` walks the backed points. A slot refused twice
+falls back to its highest fact, which may not be the point's, so a point no
+kept bullet cites a fact of gets its strongest fact, as the owner wrote it:
+a fact with a number first, by `strongestFirst`, never one of a role marked
+`omit`. The bullets stay within 24 and within each role's budget ceiling: a role at
+its ceiling replaces its own spare backfill bullet rather than overflowing,
+and at the 24-bullet cap replacement never drops another role below its
+minimum, or the point stays open. A Summary line answers no point, since it sits under no role and
+feeds neither Experience nor Skills. Adjacent and missing points never get a
+line from code. Nor does any point of a rating whose `bankVersion` is not
+the bank's now: its facts may no longer say its points.
 
 `pointCoverageOf` in `resume-coverage.ts` works out the "Every point" view
 on the device from the rating's points and the factIds of the lines the
@@ -147,8 +205,8 @@ since a timeline with gaps reads as hidden work. A resume with no bullet
 lists no job. A role's `resumeRole` (`resumeRoles` in `packages/bank/contract/bank.ts`)
 is `primary`, `concurrent`, `early`, `omit` or '' for not marked; `omit`
 keeps the role and its bullets off. A fact's `tier` (`impact`,
-`architecture`, `implementation`, `ops` or '') is stored for the writer and
-changes no export yet. Both came with the additive migration
+`architecture`, `implementation`, `ops` or '') ranks its facts in the plan,
+and changes no export. Both came with the additive migration
 `resume_meta`, so a row stored before reads as ''. A side role goes under Projects, before the
 projects of no employer: its name, then `sideDetail`, the owner's part, its
 link and its dates, so no line calls it an employer. The writer's
@@ -173,9 +231,15 @@ Talent Fit's 1, 0.5 and 0, and works out every point.
 
 `packages/jobs/commands/edit-resume.test.ts`, `jobs/write-resume.test.ts` and
 `contract/resume-grounding.test.ts` prove these rules with the scripted fake
-model and SQLite in memory, `jobs/write-resume.test.ts` the points too: a
-backed point the writer skipped gets its fact from code, an adjacent line
-that cites its facts stays, and one that claims the posting's term is
-refused. `features/studio/components/resume-export.test.ts` proves the sections, the
+model and SQLite in memory. `packages/jobs/service/resume-plan.test.ts`
+proves the plan: every job the resume keeps shows and an omitted one gives
+no fact, a rare older skill claims its newest role without stuffing the
+newest one, a topic a newer role covers counts against an older role, a
+flagship fact survives keyword matches, and each slot holds 1 to 3 facts of
+one project. `jobs/write-resume-points.test.ts` proves the points: a skipped
+or refused slot gets one rewrite, an adjacent line that cites its facts
+stays, and a backed point that a twice-refused slot dropped gets its fact
+from code. `jobs/write-resume-slots.test.ts` proves the parallel calls.
+`features/studio/components/resume-export.test.ts` proves the sections, the
 PDF's reading order with pdf.js, the DOCX's structure, the coverage and every
 point, after an edit too.

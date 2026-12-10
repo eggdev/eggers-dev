@@ -21,9 +21,10 @@ import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
 /*
- * Every point of the posting on the resume, with a scripted model: the
- * writer reads each point, code adds a line for a backed point the writer
- * skipped, and an adjacent line holds to its facts like any other line.
+ * Every point of the posting on the resume, with a scripted model: the plan
+ * gives each point a slot and the writer reads it there, a skipped or
+ * refused slot is written once more, and code adds a line for a backed point
+ * that a slot refused twice dropped. An adjacent line holds to its facts.
  */
 
 const org = testActor.organizationId;
@@ -124,26 +125,33 @@ const pointsRating = {
     ],
   },
 };
-/** The writer skips the on-call duty, writes one honest adjacent line and one that claims AWS. */
+const noSummary = { json: { summary: [] } };
+const supported = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
+/** The three slots: F3 (the highest), F1 and F2. The writer skips the on-call slot, and claims AWS for the queue. */
 const pointsAnswer = {
   json: {
-    summary: [],
-    lines: [
+    slots: [
       {
-        part: 'Result',
-        text: 'Cut the queue backlog by 40 percent in one quarter.',
-        facts: ['F1'],
+        slotId: 'S1',
+        part: 'Action',
+        text: 'Led incident reviews for a team of 8 on the payments queue',
       },
-      {
-        part: 'Result',
-        text: 'Cut the payments queue backlog by 40 percent in one quarter',
-        facts: ['F1'],
-      },
-      { part: 'Result', text: 'Cut the queue backlog on AWS by 40 percent', facts: ['F1'] },
+      { slotId: 'S2', part: 'Result', text: 'Cut the queue backlog on AWS by 40 percent' },
     ],
   },
 };
-const pointsChecks = { json: { checks: [{ line: 1, verdict: 'supported', phrase: '' }] } };
+/** The rewrite: the queue line holds to its fact now, and the on-call slot is skipped again. */
+const pointsRewrite = {
+  json: {
+    slots: [
+      {
+        slotId: 'S2',
+        part: 'Result',
+        text: 'Cut the payments queue backlog by 40 percent in one quarter',
+      },
+    ],
+  },
+};
 
 const writePointsResume = (model: ReturnType<typeof fakeModel>) =>
   Effect.runPromise(
@@ -157,24 +165,24 @@ const writePointsResume = (model: ReturnType<typeof fakeModel>) =>
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
 
-test('the writer reads every point: backed ones with their facts, adjacent ones marked, and the ones the bank does not show', async () => {
+test('the writer reads each point on the slot that answers it: backed ones, adjacent ones marked, and none the bank does not show', async () => {
   const model = fakeModel();
-  model.answer(pointsRating, pointsAnswer, pointsChecks);
+  model.answer(pointsRating, pointsAnswer, supported, pointsRewrite, supported, noSummary);
   await writePointsResume(model);
   const question = String(model.requests[1]?.question);
-  expect(question).toContain('- P1 (required): Queue work in production. Facts: F1');
-  expect(question).toContain('- P4 (duty): Write on-call guides. Facts: F2');
-  expect(question).toContain('Adjacent points.');
-  expect(question).toContain('- P2 (required): Kafka or another message broker. Near facts: F1');
-  expect(question).toContain('- P5 (duty): Run incident command. Near facts: F3');
-  expect(question).toContain('Write nothing about them:\n- P3 (required): Go');
+  expect(question).toContain(
+    'Slot S2\nRole: Platform Engineer, Quillfeather Systems, Jan 2021 – Present\nProject: Payments queue\nFacts:\n- [1] Cut the queue backlog by 40 percent in one quarter.\nPosting points it answers: Queue work in production\nAdjacent points, near work only: Kafka or another message broker',
+  );
+  expect(question).toContain('Posting points it answers: Write on-call guides');
+  expect(question).toContain('Adjacent points, near work only: Run incident command');
+  expect(question).not.toContain('Go');
   expect(question).not.toContain('f-backlog');
   expect(model.requests[1]?.instructions).toContain('An adjacent point');
 });
 
-test('code adds a line for a backed point the writer skipped; an adjacent line that cites its facts stays, and one that claims the posting term is refused', async () => {
+test('a skipped or refused slot is written once more with its reason; one skipped twice keeps its fact as written, and an adjacent line that holds to its facts stays', async () => {
   const model = fakeModel();
-  model.answer(pointsRating, pointsAnswer, pointsChecks);
+  model.answer(pointsRating, pointsAnswer, supported, pointsRewrite, supported, noSummary);
   const resume = await writePointsResume(model);
   expect(resume?.state).toBe('ready');
   const lines = (resume?.lines ?? []).map(({ basis, ...line }) => {
@@ -182,86 +190,121 @@ test('code adds a line for a backed point the writer skipped; an adjacent line t
     return line;
   });
   expect(lines).toEqual([
+    // The adjacent incident point: the line states only what its fact says, so it passes.
     {
-      part: 'Result',
-      text: 'Cut the queue backlog by 40 percent in one quarter.',
-      factIds: ['f-backlog'],
-      // The AWS line falls back to this fact, which the resume holds already, so its refusal shows here.
-      refused: {
-        text: 'Cut the queue backlog on AWS by 40 percent',
-        reason: '“AWS” is not in the facts behind this line.',
-      },
+      part: 'Action',
+      text: 'Led incident reviews for a team of 8 on the payments queue',
+      factIds: ['f-reviews'],
     },
-    // The adjacent line states only what its fact says, so it passes.
+    // The AWS line was refused, and its rewrite holds to its fact.
     {
       part: 'Result',
       text: 'Cut the payments queue backlog by 40 percent in one quarter',
       factIds: ['f-backlog'],
     },
-    // The writer skipped the on-call duty, which the bank backs: code adds its fact as written.
+    // The writer skipped the on-call slot twice: its fact goes in as written.
     {
       part: 'Action',
       text: 'Wrote the on-call guide that new engineers use.',
       factIds: ['f-guide'],
     },
   ]);
-  // No line claims the adjacent incident point, and nothing is written for Go.
-  expect(lines.some((line) => line.factIds.includes('f-reviews'))).toBe(false);
-  expect(lines.some((line) => /\bGo\b/u.test(line.text))).toBe(false);
+  const rewrite = String(model.requests[3]?.question);
+  expect(rewrite).toContain(
+    'Refused once: "Cut the queue backlog on AWS by 40 percent". Why: “AWS” is not in the facts behind this line.',
+  );
+  expect(rewrite).toContain('Refused once: "(no line)". Why: No line was written for this slot.');
+  expect(lines.some((line) => /\bGo\b|AWS/u.test(line.text))).toBe(false);
 });
 
-const twoPointRating = {
+/**
+ * One role with one project of two related facts, so one slot holds both:
+ * the retry fact, added first, and the backlog fact, which the owner marked
+ * an outcome and so ranks first. The rating backs a point by the retry fact.
+ */
+const seedCluster = Effect.gen(function* () {
+  yield* act(addRoleServer, {
+    id: 'r1',
+    employer: 'Quillfeather Systems',
+    title: 'Platform Engineer',
+    start: '2021-01',
+  });
+  yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Payments queue' });
+  yield* act(addFactServer, {
+    id: 'f-1-retry',
+    projectId: 'p1',
+    text: 'Rebuilt the payments queue retry worker.',
+    tier: 'implementation',
+  });
+  yield* act(addFactServer, {
+    id: 'f-2-backlog',
+    projectId: 'p1',
+    text: 'Cut the payments queue backlog by 40 percent in one quarter.',
+    tier: 'impact',
+  });
+  yield* addTypedJob('j1', pointsPosting);
+});
+const retryRating = {
   json: {
     ...rating.json,
-    qualifications: [
-      { text: 'Queue work in production', kind: 'required', status: 'found', facts: ['F1'] },
-      { text: 'Write on-call guides', kind: 'required', status: 'found', facts: ['F2'] },
-    ],
+    qualifications: [{ text: 'Retry workers', kind: 'required', status: 'found', facts: ['F1'] }],
   },
 };
-/** The writer answers the queue point with a bullet, and the on-call point only in the Summary. */
-const summaryOnly = {
-  json: {
-    summary: [{ text: 'Wrote the on-call guide that new engineers use.', facts: ['F2'] }],
-    lines: [
-      {
-        part: 'Result',
-        text: 'Cut the queue backlog by 40 percent in one quarter.',
-        facts: ['F1'],
-      },
-    ],
-  },
-};
+const inflated = (text: string) => ({ json: { slots: [{ slotId: 'S1', part: 'Result', text }] } });
 
-test('a Summary line answers no point: code still adds a bullet for a backed point only the Summary cites', async () => {
-  const model = fakeModel();
-  model.answer(twoPointRating, summaryOnly);
-  const resume = await writePointsResume(model);
-  expect(resume?.state).toBe('ready');
-  expect(resume?.lines.map((line) => [line.part, line.text, line.factIds])).toEqual([
-    ['Summary', 'Wrote the on-call guide that new engineers use.', ['f-guide']],
-    ['Result', 'Cut the queue backlog by 40 percent in one quarter.', ['f-backlog']],
-    ['Action', 'Wrote the on-call guide that new engineers use.', ['f-guide']],
-  ]);
-});
-
-test('a rating of an older bank adds no line by code: its facts may no longer say its points', async () => {
-  const model = fakeModel();
-  model.answer(twoPointRating, summaryOnly);
-  const resume = await Effect.runPromise(
+const writeCluster = (model: ReturnType<typeof fakeModel>, edit: boolean) =>
+  Effect.runPromise(
     Effect.gen(function* () {
-      yield* seedBank;
-      yield* addTypedJob('j1', pointsPosting);
+      yield* seedCluster;
       yield* runJobs;
-      // The fact behind the on-call point changes, and nobody rates the job again.
-      yield* act(editFactServer, { id: 'f-guide', text: 'Read the on-call guide once.' });
+      if (edit) {
+        // The retry fact changes, and nobody rates the job again.
+        yield* act(editFactServer, {
+          id: 'f-1-retry',
+          text: 'Rebuilt the payments queue retry worker in Go.',
+        });
+      }
       yield* act(writeResumeServer, { id: 'j1' });
       yield* runJobs;
       return yield* readResume;
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
+
+test('a slot refused twice falls back to its highest fact, not its first one, and code adds the backed point that fallback dropped', async () => {
+  const model = fakeModel();
+  model.answer(
+    retryRating,
+    inflated('Cut the payments queue backlog by 60% with a new retry worker'),
+    inflated('Cut the payments queue backlog by 60% in one quarter'),
+    noSummary,
+  );
+  const resume = await writeCluster(model, false);
   expect(resume?.state).toBe('ready');
   expect(
-    resume?.lines.filter((line) => line.part !== 'Summary').map((line) => line.factIds),
-  ).toEqual([['f-backlog']]);
+    resume?.lines.map((line) => [line.text, line.factIds, line.refused?.reason ?? '']),
+  ).toEqual([
+    [
+      'Cut the payments queue backlog by 40 percent in one quarter.',
+      ['f-2-backlog'],
+      '“60%” is not in the facts behind this line.',
+    ],
+    ['Rebuilt the payments queue retry worker.', ['f-1-retry'], ''],
+  ]);
+  // The writer saw both facts in one slot, the outcome first.
+  expect(String(model.requests[1]?.question)).toContain(
+    '- [1] Cut the payments queue backlog by 40 percent in one quarter.\n- [2] Rebuilt the payments queue retry worker.',
+  );
+});
+
+test('a rating of an older bank adds no line by code: its facts may no longer say its points', async () => {
+  const model = fakeModel();
+  model.answer(
+    retryRating,
+    inflated('Cut the payments queue backlog by 60% with a new retry worker'),
+    inflated('Cut the payments queue backlog by 60% in one quarter'),
+    noSummary,
+  );
+  const resume = await writeCluster(model, true);
+  expect(resume?.state).toBe('ready');
+  expect(resume?.lines.map((line) => line.factIds)).toEqual([['f-2-backlog']]);
 });
