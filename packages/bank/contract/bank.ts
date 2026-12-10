@@ -88,6 +88,19 @@ const scopeFields = {
   reach: text({ max: bankLimits.scope }),
 };
 
+/**
+ * What a resume does with a role: `primary` for a main job, `concurrent` for
+ * one held beside another, `early` for an early-career one, and `omit` for
+ * one that stays off Experience with its bullets. '' is not marked, which a
+ * resume reads as `primary`.
+ */
+const resumeRoles = ['', 'primary', 'concurrent', 'early', 'omit'] as const;
+const resumeRoleField = oneOf(...resumeRoles);
+
+/** The owner's tier of a fact: an outcome, a design, a build or running it. '' is not marked. */
+const factTiers = ['', 'impact', 'architecture', 'implementation', 'ops'] as const;
+const factTierField = oneOf(...factTiers);
+
 /** The fields of a role that an add or an edit may name, each one optional. */
 const roleInput = {
   kind: optional(roleKindField),
@@ -97,6 +110,7 @@ const roleInput = {
   standardTitle: optional(roleParserFields.standardTitle),
   location: optional(roleParserFields.location),
   legalName: optional(roleParserFields.legalName),
+  resumeRole: optional(resumeRoleField),
   start: optional(month),
   end: optional(month),
 };
@@ -121,8 +135,8 @@ const factText = text({ max: bankLimits.fact });
  * means the owner works there now. A "Private" role keeps itself, its
  * projects and their facts off the public page. Dates are ISO strings. A
  * record that a device saved before `website`, `standardTitle`, `location`,
- * `legalName` or `kind` lacks it: read a missing one as '', and a missing
- * `kind` as `job`, with `roleKindOf`.
+ * `legalName`, `kind` or `resumeRole` lacks it: read a missing one as '', and
+ * a missing `kind` as `job`, with `roleKindOf`. See `resumeRoles`.
  */
 export const roleRecord = record('Role', {
   fields: {
@@ -133,6 +147,7 @@ export const roleRecord = record('Role', {
     standardTitle: optional(roleParserFields.standardTitle),
     location: optional(roleParserFields.location),
     legalName: optional(roleParserFields.legalName),
+    resumeRole: optional(resumeRoleField),
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
@@ -167,13 +182,18 @@ export const projectRecord = record('Project', {
 });
 export type Project = RowOf<typeof projectRecord>;
 
-/** A fact: one true sentence of one project. A private fact stays off the public page. `source` is in `fact-source.ts`. */
+/**
+ * A fact: one true sentence of one project. A private fact stays off the
+ * public page. `source` is in `fact-source.ts`. `tier` is in `factTiers`:
+ * read a missing one as ''.
+ */
 export const factRecord = record('Fact', {
   fields: {
     id: 'string',
     projectId: 'string',
     text: factText,
     source: optional(oneOf(...factSources)),
+    tier: optional(factTierField),
     private: 'boolean',
     createdAt: 'string',
     updatedAt: 'string',
@@ -309,15 +329,25 @@ export const deleteProject = command('bank/delete-project', {
 
 /** Adds a fact to a project. The server refuses a project that does not exist, and an ID of the agent stats. */
 export const addFact = command('bank/add-fact', {
-  input: { id: 'new-id', projectId: 'string', text: optional(factText), ...addMark, at: 'now' },
+  input: {
+    id: 'new-id',
+    projectId: 'string',
+    text: optional(factText),
+    tier: optional(factTierField),
+    ...addMark,
+    at: 'now',
+  },
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
 });
 
-/** Changes the sentence of a fact. The server refuses a fact that the agent stats keep. */
+/**
+ * Changes the sentence of a fact, and its tier when the input names one. The
+ * server refuses a fact that the agent stats keep.
+ */
 export const editFact = command('bank/edit-fact', {
-  input: { id: 'string', text: factText, at: 'now' },
+  input: { id: 'string', text: factText, tier: optional(factTierField), at: 'now' },
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],

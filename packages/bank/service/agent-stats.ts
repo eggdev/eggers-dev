@@ -142,6 +142,7 @@ function syncFacts(
             projectId: agentStatsProjectId,
             text,
             source: 'agent-stats',
+            tier: '',
             private: privateKeys.has(key),
             createdAt: at,
             updatedAt: at,

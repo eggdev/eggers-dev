@@ -41,6 +41,7 @@ export const addRoleServer = serverChange(addRole, {
         standardTitle: input.standardTitle ?? '',
         location: input.location ?? '',
         legalName: input.legalName ?? '',
+        resumeRole: input.resumeRole ?? '',
         ...dates,
         private: input.private ?? false,
         createdAt: now,

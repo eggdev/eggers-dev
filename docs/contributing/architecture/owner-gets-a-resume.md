@@ -21,8 +21,9 @@ Each line names the facts behind it. This journey proves the hard invariant
    reads the posting, the fit rating, the bank, and the name and contact
    details from the profile.
 3. **The resume.** The head shows the name and the contact details. Then
-   Summary, Experience (each role with its title, employer, location and
-   dates, and its bullets), Projects (the side projects, then the projects of
+   Summary, Experience (each job with its title, employer, location and
+   dates, and its bullets; a job with no bullet keeps its row, so the work
+   history has no gap), Projects (the side projects, then the projects of
    no employer), Education, Certifications and Skills. A refused line shows what the check
    refused and why. Every point of the posting, the posting's keyword
    coverage and a note about another resume at the same company follow.
@@ -138,8 +139,17 @@ Experience, Projects, Education, Certifications and Skills. Each bullet sits
 under the role of the first fact it names. The role's title, employer and
 dates come from the bank record: `roleTitle` puts the standard title first,
 with the employer's own title after it where they differ, and `roleDetail`
-writes the legal name, or the employer, then the location and the dates.
-Experience holds the jobs only. A side role goes under Projects, before the
+writes the employer, then the location and the dates. A legal name that holds
+the employer, such as "Acme, Inc.", replaces it; one that differs, such as
+the parent that bought it, follows it: "OpenSlate (DoubleVerify)".
+Experience holds the jobs only, newest first, each one even with no bullet,
+since a timeline with gaps reads as hidden work. A resume with no bullet
+lists no job. A role's `resumeRole` (`resumeRoles` in `packages/bank/contract/bank.ts`)
+is `primary`, `concurrent`, `early`, `omit` or '' for not marked; `omit`
+keeps the role and its bullets off. A fact's `tier` (`impact`,
+`architecture`, `implementation`, `ops` or '') is stored for the writer and
+changes no export yet. Both came with the additive migration
+`resume_meta`, so a row stored before reads as ''. A side role goes under Projects, before the
 projects of no employer: its name, then `sideDetail`, the owner's part, its
 link and its dates, so no line calls it an employer. The writer's
 instructions say the same: a side project is never written as an employer or
@@ -150,7 +160,11 @@ current one; see
 [the resume check](./resume-check.md). The
 schools and the certifications come from their bank records as they are,
 private ones too, since only the owner sends a resume. Skills are the confirmed technologies of the projects behind the
-bullets, the posting's first. On the web, the PDF (`resume-export-pdf.ts`, a
+bullets, the posting's first, at most 24 (`skillLimit`). A name the catalog
+lacks stays off unless the posting asks for it. `skillGroupsOf` groups them
+by catalog kind into one line each: Languages, Frameworks & Libraries, Data &
+Platforms, and Cloud & Tools, which takes a posting's name the catalog lacks.
+`headerOf` prints ten plain digits of a phone as "(914) 907-3990". On the web, the PDF (`resume-export-pdf.ts`, a
 small writer with the standard Helvetica fonts) and the DOCX
 (`resume-export-docx.ts`, WordprocessingML zipped with fflate) load on the
 first press. Copy gives plain text. On a phone, Share opens the share sheet

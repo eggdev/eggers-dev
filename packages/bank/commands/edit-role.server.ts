@@ -1,4 +1,5 @@
 import { editRole } from '@repo/bank/contract/bank';
+import type { Role } from '@repo/bank/contract/bank';
 import {
   datesProblem,
   notAWebsiteFor,
@@ -9,6 +10,17 @@ import { roleKindOf } from '@repo/bank/contract/role-kind';
 import { findRole, roleChange, roleToRecord, roleToRow, saveRole } from '@repo/bank/repo/bank';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
+
+/** The parser fields and the resume mark of a role after an edit: each one the input names, else the stored one. */
+const parserFieldsOf = (
+  current: Role,
+  input: Pick<Role, 'standardTitle' | 'location' | 'legalName' | 'resumeRole'>,
+) => ({
+  standardTitle: input.standardTitle ?? current.standardTitle ?? '',
+  location: input.location ?? current.location ?? '',
+  legalName: input.legalName ?? current.legalName ?? '',
+  resumeRole: input.resumeRole ?? current.resumeRole ?? '',
+});
 
 /**
  * Writes the fields of a role that the input names. The server checks the
@@ -39,9 +51,7 @@ export const editRoleServer = serverChange(editRole, {
         employer: input.employer ?? current.employer,
         website,
         title: input.title ?? current.title,
-        standardTitle: input.standardTitle ?? current.standardTitle ?? '',
-        location: input.location ?? current.location ?? '',
-        legalName: input.legalName ?? current.legalName ?? '',
+        ...parserFieldsOf(current, input),
         start: input.start ?? current.start,
         end: input.end ?? current.end,
       };

@@ -4,6 +4,7 @@ import technologies from '@repo/bank/repo/migrations/20261201182134_technologies
 import credentialsAndCoach from '@repo/bank/repo/migrations/20261202040112_credentials_and_coach/migration.sql';
 import roleKind from '@repo/bank/repo/migrations/20261202202955_role_kind/migration.sql';
 import agentStats from '@repo/bank/repo/migrations/20261208211952_agent_stats/migration.sql';
+import resumeMeta from '@repo/bank/repo/migrations/20261210151615_resume_meta/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
@@ -17,4 +18,5 @@ export const migrations = {
   '20261202040112_credentials_and_coach': credentialsAndCoach,
   '20261202202955_role_kind': roleKind,
   '20261208211952_agent_stats': agentStats,
+  '20261210151615_resume_meta': resumeMeta,
 };

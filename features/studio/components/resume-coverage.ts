@@ -38,7 +38,13 @@ const points: Readonly<Record<CoverageStatus, number>> = { found: 1, unclear: 0.
 /** The facts of the bank with text, numbered from 1 in the bank's order, as the prompts number them. */
 function numberedFacts(tree: BankTree) {
   const facts = projectsIn(tree)
-    .flatMap((node) => node.facts.map((fact) => ({ fact, projectId: node.project.id })))
+    .flatMap((node) =>
+      node.facts.map((fact) => ({
+        fact,
+        projectId: node.project.id,
+        omitted: node.role?.resumeRole === 'omit',
+      })),
+    )
     .filter(({ fact }) => fact.text.trim() !== '');
   return facts.map((item, at) => ({ ...item, number: at + 1 }));
 }
@@ -59,7 +65,7 @@ export function coverageOf(
   const cited = new Set(entries.flatMap(({ line }) => line.factIds));
   const facts = numberedFacts(tree);
   const offerOf = (candidates: typeof facts): CoverageOffer | null => {
-    const first = candidates.find(({ fact }) => !cited.has(fact.id));
+    const first = candidates.find(({ fact, omitted }) => !omitted && !cited.has(fact.id));
     return first ? { factId: first.fact.id, number: first.number, text: first.fact.text } : null;
   };
   const technologies = (fit.technologies ?? []).map((technology): CoverageItem => {
@@ -183,13 +189,14 @@ export function pointCoverageOf(
         state = answers.length > 0 ? 'checked' : 'open';
       }
     }
+    const offerId = held.find((id) => !facts.get(id)?.omitted) ?? '';
     return {
       key: `point:${String(at)}`,
       kind: point.kind,
       text: point.text,
       state,
       answers: state === 'unbacked' ? [] : answers,
-      offer: state === 'open' ? offerOf(held[0] ?? '') : null,
+      offer: state === 'open' ? offerOf(offerId) : null,
       projectId: state === 'adjacent' ? (facts.get(held[0] ?? '')?.projectId ?? null) : null,
     };
   };

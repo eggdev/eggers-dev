@@ -50,3 +50,21 @@ test("a fact row stored before the source column reads as the owner's once the m
   expect(db.query('SELECT source FROM bank_facts').all()).toEqual([{ source: 'owner' }]);
   db.close();
 });
+
+test('a role and a fact stored before the resume marks read as not marked once the migration runs', () => {
+  const { db, rest } = migratedUpTo('20261210151615_resume_meta');
+  db.run(
+    "INSERT INTO bank_roles (id, organization_id, employer, created_at, updated_at) VALUES ('r-old', 'org', 'OpenSlate', 0, 0)",
+  );
+  db.run(
+    "INSERT INTO bank_facts (id, organization_id, project_id, text, created_at, updated_at) VALUES ('f-old', 'org', 'p', 'Cut build time by 40%', 0, 0)",
+  );
+  rest();
+  expect(db.query('SELECT resume_role, employer FROM bank_roles').all()).toEqual([
+    { resume_role: '', employer: 'OpenSlate' },
+  ]);
+  expect(db.query('SELECT tier, text FROM bank_facts').all()).toEqual([
+    { tier: '', text: 'Cut build time by 40%' },
+  ]);
+  db.close();
+});

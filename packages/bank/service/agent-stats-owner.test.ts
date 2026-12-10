@@ -83,6 +83,7 @@ test("a fact of the owner's with a stats ID, in any project, is never taken over
         projectId: 'p-own',
         text: 'Mine.',
         source: 'owner',
+        tier: '',
         private: false,
         createdAt: new Date(at),
         updatedAt: new Date(at),

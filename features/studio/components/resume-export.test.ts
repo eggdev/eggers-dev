@@ -7,11 +7,11 @@ import {
   resumeFileName,
   resumeSections,
   resumeText,
-  skillsOf,
 } from '@features/studio/components/resume-export';
 import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeDocx } from '@features/studio/components/resume-export-docx';
 import { resumePdf } from '@features/studio/components/resume-export-pdf';
+import { skillsOf } from '@features/studio/components/resume-skills';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { bankTree } from '@repo/bank/contract/tree';
@@ -236,7 +236,9 @@ test('the plain text has the header in the body and the standard headings, with 
       'Kafka Developer | 2021',
       '',
       'SKILLS',
-      'Go, Kafka, PostgreSQL',
+      'Languages: Go',
+      'Data & Platforms: PostgreSQL',
+      'Cloud & Tools: Kafka',
     ].join('\n'),
   );
 });
@@ -277,7 +279,9 @@ test('the PDF is selectable text in reading order, with the headings, standard f
     'Cloud Architect | Cloudco | 2023',
     'Kafka Developer | 2021',
     'Skills',
-    'Go, Kafka, PostgreSQL',
+    'Languages: Go',
+    'Data & Platforms: PostgreSQL',
+    'Cloud & Tools: Kafka',
   ];
   let from = 0;
   for (const part of order) {
