@@ -229,8 +229,9 @@ lacks stays off unless the posting asks for it. `skillGroupsOf` groups them
 by catalog kind into one line each: Languages, Frameworks & Libraries, Data &
 Platforms, and Cloud & Tools, which takes a posting's name the catalog lacks.
 `headerOf` prints ten plain digits of a phone as "(914) 907-3990". On the web, the PDF (`resume-export-pdf.ts`, a
-small writer with the standard Helvetica fonts) and the DOCX
-(`resume-export-docx.ts`, WordprocessingML zipped with fflate) load on the
+small writer with the standard Helvetica fonts), the DOCX
+(`resume-export-docx.ts`, WordprocessingML zipped with fflate) and Resumx
+Markdown (`resume-export-resumx.ts`, ready for `resumx` rendering) load on the
 first press. Copy gives plain text. On a phone, Share opens the share sheet
 with the text. `resume-coverage.ts` scores the posting's keywords on Lever
 Talent Fit's 1, 0.5 and 0, and works out every point.

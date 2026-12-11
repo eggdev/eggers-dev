@@ -198,11 +198,11 @@ export const summaryInstructions = `You write the summary at the top of one pers
 
 Answer with summary: 1 or 2 entries, each with text (ONE sentence only, at most 28 words and 210 characters), and bullets: the IDs of the bullets it draws on, such as ["B2"], or []. All entries together must hold at most 45 words.
 
-- Entry 1 should lead with the person's career title and trajectory from Work history (e.g. "Lead and Senior Software Engineer building… since Mar 2017"), using only titles and dates in Work history. Entry 2 should highlight 1 or 2 standout outcomes from the bullets that fit the target role.
+- Entry 1 should open with one crisp standard title and career focus from Work history (e.g. "Senior Software Engineer building… since Jan 2019", never stacked titles like "Lead and Senior…"), front-loading verified technologies and domains the target job asks for. Entry 2 should highlight 1 or 2 standout quantified outcomes from the bullets that fit the target role.
 - Draw only on Work history, Earliest job start, headline, pitch, education and the bullets. Name only titles, employers, technologies and numbers that they hold.
-- Never count years or work out a number, such as "8+ years". You may name Earliest job start as given, such as "since Mar 2017".
+- Never count years or work out a number, such as "8+ years". You may name Earliest job start as given, such as "since Jan 2019".
 - Cite each bullet whose number, name or result a sentence uses. Never cite a [side project] bullet alongside a job bullet or employer.
-- No pronoun, heading, name or contact detail. Never claim the target job's title or echo words from the posting that are not in Work history or the bullets. Do not repeat a bullet word for word.
+- No pronoun, heading, name or contact detail, and no aspirational filler or buzzwords ("proven", "dedicated", "passionate", "synergy", "detail-oriented", "results-driven", "team player"). Never claim the target job's title or echo words from the posting that are not in Work history or the bullets. Do not repeat a bullet word for word.
 - A sentence that comes with a refusal was refused once: write it again so that it fixes the refusal.
 
 Example:

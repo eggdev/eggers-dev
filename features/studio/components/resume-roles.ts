@@ -1,4 +1,5 @@
 import type { Role } from '@repo/bank/contract/bank';
+import type { Profile } from '@repo/profile/contract/profile';
 
 /** The dates, the title and the employer of a role as a resume prints them, from its bank record. */
 
@@ -41,7 +42,7 @@ export function roleTitle(role: Role): string {
  * (DoubleVerify)", so the name the owner worked under stays. Else the one
  * that is set.
  */
-function employerOf(role: Role): string {
+export function employerOf(role: Role): string {
   const employer = role.employer.trim();
   const legal = (role.legalName ?? '').trim();
   if (employer && legal && !legal.toLowerCase().includes(employer.toLowerCase())) {
@@ -55,4 +56,82 @@ export function roleDetail(role: Role): string {
   return [employerOf(role), (role.location ?? '').trim(), datesOf(role)]
     .filter(Boolean)
     .join(' | ');
+}
+
+/** A web address without its scheme and `www.`, as a resume prints it. */
+export const shortUrl = (url: string) =>
+  url
+    .trim()
+    .replace(/^https?:\/\//u, '')
+    .replace(/^www\./u, '');
+
+/**
+ * A phone number as a resume prints it: ten plain digits as a US number,
+ * such as "(914) 907-3990". Any other text, such as a number written with its
+ * own marks or an international one, stays as typed.
+ */
+function phoneText(phone: string): string {
+  const [, area, exchange, line] = /^(\d{3})(\d{3})(\d{4})$/u.exec(phone.trim()) ?? [];
+  return area && exchange && line ? `(${area}) ${exchange}-${line}` : phone;
+}
+
+/** A contact item for structured exports such as Resumx Markdown. */
+export type ResumeContactItem = {
+  readonly kind: 'email' | 'phone' | 'place' | 'link';
+  readonly label: string;
+  readonly href?: string;
+};
+
+/** Normalizes a phone string into a `tel:` target when it has digits, preserving a leading `+`. */
+function telHref(phone: string): string | undefined {
+  const trimmed = phone.trim();
+  const digits = trimmed.replaceAll(/[^\d]/gu, '');
+  if (!digits) {
+    return undefined;
+  }
+  return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`;
+}
+
+/** Normalizes a web link into an http(s) URL for Markdown exports, or undefined if unsafe/empty. */
+export function webHref(url: string): string | undefined {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const candidate = /^https?:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The name and the contact details from the profile: email, phone, place, then each link. */
+export function headerOf(profile: Profile | undefined) {
+  const contactItems: Array<ResumeContactItem> = [];
+  const email = (profile?.email ?? '').trim();
+  if (email) {
+    contactItems.push({ kind: 'email', label: email, href: `mailto:${email}` });
+  }
+  const rawPhone = (profile?.phone ?? '').trim();
+  if (rawPhone) {
+    const label = phoneText(rawPhone).trim();
+    const href = telHref(rawPhone);
+    contactItems.push(href ? { kind: 'phone', label, href } : { kind: 'phone', label });
+  }
+  const place = (profile?.place ?? '').trim();
+  if (place) {
+    contactItems.push({ kind: 'place', label: place });
+  }
+  for (const link of profile?.links ?? []) {
+    const label = shortUrl(link.url);
+    if (!label) {
+      continue;
+    }
+    const href = webHref(link.url);
+    contactItems.push(href ? { kind: 'link', label, href } : { kind: 'link', label });
+  }
+  const contact = contactItems.map((item) => item.label);
+  return { name: profile?.name.trim() ?? '', contact, contactItems };
 }
