@@ -99,7 +99,8 @@ export function webHref(url: string): string | undefined {
   if (!trimmed) {
     return undefined;
   }
-  const hasScheme = /^[a-z][a-z\d+.-]*:/iu.test(trimmed);
+  const hasHostPort = /^[a-z\d.-]+:\d+(?:[/?#]|$)/iu.test(trimmed);
+  const hasScheme = !hasHostPort && /^[a-z][a-z\d+.-]*:/iu.test(trimmed);
   const candidate = hasScheme ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);

@@ -185,9 +185,9 @@ test('resumeResumx writes valid Resumx Markdown with auto-icon links, inline col
     '## Education\n\n### Northbridge University || Sep 2014 – May 2018\n\n_B.S., Computer Science, Cum Laude_',
   );
   expect(md).toContain('## Certifications\n\n### Azure Solutions Architect — Microsoft || 2025');
-  // Skills use Resumx definition-list syntax.
+  // Skills use Resumx definition-list syntax (escaping `&` so entities never expand).
   expect(md).toContain(
-    '## Skills\n\nLanguages\n: TypeScript\n\nData & Platforms\n: PostgreSQL\n\nCloud & Tools\n: Azure',
+    '## Skills\n\nLanguages\n: TypeScript\n\nData \\& Platforms\n: PostgreSQL\n\nCloud \\& Tools\n: Azure',
   );
   // File name supports `.md`.
   expect(resumeFileName('Ada Example', 'Fernwick Maps, Inc.', 'md')).toBe(
@@ -247,6 +247,7 @@ test('resumeResumx escapes Markdown/Resumx syntax, preserves detail-only fallbac
     phone: '+1 555-0100 ext. 9',
     links: [
       { label: 'FTP', url: 'ftp://example.org/a' },
+      { label: 'Port', url: 'example.org:8443/a' },
       { label: 'JS', url: unsafeUrl },
     ],
   });
@@ -258,6 +259,7 @@ test('resumeResumx escapes Markdown/Resumx syntax, preserves detail-only fallbac
     },
     { kind: 'phone', label: '+1 555-0100 ext. 9', href: 'tel:+15550100' },
     { kind: 'link', label: 'ftp://example.org/a' },
+    { kind: 'link', label: 'example.org:8443/a', href: 'https://example.org:8443/a' },
     { kind: 'link', label: unsafeUrl },
   ]);
 
@@ -268,7 +270,12 @@ test('resumeResumx escapes Markdown/Resumx syntax, preserves detail-only fallbac
       {
         title: 'Engineer',
         detail: 'Acme | Remote | 2021',
-        bullets: ['> 95% of tasks passed', '# Issue triage', 'Reviewed {{ template }} examples'],
+        bullets: [
+          '> 95% of tasks passed',
+          '# Issue triage',
+          'Reviewed {{ template }} examples',
+          'Handled &copy; notices and :rocket: tags',
+        ],
       },
     ],
     projects: [{ name: 'Toolkit', detail: 'Creator | 2024', bullets: ['--- separator check'] }],
@@ -278,9 +285,11 @@ test('resumeResumx escapes Markdown/Resumx syntax, preserves detail-only fallbac
     skills: [{ label: ': System', names: ['C++', 'A || B'] }],
   });
 
-  // Email encodes ? and #, phone drops ext. 9, ftp/javascript stay plain text.
+  // Email encodes ? and #, phone drops ext. 9, host:port keeps https link, ftp/javascript stay escaped plain text.
   expect(md).toContain('[ada?ops#1@example.org](mailto:ada%3Fops%231@example.org)');
   expect(md).toContain('[+1 555-0100 ext. 9](tel:+15550100)');
+  expect(md).toContain('ftp\\://example.org/a');
+  expect(md).toContain('[example.org\\:8443/a](https://example.org:8443/a)');
   expect(md).not.toContain('](ftp://');
   expect(md).not.toContain('](https://ftp');
   expect(md).not.toContain(`](${'java'}script:`);
@@ -288,7 +297,8 @@ test('resumeResumx escapes Markdown/Resumx syntax, preserves detail-only fallbac
   expect(md).toContain('- \\> 95% of tasks passed');
   expect(md).toContain('- \\# Issue triage');
   expect(md).toContain('- Reviewed \\{\\{ template \\}\\} examples');
-  expect(md).toContain('- \\--- separator check');
+  expect(md).toContain('- Handled \\&copy; notices and \\:rocket\\: tags');
+  expect(md).toContain('- \\-\\-\\- separator check');
   expect(md).toContain('\\: System\n: C++, A \\|\\| B');
   // Detail-only fallbacks are preserved across Experience, Projects, and Education.
   expect(md).toContain('### Engineer\n\n_Acme \\| Remote \\| 2021_');

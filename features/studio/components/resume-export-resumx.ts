@@ -12,17 +12,17 @@ import type { ResumeContactItem } from '@features/studio/components/resume-roles
 /**
  * Escapes owner prose so Resumx and Markdown render every character verbatim:
  * preserves inequalities (`> 95%`), template braces (`{{ var }}`), headings
- * (`# Issue`), definition colons (`: System`), inline columns (`||`), emphasis
- * marks, links, and raw HTML brackets.
+ * (`# Issue`), definition colons and icons (`: System`, `:rocket:`), HTML
+ * entities (`&copy;`), hyphen runs (`---`), inline columns (`||`), autolinks
+ * (`ftp://`), emphasis marks, links, and raw HTML brackets.
  */
 function escapeMd(value: string): string {
   const flat = value.trim().replaceAll(/\s+/gu, ' ');
-  const escaped = flat
-    .replaceAll('\\', '\\\\')
-    .replaceAll(/([`*_[\]{}<>~^|])/gu, '\\$1')
-    .replace(/^(?:#{1,6}(?=\s|$)|:|(?:\+|-)(?=\s)|-{3,}|={3,})/u, '\\$&')
+  return flat
+    .replaceAll(/([\\`*_[\]{}<>~^|:&])/gu, '\\$1')
+    .replaceAll(/-{2,}/gu, (run) => [...run].map((ch) => `\\${ch}`).join(''))
+    .replace(/^(?:#{1,6}(?=\s|$)|(?:\+|-)(?=\s)|={3,})/u, '\\$&')
     .replace(/^(\d+)([.)])(?=\s)/u, '$1\\$2');
-  return escaped;
 }
 
 /** Formats a Markdown link with safe label and destination escaping. */
