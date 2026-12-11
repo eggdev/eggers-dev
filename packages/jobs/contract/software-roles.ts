@@ -4,23 +4,23 @@
  * SWE counts, freshness, and nested table filtering).
  */
 
-const concreteSoftwareTitle =
-  /\b(?:software\s+(?:engineer(?:ing)?\s+(?:manager|director|lead)|engineer|developer|architect|programmer|lead|intern)|swe|front[- ]?end|back[- ]?end|full[- ]?stack|web\s+(?:engineer|developer)|mobile\s+(?:engineer|developer)|(?:ios|android)\s+(?:engineer|developer)|platform\s+engineer|infrastructure\s+engineer|distributed\s+systems|systems?\s+(?:engineer|developer|programmer)|sre|site\s+reliability|devops|devsecops|cloud\s+engineer|data\s+engineer|machine\s+learning\s+(?:engineer|scientist)|ml\s+engineer|ai\s+(?:engineer|researcher|systems)|llm\s+engineer|(?:security|product\s+security|application\s+security)\s+engineer|compiler\s+engineer|kernel\s+engineer|graphics\s+engineer|firmware\s+engineer|embedded\s+(?:software|engineer|systems)|developer\s+(?:experience|relations|advocate|tools)|founding\s+(?:engineer|developer)|release\s+engineer|build\s+engineer|qa\s+(?:automation\s+)?engineer|test\s+(?:automation\s+)?engineer|sdet)\b/iu;
+const explicitSoftwareTitle =
+  /\b(?:software\s+(?:(?:qa|test|quality)\s+)?(?:engineer|developer|architect|programmer|lead|intern)|software\s+(?:engineering|development)\s+(?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice\s+president|svp|evp|head|manager)\s+of\s+software\s+(?:engineering|development)|(?:intern|fellow|apprentice|co-?op)(?:\s*[-,/]\s*|\s+in\s+)software\s+(?:engineering|development)|swe|sde|sdet|front[- ]?end|back[- ]?end|full[- ]?stack|web\s+(?:engineer|developer)|mobile\s+(?:engineer|developer)|(?:ios|android)\s+(?:engineer|developer)|distributed\s+systems|sre|site\s+reliability|devops|devsecops|mlops|cloud\s+engineer|data\s+engineer|machine\s+learning\s+(?:engineer|scientist)|ml\s+engineer|ai\s+(?:engineer|researcher|systems)|llm\s+engineer|(?:application\s+security|product\s+security)\s+engineer|compiler\s+engineer|kernel\s+engineer|graphics\s+engineer|firmware\s+engineer|embedded\s+software|developer\s+(?:experience|relations|advocate|tools)|release\s+engineer|build\s+engineer)\b/iu;
 
-const engineeringLeadershipTitle =
-  /\b(?:engineering\s+manager|head\s+of\s+engineering|vp\s+of\s+engineering|tech(?:nical)?\s+lead)\b/iu;
+const domainSensitiveEngineeringTitle =
+  /\b(?:platform\s+engineer|infrastructure\s+engineer|systems?\s+(?:engineer|developer|programmer)|security\s+engineer|embedded\s+(?:engineer|systems)|founding\s+(?:engineer|developer)|qa\s+(?:automation\s+)?engineer|test\s+(?:automation\s+)?engineer|engineering\s+(?:manager|director|lead)|(?:director|vp|vice\s+president|svp|evp|head)\s+of\s+engineering|tech(?:nical)?\s+lead)\b/iu;
 
 const nonSoftwareDiscipline =
   /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum)\b/iu;
 
 const nonSoftwareDisciplineRole =
-  /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum)\s+(?:design\s+)?(?:engineer(?:ing)?(?:\s+(?:manager|director|lead))?|technician|architect|specialist|manager|lead)\b/iu;
+  /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum)\s+(?:(?:design|systems?|test|qa|quality|validation|verification|reliability|hardware|automation|production|process|project|field|operations|controls?|integration|safety|power|packaging|tooling|infrastructure|platform)\s+)?(?:engineer(?:ing)?(?:\s+(?:manager|director|lead|intern))?|technician|architect|specialist|manager|director|lead|intern)\b/iu;
 
 const nonSoftwareEngineeringRole =
   /\b(?:sales|solutions?|customer|support|field)\s+(?:engineer|engineering|architect|developer)\b/iu;
 
 const nonSoftwareOccupation =
-  /\b(?:account\s+executive|recruiter|recruiting|sales\s+(?:manager|rep|representative|director|lead|specialist|associate|development)|customer\s+success|(?:product|brand|growth|content|field)\s+marketing|(?:general\s+)?counsel|attorney|accountant|controller|payroll|executive\s+assistant|office\s+manager|help\s+desk|desktop\s+support|network\s+technician|quality\s+assurance\s+technician|(?:product|brand|graphic|ux|ui)\s+designer|copywriter)\b/iu;
+  /\b(?:account\s+executive|recruiter|recruiting|sales\s+(?:manager|rep|representative|director|lead|specialist|associate|development)|customer\s+success|(?:product|brand|growth|content|field)\s+marketing|(?:general\s+)?counsel|attorney|accountant|controller|payroll|executive\s+assistant|office\s+manager|help\s+desk|desktop\s+support|network\s+technician|quality\s+assurance\s+technician|(?:product|brand|graphic|ux|ui|web|visual|interaction|front[- ]?end)\s+designer|copywriter)\b/iu;
 
 const engineeringDept =
   /\b(?:engineering|software|technology|tech|r&d|research\s+&\s+development|platform|infrastructure|data\s+&\s+ai|ai\s+&\s+ml)\b/iu;
@@ -47,10 +47,10 @@ export function isSoftwareRole(title: string, department = ''): boolean {
   const conflictingDept = Boolean(
     cleanDept && nonSweDept.test(cleanDept) && !engineeringDept.test(cleanDept),
   );
-  if (concreteSoftwareTitle.test(cleanTitle)) {
+  if (explicitSoftwareTitle.test(cleanTitle)) {
     return !conflictingDept;
   }
-  if (engineeringLeadershipTitle.test(cleanTitle)) {
+  if (domainSensitiveEngineeringTitle.test(cleanTitle)) {
     return !conflictingDept && !nonSoftwareDiscipline.test(cleanTitle);
   }
   if (
