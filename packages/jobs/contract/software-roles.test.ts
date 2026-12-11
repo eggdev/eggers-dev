@@ -58,6 +58,16 @@ test('identifies genuine software, infrastructure, security, data, and ML roles'
   expect(isSoftwareRole('Senior Manager, Backend', 'Engineering')).toBe(true);
   expect(isSoftwareRole('Remote - Manager, Developer Experience', 'Engineering')).toBe(true);
   expect(isSoftwareRole('  Intern,   Backend   Engineer  ', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Intern/Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Intern-Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Intern/Software Engineering', '')).toBe(true);
+  expect(isSoftwareRole('Intern-Software Engineering', '')).toBe(true);
+  expect(isSoftwareRole('Co-op/Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Co-op-Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Intern/Backend Engineer', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Intern-Backend Engineer', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Intern/Platform Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Director/Software Engineering', 'Engineering')).toBe(true);
 });
 
 test('excludes sales, support, recruiting, design, and physical engineering roles', () => {
@@ -96,6 +106,12 @@ test('excludes sales, support, recruiting, design, and physical engineering role
   expect(isSoftwareRole('Developer Experience Program Manager', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Site Reliability Engineering Coordinator', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Manager', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Intern/Mechanical Engineering', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Intern-Electrical Systems Engineering', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Director/Hardware Engineering', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Director/Engineering, Hardware Design', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Recruiter/Software Engineering', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Product Manager/Software Engineering', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Software Support Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Front-End Designer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Designer', 'Design')).toBe(false);
