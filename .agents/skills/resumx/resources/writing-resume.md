@@ -303,7 +303,11 @@ Links to these domains automatically show icons:
 
 ## Building the Resume
 
+> Always disable `@resumx/resumx`'s default PostHog telemetry by setting `RESUMX_TELEMETRY=0 DO_NOT_TRACK=1` before running `resumx`.
+
 ```bash
+export RESUMX_TELEMETRY=0 DO_NOT_TRACK=1
+
 # Create resume from template
 resumx init
 
