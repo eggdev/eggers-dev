@@ -7,7 +7,7 @@ description: Work with Resumx, a Markdown-to-PDF resume renderer. Use when creat
 
 Markdown → PDF/HTML/PNG/DOCX resume renderer. Auto-fits to target page count, tags + views for tailored output from one source file.
 
-**Coming from another renderer or builder?** Convert and quickstart in one step: [resumx.dev/#import](https://resumx.dev/#import). Drop PDF, DOCX, LaTeX, JSON Resume, or RenderCV YAML to get Markdown you can edit and render with Resumx.
+> **Zero Telemetry & Local-Only Rule (Eggers.dev):** `@resumx/resumx` sends anonymous PostHog telemetry (`us.i.posthog.com`) by default unless opted out. **Always** invoke the CLI with `RESUMX_TELEMETRY=0 DO_NOT_TRACK=1` (or export both in the shell). Keep all conversions local — never upload private resumes to external hosted converters, and prefer built-in or inline SVG icons over remote `:set/name:` Iconify API fetches.
 
 ## Resources
 
@@ -89,15 +89,17 @@ extra:
 ## CLI
 
 ```bash
-resumx <file>           # Render (defaults to resume.md, PDF)
-resumx init [filename]   # Create template
+RESUMX_TELEMETRY=0 DO_NOT_TRACK=1 resumx <file>           # Render (defaults to resume.md, PDF)
+RESUMX_TELEMETRY=0 DO_NOT_TRACK=1 resumx init [filename]  # Create template
 ```
+
+**⚠ Always set `RESUMX_TELEMETRY=0 DO_NOT_TRACK=1`** so `@resumx/resumx` never initializes `posthog-node` or writes `~/.resumx/config.json`.
 
 **⚠ Always run with `required_permissions: ["all"]`.** Playwright/Chromium needs syscalls blocked by Cursor's sandbox. Without this, rendering fails with "Chromium not found".
 
 **Flags:** `--css <path>` (repeatable, comma-sep), `-o/--output <value>`, `-f/--format <pdf|html|docx|png>` (repeatable, comma-sep), `-s/--style <k=v>` (repeatable), `--for <name-or-glob>` (tag/custom view name, glob, or `default`), `-v/--var <k=v>` (repeatable), `--hide <list>`, `--pin <list>`, `--bullet-order <none|tag>`, `-l/--lang <bcp47>` (repeatable, comma-sep), `-p/--pages <n>`, `-w/--watch`, `--check` (validate only), `--no-check`, `--strict`, `--min-severity <level>`.
 
-**Stdin:** `cat resume.md | resumx` or `git show HEAD~3:resume.md | resumx -o old`.
+**Stdin:** `cat resume.md | RESUMX_TELEMETRY=0 DO_NOT_TRACK=1 resumx` or `git show HEAD~3:resume.md | RESUMX_TELEMETRY=0 DO_NOT_TRACK=1 resumx -o old`.
 
 **Output naming:** no view/langs → `resume.pdf`; with view → `resume-frontend.pdf`; with lang → `resume-en.pdf`; both → `frontend/resume-en.pdf`. Template vars: `{view}`, `{lang}`, `{format}`.
 
@@ -134,7 +136,7 @@ Bundled `@import` modules: `common/base.css` (reset, typography, layout), `commo
 
 ## Icons
 
-`:icon-name:` (built-in), `:set/name:` (Iconify, 200k+), emoji shortcodes as fallback. Resolver: Frontmatter > Built-in > Iconify > Emoji.
+`:icon-name:` (built-in), `:set/name:` (Iconify — makes a remote HTTP request; prefer built-in or inline SVG icons to keep renders offline), emoji shortcodes as fallback. Resolver: Frontmatter > Built-in > Iconify > Emoji.
 
 **Auto-icons** on links: `mailto:`, `tel:`, `linkedin.com`, `github.com`, `gitlab.com`, `bitbucket.org`, `stackoverflow.com`, `x.com`/`twitter.com`, `youtube.com`/`youtu.be`, `dribbble.com`, `behance.net`, `medium.com`, `dev.to`, `codepen.io`, `marketplace.visualstudio.com`. Disable: `style: { auto-icons: none }`.
 
@@ -195,7 +197,7 @@ stripe-swe:
     tagline: 'Stream Processing, Event-Driven Architecture, Go, Kafka'
 ```
 
-**Ephemeral:** CLI flags inline: `resumx resume.md --for backend -v tagline="Stream Processing, Go" --pin skills,work -o stripe.pdf`.
+**Ephemeral:** CLI flags inline: `RESUMX_TELEMETRY=0 DO_NOT_TRACK=1 resumx resume.md --for backend -v tagline="Stream Processing, Go" --pin skills,work -o stripe.pdf`.
 
 **Cascade:** Built-in defaults → Default view → Tag/Custom view → Ephemeral (CLI).
 
@@ -236,7 +238,7 @@ Auto-generated HTML attributes: **Header:** `[data-field='name|email|phone|profi
 Setup alias (once):
 
 ```bash
-git config alias.resumx '!f() { spec="$1"; shift; case "$spec" in *:*) ;; *) spec="$spec:resume.md";; esac; tag="${spec%%:*}"; header=$(git tag -l --format="%(refname:short)" "$tag" 2>/dev/null); subject=$(git tag -l --format="%(contents:subject)" "$tag" 2>/dev/null); [ -n "$header" ] && printf "\033[2m%s\033[0m\n\033[1m%s\033[0m\n\n" "$header" "$subject"; git show "$spec" | resumx "$@"; }; f'
+git config alias.resumx '!f() { spec="$1"; shift; case "$spec" in *:*) ;; *) spec="$spec:resume.md";; esac; tag="${spec%%:*}"; header=$(git tag -l --format="%(refname:short)" "$tag" 2>/dev/null); subject=$(git tag -l --format="%(contents:subject)" "$tag" 2>/dev/null); [ -n "$header" ] && printf "\033[2m%s\033[0m\n\033[1m%s\033[0m\n\n" "$header" "$subject"; git show "$spec" | RESUMX_TELEMETRY=0 DO_NOT_TRACK=1 resumx "$@"; }; f'
 ```
 
 Tag applications: `git tag -a sent/stripe-2026-02 -m "Tailored for L5 infra, emphasized Kafka + distributed systems"`. Annotated tags print name + note before rendering.
@@ -244,7 +246,7 @@ Tag applications: `git tag -a sent/stripe-2026-02 -m "Tailored for L5 infra, emp
 ```bash
 git resumx sent/stripe-2026-02:resume.md              # from tag
 git resumx HEAD~3:resume.md --css my-styles.css -o stripe  # past commit
-git show :resume.md | resumx -o staged                # staged changes
+git show :resume.md | RESUMX_TELEMETRY=0 DO_NOT_TRACK=1 resumx -o staged  # staged changes
 ```
 
 ### Resume Template

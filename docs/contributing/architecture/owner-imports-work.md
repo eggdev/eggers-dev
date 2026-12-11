@@ -7,16 +7,16 @@ each ticked item into the knowledge bank exactly as the block says. No model
 runs, and nothing is reworded. Afterwards the owner edits the lines in the
 studio as usual.
 
-| Question      | Answer                                                                                 |
-| ------------- | -------------------------------------------------------------------------------------- |
-| User          | The owner, in the studio                                                               |
-| Arrives from  | "Import" in the header of the knowledge bank, or beside "Add a project" on a role      |
-| Goal          | Years of past work in the bank in minutes, in the words the owner checked              |
-| Features      | Knowledge bank                                                                         |
-| Proves        | An imported item reaches the bank word for word, and an item with a problem never does |
-| Messages sent | None                                                                                   |
-| Needs         | The bank's commands on the sync socket, and the checks of `packages/bank/contract/`    |
-| Not covered   | The mining itself: the agent and its prompt live outside this repository               |
+| Question      | Answer                                                                                                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User          | The owner, in the studio                                                                                                                                         |
+| Arrives from  | "Import" in the header of the knowledge bank, or beside "Add a project" on a role                                                                                |
+| Goal          | Years of past work in the bank in minutes, in the words the owner checked                                                                                        |
+| Features      | Knowledge bank                                                                                                                                                   |
+| Proves        | An imported item reaches the bank word for word, and an item with a problem never does                                                                           |
+| Messages sent | None                                                                                                                                                             |
+| Needs         | The bank's commands on the sync socket, and the checks of `packages/bank/contract/`                                                                              |
+| Mining tools  | In-repo skills `.agents/skills/repo-resume-miner/SKILL.md` and `.agents/skills/resume-evidence/SKILL.md`, backed by the offline `tools/repo-evidence.ts` scanner |
 
 ## The block, version 1
 
@@ -282,8 +282,10 @@ scope `bank-import` (see
   `import-duplicates.ts`, `import-steps.ts`, `import-run.ts` and
   `import-report.ts`, with their tests, and
   `packages/bank/commands/import-commands.test.ts`
-- `packages/bank/service/bank-import.ts`, `tools/bank-import.ts` and
-  `apps/api/src/bank-import.test.ts`, with their tests, for the machine import
+- `packages/bank/service/bank-import.ts`, `tools/bank-import.ts`,
+  `tools/repo-evidence.ts`, `tools/repo-evidence-git.ts` and
+  `apps/api/src/bank-import.test.ts`, with their tests, for offline repo
+  evidence indexing and the machine import
 - `features/studio/screens/bank-import-screen.tsx`,
   `features/studio/components/import-parts.tsx`, `import-report.tsx`,
   `import-writers.ts` and `import-memory.ts`
