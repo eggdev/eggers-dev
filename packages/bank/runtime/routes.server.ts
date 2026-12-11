@@ -1,14 +1,19 @@
 import { uploadAgentStats } from '@repo/bank/contract/agent-stats';
 import { readAgentStats } from '@repo/bank/contract/agent-stats-check';
 import { readPublicBank } from '@repo/bank/contract/bank';
-import { importBankBlock } from '@repo/bank/contract/import-route';
+import { importBankBlock, mineGithubRepo } from '@repo/bank/contract/import-route';
 import { publicBankOf } from '@repo/bank/contract/public';
 import { readBank } from '@repo/bank/repo/bank';
 import { syncAgentStats } from '@repo/bank/service/agent-stats';
 import { importBankBlock as importBlock } from '@repo/bank/service/bank-import';
+import { mineGithubRepository } from '@repo/bank/service/github-mine';
+import { GithubUnread, githubProblemSentences } from '@repo/bank/types/github-unread';
+import { Actors } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
 import { ServiceTokens } from '@repo/identity/service/service-tokens';
 import type { ServiceTokenScope } from '@repo/identity/service/service-tokens';
+import { ModelFailed } from '@repo/model/types/model-failed';
+import type { ModelProblem } from '@repo/model/types/model-failed';
 import { boundedText, maxBodyBytes } from '@repo/sync/service/body.server';
 import { Database } from '@repo/sync/service/database';
 import { bodyOf, defineRoute } from '@repo/sync/service/routes';
@@ -162,5 +167,70 @@ export const importBankBlockRoute = defineRoute(importBankBlock, (request) =>
       });
     }
     return answer(200, result.body);
+  }),
+);
+
+const privateNoStore = { 'cache-control': 'private, no-store' };
+
+const privateAnswer = (status: number, body: Readonly<Record<string, unknown>>) =>
+  HttpServerResponse.jsonUnsafe(body, { status, headers: privateNoStore });
+
+const githubStatusByProblem: Record<GithubUnread['problem'], number> = {
+  'invalid-repo': 400,
+  'not-found': 404,
+  forbidden: 403,
+  'rate-limited': 429,
+  'empty-repo': 422,
+  'no-author-commits': 422,
+  'no-answer': 502,
+  unreadable: 502,
+};
+
+const modelFailureByProblem: Record<ModelProblem, readonly [number, string]> = {
+  'not-connected': [503, 'No model is connected on the API right now.'],
+  'over-budget': [429, "This month's model budget has been reached."],
+  busy: [429, 'The model is busy right now. Try again in a moment.'],
+  'too-long': [502, 'The repository summary did not fit the model limit. Try again shortly.'],
+  refused: [502, 'The model declined to mine that repository.'],
+  unreadable: [502, 'The model returned an unreadable mining draft. Try again.'],
+  'no-answer': [502, 'The model did not answer in time. Try again shortly.'],
+  'key-refused': [502, 'The model provider refused the API key or binding.'],
+  rejected: [502, 'The model provider rejected the mining request.'],
+};
+
+/**
+ * Mines one GitHub repository into a validated `bank-import` v1 block for the
+ * signed-in owner. Nothing is written to the bank here; the import screen
+ * opens the result in Preview & Tick so the owner reviews every line first.
+ */
+export const mineGithubRepoRoute = defineRoute(mineGithubRepo, (request) =>
+  Effect.gen(function* () {
+    yield* (yield* Actors).fromHeaders(request.headers);
+    const text = yield* boundedText(request);
+    if (text === 'too-large') {
+      return privateAnswer(413, {
+        reason: `A request is at most ${String(maxBodyBytes / 1024)} KB.`,
+      });
+    }
+    const body = bodyOf(mineGithubRepo, text);
+    if (!body) {
+      return privateAnswer(400, {
+        reason: 'Send JSON with "repo" (owner/repo or GitHub URL) and optional "author".',
+      });
+    }
+    const done = yield* mineGithubRepository(body.repo, body.author ?? '').pipe(Effect.result);
+    if (done._tag === 'Success') {
+      return privateAnswer(200, done.success);
+    }
+    if (done.failure instanceof GithubUnread) {
+      return privateAnswer(githubStatusByProblem[done.failure.problem], {
+        reason: githubProblemSentences[done.failure.problem],
+      });
+    }
+    if (done.failure instanceof ModelFailed) {
+      const [status, reason] = modelFailureByProblem[done.failure.problem];
+      return privateAnswer(status, { reason });
+    }
+    return yield* Effect.fail(done.failure);
   }),
 );

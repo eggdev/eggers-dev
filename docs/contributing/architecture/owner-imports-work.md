@@ -7,16 +7,16 @@ each ticked item into the knowledge bank exactly as the block says. No model
 runs, and nothing is reworded. Afterwards the owner edits the lines in the
 studio as usual.
 
-| Question      | Answer                                                                                                                                                           |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| User          | The owner, in the studio                                                                                                                                         |
-| Arrives from  | "Import" in the header of the knowledge bank, or beside "Add a project" on a role                                                                                |
-| Goal          | Years of past work in the bank in minutes, in the words the owner checked                                                                                        |
-| Features      | Knowledge bank                                                                                                                                                   |
-| Proves        | An imported item reaches the bank word for word, and an item with a problem never does                                                                           |
-| Messages sent | None                                                                                                                                                             |
-| Needs         | The bank's commands on the sync socket, and the checks of `packages/bank/contract/`                                                                              |
-| Mining tools  | In-repo skills `.agents/skills/repo-resume-miner/SKILL.md` and `.agents/skills/resume-evidence/SKILL.md`, backed by the offline `tools/repo-evidence.ts` scanner |
+| Question      | Answer                                                                                                                                                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User          | The owner, in the studio                                                                                                                                                                                                         |
+| Arrives from  | "Import" in the header of the knowledge bank, or beside "Add a project" on a role                                                                                                                                                |
+| Goal          | Years of past work in the bank in minutes, in the words the owner checked                                                                                                                                                        |
+| Features      | Knowledge bank                                                                                                                                                                                                                   |
+| Proves        | An imported item reaches the bank word for word, and an item with a problem never does                                                                                                                                           |
+| Messages sent | None                                                                                                                                                                                                                             |
+| Needs         | The bank's commands on the sync socket, and the checks of `packages/bank/contract/`                                                                                                                                              |
+| Mining tools  | In-Studio GitHub miner (`POST /studio/bank-mine` on `/studio/bank/import`) and local offline skills `.agents/skills/repo-resume-miner/SKILL.md` and `.agents/skills/resume-evidence/SKILL.md` backed by `tools/repo-evidence.ts` |
 
 ## The block, version 1
 
@@ -232,6 +232,15 @@ prompt and the studio.
   builds the steps again on it: no retry sends an empty ID or parent. So a fact that failed goes in under the project that went in before it, and no
   project, school or certification goes in twice.
 
+## In-Studio GitHub mining
+
+The import screen also includes a **Mine from GitHub** form (`MineGithubCard` in `features/studio/components/import-github-form.tsx`) so the owner can mine a repository without leaving the studio or copy/pasting JSON.
+
+- **Owner-only route.** `POST /studio/bank-mine` (`bank/mine-github` in `packages/bank/contract/import-route.ts`) requires the signed-in owner's Cloudflare Access session (`Actors.fromHeaders`), never a visitor or machine service token.
+- **Deterministic GitHub collection.** `GithubSourceLive` (`packages/bank/service/github-source.ts`) validates `owner/repo` slugs against `api.github.com`, skips all secret paths (`isGithubSecretPath`), samples recent commits (with optional `author` filter), and fetches up to 8 high-signal non-secret files (README, root/workspace manifests, CI, infra). Public repositories work immediately; configuring the optional `GITHUB_TOKEN` Worker secret enables private repositories.
+- **Two-pass cheap-model extraction.** `mineGithubRepository` (`packages/bank/service/github-mine.ts`) builds a compact 4–8 KB evidence digest, plans 1–4 projects in Pass 1, and extracts STAR parts, manifest-verified technologies, and grounded facts per project in Pass 2 using the studio's configured `Model` (prompt-cached digest, Claude-safe schemas without `maxItems`).
+- **Deterministic hygiene & zero blind writes.** `packages/bank/service/github-hygiene.ts` strips ticket keys and PR numbers, drops raw commit-count or secret-path lines, verifies technologies against repo manifests, and validates the assembled `version: 1` block via `readImport`. Nothing is written to the bank until the owner reviews Preview & Tick and presses Add.
+
 ## The machine import
 
 An agent on the owner's machine can import blocks without the screen.
@@ -282,6 +291,12 @@ scope `bank-import` (see
   `import-duplicates.ts`, `import-steps.ts`, `import-run.ts` and
   `import-report.ts`, with their tests, and
   `packages/bank/commands/import-commands.test.ts`
+- `packages/bank/contract/import-route.ts`, `packages/bank/config/github.ts`,
+  `packages/bank/types/github-unread.ts`, `packages/bank/service/github-secret-path.ts`,
+  `packages/bank/service/github-source.ts`, `packages/bank/service/github-hygiene.ts`,
+  `packages/bank/service/github-mine.ts`, `apps/app/lib/studio/mine-github.ts`,
+  `features/studio/components/import-github-form.tsx` and `apps/api/src/bank-mine.test.ts`
+  for in-Studio GitHub mining
 - `packages/bank/service/bank-import.ts`, `tools/bank-import.ts`,
   `tools/repo-evidence.ts`, `tools/repo-evidence-git.ts` and
   `apps/api/src/bank-import.test.ts`, with their tests, for offline repo

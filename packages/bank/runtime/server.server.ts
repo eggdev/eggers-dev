@@ -27,6 +27,7 @@ import { suggestWordings } from '@repo/bank/jobs/suggest-wording';
 import { migrations } from '@repo/bank/repo/migrations';
 import {
   importBankBlockRoute,
+  mineGithubRepoRoute,
   readPublicBankRoute,
   uploadAgentStatsRoute,
 } from '@repo/bank/runtime/routes.server';
@@ -72,6 +73,6 @@ export const bankServer = serverPackage(bankContract, {
     dismissSuggestionServer,
   ],
   jobs: [findTechnologiesOf, suggestWordings],
-  routes: [readPublicBankRoute, uploadAgentStatsRoute, importBankBlockRoute],
+  routes: [readPublicBankRoute, uploadAgentStatsRoute, importBankBlockRoute, mineGithubRepoRoute],
   migrate: migrateBank,
 });

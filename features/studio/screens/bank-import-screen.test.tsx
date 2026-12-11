@@ -52,3 +52,22 @@ test('a role that is gone with no text pasted for it says the role is not found'
   const html = renderFor('gone-role');
   expect(html).toContain('This role is not in your bank');
 });
+
+test('the import screen renders the GitHub mining form when onMine is wired', () => {
+  forgetImports();
+  const html = renderWarm(
+    () => (
+      <StudioRouterProvider router={router}>
+        <BankImportScreen
+          onMine={() => Promise.resolve({ ok: false, reason: 'unused in initial render' })}
+        />
+      </StudioRouterProvider>
+    ),
+    poolState({ lastSyncId: 1, tables: {}, groups: ['org:org-test'] }),
+    bankClient.localChanges,
+    bankClient.contract,
+  );
+  expect(html).toContain('Mine from GitHub');
+  expect(html).toContain('GitHub repository');
+  expect(html).toContain('Mine repository');
+});

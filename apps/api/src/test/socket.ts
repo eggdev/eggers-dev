@@ -1,4 +1,6 @@
 import { BunHttpServer } from '@effect/platform-bun';
+import type { GithubSource } from '@repo/bank/service/github-source';
+import { GithubSourceTest } from '@repo/bank/testing/github';
 import type { Actors } from '@repo/identity/service/actors';
 import type { ServiceTokens } from '@repo/identity/service/service-tokens';
 import { ActorsTest, OwnerTest, ServiceTokensTest } from '@repo/identity/testing/actor';
@@ -28,11 +30,13 @@ export function testServerWith(
   boards = JobBoardsTest(),
   model: Layer.Layer<Model> = ModelNotConnected,
   serviceTokens: Layer.Layer<ServiceTokens> = ServiceTokensTest(),
+  github: Layer.Layer<GithubSource> = GithubSourceTest(),
 ) {
   return api(DatabaseTest()).pipe(
     Layer.provide(actors),
     Layer.provide(serviceTokens),
     Layer.provide(boards),
+    Layer.provide(github),
     Layer.provide(model),
     Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
     Layer.provide(OwnerTest()),
@@ -61,6 +65,7 @@ export const apiProcess = () =>
     Layer.provide(ActorsTest()),
     Layer.provide(ServiceTokensTest()),
     Layer.provide(JobBoardsTest()),
+    Layer.provide(GithubSourceTest()),
     Layer.provide(ModelNotConnected),
     Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
     Layer.provide(OwnerTest()),

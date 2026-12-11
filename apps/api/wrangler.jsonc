@@ -28,6 +28,8 @@
     // lets only the import's service token through. See
     // docs/contributing/setup/deploy.md#the-bank-import-token.
     { "pattern": "eggers.dev/studio/bank-import", "zone_name": "eggers.dev" },
+    // On-demand GitHub repository mining for the owner's import screen.
+    { "pattern": "eggers.dev/studio/bank-mine", "zone_name": "eggers.dev" },
   ],
   "vars": {
     "SYNC_ORIGINS": "https://eggers.dev",
@@ -64,6 +66,8 @@
     // Optional: the Access application of /studio/bank-import and the client
     // ID of the import's service token, ACCESS_BANK_IMPORT_AUD and
     // ACCESS_BANK_IMPORT_CLIENT_ID. Without them the route answers 503.
+    // Optional: GITHUB_TOKEN (read-only Contents/Metadata fine-grained PAT) so
+    // /studio/bank-mine can read private repositories as well as public ones.
   },
   // One object, named `owner`, serves every request. See apps/api/src/space.ts.
   "durable_objects": {
