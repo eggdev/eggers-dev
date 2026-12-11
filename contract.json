@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "87838ab1f823ab55",
+  "digest": "7cb22b11e0c9f33d",
   "since": "87838ab1f823ab55",
   "breaks": [],
   "records": [
@@ -606,6 +606,64 @@
         "progress": "integer",
         "readsToday": "integer",
         "total": "integer",
+        "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "LinkedIn",
+      "contract": "jobs",
+      "fields": {
+        "about": {
+          "kind": "string",
+          "min": 0,
+          "max": 2600
+        },
+        "bankVersion": "string",
+        "entries": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "factIds": {
+                "kind": "list",
+                "of": "string"
+              },
+              "roleId": "string",
+              "text": {
+                "kind": "string",
+                "min": 0,
+                "max": 2000
+              }
+            }
+          }
+        },
+        "headline": {
+          "kind": "string",
+          "min": 0,
+          "max": 220
+        },
+        "id": "string",
+        "problem": {
+          "kind": "enum",
+          "values": [
+            "",
+            "busy",
+            "empty-bank",
+            "key-refused",
+            "no-answer",
+            "no-posting",
+            "not-connected",
+            "refused",
+            "rejected",
+            "too-long",
+            "unreadable"
+          ]
+        },
+        "state": {
+          "kind": "enum",
+          "values": ["failed", "ready", "writing"]
+        },
         "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
@@ -2203,6 +2261,30 @@
       "refuses": ["invalid-value"]
     },
     {
+      "name": "jobs/edit-linkedin",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "roleId": {
+          "kind": "optional",
+          "of": "string"
+        },
+        "section": {
+          "kind": "enum",
+          "values": ["about", "entry", "headline"]
+        },
+        "text": {
+          "kind": "string",
+          "min": 0,
+          "max": 2600
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
       "name": "jobs/edit-preferences",
       "contract": "jobs",
       "input": {
@@ -2406,6 +2488,17 @@
       "refuses": []
     },
     {
+      "name": "jobs/write-linkedin",
+      "contract": "jobs",
+      "input": {
+        "at": "now"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
       "name": "jobs/write-resume",
       "contract": "jobs",
       "input": {
@@ -2601,6 +2694,11 @@
     },
     {
       "name": "jobs/read-x",
+      "contract": "jobs",
+      "payload": {}
+    },
+    {
+      "name": "jobs/write-linkedin",
       "contract": "jobs",
       "payload": {}
     },

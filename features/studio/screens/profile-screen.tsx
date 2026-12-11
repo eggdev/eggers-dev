@@ -4,6 +4,7 @@ import {
   generalResumeStatus,
   useGeneralResume,
 } from '@features/studio/components/general-resume-state';
+import { linkedInStatus, useLinkedIn } from '@features/studio/components/linkedin-state';
 import { detailColumn } from '@features/studio/components/parts';
 import { LinksField, ProfileField } from '@features/studio/components/profile-fields';
 import type { ProfileEdit } from '@features/studio/components/profile-fields';
@@ -25,7 +26,7 @@ const blank = emptyProfile('');
 /** A group of the form under its heading. */
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <View className="gap-5">
+    <View role="region" aria-label={title} className="gap-5">
       <Text
         variant="label"
         role="heading"
@@ -47,6 +48,7 @@ function Section({ title, children }: { readonly title: string; readonly childre
  */
 export function ProfileScreen() {
   const generalResume = useGeneralResume();
+  const linkedin = useLinkedIn();
   const stored = useProfile();
   const profile = stored ?? blank;
   const { run, pending, refused } = usePendingCommand(editProfile);
@@ -157,6 +159,16 @@ export function ProfileScreen() {
         <Link href={studioPaths.generalResume}>
           <Button size="small" className="self-start">
             Open general resume
+          </Button>
+        </Link>
+      </Section>
+      <Section title="LinkedIn">
+        <Text role="status" variant="caption" tone="muted">
+          {linkedInStatus(linkedin)}
+        </Text>
+        <Link href={studioPaths.linkedin}>
+          <Button size="small" className="self-start">
+            Open LinkedIn copy
           </Button>
         </Link>
       </Section>

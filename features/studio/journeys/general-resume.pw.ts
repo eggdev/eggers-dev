@@ -43,7 +43,9 @@ test('the general resume opens from Profile and the public PDF follows the bank'
     const field = (label: string) =>
       page.getByLabel(label, { exact: true }).filter({ visible: true });
     await page.goto('/studio/profile');
-    await expect(page.getByText('Not written yet')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'General resume' }).getByText('Not written yet'),
+    ).toBeVisible();
     await field('Name').fill(name);
     await field('Headline').click();
     await expect(saved).toBeVisible();

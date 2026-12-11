@@ -55,6 +55,14 @@ function tabsOf(state: State | undefined): State | undefined {
 const idOf = (params: object | undefined) =>
   params && 'id' in params && typeof params.id === 'string' ? params.id : undefined;
 
+const tabPlaces = new Map<string, Href>([
+  ['watching', paths.watching],
+  ['add', paths.addJob],
+  ['resume', paths.generalResume],
+  ['linkedin', paths.linkedin],
+  ['credentials', paths.credentials],
+]);
+
 /**
  * The address of the screen on top of a tab's stack, so a tab opens where the
  * owner left it. One's own tab address loses the folder of a nested route,
@@ -63,20 +71,15 @@ const idOf = (params: object | undefined) =>
 function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   const stack = tabs?.routes.find((route) => route.name === tab)?.state;
   const top = stack?.routes[stack.index ?? stack.routes.length - 1];
-  if (top?.name === 'watching') {
-    return paths.watching;
+  if (!top) {
+    return undefined;
   }
-  if (top?.name === 'add') {
-    return paths.addJob;
+  const place = tabPlaces.get(top.name);
+  if (place) {
+    return place;
   }
-  if (top?.name === 'resume') {
-    return paths.generalResume;
-  }
-  if (top?.name === 'credentials') {
-    return paths.credentials;
-  }
-  const id = idOf(top?.params);
-  if (!top || !id) {
+  const id = idOf(top.params);
+  if (!id) {
     return undefined;
   }
   if (top.name === '[id]/index') {

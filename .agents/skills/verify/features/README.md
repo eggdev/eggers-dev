@@ -13,7 +13,7 @@ Each web journey is a flow, and its header is its feature page. The journeys
 live in `features/<feature>/journeys/`:
 
 - studio: `studio-open`, `one-copy`, `private-stays-private`,
-  `nothing-invented`, `general-resume`, `bank-on-server`, `bank-import`, `jobs-by-hand`, `company-directory`,
+  `nothing-invented`, `general-resume`, `linkedin`, `bank-on-server`, `bank-import`, `jobs-by-hand`, `company-directory`,
   `stranger-reaches-the-studio`
 - public page: `public-page-open`, `public-page-live`, `public-chat`,
   `public-reads-pass-access`

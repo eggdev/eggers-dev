@@ -8,9 +8,16 @@ import {
   removeContact,
   stages,
 } from '@repo/jobs/contract/applications';
+import { pullBoardsJob, readBoardOpenings } from '@repo/jobs/contract/board-openings';
 import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
 import { hardStopFields } from '@repo/jobs/contract/hard-stops';
+import {
+  editLinkedIn,
+  linkedinRecord,
+  writeLinkedIn,
+  writeLinkedInJob,
+} from '@repo/jobs/contract/linkedin';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { readPublicResume } from '@repo/jobs/contract/public-resume';
 import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
@@ -29,7 +36,6 @@ import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
-import { route } from '@repo/sync/contract/route';
 
 /**
  * The contract of jobs: the watched companies, the preferences, the jobs and
@@ -363,24 +369,9 @@ export const rateJob = command('jobs/rate-job', {
   refuses: [],
 });
 
-/**
- * Reads job boards and writes the postings that suit the preferences as
- * jobs. `companyId` names one watched company, or '' for each of them. The
- * daily schedule runs it with no organization, for each organization that
- * watches a company.
- */
-export const pullBoardsJob = job('jobs/pull-boards', { payload: { companyId: 'string' } });
-
 /** Reads the one posting of a job that the owner added from a link. */
 export const readPostingJob = job('jobs/read-posting', {
   payload: { jobId: 'string', readUrl: optional(link) },
-});
-
-export const readBoardOpenings = route('jobs/read-board-openings', {
-  method: 'GET',
-  path: '/studio/boards/openings',
-  body: 'none',
-  says: 'The owner reads the current openings of one company from its job board.',
 });
 
 export const jobsContract = defineContract('jobs', {
@@ -392,6 +383,7 @@ export const jobsContract = defineContract('jobs', {
     fitRecord,
     fitStatusRecord,
     resumeRecord,
+    linkedinRecord,
     contactRecord,
     sourceRecord,
   ],
@@ -408,6 +400,8 @@ export const jobsContract = defineContract('jobs', {
     rateJob,
     writeResume,
     editResume,
+    writeLinkedIn,
+    editLinkedIn,
     editApplication,
     addContact,
     editContact,
@@ -422,6 +416,7 @@ export const jobsContract = defineContract('jobs', {
     rateNewJobsJob,
     checkModelJob,
     writeResumeJob,
+    writeLinkedInJob,
     readCatalogJob,
     readHackerNewsJob,
     readXJob,

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { Actors } from '@repo/identity/service/actors';
 import { testActor } from '@repo/identity/testing/actor';
-import { readBoardOpenings } from '@repo/jobs/contract/jobs';
+import { readBoardOpenings } from '@repo/jobs/contract/board-openings';
 import { JobBoardsTest, fakeBoards } from '@repo/jobs/testing/jobs';
 import { Effect, Layer } from 'effect';
 

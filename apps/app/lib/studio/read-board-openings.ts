@@ -1,6 +1,8 @@
-import { boardOpeningsFields } from '@repo/jobs/contract/board-openings';
+import {
+  boardOpeningsFields,
+  readBoardOpenings as route,
+} from '@repo/jobs/contract/board-openings';
 import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
-import { readBoardOpenings as route } from '@repo/jobs/contract/jobs';
 import { matches } from '@repo/sync/contract/fields';
 
 import { socketHeaders, studioApiPath } from '@/lib/server';

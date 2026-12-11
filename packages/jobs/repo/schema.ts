@@ -7,6 +7,7 @@ import type {
   LevelVerdict,
 } from '@repo/jobs/contract/fit-checks';
 import type { FitStop, PayCurrency } from '@repo/jobs/contract/hard-stops';
+import type { LinkedInEntry } from '@repo/jobs/contract/linkedin';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
@@ -288,6 +289,26 @@ export const jobsResumes = sqliteTable(
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
 );
 export type ResumeRow = typeof jobsResumes.$inferSelect;
+
+export const jobsLinkedIn = sqliteTable(
+  'jobs_linkedin',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    state: text('state').$type<'writing' | 'ready' | 'failed'>().notNull(),
+    problem: text('problem').$type<FitProblem>().notNull().default(''),
+    headline: text('headline').notNull().default(''),
+    about: text('about').notNull().default(''),
+    entries: text('entries', { mode: 'json' })
+      .$type<ReadonlyArray<LinkedInEntry>>()
+      .notNull()
+      .default([]),
+    bankVersion: text('bank_version').notNull().default(''),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type LinkedInRow = typeof jobsLinkedIn.$inferSelect;
 
 /**
  * The contacts of the jobs: the people at a company about one job. Deleting

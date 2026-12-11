@@ -314,6 +314,23 @@
         "packages/jobs/**"
       ]
     },
+    "linkedin": {
+      "platform": "web",
+      "role": "the dev owner opening the LinkedIn editor and copying confirmed skills",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": ["test-results/journeys"],
+      "commands": [["mise", "exec", "--", "bun", "run", "journey", "linkedin"]],
+      "paths": [
+        "apps/app/app/studio+spa/profile/**",
+        "features/studio/components/linkedin*",
+        "features/studio/journeys/linkedin.pw.ts",
+        "features/studio/screens/linkedin*",
+        "features/studio/screens/profile-screen.tsx",
+        "packages/bank/contract/public.ts",
+        "packages/jobs/**"
+      ]
+    },
     "company-directory": {
       "platform": "web",
       "role": "the owner browsing company openings, saving one to Jobs and tracking the same record after returning",
