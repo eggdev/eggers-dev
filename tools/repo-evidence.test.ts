@@ -55,6 +55,9 @@ test('isSecretPath blocks credential directories, key files, and secret envs', (
   expect(isSecretPath('secret.json')).toBe(true);
   expect(isSecretPath('my_credentials_prod.json')).toBe(true);
   expect(isSecretPath('secret.prod.json')).toBe(true);
+  expect(isSecretPath('app-secret-\nprod.json')).toBe(true);
+  expect(isSecretPath('service-account-\nprod.json')).toBe(true);
+  expect(isSecretPath('id_rsa.\nbackup')).toBe(true);
 
   expect(isSecretPath('.env.example')).toBe(false);
   expect(isSecretPath('apps/api/.env.sample')).toBe(false);
