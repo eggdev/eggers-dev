@@ -1,7 +1,7 @@
 {
   "version": 1,
   "digest": "87838ab1f823ab55",
-  "since": "a08d5b066ec3ceda",
+  "since": "87838ab1f823ab55",
   "breaks": [],
   "records": [
     {
@@ -2624,6 +2624,17 @@
         "text": "string"
       },
       "says": "An agent on the owner's machine imports a bank-import block, as the import screen does."
+    },
+    {
+      "name": "bank/mine-github",
+      "contract": "bank",
+      "method": "POST",
+      "path": "/studio/bank-mine",
+      "body": {
+        "author": "string?",
+        "repo": "string"
+      },
+      "says": "The owner mines a GitHub repository into a bank-import block on the import screen."
     },
     {
       "name": "bank/read-public",

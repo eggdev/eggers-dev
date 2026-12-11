@@ -1,5 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { FormSection } from '@features/studio/components/bank-parts';
+import { MineGithubCard } from '@features/studio/components/import-github-form';
+import type { MineGithubFn } from '@features/studio/components/import-github-form';
 import { draftOf, keepDraft, noteImport } from '@features/studio/components/import-memory';
 import {
   CredentialCards,
@@ -173,12 +175,25 @@ function framingOf(home: Role | undefined) {
   };
 }
 
+/** Derives the current check state, parsed preview and error for the active text. */
+function checkViewOf(check: Check | null, text: string) {
+  const current = check && check.text === text ? check : null;
+  const checked = current && 'preview' in current ? current : undefined;
+  return {
+    current,
+    checked,
+    preview: checked?.preview,
+    error: current && 'problem' in current ? current.problem : undefined,
+  };
+}
+
 /** The paste, the check and the preview of an import into the bank, or into `home`. */
 function ImportForm({
   tree,
   credentials,
   home,
   lostRole,
+  onMine,
 }: {
   readonly tree: BankTree;
   /** The owner's schools and certifications, so those of the block that the bank holds start unticked. */
@@ -186,6 +201,8 @@ function ImportForm({
   readonly home: Role | undefined;
   /** The ID of a role that the text was pasted for and that is gone, so the text goes to the bank. */
   readonly lostRole?: string;
+  /** Optional GitHub repository miner wired by the Studio app. */
+  readonly onMine?: MineGithubFn;
 }) {
   const { PlaceScreen, navigate } = useStudioRouter();
   const write = useImportWriters();
@@ -202,19 +219,22 @@ function ImportForm({
     setText(next);
     keepDraft(draftKey, next);
   };
-  const run = () => {
-    const read = readImport(text);
+  const runWith = (candidate: string) => {
+    const read = readImport(candidate);
     if (!read.ok) {
-      setCheck({ text, problem: read.problem });
+      setCheck({ text: candidate, problem: read.problem });
       return;
     }
     const preview = previewImport(read.block, tree, target, credentials);
-    setCheck({ text, block: read.block, preview, changed: false });
+    setCheck({ text: candidate, block: read.block, preview, changed: false });
     setTicks(defaultTicks(preview));
   };
-  const current = check && check.text === text ? check : null;
-  const checked = current && 'preview' in current ? current : undefined;
-  const preview = checked?.preview;
+  const run = () => runWith(text);
+  const { current, checked, preview, error: checkError } = checkViewOf(check, text);
+  const handleMined = (nextText: string) => {
+    type(nextText);
+    runWith(nextText);
+  };
   // Add builds the plan again on the bank as it is now. When the role, the
   // match, a project of the same name or what the bank holds already
   // changed, it shows the new preview and waits for another press.
@@ -255,13 +275,14 @@ function ImportForm({
           {lostRoleNote}
         </Text>
       ) : null}
+      {onMine ? <MineGithubCard onMine={onMine} onMined={(res) => handleMined(res.text)} /> : null}
       <View className="gap-3">
         <TextField
           label="Bank-import block"
           hint="The JSON bare, or inside its ```bank-import fence. Cmd+Enter checks it."
           multiline
           value={text}
-          error={current && 'problem' in current ? current.problem : undefined}
+          error={checkError}
           onChangeText={type}
           onSubmit={run}
           autoComplete="off"
@@ -306,20 +327,32 @@ function ImportForm({
  * pasted for it opens as an import into the bank. The pasted text stays
  * while the session lasts.
  */
-export function BankImportScreen({ roleId }: { readonly roleId?: string }) {
+export function BankImportScreen({
+  roleId,
+  onMine,
+}: {
+  readonly roleId?: string;
+  readonly onMine?: MineGithubFn;
+}) {
   const tree = useBank();
   const credentials = useCredentials();
   if (!roleId) {
-    return <ImportForm tree={tree} credentials={credentials} home={undefined} />;
+    return <ImportForm tree={tree} credentials={credentials} home={undefined} onMine={onMine} />;
   }
   const home = tree.roles.find((node) => node.role.id === roleId)?.role;
   if (home) {
-    return <ImportForm tree={tree} credentials={credentials} home={home} />;
+    return <ImportForm tree={tree} credentials={credentials} home={home} onMine={onMine} />;
   }
   // The role is gone. Text pasted for it is not lost: it opens as an import into the bank.
   return draftOf(roleId) === '' ? (
     <MissingRole />
   ) : (
-    <ImportForm tree={tree} credentials={credentials} home={undefined} lostRole={roleId} />
+    <ImportForm
+      tree={tree}
+      credentials={credentials}
+      home={undefined}
+      lostRole={roleId}
+      onMine={onMine}
+    />
   );
 }

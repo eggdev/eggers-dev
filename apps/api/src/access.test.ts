@@ -328,13 +328,29 @@ test('on the whole API, the stats token uploads agent stats and reaches no other
       const again = yield* upload(machine);
       const spend = yield* call('/studio/chat/spend', { headers: machine });
       const openings = yield* call('/studio/boards/openings?url=x', { headers: machine });
+      const mine = yield* call('/studio/bank-mine', {
+        method: 'POST',
+        headers: machine,
+        body: JSON.stringify({ repo: 'eggdev/eggers-dev' }),
+      });
       const socket = yield* Effect.promise(() =>
         socketOutcome(`${base.replace('http', 'ws')}/sync`, machine),
       );
       const bank = yield* call('/public/bank', {
         headers: { 'x-dev-organization-id': owner.organizationId },
       });
-      return { asOwner, asStudio, asStranger, asMachine, again, spend, openings, socket, bank };
+      return {
+        asOwner,
+        asStudio,
+        asStranger,
+        asMachine,
+        again,
+        spend,
+        openings,
+        mine,
+        socket,
+        bank,
+      };
     }).pipe(
       Effect.provide(testServerWith(Layer.orDie(actors()), undefined, undefined, serviceTokens())),
     ),
@@ -347,6 +363,7 @@ test('on the whole API, the stats token uploads agent stats and reaches no other
   expect(result.again.status).toBe(200);
   expect(result.spend.status).not.toBe(200);
   expect(result.openings.status).not.toBe(200);
+  expect(result.mine.status).not.toBe(200);
   expect(result.socket).toBe('refused');
   expect(result.bank.body).toContain('Using Claude Code since August 2025');
 });
