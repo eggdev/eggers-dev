@@ -28,26 +28,29 @@ function download(bytes: Uint8Array, name: string, type: string) {
 }
 
 /**
- * Writes the resume as a PDF or a DOCX and saves it. The writers load on the
- * first press, so the job screen loads neither.
+ * Writes the resume as a PDF, a DOCX or Resumx Markdown and saves it. The
+ * writers load on the first press, so the job screen loads none of them.
  */
-async function saveFile(kind: 'pdf' | 'docx', resume: ResumeDocument, company: string) {
+async function saveFile(kind: 'pdf' | 'docx' | 'md', resume: ResumeDocument, company: string) {
   const name = resumeFileName(resume.name, company, kind);
   if (kind === 'pdf') {
     const { resumePdf } = await import('@features/studio/components/resume-export-pdf');
     download(resumePdf(resume), name, 'application/pdf');
-  } else {
+  } else if (kind === 'docx') {
     const { resumeDocx } = await import('@features/studio/components/resume-export-docx');
     download(
       resumeDocx(resume),
       name,
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     );
+  } else {
+    const { resumeResumx } = await import('@features/studio/components/resume-export-resumx');
+    download(new TextEncoder().encode(resumeResumx(resume)), name, 'text/markdown;charset=utf-8');
   }
   return name;
 }
 
-/** The PDF, the DOCX and Copy on the web; the share sheet on a phone. */
+/** The PDF, the DOCX, Resumx Markdown and Copy on the web; the share sheet on a phone. */
 export function ResumeExport({
   document: resume,
   company,
@@ -63,7 +66,7 @@ export function ResumeExport({
       </Button>
     );
   }
-  const save = async (kind: 'pdf' | 'docx') => {
+  const save = async (kind: 'pdf' | 'docx' | 'md') => {
     setMessage(`Saved ${await saveFile(kind, resume, company)}.`);
   };
   return (
@@ -74,6 +77,9 @@ export function ResumeExport({
         </Button>
         <Button size="small" onPress={() => save('docx')}>
           Download DOCX
+        </Button>
+        <Button size="small" variant="quiet" onPress={() => save('md')}>
+          Download .md
         </Button>
         <Button
           size="small"

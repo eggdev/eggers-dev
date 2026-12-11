@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 
 import { coverageOf, pointCoverageOf } from '@features/studio/components/resume-coverage';
 import {
-  headerOf,
   resumeDocumentOf,
   resumeSections,
   resumeText,
@@ -10,6 +9,7 @@ import {
 import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeDocx } from '@features/studio/components/resume-export-docx';
 import { resumePdf } from '@features/studio/components/resume-export-pdf';
+import { headerOf } from '@features/studio/components/resume-roles';
 import {
   skillGroupsOf,
   skillLimit,

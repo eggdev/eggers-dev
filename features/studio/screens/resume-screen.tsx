@@ -3,7 +3,6 @@ import { fitProblemText } from '@features/studio/components/fit-parts';
 import { SectionTitle } from '@features/studio/components/parts';
 import {
   groundingFrom,
-  headerOf,
   resumeDocumentOf,
   resumeHeadings,
   resumeSections,
@@ -17,7 +16,7 @@ import {
   SameCompanyNote,
 } from '@features/studio/components/resume-parts';
 import { PointsPanel } from '@features/studio/components/resume-points';
-import { roleDetail, roleTitle } from '@features/studio/components/resume-roles';
+import { headerOf, roleDetail, roleTitle } from '@features/studio/components/resume-roles';
 import { skillLine, skillsOf } from '@features/studio/components/resume-skills';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { useBudgetUsedUp } from '@features/studio/components/studio-source';

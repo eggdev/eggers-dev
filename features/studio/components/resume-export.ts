@@ -1,4 +1,13 @@
-import { datesOf, roleDetail, roleTitle } from '@features/studio/components/resume-roles';
+import {
+  datesOf,
+  employerOf,
+  headerOf,
+  roleDetail,
+  roleTitle,
+  shortUrl,
+  webHref,
+} from '@features/studio/components/resume-roles';
+import type { ResumeContactItem } from '@features/studio/components/resume-roles';
 import { skillGroupsOf, skillLine } from '@features/studio/components/resume-skills';
 import type { ResumeSkill, SkillGroup } from '@features/studio/components/resume-skills';
 import type { ProjectTechnology, Role } from '@repo/bank/contract/bank';
@@ -36,6 +45,10 @@ type ResumeRole = { readonly role: Role; readonly entries: ReadonlyArray<ResumeE
 type ResumeProject = {
   readonly key: string;
   readonly name: string;
+  readonly part: string;
+  readonly url: string;
+  readonly href?: string;
+  readonly dates: string;
   readonly detail: string;
   readonly entries: ReadonlyArray<ResumeEntry>;
 };
@@ -68,15 +81,7 @@ export function groundingFrom({ tree, technologies, profile, credentials }: Resu
   });
 }
 
-/** A web address without its scheme and `www.`, as a resume prints it. */
-const shortUrl = (url: string) =>
-  url
-    .trim()
-    .replace(/^https?:\/\//u, '')
-    .replace(/^www\./u, '');
-
-/**
- * The second line of a side role under Projects: the owner's part, its link
+/** The second line of a side role under Projects: the owner's part, its link
  * and its dates, such as "Creator | basketball.app | Mar 2024 – Present". It
  * names no employer, since there is none.
  */
@@ -162,12 +167,20 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
       ...sources.tree.roles
         .filter(({ role }) => isSideRole(role) && !isOmittedRole(role))
         .flatMap(withEntries)
-        .map(({ role, entries }) => ({
-          key: role.id,
-          name: role.employer.trim() || 'Untitled project',
-          detail: sideDetail(role),
-          entries,
-        })),
+        .map(({ role, entries }) => {
+          const url = shortUrl(role.website ?? '');
+          const href = webHref(role.website ?? '');
+          return {
+            key: role.id,
+            name: role.employer.trim() || 'Untitled project',
+            part: role.title.trim(),
+            url,
+            ...(href ? { href } : {}),
+            dates: datesOf(role),
+            detail: sideDetail(role),
+            entries,
+          };
+        }),
       ...sources.tree.outside.flatMap(({ project }) => {
         const entries = byParent.get(`project:${project.id}`);
         return entries
@@ -175,6 +188,9 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
               {
                 key: project.id,
                 name: project.name.trim() || 'Untitled project',
+                part: '',
+                url: '',
+                dates: '',
                 detail: '',
                 entries,
               },
@@ -185,46 +201,41 @@ export function resumeSections(lines: ReadonlyArray<Line>, sources: ResumeSource
   };
 }
 
-/**
- * A phone number as a resume prints it: ten plain digits as a US number,
- * such as "(914) 907-3990". Any other text, such as a number written with its
- * own marks or an international one, stays as typed.
- */
-function phoneText(phone: string): string {
-  const [, area, exchange, line] = /^(\d{3})(\d{3})(\d{4})$/u.exec(phone.trim()) ?? [];
-  return area && exchange && line ? `(${area}) ${exchange}-${line}` : phone;
-}
-
-/** The name and the contact details from the profile: email, phone, place, then each link. */
-export function headerOf(profile: Profile | undefined) {
-  const contact = [
-    profile?.email ?? '',
-    phoneText(profile?.phone ?? ''),
-    profile?.place ?? '',
-    ...(profile?.links.map((link) => shortUrl(link.url)) ?? []),
-  ]
-    .map((value) => value.trim())
-    .filter(Boolean);
-  return { name: profile?.name.trim() ?? '', contact };
-}
-
 /** The resume as the exports write it: plain strings in reading order. */
 export type ResumeDocument = {
   readonly name: string;
   readonly contact: ReadonlyArray<string>;
+  readonly contactItems?: ReadonlyArray<ResumeContactItem>;
   readonly summary: ReadonlyArray<string>;
   readonly experience: ReadonlyArray<{
     readonly title: string;
+    readonly employer?: string;
+    readonly location?: string;
+    readonly dates?: string;
     readonly detail: string;
     readonly bullets: ReadonlyArray<string>;
   }>;
   readonly projects: ReadonlyArray<{
     readonly name: string;
+    readonly part?: string;
+    readonly url?: string;
+    readonly href?: string;
+    readonly dates?: string;
     readonly detail: string;
     readonly bullets: ReadonlyArray<string>;
   }>;
-  readonly education: ReadonlyArray<{ readonly school: string; readonly detail: string }>;
+  readonly education: ReadonlyArray<{
+    readonly school: string;
+    readonly degree?: string;
+    readonly dates?: string;
+    readonly detail: string;
+  }>;
   readonly certifications: ReadonlyArray<string>;
+  readonly certificationItems?: ReadonlyArray<{
+    readonly name: string;
+    readonly issuer: string;
+    readonly year: string;
+  }>;
   readonly skills: ReadonlyArray<SkillGroup>;
 };
 
@@ -240,33 +251,40 @@ function educationOf(education: ReadonlyArray<Education>): ResumeDocument['educa
   return education
     .filter((school) => school.school.trim() !== '' || school.degree.trim() !== '')
     .toSorted((a, b) => sortEnd(b.end).localeCompare(sortEnd(a.end)))
-    .map((school) => ({
-      school: school.school.trim() || school.degree.trim(),
-      detail: [
-        [school.degree, school.field, school.honors]
-          .map((value) => value.trim())
-          .filter(Boolean)
-          .join(', '),
-        datesOf(school),
-      ]
+    .map((school) => {
+      const degree = [school.degree, school.field, school.honors]
+        .map((value) => value.trim())
         .filter(Boolean)
-        .join(' | '),
+        .join(', ');
+      const dates = datesOf(school);
+      return {
+        school: school.school.trim() || school.degree.trim(),
+        degree,
+        dates,
+        detail: [degree, dates].filter(Boolean).join(' | '),
+      };
+    });
+}
+
+/** The certifications of the resume, the latest year first, as structured fields. */
+function certificationItemsOf(
+  certifications: ReadonlyArray<Certification>,
+): NonNullable<ResumeDocument['certificationItems']> {
+  return certifications
+    .filter((item) => item.name.trim() !== '')
+    .toSorted((a, b) => b.year.localeCompare(a.year))
+    .map((item) => ({
+      name: item.name.trim(),
+      issuer: item.issuer.trim(),
+      year: item.year.trim(),
     }));
 }
 
 /** The certifications of the resume, the latest year first, each as "Name | Issuer | Year". */
 function certificationsOf(
-  certifications: ReadonlyArray<Certification>,
+  items: NonNullable<ResumeDocument['certificationItems']>,
 ): ResumeDocument['certifications'] {
-  return certifications
-    .filter((item) => item.name.trim() !== '')
-    .toSorted((a, b) => b.year.localeCompare(a.year))
-    .map((item) =>
-      [item.name, item.issuer, item.year]
-        .map((value) => value.trim())
-        .filter(Boolean)
-        .join(' | '),
-    );
+  return items.map((item) => [item.name, item.issuer, item.year].filter(Boolean).join(' | '));
 }
 
 const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) => line.text);
@@ -278,21 +296,30 @@ export function resumeDocumentOf(
   skills: ReadonlyArray<ResumeSkill>,
   credentials: Credentials,
 ): ResumeDocument {
+  const certificationItems = certificationItemsOf(credentials.certifications);
   return {
     ...headerOf(profile),
     summary: bullets(sections.summary),
     experience: sections.roles.map(({ role, entries }) => ({
       title: roleTitle(role),
+      employer: employerOf(role),
+      location: (role.location ?? '').trim(),
+      dates: datesOf(role),
       detail: roleDetail(role),
       bullets: bullets(entries),
     })),
-    projects: sections.projects.map(({ name, detail, entries }) => ({
+    projects: sections.projects.map(({ name, part, url, href, dates, detail, entries }) => ({
       name,
+      part,
+      url,
+      ...(href ? { href } : {}),
+      dates,
       detail,
       bullets: bullets(entries),
     })),
     education: educationOf(credentials.education),
-    certifications: certificationsOf(credentials.certifications),
+    certifications: certificationsOf(certificationItems),
+    certificationItems,
     skills: skillGroupsOf(skills),
   };
 }
@@ -358,6 +385,6 @@ const namePart = (value: string) =>
     .join('-');
 
 /** The file name of an export, such as `Ada-Lovelace-Resume-Fernwick-Maps.pdf`. */
-export function resumeFileName(name: string, company: string, extension: 'pdf' | 'docx') {
+export function resumeFileName(name: string, company: string, extension: 'pdf' | 'docx' | 'md') {
   return `${[namePart(name), 'Resume', namePart(company)].filter(Boolean).join('-')}.${extension}`;
 }
