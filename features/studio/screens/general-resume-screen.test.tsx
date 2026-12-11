@@ -181,3 +181,24 @@ test('the general editor writes the reserved resume, shows citations and exports
     await live.unmount();
   }
 });
+
+test('the general editor explains when a refused line is excluded from the public PDF', async () => {
+  const notice = 'Refused lines stay off the public PDF until you edit or rewrite them.';
+  const live = await render(GeneralResumeScreen);
+  try {
+    await live.change(() => live.pool.applyDeltas(upsertResume(ready, 2)));
+    expect(live.container.textContent).not.toContain(notice);
+    const refused: Resume = {
+      ...ready,
+      lines: ready.lines.map((line) => ({
+        ...line,
+        refused: { text: 'Led the payments team.', reason: 'The bank does not support this.' },
+      })),
+    };
+    await live.change(() => live.pool.applyDeltas(upsertResume(refused, 3)));
+    expect(live.container.textContent).toContain(notice);
+    expect(pdfLink(live.container)).toBe(null);
+  } finally {
+    await live.unmount();
+  }
+});

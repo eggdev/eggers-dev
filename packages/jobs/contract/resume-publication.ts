@@ -36,9 +36,7 @@ export function publicResumeSectionsOf(
     resume.lines.filter((line) => !line.refused),
     sources,
   );
-  return sections.summary.length + sections.roles.length + sections.projects.length > 0
-    ? sections
-    : null;
+  return sections.roles.length + sections.projects.length > 0 ? sections : null;
 }
 
 export function publicResumeOf(

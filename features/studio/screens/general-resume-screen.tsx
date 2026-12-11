@@ -40,6 +40,11 @@ export function GeneralResumeScreen() {
         <Text role="status" variant="caption" tone="muted">
           {generalResumeStatus(state)}
         </Text>
+        {resume?.lines.some((line) => line.refused) ? (
+          <Text variant="caption" tone="muted">
+            Refused lines stay off the public PDF until you edit or rewrite them.
+          </Text>
+        ) : null}
         {connected ? null : (
           <Text variant="caption" tone="muted">
             Resumes need the studio model, which is not connected.

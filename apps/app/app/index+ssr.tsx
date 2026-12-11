@@ -2,6 +2,7 @@ import type { ContactLink } from '@features/public-page/components/contact-list'
 import { PublicPageScreen } from '@features/public-page/screens/public-page-screen';
 import { Head, Link, setResponseHeaders, useLoader } from 'one';
 import type { ComponentProps } from 'react';
+import { Platform } from 'react-native';
 
 import { askPublicChat } from '@/lib/public-page/ask-public-chat';
 import { seoOf } from '@/lib/public-page/seo';
@@ -30,11 +31,11 @@ export async function loader({ request }: { readonly request?: Request }) {
 /** One's link, for the contact details. */
 function ContactAnchor({ href, rel, className, children }: ComponentProps<ContactLink>) {
   if (href === '/resume.pdf') {
-    return (
+    return Platform.OS === 'web' ? (
       <a href={href} className={className}>
         {children}
       </a>
-    );
+    ) : null;
   }
   return (
     <Link href={href} rel={rel} className={className}>

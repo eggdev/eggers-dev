@@ -3,6 +3,7 @@ import { StudioRouterProvider } from '@features/studio/components/studio-router'
 import type { StudioRouter } from '@features/studio/components/studio-router';
 import { Link, useFocusEffect, useNavigation, useRouter } from 'one';
 import type { ComponentProps, ReactNode } from 'react';
+import { Platform } from 'react-native';
 
 import { PlaceScreen } from '@/lib/studio/place-screen';
 
@@ -22,11 +23,11 @@ function StudioExternalLink({
   children,
 }: ComponentProps<StudioRouter['ExternalLink']>) {
   if (href === '/resume.pdf') {
-    return (
+    return Platform.OS === 'web' ? (
       <a href={href} className={className} target="_blank" rel="noopener noreferrer">
         {children}
       </a>
-    );
+    ) : null;
   }
   return (
     <Link href={href} target="_blank" rel="noopener noreferrer" className={className}>

@@ -77,7 +77,7 @@ export function ContactList({
       ))}
       {resume ? (
         <View role="listitem">
-          <Link href="/resume.pdf" className={cn(contactLink, 'inline-flex min-h-11 items-center')}>
+          <Link href="/resume.pdf" className={contactLink}>
             Resume (PDF)
           </Link>
         </View>

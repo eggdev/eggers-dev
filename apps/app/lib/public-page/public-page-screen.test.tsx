@@ -33,6 +33,10 @@ test('the profile shows a document link to the PDF only while a public resume ex
   );
   const absent = renderToStaticMarkup(<PublicPageScreen page={page} ask={null} Link={Link} />);
   expect(shown).toMatch(/<a href="\/resume\.pdf"[^>]*>Resume \(PDF\)<\/a>/u);
+  const pdfClass = /<a href="\/resume\.pdf" class="([^"]+)"/u.exec(shown)?.[1];
+  const emailClass = /<a href="mailto:robin@example\.test" class="([^"]+)"/u.exec(shown)?.[1];
+  expect(emailClass).toContain('pointer-coarse:py-3');
+  expect(pdfClass).toBe(emailClass);
   expect(absent).not.toContain('Resume (PDF)');
   expect(absent).not.toContain('/resume.pdf');
   for (const html of [shown, absent]) {

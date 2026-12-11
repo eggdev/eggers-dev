@@ -9,6 +9,7 @@ import { addTechnologyServer } from '@repo/bank/commands/add-technology.server';
 import { markPrivateServer } from '@repo/bank/commands/mark-private.server';
 import { Owner } from '@repo/identity/service/owner';
 import { testActor } from '@repo/identity/testing/actor';
+import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editResumeServer } from '@repo/jobs/commands/edit-resume.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
 import { generalResumeId } from '@repo/jobs/contract/resume';
@@ -174,6 +175,58 @@ const action = (value: string, key: string): ResumeLine => ({
   part: 'Action',
   text: value,
   factIds: [`f-${key}`],
+});
+
+test('deleting a job with the reserved ID leaves the ready general resume intact', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* saveResume(yield* Database, {
+        id,
+        organizationId: org,
+        state: 'ready',
+        problem: '',
+        bankVersion: '',
+        updatedAt: new Date(at()),
+        lines: [action(first, 'open')],
+      });
+      const before = yield* read;
+      yield* act(deleteJobServer, { id });
+      return { before, after: yield* read };
+    }).pipe(Effect.provide(JobsTest())),
+  );
+  expect(result.before).toMatchObject({ id, state: 'ready', lines: [action(first, 'open')] });
+  expect(result.after).toEqual(result.before);
+});
+
+test('a profile summary cannot keep the general resume public after its only bullet goes private', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* profile();
+      yield* branch('open', 'Public Queue', { text });
+      const db = yield* Database;
+      const { grounding } = yield* resumeGroundingOf(db, org, id);
+      const summary: ResumeLine = { part: 'Summary', text: pitch, factIds: [] };
+      yield* saveResume(db, {
+        id,
+        organizationId: org,
+        state: 'ready',
+        problem: '',
+        bankVersion: '',
+        updatedAt: new Date(at()),
+        lines: [
+          { ...summary, basis: basisOf(grounding.sourcesOf(summary) ?? []) },
+          action(first, 'open'),
+        ],
+      });
+      const open = yield* publicRead;
+      yield* mark('fact', 'f-open');
+      return { open, hidden: yield* publicRead };
+    }).pipe(Effect.provide(JobsTest())),
+  );
+  expect(JSON.parse(result.open.body)).toMatchObject({
+    resume: { summary: [pitch], projects: [{ bullets: [first] }] },
+  });
+  expect(result.hidden).toEqual({ status: 200, cache: 'no-store', body: '{"resume":null}' });
 });
 
 test('the public route reads current privacy marks and emits only document fields', async () => {
