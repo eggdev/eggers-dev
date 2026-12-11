@@ -3,7 +3,7 @@ import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import { useLastRejection, usePending } from '@repo/sync/ui/sync-provider';
 import type { ComponentProps } from 'react';
-import { createContext, use, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 
 /**
@@ -22,23 +22,38 @@ const typingPause = 500;
  * A timer that saves after a pause, and a save on demand. A page that the
  * owner leaves mid-word saves on `pagehide`, so the last keys are not lost.
  */
-export function useSaveAfterPause() {
+export function useSaveAfterPause(discardOnUnmount = false) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<(() => void) | null>(null);
-  const now = () => {
+  const now = useCallback(() => {
     if (timer.current !== null) {
       clearTimeout(timer.current);
     }
     timer.current = null;
     latest.current?.();
     latest.current = null;
-  };
-  const onPageHide = () => {
+  }, []);
+  const onPageHide = useCallback(() => {
     if (timer.current !== null) {
       now();
     }
-  };
+  }, [now]);
+  const fieldRef = useCallback(
+    (field: unknown) => {
+      if (field !== null) {
+        return;
+      }
+      globalThis.removeEventListener?.('pagehide', onPageHide);
+      if (discardOnUnmount && timer.current !== null) {
+        clearTimeout(timer.current);
+        timer.current = null;
+        latest.current = null;
+      }
+    },
+    [discardOnUnmount, onPageHide],
+  );
   return {
+    fieldRef,
     later: (next: () => void) => {
       latest.current = next;
       if (timer.current !== null) {
@@ -85,7 +100,8 @@ export function SavedField({
   value,
   save,
   problemOf,
-  showProblemWhileTyping = false,
+  showProblemImmediately = false,
+  discardOnUnmount = false,
   storedOf = trimmed,
   note,
   onDraft,
@@ -97,7 +113,8 @@ export function SavedField({
   readonly value: string;
   readonly save: (value: string) => void;
   readonly problemOf?: (text: string) => string | undefined;
-  readonly showProblemWhileTyping?: boolean;
+  readonly showProblemImmediately?: boolean;
+  readonly discardOnUnmount?: boolean;
   readonly storedOf?: (text: string) => string;
   readonly note?: (shown: string) => string | undefined;
   readonly onDraft?: (text: string | null) => void;
@@ -114,13 +131,14 @@ export function SavedField({
       save(next);
     }
   };
-  const pause = useSaveAfterPause();
+  const { fieldRef, later, now, watchPage, unwatchPage } = useSaveAfterPause(discardOnUnmount);
   const edited = use(FieldEdit);
   return (
     <TextField
+      ref={fieldRef}
       label={label}
       hint={hint}
-      error={showError || (showProblemWhileTyping && draft !== null) ? problem : undefined}
+      error={showError || showProblemImmediately ? problem : undefined}
       note={note?.(shown)}
       value={shown}
       {...input}
@@ -131,14 +149,13 @@ export function SavedField({
         if (showError && problemOf?.(text) === undefined) {
           setShowError(false);
         }
-        pause.later(() => commit(text));
+        later(() => commit(text));
       }}
-      onFocus={() => pause.watchPage()}
+      onFocus={watchPage}
       onBlur={() => {
-        pause.unwatchPage();
-        pause.now(() => commit(shown));
+        unwatchPage();
+        now(() => commit(shown));
         setShowError(problem !== undefined);
-        // A valid value is in the store now, so the field shows the store again.
         if (problem === undefined) {
           setDraft(null);
           onDraft?.(null);
@@ -181,6 +198,7 @@ export function useSaving() {
   return {
     track: (transactionId: string) => {
       setLast(transactionId);
+      return transactionId;
     },
     pending,
     refused:

@@ -13,7 +13,6 @@ export const linkedinLimits = {
   about: 2600,
   entry: 2000,
   entries: 30,
-  reason: 300,
   stoppedAfterMs: 5 * 60 * 1000,
 } as const;
 
@@ -21,12 +20,6 @@ const linkedinEntryField = shape({
   roleId: 'string',
   text: text({ max: linkedinLimits.entry }),
   factIds: list('string'),
-  refused: optional(
-    shape({
-      text: text({ max: linkedinLimits.entry }),
-      reason: text({ max: linkedinLimits.reason }),
-    }),
-  ),
 });
 
 export const linkedinRecord = record('LinkedIn', {

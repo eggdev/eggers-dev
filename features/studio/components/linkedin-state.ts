@@ -27,7 +27,10 @@ export function useLinkedIn() {
   return { copy, bank, profile, removed, stale };
 }
 
-export function linkedInStatus({ copy, stale }: ReturnType<typeof useLinkedIn>) {
+export function linkedInStatus({ copy, removed, stale }: ReturnType<typeof useLinkedIn>) {
+  if (removed && copy?.state !== 'writing') {
+    return 'Rewrite needed. A source behind this copy was removed or marked private.';
+  }
   switch (copy?.state) {
     case 'writing': {
       return 'Writing…';

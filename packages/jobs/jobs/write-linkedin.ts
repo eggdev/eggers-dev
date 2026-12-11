@@ -1,6 +1,10 @@
 import { writeLinkedInJob } from '@repo/jobs/contract/linkedin';
 import type { LinkedInCopy } from '@repo/jobs/contract/linkedin';
-import { linkedInBankVersion, versionOf } from '@repo/jobs/contract/linkedin-sources';
+import {
+  linkedInBankVersion,
+  linkedInRolesOf,
+  versionOf,
+} from '@repo/jobs/contract/linkedin-sources';
 import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { findLinkedIn, linkedinChange, saveLinkedIn } from '@repo/jobs/repo/linkedin';
@@ -32,9 +36,16 @@ export const writeLinkedIn = defineJob(writeLinkedInJob, (_payload, context) =>
     const { bank, profile } = yield* linkedInRecordsOf(db, organizationId);
     const version = versionOf(bank, profile);
     const model = yield* Model;
+    const outside = new Set(
+      bank.projects.filter(({ roleId }) => roleId === '').map(({ id }) => id),
+    );
+    const hasFacts =
+      linkedInRolesOf(bank).some(({ projects }) =>
+        projects.some(({ facts }) => facts.some(({ text }) => text.trim())),
+      ) || bank.facts.some(({ projectId, text }) => outside.has(projectId) && text.trim());
     let problem: FitProblem = '';
     let copy: LinkedInCopy | undefined;
-    if (model.connected && bank.facts.some(({ text }) => text.trim())) {
+    if (model.connected && hasFacts) {
       const result = yield* writeLinkedInCopy(bank, profile).pipe(Effect.result);
       if (result._tag === 'Failure') {
         problem = fitProblemOf(result.failure.problem);

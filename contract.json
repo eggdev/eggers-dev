@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "1c09950acd662296",
+  "digest": "7cb22b11e0c9f33d",
   "since": "87838ab1f823ab55",
   "breaks": [],
   "records": [
@@ -628,24 +628,6 @@
               "factIds": {
                 "kind": "list",
                 "of": "string"
-              },
-              "refused": {
-                "kind": "optional",
-                "of": {
-                  "kind": "shape",
-                  "fields": {
-                    "reason": {
-                      "kind": "string",
-                      "min": 0,
-                      "max": 300
-                    },
-                    "text": {
-                      "kind": "string",
-                      "min": 0,
-                      "max": 2000
-                    }
-                  }
-                }
               },
               "roleId": "string",
               "text": {

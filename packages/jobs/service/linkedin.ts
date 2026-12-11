@@ -5,6 +5,7 @@ import { linkedinLimits } from '@repo/jobs/contract/linkedin';
 import type { LinkedInCopy, LinkedInEntry } from '@repo/jobs/contract/linkedin';
 import {
   linkedInBankOf,
+  linkedInEditSources,
   linkedInRolesOf,
   linkedInTextProblem,
   projectTexts,
@@ -26,6 +27,9 @@ const EntryAnswer = Schema.Struct({
 const SummaryAnswer = Schema.Struct({ headline: Schema.String, about: Schema.String });
 
 function trimmedToLines(text: string, max: number): string {
+  if (max <= 0) {
+    return '';
+  }
   if (text.length <= max) {
     return text.trim();
   }
@@ -161,14 +165,16 @@ function entryOf(node: RoleNode, bank: BankRecords) {
       const factIds: Array<string> = [];
       let used = 0;
       for (const { fact } of rankedFacts(projects)) {
-        const text = trimmedToLines(
-          fact.text.trim().replaceAll(/\s+/gu, ' '),
-          linkedinLimits.entry - used - 3,
-        );
+        const prefixLength = bullets.length === 0 ? 2 : 3;
+        const remaining = linkedinLimits.entry - used - prefixLength;
+        if (remaining <= 0) {
+          break;
+        }
+        const text = trimmedToLines(fact.text.trim().replaceAll(/\s+/gu, ' '), remaining);
         if (text) {
           bullets.push(`• ${text}`);
           factIds.push(fact.id);
-          used += text.length + 3;
+          used += text.length + prefixLength;
           if (bullets.length === 5) {
             break;
           }
@@ -210,7 +216,8 @@ function summaryOf(
       text: trimmedToLines(entry.text, 480),
     };
   });
-  const sources = [
+  const { sources } = linkedInEditSources(bank, profile);
+  const context = [
     ...summarySourcesOf(bank, profile),
     ...entrySources.flatMap(({ role, text }) => [role, text]),
     ...independent.flatMap(({ project, text }) => [project, text]),
@@ -222,7 +229,7 @@ function summaryOf(
       question: [
         `Write a one-line LinkedIn headline (up to ${linkedinLimits.headline} characters) and a first-person About section (up to ${linkedinLimits.about} characters).`,
         'Open the About with a strong hook in three short lines before the “See more” fold. Follow with career highlights and the core stack where the sources support them. Keep side projects distinct from employment.',
-        JSON.stringify(sources),
+        JSON.stringify(context),
       ].join('\n'),
       schema: {
         type: 'object',

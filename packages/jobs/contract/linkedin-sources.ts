@@ -30,7 +30,14 @@ export function versionOf(bank: BankRecords, profile: ProfileLines) {
   return JSON.stringify([
     profile.headline,
     profile.pitch,
-    ...Object.values(bank).map((rows) =>
+    ...[
+      bank.roles,
+      bank.projects,
+      bank.facts,
+      bank.technologies,
+      bank.education,
+      bank.certifications,
+    ].map((rows) =>
       rows
         .toSorted((a, b) => a.id.localeCompare(b.id))
         .map((row) =>

@@ -193,6 +193,15 @@ function enter(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
 }
 
+function headlineField(container: HTMLElement) {
+  const input = container.querySelector('input');
+  if (!input) {
+    throw new Error('Headline field is missing.');
+  }
+  // React loaded before Happy DOM and installed its legacy input-event fallback.
+  return Object.assign(input, { attachEvent: () => {}, detachEvent: () => {} });
+}
+
 test('Profile links to LinkedIn and shows empty, writing, failed, ready and stale states', async () => {
   const live = await render(ProfileScreen);
   try {
@@ -217,6 +226,12 @@ test('Profile links to LinkedIn and shows empty, writing, failed, ready and stal
       ),
     );
     expect(status()).toBe('Ready — bank changed since this was written');
+    await live.change(() =>
+      live.pool.applyDeltas(delta(6, upsertChange(factRecord, { ...fact, private: true }, scope))),
+    );
+    expect(status()).toBe(
+      'Rewrite needed. A source behind this copy was removed or marked private.',
+    );
   } finally {
     await live.unmount();
   }
@@ -271,7 +286,6 @@ test('the editor requests a write, exposes failure, and copies each kind of save
     await live.change(() =>
       live.pool.applyDeltas(delta(5, upsertChange(factRecord, { ...fact, private: true }, scope))),
     );
-    expect(live.container.textContent).toContain('A source is no longer public or available');
     expect(live.container.querySelector('textarea')).toBeNull();
     expect(live.container.querySelector('[aria-label="Copy all"]')).toBeNull();
   } finally {
@@ -279,34 +293,105 @@ test('the editor requests a write, exposes failure, and copies each kind of save
   }
 });
 
-test('inline headline edits check the draft and save through the server command', async () => {
+test.each(['confirmed', 'rejected'] as const)(
+  'blur keeps valid edits visible until the server answers (%s)',
+  async (result) => {
+    const live = await render(LinkedInScreen, ready);
+    try {
+      const headline = headlineField(live.container);
+      await live.change(() => headline.focus());
+      await live.change(() => enter(headline, 'Principal Engineer'));
+      await live.change(() => headline.blur());
+      expect(live.container.textContent).toContain('“Principal” is not in the facts');
+      expect(live.pool.unsent()).toEqual([]);
+      const fixed = 'Platform Engineer at Quillfeather';
+      await live.change(() => headline.focus());
+      await live.change(() => enter(headline, fixed));
+      await live.change(() => headline.blur());
+      const [request] = live.pool.unsent();
+      expect(request).toMatchObject({
+        command: editLinkedIn.name,
+        input: { section: 'headline', text: fixed },
+      });
+      expect(headline.value).toBe(fixed);
+      expect(live.container.textContent).toContain('Saving…');
+      expect(button(live.container, 'Copy Headline').disabled).toBe(false);
+      if (result === 'confirmed') {
+        await live.change(() =>
+          live.pool.applyDeltas(
+            delta(
+              2,
+              changeOf({ ...ready, headline: fixed, updatedAt: '2026-12-10T12:00:01.000Z' }),
+              request?.id,
+            ),
+          ),
+        );
+        expect(headline.value).toBe(fixed);
+        expect(live.container.textContent).toContain('All changes saved');
+      } else {
+        await live.change(() =>
+          live.pool.settle([
+            {
+              transactionId: request?.id ?? '',
+              status: 'rejected',
+              syncId: null,
+              reason: 'The public facts changed.',
+              code: 'invalid-value',
+            },
+          ]),
+        );
+        expect(headline.value).toBe(ready.headline);
+        expect(live.container.textContent).toContain('Not saved. The public facts changed.');
+      }
+    } finally {
+      await live.unmount();
+    }
+  },
+);
+
+test('a rewrite clears an invalid draft when the rewritten copy arrives', async () => {
   const live = await render(LinkedInScreen, ready);
   try {
-    const headline = live.container.querySelector('input');
-    if (!headline) {
-      throw new Error('Headline field is missing.');
-    }
-    // React loaded before Happy DOM and installed its legacy input-event fallback.
-    Object.assign(headline, { attachEvent: () => {}, detachEvent: () => {} });
+    const headline = headlineField(live.container);
     await live.change(() => headline.focus());
     await live.change(() => enter(headline, 'Principal Engineer'));
     await live.change(() => headline.blur());
-    expect(live.container.textContent).toContain('“Principal” is not in the facts');
-    expect(live.pool.unsent()).toEqual([]);
-    const fixed = 'Platform Engineer at Quillfeather';
-    await live.change(() => headline.focus());
-    await live.change(() => enter(headline, fixed));
-    await live.change(() => headline.blur());
-    const [request] = live.pool.unsent();
-    expect(request).toMatchObject({
-      command: editLinkedIn.name,
-      input: { section: 'headline', text: fixed },
-    });
+    expect(headline.value).toBe('Principal Engineer');
+    expect(button(live.container, 'Copy Headline').disabled).toBe(true);
+    const rewritten = 'Platform Engineer at Quillfeather';
     await live.change(() =>
-      live.pool.applyDeltas(delta(2, changeOf({ ...ready, headline: fixed }), request?.id)),
+      live.pool.applyDeltas([
+        ...delta(
+          2,
+          changeOf({ ...ready, state: 'writing', updatedAt: '2026-12-10T12:00:01.000Z' }),
+        ),
+        ...delta(
+          3,
+          changeOf({ ...ready, headline: rewritten, updatedAt: '2026-12-10T12:00:02.000Z' }),
+        ),
+      ]),
     );
-    expect(headline.value).toBe(fixed);
-    expect(live.container.textContent).toContain('All changes saved');
+    expect(headlineField(live.container).value).toBe(rewritten);
+    expect(button(live.container, 'Copy Headline').disabled).toBe(false);
+    expect(live.container.textContent).not.toContain('“Principal” is not in the facts');
+  } finally {
+    await live.unmount();
+  }
+});
+
+test('a changed fact shows why stored copy can no longer be copied', async () => {
+  const about = 'Cut payment delays by 40%.';
+  const live = await render(LinkedInScreen, { ...ready, about });
+  const updateFact = (syncId: number, text: string) =>
+    live.change(() =>
+      live.pool.applyDeltas(delta(syncId, upsertChange(factRecord, { ...fact, text }, scope))),
+    );
+  try {
+    await updateFact(2, about);
+    expect(button(live.container, 'Copy About').disabled).toBe(false);
+    await updateFact(3, 'Cut payment delays by 15%.');
+    expect(button(live.container, 'Copy About').disabled).toBe(true);
+    expect(live.container.textContent).toContain('“40%” is not in the facts behind this line.');
   } finally {
     await live.unmount();
   }

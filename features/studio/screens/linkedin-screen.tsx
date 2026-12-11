@@ -24,7 +24,7 @@ import {
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { monthWords } from '@repo/jobs/contract/resume-career';
 import { useCommand, usePendingCommand } from '@repo/sync/ui/sync-provider';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 
 const date = (value: string) => {
@@ -72,7 +72,7 @@ function TopSkills({
   );
 }
 
-function LinkedInFailure({ problem }: { readonly problem: FitProblem }) {
+function LinkedInFailure({ problem }: { readonly problem?: FitProblem }) {
   const budgetUsedUp = useBudgetUsedUp();
   if (!problem) {
     return null;
@@ -98,6 +98,7 @@ export function LinkedInScreen() {
   const [message, setMessage] = useState('');
   const shown = copy?.bankVersion && !removed ? copy : undefined;
   const writing = copy?.state === 'writing';
+  const rewriting = writing || write.pending;
   const skills = linkedInSkillsOf(bank);
   const roles = new Map(linkedInRolesOf(bank).map(({ role }) => [role.id, role]));
   const entries = (shown?.entries ?? []).flatMap((entry) => {
@@ -166,13 +167,7 @@ export function LinkedInScreen() {
             If nothing changes within five minutes, write it again.
           </Text>
         ) : null}
-        {removed ? (
-          <Text variant="caption" tone="muted">
-            A source is no longer public or available. Write the copy again to use your current
-            sources.
-          </Text>
-        ) : null}
-        <LinkedInFailure problem={copy?.state === 'failed' ? copy.problem : ''} />
+        <LinkedInFailure problem={copy?.problem} />
         {write.refused ? (
           <Text role="alert" variant="caption" tone="danger">
             {write.refused.reason}
@@ -186,7 +181,7 @@ export function LinkedInScreen() {
         {shown && !writing ? <SaveStatus {...saving} /> : null}
       </View>
       {shown ? (
-        <>
+        <Fragment key={rewriting ? 'rewriting' : 'editing'}>
           {(['headline', 'about'] as const).map((section) => (
             <LinkedInField
               key={section}
@@ -194,7 +189,7 @@ export function LinkedInScreen() {
               label={section === 'headline' ? 'Headline' : 'About'}
               value={shown[section]}
               sources={summarySources}
-              disabled={writing}
+              disabled={rewriting}
               save={(text) => saving.track(edit({ section, text }))}
               report={setMessage}
             />
@@ -220,7 +215,7 @@ export function LinkedInScreen() {
                       label={`Description for ${role.employer || role.title || 'this role'}`}
                       value={entry.text}
                       sources={sources}
-                      disabled={writing}
+                      disabled={rewriting}
                       save={(text) =>
                         saving.track(edit({ section: 'entry', roleId: entry.roleId, text }))
                       }
@@ -231,7 +226,7 @@ export function LinkedInScreen() {
               </View>
             ) : null,
           )}
-        </>
+        </Fragment>
       ) : null}
       <TopSkills skills={skills} report={setMessage} />
     </PlaceScreen>
