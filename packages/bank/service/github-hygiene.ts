@@ -47,7 +47,13 @@ const secretMentionPattern =
 const ticketBracketPattern = /\s*\[[A-Z][A-Z0-9]{1,9}-\d+\]\s*/gu;
 const ticketInlinePattern = /\b[A-Z][A-Z0-9]{1,9}-\d+\b/gu;
 const prRefPattern =
-  /(?:\s*\((?:PR\s*)?#\d+\)|\s*\b(?:PR|pull request|issue)\s+#?\d+\b|\s+#\d+\b)/giu;
+  /(?:(?<=^|\s)\((?:PR\s*)?#\d+\)|(?<=^|\s)(?:PR|pull request|issue)\s+#?\d+\b|(?<=^|\s)#\d+\b)/giu;
+
+const wordCount = (text: string) =>
+  text
+    .trim()
+    .split(/\s+/u)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 
 /** Clamps a string to `max` characters cleanly on a word boundary without stripping repo slugs. */
 export function clampText(raw: string, max: number): string {
@@ -70,7 +76,7 @@ export function cleanMinedText(raw: string, max: number): string {
     .replaceAll(/\s+/gu, ' ')
     .replaceAll(/\s+([,.;:])/gu, '$1')
     .trim();
-  return clampText(cleaned, max);
+  return wordCount(cleaned) === 0 ? '' : clampText(cleaned, max);
 }
 
 /** True when generated text leaks commit counts, commit SHAs, or secret file paths. */
@@ -309,7 +315,7 @@ export function assembleBankImportBlock(input: {
           continue;
         }
         const text = cleanMinedText(fact.text, bankLimits.fact);
-        if (text === '' || hasDisallowedNoise(text)) {
+        if (text === '' || wordCount(text) < 3 || hasDisallowedNoise(text)) {
           continue;
         }
         const key = text.toLowerCase();
@@ -320,8 +326,9 @@ export function assembleBankImportBlock(input: {
         const tier: 'bank' | 'bank+question' =
           fact.tier === 'bank+question' ? 'bank+question' : 'bank';
         const cleanedQuestion = cleanField(fact.question, 300);
+        const validQuestion = wordCount(cleanedQuestion) >= 3 ? cleanedQuestion : '';
         const question =
-          tier === 'bank+question' ? cleanedQuestion || defaultConfirmationQuestion : '';
+          tier === 'bank+question' ? validQuestion || defaultConfirmationQuestion : '';
         facts.push({
           text,
           private: evidence.metadata.private,

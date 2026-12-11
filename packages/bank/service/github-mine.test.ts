@@ -113,6 +113,8 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
   expect(
     cleanMinedText('Built leases [BILL-89] (#412) Fixed #123 Merged PR 42 Shipped abc1234.', 200),
   ).toBe('Built leases Fixed Merged Shipped.');
+  expect(cleanMinedText('#123', 200)).toBe('');
+  expect(cleanMinedText('#123.', 200)).toBe('');
   expect(hasDisallowedNoise('Authored 42 commits across the billing service.')).toBe(true);
   expect(hasDisallowedNoise('Shipped abc1234 to production.')).toBe(true);
   expect(hasDisallowedNoise('Loaded config/app-secret.json on boot.')).toBe(true);
@@ -131,16 +133,28 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
     projects: [
       {
         name: 'Billing API',
-        context: 'Checkout needed idempotency.',
+        context: '#123',
         action: 'Authored 42 commits for Stripe.',
         result: 'Zero duplicate charges.',
         learning: '',
-        teamSize: '',
+        teamSize: '#123',
         partners: '',
         reach: '',
         technologies: ['Stripe'],
         facts: [
-          { text: 'Cut checkout failures in production.', tier: 'bank+question', question: '   ' },
+          { text: '#123', tier: 'bank', question: '' },
+          { text: 'Fixed #123', tier: 'bank', question: '' },
+          { text: 'Merged PR 42', tier: 'bank', question: '' },
+          {
+            text: 'Cut checkout failures in production.',
+            tier: 'bank+question',
+            question: 'Fixed #123',
+          },
+          {
+            text: 'Reduced webhook latency across tenants.',
+            tier: 'bank+question',
+            question: 'Merged PR 42',
+          },
         ],
       },
       {
@@ -168,13 +182,22 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
   if (!parsed.ok) {
     return;
   }
-  expect(parsed.block.role?.value.employer).toBe('ENG-42');
-  expect(parsed.block.role?.value.website).toBe('');
-  expect(parsed.block.role?.problems).toEqual([]);
-  expect(parsed.block.projects.length).toBe(1);
-  expect(parsed.block.projects[0]?.value.action).toBe('');
-  expect(parsed.block.projects[0]?.facts[0]?.value.tier).toBe('bank+question');
-  expect(parsed.block.projects[0]?.facts[0]?.value.question.length).toBeGreaterThan(10);
+  const { role, projects } = parsed.block;
+  expect(role?.value.employer).toBe('ENG-42');
+  expect(role?.value.website).toBe('');
+  expect(role?.problems).toEqual([]);
+  expect(projects.length).toBe(1);
+  const project = projects[0];
+  if (!project) {
+    return;
+  }
+  expect(project.value.context).toBe('');
+  expect(project.value.action).toBe('');
+  expect(project.value.teamSize).toBe('');
+  expect(project.facts.map((fact) => fact.value.tier)).toEqual(['bank+question', 'bank+question']);
+  expect(project.facts.every((fact) => fact.value.question.includes('Confirm this detail'))).toBe(
+    true,
+  );
 
   const preview = previewImport(parsed.block, emptyTree, { kind: 'bank' }, emptyCredentials);
   const ticks = defaultTicks(preview);
