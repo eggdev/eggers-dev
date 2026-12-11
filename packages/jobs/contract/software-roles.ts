@@ -5,7 +5,7 @@
  */
 
 const explicitSoftwareTitle =
-  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|software (?:engineering|development) (?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer(?:ing)?|developer|architect|programmer|lead|intern|manager|director)|(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|intern|fellow|apprentice|co-?op|manager|director|head|vp) (?:front[- ]?end|back[- ]?end|full[- ]?stack)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer(?:ing)?|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer (?:experience|relations|advocate|tools)|release engineer|build engineer)\b/iu;
+  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|software (?:engineering|development) (?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer(?:ing)?|developer|architect|programmer|lead|intern|manager|director)|(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|intern|fellow|apprentice|co-?op|manager|director|head|vp|founding|associate|distinguished) (?:front[- ]?end|back[- ]?end|full[- ]?stack)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer(?:ing)?|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer (?:experience|relations|advocate|tools)|release engineer|build engineer)\b/iu;
 
 const domainSensitiveEngineeringTitle =
   /\b(?:platform engineer|infrastructure engineer|systems? (?:engineer|developer|programmer)|security engineer|embedded (?:engineer|systems)|founding (?:engineer|developer)|qa (?:automation )?engineer|test (?:automation )?engineer|engineering (?:manager|director|lead)|(?:director|vp|vice president|svp|evp|head|manager)(?: of)? engineering|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:platform|infrastructure|systems?|security|qa|test|embedded) engineering|tech(?:nical)? lead)\b/iu;
@@ -33,41 +33,50 @@ const genericEngineer = /\b(?:engineer|developer|programmer|architect|swe)\b/iu;
 const roleSegmentHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
 
-const standaloneRolePrefix =
-  /^(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)$/iu;
+const standalonePrefix =
+  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
 
-const compactRolePrefix =
-  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead))[/-](.+)$/iu;
+const compactPrefix =
+  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)[/-](.+)$/iu;
 
 const genericSeniorEngineer =
   /\b(?:senior|sr\.?|staff|principal|founding|lead|associate) engineer\b/iu;
+
+function splitNonPrefixCompact(segment: string): string {
+  for (let i = 1; i < segment.length - 1; i += 1) {
+    const ch = segment[i];
+    if (ch !== '/' && ch !== '-') {
+      continue;
+    }
+    const left = segment.slice(0, i).trim();
+    if (left && roleSegmentHint.test(left)) {
+      return left;
+    }
+  }
+  return segment;
+}
 
 function primaryRoleOf(cleanTitle: string): string {
   const segments = cleanTitle
     .split(/[,|–—()]| - | \/ /u)
     .map((part) => part.trim())
     .filter(Boolean);
-  const index = segments.findIndex((part) => roleSegmentHint.test(part));
+  const index = segments.findIndex(
+    (part) => roleSegmentHint.test(part) || standalonePrefix.test(part) || compactPrefix.test(part),
+  );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
     return cleanTitle;
   }
   const nextSegment = segments[index + 1];
-  if (nextSegment && standaloneRolePrefix.test(segment)) {
+  if (nextSegment && standalonePrefix.test(segment)) {
     return `${segment} ${nextSegment}`;
   }
-  const compactMatch = compactRolePrefix.exec(segment);
+  const compactMatch = compactPrefix.exec(segment);
   if (compactMatch?.[1] && compactMatch[2]) {
     return `${compactMatch[1]} ${compactMatch[2].trim()}`;
   }
-  const slashIndex = segment.indexOf('/');
-  if (slashIndex > 0) {
-    const left = segment.slice(0, slashIndex).trim();
-    if (roleSegmentHint.test(left)) {
-      return left;
-    }
-  }
-  return segment;
+  return splitNonPrefixCompact(segment);
 }
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
