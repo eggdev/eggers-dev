@@ -273,7 +273,7 @@ function matchesNonLensFilters(
   if (filters.posted !== 'any') {
     const timestamp = filters.softwareOnly
       ? row.newestSweAt
-      : row.newestSweAt || row.newestPostedAt;
+      : row.newestPostedAt || row.newestSweAt;
     const ms = Date.parse(timestamp);
     if (!Number.isFinite(ms) || ms > now || ms < now - windowMsMap[filters.posted]) {
       return false;

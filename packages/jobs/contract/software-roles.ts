@@ -4,11 +4,17 @@
  * SWE counts, freshness, and nested table filtering).
  */
 
-const explicitSoftwareTitle =
-  /\b(?:software\s+(?:engineer(?:ing)?\s+(?:manager|director|lead)|engineer|developer|architect|programmer|lead|intern)|swe\b|front[- ]?end|back[- ]?end|full[- ]?stack|web\s+(?:engineer|developer)|mobile\s+(?:engineer|developer)|(?:ios|android)\s+(?:engineer|developer)|platform\s+engineer|infrastructure\s+engineer|distributed\s+systems|systems?\s+(?:engineer|developer|programmer)|sre\b|site\s+reliability|devops|devsecops|cloud\s+engineer|data\s+engineer|machine\s+learning\s+(?:engineer|scientist)|ml\s+engineer|ai\s+(?:engineer|researcher|systems)|llm\s+engineer|(?:security|product\s+security|application\s+security)\s+engineer|compiler\s+engineer|kernel\s+engineer|graphics\s+engineer|firmware\s+engineer|embedded\s+(?:software|engineer|systems)|developer\s+(?:experience|relations|advocate|tools)|founding\s+(?:engineer|developer)|engineering\s+manager|head\s+of\s+engineering|vp\s+of\s+engineering|tech(?:nical)?\s+lead|release\s+engineer|build\s+engineer|qa\s+(?:automation\s+)?engineer|test\s+(?:automation\s+)?engineer|sdet\b)/iu;
+const concreteSoftwareTitle =
+  /\b(?:software\s+(?:engineer(?:ing)?\s+(?:manager|director|lead)|engineer|developer|architect|programmer|lead|intern)|swe|front[- ]?end|back[- ]?end|full[- ]?stack|web\s+(?:engineer|developer)|mobile\s+(?:engineer|developer)|(?:ios|android)\s+(?:engineer|developer)|platform\s+engineer|infrastructure\s+engineer|distributed\s+systems|systems?\s+(?:engineer|developer|programmer)|sre|site\s+reliability|devops|devsecops|cloud\s+engineer|data\s+engineer|machine\s+learning\s+(?:engineer|scientist)|ml\s+engineer|ai\s+(?:engineer|researcher|systems)|llm\s+engineer|(?:security|product\s+security|application\s+security)\s+engineer|compiler\s+engineer|kernel\s+engineer|graphics\s+engineer|firmware\s+engineer|embedded\s+(?:software|engineer|systems)|developer\s+(?:experience|relations|advocate|tools)|founding\s+(?:engineer|developer)|release\s+engineer|build\s+engineer|qa\s+(?:automation\s+)?engineer|test\s+(?:automation\s+)?engineer|sdet)\b/iu;
+
+const engineeringLeadershipTitle =
+  /\b(?:engineering\s+manager|head\s+of\s+engineering|vp\s+of\s+engineering|tech(?:nical)?\s+lead)\b/iu;
 
 const nonSoftwareDiscipline =
   /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum)\b/iu;
+
+const nonSoftwareDisciplineRole =
+  /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum)\s+(?:design\s+)?(?:engineer(?:ing)?(?:\s+(?:manager|director|lead))?|technician|architect|specialist|manager|lead)\b/iu;
 
 const nonSoftwareEngineeringRole =
   /\b(?:sales|solutions?|customer|support|field)\s+(?:engineer|engineering|architect|developer)\b/iu;
@@ -31,20 +37,27 @@ export function isSoftwareRole(title: string, department = ''): boolean {
     return false;
   }
   if (
-    nonSoftwareDiscipline.test(cleanTitle) ||
+    nonSoftwareDisciplineRole.test(cleanTitle) ||
     nonSoftwareEngineeringRole.test(cleanTitle) ||
     nonSoftwareOccupation.test(cleanTitle)
   ) {
     return false;
   }
   const cleanDept = department.trim();
-  if (explicitSoftwareTitle.test(cleanTitle)) {
-    return !(cleanDept && nonSweDept.test(cleanDept) && !engineeringDept.test(cleanDept));
+  const conflictingDept = Boolean(
+    cleanDept && nonSweDept.test(cleanDept) && !engineeringDept.test(cleanDept),
+  );
+  if (concreteSoftwareTitle.test(cleanTitle)) {
+    return !conflictingDept;
   }
-  if (!genericEngineer.test(cleanTitle)) {
-    return false;
+  if (engineeringLeadershipTitle.test(cleanTitle)) {
+    return !conflictingDept && !nonSoftwareDiscipline.test(cleanTitle);
   }
-  if (cleanDept && nonSweDept.test(cleanDept) && !engineeringDept.test(cleanDept)) {
+  if (
+    nonSoftwareDiscipline.test(cleanTitle) ||
+    !genericEngineer.test(cleanTitle) ||
+    conflictingDept
+  ) {
     return false;
   }
   if (engineeringDept.test(cleanDept)) {

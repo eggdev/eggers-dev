@@ -26,6 +26,7 @@ import type { CompanyTableRow } from '@features/studio/components/companies-mode
 import type { BoardLoadState } from '@features/studio/components/companies-nested-jobs';
 import {
   emptyDirectoryCopy,
+  isLiveCacheStale,
   optionValue,
   orderPinnedRows,
 } from '@features/studio/components/companies-sort';
@@ -164,15 +165,21 @@ export function CompaniesScreen({
     const canonicalUrl = boardUrlOf(board);
     const key = canonicalUrl.toLowerCase();
     const existing = boardStates.get(key);
+    const freshLive = Boolean(
+      existing?.live && !isLiveCacheStale(existing.live, row.company.summary),
+    );
     const inFlight = existing?.status === 'loading' && controllers.current.has(key);
-    if (!force && (inFlight || existing?.live)) {
+    if (!force && (inFlight || freshLive)) {
       return;
     }
+    const freshStored = (prevLive: BoardOpenings | null | undefined) =>
+      prevLive && !isLiveCacheStale(prevLive, row.company.summary) ? prevLive : null;
     controllers.current.get(key)?.abort();
     const controller = new AbortController();
     controllers.current.set(key, controller);
     setBoardStates(
-      (prev) => new Map([...prev, [key, { status: 'loading', live: prev.get(key)?.live ?? null }]]),
+      (prev) =>
+        new Map([...prev, [key, { status: 'loading', live: freshStored(prev.get(key)?.live) }]]),
     );
     try {
       const live = await readBoardOpenings(canonicalUrl, controller.signal);
@@ -189,7 +196,7 @@ export function CompaniesScreen({
       if (!controller.signal.aborted) {
         setBoardStates(
           (prev) =>
-            new Map([...prev, [key, { status: 'failed', live: prev.get(key)?.live ?? null }]]),
+            new Map([...prev, [key, { status: 'failed', live: freshStored(prev.get(key)?.live) }]]),
         );
       }
     }

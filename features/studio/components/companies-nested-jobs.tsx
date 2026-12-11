@@ -4,6 +4,7 @@ import type {
   NestedOpeningSource,
   NestedSort,
 } from '@features/studio/components/companies-nested-row';
+import { isLiveCacheStale } from '@features/studio/components/companies-sort';
 import type { CompanyOpeningRow } from '@features/studio/components/company-openings-table';
 import {
   postedTime,
@@ -147,6 +148,90 @@ function NoOpeningsBanner({
   );
 }
 
+function NestedJobsHeader({
+  row,
+  state,
+  sweCount,
+  openCount,
+  parsedBoard,
+  loading,
+  onRefresh,
+}: {
+  readonly row: CompanyTableRow;
+  readonly state: BoardLoadState;
+  readonly sweCount: number;
+  readonly openCount: number;
+  readonly parsedBoard: boolean;
+  readonly loading: boolean;
+  readonly onRefresh: () => void;
+}) {
+  const { Link } = useStudioRouter();
+  const { company } = row;
+  return (
+    <View className="flex-row flex-wrap items-center justify-between gap-2">
+      <View className="min-w-0 gap-0.5">
+        <Text variant="label" className="font-semibold">
+          {`${company.name} roles`}
+        </Text>
+        <Text variant="caption" tone="muted" className="tabular-nums">
+          {subtitleOf(row, state, sweCount, openCount, parsedBoard)}
+        </Text>
+      </View>
+      <View className="flex-row flex-wrap items-center gap-2">
+        {parsedBoard ? (
+          <Button
+            size="compact"
+            onPress={onRefresh}
+            disabled={loading}
+            aria-label={`Refresh roles for ${company.name}`}
+          >
+            {state.status === 'failed' ? 'Try again' : 'Refresh'}
+          </Button>
+        ) : null}
+        <Link href={studioPaths.company(company.id)}>
+          <Button size="compact">Open org page</Button>
+        </Link>
+      </View>
+    </View>
+  );
+}
+
+function NestedEmptyBanner({
+  row,
+  parsedBoard,
+  status,
+  staleLive,
+  onRefresh,
+}: {
+  readonly row: CompanyTableRow;
+  readonly parsedBoard: boolean;
+  readonly status: BoardLoadState['status'];
+  readonly staleLive: boolean;
+  readonly onRefresh: () => void;
+}) {
+  if (
+    parsedBoard &&
+    staleLive &&
+    status !== 'failed' &&
+    (row.company.summary?.totalOpenings ?? 0) > 0
+  ) {
+    return (
+      <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-surface border border-line bg-surface px-4 py-4">
+        <Text variant="caption" tone="muted">
+          Hiring summary updated. Refresh to load the latest openings.
+        </Text>
+        <Button size="compact" onPress={onRefresh}>
+          Refresh
+        </Button>
+      </View>
+    );
+  }
+  if (!parsedBoard || status === 'ready') {
+    return <NoOpeningsBanner row={row} parsedBoard={parsedBoard} />;
+  }
+  return null;
+}
+
 /** Expandable nested jobs table rendered inside a company row drawer. */
 export function CompaniesNestedJobs({
   row,
@@ -162,7 +247,6 @@ export function CompaniesNestedJobs({
   readonly allJobs: ReadonlyArray<Job>;
 }) {
   const { company } = row;
-  const { Link } = useStudioRouter();
   const now = useDisplayClock();
   const [roleQuery, setRoleQuery] = useState('');
   const [sweOnly, setSweOnly] = useState(defaultSoftwareOnly);
@@ -171,12 +255,15 @@ export function CompaniesNestedJobs({
   const [page, setPage] = useState(0);
 
   const parsedBoard = company.board ? boardOf(company.board.url) : undefined;
+  const staleLive = isLiveCacheStale(state.live, company.summary);
+  const activeLive = state.live && !staleLive ? state.live : null;
+  const effectiveState: BoardLoadState = { status: state.status, live: activeLive };
   const source: NestedOpeningSource | undefined = parsedBoard
     ? { board: parsedBoard, company: company.name }
     : undefined;
   const openings: Array<CompanyOpeningRow> =
-    parsedBoard && state.live
-      ? savedOpeningRows(company.name, parsedBoard, state.live.openings, allJobs)
+    parsedBoard && activeLive
+      ? savedOpeningRows(company.name, parsedBoard, activeLive.openings, allJobs)
       : trackedOpeningRows(company.jobs, now);
 
   const jobsById = new Map(allJobs.map((job) => [job.id, job]));
@@ -193,44 +280,28 @@ export function CompaniesNestedJobs({
   const visible = filtered.slice(start, start + nestedPageSize);
   const sweCount = openings.filter((item) => isSoftwareRole(item.title, item.department)).length;
 
-  const loading = Boolean(parsedBoard && state.status === 'loading');
-  const initialLoading = loading && !state.live && openings.length === 0;
+  const loading = Boolean(parsedBoard && effectiveState.status === 'loading');
+  const initialLoading = loading && !activeLive && openings.length === 0;
 
   return (
     <View className="gap-3">
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <View className="min-w-0 gap-0.5">
-          <Text variant="label" className="font-semibold">
-            {`${company.name} roles`}
-          </Text>
-          <Text variant="caption" tone="muted" className="tabular-nums">
-            {subtitleOf(row, state, sweCount, openings.length, Boolean(parsedBoard))}
-          </Text>
-        </View>
-        <View className="flex-row flex-wrap items-center gap-2">
-          {parsedBoard ? (
-            <Button
-              size="compact"
-              onPress={onRefresh}
-              disabled={loading}
-              aria-label={`Refresh roles for ${company.name}`}
-            >
-              {state.status === 'failed' ? 'Try again' : 'Refresh'}
-            </Button>
-          ) : null}
-          <Link href={studioPaths.company(company.id)}>
-            <Button size="compact">Open org page</Button>
-          </Link>
-        </View>
-      </View>
+      <NestedJobsHeader
+        row={row}
+        state={effectiveState}
+        sweCount={sweCount}
+        openCount={openings.length}
+        parsedBoard={Boolean(parsedBoard)}
+        loading={loading}
+        onRefresh={onRefresh}
+      />
 
-      {state.status === 'failed' ? (
+      {effectiveState.status === 'failed' ? (
         <View
           role="alert"
           className="flex-row flex-wrap items-center justify-between gap-2 rounded-control bg-error-tint px-3 py-2"
         >
           <Text variant="caption" className="text-error-fg">
-            {state.live
+            {activeLive
               ? 'Could not reach the board just now. Showing the last fetched roles.'
               : 'The job board is unavailable right now.'}
           </Text>
@@ -260,10 +331,15 @@ export function CompaniesNestedJobs({
               Refreshing live board openings…
             </Text>
           ) : null}
-          {openings.length === 0 && (!parsedBoard || state.status === 'ready') ? (
-            <NoOpeningsBanner row={row} parsedBoard={Boolean(parsedBoard)} />
-          ) : null}
-          {openings.length > 0 ? (
+          {openings.length === 0 ? (
+            <NestedEmptyBanner
+              row={row}
+              parsedBoard={Boolean(parsedBoard)}
+              status={effectiveState.status}
+              staleLive={staleLive}
+              onRefresh={onRefresh}
+            />
+          ) : (
             <NestedJobsContent
               companyName={company.name}
               sweOnly={sweOnly}
@@ -300,7 +376,7 @@ export function CompaniesNestedJobs({
               }}
               onPageChange={setPage}
             />
-          ) : null}
+          )}
         </>
       )}
     </View>

@@ -253,3 +253,90 @@ test('expanding an employer on Page 2 keeps its row and drawer pinned when its f
     await live.unmount();
   }
 });
+
+test('newer synced BoardSummary invalidates stale cached live openings while open and on reopen', async () => {
+  let reads = 0;
+  const reader = (url: string): Promise<BoardOpenings> => {
+    reads++;
+    expect(url).toBe('https://jobs.ashbyhq.com/0x');
+    if (reads === 1) {
+      return Promise.resolve({
+        checkedAt: '2026-12-01T12:00:00.000Z',
+        openings: [
+          {
+            id: 'stale-swe',
+            title: 'Senior Software Engineer',
+            place: 'Remote',
+            department: 'Engineering',
+            workplace: 'Remote',
+            postedAt: '2026-12-01T10:00:00.000Z',
+            url: 'https://jobs.ashbyhq.com/0x/stale-swe',
+          },
+        ],
+      });
+    }
+    return Promise.resolve({
+      checkedAt: '2026-12-11T12:05:00.000Z',
+      openings: [],
+    });
+  };
+
+  const live = await renderLive(
+    () => (
+      <StudioRouterProvider router={router}>
+        <CompaniesScreen readBoardOpenings={reader} />
+      </StudioRouterProvider>
+    ),
+    poolState({ lastSyncId: 1, tables: {}, groups: ['org:org-test'] }),
+    jobsClient.localChanges,
+    jobsClient.contract,
+  );
+  try {
+    await live.change(() => buttonWithLabel(live.container, 'Expand jobs for 0x').click());
+    expect(reads).toBe(1);
+    expect(live.container.textContent).toContain('Senior Software Engineer');
+    expect(
+      live.container.querySelector('[aria-label="Add to Jobs, Senior Software Engineer"]'),
+    ).not.toBeNull();
+
+    // Sync delivers a newer zero-opening BoardSummary: stale cached role & Add to Jobs disappear immediately.
+    await live.change(() => {
+      live.pool.load(
+        poolState({
+          lastSyncId: 2,
+          tables: {
+            BoardSummary: [
+              {
+                id: 'ashby:0x',
+                boardUrl: 'https://jobs.ashbyhq.com/0x',
+                totalOpenings: 0,
+                sweOpenings: 0,
+                newestPostedAt: '',
+                newestSweAt: '',
+                workplaces: [],
+                paySummary: '',
+                checkedAt: '2026-12-11T12:00:00.000Z',
+              },
+            ],
+          },
+          groups: ['org:org-test'],
+        }),
+      );
+    });
+
+    expect(live.container.textContent).not.toContain('Senior Software Engineer');
+    expect(
+      live.container.querySelector('[aria-label="Add to Jobs, Senior Software Engineer"]'),
+    ).toBeNull();
+
+    // Collapsing and reopening fetches fresh openings instead of reusing the stale Dec 1 cache.
+    await live.change(() => buttonWithLabel(live.container, 'Collapse jobs for 0x').click());
+    await live.change(() => buttonWithLabel(live.container, 'Expand jobs for 0x').click());
+    expect(reads).toBe(2);
+    expect(live.container.textContent).toContain(
+      'This employer currently lists no openings on this board.',
+    );
+  } finally {
+    await live.unmount();
+  }
+});

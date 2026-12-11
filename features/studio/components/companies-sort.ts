@@ -1,6 +1,21 @@
 import type { SortColumn, SortOrder } from '@features/studio/components/companies-filters';
 import type { CompanyTableRow } from '@features/studio/components/companies-model';
 import type { Stage } from '@repo/jobs/contract/applications';
+import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
+import type { BoardSummary } from '@repo/jobs/contract/board-summaries';
+
+/** Whether a cached live board response has been superseded by a newer synced BoardSummary. */
+export function isLiveCacheStale(
+  live: BoardOpenings | null,
+  summary: BoardSummary | undefined,
+): boolean {
+  if (!live || !summary) {
+    return false;
+  }
+  const liveMs = Date.parse(live.checkedAt);
+  const syncedMs = Date.parse(summary.checkedAt);
+  return Number.isFinite(syncedMs) && (!Number.isFinite(liveMs) || syncedMs > liveMs);
+}
 
 /** Finds a typed select option value or returns the default fallback. */
 export function optionValue<T extends string>(

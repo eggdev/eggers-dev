@@ -306,4 +306,37 @@ test('Fresh SWE excludes non-SWE-only boards and stale SWE roles, High Fit exclu
     newestPostedAt: '',
     newestSweAt: '',
   });
+
+  // General Freshness with Software roles only off uses newestPostedAt; toggling it on uses newestSweAt.
+  const mixedRecency = companyRowOf(
+    baseCompany('mixed-recency', {
+      summary: {
+        id: 'ashby:mixed-recency',
+        boardUrl: 'https://jobs.ashbyhq.com/mixed-recency',
+        totalOpenings: 2,
+        sweOpenings: 1,
+        newestPostedAt: '2026-12-11T17:00:00.000Z',
+        newestSweAt: '2025-01-10T18:00:00.000Z',
+        workplaces: ['Remote'],
+        paySummary: '',
+        checkedAt: '2026-12-11T17:30:00.000Z',
+      },
+    }),
+    new Map(),
+    now,
+  );
+  expect(
+    filterAndSortCompanyRows(
+      [mixedRecency],
+      { ...emptyCompanyFilters, posted: '24h', softwareOnly: false },
+      now,
+    ).map((row) => row.company.id),
+  ).toEqual(['mixed-recency']);
+  expect(
+    filterAndSortCompanyRows(
+      [mixedRecency],
+      { ...emptyCompanyFilters, posted: '24h', softwareOnly: true },
+      now,
+    ),
+  ).toEqual([]);
 });
