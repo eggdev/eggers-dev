@@ -69,6 +69,9 @@ function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   if (top?.name === 'add') {
     return paths.addJob;
   }
+  if (top?.name === 'resume') {
+    return paths.generalResume;
+  }
   if (top?.name === 'credentials') {
     return paths.credentials;
   }
@@ -82,10 +85,10 @@ function topOf(tabs: State | undefined, tab: Tab): Href | undefined {
   if (top.name === 'role/[id]') {
     return paths.role(id);
   }
-  if (tab === 'companies' && top.name === '[id]') {
-    return paths.company(id);
+  if (top.name === '[id]') {
+    return tab === 'companies' ? paths.company(id) : paths.project(id);
   }
-  return top.name === '[id]' ? paths.project(id) : undefined;
+  return undefined;
 }
 
 /**

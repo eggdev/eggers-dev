@@ -3,6 +3,7 @@ import type { Board } from '@repo/jobs/contract/boards';
 import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import type { Keyed } from '@repo/jobs/contract/dedupe';
 import { addJob } from '@repo/jobs/contract/jobs';
+import { generalResumeId } from '@repo/jobs/contract/resume';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { undismissPosting } from '@repo/jobs/repo/dismissed';
@@ -62,6 +63,9 @@ function holdsPosting(
 export const addJobServer = serverChange(addJob, {
   run: (input, { db, actor, refuse }) =>
     Effect.gen(function* () {
+      if (input.id === generalResumeId) {
+        return yield* refuse('invalid-value', 'This ID is reserved for the general resume.');
+      }
       const { organizationId } = actor;
       const readUrl = input.readUrl?.trim();
       const url = input.url.trim() || readUrl || '';

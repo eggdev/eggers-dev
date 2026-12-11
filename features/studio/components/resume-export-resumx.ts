@@ -1,6 +1,6 @@
-import { resumeHeadings } from '@features/studio/components/resume-export';
-import type { ResumeDocument } from '@features/studio/components/resume-export';
-import type { ResumeContactItem } from '@features/studio/components/resume-roles';
+import type { ResumeDocument } from '@repo/jobs/contract/resume-document';
+import { resumeHeadings } from '@repo/jobs/contract/resume-format';
+import type { ResumeContactItem } from '@repo/jobs/contract/resume-roles';
 
 /**
  * The resume as Resumx Markdown (https://resumx.dev): YAML frontmatter with

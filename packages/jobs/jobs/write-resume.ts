@@ -1,9 +1,10 @@
+import { publicBankRecordsOf } from '@repo/bank/contract/public';
 import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { pointsOf } from '@repo/jobs/contract/fit-checks';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import { resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
+import { generalResumeId, resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { groundingOf } from '@repo/jobs/contract/resume-grounding';
 import { findFit, pointsOfRow } from '@repo/jobs/repo/fits';
@@ -17,7 +18,9 @@ import { omittedFactIdsOf, planResume } from '@repo/jobs/service/resume-plan';
 import { coveredLines } from '@repo/jobs/service/resume-points';
 import { refusalsOf, writtenBullets, writtenSummary } from '@repo/jobs/service/resume-run';
 import { monthText, roleHeaderOf } from '@repo/jobs/service/resume-slots';
+import type { TargetJob } from '@repo/jobs/service/resume-slots';
 import { Model } from '@repo/model/service/model';
+import { publicProfileOf } from '@repo/profile/contract/checks';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -25,24 +28,26 @@ import { defineJob, Outbox } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Clock, Effect } from 'effect';
 
-/** The headline and pitch of the profile, or none before the first edit. */
-const resumeProfileOf = (db: DrizzleDatabase, organizationId: string) =>
-  profileRecordOf(db, organizationId).pipe(
-    Effect.map((profile): ResumeProfile => ({
-      headline: profile?.headline ?? '',
-      pitch: profile?.pitch ?? '',
-    })),
-  );
+type Fit = NonNullable<Effect.Success<ReturnType<typeof findFit>>>;
 
-/** The check of `resume-grounding.ts` on the bank and the profile as the database holds them now. */
-export const resumeGroundingOf = (db: DrizzleDatabase, organizationId: string) =>
+/** The current sources of a resume. Only a job's private resume reads private records. */
+const resumeSourcesOf = (db: DrizzleDatabase, organizationId: string, id: string) =>
   Effect.gen(function* () {
-    const bank = yield* bankRecordsOf(db, organizationId);
-    const profile = yield* resumeProfileOf(db, organizationId);
-    return { bank, profile, grounding: groundingOf({ ...bank, profile }) };
+    const records = yield* bankRecordsOf(db, organizationId);
+    const bank = id === generalResumeId ? publicBankRecordsOf(records) : records;
+    const row = yield* profileRecordOf(db, organizationId);
+    const source = row && id === generalResumeId ? publicProfileOf(row) : row;
+    const profile = { headline: source?.headline ?? '', pitch: source?.pitch ?? '' };
+    return { bank, profile };
   });
 
-type Fit = NonNullable<Effect.Success<ReturnType<typeof findFit>>>;
+export const resumeGroundingOf = (db: DrizzleDatabase, organizationId: string, id: string) =>
+  resumeSourcesOf(db, organizationId, id).pipe(
+    Effect.map((sources) => ({
+      ...sources,
+      grounding: groundingOf({ ...sources.bank, profile: sources.profile }),
+    })),
+  );
 
 /** The words of the posting that the bank holds: the technologies of the rating with projects behind them. */
 const vocabularyOf = (fit: Fit) =>
@@ -75,27 +80,26 @@ const credentialsOf = (bank: BankRecords) => [
 ];
 
 /**
- * Writes the lines of a rated job: the plan of `resume-plan.ts`, the
+ * Writes the lines of a rated job or the general resume: the plan of `resume-plan.ts`, the
  * writer's calls on its slots with the check and one rewrite, a line from
  * its strongest fact for each backed point that no kept bullet answers when
  * the rating read the bank as it is now, then the summary from the bullets.
  */
 const writtenLines = (
-  job: NonNullable<Effect.Success<ReturnType<typeof findJob>>>,
-  fit: Fit,
+  job: TargetJob | null,
+  fit: Fit | null,
   bank: BankRecords,
   profile: ResumeProfile,
 ) =>
   Effect.gen(function* () {
-    const points = pointsOf(pointsOfRow(fit));
+    const points = fit ? pointsOf(pointsOfRow(fit)) : [];
     const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
-    const plan = planResume(bank, fit, points, asOf);
+    const plan = planResume(bank, fit ?? { technologies: [] }, points, asOf);
     const grounding = groundingOf({ ...bank, profile });
-    const target = { title: job.title, company: job.company };
     const written = yield* writtenBullets(plan, {
       bank,
-      job: target,
-      vocabulary: vocabularyOf(fit),
+      job,
+      vocabulary: fit ? vocabularyOf(fit) : [],
       grounding,
       profile,
     });
@@ -104,7 +108,7 @@ const writtenLines = (
     }
     // A rating of an older bank may cite facts that no longer say its points, so code adds no line from it.
     const current =
-      fit.bankVersion === bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
+      fit?.bankVersion === bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const bullets = coveredLines(written.lines, current ? points : [], grounding, profile, {
       backfill: new Set(
         plan.slots.filter((slot) => slot.reason === 'backfill').flatMap((slot) => slot.factIds),
@@ -123,12 +127,14 @@ const writtenLines = (
     );
     const summary = yield* writtenSummary(
       {
-        job: target,
+        job,
         // Pass only matched strengths (not raw summary/gaps prose) so the model does not echo missing skills or target titles.
-        rating: JSON.stringify({
-          score: fit.score,
-          strengths: fit.strengths.map((strength) => strength.text),
-        }),
+        rating: fit
+          ? JSON.stringify({
+              score: fit.score,
+              strengths: fit.strengths.map((strength) => strength.text),
+            })
+          : '',
         headline: profile.headline,
         pitch: profile.pitch,
         ...careerOf(bank),
@@ -155,7 +161,7 @@ const checkEdits = (organizationId: string, jobId: string, current: ResumeRow, k
     if (pending.length === 0) {
       return;
     }
-    const { grounding, profile } = yield* resumeGroundingOf(yield* Database, organizationId);
+    const { grounding, profile } = yield* resumeGroundingOf(yield* Database, organizationId, jobId);
     const checks = pending.map(({ line, index }) => ({
       line,
       index,
@@ -196,10 +202,10 @@ const checkEdits = (organizationId: string, jobId: string, current: ResumeRow, k
 
 /** The version of the sources of a resume: the bank with its technologies, and the headline and pitch. */
 const versionOf = (records: BankRecords, of: ResumeProfile) =>
-  `${bankVersionOf(records.roles, records.projects, records.facts, records.technologies)}|${of.headline}|${of.pitch}`;
+  `${bankVersionOf(records.roles, records.projects, records.facts, records.technologies)}|${JSON.stringify([of, records.education, records.certifications])}`;
 
 /**
- * Writes the resume of one job, or checks the owner's reworded lines when
+ * Writes a job or general resume, or checks the owner's reworded lines when
  * the resume is not writing. The model is asked only when it is connected
  * and the bank holds a fact. A failed run keeps the lines of the last good
  * one, so a rewrite never wipes a resume the owner edited. A bank or profile
@@ -213,26 +219,28 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
       return;
     }
     const db = yield* Database;
-    const job = yield* findJob(db, organizationId, jobId);
+    const general = jobId === generalResumeId;
+    const job = general ? null : yield* findJob(db, organizationId, jobId);
     const resume = yield* findResume(db, organizationId, jobId);
-    if (!job || !resume) {
+    if ((!general && !job) || !resume) {
       return;
     }
     if (resume.state !== 'writing') {
       yield* checkEdits(organizationId, jobId, resume, `resume:${context.jobId}:check`);
       return;
     }
-    const fit = yield* findFit(db, organizationId, jobId);
+    const fit = general ? null : yield* findFit(db, organizationId, jobId);
     const model = yield* Model;
-    const bank = yield* bankRecordsOf(db, organizationId);
-    const profile = yield* resumeProfileOf(db, organizationId);
+    const { bank, profile } = yield* resumeSourcesOf(db, organizationId, jobId);
     let problem: FitProblem = '';
     let lines: ReadonlyArray<ResumeLine> = [];
     if (!model.connected) {
       problem = 'not-connected';
     } else if (!bank.facts.some((fact) => fact.text.trim() !== '')) {
       problem = 'empty-bank';
-    } else if (fit?.state === 'rated') {
+    } else if (general) {
+      ({ problem, lines } = yield* writtenLines(null, null, bank, profile));
+    } else if (job && fit?.state === 'rated') {
       ({ problem, lines } = yield* writtenLines(job, fit, bank, profile));
     } else {
       problem = 'unreadable';
@@ -241,11 +249,11 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
     yield* commitAsSystem(organizationId, `resume:${context.jobId}:end`, (tx) =>
       Effect.gen(function* () {
         const current = yield* findResume(tx, organizationId, jobId);
-        if (!current || !(yield* findJob(tx, organizationId, jobId))) {
+        if (!current || (!general && !(yield* findJob(tx, organizationId, jobId)))) {
           return [];
         }
-        const latest = yield* bankRecordsOf(tx, organizationId);
-        const changed = version !== versionOf(latest, yield* resumeProfileOf(tx, organizationId));
+        const latest = yield* resumeSourcesOf(tx, organizationId, jobId);
+        const changed = version !== versionOf(latest.bank, latest.profile);
         const failed = problem !== '' || changed;
         return [
           resumeChange(
@@ -275,7 +283,7 @@ export function queueRun(db: DrizzleDatabase, organizationId: string, id: string
 }
 
 /**
- * Marks the resume of a rated job as writing and asks for the run after the
+ * Marks the general resume or the resume of a rated job as writing and asks for the run after the
  * commit. A run that is writing already is not started twice, unless it has
  * written for longer than `resumeLimits.stoppedAfterMs` and so has stopped.
  * `auto` is a run the server starts by itself, on a save or a new rating: it
@@ -290,8 +298,7 @@ export function queueResume(
   auto: boolean,
 ) {
   return Effect.gen(function* () {
-    const fit = yield* findFit(db, organizationId, id);
-    if (fit?.state !== 'rated') {
+    if (id !== generalResumeId && (yield* findFit(db, organizationId, id))?.state !== 'rated') {
       return [];
     }
     const current = yield* findResume(db, organizationId, id);

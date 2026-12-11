@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { roleDetail, roleTitle } from '@features/studio/components/resume-roles';
 import type { Role } from '@repo/bank/contract/bank';
+import { roleDetail, roleTitle } from '@repo/jobs/contract/resume-roles';
 
 const at = '2026-12-01T00:00:00.000Z';
 const plain: Role = {

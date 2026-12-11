@@ -6,6 +6,9 @@ import { job } from '@repo/sync/contract/job';
 import { record } from '@repo/sync/contract/record';
 import type { RowOf } from '@repo/sync/contract/record';
 
+/** The one resume that describes the owner's public career, without a job. */
+export const generalResumeId = 'general';
+
 /**
  * The parts of a resume line. `Summary` is a line of the summary at the top,
  * from the profile's headline and pitch. The other four are the parts of a
@@ -60,7 +63,7 @@ export const resumeLineField = shape({
 });
 
 /**
- * The resume of one job, with the ID of the job. Only the server writes it:
+ * A resume, with the job ID or the reserved general resume ID. Only the server writes it:
  * the outbox from the posting, the fit rating, the profile and the bank, and
  * the edit command from the owner's lines. `bankVersion` is the bank the
  * resume read, so the studio can tell that the bank changed since. A new run

@@ -294,6 +294,26 @@
         "tools/journeys/**"
       ]
     },
+    "general-resume": {
+      "platform": "web",
+      "role": "the owner opening the general resume and a visitor opening its public PDF",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": ["test-results/journeys"],
+      "commands": [["mise", "exec", "--", "bun", "run", "journey", "general-resume"]],
+      "paths": [
+        "apps/app/app/resume.pdf+api.ts",
+        "apps/app/app/studio+spa/profile/**",
+        "apps/app/lib/public-page/**",
+        "features/public-page/**",
+        "features/studio/components/*resume*",
+        "features/studio/journeys/general-resume.pw.ts",
+        "features/studio/screens/*resume*",
+        "features/studio/screens/profile-screen.tsx",
+        "packages/bank/contract/public.ts",
+        "packages/jobs/**"
+      ]
+    },
     "company-directory": {
       "platform": "web",
       "role": "the owner browsing company openings, saving one to Jobs and tracking the same record after returning",

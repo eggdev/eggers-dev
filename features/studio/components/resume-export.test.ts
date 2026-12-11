@@ -1,22 +1,22 @@
 import { expect, test } from 'bun:test';
 
 import { coverageOf, sameCompanyResumes } from '@features/studio/components/resume-coverage';
-import {
-  groundingFrom,
-  resumeDocumentOf,
-  resumeFileName,
-  resumeSections,
-  resumeText,
-} from '@features/studio/components/resume-export';
-import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeDocx } from '@features/studio/components/resume-export-docx';
-import { resumePdf } from '@features/studio/components/resume-export-pdf';
-import { skillsOf } from '@features/studio/components/resume-skills';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
+import {
+  groundingFrom,
+  resumeDocumentOf,
+  resumeSections,
+  resumeText,
+} from '@repo/jobs/contract/resume-document';
+import type { ResumeSources } from '@repo/jobs/contract/resume-document';
+import { resumeFileName } from '@repo/jobs/contract/resume-format';
 import { basisOf } from '@repo/jobs/contract/resume-grounding';
+import { resumePdf } from '@repo/jobs/contract/resume-pdf';
+import { skillsOf } from '@repo/jobs/contract/resume-skills';
 import { emptyProfile } from '@repo/profile/contract/profile';
 import { strFromU8, unzipSync } from 'fflate';
 import { extractText, getDocumentProxy } from 'unpdf';

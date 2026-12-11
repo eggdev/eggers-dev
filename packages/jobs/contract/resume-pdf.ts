@@ -1,6 +1,5 @@
-import { resumeHeadings } from '@features/studio/components/resume-export';
-import type { ResumeDocument } from '@features/studio/components/resume-export';
-import { skillLine } from '@features/studio/components/resume-skills';
+import type { ResumeDocument } from '@repo/jobs/contract/resume-document';
+import { resumeHeadings, skillLine } from '@repo/jobs/contract/resume-format';
 
 /**
  * The resume as a PDF of text, written from its structure: one column, the

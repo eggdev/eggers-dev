@@ -1,4 +1,3 @@
-import type { ResumeSections } from '@features/studio/components/resume-export';
 import { findTechnologies } from '@repo/bank/contract/technologies';
 import { projectsIn } from '@repo/bank/contract/tree';
 import type { BankTree } from '@repo/bank/contract/tree';
@@ -6,6 +5,7 @@ import { pointsOf, strongestFirst } from '@repo/jobs/contract/fit-checks';
 import type { FitPoint, PointKind } from '@repo/jobs/contract/fit-checks';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import type { Resume } from '@repo/jobs/contract/resume';
+import type { ResumeSections } from '@repo/jobs/contract/resume-document';
 
 /**
  * How well the resume covers what the posting asks for, on Lever Talent

@@ -1,19 +1,19 @@
 import { expect, test } from 'bun:test';
 
-import {
-  groundingFrom,
-  resumeDocumentOf,
-  resumeFileName,
-  resumeSections,
-} from '@features/studio/components/resume-export';
-import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeResumx } from '@features/studio/components/resume-export-resumx';
-import { headerOf } from '@features/studio/components/resume-roles';
-import { skillsOf } from '@features/studio/components/resume-skills';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
+import {
+  groundingFrom,
+  resumeDocumentOf,
+  resumeSections,
+} from '@repo/jobs/contract/resume-document';
+import type { ResumeSources } from '@repo/jobs/contract/resume-document';
+import { resumeFileName } from '@repo/jobs/contract/resume-format';
 import { basisOf } from '@repo/jobs/contract/resume-grounding';
+import { headerOf } from '@repo/jobs/contract/resume-roles';
+import { skillsOf } from '@repo/jobs/contract/resume-skills';
 import { emptyProfile } from '@repo/profile/contract/profile';
 
 const at = '2026-12-10T00:00:00.000Z';

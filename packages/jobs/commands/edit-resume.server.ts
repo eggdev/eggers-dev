@@ -28,7 +28,7 @@ export const editResumeServer = serverChange(editResume, {
       if (draft.text === '' || (factIds.length === 0 && draft.part !== 'Summary')) {
         return yield* refuse('invalid-value', 'A line needs text and the facts behind it.');
       }
-      const { grounding } = yield* resumeGroundingOf(db, actor.organizationId);
+      const { grounding } = yield* resumeGroundingOf(db, actor.organizationId, input.id);
       const verdict = judged(draft, grounding);
       if (verdict.kind === 'refused') {
         return yield* refuse(

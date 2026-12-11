@@ -21,6 +21,7 @@ export type OwnerInformation = {
   readonly profile: PublicProfile;
   readonly bank: PublicBank;
   readonly chat: boolean;
+  readonly resume: boolean;
 };
 
 /** The first word of the name, as the page says it in a question. */
@@ -56,6 +57,7 @@ export function publicPageOf(owner: OwnerInformation): PublicPage | null {
     contact: contactOf(owner.profile),
     questions: owner.chat ? questionsAbout(owner.bank)(first) : [],
     chat: owner.chat,
+    resume: owner.resume,
     updatedAt: owner.profile.updatedAt,
     search: {
       title: owner.profile.searchTitle,

@@ -120,10 +120,7 @@ function publicProjectOf(
     action: project.action.trim(),
     result: project.result.trim(),
     learning: project.learning.trim(),
-    facts: facts
-      .filter((fact) => !fact.private)
-      .map((fact) => fact.text.trim())
-      .filter((text) => text !== ''),
+    facts: facts.map((fact) => fact.text.trim()).filter((text) => text !== ''),
     technologies: namesOf(project.id),
     active: project.active ?? false,
     teamSize: (project.teamSize ?? '').trim(),
@@ -138,13 +135,38 @@ export type Credentials = {
   readonly certifications: ReadonlyArray<Certification>;
 };
 
+/** Bank records for a surface that may only use public sources, before projecting away IDs. */
+export type BankRecords = Credentials & {
+  readonly roles: ReadonlyArray<Role>;
+  readonly projects: ReadonlyArray<Project>;
+  readonly facts: ReadonlyArray<Fact>;
+  readonly technologies: ReadonlyArray<ProjectTechnology>;
+};
+
+/** A hidden or missing parent hides all of its descendants as well. */
+export function publicBankRecordsOf(bank: BankRecords): BankRecords {
+  const roles = bank.roles.filter((role) => !role.private);
+  const roleIds = new Set(roles.map((role) => role.id));
+  const projects = bank.projects.filter(
+    (project) => !project.private && (project.roleId === '' || roleIds.has(project.roleId)),
+  );
+  const projectIds = new Set(projects.map((project) => project.id));
+  return {
+    roles,
+    projects,
+    facts: bank.facts.filter((fact) => !fact.private && projectIds.has(fact.projectId)),
+    technologies: bank.technologies.filter((chip) => projectIds.has(chip.projectId)),
+    education: bank.education.filter((school) => !school.private),
+    certifications: bank.certifications.filter((item) => !item.private),
+  };
+}
+
 const byCreation = (a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) =>
   a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
 /** The schools that a visitor may see: none marked private, the latest end first, each field trimmed. */
 function publicEducationOf(education: ReadonlyArray<Education>) {
   return education
-    .filter((school) => !school.private)
     .toSorted(byCreation)
     .toSorted((a, b) => (b.end || '9999-12').localeCompare(a.end || '9999-12'))
     .map((school) => ({
@@ -161,7 +183,6 @@ function publicEducationOf(education: ReadonlyArray<Education>) {
 /** The certifications that a visitor may see: none marked private, the latest year first. */
 function publicCertificationsOf(certifications: ReadonlyArray<Certification>) {
   return certifications
-    .filter((certification) => !certification.private)
     .toSorted(byCreation)
     .toSorted((a, b) => b.year.localeCompare(a.year))
     .map((certification) => ({
@@ -189,11 +210,18 @@ export function publicBankOf(
   technologies: ReadonlyArray<ProjectTechnology> = [],
   credentials?: Credentials,
 ): PublicBank {
-  const tree = bankTree(roles, projects, facts);
-  const namesOf = confirmedNames(technologies);
+  const bank = publicBankRecordsOf({
+    roles,
+    projects,
+    facts,
+    technologies,
+    education: credentials?.education ?? [],
+    certifications: credentials?.certifications ?? [],
+  });
+  const tree = bankTree(bank.roles, bank.projects, bank.facts);
+  const namesOf = confirmedNames(bank.technologies);
   const publicProjectsOf = (nodes: ReadonlyArray<ProjectNode>) =>
-    nodes.filter((node) => !node.project.private).map((node) => publicProjectOf(node, namesOf));
-  const shown = tree.roles.filter((node) => !node.role.private);
+    nodes.map((node) => publicProjectOf(node, namesOf));
   const sideOf = ({ role, projects: nodes }: RoleNode) => ({
     employer: role.employer.trim(),
     website: role.website ?? '',
@@ -203,7 +231,7 @@ export function publicBankOf(
     projects: publicProjectsOf(nodes),
   });
   return {
-    roles: shown
+    roles: tree.roles
       .filter((node) => !isSideRole(node.role))
       .map((node) => ({
         ...sideOf(node),
@@ -211,9 +239,9 @@ export function publicBankOf(
         location: (node.role.location ?? '').trim(),
         legalName: (node.role.legalName ?? '').trim(),
       })),
-    sideProjects: shown.filter((node) => isSideRole(node.role)).map(sideOf),
+    sideProjects: tree.roles.filter((node) => isSideRole(node.role)).map(sideOf),
     projects: publicProjectsOf(tree.outside),
-    education: publicEducationOf(credentials?.education ?? []),
-    certifications: publicCertificationsOf(credentials?.certifications ?? []),
+    education: publicEducationOf(bank.education),
+    certifications: publicCertificationsOf(bank.certifications),
   };
 }

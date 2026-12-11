@@ -1,6 +1,5 @@
-import { resumeHeadings } from '@features/studio/components/resume-export';
-import type { ResumeDocument } from '@features/studio/components/resume-export';
-import { skillLine } from '@features/studio/components/resume-skills';
+import type { ResumeDocument } from '@repo/jobs/contract/resume-document';
+import { resumeHeadings, skillLine } from '@repo/jobs/contract/resume-format';
 import { strToU8, zipSync } from 'fflate';
 
 /**

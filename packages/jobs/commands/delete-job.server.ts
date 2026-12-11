@@ -1,4 +1,5 @@
 import { deleteJob } from '@repo/jobs/contract/jobs';
+import { generalResumeId } from '@repo/jobs/contract/resume';
 import { contactRemoval, deleteContactsOfJob } from '@repo/jobs/repo/contacts';
 import { dismissPosting } from '@repo/jobs/repo/dismissed';
 import { deleteFitRow, fitRemoval } from '@repo/jobs/repo/fits';
@@ -16,6 +17,9 @@ import { Clock, Effect } from 'effect';
 export const deleteJobServer = serverChange(deleteJob, {
   run: (input, { db, actor }) =>
     Effect.gen(function* () {
+      if (input.id === generalResumeId) {
+        return [];
+      }
       const { organizationId } = actor;
       const rows = yield* deleteJobRow(db, organizationId, input.id);
       const now = new Date(yield* Clock.currentTimeMillis);

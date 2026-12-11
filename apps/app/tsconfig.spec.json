@@ -10,7 +10,13 @@
     "types": ["bun", "node", "react", "vite/client", "react-native-css/types"],
     "rootDir": "../.."
   },
-  "include": ["test/**/*.ts", "test/**/*.tsx", "**/*.test.ts", "**/*.test.tsx"],
+  "include": [
+    "test/**/*.ts",
+    "test/**/*.tsx",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "../../tools/testing/console-guard.ts"
+  ],
   "exclude": ["out-tsc/**", "node_modules/**", "dist/**", ".expo/**"],
   "references": [
     {

@@ -58,7 +58,7 @@ export type StudioRouter = {
    * since a press control inside it would drop `target` and `rel`.
    */
   readonly ExternalLink: ComponentType<{
-    readonly href: WebAddress;
+    readonly href: WebAddress | '/resume.pdf';
     readonly className: string;
     readonly children: ReactNode;
   }>;

@@ -1,25 +1,17 @@
 import { expect, test } from 'bun:test';
 
 import { coverageOf, pointCoverageOf } from '@features/studio/components/resume-coverage';
-import {
-  resumeDocumentOf,
-  resumeSections,
-  resumeText,
-} from '@features/studio/components/resume-export';
-import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeDocx } from '@features/studio/components/resume-export-docx';
-import { resumePdf } from '@features/studio/components/resume-export-pdf';
-import { headerOf } from '@features/studio/components/resume-roles';
-import {
-  skillGroupsOf,
-  skillLimit,
-  skillLine,
-  skillsOf,
-} from '@features/studio/components/resume-skills';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { catalog } from '@repo/bank/contract/catalog';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
+import { resumeDocumentOf, resumeSections, resumeText } from '@repo/jobs/contract/resume-document';
+import type { ResumeSources } from '@repo/jobs/contract/resume-document';
+import { skillLine } from '@repo/jobs/contract/resume-format';
+import { resumePdf } from '@repo/jobs/contract/resume-pdf';
+import { headerOf } from '@repo/jobs/contract/resume-roles';
+import { skillGroupsOf, skillLimit, skillsOf } from '@repo/jobs/contract/resume-skills';
 import { emptyProfile } from '@repo/profile/contract/profile';
 import { strFromU8, unzipSync } from 'fflate';
 import { extractText, getDocumentProxy } from 'unpdf';

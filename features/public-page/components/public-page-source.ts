@@ -37,6 +37,8 @@ export type PublicPage = {
   readonly questions: ReadonlyArray<string>;
   /** Whether the public chat answers. It is false while the model has no key: the page then hides the chat. */
   readonly chat: boolean;
+  /** Whether the public PDF has a resume to show. */
+  readonly resume: boolean;
   /** The ISO time of the last edit of the profile. */
   readonly updatedAt: string;
   /** What the head of the page says to search engines and link previews. */

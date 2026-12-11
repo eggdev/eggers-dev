@@ -195,7 +195,7 @@ past the last one. When the bank changes, the screen flags it and hides each
 line that the current bank does not support. Every export leaves them out
 too, and an edit of another line keeps them.
 
-`features/studio/components/resume-export.ts` builds one structure that the
+`packages/jobs/contract/resume-document.ts` builds one structure that the
 screen and every export read: the header from the profile, then Summary,
 Experience, Projects, Education, Certifications and Skills. Each bullet sits
 under the role of the first fact it names. The role's title, employer and
@@ -221,14 +221,14 @@ fact lands under Experience, and no earlier role's work reads as work at the
 current one; see
 [the resume check](./resume-check.md). The
 schools and the certifications come from their bank records as they are,
-private ones too, since only the owner sends a resume. Skills are the confirmed technologies of the projects behind the
+including private ones on resumes written for a job. Skills are the confirmed technologies of the projects behind the
 bullets, ordered by the posting's technologies first, then technologies named in
 kept Summary or Experience bullets, then remaining Experience project chips,
 then side-project chips, at most 24 (`skillLimit`). A name the catalog
 lacks stays off unless the posting asks for it. `skillGroupsOf` groups them
 by catalog kind into one line each: Languages, Frameworks & Libraries, Data &
 Platforms, and Cloud & Tools, which takes a posting's name the catalog lacks.
-`headerOf` prints ten plain digits of a phone as "(914) 907-3990". On the web, the PDF (`resume-export-pdf.ts`, a
+`headerOf` prints ten plain digits of a phone as "(914) 907-3990". On the web, the PDF (`resume-pdf.ts`, a
 small writer with the standard Helvetica fonts), the DOCX
 (`resume-export-docx.ts`, WordprocessingML zipped with fflate) and Resumx
 Markdown (`resume-export-resumx.ts`, ready for `resumx` rendering) load on the
@@ -250,3 +250,28 @@ from code. `jobs/write-resume-slots.test.ts` proves the parallel calls.
 `features/studio/components/resume-export.test.ts` proves the sections, the
 PDF's reading order with pdf.js, the DOCX's structure, the coverage and every
 point, after an edit too.
+
+## The public general resume
+
+Profile links to one general resume in Studio at `/studio/profile/resume`.
+It uses the same line editor, citations and exports as a job resume. The
+owner starts the write, which uses the same `Resume` record under the
+reserved ID `general`. No posting or rating is needed. The planner chooses
+career evidence without posting points and the prompts use the profile
+headline and pitch to guide the whole career arc.
+
+`publicBankRecordsOf` filters the bank before the writer or a line check
+sees it. A private role or project also hides its descendants. Private
+facts, schools and certifications stay out. The API route `GET /public/resume`
+reads that same general record, the current public bank and the current
+public profile on every request. It leaves out checking, refused, Learning
+and no-longer-grounded lines. A resume that is not ready, has no current
+public lines or belongs to an unnamed profile returns `{ resume: null }`.
+The route returns only document text and section fields, with no IDs or sync
+metadata, and sends `Cache-Control: no-store`.
+
+The public page shows `Resume (PDF)` when that read finds a resume. An
+unavailable read leaves the page up without the link. `/resume.pdf` reads the
+same API route on every request and uses the same Helvetica PDF renderer as
+Studio. It serves the PDF inline, returns 404 when there is none, and returns
+503 with `Retry-After: 30` when the API is unavailable. No PDF file is stored.

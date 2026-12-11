@@ -116,7 +116,9 @@ function mailtoHref(email: string): string {
 }
 
 /** The name and the contact details from the profile: email, phone, place, then each link. */
-export function headerOf(profile: Profile | undefined) {
+export function headerOf(
+  profile: Pick<Profile, 'name' | 'email' | 'phone' | 'place' | 'links'> | undefined,
+) {
   const contactItems: Array<ResumeContactItem> = [];
   const email = (profile?.email ?? '').trim();
   if (email) {

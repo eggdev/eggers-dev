@@ -1,16 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import {
-  resumeDocumentOf,
-  resumeSections,
-  resumeText,
-} from '@features/studio/components/resume-export';
-import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeDocx } from '@features/studio/components/resume-export-docx';
-import { resumePdf } from '@features/studio/components/resume-export-pdf';
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
+import { resumeDocumentOf, resumeSections, resumeText } from '@repo/jobs/contract/resume-document';
+import type { ResumeSources } from '@repo/jobs/contract/resume-document';
+import { resumePdf } from '@repo/jobs/contract/resume-pdf';
 import { emptyProfile } from '@repo/profile/contract/profile';
 import { strFromU8, unzipSync } from 'fflate';
 import { extractText, getDocumentProxy } from 'unpdf';

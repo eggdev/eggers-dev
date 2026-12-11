@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 
+import { allowConsole } from '@tools/testing/console-guard';
+
 import { readPublicPage } from '@/lib/public-page/source';
 
 const profile = {
@@ -44,9 +46,9 @@ async function thrown(): Promise<Response | null> {
 }
 
 test('the page shows the profile that the API returns, and nothing before the first edit', async () => {
-  started.push(api({ profile }));
+  started.push(api({ profile, resume: null }));
   expect(await readPublicPage()).toMatchObject({ name: 'Robin Vale', first: 'Robin' });
-  started.push(api({ profile: null }));
+  started.push(api({ profile: null, resume: null }));
   expect(await readPublicPage()).toBe(null);
 });
 
@@ -99,6 +101,7 @@ test('with the chat not connected, the page hides it and carries no bank', async
   started.push(
     routes({
       '/public/profile': { profile },
+      '/public/resume': { resume: null },
       '/public/bank': { bank },
       '/public/chat/status': { connected: false },
     }),
@@ -112,6 +115,7 @@ test('with the chat connected, the page shows it with questions about the public
   started.push(
     routes({
       '/public/profile': { profile },
+      '/public/resume': { resume: null },
       '/public/bank': { bank },
       '/public/chat/status': { connected: true },
     }),
@@ -123,8 +127,37 @@ test('with the chat connected, the page shows it with questions about the public
 });
 
 test('a chat status that cannot be read hides the chat, and the page still shows', async () => {
-  started.push(routes({ '/public/profile': { profile } }));
+  started.push(routes({ '/public/profile': { profile }, '/public/resume': { resume: null } }));
   expect(await readPublicPage()).toMatchObject({ name: 'Robin Vale', chat: false });
+});
+
+test('a public resume adds only an availability flag to the page', async () => {
+  started.push(
+    routes({
+      '/public/profile': { profile },
+      '/public/resume': {
+        resume: {
+          name: profile.name,
+          contact: [],
+          summary: ['Built payment tools.'],
+          experience: [],
+          projects: [],
+          education: [],
+          certifications: [],
+          skills: [],
+        },
+      },
+    }),
+  );
+  const page = await readPublicPage();
+  expect(page?.resume).toBe(true);
+  expect(JSON.stringify(page)).not.toContain('Built payment tools.');
+});
+
+test('an unavailable resume hides the PDF link without taking the page down', async () => {
+  allowConsole('error', 'The public page could not read the resume, so it shows no PDF link.');
+  started.push(routes({ '/public/profile': { profile } }));
+  expect(await readPublicPage()).toMatchObject({ name: profile.name, resume: false });
 });
 
 test('no file of the app or a feature imports a sample module, so no canned answer or reply can ship', async () => {
