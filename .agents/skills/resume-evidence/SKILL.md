@@ -44,11 +44,12 @@ Pull in parallel across authorized sources, keeping a stable reference (`repo@ha
 
 ## 2. Verify What Shipped
 
-Main branches often squash or rebase merges, so commit hashes alone miss shipped work. `tools/repo-evidence.ts --author` automates this check locally; count a commit as **shipped** when any of these holds on the default/release branch:
+Main branches often squash or rebase merges, so commit hashes alone miss shipped work. `tools/repo-evidence.ts --author` automates this check locally against the release branch (`--branch`, else `origin/HEAD`, else `main`/`master`/`trunk`); count a commit as **shipped** only when corroborated by one of these holds:
 
-1. Its exact commit subject appears in the target branch's log.
-2. Its ticket key (e.g., `PROJ-123` or `#123`) appears in the target branch's log (subjects or bodies).
-3. At least 60% of its substantive added lines (≥ 15 characters, excluding comments) survive in the target branch's current version of those files.
+1. **Direct ancestry:** the commit is an ancestor of the target release branch.
+2. **Corroborated subject match:** its substantive commit subject (not generic boilerplate like `wip` or `fix`) appears in a post-merge-base commit on the target branch that touches at least one overlapping non-secret file.
+3. **Corroborated ticket key match:** its repo-local ticket key (e.g., `PROJ-123` or standalone `#123`, ignoring cross-repo `owner/repo#N`) appears in a post-merge-base commit on the target branch that touches at least one overlapping non-secret file.
+4. **Novel line survival:** at least 60% of its newly added substantive lines (≥ 15 characters, excluding comments and lines already present at the merge-base) survive in the target branch's current version of those files.
 
 A ticket counts as shipped when any of its commits is verified shipped. Mark unverified commits/tickets as `no evidence` and keep them out of `tier: "bank"` facts. Use **committer dates** for when work landed (rebased commits keep stale author dates).
 

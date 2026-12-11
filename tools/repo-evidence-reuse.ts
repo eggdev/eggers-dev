@@ -1,10 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+
+import { isSecretPath } from '@tools/repo-evidence-patterns';
+import { isMissingObjectError, runGitOffline } from '@tools/repo-evidence-shipped';
 
 /*
  * Accurate local module-reuse counter for `tools/repo-evidence-git.ts`.
  * Resolves JS/TS relative imports (including explicit and implicit directory
- * index modules), TypeScript `tsconfig` path aliases, and Python relative and
+ * index modules), TypeScript `tsconfig` path aliases (supporting JSONC comments
+ * and trailing commas, never following symlinks), and Python relative and
  * package-qualified imports without matching ambiguous bare package names.
  */
 
@@ -14,38 +18,50 @@ export type ModuleReuse = {
 };
 
 type TsPathRule = {
+  readonly hasWildcard: boolean;
   readonly prefix: string;
   readonly suffix: string;
   readonly targets: ReadonlyArray<{ readonly prefix: string; readonly suffix: string }>;
 };
 
 const TEST_PATH_PATTERN = /(?:^|\/)(?:__tests__|tests?|spec)\/|\.(?:test|spec)\.[^.]+$/iu;
+const REUSE_SOURCE_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
 const JS_IMPORT_PATTERN =
   /\b(?:import|export)\b[^'"\n]*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/gu;
 const PY_FROM_PATTERN = /^\s*from\s+(\.+[\w.]*|[\w.]+)\s+import\s+([^\n#]+)/gmu;
 const PY_IMPORT_PATTERN = /^\s*import\s+([\w.,\s]+)/gmu;
 
-function stripJsonComments(text: string): string {
-  return text.replaceAll(/\/\*[\s\S]*?\*\/|(?<![:\\])\/\/[^\n]*/gu, '');
+function parseJsonc(text: string): unknown {
+  // Strip block comments, line comments outside strings, and trailing commas.
+  const withoutComments = text.replaceAll(
+    /"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu,
+    (match) => (match.startsWith('"') ? match : ''),
+  );
+  const withoutTrailingCommas = withoutComments.replaceAll(/,(?=\s*[}\]])/gu, '');
+  return JSON.parse(withoutTrailingCommas);
 }
 
-function splitWildcard(pattern: string): { readonly prefix: string; readonly suffix: string } {
+function splitWildcard(pattern: string): {
+  readonly hasWildcard: boolean;
+  readonly prefix: string;
+  readonly suffix: string;
+} {
   const star = pattern.indexOf('*');
   if (star === -1) {
-    return { prefix: pattern, suffix: '' };
+    return { hasWildcard: false, prefix: pattern, suffix: '' };
   }
-  return { prefix: pattern.slice(0, star), suffix: pattern.slice(star + 1) };
+  return { hasWildcard: true, prefix: pattern.slice(0, star), suffix: pattern.slice(star + 1) };
 }
 
 function loadTsPathRules(root: string): Array<TsPathRule> {
   const rules: Array<TsPathRule> = [];
   for (const name of ['tsconfig.json', 'tsconfig.base.json']) {
     const file = path.join(root, name);
-    if (!existsSync(file)) {
+    if (!existsSync(file) || lstatSync(file).isSymbolicLink()) {
       continue;
     }
     try {
-      const parsed = JSON.parse(stripJsonComments(readFileSync(file, 'utf-8'))) as {
+      const parsed = parseJsonc(readFileSync(file, 'utf-8')) as {
         compilerOptions?: { baseUrl?: string; paths?: Record<string, Array<string>> };
       };
       const paths = parsed.compilerOptions?.paths;
@@ -60,9 +76,15 @@ function loadTsPathRules(root: string): Array<TsPathRule> {
         const key = splitWildcard(alias);
         const mapped = targets.map((target) => {
           const joined = path.posix.normalize(path.posix.join(baseUrl, target));
-          return splitWildcard(joined.replace(/^\.\//u, ''));
+          const split = splitWildcard(joined.replace(/^\.\//u, ''));
+          return { prefix: split.prefix, suffix: split.suffix };
         });
-        rules.push({ prefix: key.prefix, suffix: key.suffix, targets: mapped });
+        rules.push({
+          hasWildcard: key.hasWildcard,
+          prefix: key.prefix,
+          suffix: key.suffix,
+          targets: mapped,
+        });
       }
     } catch {
       // Malformed tsconfig should never crash evidence indexing.
@@ -96,6 +118,15 @@ function resolveJsSpecifier(
   }
   const results: Array<string> = [];
   for (const rule of tsRules) {
+    if (!rule.hasWildcard) {
+      if (clean === rule.prefix) {
+        for (const target of rule.targets) {
+          const candidate = target.prefix.replace(/^\.\//u, '').replace(/\.[^/.]+$/u, '');
+          results.push(path.posix.normalize(candidate));
+        }
+      }
+      continue;
+    }
     if (
       clean.startsWith(rule.prefix) &&
       clean.endsWith(rule.suffix) &&
@@ -232,4 +263,100 @@ export function countModuleReuse(
       (left, right) => right.importers - left.importers || left.file.localeCompare(right.file),
     )
     .slice(0, 30);
+}
+
+/**
+ * Reads tracked JS/TS/Python files directly from `targetRef` blobs (offline,
+ * skipping secret paths) so working-tree or feature-branch edits never skew
+ * release-branch module reuse counts.
+ */
+export function readTargetRefCodeContents(
+  repoRoot: string,
+  targetRef: string,
+  relPrefix: string,
+  survivingRepoPaths: ReadonlySet<string>,
+): { readonly contents: Map<string, string>; readonly missingObjects: number } {
+  const contents = new Map<string, string>();
+  let missingObjects = 0;
+  for (const repoPath of survivingRepoPaths) {
+    if (isSecretPath(repoPath)) {
+      continue;
+    }
+    let localPath: string | null = repoPath;
+    if (relPrefix !== '') {
+      localPath = repoPath.startsWith(`${relPrefix}/`)
+        ? repoPath.slice(relPrefix.length + 1)
+        : null;
+    }
+    if (localPath === null) {
+      continue;
+    }
+    if (!REUSE_SOURCE_EXTS.has(path.posix.extname(localPath).toLowerCase())) {
+      continue;
+    }
+    const blob = runGitOffline(repoRoot, ['show', `${targetRef}:${repoPath}`]);
+    if (!blob.ok) {
+      if (isMissingObjectError(blob.stderr)) {
+        missingObjects += 1;
+      }
+      continue;
+    }
+    contents.set(localPath, blob.stdout);
+  }
+  return { contents, missingObjects };
+}
+
+/**
+ * Replays chronological `A`/`D`/`R` history (`-z --name-status`) to determine
+ * which currently surviving paths were authored (and never deleted/recreated
+ * by someone else) by `authorHashes`.
+ */
+export function replayAuthorCreatedFiles(
+  stdout: string,
+  commitMarker: string,
+  authorHashes: ReadonlySet<string>,
+): Set<string> {
+  const tracked = new Set<string>();
+  const tokens = stdout.split('\u0000');
+  let currentIsAuthor = false;
+  for (let index = 0; index < tokens.length;) {
+    const token = tokens[index] ?? '';
+    if (token.startsWith(commitMarker)) {
+      currentIsAuthor = authorHashes.has(token.slice(commitMarker.length).trim());
+      index += 1;
+      continue;
+    }
+    const status = token.trim();
+    if (status === 'A' && index + 1 < tokens.length) {
+      const file = tokens[index + 1] ?? '';
+      if (currentIsAuthor && !isSecretPath(file)) {
+        tracked.add(file);
+      } else {
+        tracked.delete(file);
+      }
+      index += 2;
+      continue;
+    }
+    if (status === 'D' && index + 1 < tokens.length) {
+      tracked.delete(tokens[index + 1] ?? '');
+      index += 2;
+      continue;
+    }
+    if (status.startsWith('R') && index + 2 < tokens.length) {
+      const oldPath = tokens[index + 1] ?? '';
+      const newPath = tokens[index + 2] ?? '';
+      if (tracked.has(oldPath)) {
+        tracked.delete(oldPath);
+        if (!isSecretPath(newPath)) {
+          tracked.add(newPath);
+        }
+      } else {
+        tracked.delete(newPath);
+      }
+      index += 3;
+      continue;
+    }
+    index += 1;
+  }
+  return tracked;
 }

@@ -324,6 +324,68 @@ test('partial blob-filtered clone never lazy-fetches and reports missing objects
   expect(index.git?.shippedVerificationNote).toMatch(/missing locally/u);
 });
 
+test('rejects pre-base ticket reuse, deleted+recreated ownership, feature-branch reuse, and unpushed local commits', () => {
+  const base = makeTempDir();
+  const origin = path.join(base, 'origin');
+  const work = path.join(base, 'work');
+
+  mkdirSync(origin, { recursive: true });
+  git(origin, ['init', '-b', 'custom-prod']);
+  mkdirSync(path.join(origin, 'src'), { recursive: true });
+
+  // Closed ticket OLD-99 already on origin/custom-prod + original author's file.
+  writeFileSync(path.join(origin, 'src/service.ts'), 'export const svc = 1;\n');
+  writeFileSync(path.join(origin, 'src/reused.ts'), 'export const v = 1;\n');
+  git(origin, ['add', '.']);
+  git(origin, ['commit', '-m', 'Initial service work (OLD-99)']);
+
+  // Delete and independently recreate src/reused.ts by another author.
+  git(origin, ['rm', 'src/reused.ts']);
+  git(origin, ['commit', '-m', 'Remove legacy reused file'], {
+    GIT_AUTHOR_EMAIL: 'maintainer@example.com',
+    GIT_COMMITTER_EMAIL: 'maintainer@example.com',
+  });
+  writeFileSync(path.join(origin, 'src/reused.ts'), 'export const v = 2;\n');
+  git(origin, ['add', 'src/reused.ts']);
+  git(origin, ['commit', '-m', 'Recreate reused module independently'], {
+    GIT_AUTHOR_EMAIL: 'maintainer@example.com',
+    GIT_COMMITTER_EMAIL: 'maintainer@example.com',
+  });
+
+  git(base, ['clone', `file://${origin}`, work]);
+
+  // Unpushed local commit directly on local custom-prod must NOT verify against origin/custom-prod.
+  writeFileSync(path.join(work, 'src/local-only.ts'), 'export const localOnly = true;\n');
+  git(work, ['add', '.']);
+  git(work, ['commit', '-m', 'Unpushed local commit on custom-prod']);
+
+  // Feature branch follow-up referencing already-closed OLD-99 + feature-only importer.
+  git(work, ['checkout', '-b', 'feat-followup', 'origin/custom-prod']);
+  writeFileSync(
+    path.join(work, 'src/service.ts'),
+    'export const svc = 1;\nexport const unshippedFollowup = 2;\n',
+  );
+  writeFileSync(
+    path.join(work, 'src/feature-consumer.ts'),
+    'import { svc } from "./service";\nconsole.log(svc);\n',
+  );
+  git(work, ['add', '.']);
+  git(work, ['commit', '-m', 'Follow up tweaks for OLD-99']);
+
+  const index = collectRepoEvidence(work, {
+    git: { authors: ['alex.dev@example.com'] },
+  });
+  expect(index.git?.targetRef).toBe('origin/custom-prod');
+  const bySubject = new Map(index.git?.commits.map((c) => [c.subject, c]));
+  expect(bySubject.get('Initial service work (OLD-99)')?.shippedBy).toBe('ancestor');
+  expect(bySubject.get('Unpushed local commit on custom-prod')?.shipped).toBe(false);
+  expect(bySubject.get('Follow up tweaks for OLD-99')?.shipped).toBe(false);
+  // src/reused.ts was deleted and recreated by maintainer, so alex.dev no longer owns it.
+  expect(index.git?.createdFilesSurviving).toEqual(['src/service.ts']);
+  // Feature-branch importer in working tree must NOT count toward origin/custom-prod reuse.
+  expect(index.git?.moduleReuse).toEqual([]);
+});
+
 test('rejects flag-like git ref arguments', () => {
   const root = makeTempDir();
   git(root, ['init', '-b', 'main']);

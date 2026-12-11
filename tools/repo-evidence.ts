@@ -7,6 +7,7 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -142,17 +143,22 @@ function scanFilePatterns(
  */
 export function writeReportSafely(outputPath: string, content: string): string {
   const resolved = path.resolve(outputPath);
-  const segments = resolved.split(path.sep);
-  if (segments.includes('.git')) {
+  if (resolved.split(path.sep).includes('.git')) {
     throw new Error('Refusing to write output inside a .git directory.');
   }
-  mkdirSync(path.dirname(resolved), { recursive: true });
+  const parentDir = path.dirname(resolved);
+  mkdirSync(parentDir, { recursive: true });
+  const realParent = realpathSync(parentDir);
+  if (realParent.split(path.sep).includes('.git')) {
+    throw new Error('Refusing to write output inside a .git directory.');
+  }
+  const finalPath = path.join(realParent, path.basename(resolved));
   try {
-    const stat = lstatSync(resolved);
+    const stat = lstatSync(finalPath);
     if (stat.isSymbolicLink()) {
-      throw new Error(`Refusing to write to symlink: ${resolved}`);
+      throw new Error(`Refusing to write to symlink: ${finalPath}`);
     }
-    throw new Error(`Output file already exists (refusing to overwrite): ${resolved}`);
+    throw new Error(`Output file already exists (refusing to overwrite): ${finalPath}`);
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     if (code !== 'ENOENT') {
@@ -164,13 +170,13 @@ export function writeReportSafely(outputPath: string, content: string): string {
     constants.O_EXCL |
     constants.O_WRONLY |
     (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0);
-  const fd = openSync(resolved, flags, 0o600);
+  const fd = openSync(finalPath, flags, 0o600);
   try {
     writeFileSync(fd, content, 'utf-8');
   } finally {
     closeSync(fd);
   }
-  return resolved;
+  return finalPath;
 }
 
 /**
@@ -192,7 +198,6 @@ export function collectRepoEvidence(
   const languageCounts = new Map<string, number>();
   const importantFiles: Array<string> = [];
   const matches = new Map<string, Array<EvidenceMatch>>();
-  const fileContents = new Map<string, string>();
 
   for (const fullPath of files) {
     const relPath = path.relative(root, fullPath).split(path.sep).join('/');
@@ -209,9 +214,6 @@ export function collectRepoEvidence(
     if (text === null) {
       continue;
     }
-    if (options.git && options.git.authors.length > 0) {
-      fileContents.set(relPath, text);
-    }
     scanFilePatterns(relPath, text, matches, maxPerCategory);
   }
 
@@ -223,7 +225,7 @@ export function collectRepoEvidence(
   const evidenceHints = Object.fromEntries(
     [...matches.entries()].toSorted((left, right) => left[0].localeCompare(right[0])),
   );
-  const git = options.git ? collectGitEvidence(root, options.git, fileContents) : null;
+  const git = options.git ? collectGitEvidence(root, options.git) : null;
 
   return {
     root,

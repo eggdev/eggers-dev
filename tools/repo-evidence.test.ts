@@ -139,23 +139,30 @@ test('addedLinesFromPatch ignores secret files and short/comment lines', () => {
   expect(lines.size).toBe(1);
 });
 
-test('countModuleReuse resolves relative, index, tsconfig aliases, and Python imports without bare guesses', () => {
+test('countModuleReuse resolves relative, index, JSONC tsconfig aliases, and Python imports without bare guesses', () => {
   const root = makeTempDir();
+  // Valid JSONC tsconfig with comments, trailing commas, wildcard alias, and exact alias.
   writeFileSync(
     path.join(root, 'tsconfig.json'),
-    JSON.stringify({
-      compilerOptions: {
-        baseUrl: '.',
-        paths: { '@shared/*': ['src/shared/*'] },
-      },
-    }),
+    [
+      '{',
+      '  // comment',
+      '  "compilerOptions": {',
+      '    "baseUrl": ".",',
+      '    "paths": {',
+      '      "@shared/*": ["src/shared/*",],',
+      '      "utils": ["src/utils.ts",],',
+      '    },',
+      '  },',
+      '}',
+    ].join('\n'),
   );
   const contents = new Map<string, string>([
     ['src/shared/index.ts', 'export const retry = () => true;\n'],
     ['src/utils.ts', 'export const u = 1;\n'],
     ['lib/utils.ts', 'export const u = 2;\n'],
-    ['src/jobs/a.ts', 'import { retry } from "../shared";\nimport x from "utils";\n'],
-    ['src/jobs/b.ts', 'import { retry } from "../shared/index";\n'],
+    ['src/jobs/a.ts', 'import { retry } from "../shared";\nimport x from "utilsExtra";\n'],
+    ['src/jobs/b.ts', 'import { retry } from "../shared/index";\nimport u from "utils";\n'],
     ['src/jobs/c.ts', 'import { retry } from "@shared/index";\n'],
     ['pkg/core/helper.py', 'def run():\n    return 1\n'],
     ['pkg/core/worker.py', 'from .helper import run\n'],
@@ -166,11 +173,27 @@ test('countModuleReuse resolves relative, index, tsconfig aliases, and Python im
     contents,
     root,
   );
-  // Bare `import x from "utils"` must NOT credit src/utils.ts or lib/utils.ts.
+  // Exact alias "utils" matches ONLY "utils" (not "utilsExtra") and never credits lib/utils.ts.
   expect(reuse).toEqual([
     { file: 'src/shared/index.ts', importers: 3 },
     { file: 'pkg/core/helper.py', importers: 2 },
+    { file: 'src/utils.ts', importers: 1 },
   ]);
+});
+
+test('countModuleReuse ignores symlinked tsconfig.json', () => {
+  const root = makeTempDir();
+  const outside = makeTempDir();
+  writeFileSync(
+    path.join(outside, 'secret-tsconfig.json'),
+    JSON.stringify({ compilerOptions: { paths: { '@leak/*': ['src/*'] } } }),
+  );
+  symlinkSync(path.join(outside, 'secret-tsconfig.json'), path.join(root, 'tsconfig.json'));
+  const contents = new Map<string, string>([
+    ['src/core.ts', 'export const x = 1;\n'],
+    ['src/app.ts', 'import { x } from "@leak/core";\n'],
+  ]);
+  expect(countModuleReuse(['src/core.ts'], contents, root)).toEqual([]);
 });
 
 test('writeReportSafely creates mode 0600 files and refuses symlinks, overwrites, and .git writes', () => {
@@ -191,8 +214,13 @@ test('writeReportSafely creates mode 0600 files and refuses symlinks, overwrites
   expect(() => writeReportSafely(link, '{"overwrite":true}\n')).toThrow(/symlink/u);
   expect(readFileSync(target, 'utf-8')).toBe('keep');
 
-  // Refuses writing inside .git.
+  // Refuses writing inside .git directly or via a symlinked parent directory.
   expect(() => writeReportSafely(path.join(root, '.git/report.json'), '{}')).toThrow(/\.git/u);
+  const gitDir = path.join(root, '.git');
+  mkdirSync(gitDir, { recursive: true });
+  const parentLink = path.join(root, 'sneaky-parent');
+  symlinkSync(gitDir, parentLink);
+  expect(() => writeReportSafely(path.join(parentLink, 'report.json'), '{}')).toThrow(/\.git/u);
 });
 
 test('repo-evidence scanner and resume skills stay telemetry-free and offline', () => {

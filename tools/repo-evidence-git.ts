@@ -1,12 +1,17 @@
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
 
-import { isSecretPath } from '@tools/repo-evidence-patterns';
-import { countModuleReuse } from '@tools/repo-evidence-reuse';
+import { GIT_SECRET_EXCLUDES, isSecretPath } from '@tools/repo-evidence-patterns';
+import {
+  countModuleReuse,
+  readTargetRefCodeContents,
+  replayAuthorCreatedFiles,
+} from '@tools/repo-evidence-reuse';
 import type { ModuleReuse } from '@tools/repo-evidence-reuse';
 import {
   assertSafeGitArg,
   buildTargetLogIndex,
+  isMissingObjectError,
   resolveTargetRef,
   runGitOffline,
   verifyCommitShipped,
@@ -14,9 +19,10 @@ import {
 import type { CommitEvidence, ShippedContext } from '@tools/repo-evidence-shipped';
 
 /*
- * Local, strictly offline git authorship, surviving-file rename tracking,
- * module reuse, and corroborated shipped verification for
- * `tools/repo-evidence.ts`. Adapted from `austin-rt/resume-agent` (MIT).
+ * Local, strictly offline git authorship, surviving-file add/delete/rename
+ * tracking, release-branch-only module reuse, and corroborated shipped
+ * verification for `tools/repo-evidence.ts`. Adapted from
+ * `austin-rt/resume-agent` (MIT).
  */
 
 export type GitEvidenceOptions = {
@@ -50,6 +56,7 @@ export type GitEvidence = {
 };
 
 const TEST_PATH_PATTERN = /(?:^|\/)(?:__tests__|tests?|spec)\/|\.(?:test|spec)\.[^.]+$/iu;
+const COMMIT_MARKER = '__COMMIT__';
 
 function areaOf(relPath: string): string {
   const parts = relPath.split('/').filter(Boolean);
@@ -84,68 +91,52 @@ function collectSurvivingAuthorFiles(
   authorArgs: ReadonlyArray<string>,
   rangeArgs: ReadonlyArray<string>,
   survivingRepoPaths: ReadonlySet<string>,
-): Array<string> {
-  const pathArgs = relPrefix === '' ? [] : ['--', relPrefix];
-  const addedLog = runGitOffline(repoRoot, [
+): { readonly files: Array<string>; readonly missingObjects: number } {
+  const authorLog = runGitOffline(repoRoot, [
     'log',
     targetRef,
     '--no-merges',
     '-F',
     '--regexp-ignore-case',
-    '--diff-filter=A',
-    '--name-only',
-    '-z',
-    '--format=',
+    '--format=%H',
     ...authorArgs,
     ...rangeArgs,
-    ...pathArgs,
   ]);
-  const tracked = new Set(
-    (addedLog.ok ? addedLog.stdout.split('\u0000').filter(Boolean) : []).filter(
-      (file) => !isSecretPath(file),
-    ),
-  );
-  if (tracked.size === 0) {
-    return [];
+  if (!authorLog.ok) {
+    return { files: [], missingObjects: isMissingObjectError(authorLog.stderr) ? 1 : 0 };
+  }
+  const authorHashes = new Set(authorLog.stdout.split('\n').filter(Boolean));
+  if (authorHashes.size === 0) {
+    return { files: [], missingObjects: 0 };
   }
 
-  // Follow renames chronologically on targetRef so files created and later renamed survive.
-  const renameLog = runGitOffline(repoRoot, [
+  // Single chronological A/D/R pass with secret pathspecs excluded so git rename
+  // similarity checks never read secret blobs and deleted+recreated paths reset ownership.
+  const historyLog = runGitOffline(repoRoot, [
     'log',
     targetRef,
     '--reverse',
     '--no-merges',
-    '--diff-filter=R',
     '-M',
+    '--diff-filter=ADR',
     '--name-status',
     '-z',
-    '--format=',
+    `--format=${COMMIT_MARKER}%H`,
+    '--',
+    '.',
+    ...GIT_SECRET_EXCLUDES,
   ]);
-  if (renameLog.ok) {
-    const tokens = renameLog.stdout.split('\u0000');
-    for (let index = 0; index + 2 < tokens.length;) {
-      const status = tokens[index] ?? '';
-      if (status.startsWith('R')) {
-        const oldPath = tokens[index + 1] ?? '';
-        const newPath = tokens[index + 2] ?? '';
-        if (tracked.has(oldPath)) {
-          tracked.delete(oldPath);
-          if (!isSecretPath(newPath)) {
-            tracked.add(newPath);
-          }
-        }
-        index += 3;
-      } else {
-        index += 1;
-      }
-    }
+  if (!historyLog.ok) {
+    return { files: [], missingObjects: isMissingObjectError(historyLog.stderr) ? 1 : 0 };
   }
 
-  return [...tracked]
+  const tracked = replayAuthorCreatedFiles(historyLog.stdout, COMMIT_MARKER, authorHashes);
+  const files = [...tracked]
     .filter((file) => survivingRepoPaths.has(file))
     .map((file) => stripPrefix(file, relPrefix))
     .filter((file): file is string => file !== null)
     .toSorted();
+  return { files, missingObjects: 0 };
 }
 
 function collectTopAreas(
@@ -227,14 +218,11 @@ function collectAuthorDateSummary(
 }
 
 /**
- * Collects local git authorship, surviving created files (tracking renames),
- * tracked-only module reuse, and corroborated shipped verification.
+ * Collects local git authorship, surviving created files (tracking adds,
+ * deletes, and renames), release-branch-only module reuse, and corroborated
+ * shipped verification.
  */
-export function collectGitEvidence(
-  root: string,
-  options: GitEvidenceOptions,
-  fileContents: ReadonlyMap<string, string>,
-): GitEvidence | null {
+export function collectGitEvidence(root: string, options: GitEvidenceOptions): GitEvidence | null {
   if (options.authors.length === 0) {
     return null;
   }
@@ -254,7 +242,6 @@ export function collectGitEvidence(
     ...(options.until ? [`--until=${options.until}`] : []),
   ];
 
-  // Empty repositories have no refs at all; return an explicit empty report.
   const hasAnyRef =
     runGitOffline(repoRoot, ['for-each-ref', '--count=1', '--format=%(refname)']).stdout.trim() !==
     '';
@@ -318,30 +305,19 @@ export function collectGitEvidence(
     };
     commits = rawCommits.map((commit) => verifyCommitShipped(ctx, commit));
     ({ missingObjectsCount } = ctx);
-    if (missingObjectsCount > 0) {
-      shippedVerificationNote = `${String(missingObjectsCount)} git object read(s) were skipped because objects are missing locally (offline mode disables lazy fetch).`;
-    }
 
     const treeArgs = ['ls-tree', '-r', '-z', '--name-only', targetRef, ...pathArgs];
     const targetTree = runGitOffline(repoRoot, treeArgs);
+    if (!targetTree.ok && isMissingObjectError(targetTree.stderr)) {
+      missingObjectsCount += 1;
+    }
     const survivingRepoPaths = new Set(
       (targetTree.ok ? targetTree.stdout.split('\u0000').filter(Boolean) : []).filter(
         (file) => !isSecretPath(file),
       ),
     );
-    const trackedLocalPaths = new Set(
-      [...survivingRepoPaths]
-        .map((file) => stripPrefix(file, relPrefix))
-        .filter((file): file is string => file !== null),
-    );
-    const trackedFileContents = new Map<string, string>();
-    for (const [relPath, content] of fileContents) {
-      if (trackedLocalPaths.has(relPath)) {
-        trackedFileContents.set(relPath, content);
-      }
-    }
 
-    createdFilesSurviving = collectSurvivingAuthorFiles(
+    const surviving = collectSurvivingAuthorFiles(
       repoRoot,
       targetRef,
       relPrefix,
@@ -349,8 +325,24 @@ export function collectGitEvidence(
       rangeArgs,
       survivingRepoPaths,
     );
+    createdFilesSurviving = surviving.files;
+    missingObjectsCount += surviving.missingObjects;
+
     topAreas = collectTopAreas(repoRoot, targetRef, relPrefix, authorArgs, rangeArgs);
-    moduleReuse = countModuleReuse(createdFilesSurviving, trackedFileContents, root);
+    if (createdFilesSurviving.length > 0) {
+      const targetContents = readTargetRefCodeContents(
+        repoRoot,
+        targetRef,
+        relPrefix,
+        survivingRepoPaths,
+      );
+      missingObjectsCount += targetContents.missingObjects;
+      moduleReuse = countModuleReuse(createdFilesSurviving, targetContents.contents, root);
+    }
+
+    if (missingObjectsCount > 0) {
+      shippedVerificationNote = `${String(missingObjectsCount)} git object read(s) were skipped because objects are missing locally (offline mode disables lazy fetch).`;
+    }
   }
 
   const createdTestsSurviving = createdFilesSurviving.filter((file) =>

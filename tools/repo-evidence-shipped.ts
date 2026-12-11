@@ -83,8 +83,9 @@ export function runGitOffline(root: string, args: ReadonlyArray<string>): GitRes
 
 /**
  * Resolves the target release branch for shipped verification: explicit
- * `--branch`, else `origin/HEAD`, else `main`/`master`/`trunk`, else `null`
- * (never self-verifying an unknown feature branch against `HEAD`).
+ * `--branch`, else `origin/HEAD` (preferring the remote-tracking ref over a
+ * potentially ahead local branch), else local `main`/`master`/`trunk`, else
+ * `null` (never self-verifying an unknown feature branch against `HEAD`).
  */
 export function resolveTargetRef(root: string, requested?: string): string | null {
   assertSafeGitArg('branch', requested);
@@ -103,18 +104,18 @@ export function resolveTargetRef(root: string, requested?: string): string | nul
   ]);
   if (sym.ok) {
     const remoteRef = sym.stdout.trim();
+    if (
+      remoteRef !== '' &&
+      runGitOffline(root, ['rev-parse', '--verify', '--quiet', remoteRef]).ok
+    ) {
+      return remoteRef;
+    }
     const localName = remoteRef.replace(/^origin\//u, '');
     if (
       localName !== '' &&
       runGitOffline(root, ['rev-parse', '--verify', '--quiet', localName]).ok
     ) {
       return localName;
-    }
-    if (
-      remoteRef !== '' &&
-      runGitOffline(root, ['rev-parse', '--verify', '--quiet', remoteRef]).ok
-    ) {
-      return remoteRef;
     }
   }
   for (const candidate of ['main', 'master', 'trunk']) {
@@ -125,7 +126,7 @@ export function resolveTargetRef(root: string, requested?: string): string | nul
   return null;
 }
 
-function isMissingObjectError(stderr: string): boolean {
+export function isMissingObjectError(stderr: string): boolean {
   return /missing|bad object|unable to read|promisor|lazy/iu.test(stderr);
 }
 
@@ -240,16 +241,24 @@ function nonSecretCommitFiles(ctx: ShippedContext, hash: string): ReadonlyArray<
   return files;
 }
 
-function hasFileOverlap(
+function hasPostBaseFileOverlap(
   ctx: ShippedContext,
   commitFiles: ReadonlyArray<string>,
   candidateHashes: ReadonlyArray<string>,
+  mergeBase: string | null,
 ): boolean {
   if (commitFiles.length === 0) {
     return false;
   }
   const commitSet = new Set(commitFiles);
   for (const targetHash of candidateHashes) {
+    // Reject release commits that already predated the branch's merge-base.
+    if (
+      mergeBase !== null &&
+      runGitOffline(ctx.root, ['merge-base', '--is-ancestor', targetHash, mergeBase]).ok
+    ) {
+      continue;
+    }
     const targetFiles = nonSecretCommitFiles(ctx, targetHash);
     if (targetFiles.some((file) => commitSet.has(file))) {
       return true;
@@ -284,10 +293,12 @@ function newlyAddedLineSurvival(
   ctx: ShippedContext,
   hash: string,
   safeFiles: ReadonlyArray<string>,
+  mergeBase: string | null,
 ): boolean {
   if (safeFiles.length === 0) {
     return false;
   }
+  const literalPathspecs = safeFiles.map((file) => `:(literal)${file}`);
   const patch = runGitOffline(ctx.root, [
     'show',
     '--format=',
@@ -295,7 +306,7 @@ function newlyAddedLineSurvival(
     '--no-color',
     hash,
     '--',
-    ...safeFiles,
+    ...literalPathspecs,
   ]);
   if (!patch.ok) {
     if (isMissingObjectError(patch.stderr)) {
@@ -303,8 +314,6 @@ function newlyAddedLineSurvival(
     }
     return false;
   }
-  const mergeBaseRes = runGitOffline(ctx.root, ['merge-base', hash, ctx.targetRef]);
-  const mergeBase = mergeBaseRes.ok ? mergeBaseRes.stdout.trim() : null;
   const byFile = addedLinesFromPatch(patch.stdout);
 
   let novelTotal = 0;
@@ -347,10 +356,12 @@ export function verifyCommitShipped(
   }
 
   const safeFiles = nonSecretCommitFiles(ctx, commit.hash);
+  const mergeBaseRes = runGitOffline(ctx.root, ['merge-base', commit.hash, ctx.targetRef]);
+  const mergeBase = mergeBaseRes.ok ? mergeBaseRes.stdout.trim() : null;
   const subject = commit.subject.trim();
   if (isSubstantiveSubject(subject)) {
     const matches = ctx.targetIndex.subjectHashes.get(subject);
-    if (matches && hasFileOverlap(ctx, safeFiles, matches)) {
+    if (matches && hasPostBaseFileOverlap(ctx, safeFiles, matches, mergeBase)) {
       return { ...commit, shipped: true, shippedBy: 'subject' };
     }
   }
@@ -358,12 +369,12 @@ export function verifyCommitShipped(
   const keys = ticketKeysOf(subject);
   for (const key of keys) {
     const matches = ctx.targetIndex.ticketHashes.get(key);
-    if (matches && hasFileOverlap(ctx, safeFiles, matches)) {
+    if (matches && hasPostBaseFileOverlap(ctx, safeFiles, matches, mergeBase)) {
       return { ...commit, shipped: true, shippedBy: 'ticket' };
     }
   }
 
-  if (newlyAddedLineSurvival(ctx, commit.hash, safeFiles)) {
+  if (newlyAddedLineSurvival(ctx, commit.hash, safeFiles, mergeBase)) {
     return { ...commit, shipped: true, shippedBy: 'lines' };
   }
   return { ...commit, shipped: false, shippedBy: 'none' };

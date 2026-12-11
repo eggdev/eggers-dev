@@ -150,8 +150,6 @@ const SECRET_FILE_NAMES = new Set([
   '.npmrc',
   '.netrc',
   '.pypirc',
-  '.htpasswd',
-  '.pgpass',
   'credentials.json',
   'token.json',
   'kubeconfig',
@@ -162,9 +160,54 @@ const SECRET_FILE_NAMES = new Set([
 ]);
 
 const SECRET_FILE_PATTERNS: ReadonlyArray<RegExp> = [
+  /^\.(?:ht|pg)pass(?:wd)?$/u,
   /^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..+)?$/u,
   /^service[-_]?account.*\.json$/u,
   /(?:^|[-_.])(?:credentials?|secrets?)(?:[-_.]|$).*\.json$/u,
+];
+
+/** Negative git pathspecs preventing git rename/diff scans from opening secret blobs. */
+export const GIT_SECRET_EXCLUDES: ReadonlyArray<string> = [
+  ':(exclude).env',
+  ':(exclude)*/.env',
+  ':(exclude).env.*',
+  ':(exclude)*/.env.*',
+  ':(exclude).aws',
+  ':(exclude)*/.aws',
+  ':(exclude).docker',
+  ':(exclude)*/.docker',
+  ':(exclude).ssh',
+  ':(exclude)*/.ssh',
+  ':(exclude).gnupg',
+  ':(exclude)*/.gnupg',
+  ':(exclude).kube',
+  ':(exclude)*/.kube',
+  ':(exclude).azure',
+  ':(exclude)*/.azure',
+  ':(exclude).gcp',
+  ':(exclude)*/.gcp',
+  ':(exclude).secrets',
+  ':(exclude)*/.secrets',
+  ':(exclude)secrets',
+  ':(exclude)*/secrets',
+  ':(exclude).config/gcloud',
+  ':(exclude)*/.config/gcloud',
+  ':(exclude)*.pem',
+  ':(exclude)*.key',
+  ':(exclude)*.p12',
+  ':(exclude)*.pfx',
+  ':(exclude)*.jks',
+  ':(exclude)*.kdbx',
+  ':(exclude)*.gpg',
+  ':(exclude)*.asc',
+  ':(exclude).npmrc',
+  ':(exclude)*/.npmrc',
+  ':(exclude).netrc',
+  ':(exclude)*/.netrc',
+  ':(exclude)credentials.json',
+  ':(exclude)*/credentials.json',
+  ':(exclude)token.json',
+  ':(exclude)*/token.json',
 ];
 
 const SECRET_EXTS = new Set(['.pem', '.key', '.p12', '.pfx', '.jks', '.kdbx', '.gpg', '.asc']);
