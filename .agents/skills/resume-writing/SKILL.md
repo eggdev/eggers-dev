@@ -29,7 +29,7 @@ description: Write effective resume bullets and content. Use when writing, rewri
 **Quantification:**
 
 - Raw numbers without context feel hollow. Always anchor with a denominator, percentage, or timeframe. Amateur: "Grew user base by 50,000." Elite: "Grew user base by 50,000 (40% YoY increase) within 6 months, outpacing the annual growth target by 15%."
-- Attach a number to every noun: not "a team" but "a 12-person cross-functional team," not "a budget" but "a $2.5M annual operating budget."
+- Attach a number to a noun when the bank or source supplies one: prefer "a 12-person cross-functional team" or "a $2.5M annual operating budget" over vague nouns when those figures are documented, and never invent a number that is not in the source.
 - Numbers provide context, context removes hiring risk.
 
 **Word choice (ATS data, 10k+ scans):** Generic buzzwords actively hurt because ATS systems score them low and recruiters pattern-match them as filler.
@@ -43,7 +43,7 @@ description: Write effective resume bullets and content. Use when writing, rewri
 
 **Tailoring:**
 
-- Job title match alone yields 10.6x higher interview rate. Mirror the exact job title, required skills, and keywords from the JD.
+- Job title match yields 10.6x higher interview rate. Mirror the posting's required skills and keywords where the bank supports them, and align standard titles only where they truthfully match the owner's actual role—never claim an unearned target title.
 - Emphasize the part of a cross-functional project relevant to the target role, not every discipline.
 - Weave hard skills into achievement bullets where you used them, not into a Skills dump at the bottom. Amateur: "Built a data pipeline to process transactions" (Python listed separately in Skills). Elite: "Architected a real-time data pipeline using Python and Apache Kafka, processing 2M+ daily transactions with zero latency." ATS parsers and technical hiring managers both reward contextual application over keyword lists.
 

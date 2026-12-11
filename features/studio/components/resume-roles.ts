@@ -82,10 +82,11 @@ export type ResumeContactItem = {
   readonly href?: string;
 };
 
-/** Normalizes a phone string into a `tel:` target when it has digits, preserving a leading `+`. */
+/** Normalizes a phone string into a `tel:` target when it has digits, preserving a leading `+` and dropping extensions. */
 function telHref(phone: string): string | undefined {
   const trimmed = phone.trim();
-  const digits = trimmed.replaceAll(/[^\d]/gu, '');
+  const base = trimmed.replace(/\s*(?:ext\.?|x)\s*\d.*$/iu, '');
+  const digits = base.replaceAll(/[^\d]/gu, '');
   if (!digits) {
     return undefined;
   }
@@ -98,7 +99,8 @@ export function webHref(url: string): string | undefined {
   if (!trimmed) {
     return undefined;
   }
-  const candidate = /^https?:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const hasScheme = /^[a-z][a-z\d+.-]*:/iu.test(trimmed);
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : undefined;
@@ -107,12 +109,17 @@ export function webHref(url: string): string | undefined {
   }
 }
 
+/** Encodes URI-reserved characters (`?`, `#`, spaces) in an email address for `mailto:` links. */
+function mailtoHref(email: string): string {
+  return `mailto:${encodeURIComponent(email).replaceAll('%40', '@')}`;
+}
+
 /** The name and the contact details from the profile: email, phone, place, then each link. */
 export function headerOf(profile: Profile | undefined) {
   const contactItems: Array<ResumeContactItem> = [];
   const email = (profile?.email ?? '').trim();
   if (email) {
-    contactItems.push({ kind: 'email', label: email, href: `mailto:${email}` });
+    contactItems.push({ kind: 'email', label: email, href: mailtoHref(email) });
   }
   const rawPhone = (profile?.phone ?? '').trim();
   if (rawPhone) {

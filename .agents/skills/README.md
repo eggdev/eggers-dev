@@ -19,8 +19,8 @@ global skills or other repositories when maintaining this suite.
 - [big-org-recruiter](./big-org-recruiter/SKILL.md): judge a resume, story or job fit by the
   hiring guidance of Google, Amazon, Meta, Apple, Netflix, Stripe and Microsoft, cited by page.
 - [resume-writing](./resume-writing/SKILL.md): research-backed resume bullet composition,
-  word choice, keyword placement and structure rules (from `resumx/skills`, scoped to Eggers.dev Hard Invariant 4).
+  word choice, keyword placement and structure rules (from `resumx/skills`, MIT licensed — see [LICENSE](./resume-writing/LICENSE), scoped to Eggers.dev Hard Invariant 4).
 - [resumx](./resumx/SKILL.md): Resumx Markdown-to-PDF/HTML/DOCX resume syntax, views,
-  tags, auto-fit pagination and CLI usage (from `resumx/skills`).
+  tags, auto-fit pagination and CLI usage (from `resumx/skills`, MIT licensed — see [LICENSE](./resumx/LICENSE)).
 
 Copying these skills does not activate a background workflow.

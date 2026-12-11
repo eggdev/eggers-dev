@@ -308,16 +308,16 @@ Links to these domains automatically show icons:
 resumx init
 
 # Build all formats (PDF, HTML, Word)
-resumx resume.md --all
+resumx resume.md --format pdf,html,docx
 
 # Build PDF only (default output)
-resumx resume.md --pdf
+resumx resume.md --format pdf
 
 # Build HTML only
-resumx resume.md --html
+resumx resume.md --format html
 
 # Build DOCX document only
-resumx resume.md --docx
+resumx resume.md --format docx
 
 # Custom CSS file
 resumx resume.md --css my-styles.css

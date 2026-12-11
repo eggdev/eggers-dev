@@ -8,6 +8,7 @@ import {
 } from '@features/studio/components/resume-export';
 import type { ResumeSources } from '@features/studio/components/resume-export';
 import { resumeResumx } from '@features/studio/components/resume-export-resumx';
+import { headerOf } from '@features/studio/components/resume-roles';
 import { skillsOf } from '@features/studio/components/resume-skills';
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { bankTree } from '@repo/bank/contract/tree';
@@ -171,7 +172,7 @@ test('resumeResumx writes valid Resumx Markdown with auto-icon links, inline col
   );
   // Experience uses Resumx `||` inline columns, escapes literal `||` in bullets, and keeps zero-bullet roles without empty bullets.
   expect(md).toContain(
-    '## Experience\n\n### Quillfeather Systems, Inc. || Mar 2022 – Present\n\n_Staff Engineer_ || St. Louis, MO\n\n- Built A \\|| B failover router in TypeScript for 1M+ users.',
+    '## Experience\n\n### Quillfeather Systems, Inc. || Mar 2022 – Present\n\n_Staff Engineer_ || St. Louis, MO\n\n- Built A \\|\\| B failover router in TypeScript for 1M+ users.',
   );
   expect(md).toContain('### Brindlewood Maps || Jan 2019 – Feb 2022\n\n_Engineer_ || Remote');
   expect(md).not.toContain('_Engineer_ || Remote\n\n-');
@@ -235,4 +236,65 @@ test('resumeResumx selects pages: 2 for a full multi-role resume and handles sta
   expect(md.startsWith('---\npages: 2\n---\n\n')).toBe(true);
   expect(md).toContain('### Researcher || Jan 2018 – Dec 2018');
   expect(md).not.toContain('_Researcher_');
+});
+
+test('resumeResumx escapes Markdown/Resumx syntax, preserves detail-only fallbacks, encodes mailto/tel/ftp safely, and keeps year-like issuers out of dates', () => {
+  const unsafeUrl = `${'java'}script:alert(1)`;
+  const header = headerOf({
+    ...emptyProfile(at),
+    name: 'Ada Example',
+    email: 'ada?ops#1@example.org',
+    phone: '+1 555-0100 ext. 9',
+    links: [
+      { label: 'FTP', url: 'ftp://example.org/a' },
+      { label: 'JS', url: unsafeUrl },
+    ],
+  });
+  expect(header.contactItems).toEqual([
+    {
+      kind: 'email',
+      label: 'ada?ops#1@example.org',
+      href: 'mailto:ada%3Fops%231@example.org',
+    },
+    { kind: 'phone', label: '+1 555-0100 ext. 9', href: 'tel:+15550100' },
+    { kind: 'link', label: 'ftp://example.org/a' },
+    { kind: 'link', label: unsafeUrl },
+  ]);
+
+  const md = resumeResumx({
+    ...header,
+    summary: ['Reviewed {{ template }} examples with > 95% pass rate.'],
+    experience: [
+      {
+        title: 'Engineer',
+        detail: 'Acme | Remote | 2021',
+        bullets: ['> 95% of tasks passed', '# Issue triage', 'Reviewed {{ template }} examples'],
+      },
+    ],
+    projects: [{ name: 'Toolkit', detail: 'Creator | 2024', bullets: ['--- separator check'] }],
+    education: [{ school: 'State University', detail: 'B.S. | 2018' }],
+    certifications: ['Cloud Cert | 2024 Advisory Group'],
+    certificationItems: [{ name: 'Cloud Cert', issuer: '2024 Advisory Group', year: '' }],
+    skills: [{ label: ': System', names: ['C++', 'A || B'] }],
+  });
+
+  // Email encodes ? and #, phone drops ext. 9, ftp/javascript stay plain text.
+  expect(md).toContain('[ada?ops#1@example.org](mailto:ada%3Fops%231@example.org)');
+  expect(md).toContain('[+1 555-0100 ext. 9](tel:+15550100)');
+  expect(md).not.toContain('](ftp://');
+  expect(md).not.toContain('](https://ftp');
+  expect(md).not.toContain(`](${'java'}script:`);
+  // Markdown/Resumx syntax in owner prose is escaped verbatim.
+  expect(md).toContain('- \\> 95% of tasks passed');
+  expect(md).toContain('- \\# Issue triage');
+  expect(md).toContain('- Reviewed \\{\\{ template \\}\\} examples');
+  expect(md).toContain('- \\--- separator check');
+  expect(md).toContain('\\: System\n: C++, A \\|\\| B');
+  // Detail-only fallbacks are preserved across Experience, Projects, and Education.
+  expect(md).toContain('### Engineer\n\n_Acme \\| Remote \\| 2021_');
+  expect(md).toContain('### Toolkit\n\n_Creator \\| 2024_');
+  expect(md).toContain('### State University\n\n_B.S. \\| 2018_');
+  // Structured certification keeps "2024 Advisory Group" as issuer, not a right-aligned date.
+  expect(md).toContain('### Cloud Cert — 2024 Advisory Group');
+  expect(md).not.toContain('|| 2024 Advisory Group');
 });

@@ -231,6 +231,11 @@ export type ResumeDocument = {
     readonly detail: string;
   }>;
   readonly certifications: ReadonlyArray<string>;
+  readonly certificationItems?: ReadonlyArray<{
+    readonly name: string;
+    readonly issuer: string;
+    readonly year: string;
+  }>;
   readonly skills: ReadonlyArray<SkillGroup>;
 };
 
@@ -261,19 +266,25 @@ function educationOf(education: ReadonlyArray<Education>): ResumeDocument['educa
     });
 }
 
-/** The certifications of the resume, the latest year first, each as "Name | Issuer | Year". */
-function certificationsOf(
+/** The certifications of the resume, the latest year first, as structured fields. */
+function certificationItemsOf(
   certifications: ReadonlyArray<Certification>,
-): ResumeDocument['certifications'] {
+): NonNullable<ResumeDocument['certificationItems']> {
   return certifications
     .filter((item) => item.name.trim() !== '')
     .toSorted((a, b) => b.year.localeCompare(a.year))
-    .map((item) =>
-      [item.name, item.issuer, item.year]
-        .map((value) => value.trim())
-        .filter(Boolean)
-        .join(' | '),
-    );
+    .map((item) => ({
+      name: item.name.trim(),
+      issuer: item.issuer.trim(),
+      year: item.year.trim(),
+    }));
+}
+
+/** The certifications of the resume, the latest year first, each as "Name | Issuer | Year". */
+function certificationsOf(
+  items: NonNullable<ResumeDocument['certificationItems']>,
+): ResumeDocument['certifications'] {
+  return items.map((item) => [item.name, item.issuer, item.year].filter(Boolean).join(' | '));
 }
 
 const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) => line.text);
@@ -285,6 +296,7 @@ export function resumeDocumentOf(
   skills: ReadonlyArray<ResumeSkill>,
   credentials: Credentials,
 ): ResumeDocument {
+  const certificationItems = certificationItemsOf(credentials.certifications);
   return {
     ...headerOf(profile),
     summary: bullets(sections.summary),
@@ -306,7 +318,8 @@ export function resumeDocumentOf(
       bullets: bullets(entries),
     })),
     education: educationOf(credentials.education),
-    certifications: certificationsOf(credentials.certifications),
+    certifications: certificationsOf(certificationItems),
+    certificationItems,
     skills: skillGroupsOf(skills),
   };
 }
