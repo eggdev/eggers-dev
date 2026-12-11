@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -181,6 +182,19 @@ test('countModuleReuse resolves relative, index, JSONC tsconfig aliases, and Pyt
   ]);
 });
 
+test('countModuleReuse preserves quoted comma and bracket in a JSONC alias target', () => {
+  const root = makeTempDir();
+  writeFileSync(
+    path.join(root, 'tsconfig.json'),
+    '{"compilerOptions": {"paths": {"@tool": ["dir,]/tool.ts",],},},}',
+  );
+  const contents = new Map([['app.ts', 'import { tool } from "@tool";\n']]);
+  expect(countModuleReuse(['dir,]/tool.ts'], contents, root)).toEqual([
+    { file: 'dir,]/tool.ts', importers: 1 },
+  ]);
+  expect(countModuleReuse(['dir,]/tool.ts'], contents, root, [])).toEqual([]);
+});
+
 test('countModuleReuse ignores symlinked tsconfig.json', () => {
   const root = makeTempDir();
   const outside = makeTempDir();
@@ -198,7 +212,7 @@ test('countModuleReuse ignores symlinked tsconfig.json', () => {
 
 test('writeReportSafely creates mode 0600 files and refuses symlinks, overwrites, and .git writes', () => {
   const root = makeTempDir();
-  const report = path.join(root, 'out.json');
+  const report = path.join(root, 'output/nested/out.json');
   writeReportSafely(report, '{"ok":true}\n');
   expect(readFileSync(report, 'utf-8')).toBe('{"ok":true}\n');
   expect(statSync(report).mode & 0o777).toBe(0o600);
@@ -221,6 +235,10 @@ test('writeReportSafely creates mode 0600 files and refuses symlinks, overwrites
   const parentLink = path.join(root, 'sneaky-parent');
   symlinkSync(gitDir, parentLink);
   expect(() => writeReportSafely(path.join(parentLink, 'report.json'), '{}')).toThrow(/\.git/u);
+  expect(() => writeReportSafely(path.join(parentLink, 'nested/deeper/report.json'), '{}')).toThrow(
+    'Refusing to write output inside a .git directory.',
+  );
+  expect(existsSync(path.join(gitDir, 'nested'))).toBe(false);
 });
 
 test('repo-evidence scanner and resume skills stay telemetry-free and offline', () => {

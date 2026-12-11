@@ -147,8 +147,17 @@ export function writeReportSafely(outputPath: string, content: string): string {
     throw new Error('Refusing to write output inside a .git directory.');
   }
   const parentDir = path.dirname(resolved);
-  mkdirSync(parentDir, { recursive: true });
-  const realParent = realpathSync(parentDir);
+  let existingAncestor = parentDir;
+  while (!existsSync(existingAncestor)) {
+    existingAncestor = path.dirname(existingAncestor);
+  }
+  const realAncestor = realpathSync(existingAncestor);
+  if (realAncestor.split(path.sep).includes('.git')) {
+    throw new Error('Refusing to write output inside a .git directory.');
+  }
+  const destinationDir = path.join(realAncestor, path.relative(existingAncestor, parentDir));
+  mkdirSync(destinationDir, { recursive: true });
+  const realParent = realpathSync(destinationDir);
   if (realParent.split(path.sep).includes('.git')) {
     throw new Error('Refusing to write output inside a .git directory.');
   }

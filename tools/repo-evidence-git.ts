@@ -151,6 +151,7 @@ function collectTopAreas(
     'log',
     targetRef,
     '--no-merges',
+    '--no-renames',
     '-F',
     '--regexp-ignore-case',
     '--name-only',
@@ -337,7 +338,12 @@ export function collectGitEvidence(root: string, options: GitEvidenceOptions): G
         survivingRepoPaths,
       );
       missingObjectsCount += targetContents.missingObjects;
-      moduleReuse = countModuleReuse(createdFilesSurviving, targetContents.contents, root);
+      moduleReuse = countModuleReuse(
+        createdFilesSurviving,
+        targetContents.contents,
+        undefined,
+        targetContents.tsconfigTexts,
+      );
     }
 
     if (missingObjectsCount > 0) {

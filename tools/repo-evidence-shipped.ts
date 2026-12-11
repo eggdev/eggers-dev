@@ -247,16 +247,13 @@ function hasPostBaseFileOverlap(
   candidateHashes: ReadonlyArray<string>,
   mergeBase: string | null,
 ): boolean {
-  if (commitFiles.length === 0) {
+  if (commitFiles.length === 0 || mergeBase === null) {
     return false;
   }
   const commitSet = new Set(commitFiles);
   for (const targetHash of candidateHashes) {
     // Reject release commits that already predated the branch's merge-base.
-    if (
-      mergeBase !== null &&
-      runGitOffline(ctx.root, ['merge-base', '--is-ancestor', targetHash, mergeBase]).ok
-    ) {
+    if (runGitOffline(ctx.root, ['merge-base', '--is-ancestor', targetHash, mergeBase]).ok) {
       continue;
     }
     const targetFiles = nonSecretCommitFiles(ctx, targetHash);

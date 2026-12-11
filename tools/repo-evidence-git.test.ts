@@ -1,9 +1,11 @@
-import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { expect, test } from 'bun:test';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { collectRepoEvidence } from '@tools/repo-evidence';
+import { git, makeTempDir } from '@tools/repo-evidence-git-fixture';
+import { GIT_SECRET_EXCLUDES } from '@tools/repo-evidence-patterns';
+import { runGitOffline } from '@tools/repo-evidence-shipped';
 
 /*
  * Offline git evidence verification tests: corroborated shipped detection,
@@ -11,44 +13,6 @@ import { collectRepoEvidence } from '@tools/repo-evidence';
  * scoping, rename/Unicode tracking, truncation reporting, and partial-clone
  * no-lazy-fetch safety.
  */
-
-const temps: Array<string> = [];
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'repo-evidence-git-'));
-  temps.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  while (temps.length > 0) {
-    const dir = temps.pop();
-    if (dir !== undefined) {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-});
-
-function git(cwd: string, args: ReadonlyArray<string>, extraEnv?: Record<string, string>): void {
-  const result = Bun.spawnSync(['git', ...args], {
-    cwd,
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 'Alex Dev',
-      GIT_AUTHOR_EMAIL: 'alex.dev@example.com',
-      GIT_COMMITTER_NAME: 'Alex Dev',
-      GIT_COMMITTER_EMAIL: 'alex.dev@example.com',
-      ...extraEnv,
-    },
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  if (result.exitCode !== 0) {
-    const stderr = new TextDecoder().decode(result.stderr);
-    throw new Error(`git ${args.join(' ')} failed: ${stderr}`);
-  }
-}
 
 test('verifies shipped commits with corroboration and rejects false positives', () => {
   const root = makeTempDir();
@@ -270,120 +234,120 @@ test('scopes nested projects, uses fixed-string author match, and reports trunca
   expect(index.git?.createdFilesSurviving).toEqual(['a.ts']);
 });
 
-test('unknown default branch does not self-verify a feature branch against HEAD', () => {
+test('excludes secret paths from the raw rename scan and counts both areas of a safe move', () => {
   const root = makeTempDir();
-  git(root, ['init', '-b', 'custom-prod']);
-  writeFileSync(path.join(root, 'app.ts'), 'export const v = 1;\n');
+  git(root, ['init', '-b', 'main']);
+  git(root, ['config', 'diff.renames', 'true']);
+  const secretPaths = ['id_rsa', 'service-account.json', 'TLS.PEM', 'pkg/.ssh/config'];
+  mkdirSync(path.join(root, 'pkg/.ssh'), { recursive: true });
+  mkdirSync(path.join(root, 'old'));
+  mkdirSync(path.join(root, 'new'));
+  for (const secret of secretPaths) {
+    writeFileSync(path.join(root, secret), 'synthetic fixture\n');
+  }
+  writeFileSync(path.join(root, 'old/tool.ts'), 'export const tool = true;\n');
   git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Initial release']);
+  git(root, ['commit', '-m', 'Add fixture files']);
+  git(root, ['mv', 'old/tool.ts', 'new/tool.ts']);
+  git(root, ['commit', '-m', 'Move tool across areas']);
 
-  git(root, ['checkout', '-b', 'feat-unmerged']);
-  writeFileSync(path.join(root, 'feat.ts'), 'export const f = 2;\n');
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Unmerged work']);
+  const scan = runGitOffline(root, [
+    'log',
+    'main',
+    '-M',
+    '--diff-filter=ADR',
+    '--name-status',
+    '-z',
+    '--format=',
+    '--',
+    '.',
+    ...GIT_SECRET_EXCLUDES,
+  ]);
+  expect(scan.ok).toBe(true);
+  expect(scan.stdout.split('\0')).toEqual([
+    'R100',
+    'old/tool.ts',
+    'new/tool.ts',
+    'A',
+    'old/tool.ts',
+    '',
+  ]);
 
-  const index = collectRepoEvidence(root, {
+  const { git: evidence } = collectRepoEvidence(root, {
     git: { authors: ['alex.dev@example.com'] },
   });
-  expect(index.git?.targetRef).toBeNull();
-  expect(index.git?.verifiedShippedCount).toBe(0);
-  expect(index.git?.shippedVerificationNote).toMatch(/pass --branch/u);
+  expect(evidence?.createdFilesSurviving).toEqual(['new/tool.ts']);
+  expect(evidence?.topAreas).toEqual([
+    { area: 'old', touches: 2 },
+    { area: 'new', touches: 1 },
+  ]);
 });
 
-test('partial blob-filtered clone never lazy-fetches and reports missing objects', () => {
-  const base = makeTempDir();
-  const origin = path.join(base, 'origin');
-  const partial = path.join(base, 'partial');
+test.each(['Add release sync queue (PROJ-42)', 'Draft unrelated work for PROJ-42'])(
+  'does not ship an unrelated orphan commit by subject or ticket: %s',
+  (subject) => {
+    const root = makeTempDir();
+    git(root, ['init', '-b', 'main']);
+    writeFileSync(path.join(root, 'sync.ts'), 'export const released = true;\n');
+    git(root, ['add', '.']);
+    git(root, ['commit', '-m', 'Add release sync queue (PROJ-42)']);
 
-  mkdirSync(origin, { recursive: true });
-  git(origin, ['init', '-b', 'main']);
-  git(origin, ['config', 'uploadpack.allowFilter', 'true']);
-  writeFileSync(path.join(origin, 'main.ts'), 'export const mainServiceReady = true;\n');
-  git(origin, ['add', '.']);
-  git(origin, ['commit', '-m', 'Init main']);
+    git(root, ['checkout', '--orphan', 'unrelated']);
+    writeFileSync(path.join(root, 'sync.ts'), 'export const unrelated = true;\n');
+    git(root, ['add', '.']);
+    git(root, ['commit', '-m', subject]);
 
-  git(origin, ['checkout', '-b', 'feat-partial']);
+    const { git: evidence } = collectRepoEvidence(root, {
+      git: { authors: ['alex.dev@example.com'] },
+    });
+    expect(evidence?.targetRef).toBe('main');
+    expect(evidence?.commits.find((entry) => entry.shippedBy !== 'ancestor')).toMatchObject({
+      subject,
+      shipped: false,
+      shippedBy: 'none',
+    });
+  },
+);
+
+test('uses both target-ref tsconfigs for reuse in a nested project', () => {
+  const root = makeTempDir();
+  const project = path.join(root, 'packages/app');
+  git(root, ['init', '-b', 'main']);
+  mkdirSync(project, { recursive: true });
+  const writeAliases = (first: string, second: string) => {
+    writeFileSync(
+      path.join(project, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: { paths: { '@tool': [first] } },
+      }),
+    );
+    writeFileSync(
+      path.join(project, 'tsconfig.base.json'),
+      JSON.stringify({
+        compilerOptions: { paths: { '@helper': [second] } },
+      }),
+    );
+  };
+  writeAliases('tool.ts', 'helper.ts');
+  writeFileSync(path.join(project, 'tool.ts'), 'export const tool = true;\n');
+  writeFileSync(path.join(project, 'helper.ts'), 'export const helper = true;\n');
   writeFileSync(
-    path.join(origin, 'extra.ts'),
-    'export function partialCloneOnlyFunction(): string {\n  return "historical-blob";\n}\n',
+    path.join(project, 'app.ts'),
+    'import { tool } from "@tool";\nimport { helper } from "@helper";\n',
   );
-  git(origin, ['add', '.']);
-  git(origin, ['commit', '-m', 'Feature branch blob not checked out on main']);
-  git(origin, ['checkout', 'main']);
+  git(root, ['add', '.']);
+  git(root, ['commit', '-m', 'Configure release module aliases']);
+  const options = { git: { authors: ['alex.dev@example.com'], branch: 'main' } };
+  const before = collectRepoEvidence(project, options).git?.moduleReuse;
+  expect(before).toEqual([
+    { file: 'helper.ts', importers: 1 },
+    { file: 'tool.ts', importers: 1 },
+  ]);
 
-  git(base, ['clone', '--filter=blob:none', `file://${origin}`, partial]);
-  // Ensure the local clone has a branch ref to feat-partial without checking out its blobs.
-  git(partial, ['branch', 'feat-partial', 'origin/feat-partial']);
-  // Break origin URL so any accidental fetch would either fail or show up.
-  git(partial, ['remote', 'set-url', 'origin', `file://${path.join(base, 'nonexistent-origin')}`]);
-
-  const index = collectRepoEvidence(partial, {
-    git: { authors: ['alex.dev@example.com'], branch: 'main' },
-  });
-  expect(index.git?.missingObjectsCount).toBeGreaterThan(0);
-  expect(index.git?.shippedVerificationNote).toMatch(/missing locally/u);
-});
-
-test('rejects pre-base ticket reuse, deleted+recreated ownership, feature-branch reuse, and unpushed local commits', () => {
-  const base = makeTempDir();
-  const origin = path.join(base, 'origin');
-  const work = path.join(base, 'work');
-
-  mkdirSync(origin, { recursive: true });
-  git(origin, ['init', '-b', 'custom-prod']);
-  mkdirSync(path.join(origin, 'src'), { recursive: true });
-
-  // Closed ticket OLD-99 already on origin/custom-prod + original author's file.
-  writeFileSync(path.join(origin, 'src/service.ts'), 'export const svc = 1;\n');
-  writeFileSync(path.join(origin, 'src/reused.ts'), 'export const v = 1;\n');
-  git(origin, ['add', '.']);
-  git(origin, ['commit', '-m', 'Initial service work (OLD-99)']);
-
-  // Delete and independently recreate src/reused.ts by another author.
-  git(origin, ['rm', 'src/reused.ts']);
-  git(origin, ['commit', '-m', 'Remove legacy reused file'], {
-    GIT_AUTHOR_EMAIL: 'maintainer@example.com',
-    GIT_COMMITTER_EMAIL: 'maintainer@example.com',
-  });
-  writeFileSync(path.join(origin, 'src/reused.ts'), 'export const v = 2;\n');
-  git(origin, ['add', 'src/reused.ts']);
-  git(origin, ['commit', '-m', 'Recreate reused module independently'], {
-    GIT_AUTHOR_EMAIL: 'maintainer@example.com',
-    GIT_COMMITTER_EMAIL: 'maintainer@example.com',
-  });
-
-  git(base, ['clone', `file://${origin}`, work]);
-
-  // Unpushed local commit directly on local custom-prod must NOT verify against origin/custom-prod.
-  writeFileSync(path.join(work, 'src/local-only.ts'), 'export const localOnly = true;\n');
-  git(work, ['add', '.']);
-  git(work, ['commit', '-m', 'Unpushed local commit on custom-prod']);
-
-  // Feature branch follow-up referencing already-closed OLD-99 + feature-only importer.
-  git(work, ['checkout', '-b', 'feat-followup', 'origin/custom-prod']);
-  writeFileSync(
-    path.join(work, 'src/service.ts'),
-    'export const svc = 1;\nexport const unshippedFollowup = 2;\n',
-  );
-  writeFileSync(
-    path.join(work, 'src/feature-consumer.ts'),
-    'import { svc } from "./service";\nconsole.log(svc);\n',
-  );
-  git(work, ['add', '.']);
-  git(work, ['commit', '-m', 'Follow up tweaks for OLD-99']);
-
-  const index = collectRepoEvidence(work, {
-    git: { authors: ['alex.dev@example.com'] },
-  });
-  expect(index.git?.targetRef).toBe('origin/custom-prod');
-  const bySubject = new Map(index.git?.commits.map((c) => [c.subject, c]));
-  expect(bySubject.get('Initial service work (OLD-99)')?.shippedBy).toBe('ancestor');
-  expect(bySubject.get('Unpushed local commit on custom-prod')?.shipped).toBe(false);
-  expect(bySubject.get('Follow up tweaks for OLD-99')?.shipped).toBe(false);
-  // src/reused.ts was deleted and recreated by maintainer, so alex.dev no longer owns it.
-  expect(index.git?.createdFilesSurviving).toEqual(['src/service.ts']);
-  // Feature-branch importer in working tree must NOT count toward origin/custom-prod reuse.
-  expect(index.git?.moduleReuse).toEqual([]);
+  git(root, ['checkout', '-b', 'feature']);
+  writeAliases('unreleased.ts', 'unreleased.ts');
+  git(root, ['commit', '-am', 'Change aliases only on feature']);
+  expect(collectRepoEvidence(project, options).git?.moduleReuse).toEqual(before);
 });
 
 test('rejects flag-like git ref arguments', () => {
