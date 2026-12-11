@@ -183,6 +183,11 @@ export default function Layout() {
       null,
     );
   }
+  // Development-only design proposals draw their own shell and use sample data,
+  // so they render without the outer app bar or sync provider.
+  if (import.meta.env.DEV && pathname.startsWith('/proposals/')) {
+    return rootHtml(<Slot />, productName);
+  }
   const studio = isStudio(pathname);
   return rootHtml(<StudioRoot bar={!studio} />, studio ? 'Studio' : productName);
 }
