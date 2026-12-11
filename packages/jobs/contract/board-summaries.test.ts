@@ -51,3 +51,58 @@ test('summarizeOpenings counts active SWE roles, excludes expired postings, and 
     checkedAt: '2026-12-10T12:00:00.000Z',
   });
 });
+
+test('summarizeOpenings classifies standalone role prefixes and hardware/domain qualifiers accurately', () => {
+  const cases = [
+    {
+      title: 'Intern, Backend Engineer',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Manager, Developer Experience',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Director, Site Reliability Engineering',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Software Engineer, Manufacturing Test Engineering',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Director of Engineering, Hardware Design',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Director, Engineering, Hardware Design',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+  ];
+
+  for (const item of cases) {
+    const summary = summarizeOpenings(
+      'ashby:fernwick',
+      'https://jobs.ashbyhq.com/fernwick',
+      [
+        {
+          title: item.title,
+          department: 'Engineering',
+          workplace: 'Remote',
+          postedAt: '2026-12-08T10:00:00Z',
+        },
+      ],
+      '2026-12-10T12:00:00.000Z',
+      now,
+    );
+    expect(summary.totalOpenings).toBe(1);
+    expect(summary.sweOpenings).toBe(item.expectedSwe);
+    expect(summary.newestSweAt).toBe(item.expectedNewestSweAt);
+  }
+});
