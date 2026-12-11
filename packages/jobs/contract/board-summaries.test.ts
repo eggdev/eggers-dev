@@ -99,6 +99,26 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
       expectedSwe: 0,
       expectedNewestSweAt: '',
     },
+    {
+      title: 'Talent Acquisition Manager/Software Engineering',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Talent Acquisition Manager-Software Engineering',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Marketing Manager/Software Engineering',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Marketing Manager-Software Engineering',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
   ];
 
   for (const item of cases) {

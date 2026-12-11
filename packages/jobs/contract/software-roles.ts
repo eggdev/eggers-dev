@@ -5,10 +5,10 @@
  */
 
 const explicitSoftwareTitle =
-  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|software (?:engineering|development) (?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?:\/|-| of | in | )(?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer(?:ing)?|developer|architect|programmer|lead|intern|manager|director)|(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|intern|fellow|apprentice|co-?op|manager|director|head|vp)(?:\/|-| )(?:front[- ]?end|back[- ]?end|full[- ]?stack)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer(?:ing)?|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer (?:experience|relations|advocate|tools)|release engineer|build engineer)\b/iu;
+  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|software (?:engineering|development) (?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer(?:ing)?|developer|architect|programmer|lead|intern|manager|director)|(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|intern|fellow|apprentice|co-?op|manager|director|head|vp) (?:front[- ]?end|back[- ]?end|full[- ]?stack)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer(?:ing)?|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer (?:experience|relations|advocate|tools)|release engineer|build engineer)\b/iu;
 
 const domainSensitiveEngineeringTitle =
-  /\b(?:platform engineer|infrastructure engineer|systems? (?:engineer|developer|programmer)|security engineer|embedded (?:engineer|systems)|founding (?:engineer|developer)|qa (?:automation )?engineer|test (?:automation )?engineer|engineering (?:manager|director|lead)|(?:director|vp|vice president|svp|evp|head|manager)(?:\/|-| of | )engineering|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?:\/|-| of | in | )(?:platform|infrastructure|systems?|security|qa|test|embedded) engineering|tech(?:nical)? lead)\b/iu;
+  /\b(?:platform engineer|infrastructure engineer|systems? (?:engineer|developer|programmer)|security engineer|embedded (?:engineer|systems)|founding (?:engineer|developer)|qa (?:automation )?engineer|test (?:automation )?engineer|engineering (?:manager|director|lead)|(?:director|vp|vice president|svp|evp|head|manager)(?: of)? engineering|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:platform|infrastructure|systems?|security|qa|test|embedded) engineering|tech(?:nical)? lead)\b/iu;
 
 const nonSoftwareDiscipline =
   /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum|hardware|electronics|silicon|asic|fpga|pcb|rf|analog|thermal|acoustic|materials|metallurgical|nuclear|mining|marine|mechatronics|avionics|propulsion|electro-?mechanical|photonics|semiconductor|power electronics|hvac)\b/iu;
@@ -20,7 +20,7 @@ const nonSoftwareEngineeringRole =
   /\b(?:sales|solutions?|customer|support|field) (?:engineer|engineering|architect|developer)\b/iu;
 
 const nonSoftwareOccupation =
-  /\b(?:account executive|recruiter|recruiting|sales (?:manager|rep|representative|director|lead|specialist|associate|development)|customer success|(?:product|brand|growth|content|field) marketing|(?:product|program|project|technical program|operations) manager|coordinator|(?:general )?counsel|attorney|accountant|controller|payroll|executive assistant|office manager|help desk|desktop support|network technician|quality assurance technician|(?:product|brand|graphic|ux|ui|web|visual|interaction|front[- ]?end) designer|copywriter)\b/iu;
+  /\b(?:account executive|recruiter|recruiting|talent acquisition|sales (?:manager|rep|representative|director|lead|specialist|associate|development)|customer success|(?:product|brand|growth|content|field) marketing|(?:product|program|project|technical program|operations) manager|coordinator|(?:general )?counsel|attorney|accountant|controller|payroll|executive assistant|office manager|help desk|desktop support|network technician|quality assurance technician|(?:product|brand|graphic|ux|ui|web|visual|interaction|front[- ]?end) designer|copywriter)\b/iu;
 
 const engineeringDept =
   /\b(?:engineering|software|technology|tech|r&d|research & development|platform|infrastructure|data & ai|ai & ml)\b/iu;
@@ -35,6 +35,9 @@ const roleSegmentHint =
 
 const standaloneRolePrefix =
   /^(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)$/iu;
+
+const compactRolePrefix =
+  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead))[/-](.+)$/iu;
 
 const genericSeniorEngineer =
   /\b(?:senior|sr\.?|staff|principal|founding|lead|associate) engineer\b/iu;
@@ -52,6 +55,17 @@ function primaryRoleOf(cleanTitle: string): string {
   const nextSegment = segments[index + 1];
   if (nextSegment && standaloneRolePrefix.test(segment)) {
     return `${segment} ${nextSegment}`;
+  }
+  const compactMatch = compactRolePrefix.exec(segment);
+  if (compactMatch?.[1] && compactMatch[2]) {
+    return `${compactMatch[1]} ${compactMatch[2].trim()}`;
+  }
+  const slashIndex = segment.indexOf('/');
+  if (slashIndex > 0) {
+    const left = segment.slice(0, slashIndex).trim();
+    if (roleSegmentHint.test(left)) {
+      return left;
+    }
   }
   return segment;
 }
