@@ -1,11 +1,17 @@
 import { pullBoardsJob } from '@repo/jobs/contract/board-openings';
-import { boardOf } from '@repo/jobs/contract/boards';
+import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
+import { boardOf, boardUrlOf } from '@repo/jobs/contract/boards';
 import { pullId } from '@repo/jobs/contract/jobs';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import {
+  boardSummaryChange,
+  boardSummaryToRow,
+  saveBoardSummary,
+} from '@repo/jobs/repo/board-summaries';
 import {
   companiesOf,
   companyChange,
@@ -79,15 +85,32 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
       yield* saveProblem(company, `${key}:0`, problem.problem);
       return;
     }
-    const parts = yield* partsOfRead(db, company, board, read.success, preferences, yield* now);
+    const readAt = yield* now;
+    const parts = yield* partsOfRead(db, company, board, read.success, preferences, readAt);
+    const summary = summarizeOpenings(
+      boardSummaryKeyOf(board),
+      boardUrlOf(board),
+      read.success,
+      readAt.toISOString(),
+      readAt.getTime(),
+    );
     for (const [index, write] of parts.writes.entries()) {
       const last = index === parts.writes.length - 1;
       yield* commitPart(company, `${key}:${index}`, (tx, current) =>
         Effect.gen(function* () {
           const written = yield* write(tx, current);
-          return last
-            ? [...written, companyChange(yield* saveCompany(tx, parts.read(current)))]
-            : written;
+          if (!last) {
+            return written;
+          }
+          const summaryRow = yield* saveBoardSummary(
+            tx,
+            boardSummaryToRow(summary, current.organizationId),
+          );
+          return [
+            ...written,
+            companyChange(yield* saveCompany(tx, parts.read(current))),
+            boardSummaryChange(summaryRow),
+          ];
         }),
       );
     }

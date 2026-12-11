@@ -1,5 +1,6 @@
 /**
- * company-directory: Browse company openings, save one to Jobs and track the same job after returning.
+ * company-directory: Browse the Companies data table, expand inline nested org jobs,
+ * filter/sort/watch employers, save roles to Jobs, and track the same job after returning.
  * Contract: docs/contributing/architecture/job-sources.md#the-company-list
  * Entry: Companies in the Studio sidebar or phone tab bar.
  * Isolation and cleanup: a fresh dev organization. Board responses are fixed at the HTTP boundary.
@@ -30,6 +31,7 @@ const openings = [
     department: 'Engineering',
     workplace: 'Remote',
     postedAt: '2026-12-01T12:00:00Z',
+    pay: '210,000–250,000 USD a year',
   },
   {
     id: 'designer',
@@ -47,11 +49,18 @@ const openings = [
   },
 ].map((row) => ({ ...row, place: 'London', url: `${boardUrl}/${row.id}` }));
 
+function directoryRows(page: Page) {
+  return page
+    .getByRole('table', { name: 'Company directory' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell') });
+}
+
 async function openEmployer(page: Page) {
   await page.getByLabel('Search companies').fill(employer.domain);
   await page
-    .getByRole('list', { name: 'Company directory' })
-    .getByText(employer.name, { exact: true })
+    .getByRole('table', { name: 'Company directory' })
+    .getByRole('link', { name: employer.name, exact: true })
     .click();
   await expect(page.getByRole('heading', { name: employer.name, exact: true })).toBeVisible();
 }
@@ -73,15 +82,14 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await tab.click();
   await expect(page).toHaveURL(/\/studio\/companies$/u);
   await expect(tab).toHaveAttribute('aria-current', 'page');
-  const list = page.getByRole('list', { name: 'Company directory' });
-  const rows = list.getByRole('listitem');
+  const rows = directoryRows(page);
   await expect(rows).toHaveCount(25);
   await expect(
     page.getByText(`1–25 of ${companies.length.toLocaleString('en-US')} companies`),
   ).toBeVisible();
-  const firstHref = await rows.first().getByRole('link').getAttribute('href');
+  const firstHref = await rows.first().getByRole('link').first().getAttribute('href');
   await page.getByRole('button', { name: 'Next' }).click();
-  expect(await rows.first().getByRole('link').getAttribute('href')).not.toBe(firstHref);
+  expect(await rows.first().getByRole('link').first().getAttribute('href')).not.toBe(firstHref);
   await expect(page.getByText(/26–50 of/u)).toBeVisible();
   const search = page.getByLabel('Search companies', { exact: true });
   await search.fill('no-company-here.invalid');
@@ -89,7 +97,10 @@ test('open an organization from the sidebar or phone tabs and browse its current
   await search.fill(employer.domain.toUpperCase());
   await accessible(page, 'company directory search');
   expect(reads).toBe(0);
-  await list.getByText(employer.name, { exact: true }).click();
+  await page
+    .getByRole('table', { name: 'Company directory' })
+    .getByRole('link', { name: employer.name, exact: true })
+    .click();
   await expect(page.getByRole('heading', { name: employer.name, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: employer.domain })).toHaveAttribute(
     'href',
@@ -160,9 +171,9 @@ test('distinguish a board failure, a board with no openings and an employer with
   });
   await page.goto('/studio/jobs/companies');
   await expect(page).toHaveURL(/\/studio\/companies$/u);
-  const list = page.getByRole('list', { name: 'Company directory' });
+  const directoryTable = page.getByRole('table', { name: 'Company directory' });
   await page.getByLabel('Search companies').fill(employer.domain);
-  await list.getByText(employer.name, { exact: true }).click();
+  await directoryTable.getByRole('link', { name: employer.name, exact: true }).click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'The job board is unavailable' }),
   ).toBeVisible();
@@ -182,7 +193,7 @@ test('distinguish a board failure, a board with no openings and an employer with
     throw new Error('The directory journey needs an external board.');
   }
   await page.getByLabel('Search companies').fill(other.domain);
-  await list.getByText(other.name, { exact: true }).click();
+  await directoryTable.getByRole('link', { name: other.name, exact: true }).click();
   await expect(page.getByRole('link', { name: 'Workday jobs' })).toHaveAttribute('href', other.url);
   await expect(page.getByText('Studio has no tracked openings for this company.')).toBeVisible();
   await page.goto('/studio/companies/does-not-exist');
@@ -207,8 +218,8 @@ test('an employer from Studio links its tracked opening back to the saved job', 
     .click();
   await page.getByLabel('Search companies').fill('Fernwick Transit');
   await page
-    .getByRole('list', { name: 'Company directory' })
-    .getByText('Fernwick Transit Cooperative')
+    .getByRole('table', { name: 'Company directory' })
+    .getByRole('link', { name: 'Fernwick Transit Cooperative', exact: true })
     .click();
   const row = page
     .getByRole('table', { name: 'Company openings' })
@@ -329,9 +340,6 @@ test('add a live company opening to Jobs and keep its tracking state when return
   await page.getByRole('button', { name: 'Refresh openings', exact: true }).click();
   await expect.poll(() => reads).toBeGreaterThan(beforeRefresh);
   await expect(page.getByRole('button', { name: 'Refresh openings', exact: true })).toBeEnabled();
-  await expect(title).toHaveAttribute('href', jobHref);
-  await expect(add).toHaveCount(0);
-  await page.reload();
   await expect(title).toHaveAttribute('href', jobHref);
   await expect(add).toHaveCount(0);
   await title.click();

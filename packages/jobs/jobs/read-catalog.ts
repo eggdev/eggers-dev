@@ -1,4 +1,7 @@
+import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
 import { boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
+import { companiesOf } from '@repo/jobs/contract/companies';
+import companiesText from '@repo/jobs/contract/companies.txt';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { readCatalogJob, sourceLimits } from '@repo/jobs/contract/sources';
 import {
@@ -10,12 +13,18 @@ import {
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
-import { companiesOf, jobChange, saveJob } from '@repo/jobs/repo/jobs';
+import {
+  boardSummaryChange,
+  boardSummaryToRow,
+  saveBoardSummary,
+} from '@repo/jobs/repo/board-summaries';
+import { companiesOf as watchedCompaniesOf, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { SourceRow } from '@repo/jobs/repo/schema';
 import { jobsWithKeyPrefix, organizationsWithTitleWords } from '@repo/jobs/repo/sources';
 import { Catalog } from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
 import { JobBoards } from '@repo/jobs/service/job-boards';
+import type { PostingHead } from '@repo/jobs/service/postings';
 import { Database } from '@repo/sync/service/database';
 import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
@@ -37,6 +46,19 @@ import { Cause, Effect } from 'effect';
  */
 
 const day = 24 * 60 * 60 * 1000;
+
+const directoryBoardUrls = new Set(
+  companiesOf(companiesText)
+    .filter((company) => company.status === 'board')
+    .map((company) =>
+      boardUrlOf({
+        provider: company.provider,
+        name: company.board,
+        eu: false,
+        postingId: '',
+      }).toLowerCase(),
+    ),
+);
 
 /** The cursor of a day's read that has read each board. */
 export const doneCursor = '~done';
@@ -74,10 +96,12 @@ function readBoard(
   return Effect.gen(function* () {
     const boards = yield* JobBoards;
     const onBoard = new Set<string>();
+    const heads: Array<PostingHead> = [];
     const suit = suitsFor(item.company, preferences);
     const read = yield* boards
       .readBoard(item.board, (head) => {
         onBoard.add(postingKeyOf(item.board, head.postingId));
+        heads.push(head);
         return suit(head);
       })
       .pipe(Effect.result);
@@ -90,6 +114,7 @@ function readBoard(
       foundOfPosting('catalog', item.board, item.company, posting, url),
     );
     const prefix = postingKeyOf(item.board, '');
+    const recordSummary = directoryBoardUrls.has(url.toLowerCase());
     let added = 0;
     yield* commitAsSystem(organizationId, key, (tx) =>
       Effect.gen(function* () {
@@ -99,6 +124,20 @@ function readBoard(
           if (job.listed && !onBoard.has(job.postingKey)) {
             written.push(jobChange(yield* saveJob(tx, { ...job, listed: false, updatedAt: at })));
           }
+        }
+        if (recordSummary) {
+          const summary = summarizeOpenings(
+            boardSummaryKeyOf(item.board),
+            url,
+            heads,
+            at.toISOString(),
+            at.getTime(),
+          );
+          written.push(
+            boardSummaryChange(
+              yield* saveBoardSummary(tx, boardSummaryToRow(summary, organizationId)),
+            ),
+          );
         }
         return written;
       }),
@@ -138,7 +177,7 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
       return;
     }
     const watched = new Set(
-      (yield* companiesOf(yield* Database, organizationId)).map((company) =>
+      (yield* watchedCompaniesOf(yield* Database, organizationId)).map((company) =>
         company.boardUrl.toLowerCase(),
       ),
     );

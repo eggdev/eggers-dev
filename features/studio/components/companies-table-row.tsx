@@ -1,0 +1,312 @@
+import { relativeAge } from '@features/studio/components/companies-filters';
+import type { CompanyTableRow } from '@features/studio/components/companies-model';
+import { CompaniesNestedJobs } from '@features/studio/components/companies-nested-jobs';
+import type { BoardLoadState } from '@features/studio/components/companies-nested-jobs';
+import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
+import { studioPaths } from '@features/studio/gate';
+import { Badge } from '@repo/design-system/ui/badge';
+import type { BadgeVariant } from '@repo/design-system/ui/badge';
+import { Button } from '@repo/design-system/ui/button';
+import { cn } from '@repo/design-system/ui/cn';
+import { Icon } from '@repo/design-system/ui/icon';
+import { TableCell, TableExpandedRow, TableRow } from '@repo/design-system/ui/table';
+import { Text } from '@repo/design-system/ui/text';
+import { sizeBandShortLabels } from '@repo/jobs/contract/company-metadata';
+import { addCompany, removeCompany } from '@repo/jobs/contract/jobs';
+import type { Fit, Job } from '@repo/jobs/contract/jobs';
+import { useCommand } from '@repo/sync/ui/sync-provider';
+import { View } from 'react-native';
+
+const compactCount = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+const sizeVariant: Record<CompanyTableRow['sizeBand'], BadgeVariant> = {
+  startup: 'info',
+  growth: 'success',
+  midsize: 'neutral',
+  enterprise: 'neutral',
+  unknown: 'outline',
+};
+
+function fitBadge(bestFit: Fit | undefined, activeStage: CompanyTableRow['activeStage']) {
+  if (bestFit?.state === 'rated') {
+    let variant: BadgeVariant = 'outline';
+    if (bestFit.recommendation === 'Apply') {
+      variant = 'success';
+    } else if (bestFit.recommendation === 'Maybe') {
+      variant = 'warning';
+    }
+    return {
+      variant,
+      label: bestFit.recommendation
+        ? `${bestFit.score}/10 ${bestFit.recommendation}`
+        : `${bestFit.score}/10`,
+    };
+  }
+  if (activeStage === 'Interviewing' || activeStage === 'Applied') {
+    return { variant: 'success' as const, label: activeStage };
+  }
+  if (activeStage === 'Saved') {
+    return { variant: 'info' as const, label: activeStage };
+  }
+  if (activeStage === 'Found') {
+    return { variant: 'neutral' as const, label: activeStage };
+  }
+  return null;
+}
+
+function rolesSummary(row: CompanyTableRow): { primary: string; secondary: string } {
+  if (row.sweOpenings !== null && row.totalOpenings !== null) {
+    return {
+      primary: `${row.sweOpenings.toLocaleString('en-US')} SWE`,
+      secondary: `${row.totalOpenings.toLocaleString('en-US')} open`,
+    };
+  }
+  if (row.totalOpenings !== null) {
+    return {
+      primary: `${row.totalOpenings.toLocaleString('en-US')} open`,
+      secondary: row.company.board?.provider ?? '',
+    };
+  }
+  if (row.trackedCount > 0) {
+    return {
+      primary: `${row.trackedCount} in Jobs`,
+      secondary: row.company.board?.provider ?? '',
+    };
+  }
+  return {
+    primary: row.company.board?.provider ?? (row.company.careers ? 'Careers' : 'No feed'),
+    secondary: row.isLiveBoard ? 'Expand to load' : '',
+  };
+}
+
+function WatchCell({ row }: { readonly row: CompanyTableRow }) {
+  const { ExternalLink } = useStudioRouter();
+  const { company } = row;
+  const add = useCommand(addCompany);
+  const remove = useCommand(removeCompany);
+  const watchRecord = company.watch;
+  if (watchRecord) {
+    return (
+      <Button
+        size="compact"
+        aria-label={`Stop watching ${company.name}`}
+        aria-pressed
+        onPress={() => remove({ id: watchRecord.id })}
+      >
+        <Icon name="check" className="text-success-fg" />
+        <Text variant="caption" className="font-medium">
+          Watching
+        </Text>
+      </Button>
+    );
+  }
+  if (company.watched) {
+    return (
+      <Badge variant="success" dot>
+        Watching
+      </Badge>
+    );
+  }
+  const { board } = company;
+  if (row.isLiveBoard && board) {
+    return (
+      <Button
+        size="compact"
+        aria-label={`Watch ${company.name}`}
+        onPress={() => add({ name: company.name, boardUrl: board.url })}
+      >
+        <Icon name="plus" className="text-fg-muted" />
+        <Text variant="caption" className="font-medium">
+          Watch
+        </Text>
+      </Button>
+    );
+  }
+  const href = webAddressOf(board?.url || company.careers);
+  if (href) {
+    return (
+      <ExternalLink
+        href={href}
+        className="inline-flex min-h-8 items-center rounded-control px-1.5 font-sans text-caption font-medium text-fg-muted underline decoration-line-strong underline-offset-4 hover:text-fg pointer-coarse:min-h-11"
+      >
+        {board ? board.provider : 'Careers'}
+      </ExternalLink>
+    );
+  }
+  return (
+    <Text variant="caption" tone="subtle">
+      —
+    </Text>
+  );
+}
+
+/**
+ * Renders one company row in the Companies data table together with its expandable nested jobs drawer.
+ */
+export function CompanyDirectoryRow({
+  row,
+  now,
+  expanded,
+  boardState,
+  defaultSoftwareOnly,
+  onToggleExpand,
+  onRefreshBoard,
+  allJobs,
+}: {
+  readonly row: CompanyTableRow;
+  readonly now: number;
+  readonly expanded: boolean;
+  readonly boardState: BoardLoadState;
+  readonly defaultSoftwareOnly: boolean;
+  readonly onToggleExpand: (row: CompanyTableRow) => void;
+  readonly onRefreshBoard: (row: CompanyTableRow) => void;
+  readonly allJobs: ReadonlyArray<Job>;
+}) {
+  const { Link } = useStudioRouter();
+  const { company } = row;
+  const roles = rolesSummary(row);
+  const fit = fitBadge(row.bestFit, row.activeStage);
+  const age = relativeAge(row.newestSweAt || row.newestPostedAt, now);
+  const contextLine = [company.domain, row.headquarters, row.sector].filter(Boolean).join(' · ');
+
+  return (
+    <>
+      <TableRow selected={expanded}>
+        <TableCell className="min-w-0">
+          <View className="flex-row items-start gap-2">
+            <Button
+              size="icon"
+              aria-expanded={expanded}
+              aria-label={
+                expanded ? `Collapse jobs for ${company.name}` : `Expand jobs for ${company.name}`
+              }
+              onPress={() => onToggleExpand(row)}
+            >
+              <Icon
+                name={expanded ? 'chevron-down' : 'chevron-right'}
+                className={expanded ? 'text-fg' : 'text-fg-muted'}
+              />
+            </Button>
+            <View className="min-w-0 flex-1 gap-1 pt-0.5">
+              <View className="flex-row flex-wrap items-center gap-1.5">
+                <Link href={studioPaths.company(company.id)}>
+                  <Text
+                    variant="label"
+                    className={cn(
+                      'font-semibold text-fg underline decoration-line underline-offset-4',
+                    )}
+                  >
+                    {company.name}
+                  </Text>
+                </Link>
+              </View>
+              {contextLine ? (
+                <Text variant="caption" tone="muted" className="text-pretty">
+                  {contextLine}
+                </Text>
+              ) : null}
+              <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5 desktop:hidden">
+                <Badge variant={sizeVariant[row.sizeBand]} size="sm">
+                  {row.employees
+                    ? `${sizeBandShortLabels[row.sizeBand]} · ${compactCount.format(row.employees)}`
+                    : sizeBandShortLabels[row.sizeBand]}
+                </Badge>
+                <Badge variant="outline" size="sm">
+                  {roles.primary}
+                </Badge>
+                {age === '—' ? null : (
+                  <Badge variant="info" size="sm">
+                    {age}
+                  </Badge>
+                )}
+                {fit ? (
+                  <Badge variant={fit.variant} size="sm">
+                    {fit.label}
+                  </Badge>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        </TableCell>
+        <TableCell className="hidden desktop:table-cell">
+          <View className="items-start gap-1">
+            <Badge variant={sizeVariant[row.sizeBand]} size="sm">
+              {sizeBandShortLabels[row.sizeBand]}
+            </Badge>
+            {row.employees ? (
+              <Text variant="caption" tone="muted" className="tabular-nums">
+                {`${row.employees.toLocaleString('en-US')} staff`}
+              </Text>
+            ) : null}
+          </View>
+        </TableCell>
+        <TableCell className="hidden desktop:table-cell">
+          <View className="items-start gap-1">
+            <Text variant="caption" className="font-medium tabular-nums">
+              {roles.primary}
+            </Text>
+            <View className="flex-row flex-wrap items-center gap-1">
+              {roles.secondary ? (
+                <Text variant="caption" tone="muted" className="tabular-nums">
+                  {roles.secondary}
+                </Text>
+              ) : null}
+              {company.board &&
+              roles.primary !== company.board.provider &&
+              roles.secondary !== company.board.provider ? (
+                <Badge variant="outline" size="sm">
+                  {company.board.provider}
+                </Badge>
+              ) : null}
+            </View>
+          </View>
+        </TableCell>
+        <TableCell className="hidden desktop:table-cell">
+          <Text variant="caption" tone={age === '—' ? 'muted' : 'default'} className="tabular-nums">
+            {age}
+          </Text>
+        </TableCell>
+        <TableCell className="hidden desktop:table-cell">
+          <View className="items-start gap-1">
+            <View className="flex-row flex-wrap items-center gap-1">
+              {row.workplaces.slice(0, 2).map((place) => (
+                <Badge key={place} variant={place === 'Remote' ? 'info' : 'outline'} size="sm">
+                  {place}
+                </Badge>
+              ))}
+              {fit ? (
+                <Badge variant={fit.variant} size="sm">
+                  {fit.label}
+                </Badge>
+              ) : null}
+            </View>
+            {row.paySummary ? (
+              <Text variant="caption" tone="muted" className="tabular-nums">
+                {row.paySummary}
+              </Text>
+            ) : null}
+          </View>
+        </TableCell>
+        <TableCell align="right" className="w-28">
+          <View className="items-end">
+            <WatchCell row={row} />
+          </View>
+        </TableCell>
+      </TableRow>
+      {expanded ? (
+        <TableExpandedRow colSpan={6}>
+          <CompaniesNestedJobs
+            row={row}
+            state={boardState}
+            defaultSoftwareOnly={defaultSoftwareOnly}
+            onRefresh={() => onRefreshBoard(row)}
+            allJobs={allJobs}
+          />
+        </TableExpandedRow>
+      ) : null}
+    </>
+  );
+}

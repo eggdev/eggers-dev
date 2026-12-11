@@ -3,15 +3,22 @@ import { Actors } from '@repo/identity/service/actors';
 import { Owner } from '@repo/identity/service/owner';
 import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
 import { readBoardOpenings } from '@repo/jobs/contract/board-openings';
+import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
 import { boardOf, boardUrlOf, postingUrlOf, problemSentences } from '@repo/jobs/contract/boards';
 import { readPublicResume } from '@repo/jobs/contract/public-resume';
 import { generalResumeId } from '@repo/jobs/contract/resume';
 import { publicResumeOf, publicResumeSourcesOf } from '@repo/jobs/contract/resume-publication';
+import {
+  boardSummaryChange,
+  boardSummaryToRow,
+  saveBoardSummary,
+} from '@repo/jobs/repo/board-summaries';
 import { findResume } from '@repo/jobs/repo/resumes';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
 import { defineRoute } from '@repo/sync/service/routes';
+import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Clock, Effect } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
@@ -20,7 +27,7 @@ const headers = { 'cache-control': 'private, no-store' };
 /** Reads one public board on demand without importing the postings into the owner's Jobs. */
 export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =>
   Effect.gen(function* () {
-    yield* (yield* Actors).fromHeaders(request.headers);
+    const actor = yield* (yield* Actors).fromHeaders(request.headers);
     const url = new URL(request.url, 'http://studio.local').searchParams.get('url') ?? '';
     const board = boardOf(url);
     if (!board || url !== boardUrlOf(board)) {
@@ -33,19 +40,36 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
     return yield* Effect.gen(function* () {
       const postings = yield* boards.readBoard(board);
       const now = yield* Clock.currentTimeMillis;
+      const checkedAt = new Date(now).toISOString();
+      const summary = summarizeOpenings(boardSummaryKeyOf(board), url, postings, checkedAt, now);
+      yield* commitAsSystem(
+        actor.organizationId,
+        `jobs/board-summary:${summary.id}:${now}:${summary.totalOpenings}:${summary.sweOpenings}:${summary.newestPostedAt}`,
+        (tx) =>
+          saveBoardSummary(tx, boardSummaryToRow(summary, actor.organizationId)).pipe(
+            Effect.map((row) => [boardSummaryChange(row)]),
+          ),
+      ).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning(`Could not save board summary for ${url}`, cause),
+        ),
+      );
       const body: BoardOpenings = {
-        checkedAt: new Date(now).toISOString(),
+        checkedAt,
         openings: postings
           .filter((posting) => !posting.closesAt || Date.parse(posting.closesAt) > now)
-          .map(({ postingId: id, title, place, department, workplace, postedAt, url: link }) => ({
-            id,
-            title,
-            place,
-            department,
-            workplace,
-            postedAt,
-            url: link || postingUrlOf(board, id),
-          })),
+          .map(
+            ({ postingId: id, title, place, department, workplace, postedAt, pay, url: link }) => ({
+              id,
+              title,
+              place,
+              department,
+              workplace,
+              postedAt,
+              pay,
+              url: link || postingUrlOf(board, id),
+            }),
+          ),
       };
       return HttpServerResponse.jsonUnsafe(body, { headers });
     }).pipe(

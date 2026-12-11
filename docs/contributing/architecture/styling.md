@@ -33,14 +33,14 @@ adds a role only when no role fits, and adds it here in the same change.
 
 | Group   | Roles                                                                                                           | Class                      |
 | ------- | --------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Surface | `bg`, `surface`, `surface-raised`, `overlay`, `hover`, `press`, `selected`                                      | `bg-surface`               |
-| Text    | `fg`, `fg-muted`, `fg-subtle`, `on-accent`                                                                      | `text-fg-muted`            |
+| Surface | `bg`, `surface`, `surface-raised`, `table-head`, `overlay`, `hover`, `press`, `selected`                        | `bg-surface`               |
+| Text    | `fg`, `fg-muted`, `fg-subtle`, `on-accent`, `info-fg`, `success-fg`, `warning-fg`, `error-fg`                   | `text-fg-muted`            |
 | Line    | `line`, `line-subtle`, `line-strong`, `focus`                                                                   | `border-line`              |
-| Intent  | `accent`, `accent-hover`, `danger`, `success`, `warning`, and `-subtle` fills                                   | `text-danger`              |
+| Intent  | `accent`, `accent-hover`, `danger`, `info-tint`, `success-tint`, `warning-tint`, `error-tint`                   | `text-danger`              |
 | Type    | `font-sans`, `font-mono`, `text-micro`, `text-caption`, `text-label`, `text-body`, `text-title`, `text-heading` | `text-body`                |
 | Shape   | `radius-control`, `radius-surface`, `radius-pill`, `shadow-raised`, `shadow-overlay`                            | `rounded-control`          |
 | Space   | `spacing`: one 4 px step                                                                                        | `p-4`                      |
-| Layout  | `breakpoint-desktop`, and the container sizes `sm` to `xl`                                                      | `@md:flex-row`             |
+| Layout  | `breakpoint-desktop`, and the container sizes `sm` to `xl`, `4xl`, `6xl`                                        | `@md:flex-row`             |
 | Speed   | `speed-instant`, `speed-quick`, `speed-fade-out`, `speed-regular`, `speed-slow`                                 | `duration-(--speed-quick)` |
 
 A status color goes on the value or the label. Its `-subtle` fill carries soft
@@ -85,6 +85,15 @@ the token file wins when the two differ.
 | `accent`         | `#505ac8` | `#5e6ad2` |
 | `accent-hover`   | `#444ab8` | `#525dbd` |
 | `danger`         | `#c92324` | `#f3625d` |
+| `table-head`     | `#f4f5f7` | `#15161a` |
+| `info-tint`      | `#eef0fc` | `#1d2038` |
+| `info-fg`        | `#3b44a8` | `#cad3ff` |
+| `success-tint`   | `#e6f6ef` | `#0b2620` |
+| `success-fg`     | `#0b6b49` | `#83efc3` |
+| `warning-tint`   | `#fef1e6` | `#341c0e` |
+| `warning-fg`     | `#9a3e00` | `#ffc7b5` |
+| `error-tint`     | `#fdecec` | `#3a1416` |
+| `error-fg`       | `#a61b1b` | `#ffc6c0` |
 
 In each scheme, `fg`, `fg-muted` and `fg-subtle` reach 4.5:1 on `bg` and on
 `surface`. The label on `accent` and on `accent-hover` reaches 4.5:1 too.

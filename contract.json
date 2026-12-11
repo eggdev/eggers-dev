@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "7cb22b11e0c9f33d",
-  "since": "87838ab1f823ab55",
+  "digest": "9a6e0d58465e3584",
+  "since": "7cb22b11e0c9f33d",
   "breaks": [],
   "records": [
     {
@@ -12,6 +12,36 @@
         "document": "json",
         "id": "string",
         "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "BoardSummary",
+      "contract": "jobs",
+      "fields": {
+        "boardUrl": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "checkedAt": "string",
+        "id": "string",
+        "newestPostedAt": "string",
+        "newestSweAt": "string",
+        "paySummary": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "sweOpenings": "integer",
+        "totalOpenings": "integer",
+        "workplaces": {
+          "kind": "list",
+          "of": {
+            "kind": "enum",
+            "values": ["Hybrid", "On-site", "Remote"]
+          }
+        }
       },
       "groups": ["org:{organizationId}"]
     },

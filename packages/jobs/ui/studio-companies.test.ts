@@ -82,3 +82,50 @@ test('an employer known only from Studio is browsable, including a watched board
   expect(employer?.jobs.map((item) => item.id)).toEqual(['j1', 'j2']);
   expect(employer?.id).not.toContain('/');
 });
+
+test('joins company metadata, board summaries, watch state, and highest Fit rating', () => {
+  const metadata = new Map([
+    [
+      'fernwick.example',
+      {
+        domain: 'fernwick.example',
+        sizeBand: 'midsize' as const,
+        employees: 850,
+        headquarters: 'Boston',
+        sector: 'Mapping',
+        source: 'wikidata',
+        year: 2025,
+      },
+    ],
+  ]);
+  const summary = {
+    id: 'ashby:fernwick',
+    boardUrl: 'https://jobs.ashbyhq.com/fernwick',
+    totalOpenings: 8,
+    sweOpenings: 4,
+    newestPostedAt: '2026-12-10T10:00:00Z',
+    newestSweAt: '2026-12-10T10:00:00Z',
+    workplaces: ['Remote' as const],
+    paySummary: '$180k–$210k',
+    checkedAt: '2026-12-10T12:00:00Z',
+  };
+  const fit = {
+    id: job.id,
+    state: 'rated' as const,
+    problem: '' as const,
+    score: 9,
+    recommendation: 'Apply' as const,
+    summary: 'Great match',
+    strengths: [],
+    gaps: [],
+    bankVersion: 'v1',
+    requestedAt: '',
+    ratedAt: '2026-12-10T12:00:00Z',
+  };
+  const records = studioCompanies(directory, [watch], [job], metadata, [summary], [fit]);
+  const owner = records.find((company) => company.domain === 'fernwick.example');
+  expect(owner?.metadata?.employees).toBe(850);
+  expect(owner?.summary?.sweOpenings).toBe(4);
+  expect(owner?.watch?.id).toBe('w1');
+  expect(owner?.bestFit?.score).toBe(9);
+});

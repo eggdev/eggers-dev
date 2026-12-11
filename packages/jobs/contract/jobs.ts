@@ -9,6 +9,7 @@ import {
   stages,
 } from '@repo/jobs/contract/applications';
 import { pullBoardsJob, readBoardOpenings } from '@repo/jobs/contract/board-openings';
+import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
 import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
 import { hardStopFields } from '@repo/jobs/contract/hard-stops';
@@ -386,6 +387,7 @@ export const jobsContract = defineContract('jobs', {
     linkedinRecord,
     contactRecord,
     sourceRecord,
+    boardSummaryRecord,
   ],
   commands: [
     addCompany,

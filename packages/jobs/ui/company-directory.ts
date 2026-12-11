@@ -2,8 +2,11 @@ import { boardUrlOf, providerNames } from '@repo/jobs/contract/boards';
 import { companiesOf } from '@repo/jobs/contract/companies';
 import type { Company, OtherAts } from '@repo/jobs/contract/companies';
 import companyText from '@repo/jobs/contract/companies.txt?raw';
+import { companyMetadataMapOf } from '@repo/jobs/contract/company-metadata';
+import companyMetadataText from '@repo/jobs/contract/company-metadata.txt?raw';
 
 export const companyDirectory = companiesOf(companyText);
+export const companyMetadata = companyMetadataMapOf(companyMetadataText);
 
 const otherProviderNames: Record<OtherAts, string> = {
   workday: 'Workday',
