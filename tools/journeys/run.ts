@@ -5,6 +5,7 @@ import { missingJourneys } from '@tools/check-journeys';
 import { deployOf } from '@tools/deploy';
 import { devApps, isUp, urlOf, withLocalhostNames } from '@tools/dev';
 import type { DevApp } from '@tools/dev';
+import { journeyWorkerEnv, withHostSlot } from '@tools/host-gate';
 import { unprovenCore } from '@tools/journeys/core-proof';
 import { hunt } from '@tools/journeys/hunt';
 import { budgetOf, inboxCommandOf, journeys, webDevices } from '@tools/journeys/journeys';
@@ -167,6 +168,7 @@ async function runPlaywright(
       cwd: root,
       env: {
         ...withLocalhostNames(),
+        ...journeyWorkerEnv(),
         ...env,
         JOURNEY_BASE_URL: baseUrl,
         JOURNEY_BUDGET_MS: String(budgetSeconds * 1000),
@@ -383,15 +385,13 @@ export async function main(
 if (import.meta.main) {
   try {
     const [first, platform] = process.argv.slice(2);
+    const prod = first === '--production' ? platform : undefined;
+    const huntN = first === '--hunt' ? Number(platform) : undefined;
     process.exitCode =
       first === '--native'
         ? await nativeMain(process.cwd(), platform as Platform)
-        : await main(
-            process.cwd(),
-            first,
-            undefined,
-            first === '--production' ? platform : undefined,
-            first === '--hunt' ? Number(platform) : undefined,
+        : await withHostSlot('journeys', 1, () =>
+            main(process.cwd(), first, undefined, prod, huntN),
           );
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

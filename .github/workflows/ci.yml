@@ -2,8 +2,13 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege. A job that needs more grants it in its own permissions block.
 permissions:
@@ -14,8 +19,38 @@ env:
   CI: 1
 
 jobs:
+  # Routes trusted repository jobs to Spark self-hosted runners when LINUX_RUNNER
+  # is set, keeping external fork PRs on GitHub-hosted ubuntu-26.04.
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+      skip_upper_stack: ${{ steps.pick.outputs.skip_upper_stack }}
+    steps:
+      - id: pick
+        env:
+          LINUX_RUNNER_VAR: ${{ vars.LINUX_RUNNER }}
+          TRUSTED_RUNNER: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (github.actor == 'eggdev' || github.actor == 'eggdev-clutch-bot[bot]')) }}
+          UPPER_STACK: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && vars.STACK_DEFER_UPPER == 'true' }}
+        run: |
+          runner='"ubuntu-26.04"'
+          if [ "$TRUSTED_RUNNER" = "true" ] && [ -n "$LINUX_RUNNER_VAR" ]; then
+            if echo "$LINUX_RUNNER_VAR" | jq -ce . >/dev/null 2>&1; then
+              runner="$(echo "$LINUX_RUNNER_VAR" | jq -c .)"
+            fi
+          fi
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          if [ "$UPPER_STACK" = "true" ]; then
+            echo "skip_upper_stack=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip_upper_stack=false" >> "$GITHUB_OUTPUT"
+          fi
+
   validate:
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
+    needs: [route]
+    if: needs.route.outputs.skip_upper_stack != 'true'
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,6 +58,8 @@ jobs:
           # check-migrations compares with the base commit, so it needs history.
           fetch-depth: 0
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          cache: ${{ runner.environment != 'self-hosted' }}
       - name: Check review-helper Python prerequisite
         run: python3 -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11+ is required"'
       - run: bun install --frozen-lockfile
@@ -46,8 +83,9 @@ jobs:
   # Checks each commit subject of a PR against Conventional Commits. The
   # commit-msg hook checks them too, but --no-verify or another machine skips it.
   commits:
+    needs: [route]
     if: github.event_name == 'pull_request'
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +94,7 @@ jobs:
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           install_args: bun
+          cache: ${{ runner.environment != 'self-hosted' }}
       - name: Conventional commit subjects
         env:
           CHECK_BASE: origin/${{ github.base_ref }}
@@ -71,7 +110,8 @@ jobs:
   # Scans the commits of the change for secrets. Pre-commit scans each commit
   # too, but a commit made with --no-verify or on another machine skips it.
   secrets:
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
+    needs: [route]
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +120,7 @@ jobs:
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           install_args: gitleaks
+          cache: ${{ runner.environment != 'self-hosted' }}
       - name: gitleaks
         env:
           CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
@@ -96,27 +137,32 @@ jobs:
   # (390 x 844), a tablet (820 x 1180) and a desktop (1440 x 900), on every PR.
   # See docs/contributing/end-to-end-testing.md#devices.
   journeys:
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
+    needs: [route]
+    if: needs.route.outputs.skip_upper_stack != 'true'
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          cache: ${{ runner.environment != 'self-hosted' }}
       - run: bun install --frozen-lockfile
       # Chromium is about 150 MB, so the cache keeps it for each Playwright version.
       - name: Read the Playwright version
         id: playwright
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: runner.environment != 'self-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: browsers
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
+        if: runner.environment != 'self-hosted' && steps.browsers.outputs.cache-hit != 'true'
         run: bunx playwright install --with-deps chromium
       - name: Install the Chromium system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
+        if: runner.environment != 'self-hosted' && steps.browsers.outputs.cache-hit == 'true'
         run: bunx playwright install-deps chromium
       # Each test that needs a real Chromium: the page scripts of the journey kit, and each
       # local database of the object pool that the project has. Validate has no browser.
@@ -161,7 +207,8 @@ jobs:
   # lane also needs the repository variable CLUTCH_IOS_LANE set to `on`. See
   # docs/contributing/end-to-end-testing.md#native-journeys.
   reach:
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
+    needs: [route]
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
     timeout-minutes: 5
     outputs:
       native: ${{ steps.reach.outputs.native }}
@@ -173,6 +220,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          cache: ${{ runner.environment != 'self-hosted' }}
       - run: bun install --frozen-lockfile
       - name: Compute the reach
         id: reach
@@ -248,9 +297,9 @@ jobs:
   # Each native journey on a Pixel 7 emulator with API 35. KVM makes the
   # emulator fast enough to run inside the time limit.
   native-android:
-    needs: reach
+    needs: [route, reach]
     if: needs.reach.outputs.android == 'true'
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-26.04"') }}
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
     timeout-minutes: 25
     env:
       DEVICE_HOST: ci
@@ -259,6 +308,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          cache: ${{ runner.environment != 'self-hosted' }}
       - run: bun install --frozen-lockfile
       - name: Turn on KVM
         run: |
