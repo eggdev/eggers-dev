@@ -16,8 +16,7 @@ invariant "there is one copy of the information".
 
 ## Screens
 
-1. **The profile.** The owner opens the profile in the studio. It is a form
-   with three groups. "About" holds the name, the headline, the pitch and the
+1. **The profile.** The owner opens the profile in the studio. It is a form. "About" holds the name, the headline, the pitch and the
    voice. "Contact" holds the email, the phone, the place and the links.
    "Search and sharing" holds the search title, the search description, the
    preview image and the switch "Show this page in search engines".
@@ -103,3 +102,14 @@ owner then types a search title, and the head of `/` uses it. The owner turns
 the switch off, and the head says `noindex` and the sitemap lists no page.
 The owner turns it on again. See
 [project intent](../project-intent.md#end-to-end-journeys).
+
+## LinkedIn copy
+
+The Profile stack opens the LinkedIn editor at `/studio/profile/linkedin`.
+The organization sync group carries one `LinkedIn` record, backed by
+`jobs_linkedin`. `jobs/write-linkedin` preserves the last good draft while the
+queued job writes scoped job and side-project entries followed by the headline
+and About section. The job compares the public bank and profile inputs again
+at commit. `jobs/edit-linkedin` checks a field against its current public
+sources before saving it. The saved source IDs let the editor hide drafts
+when a source is removed or made private. The skills list reads the live bank.

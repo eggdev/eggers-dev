@@ -1,0 +1,123 @@
+import { expect, test } from 'bun:test';
+
+import type { Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { BankRecords } from '@repo/bank/contract/public';
+import { linkedinLimits } from '@repo/jobs/contract/linkedin';
+import { linkedInBankOf } from '@repo/jobs/contract/linkedin-sources';
+import { writeLinkedInCopy } from '@repo/jobs/service/linkedin';
+import { Model } from '@repo/model/service/model';
+import { Effect, Layer, Option, Stream } from 'effect';
+
+const at = '2026-12-11T00:00:00Z';
+const stamp = { private: false, createdAt: at, updatedAt: at };
+const role = (id: string, start: string, extra: Partial<Role> = {}): Role => ({
+  id,
+  start,
+  end: '',
+  title: 'Engineer',
+  employer: id,
+  website: '',
+  ...stamp,
+  ...extra,
+});
+const project = (owner: Role): Project => ({
+  id: `p-${owner.id}`,
+  roleId: owner.id,
+  name: 'Queue',
+  context: '',
+  action: '',
+  result: '',
+  learning: '',
+  ...stamp,
+});
+const technology = {
+  projectId: 'p-current',
+  name: 'Kubernetes',
+  key: 'kubernetes',
+  id: 'private-tech',
+  source: 'owner',
+  status: 'confirmed',
+  evidence: '',
+  ...stamp,
+  // Existing technologies inherit project visibility. A technology carrying a private mark is also excluded.
+  private: true,
+} satisfies ProjectTechnology & { private: boolean };
+
+test('role calls are bounded, keep jobs before side projects, omit private sources and repair the failed section', async () => {
+  const roles = [
+    role('side', '2026-07', { kind: 'side' }),
+    role('older', '2020-01', { end: '2024-01' }),
+    role('current', '2024-02'),
+    role('blank-side', '2026-09', { kind: 'side' }),
+    role('omitted', '2024-04', { resumeRole: 'omit' }),
+    role('hidden', '2024-04', { private: true }),
+  ];
+  const projects = roles.map(project);
+  const bank: BankRecords = {
+    roles,
+    projects,
+    technologies: [technology],
+    education: [],
+    certifications: [],
+    facts: projects
+      .filter(({ roleId }) => roleId !== 'blank-side')
+      .map(({ id }) => ({
+        ...stamp,
+        id: `f-${id}`,
+        projectId: id,
+        text: 'Built a queue.',
+      })),
+  };
+  expect(linkedInBankOf(bank).technologies).toEqual([]);
+  const requests: Array<string> = [];
+  const model = Layer.succeed(Model)({
+    connected: true,
+    chat: () => Stream.empty,
+    ask: (request) =>
+      Effect.sync(() => {
+        requests.push(request.question);
+        const working = request.question.includes('first-person About');
+        const repaired = request.question.includes('Rewrite the answer');
+        const factId = /"id":"(f-[^"]+)"/u.exec(request.question)?.[1];
+        const response = working
+          ? {
+              headline: repaired ? 'Engineer' : 'x'.repeat(linkedinLimits.headline + 1),
+              about: 'I build queues.\nI work on payments.\nI like reliable tools.',
+            }
+          : {
+              overview: 'I build queues.',
+              bullets: [
+                factId === 'f-p-current' && !repaired
+                  ? 'x'.repeat(linkedinLimits.entry)
+                  : 'Built a queue.',
+              ],
+              factIds: [factId],
+            };
+        const output = Option.getOrThrow(request.decode(response));
+        return {
+          output,
+          usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        };
+      }),
+  });
+  const copy = await Effect.runPromise(
+    writeLinkedInCopy(bank, {
+      headline: 'Engineer',
+      pitch: 'I work on payments and I like reliable tools.',
+    }).pipe(Effect.provide(model)),
+  );
+  expect(copy.entries.map(({ roleId }) => roleId)).toEqual(['current', 'older', 'side']);
+  expect(copy.entries.every(({ text }) => text === 'I build queues.\n• Built a queue.')).toBe(true);
+  expect(copy.headline).toBe('Engineer');
+  expect(copy.about).toContain('I work on payments.');
+  expect(requests).toHaveLength(6);
+  const repairs = requests.filter((prompt) => prompt.includes('Rewrite the answer'));
+  expect(repairs).toHaveLength(2);
+  expect(repairs[0]).toContain('2,000 characters');
+  expect(repairs[1]).toContain('220 characters');
+  for (const prompt of requests) {
+    for (const ignored of ['Kubernetes', 'omitted', 'hidden', 'blank-side']) {
+      expect(prompt).not.toContain(ignored);
+    }
+  }
+});

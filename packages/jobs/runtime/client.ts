@@ -19,7 +19,8 @@ import { clientPackage } from '@repo/sync/contract/define';
 /**
  * The client half of the jobs package: its contract and the local change of
  * each command that shows at once. A command with `waits: 'local'` and no local
- * change here does not compile. The client apps list it in `packages`.
+ * change here does not compile. LinkedIn edits and writes wait for the server
+ * and reach the client through the contract. The client apps list it in `packages`.
  */
 export const jobsClient = clientPackage(jobsContract, [
   addCompanyLocal,

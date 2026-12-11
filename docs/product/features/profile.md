@@ -29,3 +29,16 @@ public page shows it. There is one profile, not a private one and a public one.
 - The way the public chat talks, which follows the voice.
 - The head of the public page, which search engines and link previews read. See
   [public page](./public-page.md).
+
+## LinkedIn copy
+
+Open **LinkedIn** in Studio Profile to write copy from your public knowledge
+bank and Profile headline and pitch. The draft includes a headline, an About
+section, entries for eligible jobs and side projects, and a list of confirmed
+public skills ordered by how many projects use each skill.
+
+The editor checks your changes against the current sources and shows the
+character count for each field. Copy a section, the skills, or the whole draft
+to paste into LinkedIn. When the sources change, Studio marks the draft as
+outdated. When a source is removed or made private, Studio asks you to rewrite
+the draft before copying it. The draft stays in Studio until you copy it.

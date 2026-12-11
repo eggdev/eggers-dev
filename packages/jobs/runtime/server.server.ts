@@ -6,6 +6,7 @@ import { editApplicationServer } from '@repo/jobs/commands/edit-application.serv
 import { editCompanyServer } from '@repo/jobs/commands/edit-company.server';
 import { editContactServer } from '@repo/jobs/commands/edit-contact.server';
 import { editJobServer } from '@repo/jobs/commands/edit-job.server';
+import { editLinkedInServer } from '@repo/jobs/commands/edit-linkedin.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { editResumeServer } from '@repo/jobs/commands/edit-resume.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
@@ -14,6 +15,7 @@ import { removeCompanyServer } from '@repo/jobs/commands/remove-company.server';
 import { removeContactServer } from '@repo/jobs/commands/remove-contact.server';
 import { setSourceServer } from '@repo/jobs/commands/set-source.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
+import { writeLinkedInServer } from '@repo/jobs/commands/write-linkedin.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
 import { jobsContract } from '@repo/jobs/contract/jobs';
 import { pullBoards, pullBoardsHourly } from '@repo/jobs/jobs/pull-boards';
@@ -22,6 +24,7 @@ import { readCatalog, readCatalogOften } from '@repo/jobs/jobs/read-catalog';
 import { readHackerNews, readHackerNewsDaily } from '@repo/jobs/jobs/read-hn';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { readX, readXOften } from '@repo/jobs/jobs/read-x';
+import { writeLinkedIn } from '@repo/jobs/jobs/write-linkedin';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { migrations } from '@repo/jobs/repo/migrations';
 import { readBoardOpeningsRoute, readPublicResumeRoute } from '@repo/jobs/runtime/routes.server';
@@ -57,6 +60,8 @@ export const jobsServer = serverPackage(jobsContract, {
     rateJobServer,
     writeResumeServer,
     editResumeServer,
+    writeLinkedInServer,
+    editLinkedInServer,
     editApplicationServer,
     addContactServer,
     editContactServer,
@@ -67,6 +72,7 @@ export const jobsServer = serverPackage(jobsContract, {
     pullBoards,
     readPosting,
     writeResumes,
+    writeLinkedIn,
     rateJobs,
     rateNewJobs,
     checkModel,

@@ -1,5 +1,6 @@
+import { pullBoardsJob } from '@repo/jobs/contract/board-openings';
 import { boardOf } from '@repo/jobs/contract/boards';
-import { pullBoardsJob, pullId } from '@repo/jobs/contract/jobs';
+import { pullId } from '@repo/jobs/contract/jobs';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { partsOfRead } from '@repo/jobs/jobs/pull-parts';

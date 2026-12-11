@@ -85,6 +85,7 @@ export function SavedField({
   value,
   save,
   problemOf,
+  showProblemWhileTyping = false,
   storedOf = trimmed,
   note,
   onDraft,
@@ -96,6 +97,7 @@ export function SavedField({
   readonly value: string;
   readonly save: (value: string) => void;
   readonly problemOf?: (text: string) => string | undefined;
+  readonly showProblemWhileTyping?: boolean;
   readonly storedOf?: (text: string) => string;
   readonly note?: (shown: string) => string | undefined;
   readonly onDraft?: (text: string | null) => void;
@@ -118,7 +120,7 @@ export function SavedField({
     <TextField
       label={label}
       hint={hint}
-      error={showError ? problem : undefined}
+      error={showError || (showProblemWhileTyping && draft !== null) ? problem : undefined}
       note={note?.(shown)}
       value={shown}
       {...input}

@@ -3,6 +3,7 @@ import fitTechnologies from '@repo/jobs/repo/migrations/20261201212704_fit_techn
 import applicationTracking from '@repo/jobs/repo/migrations/20261202032719_application_tracking/migration.sql';
 import fitChecks from '@repo/jobs/repo/migrations/20261202043114_fit_checks/migration.sql';
 import discoverySources from '@repo/jobs/repo/migrations/20261202043307_discovery_sources/migration.sql';
+import linkedin from '@repo/jobs/repo/migrations/20261211182205_linkedin/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
@@ -15,4 +16,5 @@ export const migrations = {
   '20261202032719_application_tracking': applicationTracking,
   '20261202043114_fit_checks': fitChecks,
   '20261202043307_discovery_sources': discoverySources,
+  '20261211182205_linkedin': linkedin,
 };
