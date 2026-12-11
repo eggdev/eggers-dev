@@ -66,13 +66,27 @@ export function clampText(raw: string, max: number): string {
   return `${(lastSpace > max * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`;
 }
 
-/** True when stripping a PR/issue/ticket/SHA left only a 0–1 word stub like "Fixed" or "Merged". */
+const barePrRefPattern = /(?:(?<=^|\s)(?:PR|pull request|issue)\s+#?\d+\b|(?<=^|\s)#\d+\b)/iu;
+
+/**
+ * True when stripping a PR/issue/ticket/SHA left an incomplete stub:
+ * - empty text,
+ * - 1 or fewer words after stripping any reference (e.g. "Fixed (#123)"), or
+ * - fewer than 3 words after stripping a bare (unparenthesized) PR/issue ref
+ *   that acted as the sentence's object (e.g. "Worked on #123", "See also PR 42").
+ * Valid short facts with parenthesized citations (e.g. "Automated reconciliation (#412).")
+ * and short genuine questions (e.g. "Which percentile?") survive intact.
+ */
 function isReferenceStub(raw: string, cleaned: string): boolean {
   if (cleaned === '') {
     return true;
   }
+  const words = wordCount(cleaned);
+  if (barePrRefPattern.test(raw) && words < 3) {
+    return true;
+  }
   const hadRef = cleaned !== clampText(raw, Math.max(raw.length, 1));
-  return hadRef && wordCount(cleaned) <= 1;
+  return hadRef && words <= 1;
 }
 
 /** Cleans model text: strips ticket keys, PR/issue numbers, short/full SHAs and excess spaces. */
@@ -113,59 +127,6 @@ function cleanField(raw: string, max: number): string {
   }
   const cleaned = cleanMinedText(raw, max);
   return hasDisallowedNoise(cleaned) ? '' : cleaned;
-}
-
-/** Formats a compact ~4–8 KB evidence digest reused as the cached prompt context across passes. */
-export function formatGithubDigest(evidence: GithubEvidence): string {
-  const { metadata } = evidence;
-  const lines: Array<string> = [
-    `Repository: ${metadata.fullName} (${metadata.private ? 'private' : 'public'})`,
-    `Default branch: ${metadata.defaultBranch}`,
-    `Created: ${metadata.createdAt.slice(0, 10)} | Last pushed: ${metadata.pushedAt.slice(0, 10)}`,
-    metadata.description ? `Description: ${metadata.description}` : '',
-    metadata.homepage ? `Homepage: ${metadata.homepage}` : '',
-    metadata.topics.length > 0 ? `Topics: ${metadata.topics.join(', ')}` : '',
-    `Total readable files: ${evidence.totalFiles}${evidence.treeTruncated ? ' (partial tree; GitHub truncated recursive listing)' : ''}`,
-    `Languages: ${evidence.languages.map((item) => `${item.language} (${item.count})`).join(', ') || metadata.language || 'Unknown'}`,
-    `Top directories: ${evidence.topDirectories.map((item) => `${item.dir} (${item.count})`).join(', ')}`,
-    `Verified manifest technologies: ${evidence.detectedTechnologies.join(', ') || 'None detected'}`,
-    `Sampled commits: ${evidence.commits.length} (author commits: ${evidence.authorCommits}, distinct authors in sample: ${evidence.distinctAuthors}${evidence.authorFilter ? `, filtered by "${evidence.authorFilter}"` : ''})`,
-  ].filter(Boolean);
-
-  if (evidence.distinctAuthors > 1) {
-    lines.push(
-      'Ownership rule: Multiple authors appear in the commit sample. Do NOT claim solo ownership unless explicitly evidenced; scope contributions accurately.',
-    );
-  }
-
-  const seenSubjects = new Set<string>();
-  const commitLines: Array<string> = [];
-  for (const commit of evidence.commits) {
-    const subject = cleanMinedText(commit.subject, 140);
-    if (subject === '' || /^merge\b/iu.test(subject)) {
-      continue;
-    }
-    const key = subject.toLowerCase();
-    if (seenSubjects.has(key)) {
-      continue;
-    }
-    seenSubjects.add(key);
-    commitLines.push(`- [${commit.date}] ${subject}`);
-    if (commitLines.length >= 35) {
-      break;
-    }
-  }
-  if (commitLines.length > 0) {
-    lines.push('', 'Recent commit themes:', ...commitLines);
-  }
-
-  for (const file of evidence.files) {
-    if (isGithubSecretPath(file.path)) {
-      continue;
-    }
-    lines.push('', `--- FILE: ${file.path} ---`, file.content.slice(0, 1800));
-  }
-  return lines.join('\n');
 }
 
 const escapeRegex = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);

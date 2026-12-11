@@ -5,10 +5,11 @@ import {
   assembleBankImportBlock,
   clampText,
   cleanMinedText,
-  formatGithubDigest,
 } from '@repo/bank/service/github-hygiene';
 import type { ExtractedProject, PlannedProject } from '@repo/bank/service/github-hygiene';
+import { isGithubSecretPath } from '@repo/bank/service/github-secret-path';
 import { GithubSource } from '@repo/bank/service/github-source';
+import type { GithubEvidence } from '@repo/bank/service/github-source';
 import { GithubUnread } from '@repo/bank/types/github-unread';
 import { Model } from '@repo/model/service/model';
 import { ModelFailed } from '@repo/model/types/model-failed';
@@ -132,6 +133,59 @@ const decodeProject = Schema.decodeUnknownOption(
     ),
   }),
 );
+
+/** Formats a compact ~4–8 KB evidence digest reused as the cached prompt context across passes. */
+function formatGithubDigest(evidence: GithubEvidence): string {
+  const { metadata } = evidence;
+  const lines: Array<string> = [
+    `Repository: ${metadata.fullName} (${metadata.private ? 'private' : 'public'})`,
+    `Default branch: ${metadata.defaultBranch}`,
+    `Created: ${metadata.createdAt.slice(0, 10)} | Last pushed: ${metadata.pushedAt.slice(0, 10)}`,
+    metadata.description ? `Description: ${metadata.description}` : '',
+    metadata.homepage ? `Homepage: ${metadata.homepage}` : '',
+    metadata.topics.length > 0 ? `Topics: ${metadata.topics.join(', ')}` : '',
+    `Total readable files: ${evidence.totalFiles}${evidence.treeTruncated ? ' (partial tree; GitHub truncated recursive listing)' : ''}`,
+    `Languages: ${evidence.languages.map((item) => `${item.language} (${item.count})`).join(', ') || metadata.language || 'Unknown'}`,
+    `Top directories: ${evidence.topDirectories.map((item) => `${item.dir} (${item.count})`).join(', ')}`,
+    `Verified manifest technologies: ${evidence.detectedTechnologies.join(', ') || 'None detected'}`,
+    `Sampled commits: ${evidence.commits.length} (author commits: ${evidence.authorCommits}, distinct authors in sample: ${evidence.distinctAuthors}${evidence.authorFilter ? `, filtered by "${evidence.authorFilter}"` : ''})`,
+  ].filter(Boolean);
+
+  if (evidence.distinctAuthors > 1) {
+    lines.push(
+      'Ownership rule: Multiple authors appear in the commit sample. Do NOT claim solo ownership unless explicitly evidenced; scope contributions accurately.',
+    );
+  }
+
+  const seenSubjects = new Set<string>();
+  const commitLines: Array<string> = [];
+  for (const commit of evidence.commits) {
+    const subject = cleanMinedText(commit.subject, 140);
+    if (subject === '' || /^merge\b/iu.test(subject)) {
+      continue;
+    }
+    const key = subject.toLowerCase();
+    if (seenSubjects.has(key)) {
+      continue;
+    }
+    seenSubjects.add(key);
+    commitLines.push(`- [${commit.date}] ${subject}`);
+    if (commitLines.length >= 35) {
+      break;
+    }
+  }
+  if (commitLines.length > 0) {
+    lines.push('', 'Recent commit themes:', ...commitLines);
+  }
+
+  for (const file of evidence.files) {
+    if (isGithubSecretPath(file.path)) {
+      continue;
+    }
+    lines.push('', `--- FILE: ${file.path} ---`, file.content.slice(0, 1800));
+  }
+  return lines.join('\n');
+}
 
 function dedupePlanned(projects: ReadonlyArray<PlannedProject>, fallbackName: string) {
   const seen = new Set<string>();

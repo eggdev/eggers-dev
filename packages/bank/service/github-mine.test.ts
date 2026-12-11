@@ -148,11 +148,13 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
           { text: '#123', tier: 'bank', question: '' },
           { text: 'Fixed #123', tier: 'bank', question: '' },
           { text: 'Merged PR 42', tier: 'bank', question: '' },
+          { text: 'Worked on #123', tier: 'bank', question: '' },
+          { text: 'See also PR 42', tier: 'bank', question: '' },
           { text: 'Automated reconciliation (#412).', tier: 'bank', question: '' },
           {
             text: 'Cut checkout failures in production.',
             tier: 'bank+question',
-            question: 'Fixed #123',
+            question: 'Worked on #123',
           },
           {
             text: 'Reduced webhook latency across tenants.',
