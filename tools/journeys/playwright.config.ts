@@ -40,7 +40,8 @@ const use = (device: Device) => ({
  * The Playwright config for web journeys. Run a journey through
  * `mise exec -- bun run journey <id>`, which sets the base URL, the time
  * budget and the quality budgets. Each journey runs on each device in
- * `webDevices`, with one worker. A journey runs once on each device, with no
+ * `webDevices`. The runner sets `--workers` and each file runs in order on
+ * each device. A journey runs once on each device, with no
  * retry, so a failed run fails the check. Fix a journey that fails at random.
  * The nightly flake hunt counts its failed runs: it passes
  * `--repeat-each` on the command line, and names a JSON report in

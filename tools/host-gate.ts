@@ -160,16 +160,21 @@ export function loadAdjustedParallel(
   return baseParallel;
 }
 
-/** Caps Playwright journey workers to 1 on busy local hosts when JOURNEY_WORKERS is unset. */
-export function journeyWorkerEnv(
+/** Only the full CI suite runs in parallel by default. Each worker owns a browser. */
+export function journeyWorkers(
+  mode: string | undefined,
   env: Env = process.env,
   cores = availableParallelism(),
-  load1m = loadavg()[0] ?? 0,
-): Record<string, string> {
-  if (env['GITHUB_ACTIONS'] === 'true' || env['CLUTCH_HOST_GATE'] === 'off') {
-    return {};
+): number {
+  const override = env['JOURNEY_WORKERS'];
+  if (override !== undefined) {
+    const count = Number(override);
+    if (!Number.isSafeInteger(count) || count < 1) {
+      throw new Error('JOURNEY_WORKERS must be a positive integer.');
+    }
+    return count;
   }
-  return !env['JOURNEY_WORKERS'] && load1m > cores * 0.5 ? { JOURNEY_WORKERS: '1' } : {};
+  return mode === '--all' && env['GITHUB_ACTIONS'] === 'true' ? Math.min(6, cores) : 1;
 }
 
 async function defaultProbe(url: string): Promise<boolean> {

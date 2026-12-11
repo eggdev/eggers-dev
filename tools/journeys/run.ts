@@ -3,9 +3,8 @@ import path from 'node:path';
 
 import { missingJourneys } from '@tools/check-journeys';
 import { deployOf } from '@tools/deploy';
-import { devApps, isUp, urlOf, withLocalhostNames } from '@tools/dev';
-import type { DevApp } from '@tools/dev';
-import { journeyWorkerEnv, withHostSlot } from '@tools/host-gate';
+import { devApps, urlOf, withLocalhostNames } from '@tools/dev';
+import { journeyWorkers, withHostSlot } from '@tools/host-gate';
 import { unprovenCore } from '@tools/journeys/core-proof';
 import { hunt } from '@tools/journeys/hunt';
 import { budgetOf, inboxCommandOf, journeys, webDevices } from '@tools/journeys/journeys';
@@ -20,12 +19,13 @@ import {
 import type { DeviceRun } from '@tools/journeys/measures';
 import { nativeMain } from '@tools/journeys/native';
 import { deployOnly, productionField, productionJourneys } from '@tools/journeys/production';
+import { startServers, stopServers } from '@tools/journeys/servers';
 import { webAppOf } from '@tools/journeys/web-app';
 import type { Platform } from '@tools/native/device-host';
 
 /**
  * Runs one journey: `mise exec -- bun run journey <id>`. `--all` runs every
- * web journey in one browser run, as CI and the pre-push hook do. A web journey runs
+ * web journey in one browser run, as CI does. A web journey runs
  * in Playwright against the web app, which `journeys.webApp` in clutch.yaml
  * names, or the one app under apps/ with a web entry, on each device in
  * `webDevices`. Running servers are used again. When
@@ -83,46 +83,6 @@ function noJourneyNotice(sink: Sink) {
   }
 }
 
-async function allUp(apps: ReadonlyArray<DevApp>, urls: ReadonlyMap<string, string>) {
-  const states = await Promise.all(apps.map((app) => isUp(urls.get(app.name) ?? '', app.health)));
-  return states.every(Boolean);
-}
-
-/** Starts the missing dev servers through the dev command, and waits until each one answers. */
-async function startServers(
-  root: string,
-  apps: ReadonlyArray<DevApp>,
-  urls: ReadonlyMap<string, string>,
-): Promise<Bun.Subprocess> {
-  const dev = Bun.spawn([process.execPath, 'tools/dev.ts'], {
-    cwd: root,
-    stdout: 'inherit',
-    stderr: 'inherit',
-  });
-  const until = Date.now() + 180_000;
-  while (Date.now() < until) {
-    if (dev.exitCode !== null) {
-      throw new Error(`The dev command stopped (exit ${dev.exitCode}). Read its output above.`);
-    }
-    if (await allUp(apps, urls)) {
-      return dev;
-    }
-    await Bun.sleep(500);
-  }
-  dev.kill('SIGINT');
-  await dev.exited;
-  throw new Error('The dev servers did not answer within 180 seconds.');
-}
-
-async function stopServers(dev: Bun.Subprocess) {
-  dev.kill('SIGINT');
-  const stopped = await Promise.race([dev.exited, Bun.sleep(15_000).then(() => null)]);
-  if (stopped === null) {
-    dev.kill('SIGKILL');
-    await dev.exited;
-  }
-}
-
 /** The folder that holds the tries that the journey test writes in each run. */
 const runsRoot = (root: string) => path.join(root, 'test-results/journeys/runs');
 
@@ -152,6 +112,7 @@ async function runPlaywright(
   baseUrl: string,
   budgetSeconds: number,
   env: Record<string, string>,
+  workers: number,
   // Each journey runs once on each device.
   { args = [] as ReadonlyArray<string>, tries = webDevices.length as number } = {},
 ) {
@@ -161,6 +122,8 @@ async function runPlaywright(
       'test',
       '--config',
       'tools/journeys/playwright.config.ts',
+      '--workers',
+      String(workers),
       ...args,
       ...files,
     ],
@@ -168,7 +131,6 @@ async function runPlaywright(
       cwd: root,
       env: {
         ...withLocalhostNames(),
-        ...journeyWorkerEnv(),
         ...env,
         JOURNEY_BASE_URL: baseUrl,
         JOURNEY_BUDGET_MS: String(budgetSeconds * 1000),
@@ -248,6 +210,7 @@ async function runJourneys(
   url: string,
   budgets: Budgets,
   sink: Sink,
+  workers: number,
 ) {
   const budget = budgetSum(root, selected);
   const dir = runsDir(root);
@@ -261,6 +224,7 @@ async function runJourneys(
       JOURNEY_BUDGETS: JSON.stringify(budgets),
       JOURNEY_INBOX: JSON.stringify(inboxCommandOf(root) ?? []),
     },
+    workers,
   );
   const { runsOf, failed } = collect(root, selected, dir);
   for (const line of failed) {
@@ -293,7 +257,7 @@ function runProduction(root: string, found: ReadonlyArray<Journey>, url: string,
     );
     return 1;
   }
-  return runJourneys(root, selected, url, budgets, sink);
+  return runJourneys(root, selected, url, budgets, sink, journeyWorkers('--production', sink.env));
 }
 
 /** Runs one `Production: only` journey against the `deploy.url` of clutch.yaml. */
@@ -353,9 +317,10 @@ export async function main(
     sink.error(web);
     return 1;
   }
+  const workers = journeyWorkers(id, sink.env);
   const apps = devApps(root);
   const urls = new Map(apps.map((app) => [app.name, urlOf(root, app.name)]));
-  const started = (await allUp(apps, urls)) ? null : await startServers(root, apps, urls);
+  const started = await startServers(root, apps, urls);
   // A step that reads a public route of the API, such as `serverText`, finds it here.
   const api = apps.find((app) => app.folder === 'apps/api');
   if (api) {
@@ -371,10 +336,11 @@ export async function main(
             url,
             budgetSum(root, selected),
             { ...env, JOURNEY_BUDGETS: JSON.stringify(budgets) },
+            workers,
             { args, tries },
           ),
         )
-      : await runJourneys(root, selected, url, budgets, sink);
+      : await runJourneys(root, selected, url, budgets, sink, workers);
   } finally {
     if (started) {
       await stopServers(started);

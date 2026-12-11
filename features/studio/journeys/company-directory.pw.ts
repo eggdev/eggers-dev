@@ -126,7 +126,10 @@ test('open an organization from the sidebar or phone tabs and browse its current
   expect(reads).toBe(1);
   await accessible(page, 'company profile with openings');
   const detailUrl = page.url();
-  await places.getByRole('link', { name: /^Jobs\b/u }).click();
+  const jobs = places.getByRole('link', { name: /^Jobs\b/u });
+  await jobs.click();
+  await expect(jobs).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(/\/studio\/jobs$/u);
   await tab.click();
   await expect(page).toHaveURL(detailUrl);
   await expect(page.getByRole('button', { name: 'Refresh openings' })).toBeEnabled();

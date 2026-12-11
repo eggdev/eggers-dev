@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
-  journeyWorkerEnv,
+  journeyWorkers,
   loadAdjustedParallel,
   localNxCacheEnv,
   withHostSlot,
@@ -78,11 +78,23 @@ test('loadAdjustedParallel scales down only on local hosts when 1m load crosses 
   expect(loadAdjustedParallel(12, 6, 30, { GITHUB_ACTIONS: 'true' })).toBe(12);
 });
 
-test('journeyWorkerEnv caps workers to 1 only on busy local hosts when JOURNEY_WORKERS is unset', () => {
-  expect(journeyWorkerEnv({}, 20, 4)).toEqual({});
-  expect(journeyWorkerEnv({}, 20, 12)).toEqual({ JOURNEY_WORKERS: '1' });
-  expect(journeyWorkerEnv({ JOURNEY_WORKERS: '3' }, 20, 18)).toEqual({});
-  expect(journeyWorkerEnv({ GITHUB_ACTIONS: 'true' }, 6, 30)).toEqual({});
+test('only the full GitHub Actions suite defaults to one worker per core, at most six', () => {
+  const actions = { GITHUB_ACTIONS: 'true' };
+  expect(journeyWorkers('--all', actions, 2)).toBe(2);
+  expect(journeyWorkers('--all', actions, 6)).toBe(6);
+  expect(journeyWorkers('--all', actions, 20)).toBe(6);
+  expect(journeyWorkers('--all', { CI: '1' }, 20)).toBe(1);
+  for (const mode of ['--production', '--hunt', 'studio-open']) {
+    expect(journeyWorkers(mode, actions, 6)).toBe(1);
+  }
+});
+
+test('JOURNEY_WORKERS overrides the default and rejects invalid counts', () => {
+  expect(journeyWorkers('--all', { GITHUB_ACTIONS: 'true', JOURNEY_WORKERS: '1' }, 6)).toBe(1);
+  expect(journeyWorkers('studio-open', { JOURNEY_WORKERS: '3' }, 6)).toBe(3);
+  for (const value of ['', '0', '-1', '1.5', 'NaN', 'Infinity']) {
+    expect(() => journeyWorkers('--all', { JOURNEY_WORKERS: value })).toThrow('JOURNEY_WORKERS');
+  }
 });
 
 test('localNxCacheEnv reads token when healthy and falls back cleanly otherwise', async () => {

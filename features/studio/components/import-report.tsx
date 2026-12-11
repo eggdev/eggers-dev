@@ -68,6 +68,9 @@ export function ImportReport({
   const added = inState('added');
   const sending = inState('sending');
   const missing = inState('missing');
+  // Reserve space from the whole import. While the server answers, Added and Sending
+  // can both be visible, and a long list of kinds can wrap on a phone.
+  const kinds = new Set(shown.run.steps.map((step) => step.kind));
   const retry = () => noteImport({ ...shown, run: retryImport(shown.run, write, heldOf) });
   return (
     <View
@@ -79,15 +82,25 @@ export function ImportReport({
         <Text variant="label" role="heading" aria-level={2} className="font-semibold">
           {shown.source.trim() ? `Imported from ${shown.source.trim()}` : 'Import'}
         </Text>
-        {added.length > 0 ? (
-          <Text variant="caption" tone="muted" className="text-pretty tabular-nums">
-            {`Added ${countsLabel(added)}.`}
-          </Text>
-        ) : null}
-        {sending.length > 0 ? (
-          <Text variant="caption" tone="muted" className="text-pretty tabular-nums">
-            {`Sending ${countsLabel(sending)}…`}
-          </Text>
+        {added.length > 0 || sending.length > 0 ? (
+          <View
+            className={cn(
+              'gap-1',
+              shown.run.steps.length > 1 && 'min-h-10',
+              kinds.size > 3 && 'min-h-15 desktop:min-h-10',
+            )}
+          >
+            {added.length > 0 ? (
+              <Text variant="caption" tone="muted" className="text-pretty tabular-nums">
+                {`Added ${countsLabel(added)}.`}
+              </Text>
+            ) : null}
+            {sending.length > 0 ? (
+              <Text variant="caption" tone="muted" className="text-pretty tabular-nums">
+                {`Sending ${countsLabel(sending)}…`}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
       </View>
       {missing.length > 0 ? (

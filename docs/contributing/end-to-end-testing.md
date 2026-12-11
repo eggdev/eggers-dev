@@ -86,7 +86,12 @@ widths of [mobile first](../principles/mobile-first.md#three-widths).
 | Desktop | 1440 × 900 | Desktop Chrome                                | `desktop`       |
 
 `webDevices` in `tools/journeys/journeys.ts` names them. The Playwright config
-makes one project for each one. A journey takes `test` from
+makes one project for each one. In GitHub Actions, `bun run journey --all`
+uses one worker per available CPU, up to six. Tests in the same file on the
+same device still run in order. Other runs use one worker by default.
+Set `JOURNEY_WORKERS` to a positive integer to override the count.
+
+A journey takes `test` from
 `@repo/journeys/testing/test`, which measures each run:
 
 ```ts
