@@ -1,13 +1,27 @@
 import path from 'node:path';
 
 /*
- * Static file-filter sets, secret-file exclusions, and evidence category
- * patterns for `tools/repo-evidence.ts`. Adapted from
- * ZhangJYe/repo-resume-miner (MIT) with strict secret-file exclusion.
+ * Static file-filter sets, path-aware secret exclusions, and evidence category
+ * patterns for `tools/repo-evidence.ts` and `tools/repo-evidence-git.ts`.
+ * Adapted from ZhangJYe/repo-resume-miner (MIT) with strict secret-path
+ * exclusion across both filesystem scans and git history reads.
  */
 
 export const MAX_FILE_BYTES = 1_000_000;
 export const MAX_MATCHES_PER_CATEGORY = 80;
+
+const SECRET_DIRS = new Set([
+  '.aws',
+  '.azure',
+  '.docker',
+  '.gcp',
+  '.gnupg',
+  '.kube',
+  '.secrets',
+  '.ssh',
+  '.terraform',
+  'secrets',
+]);
 
 export const SKIP_DIRS = new Set([
   '.git',
@@ -34,6 +48,7 @@ export const SKIP_DIRS = new Set([
   'vendor',
   '.venv',
   'venv',
+  ...SECRET_DIRS,
 ]);
 
 export const TEXT_EXTS = new Set([
@@ -135,12 +150,24 @@ const SECRET_FILE_NAMES = new Set([
   '.npmrc',
   '.netrc',
   '.pypirc',
+  '.htpasswd',
+  '.pgpass',
   'credentials.json',
+  'token.json',
+  'kubeconfig',
   'id_rsa',
   'id_ed25519',
+  'id_ecdsa',
+  'id_dsa',
 ]);
 
-const SECRET_EXTS = new Set(['.pem', '.key', '.p12', '.pfx', '.jks', '.kdbx']);
+const SECRET_FILE_PATTERNS: ReadonlyArray<RegExp> = [
+  /^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..+)?$/u,
+  /^service[-_]?account.*\.json$/u,
+  /(?:^|[-_.])(?:credentials?|secrets?)(?:[-_.]|$).*\.json$/u,
+];
+
+const SECRET_EXTS = new Set(['.pem', '.key', '.p12', '.pfx', '.jks', '.kdbx', '.gpg', '.asc']);
 
 export const PATTERNS: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
   api: [
@@ -202,18 +229,38 @@ export const PATTERNS: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
   ],
 };
 
-/** Returns true when a file should never be read because it may hold secrets. */
-export function isSecretFile(name: string): boolean {
-  const lower = name.toLowerCase();
-  if (SECRET_FILE_NAMES.has(lower)) {
+/**
+ * Returns true when a relative file path should never be read (neither from
+ * the filesystem nor from git history) because it may contain credentials.
+ */
+export function isSecretPath(relPath: string): boolean {
+  const normalized = relPath.replaceAll('\\', '/').replace(/^\.\//u, '');
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.length === 0) {
+    return false;
+  }
+  const lowerSegments = segments.map((segment) => segment.toLowerCase());
+  const dirSegments = lowerSegments.slice(0, -1);
+  if (dirSegments.some((segment) => SECRET_DIRS.has(segment))) {
     return true;
   }
-  const ext = path.extname(lower);
-  if (SECRET_EXTS.has(ext)) {
+  for (let index = 0; index < dirSegments.length - 1; index += 1) {
+    if (dirSegments[index] === '.config' && dirSegments[index + 1] === 'gcloud') {
+      return true;
+    }
+  }
+  const baseName = lowerSegments.at(-1) ?? '';
+  if (SECRET_FILE_NAMES.has(baseName)) {
     return true;
   }
-  if (/^\.env(?:\.|$)/u.test(lower)) {
-    return !/\.(?:example|sample|template)$/u.test(lower);
+  if (SECRET_FILE_PATTERNS.some((pattern) => pattern.test(baseName))) {
+    return true;
+  }
+  if (SECRET_EXTS.has(path.posix.extname(baseName))) {
+    return true;
+  }
+  if (/^\.env(?:\.|$)/u.test(baseName)) {
+    return !/\.(?:example|sample|template)$/u.test(baseName);
   }
   return false;
 }

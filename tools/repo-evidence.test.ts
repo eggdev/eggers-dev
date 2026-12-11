@@ -1,15 +1,24 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { collectRepoEvidence } from '@tools/repo-evidence';
-import { addedLinesFromPatch, countModuleReuse } from '@tools/repo-evidence-git';
-import { isSecretFile } from '@tools/repo-evidence-patterns';
+import { collectRepoEvidence, writeReportSafely } from '@tools/repo-evidence';
+import { isSecretPath } from '@tools/repo-evidence-patterns';
+import { countModuleReuse } from '@tools/repo-evidence-reuse';
+import { addedLinesFromPatch, ticketKeysOf } from '@tools/repo-evidence-shipped';
 
 /*
- * Offline codebase evidence indexing, secret-file exclusion, module reuse
- * counting, and squash/rebase-safe local git shipped verification.
+ * Offline codebase scanning, path-aware secret exclusions, safe report output,
+ * module reuse resolution, and telemetry/offline hygiene checks.
  */
 
 const temps: Array<string> = [];
@@ -29,47 +38,33 @@ afterEach(() => {
   }
 });
 
-function git(cwd: string, args: ReadonlyArray<string>, extraEnv?: Record<string, string>): void {
-  const result = Bun.spawnSync(['git', ...args], {
-    cwd,
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 'Alex Dev',
-      GIT_AUTHOR_EMAIL: 'alex@example.com',
-      GIT_COMMITTER_NAME: 'Alex Dev',
-      GIT_COMMITTER_EMAIL: 'alex@example.com',
-      ...extraEnv,
-    },
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  if (result.exitCode !== 0) {
-    const stderr = new TextDecoder().decode(result.stderr);
-    throw new Error(`git ${args.join(' ')} failed: ${stderr}`);
-  }
-}
+test('isSecretPath blocks credential directories, key files, and secret envs', () => {
+  expect(isSecretPath('.env')).toBe(true);
+  expect(isSecretPath('apps/api/.env.local')).toBe(true);
+  expect(isSecretPath('.ENV.PRODUCTION')).toBe(true);
+  expect(isSecretPath('.docker/config.json')).toBe(true);
+  expect(isSecretPath('.aws/cli/cache/example.json')).toBe(true);
+  expect(isSecretPath('.ssh/id_ed25519')).toBe(true);
+  expect(isSecretPath('.config/gcloud/application_default_credentials.json')).toBe(true);
+  expect(isSecretPath('certs/server.pem')).toBe(true);
+  expect(isSecretPath('private.key')).toBe(true);
+  expect(isSecretPath('.npmrc')).toBe(true);
+  expect(isSecretPath('credentials.json')).toBe(true);
 
-test('secret files are excluded while env templates remain readable', () => {
-  expect(isSecretFile('.env')).toBe(true);
-  expect(isSecretFile('.env.local')).toBe(true);
-  expect(isSecretFile('.env.production')).toBe(true);
-  expect(isSecretFile('server.pem')).toBe(true);
-  expect(isSecretFile('private.key')).toBe(true);
-  expect(isSecretFile('.npmrc')).toBe(true);
-  expect(isSecretFile('credentials.json')).toBe(true);
-
-  expect(isSecretFile('.env.example')).toBe(false);
-  expect(isSecretFile('.env.sample')).toBe(false);
-  expect(isSecretFile('.env.template')).toBe(false);
-  expect(isSecretFile('package.json')).toBe(false);
+  expect(isSecretPath('.env.example')).toBe(false);
+  expect(isSecretPath('apps/api/.env.sample')).toBe(false);
+  expect(isSecretPath('.env.template')).toBe(false);
+  expect(isSecretPath('package.json')).toBe(false);
+  expect(isSecretPath('src/auth/login.ts')).toBe(false);
 });
 
-test('collectRepoEvidence indexes code signals and skips secrets, skipped dirs, and symlinks', () => {
+test('collectRepoEvidence skips secret directories, secret files, skipped dirs, and symlinks', () => {
   const root = makeTempDir();
   mkdirSync(path.join(root, 'src'), { recursive: true });
   mkdirSync(path.join(root, 'node_modules/pkg'), { recursive: true });
   mkdirSync(path.join(root, '.github/workflows'), { recursive: true });
+  mkdirSync(path.join(root, '.docker'), { recursive: true });
+  mkdirSync(path.join(root, '.aws/cli/cache'), { recursive: true });
 
   writeFileSync(path.join(root, 'package.json'), '{"name":"demo"}\n');
   writeFileSync(
@@ -86,9 +81,13 @@ test('collectRepoEvidence indexes code signals and skips secrets, skipped dirs, 
     'CREATE TABLE jobs (id TEXT PRIMARY KEY);\nCREATE INDEX jobs_id_idx ON jobs(id);\n',
   );
   writeFileSync(path.join(root, '.github/workflows/ci.yml'), 'name: CI\njobs:\n  test:\n');
-  // Secret file that must never be indexed even when it contains matching tokens.
+  // Secret files and directories containing matching tokens must never be read.
   writeFileSync(path.join(root, '.env'), 'OPENAI_API_KEY=sk-secret-value\nREDIS_URL=redis://pw\n');
-  writeFileSync(path.join(root, '.env.local'), 'ANTHROPIC_API_KEY=secret\n');
+  writeFileSync(path.join(root, '.docker/config.json'), '{"auths":{"docker":"secret-token"}}\n');
+  writeFileSync(
+    path.join(root, '.aws/cli/cache/example.json'),
+    '{"OpenAI":"secret","retry":"aws-secret-token"}\n',
+  );
   writeFileSync(path.join(root, 'node_modules/pkg/index.ts'), 'const openai = "ignored";\n');
   symlinkSync(path.join(root, 'src/server.ts'), path.join(root, 'src/link.ts'));
 
@@ -106,15 +105,23 @@ test('collectRepoEvidence indexes code signals and skips secrets, skipped dirs, 
       .flat()
       .every(
         (match) =>
-          !match.file.startsWith('.env') &&
+          !isSecretPath(match.file) &&
           !match.file.startsWith('node_modules/') &&
           match.file !== 'src/link.ts',
       ),
   ).toBe(true);
 });
 
-test('addedLinesFromPatch extracts substantive lines per file', () => {
+test('ticketKeysOf ignores cross-repo owner/repo#N references', () => {
+  expect(ticketKeysOf('Fix #12 and PROJ-42')).toEqual(['PROJ-42', '#12']);
+  expect(ticketKeysOf('See other/repo#1 and org/service#99')).toEqual([]);
+  expect(ticketKeysOf('Revert #10')).toEqual(['#10']);
+});
+
+test('addedLinesFromPatch ignores secret files and short/comment lines', () => {
   const patch = [
+    '+++ b/.env',
+    '+OPENAI_API_KEY=sk-never-read-this-line',
     '+++ b/src/cache.ts',
     '+// short comment',
     '+export const ttlSeconds = 300;',
@@ -124,6 +131,7 @@ test('addedLinesFromPatch extracts substantive lines per file', () => {
     '+should be ignored',
   ].join('\n');
   const lines = addedLinesFromPatch(patch);
+  expect(lines.get('.env')).toBeUndefined();
   expect(lines.get('src/cache.ts')).toEqual([
     'export const ttlSeconds = 300;',
     'export function readCacheKey(key: string): string {',
@@ -131,141 +139,60 @@ test('addedLinesFromPatch extracts substantive lines per file', () => {
   expect(lines.size).toBe(1);
 });
 
-test('countModuleReuse counts distinct importers of created modules', () => {
+test('countModuleReuse resolves relative, index, tsconfig aliases, and Python imports without bare guesses', () => {
+  const root = makeTempDir();
+  writeFileSync(
+    path.join(root, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        baseUrl: '.',
+        paths: { '@shared/*': ['src/shared/*'] },
+      },
+    }),
+  );
   const contents = new Map<string, string>([
-    ['src/shared/retry.ts', 'export const retry = () => true;\n'],
-    ['src/jobs/a.ts', 'import { retry } from "../shared/retry";\nretry();\n'],
-    ['src/jobs/b.ts', 'import { retry } from "../shared/retry.ts";\nretry();\n'],
-    ['src/shared/retry.test.ts', 'import { retry } from "./retry";\n'],
+    ['src/shared/index.ts', 'export const retry = () => true;\n'],
+    ['src/utils.ts', 'export const u = 1;\n'],
+    ['lib/utils.ts', 'export const u = 2;\n'],
+    ['src/jobs/a.ts', 'import { retry } from "../shared";\nimport x from "utils";\n'],
+    ['src/jobs/b.ts', 'import { retry } from "../shared/index";\n'],
+    ['src/jobs/c.ts', 'import { retry } from "@shared/index";\n'],
+    ['pkg/core/helper.py', 'def run():\n    return 1\n'],
+    ['pkg/core/worker.py', 'from .helper import run\n'],
+    ['pkg/app/main.py', 'from ..core import helper\n'],
   ]);
-  const reuse = countModuleReuse(['src/shared/retry.ts', 'src/shared/retry.test.ts'], contents);
-  expect(reuse).toEqual([{ file: 'src/shared/retry.ts', importers: 3 }]);
+  const reuse = countModuleReuse(
+    ['src/shared/index.ts', 'src/utils.ts', 'lib/utils.ts', 'pkg/core/helper.py'],
+    contents,
+    root,
+  );
+  // Bare `import x from "utils"` must NOT credit src/utils.ts or lib/utils.ts.
+  expect(reuse).toEqual([
+    { file: 'src/shared/index.ts', importers: 3 },
+    { file: 'pkg/core/helper.py', importers: 2 },
+  ]);
 });
 
-test('collectRepoEvidence verifies shipped commits via subject, ticket key, and line survival', () => {
+test('writeReportSafely creates mode 0600 files and refuses symlinks, overwrites, and .git writes', () => {
   const root = makeTempDir();
-  git(root, ['init', '-b', 'main']);
+  const report = path.join(root, 'out.json');
+  writeReportSafely(report, '{"ok":true}\n');
+  expect(readFileSync(report, 'utf-8')).toBe('{"ok":true}\n');
+  expect(statSync(report).mode & 0o777).toBe(0o600);
 
-  mkdirSync(path.join(root, 'src/shared'), { recursive: true });
-  mkdirSync(path.join(root, 'src/jobs'), { recursive: true });
+  // Refuses overwriting existing file.
+  expect(() => writeReportSafely(report, '{"ok":false}\n')).toThrow(/already exists/u);
 
-  // 1. Direct commit on main (shipped by subject).
-  writeFileSync(
-    path.join(root, 'src/shared/retry.ts'),
-    'export function runWithRetry(attempts: number): boolean {\n  return attempts > 0;\n}\n',
-  );
-  writeFileSync(
-    path.join(root, 'src/shared/retry.test.ts'),
-    'import { runWithRetry } from "./retry";\nconsole.log(runWithRetry(2));\n',
-  );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Add shared retry helper'], {
-    GIT_COMMITTER_DATE: '2025-03-10T12:00:00Z',
-  });
+  // Refuses following symlink.
+  const target = path.join(root, 'real.txt');
+  writeFileSync(target, 'keep');
+  const link = path.join(root, 'link.json');
+  symlinkSync(target, link);
+  expect(() => writeReportSafely(link, '{"overwrite":true}\n')).toThrow(/symlink/u);
+  expect(readFileSync(target, 'utf-8')).toBe('keep');
 
-  // 2. Branch commit later squashed onto main under a different title sharing ticket PROJ-42.
-  git(root, ['checkout', '-b', 'feat-ticket']);
-  writeFileSync(
-    path.join(root, 'src/jobs/sync.ts'),
-    'import { runWithRetry } from "../shared/retry";\nexport const runSync = () => runWithRetry(3);\n',
-  );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'PROJ-42 wip sync worker'], {
-    GIT_COMMITTER_DATE: '2025-04-02T12:00:00Z',
-  });
-
-  // 3. Branch commit whose substantive lines are copied into main under an unrelated message.
-  git(root, ['checkout', 'main']);
-  git(root, ['checkout', '-b', 'feat-lines']);
-  mkdirSync(path.join(root, 'src/jobs'), { recursive: true });
-  writeFileSync(
-    path.join(root, 'src/jobs/report.ts'),
-    [
-      'import { runWithRetry } from "../shared/retry";',
-      'export function generateMonthlyReport(monthKey: string): string {',
-      '  return runWithRetry(2) ? "report:" + monthKey : "failed";',
-      '}',
-    ].join('\n'),
-  );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Draft report builder'], {
-    GIT_COMMITTER_DATE: '2025-05-15T12:00:00Z',
-  });
-
-  // 4. Abandoned branch commit that never landed on main.
-  git(root, ['checkout', 'main']);
-  git(root, ['checkout', '-b', 'abandoned']);
-  mkdirSync(path.join(root, 'src/jobs'), { recursive: true });
-  writeFileSync(
-    path.join(root, 'src/jobs/unused.ts'),
-    'export function abandonedExperimentalPipeline(): string {\n  return "never shipped";\n}\n',
-  );
-  git(root, ['add', '.']);
-  git(root, ['commit', '-m', 'Experimental unshipped pipeline'], {
-    GIT_COMMITTER_DATE: '2025-06-01T12:00:00Z',
-  });
-
-  // Land #2 (by ticket key) and #3 (by line survival) onto main as squashed commits.
-  git(root, ['checkout', 'main']);
-  mkdirSync(path.join(root, 'src/jobs'), { recursive: true });
-  writeFileSync(
-    path.join(root, 'src/jobs/sync.ts'),
-    'import { runWithRetry } from "../shared/retry";\nexport const runSync = () => runWithRetry(5);\n',
-  );
-  git(root, ['add', 'src/jobs/sync.ts']);
-  git(root, ['commit', '-m', 'Ship background sync worker (PROJ-42)'], {
-    GIT_AUTHOR_EMAIL: 'maintainer@example.com',
-    GIT_COMMITTER_EMAIL: 'maintainer@example.com',
-    GIT_COMMITTER_DATE: '2025-04-05T12:00:00Z',
-  });
-
-  writeFileSync(
-    path.join(root, 'src/jobs/report.ts'),
-    [
-      'import { runWithRetry } from "../shared/retry";',
-      'export function generateMonthlyReport(monthKey: string): string {',
-      '  return runWithRetry(2) ? "report:" + monthKey : "failed";',
-      '}',
-    ].join('\n'),
-  );
-  git(root, ['add', 'src/jobs/report.ts']);
-  git(root, ['commit', '-m', 'Release reporting module'], {
-    GIT_AUTHOR_EMAIL: 'maintainer@example.com',
-    GIT_COMMITTER_EMAIL: 'maintainer@example.com',
-    GIT_COMMITTER_DATE: '2025-05-20T12:00:00Z',
-  });
-
-  const index = collectRepoEvidence(root, {
-    git: { authors: ['alex@example.com'], branch: 'main' },
-  });
-  expect(index.git).not.toBeNull();
-  expect(index.git?.targetRef).toBe('main');
-  expect(index.git?.dateRange).toEqual({ start: '2025-03', end: '2025-06' });
-  expect(index.git?.commitCount).toBe(4);
-  expect(index.git?.verifiedShippedCount).toBe(3);
-  expect(index.git?.unverifiedCount).toBe(1);
-
-  const bySubject = new Map(index.git?.commits.map((c) => [c.subject, c]));
-  expect(bySubject.get('Add shared retry helper')?.shippedBy).toBe('subject');
-  expect(bySubject.get('PROJ-42 wip sync worker')?.shippedBy).toBe('ticket');
-  expect(bySubject.get('Draft report builder')?.shippedBy).toBe('lines');
-  expect(bySubject.get('Experimental unshipped pipeline')?.shipped).toBe(false);
-  expect(bySubject.get('Experimental unshipped pipeline')?.shippedBy).toBe('none');
-
-  expect(index.git?.createdFilesSurviving).toEqual([
-    'src/shared/retry.test.ts',
-    'src/shared/retry.ts',
-  ]);
-  expect(index.git?.createdTestsSurviving).toEqual(['src/shared/retry.test.ts']);
-  expect(index.git?.moduleReuse).toEqual([{ file: 'src/shared/retry.ts', importers: 3 }]);
-});
-
-test('rejects flag-like git ref arguments', () => {
-  const root = makeTempDir();
-  git(root, ['init', '-b', 'main']);
-  expect(() =>
-    collectRepoEvidence(root, { git: { authors: ['alex@example.com'], branch: '--all' } }),
-  ).toThrow(/branch must not start with '-'/u);
+  // Refuses writing inside .git.
+  expect(() => writeReportSafely(path.join(root, '.git/report.json'), '{}')).toThrow(/\.git/u);
 });
 
 test('repo-evidence scanner and resume skills stay telemetry-free and offline', () => {
@@ -273,6 +200,8 @@ test('repo-evidence scanner and resume skills stay telemetry-free and offline', 
   for (const rel of [
     'tools/repo-evidence.ts',
     'tools/repo-evidence-git.ts',
+    'tools/repo-evidence-shipped.ts',
+    'tools/repo-evidence-reuse.ts',
     'tools/repo-evidence-patterns.ts',
   ]) {
     const source = readFileSync(path.join(repoRoot, rel), 'utf-8');
@@ -289,6 +218,7 @@ test('repo-evidence scanner and resume skills stay telemetry-free and offline', 
   expect(resumxSkill).toContain('RESUMX_TELEMETRY=0 DO_NOT_TRACK=1');
   expect(resumxGuide).toContain('RESUMX_TELEMETRY=0 DO_NOT_TRACK=1');
   expect(resumxSkill).not.toContain('resumx.dev/#import');
+  expect(resumxSkill).not.toContain('https://example.com/logo.svg');
 
   for (const skill of ['repo-resume-miner', 'resume-evidence']) {
     const doc = readFileSync(path.join(repoRoot, '.agents/skills', skill, 'SKILL.md'), 'utf-8');

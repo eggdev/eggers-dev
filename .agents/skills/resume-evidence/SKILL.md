@@ -7,7 +7,7 @@ description: Gather everything the owner built, fixed, and owned across a projec
 
 Gather an accurate, shipped-verified record of what the owner built, fixed, and owned on a per-project or per-role basis, then hand it off cleanly into Eggers.dev's knowledge bank (`bank-import` v1). Every claim comes from concrete evidence (a commit, pull request, issue, doc, or message) and focuses on the owner's contribution to the product — never on employer secrets or unshipped work.
 
-> **Eggers.dev Hard Invariant 4 & Zero Telemetry:** Every number, title, employer, date, technology, qualifier, and outcome must come directly from verified evidence or the owner's explicit confirmation. This skill runs strictly read-only on local git/files and owner-authorized tools only — **no external MCP servers, no Hugging Face model downloads, no telemetry, and no writes to any source**. Provenance: adapted from [austin-rt/resume-agent](https://github.com/austin-rt/resume-agent) (MIT — see [LICENSE](./LICENSE)).
+> **Eggers.dev Hard Invariant 4 & Zero Telemetry:** Every number, title, employer, date, technology, qualifier, and outcome must come directly from verified evidence or the owner's explicit confirmation. This skill runs strictly read-only on local git/files and owner-authorized tools only — **do not install the upstream `resume-agent` MCP server or download Hugging Face models, send zero telemetry, and never write to any source**. Provenance: adapted from [austin-rt/resume-agent](https://github.com/austin-rt/resume-agent) (MIT — see [LICENSE](./LICENSE)).
 
 ## Ground Rules
 
@@ -28,7 +28,7 @@ Confirm with the owner which sources, identities (git emails, GitHub handle), re
 | Local git repository (offline) | `mise exec -- bun tools/repo-evidence.ts --root <path> --author <email> [--branch main] [--since YYYY-MM-DD] [--until YYYY-MM-DD]` |
 | GitHub | `gh search prs --author`, `gh pr view`, `gh api` (explicit fields only) |
 | GitLab / Bitbucket | `glab api` / read-only REST API only when owner connects them |
-| Issue trackers (GitHub Issues, Jira, Linear) | CLI or owner-connected MCP server with explicit field lists |
+| Issue trackers (GitHub Issues, Jira, Linear) | Read-only CLI or an existing owner-connected tracker integration (only when explicitly authorized) |
 | Docs & wikis | Pages the owner created or edited, release notes naming them |
 | Chat & email | Recognition and business outcomes only (paraphrase; short quote of praise at most) |
 

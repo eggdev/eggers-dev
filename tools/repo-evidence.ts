@@ -1,4 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -6,7 +17,7 @@ import { collectGitEvidence } from '@tools/repo-evidence-git';
 import type { GitEvidence, GitEvidenceOptions } from '@tools/repo-evidence-git';
 import {
   IMPORTANT_FILES,
-  isSecretFile,
+  isSecretPath,
   LANG_BY_EXT,
   MAX_FILE_BYTES,
   MAX_MATCHES_PER_CATEGORY,
@@ -19,9 +30,9 @@ import {
  * Local, read-only, zero-telemetry per-project evidence collector.
  *
  * Combines codebase pattern indexing (adapted from ZhangJYe/repo-resume-miner,
- * MIT) with local git authorship, module reuse, and squash/rebase-safe shipped
- * verification (adapted from austin-rt/resume-agent, MIT). Makes zero network
- * calls and never reads secret `.env` files.
+ * MIT) with local offline git authorship, module reuse, and corroborated
+ * squash/rebase-safe shipped verification (adapted from austin-rt/resume-agent,
+ * MIT). Makes zero network calls and never reads secret paths.
  *
  *   mise exec -- bun tools/repo-evidence.ts --root /path/to/repo
  *   mise exec -- bun tools/repo-evidence.ts --root . --author "you@example.com" --pretty
@@ -49,15 +60,15 @@ type CollectRepoOptions = {
   readonly git?: GitEvidenceOptions;
 };
 
-function isIncludedFile(name: string): boolean {
-  if (isSecretFile(name)) {
+function isIncludedFile(relPath: string, baseName: string): boolean {
+  if (isSecretPath(relPath)) {
     return false;
   }
-  const ext = path.extname(name).toLowerCase();
-  return TEXT_EXTS.has(ext) || IMPORTANT_FILES.has(name);
+  const ext = path.extname(baseName).toLowerCase();
+  return TEXT_EXTS.has(ext) || IMPORTANT_FILES.has(baseName);
 }
 
-function walkFiles(current: string, out: Array<string>): void {
+function walkFiles(root: string, current: string, out: Array<string>): void {
   const entries = readdirSync(current, { withFileTypes: true }).toSorted((left, right) =>
     left.name.localeCompare(right.name),
   );
@@ -67,12 +78,13 @@ function walkFiles(current: string, out: Array<string>): void {
     }
     const fullPath = path.join(current, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) {
-        walkFiles(fullPath, out);
+      if (!SKIP_DIRS.has(entry.name.toLowerCase())) {
+        walkFiles(root, fullPath, out);
       }
       continue;
     }
-    if (!entry.isFile() || !isIncludedFile(entry.name)) {
+    const relPath = path.relative(root, fullPath).split(path.sep).join('/');
+    if (!entry.isFile() || !isIncludedFile(relPath, entry.name)) {
       continue;
     }
     const stats = statSync(fullPath);
@@ -125,6 +137,43 @@ function scanFilePatterns(
 }
 
 /**
+ * Writes an evidence report safely: refuses symlinks, refuses paths inside
+ * `.git/`, creates exclusively (`O_EXCL`), and enforces owner-only mode `0600`.
+ */
+export function writeReportSafely(outputPath: string, content: string): string {
+  const resolved = path.resolve(outputPath);
+  const segments = resolved.split(path.sep);
+  if (segments.includes('.git')) {
+    throw new Error('Refusing to write output inside a .git directory.');
+  }
+  mkdirSync(path.dirname(resolved), { recursive: true });
+  try {
+    const stat = lstatSync(resolved);
+    if (stat.isSymbolicLink()) {
+      throw new Error(`Refusing to write to symlink: ${resolved}`);
+    }
+    throw new Error(`Output file already exists (refusing to overwrite): ${resolved}`);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== 'ENOENT') {
+      throw error;
+    }
+  }
+  const flags =
+    constants.O_CREAT |
+    constants.O_EXCL |
+    constants.O_WRONLY |
+    (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0);
+  const fd = openSync(resolved, flags, 0o600);
+  try {
+    writeFileSync(fd, content, 'utf-8');
+  } finally {
+    closeSync(fd);
+  }
+  return resolved;
+}
+
+/**
  * Scans a local repository read-only and returns an evidence index for manual
  * inspection before writing project facts or a `bank-import` block.
  */
@@ -138,7 +187,7 @@ export function collectRepoEvidence(
   }
   const maxPerCategory = options.maxMatchesPerCategory ?? MAX_MATCHES_PER_CATEGORY;
   const files: Array<string> = [];
-  walkFiles(root, files);
+  walkFiles(root, root, files);
 
   const languageCounts = new Map<string, number>();
   const importantFiles: Array<string> = [];
@@ -214,9 +263,7 @@ if (import.meta.main) {
   const data = collectRepoEvidence(values.root, gitOptions ? { git: gitOptions } : {});
   const json = JSON.stringify(data, null, values.pretty || values.output ? 2 : undefined);
   if (values.output) {
-    const outPath = path.resolve(values.output);
-    mkdirSync(path.dirname(outPath), { recursive: true });
-    writeFileSync(outPath, `${json}\n`, 'utf-8');
+    writeReportSafely(values.output, `${json}\n`);
   } else {
     process.stdout.write(`${json}\n`);
   }

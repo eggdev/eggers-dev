@@ -62,7 +62,7 @@ Respect these hard limits so Studio accepts every item cleanly:
 - `role.kind`: `"job"` (work at an employer) or `"side"` (personal/open-source project where `employer` is the project name, `title` is e.g. `"Creator"`, and `website` keeps its full public URL).
 - `role.start` / `role.end`: `YYYY-MM`, empty `""` for current, or `"confirm"` when the end month cannot be verified from git (Studio blocks `"confirm"` until the owner fills in the real month).
 - Field character ceilings:
-  - `employer`, `location`: ≤ 120
+  - `employer`, `legalName`, `location`: ≤ 120
   - `title`, `standardTitle`, `teamSize`, `partners`, `reach`: ≤ 160
   - `name` (project): ≤ 200
   - `website`: ≤ 500

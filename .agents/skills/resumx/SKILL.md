@@ -136,11 +136,11 @@ Bundled `@import` modules: `common/base.css` (reset, typography, layout), `commo
 
 ## Icons
 
-`:icon-name:` (built-in), `:set/name:` (Iconify — makes a remote HTTP request; prefer built-in or inline SVG icons to keep renders offline), emoji shortcodes as fallback. Resolver: Frontmatter > Built-in > Iconify > Emoji.
+`:icon-name:` (built-in) and emoji shortcodes work fully offline. **Do not** use `:set/name:` Iconify shortcodes (they fetch remote SVGs over the network). Resolver: Frontmatter > Built-in > Emoji.
 
 **Auto-icons** on links: `mailto:`, `tel:`, `linkedin.com`, `github.com`, `gitlab.com`, `bitbucket.org`, `stackoverflow.com`, `x.com`/`twitter.com`, `youtube.com`/`youtu.be`, `dribbble.com`, `behance.net`, `medium.com`, `dev.to`, `codepen.io`, `marketplace.visualstudio.com`. Disable: `style: { auto-icons: none }`.
 
-**Custom icons:** `icons: { mycompany: '<svg>...</svg>', partner: 'https://example.com/logo.svg' }`.
+**Custom icons (inline/local only):** `icons: { mycompany: '<svg>...</svg>' }`. Avoid remote HTTPS icon URLs so renders stay offline.
 
 ## Tailwind CSS
 

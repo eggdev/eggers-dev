@@ -1,15 +1,22 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 
+import { isSecretPath } from '@tools/repo-evidence-patterns';
+import { countModuleReuse } from '@tools/repo-evidence-reuse';
+import type { ModuleReuse } from '@tools/repo-evidence-reuse';
+import {
+  assertSafeGitArg,
+  buildTargetLogIndex,
+  resolveTargetRef,
+  runGitOffline,
+  verifyCommitShipped,
+} from '@tools/repo-evidence-shipped';
+import type { CommitEvidence, ShippedContext } from '@tools/repo-evidence-shipped';
+
 /*
- * Local git authorship, module reuse, and squash/rebase-safe shipped
- * verification for `tools/repo-evidence.ts`. Uses only the local `git` binary
- * (no network calls, no telemetry, strictly read-only).
- *
- * Shipped verification rules adapted from `austin-rt/resume-agent` (MIT):
- * a commit counts as shipped on `targetRef` when (1) its exact subject appears
- * in `targetRef`'s log, (2) a ticket key in its subject appears in `targetRef`'s
- * log, or (3) at least 60% of its substantive added lines (>= 15 chars) exist in
- * `targetRef`'s current version of those files.
+ * Local, strictly offline git authorship, surviving-file rename tracking,
+ * module reuse, and corroborated shipped verification for
+ * `tools/repo-evidence.ts`. Adapted from `austin-rt/resume-agent` (MIT).
  */
 
 export type GitEvidenceOptions = {
@@ -20,26 +27,20 @@ export type GitEvidenceOptions = {
   readonly maxCommits?: number;
 };
 
-type CommitEvidence = {
-  readonly hash: string;
-  readonly committerDate: string;
-  readonly subject: string;
-  readonly shipped: boolean;
-  readonly shippedBy: 'subject' | 'ticket' | 'lines' | 'none';
-};
-
-type ModuleReuse = {
-  readonly file: string;
-  readonly importers: number;
-};
-
 export type GitEvidence = {
-  readonly targetRef: string;
+  readonly targetRef: string | null;
+  readonly projectPrefix: string;
   readonly authors: ReadonlyArray<string>;
   readonly dateRange: { readonly start: string; readonly end: string } | null;
-  readonly commitCount: number;
+  readonly totalCommitCount: number;
+  readonly inspectedCommitCount: number;
+  readonly commitsTruncated: boolean;
+  readonly returnedCommitDetailsCount: number;
+  readonly commitDetailsTruncated: boolean;
   readonly verifiedShippedCount: number;
   readonly unverifiedCount: number;
+  readonly missingObjectsCount: number;
+  readonly shippedVerificationNote: string | null;
   readonly topAreas: ReadonlyArray<{ readonly area: string; readonly touches: number }>;
   readonly createdFilesSurviving: ReadonlyArray<string>;
   readonly createdTestsSurviving: ReadonlyArray<string>;
@@ -48,117 +49,7 @@ export type GitEvidence = {
   readonly note: string;
 };
 
-const TICKET_KEY_PATTERN = /\b[A-Z]{2,10}-\d+\b|#[1-9]\d*/gu;
 const TEST_PATH_PATTERN = /(?:^|\/)(?:__tests__|tests?|spec)\/|\.(?:test|spec)\.[^.]+$/iu;
-const IMPORT_LINE_PATTERN =
-  /\b(?:import|export)\b[^'"\n]*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)|\bfrom\s+([\w.]+)\s+import\b/gu;
-
-function runGit(root: string, args: ReadonlyArray<string>): { ok: boolean; stdout: string } {
-  const result = Bun.spawnSync(['git', ...args], {
-    cwd: root,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  return {
-    ok: result.exitCode === 0,
-    stdout: new TextDecoder().decode(result.stdout),
-  };
-}
-
-function assertSafeRefArg(label: string, value: string | undefined): void {
-  if (value !== undefined && value.startsWith('-')) {
-    throw new Error(`${label} must not start with '-'.`);
-  }
-}
-
-function resolveTargetRef(root: string, requested?: string): string {
-  assertSafeRefArg('branch', requested);
-  if (requested !== undefined && requested.trim() !== '') {
-    const check = runGit(root, ['rev-parse', '--verify', '--quiet', requested]);
-    if (!check.ok) {
-      throw new Error(`Git ref "${requested}" was not found in ${root}.`);
-    }
-    return requested;
-  }
-  for (const candidate of ['main', 'master', 'HEAD']) {
-    if (runGit(root, ['rev-parse', '--verify', '--quiet', candidate]).ok) {
-      return candidate;
-    }
-  }
-  return 'HEAD';
-}
-
-function ticketKeysOf(text: string): Array<string> {
-  const found = text.match(TICKET_KEY_PATTERN);
-  return found ? [...new Set(found)] : [];
-}
-
-function isSubstantiveLine(line: string): boolean {
-  const trimmed = line.trim();
-  if (trimmed.length < 15) {
-    return false;
-  }
-  return !/^(?:\/\/|\/\*|\*|#|<!--|--\s)/u.test(trimmed);
-}
-
-/**
- * Parses a unified diff (`git show --unified=0`) into added substantive lines
- * grouped by destination file path.
- */
-export function addedLinesFromPatch(patch: string): Map<string, Array<string>> {
-  const byFile = new Map<string, Array<string>>();
-  let currentFile: string | null = null;
-  for (const line of patch.split('\n')) {
-    if (line.startsWith('+++ b/')) {
-      currentFile = line.slice('+++ b/'.length).trim();
-      continue;
-    }
-    if (line.startsWith('+++ ')) {
-      currentFile = null;
-      continue;
-    }
-    if (currentFile !== null && line.startsWith('+') && !line.startsWith('+++')) {
-      const content = line.slice(1);
-      if (isSubstantiveLine(content)) {
-        const list = byFile.get(currentFile) ?? [];
-        list.push(content.trim());
-        byFile.set(currentFile, list);
-      }
-    }
-  }
-  return byFile;
-}
-
-function lineSurvivalRatio(
-  root: string,
-  targetRef: string,
-  hash: string,
-  blobCache: Map<string, Set<string> | null>,
-): number {
-  const patch = runGit(root, ['show', '--format=', '--unified=0', '--no-color', hash]);
-  if (!patch.ok) {
-    return 0;
-  }
-  const byFile = addedLinesFromPatch(patch.stdout);
-  let total = 0;
-  let survived = 0;
-  for (const [file, lines] of byFile) {
-    let targetLines = blobCache.get(file);
-    if (targetLines === undefined) {
-      const blob = runGit(root, ['show', `${targetRef}:${file}`]);
-      targetLines = blob.ok ? new Set(blob.stdout.split('\n').map((entry) => entry.trim())) : null;
-      blobCache.set(file, targetLines);
-    }
-    for (const added of lines) {
-      total += 1;
-      if (targetLines?.has(added)) {
-        survived += 1;
-      }
-    }
-  }
-  return total === 0 ? 0 : survived / total;
-}
 
 function areaOf(relPath: string): string {
   const parts = relPath.split('/').filter(Boolean);
@@ -168,92 +59,176 @@ function areaOf(relPath: string): string {
   return parts.length >= 3 ? `${parts[0]}/${parts[1]}` : (parts[0] ?? '(root)');
 }
 
-function moduleKeyOf(relPath: string): string {
-  const withoutExt = relPath.replace(/\.[^/.]+$/u, '');
-  return withoutExt.endsWith('/index') ? withoutExt.slice(0, -'/index'.length) : withoutExt;
+function stripPrefix(repoPath: string, relPrefix: string): string | null {
+  if (relPrefix === '') {
+    return repoPath;
+  }
+  return repoPath.startsWith(`${relPrefix}/`) ? repoPath.slice(relPrefix.length + 1) : null;
 }
 
-/**
- * Counts how many other files in `fileContents` import each author-created
- * non-test module by matching relative or suffix module paths.
- */
-export function countModuleReuse(
-  createdFiles: ReadonlyArray<string>,
-  fileContents: ReadonlyMap<string, string>,
-): Array<ModuleReuse> {
-  const candidates = createdFiles.filter((file) => !TEST_PATH_PATTERN.test(file));
-  if (candidates.length === 0) {
+function repoRelativePrefix(root: string): {
+  readonly repoRoot: string;
+  readonly relPrefix: string;
+} {
+  const top = runGitOffline(root, ['rev-parse', '--show-toplevel']);
+  const repoRoot = top.ok ? realpathSync(top.stdout.trim()) : realpathSync(root);
+  const current = realpathSync(root);
+  const rel = path.relative(repoRoot, current).split(path.sep).join('/');
+  return { repoRoot, relPrefix: rel === '' || rel === '.' ? '' : rel };
+}
+
+function collectSurvivingAuthorFiles(
+  repoRoot: string,
+  targetRef: string,
+  relPrefix: string,
+  authorArgs: ReadonlyArray<string>,
+  rangeArgs: ReadonlyArray<string>,
+  survivingRepoPaths: ReadonlySet<string>,
+): Array<string> {
+  const pathArgs = relPrefix === '' ? [] : ['--', relPrefix];
+  const addedLog = runGitOffline(repoRoot, [
+    'log',
+    targetRef,
+    '--no-merges',
+    '-F',
+    '--regexp-ignore-case',
+    '--diff-filter=A',
+    '--name-only',
+    '-z',
+    '--format=',
+    ...authorArgs,
+    ...rangeArgs,
+    ...pathArgs,
+  ]);
+  const tracked = new Set(
+    (addedLog.ok ? addedLog.stdout.split('\u0000').filter(Boolean) : []).filter(
+      (file) => !isSecretPath(file),
+    ),
+  );
+  if (tracked.size === 0) {
     return [];
   }
-  const importersByFile = new Map<string, Set<string>>();
-  const keyToFiles = new Map<string, Array<string>>();
-  for (const file of candidates) {
-    const key = moduleKeyOf(file);
-    const list = keyToFiles.get(key) ?? [];
-    list.push(file);
-    keyToFiles.set(key, list);
-  }
-  for (const [sourceFile, content] of fileContents) {
-    const sourceDir = path.posix.dirname(sourceFile);
-    for (const match of content.matchAll(IMPORT_LINE_PATTERN)) {
-      const rawSpec = match[1] ?? match[2] ?? match[3] ?? '';
-      if (rawSpec === '') {
-        continue;
-      }
-      const normalized = rawSpec.startsWith('.')
-        ? path.posix.normalize(path.posix.join(sourceDir, rawSpec)).replace(/\.[^/.]+$/u, '')
-        : rawSpec.replaceAll('.', '/').replace(/\.[^/.]+$/u, '');
-      for (const [key, files] of keyToFiles) {
-        if (normalized !== key && !key.endsWith(`/${normalized}`)) {
-          continue;
-        }
-        for (const targetFile of files) {
-          if (targetFile === sourceFile) {
-            continue;
+
+  // Follow renames chronologically on targetRef so files created and later renamed survive.
+  const renameLog = runGitOffline(repoRoot, [
+    'log',
+    targetRef,
+    '--reverse',
+    '--no-merges',
+    '--diff-filter=R',
+    '-M',
+    '--name-status',
+    '-z',
+    '--format=',
+  ]);
+  if (renameLog.ok) {
+    const tokens = renameLog.stdout.split('\u0000');
+    for (let index = 0; index + 2 < tokens.length;) {
+      const status = tokens[index] ?? '';
+      if (status.startsWith('R')) {
+        const oldPath = tokens[index + 1] ?? '';
+        const newPath = tokens[index + 2] ?? '';
+        if (tracked.has(oldPath)) {
+          tracked.delete(oldPath);
+          if (!isSecretPath(newPath)) {
+            tracked.add(newPath);
           }
-          const set = importersByFile.get(targetFile) ?? new Set<string>();
-          set.add(sourceFile);
-          importersByFile.set(targetFile, set);
         }
+        index += 3;
+      } else {
+        index += 1;
       }
     }
   }
-  return [...importersByFile.entries()]
-    .map(([file, set]) => ({ file, importers: set.size }))
-    .filter((entry) => entry.importers > 0)
-    .toSorted(
-      (left, right) => right.importers - left.importers || left.file.localeCompare(right.file),
-    )
-    .slice(0, 30);
+
+  return [...tracked]
+    .filter((file) => survivingRepoPaths.has(file))
+    .map((file) => stripPrefix(file, relPrefix))
+    .filter((file): file is string => file !== null)
+    .toSorted();
 }
 
-function collectTargetLogIndex(
-  root: string,
+function collectTopAreas(
+  repoRoot: string,
   targetRef: string,
-): { readonly subjects: Set<string>; readonly tickets: Set<string> } {
-  const targetLog = runGit(root, ['log', targetRef, '--format=%s\n%b\u001E']);
-  const subjects = new Set<string>();
-  const tickets = new Set<string>();
-  if (!targetLog.ok) {
-    return { subjects, tickets };
-  }
-  for (const entry of targetLog.stdout.split('\u001E')) {
-    const trimmed = entry.trim();
-    if (trimmed === '') {
+  relPrefix: string,
+  authorArgs: ReadonlyArray<string>,
+  rangeArgs: ReadonlyArray<string>,
+): Array<{ readonly area: string; readonly touches: number }> {
+  const pathArgs = relPrefix === '' ? [] : ['--', relPrefix];
+  const touchedLog = runGitOffline(repoRoot, [
+    'log',
+    targetRef,
+    '--no-merges',
+    '-F',
+    '--regexp-ignore-case',
+    '--name-only',
+    '-z',
+    '--format=',
+    ...authorArgs,
+    ...rangeArgs,
+    ...pathArgs,
+  ]);
+  const areaCounts = new Map<string, number>();
+  for (const rawFile of touchedLog.ok ? touchedLog.stdout.split('\u0000').filter(Boolean) : []) {
+    if (isSecretPath(rawFile)) {
       continue;
     }
-    const firstLine = trimmed.split('\n')[0] ?? '';
-    subjects.add(firstLine.trim());
-    for (const key of ticketKeysOf(trimmed)) {
-      tickets.add(key);
+    const localFile = stripPrefix(rawFile, relPrefix);
+    if (localFile === null) {
+      continue;
     }
+    const area = areaOf(localFile);
+    areaCounts.set(area, (areaCounts.get(area) ?? 0) + 1);
   }
-  return { subjects, tickets };
+  return [...areaCounts.entries()]
+    .map(([area, touches]) => ({ area, touches }))
+    .toSorted((left, right) => right.touches - left.touches || left.area.localeCompare(right.area))
+    .slice(0, 15);
+}
+
+function collectAuthorDateSummary(
+  repoRoot: string,
+  hasAnyRef: boolean,
+  authorArgs: ReadonlyArray<string>,
+  rangeArgs: ReadonlyArray<string>,
+  pathArgs: ReadonlyArray<string>,
+): {
+  readonly totalCommitCount: number;
+  readonly dateRange: { readonly start: string; readonly end: string } | null;
+} {
+  if (!hasAnyRef) {
+    return { totalCommitCount: 0, dateRange: null };
+  }
+  const allDatesLog = runGitOffline(repoRoot, [
+    'log',
+    '--all',
+    '--no-merges',
+    '-F',
+    '--regexp-ignore-case',
+    '--format=%cs',
+    ...authorArgs,
+    ...rangeArgs,
+    ...pathArgs,
+  ]);
+  if (!allDatesLog.ok) {
+    throw new Error(`git log failed: ${allDatesLog.stderr.trim()}`);
+  }
+  const allDates = allDatesLog.stdout.split('\n').filter(Boolean);
+  const allMonths = allDates
+    .map((date) => date.slice(0, 7))
+    .filter((month) => /^\d{4}-\d{2}$/u.test(month))
+    .toSorted();
+  return {
+    totalCommitCount: allDates.length,
+    dateRange:
+      allMonths.length > 0 ? { start: allMonths[0] ?? '', end: allMonths.at(-1) ?? '' } : null,
+  };
 }
 
 /**
- * Collects local git authorship, surviving created files, module reuse, and
- * squash/rebase-safe shipped verification for the requested author patterns.
+ * Collects local git authorship, surviving created files (tracking renames),
+ * tracked-only module reuse, and corroborated shipped verification.
  */
 export function collectGitEvidence(
   root: string,
@@ -263,127 +238,146 @@ export function collectGitEvidence(
   if (options.authors.length === 0) {
     return null;
   }
-  const inside = runGit(root, ['rev-parse', '--is-inside-work-tree']);
+  const inside = runGitOffline(root, ['rev-parse', '--is-inside-work-tree']);
   if (!inside.ok || inside.stdout.trim() !== 'true') {
     return null;
   }
-  assertSafeRefArg('since', options.since);
-  assertSafeRefArg('until', options.until);
-  const targetRef = resolveTargetRef(root, options.branch);
-  const maxCommits = options.maxCommits ?? 250;
+  assertSafeGitArg('branch', options.branch);
+  assertSafeGitArg('since', options.since);
+  assertSafeGitArg('until', options.until);
 
+  const { repoRoot, relPrefix } = repoRelativePrefix(root);
+  const pathArgs = relPrefix === '' ? [] : ['--', relPrefix];
   const authorArgs = options.authors.map((author) => `--author=${author}`);
   const rangeArgs = [
     ...(options.since ? [`--since=${options.since}`] : []),
     ...(options.until ? [`--until=${options.until}`] : []),
   ];
 
-  // Collect author's non-merge commits across all local refs so unmerged branches
-  // can be checked against targetRef, using committer dates (%cs).
-  const log = runGit(root, [
-    'log',
-    '--all',
-    '--no-merges',
-    `--max-count=${String(maxCommits)}`,
-    '--format=%H\u001F%cs\u001F%s',
-    ...authorArgs,
-    ...rangeArgs,
-  ]);
-  const rawCommits = log.ok
-    ? log.stdout
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          const [hash = '', committerDate = '', ...rest] = line.split('\u001F');
-          return { hash, committerDate, subject: rest.join('\u001F') };
-        })
-    : [];
+  // Empty repositories have no refs at all; return an explicit empty report.
+  const hasAnyRef =
+    runGitOffline(repoRoot, ['for-each-ref', '--count=1', '--format=%(refname)']).stdout.trim() !==
+    '';
+  const targetRef = hasAnyRef ? resolveTargetRef(repoRoot, options.branch) : null;
+  const maxCommits = options.maxCommits ?? 250;
 
-  // Target-branch subjects and ticket keys for squash/rebase-safe verification.
-  const { subjects: targetSubjects, tickets: targetTickets } = collectTargetLogIndex(
-    root,
-    targetRef,
+  const { totalCommitCount, dateRange } = collectAuthorDateSummary(
+    repoRoot,
+    hasAnyRef,
+    authorArgs,
+    rangeArgs,
+    pathArgs,
   );
 
-  const blobCache = new Map<string, Set<string> | null>();
-  const commits: Array<CommitEvidence> = rawCommits.map((commit) => {
-    if (targetSubjects.has(commit.subject.trim())) {
-      return { ...commit, shipped: true, shippedBy: 'subject' };
-    }
-    const keys = ticketKeysOf(commit.subject);
-    if (keys.some((key) => targetTickets.has(key))) {
-      return { ...commit, shipped: true, shippedBy: 'ticket' };
-    }
-    const survival = lineSurvivalRatio(root, targetRef, commit.hash, blobCache);
-    if (survival >= 0.6) {
-      return { ...commit, shipped: true, shippedBy: 'lines' };
-    }
-    return { ...commit, shipped: false, shippedBy: 'none' };
-  });
+  const log = hasAnyRef
+    ? runGitOffline(repoRoot, [
+        'log',
+        '--all',
+        '--no-merges',
+        '-F',
+        '--regexp-ignore-case',
+        `--max-count=${String(maxCommits)}`,
+        '--format=%H\u001F%cs\u001F%s',
+        ...authorArgs,
+        ...rangeArgs,
+        ...pathArgs,
+      ])
+    : { ok: true, stdout: '', stderr: '' };
+  if (!log.ok) {
+    throw new Error(`git log failed: ${log.stderr.trim()}`);
+  }
+  const rawCommits = log.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [hash = '', committerDate = '', ...rest] = line.split('\u001F');
+      return { hash, committerDate, subject: rest.join('\u001F') };
+    });
 
-  const months = commits
-    .map((commit) => commit.committerDate.slice(0, 7))
-    .filter((month) => /^\d{4}-\d{2}$/u.test(month))
-    .toSorted();
-  const dateRange = months.length > 0 ? { start: months[0] ?? '', end: months.at(-1) ?? '' } : null;
+  let commits: Array<CommitEvidence> = [];
+  let missingObjectsCount = 0;
+  let shippedVerificationNote: string | null = null;
+  let createdFilesSurviving: Array<string> = [];
+  let topAreas: Array<{ readonly area: string; readonly touches: number }> = [];
+  let moduleReuse: Array<ModuleReuse> = [];
 
-  // Surviving files in targetRef + author-created files + top touched areas.
-  const targetTree = runGit(root, ['ls-tree', '-r', '--name-only', targetRef]);
-  const survivingSet = new Set(targetTree.ok ? targetTree.stdout.split('\n').filter(Boolean) : []);
+  if (targetRef === null) {
+    shippedVerificationNote = hasAnyRef
+      ? 'No default branch (origin/HEAD, main, master, or trunk) found; pass --branch <ref> to verify shipped commits.'
+      : 'Repository has no commits yet.';
+    commits = rawCommits.map((commit) => ({ ...commit, shipped: false, shippedBy: 'none' }));
+  } else {
+    const ctx: ShippedContext = {
+      root: repoRoot,
+      targetRef,
+      relPrefix,
+      targetIndex: buildTargetLogIndex(repoRoot, targetRef),
+      commitFilesCache: new Map(),
+      blobCache: new Map(),
+      missingObjectsCount: 0,
+    };
+    commits = rawCommits.map((commit) => verifyCommitShipped(ctx, commit));
+    ({ missingObjectsCount } = ctx);
+    if (missingObjectsCount > 0) {
+      shippedVerificationNote = `${String(missingObjectsCount)} git object read(s) were skipped because objects are missing locally (offline mode disables lazy fetch).`;
+    }
 
-  const createdLog = runGit(root, [
-    'log',
-    targetRef,
-    '--no-merges',
-    '--diff-filter=A',
-    '--name-only',
-    '--format=',
-    ...authorArgs,
-    ...rangeArgs,
-  ]);
-  const createdFilesSurviving = [
-    ...new Set(
-      (createdLog.ok ? createdLog.stdout.split('\n').filter(Boolean) : []).filter((file) =>
-        survivingSet.has(file),
+    const treeArgs = ['ls-tree', '-r', '-z', '--name-only', targetRef, ...pathArgs];
+    const targetTree = runGitOffline(repoRoot, treeArgs);
+    const survivingRepoPaths = new Set(
+      (targetTree.ok ? targetTree.stdout.split('\u0000').filter(Boolean) : []).filter(
+        (file) => !isSecretPath(file),
       ),
-    ),
-  ].toSorted();
+    );
+    const trackedLocalPaths = new Set(
+      [...survivingRepoPaths]
+        .map((file) => stripPrefix(file, relPrefix))
+        .filter((file): file is string => file !== null),
+    );
+    const trackedFileContents = new Map<string, string>();
+    for (const [relPath, content] of fileContents) {
+      if (trackedLocalPaths.has(relPath)) {
+        trackedFileContents.set(relPath, content);
+      }
+    }
+
+    createdFilesSurviving = collectSurvivingAuthorFiles(
+      repoRoot,
+      targetRef,
+      relPrefix,
+      authorArgs,
+      rangeArgs,
+      survivingRepoPaths,
+    );
+    topAreas = collectTopAreas(repoRoot, targetRef, relPrefix, authorArgs, rangeArgs);
+    moduleReuse = countModuleReuse(createdFilesSurviving, trackedFileContents, root);
+  }
+
   const createdTestsSurviving = createdFilesSurviving.filter((file) =>
     TEST_PATH_PATTERN.test(file),
   );
-
-  const touchedLog = runGit(root, [
-    'log',
-    targetRef,
-    '--no-merges',
-    '--name-only',
-    '--format=',
-    ...authorArgs,
-    ...rangeArgs,
-  ]);
-  const areaCounts = new Map<string, number>();
-  for (const file of touchedLog.ok ? touchedLog.stdout.split('\n').filter(Boolean) : []) {
-    const area = areaOf(file);
-    areaCounts.set(area, (areaCounts.get(area) ?? 0) + 1);
-  }
-  const topAreas = [...areaCounts.entries()]
-    .map(([area, touches]) => ({ area, touches }))
-    .toSorted((left, right) => right.touches - left.touches || left.area.localeCompare(right.area))
-    .slice(0, 15);
-
   const verifiedShippedCount = commits.filter((commit) => commit.shipped).length;
+  const returnedCommits = commits.slice(0, 100);
+
   return {
     targetRef,
+    projectPrefix: relPrefix,
     authors: options.authors,
     dateRange,
-    commitCount: commits.length,
+    totalCommitCount,
+    inspectedCommitCount: commits.length,
+    commitsTruncated: totalCommitCount > commits.length,
+    returnedCommitDetailsCount: returnedCommits.length,
+    commitDetailsTruncated: commits.length > returnedCommits.length,
     verifiedShippedCount,
     unverifiedCount: commits.length - verifiedShippedCount,
+    missingObjectsCount,
+    shippedVerificationNote,
     topAreas,
     createdFilesSurviving,
     createdTestsSurviving,
-    moduleReuse: countModuleReuse(createdFilesSurviving, fileContents),
-    commits: commits.slice(0, 100),
+    moduleReuse,
+    commits: returnedCommits,
     note: 'Commit and file counts are navigation aids, never resume impact headlines. Inspect matched files and commits before writing claims.',
   };
 }
