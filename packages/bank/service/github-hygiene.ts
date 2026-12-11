@@ -47,7 +47,7 @@ const secretMentionPattern =
 const ticketBracketPattern = /\s*\[[A-Z][A-Z0-9]{1,9}-\d+\]\s*/gu;
 const ticketInlinePattern = /\b[A-Z][A-Z0-9]{1,9}-\d+\b/gu;
 const prRefPattern =
-  /(?:(?<=^|\s)\((?:PR\s*)?#\d+\)|(?<=^|\s)(?:PR|pull request|issue)\s+#?\d+\b|(?<=^|\s)#\d+\b)/giu;
+  /(?:\s*\((?:PR\s*)?#\d+\)|(?<=^|\s)(?:PR|pull request|issue)\s+#?\d+\b|(?<=^|\s)#\d+\b)/giu;
 
 const wordCount = (text: string) =>
   text
@@ -64,6 +64,15 @@ export function clampText(raw: string, max: number): string {
   const sliced = normalized.slice(0, max - 1);
   const lastSpace = sliced.lastIndexOf(' ');
   return `${(lastSpace > max * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`;
+}
+
+/** True when stripping a PR/issue/ticket/SHA left only a 0–1 word stub like "Fixed" or "Merged". */
+function isReferenceStub(raw: string, cleaned: string): boolean {
+  if (cleaned === '') {
+    return true;
+  }
+  const hadRef = cleaned !== clampText(raw, Math.max(raw.length, 1));
+  return hadRef && wordCount(cleaned) <= 1;
 }
 
 /** Cleans model text: strips ticket keys, PR/issue numbers, short/full SHAs and excess spaces. */
@@ -228,28 +237,18 @@ function isRecent(iso: string, nowMs: number): boolean {
 
 /** Collects the first nested validation problem from a parsed block, if any item is unusable. */
 function nestedBlockProblem(block: ImportBlock): string | undefined {
-  if (block.role && block.role.problems.length > 0) {
-    return block.role.problems[0];
-  }
   if (block.projects.length === 0) {
     return 'No usable projects remained after validation.';
   }
-  for (const project of block.projects) {
-    if (project.problems.length > 0) {
-      return project.problems[0];
-    }
-    for (const tech of project.technologies) {
-      if (tech.problems.length > 0) {
-        return tech.problems[0];
-      }
-    }
-    for (const fact of project.facts) {
-      if (fact.problems.length > 0) {
-        return fact.problems[0];
-      }
-    }
-  }
-  return undefined;
+  const problems = [
+    ...(block.role?.problems ?? []),
+    ...block.projects.flatMap((project) => [
+      ...project.problems,
+      ...project.technologies.flatMap((tech) => tech.problems),
+      ...project.facts.flatMap((fact) => fact.problems),
+    ]),
+  ];
+  return problems[0];
 }
 
 /** Assembles and validates a `version: 1` `bank-import` block from mined projects. */
@@ -315,7 +314,7 @@ export function assembleBankImportBlock(input: {
           continue;
         }
         const text = cleanMinedText(fact.text, bankLimits.fact);
-        if (text === '' || wordCount(text) < 3 || hasDisallowedNoise(text)) {
+        if (isReferenceStub(fact.text, text) || hasDisallowedNoise(text)) {
           continue;
         }
         const key = text.toLowerCase();
@@ -326,7 +325,9 @@ export function assembleBankImportBlock(input: {
         const tier: 'bank' | 'bank+question' =
           fact.tier === 'bank+question' ? 'bank+question' : 'bank';
         const cleanedQuestion = cleanField(fact.question, 300);
-        const validQuestion = wordCount(cleanedQuestion) >= 3 ? cleanedQuestion : '';
+        const validQuestion = isReferenceStub(fact.question, cleanedQuestion)
+          ? ''
+          : cleanedQuestion;
         const question =
           tier === 'bank+question' ? validQuestion || defaultConfirmationQuestion : '';
         facts.push({

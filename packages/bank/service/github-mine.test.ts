@@ -115,6 +115,9 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
   ).toBe('Built leases Fixed Merged Shipped.');
   expect(cleanMinedText('#123', 200)).toBe('');
   expect(cleanMinedText('#123.', 200)).toBe('');
+  expect(cleanMinedText('Built fail-closed Stripe checkout leases(#412).', 200)).toBe(
+    'Built fail-closed Stripe checkout leases.',
+  );
   expect(hasDisallowedNoise('Authored 42 commits across the billing service.')).toBe(true);
   expect(hasDisallowedNoise('Shipped abc1234 to production.')).toBe(true);
   expect(hasDisallowedNoise('Loaded config/app-secret.json on boot.')).toBe(true);
@@ -145,6 +148,7 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
           { text: '#123', tier: 'bank', question: '' },
           { text: 'Fixed #123', tier: 'bank', question: '' },
           { text: 'Merged PR 42', tier: 'bank', question: '' },
+          { text: 'Automated reconciliation (#412).', tier: 'bank', question: '' },
           {
             text: 'Cut checkout failures in production.',
             tier: 'bank+question',
@@ -153,7 +157,7 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
           {
             text: 'Reduced webhook latency across tenants.',
             tier: 'bank+question',
-            question: 'Merged PR 42',
+            question: 'Which percentile?',
           },
         ],
       },
@@ -194,15 +198,23 @@ test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields 
   expect(project.value.context).toBe('');
   expect(project.value.action).toBe('');
   expect(project.value.teamSize).toBe('');
-  expect(project.facts.map((fact) => fact.value.tier)).toEqual(['bank+question', 'bank+question']);
-  expect(project.facts.every((fact) => fact.value.question.includes('Confirm this detail'))).toBe(
-    true,
-  );
+  expect(project.facts.map((fact) => fact.value.text)).toEqual([
+    'Automated reconciliation.',
+    'Cut checkout failures in production.',
+    'Reduced webhook latency across tenants.',
+  ]);
+  expect(project.facts.map((fact) => fact.value.tier)).toEqual([
+    'bank',
+    'bank+question',
+    'bank+question',
+  ]);
+  expect(project.facts[1]?.value.question).toContain('Confirm this detail');
+  expect(project.facts[2]?.value.question).toBe('Which percentile?');
 
   const preview = previewImport(parsed.block, emptyTree, { kind: 'bank' }, emptyCredentials);
   const ticks = defaultTicks(preview);
-  const factKey = preview.projects[0]?.facts[0]?.key ?? '';
-  expect(ticks.has(factKey)).toBe(false);
+  const previewFacts = preview.projects[0]?.facts ?? [];
+  expect(previewFacts.map((fact) => ticks.has(fact.key))).toEqual([true, false, false]);
 });
 
 test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and fails fast on errors', async () => {
