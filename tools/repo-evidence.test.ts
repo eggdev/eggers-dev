@@ -51,11 +51,16 @@ test('isSecretPath blocks credential directories, key files, and secret envs', (
   expect(isSecretPath('private.key')).toBe(true);
   expect(isSecretPath('.npmrc')).toBe(true);
   expect(isSecretPath('credentials.json')).toBe(true);
+  expect(isSecretPath('app-secret.json')).toBe(true);
+  expect(isSecretPath('secret.json')).toBe(true);
+  expect(isSecretPath('my_credentials_prod.json')).toBe(true);
+  expect(isSecretPath('secret.prod.json')).toBe(true);
 
   expect(isSecretPath('.env.example')).toBe(false);
   expect(isSecretPath('apps/api/.env.sample')).toBe(false);
   expect(isSecretPath('.env.template')).toBe(false);
   expect(isSecretPath('package.json')).toBe(false);
+  expect(isSecretPath('secretariat.json')).toBe(false);
   expect(isSecretPath('src/auth/login.ts')).toBe(false);
 });
 

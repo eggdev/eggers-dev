@@ -234,7 +234,7 @@ test('scopes nested projects, uses fixed-string author match, and reports trunca
   expect(index.git?.createdFilesSurviving).toEqual(['a.ts']);
 });
 
-test('keeps secretariat.json and excludes secret paths during the raw rename scan', () => {
+test('keeps secretariat.json and excludes secret paths from renames and shipped detection', () => {
   const root = makeTempDir();
   git(root, ['init', '-b', 'main']);
   git(root, ['config', 'diff.renames', 'true']);
@@ -258,6 +258,15 @@ test('keeps secretariat.json and excludes secret paths during the raw rename sca
   git(root, ['commit', '-m', 'Add fixture files']);
   git(root, ['mv', 'old/tool.ts', 'new/tool.ts']);
   git(root, ['commit', '-m', 'Move tool across areas']);
+  git(root, ['checkout', '-b', 'feature']);
+  writeFileSync(
+    path.join(root, 'app-secret.json'),
+    '{\n  "fixtureMode": "test",\n  "fixtureVersion": 2\n}\n',
+  );
+  git(root, ['commit', '-am', 'Draft app configuration']);
+  git(root, ['checkout', 'main']);
+  git(root, ['merge', '--squash', 'feature']);
+  git(root, ['commit', '-m', 'Release app configuration']);
 
   const scan = runGitOffline(root, [
     'log',
@@ -272,19 +281,16 @@ test('keeps secretariat.json and excludes secret paths during the raw rename sca
     ...GIT_SECRET_EXCLUDES,
   ]);
   expect(scan.ok).toBe(true);
-  expect(scan.stdout.split('\0')).toEqual([
-    'R100',
-    'old/tool.ts',
-    'new/tool.ts',
-    'A',
-    'old/tool.ts',
-    'A',
-    'secretariat.json',
-    '',
-  ]);
+  expect(scan.stdout).toBe('R100\0old/tool.ts\0new/tool.ts\0A\0old/tool.ts\0A\0secretariat.json\0');
 
   const { git: evidence } = collectRepoEvidence(root, {
     git: { authors: ['alex.dev@example.com'] },
+  });
+  expect(
+    evidence?.commits.find(({ subject }) => subject === 'Draft app configuration'),
+  ).toMatchObject({
+    shipped: false,
+    shippedBy: 'none',
   });
   expect(evidence?.createdFilesSurviving).toEqual(['new/tool.ts', 'secretariat.json']);
   expect(evidence?.topAreas.filter(({ area }) => area !== '(root)')).toEqual([

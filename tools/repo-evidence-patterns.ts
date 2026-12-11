@@ -163,7 +163,7 @@ const SECRET_FILE_PATTERNS: ReadonlyArray<RegExp> = [
   /^\.(?:ht|pg)pass(?:wd)?$/u,
   /^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..+)?$/u,
   /^service[-_]?account.*\.json$/u,
-  /(?:^|[-_.])(?:credentials?|secrets?)(?:[-_.]|$).*\.json$/u,
+  /(?:^|[-_.])(?:credentials?|secrets?)(?:[-_.].*)?\.json$/u,
 ];
 
 /** Negative git pathspecs preventing git rename/diff scans from opening secret blobs. */
