@@ -80,11 +80,12 @@ test('atLargestText sets the root font size to 200% and puts the old value back'
 
 test('atLargestText puts the old font size back when the run throws', async () => {
   const { page, close } = await pageWith('<p>Text</p>');
-  await expect(
-    atLargestText(page, () => {
-      throw new Error('The run failed.');
-    }),
-  ).rejects.toThrow('The run failed.');
+  // Let Playwright finish restoring the page before Bun checks the rejection.
+  const failure = new Error('The run failed.');
+  const caught = await atLargestText(page, () => {
+    throw failure;
+  }).catch((error: unknown) => error);
+  expect(caught).toBe(failure);
   expect(await page.evaluate(() => document.documentElement.style.fontSize)).toBe('');
   await close();
 });

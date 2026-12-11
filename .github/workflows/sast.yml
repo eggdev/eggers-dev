@@ -133,14 +133,17 @@ jobs:
       # - the minimum release age rules want 7 days. bunfig.toml and
       #   renovate.json wait 3 days, and dep_min_age checks that.
       # Semgrep Community Edition, the LGPL engine, pinned by digest. It needs
-      # no account and no token, and uploads nothing.
+      # no account and no token, and uploads nothing. A Docker action pulls
+      # its image at job setup, even when CodeQL runs or the scan is skipped.
+      # Start Docker inside the conditional step so only Semgrep pays for it.
       - name: Scan with Semgrep
         if: steps.pick.outputs.engine == 'semgrep' && steps.scope.outputs.scan == 'true'
-        uses: docker://semgrep/semgrep:1.182.1@sha256:451b3d875c00dac7ed5db5293e584a07de11449a409c10b3c2d2652f429630b6
-        with:
-          entrypoint: semgrep
-          args: >-
-            scan --config p/default --error --metrics off --disable-version-check
-            --exclude-rule javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-            --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age
+        env:
+          IMAGE: semgrep/semgrep:1.182.1@sha256:451b3d875c00dac7ed5db5293e584a07de11449a409c10b3c2d2652f429630b6
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/src:ro" --workdir /src \
+            --entrypoint semgrep "$IMAGE" \
+            scan --config p/default --error --metrics off --disable-version-check \
+            --exclude-rule javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp \
+            --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age \
             --exclude-rule package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age
