@@ -1,9 +1,10 @@
-import { availableParallelism } from 'node:os';
+import { availableParallelism, totalmem } from 'node:os';
 
 import { changedFiles, findBase } from '@tools/check-base';
 import { clearFindings, findingChecks, readFindings } from '@tools/findings';
 import type { Finding } from '@tools/findings';
 import { isDocsOnly } from '@tools/hooks/paths.mjs';
+import { loadAdjustedParallel, localNxCacheEnv, withHostSlot } from '@tools/host-gate';
 
 /**
  * Runs Nx targets for `validate`, `check` and the pre-push hook, so each one
@@ -32,11 +33,24 @@ export const validateTargets = [
  */
 export const changedBudgetSeconds = 60;
 
-/** The cores at which `validate --changed` runs its steps at once. */
-const parallelCores = 8;
-
 /** The quick subset that `check` runs. */
 export const checkTargets = ['typecheck', 'lint', 'format-check'];
+
+function defaultParallelCount(
+  cores = availableParallelism(),
+  memoryBytes = Math.min(totalmem(), process.constrainedMemory() || Infinity),
+) {
+  const byCpu = Math.max(1, Math.floor(cores * 0.75));
+  const byMemory = Math.max(1, Math.floor(memoryBytes / (4 * 1024 ** 3)));
+  return Math.min(12, byCpu, byMemory);
+}
+
+function nxEnv(
+  env: Record<string, string | undefined>,
+  parallel = loadAdjustedParallel(defaultParallelCount()),
+) {
+  return { ...env, NX_PARALLEL: env.NX_PARALLEL ?? String(parallel) };
+}
 
 /** The `nx` arguments that run `targets` and print only failing tasks in full. */
 export const runManyArgs = (targets: Array<string>) => [
@@ -53,7 +67,7 @@ function runNx(
   stdout: 'inherit' | 2 = 'inherit',
 ) {
   return Bun.spawnSync([process.execPath, 'x', 'nx', ...args], {
-    env,
+    env: nxEnv(env),
     stdout,
     stderr: 'inherit',
   }).exitCode;
@@ -126,7 +140,11 @@ export function changedPlan(base: string | null, files: Array<string> | null) {
 }
 
 /** Runs the plan for the change at `root` and reports the time against the budget. */
-async function validateChanged(root: string, explicitBase: string | undefined) {
+async function validateChanged(
+  root: string,
+  explicitBase: string | undefined,
+  extraEnv: Record<string, string | undefined> = {},
+) {
   const base = findBase(root, explicitBase ?? process.env.CHECK_BASE);
   const plan = changedPlan(base, base === null ? null : changedFiles(root, base));
   const why = {
@@ -137,18 +155,23 @@ async function validateChanged(root: string, explicitBase: string | undefined) {
   }[plan.kind];
   console.log(`validate --changed: ${why}.`);
   const started = performance.now();
-  const env = { ...process.env, CI: '1' };
+  const env = { ...process.env, CI: '1', ...extraEnv };
+  const parallel = loadAdjustedParallel(defaultParallelCount());
+  const concurrent = parallel >= 6 && plan.steps.length > 1;
+  const stepParallel = concurrent
+    ? Math.max(2, Math.floor(parallel / plan.steps.length))
+    : parallel;
   // Each step runs to the end, so one report shows each failure. On a machine
   // with many cores the steps run at once. On a small CI runner they would
   // starve each other, and a timed test fails, so they run in turn.
   const start = (step: Array<string>) =>
     Bun.spawn([process.execPath, 'x', 'nx', ...step], {
-      env,
+      env: nxEnv(env, stepParallel),
       stdout: 'inherit',
       stderr: 'inherit',
     });
   const exits: Array<number> = [];
-  if (availableParallelism() >= parallelCores) {
+  if (concurrent) {
     exits.push(...(await Promise.all(plan.steps.map((step) => start(step).exited))));
   } else {
     for (const step of plan.steps) {
@@ -168,22 +191,24 @@ async function validateChanged(root: string, explicitBase: string | undefined) {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
+  if (args.includes('--quick')) {
+    process.exit(runTargets(checkTargets, process.env));
+  }
+  const cacheEnv = await localNxCacheEnv();
   if (args.includes('--json')) {
-    if (args.includes('--changed') || args.includes('--quick')) {
+    if (args.includes('--changed')) {
       console.error('validate --json runs every target. Run it without --changed and --quick.');
       process.exit(2);
     }
-    process.exit(validateJson(process.cwd(), { ...process.env, CI: '1' }));
+    process.exit(validateJson(process.cwd(), { ...process.env, CI: '1', ...cacheEnv }));
   }
-  if (args.includes('--changed')) {
-    const at = args.indexOf('--base');
-    process.exit(await validateChanged(process.cwd(), at === -1 ? undefined : args[at + 1]));
-  }
-  const quick = args.includes('--quick');
-  // CI=1 for validate, so its Nx cache keys match CI's. See docs/contributing/setup/nx.md#cache-keys.
-  const env = quick ? process.env : { ...process.env, CI: '1' };
-  if (quick) {
-    process.exit(runTargets(checkTargets, env));
-  }
-  process.exit(runTargets(validateTargets, env));
+  const code = await withHostSlot('validate', 2, () => {
+    if (args.includes('--changed')) {
+      const at = args.indexOf('--base');
+      return validateChanged(process.cwd(), at === -1 ? undefined : args[at + 1], cacheEnv);
+    }
+    // CI=1 for validate, so its Nx cache keys match CI's. See docs/contributing/setup/nx.md#cache-keys.
+    return Promise.resolve(runTargets(validateTargets, { ...process.env, CI: '1', ...cacheEnv }));
+  });
+  process.exit(code);
 }

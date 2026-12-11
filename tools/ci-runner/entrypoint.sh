@@ -21,5 +21,10 @@ if [ ! -S /var/run/docker.sock ]; then
   exit 1
 fi
 
+if [ -n "${NX_SELF_HOSTED_REMOTE_CACHE_SERVER:-}" ] && ! curl -fsS --max-time 2 "${NX_SELF_HOSTED_REMOTE_CACHE_SERVER%/}/health" >/dev/null 2>&1; then
+  echo "Warning: Nx remote cache unreachable at ${NX_SELF_HOSTED_REMOTE_CACHE_SERVER}; using local cache only." >&2
+  unset NX_SELF_HOSTED_REMOTE_CACHE_SERVER NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN
+fi
+
 cd /home/runner/actions-runner
-exec runuser -u runner -- ./run.sh --jitconfig "$jitconfig"
+exec runuser -u runner --whitelist-environment=NX_SELF_HOSTED_REMOTE_CACHE_SERVER,NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN -- ./run.sh --jitconfig "$jitconfig"
