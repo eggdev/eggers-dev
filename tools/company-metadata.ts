@@ -10,6 +10,7 @@ import {
   enrichFromSecEdgar,
   hostOf,
   mergeCandidate,
+  resolveHeadcount,
   sameOrgDomain,
   sleep,
 } from '@tools/company-metadata-sec';
@@ -65,12 +66,11 @@ function parsedWikidataMeta(row: Record<string, unknown>): PartialMeta {
   const employees = positiveIntOrNull(bindingValue(row, 'employees'));
   const yearNum = positiveIntOrNull(bindingValue(row, 'empDate').slice(0, 4));
   const year = employees && yearNum && yearNum > 1900 ? yearNum : null;
+  const preferred = bindingValue(row, 'empRank').endsWith('PreferredRank');
   return {
-    employees,
-    year,
+    observations: employees ? [{ employees, year, preferred, source: 'wikidata' }] : [],
     headquarters: cleanLabel(bindingValue(row, 'hqLabel')),
     sector: cleanLabel(bindingValue(row, 'sectorLabel')),
-    source: employees === null ? '' : 'wikidata',
   };
 }
 
@@ -116,12 +116,16 @@ async function enrichFromWikidataUrls(
   for (let i = 0; i < domains.length; i += 25) {
     const chunk = domains.slice(i, i + 25);
     const urls = chunk.flatMap(candidateUrls).join(' ');
-    const query = `SELECT ?site ?employees ?empDate ?hqLabel ?sectorLabel WHERE {
+    const query = `SELECT ?site ?employees ?empDate ?empRank ?hqLabel ?sectorLabel WHERE {
   VALUES ?site { ${urls} }
   ?item wdt:P856 ?site .
   OPTIONAL {
     ?item p:P1128 ?empStmt .
-    ?empStmt ps:P1128 ?employees .
+    ?empStmt ps:P1128 ?employees ;
+             wikibase:rank ?empRank .
+    FILTER(?empRank != wikibase:DeprecatedRank)
+    FILTER NOT EXISTS { ?empStmt pq:P518|pq:P17|pq:P131|pq:P276|pq:P3005 ?empScope . }
+    FILTER NOT EXISTS { ?empStmt prov:wasDerivedFrom/pr:P248 ?empRef . FILTER(?empRef IN (wd:Q109306571, wd:Q15851383, wd:Q112678091)) }
     OPTIONAL { ?empStmt pq:P585 ?empDate . }
   }
   OPTIONAL { ?item wdt:P159 ?hq . }
@@ -131,7 +135,7 @@ async function enrichFromWikidataUrls(
     for (const row of await runSparql(query)) {
       const domain = hostOf(bindingValue(row, 'site'));
       if (chunk.includes(domain)) {
-        mergeCandidate(store, domain, parsedWikidataMeta(row), true);
+        mergeCandidate(store, domain, parsedWikidataMeta(row));
       }
     }
     await sleep(300);
@@ -142,22 +146,27 @@ async function enrichFromWikidataLabels(
   companies: ReadonlyArray<Company>,
   store: Map<string, PartialMeta>,
 ) {
-  const remaining = companies.filter(
-    (c) => c.domain && !store.get(c.domain.toLowerCase())?.employees,
-  );
+  const remaining = companies.filter((c) => {
+    const existing = c.domain ? store.get(c.domain.toLowerCase()) : undefined;
+    return c.domain && (!existing || resolveHeadcount(existing.observations).employees === null);
+  });
   for (let i = 0; i < remaining.length; i += 35) {
     const chunk = remaining.slice(i, i + 35);
     const byName = new Map(chunk.map((c) => [c.name.trim().toLowerCase(), c.domain.toLowerCase()]));
     const labels = [...new Set(chunk.map((c) => c.name.trim()).filter(Boolean))]
       .map(sparqlString)
       .join(' ');
-    const query = `SELECT ?name ?site ?employees ?empDate ?hqLabel ?sectorLabel WHERE {
+    const query = `SELECT ?name ?site ?employees ?empDate ?empRank ?hqLabel ?sectorLabel WHERE {
   VALUES ?name { ${labels} }
   ?item rdfs:label ?name .
   ?item wdt:P856 ?site .
   OPTIONAL {
     ?item p:P1128 ?empStmt .
-    ?empStmt ps:P1128 ?employees .
+    ?empStmt ps:P1128 ?employees ;
+             wikibase:rank ?empRank .
+    FILTER(?empRank != wikibase:DeprecatedRank)
+    FILTER NOT EXISTS { ?empStmt pq:P518|pq:P17|pq:P131|pq:P276|pq:P3005 ?empScope . }
+    FILTER NOT EXISTS { ?empStmt prov:wasDerivedFrom/pr:P248 ?empRef . FILTER(?empRef IN (wd:Q109306571, wd:Q15851383, wd:Q112678091)) }
     OPTIONAL { ?empStmt pq:P585 ?empDate . }
   }
   OPTIONAL { ?item wdt:P159 ?hq . }
@@ -168,7 +177,7 @@ async function enrichFromWikidataLabels(
       const targetDomain = byName.get(bindingValue(row, 'name').trim().toLowerCase());
       const siteHost = hostOf(bindingValue(row, 'site'));
       if (targetDomain && sameOrgDomain(siteHost, targetDomain)) {
-        mergeCandidate(store, targetDomain, parsedWikidataMeta(row), true);
+        mergeCandidate(store, targetDomain, parsedWikidataMeta(row));
       }
     }
     await sleep(300);
@@ -182,23 +191,26 @@ async function main() {
   console.log(`Enriching ${companies.length} companies from Wikidata (URLs)...`);
   await enrichFromWikidataUrls(companies, store);
   console.log(
-    `Wikidata URL pass: ${[...store.values()].filter((v) => v.employees).length} with headcount.`,
+    `Wikidata URL pass: ${[...store.values()].filter((v) => resolveHeadcount(v.observations).employees !== null).length} with headcount.`,
   );
   await enrichFromWikidataLabels(companies, store);
   console.log(
-    `Wikidata label+domain pass: ${[...store.values()].filter((v) => v.employees).length} with headcount.`,
+    `Wikidata label+domain pass: ${[...store.values()].filter((v) => resolveHeadcount(v.observations).employees !== null).length} with headcount.`,
   );
   await enrichFromSecEdgar(companies, store);
   const rows: Array<CompanyMetadata> = [...store.entries()]
-    .map(([domain, meta]) => ({
-      domain,
-      sizeBand: sizeBandOf(meta.employees),
-      employees: meta.employees,
-      headquarters: meta.headquarters,
-      sector: meta.sector,
-      source: meta.source,
-      year: meta.year,
-    }))
+    .map(([domain, meta]) => {
+      const headcount = resolveHeadcount(meta.observations);
+      return {
+        domain,
+        sizeBand: sizeBandOf(headcount.employees),
+        employees: headcount.employees,
+        headquarters: meta.headquarters,
+        sector: meta.sector,
+        source: headcount.source,
+        year: headcount.year,
+      };
+    })
     .filter((row) => row.employees !== null || row.headquarters !== '' || row.sector !== '')
     .toSorted((a, b) => a.domain.localeCompare(b.domain, 'en'));
 

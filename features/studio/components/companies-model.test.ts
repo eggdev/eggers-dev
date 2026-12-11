@@ -160,3 +160,150 @@ test('nextSortState toggles direction cleanly and relativeAge stays deterministi
   expect(relativeAge('2026-11-15T18:00:00.000Z', now)).toBe('Nov 15');
   expect(relativeAge('', now)).toBe('—');
 });
+
+test('Fresh SWE excludes non-SWE-only boards and stale SWE roles, High Fit excludes unrated or low-rated jobs, and newer synced summaries win', () => {
+  const nonSweFresh = companyRowOf(
+    baseCompany('sales-only', {
+      summary: {
+        id: 'ashby:sales-only',
+        boardUrl: 'https://jobs.ashbyhq.com/sales-only',
+        totalOpenings: 1,
+        sweOpenings: 0,
+        newestPostedAt: '2026-12-10T18:00:00.000Z',
+        newestSweAt: '',
+        workplaces: ['Remote'],
+        paySummary: '',
+        checkedAt: '2026-12-11T12:00:00.000Z',
+      },
+    }),
+    new Map(),
+    now,
+  );
+  const staleSwe = companyRowOf(
+    baseCompany('stale-swe', {
+      summary: {
+        id: 'ashby:stale-swe',
+        boardUrl: 'https://jobs.ashbyhq.com/stale-swe',
+        totalOpenings: 1,
+        sweOpenings: 1,
+        newestPostedAt: '2025-01-10T18:00:00.000Z',
+        newestSweAt: '2025-01-10T18:00:00.000Z',
+        workplaces: ['Remote'],
+        paySummary: '',
+        checkedAt: '2026-12-11T12:00:00.000Z',
+      },
+    }),
+    new Map(),
+    now,
+  );
+  const savedUnrated = companyRowOf(
+    baseCompany('saved-unrated', {
+      jobs: [
+        {
+          id: 'j-unrated',
+          company: 'saved-unrated',
+          title: 'Account Executive',
+          place: 'Remote',
+          posting: '',
+          url: 'https://jobs.ashbyhq.com/saved-unrated/1',
+          source: 'typed',
+          foundBy: '',
+          postingKey: '',
+          companyId: '',
+          stage: 'Saved',
+          listed: true,
+          readState: 'done',
+          readProblem: '',
+          foundAt: '2026-12-10T00:00:00.000Z',
+          updatedAt: '2026-12-10T00:00:00.000Z',
+          postedAt: '2026-12-10T00:00:00.000Z',
+          closesAt: '',
+          workplace: 'Remote',
+          employment: 'Full-time',
+          department: 'Sales',
+          pay: '',
+          history: [{ stage: 'Saved', at: '2026-12-10T00:00:00.000Z' }],
+          appliedAt: '',
+          appliedVia: '',
+          followUpAt: '',
+          notes: '',
+        },
+      ],
+    }),
+    new Map(),
+    now,
+  );
+  const lowFitSaved = companyRowOf(
+    baseCompany('low-fit', {
+      bestFit: {
+        id: 'j-low',
+        state: 'rated',
+        problem: '',
+        score: 2,
+        recommendation: 'Skip',
+        summary: 'Weak fit',
+        strengths: [],
+        gaps: [],
+        grade: 'D',
+        stops: [],
+        qualifications: [],
+        skills: [],
+        level: 'under',
+        gapTypes: [],
+        bankVersion: 'v1',
+        requestedAt: '',
+        ratedAt: '2026-12-10T10:00:00.000Z',
+      },
+      jobs: savedUnrated.company.jobs.map((job) => ({ ...job, id: 'j-low', company: 'low-fit' })),
+    }),
+    new Map(),
+    now,
+  );
+
+  expect(nonSweFresh.newestSweAt).toBe('');
+  expect(lensCountsOf([nonSweFresh, staleSwe, savedUnrated, lowFitSaved], now)).toMatchObject({
+    fresh: 0,
+    'high-fit': 0,
+  });
+
+  // A newer synced summary showing 0 openings overrides an older cached live read.
+  const syncedZero = baseCompany('cleared', {
+    summary: {
+      id: 'ashby:cleared',
+      boardUrl: 'https://jobs.ashbyhq.com/cleared',
+      totalOpenings: 0,
+      sweOpenings: 0,
+      newestPostedAt: '',
+      newestSweAt: '',
+      workplaces: [],
+      paySummary: '',
+      checkedAt: '2026-12-11T17:00:00.000Z',
+    },
+  });
+  const olderLive = new Map<string, BoardOpenings>([
+    [
+      'https://jobs.ashbyhq.com/cleared',
+      {
+        checkedAt: '2026-12-01T12:00:00.000Z',
+        openings: [
+          {
+            id: 'old-1',
+            title: 'Senior Software Engineer',
+            place: 'Remote',
+            department: 'Engineering',
+            workplace: 'Remote',
+            postedAt: '2026-12-01T10:00:00.000Z',
+            url: 'https://jobs.ashbyhq.com/cleared/old-1',
+          },
+        ],
+      },
+    ],
+  ]);
+  const clearedRow = companyRowOf(syncedZero, olderLive, now);
+  expect(clearedRow).toMatchObject({
+    totalOpenings: 0,
+    sweOpenings: 0,
+    newestPostedAt: '',
+    newestSweAt: '',
+  });
+});

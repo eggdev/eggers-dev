@@ -133,11 +133,13 @@ function readBoard(
             at.toISOString(),
             at.getTime(),
           );
-          written.push(
-            boardSummaryChange(
-              yield* saveBoardSummary(tx, boardSummaryToRow(summary, organizationId)),
-            ),
+          const savedSummary = yield* saveBoardSummary(
+            tx,
+            boardSummaryToRow(summary, organizationId),
           );
+          if (savedSummary) {
+            written.push(boardSummaryChange(savedSummary));
+          }
         }
         return written;
       }),

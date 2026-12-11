@@ -1,11 +1,16 @@
 import type { Company } from '@repo/jobs/contract/companies';
 
+export type HeadcountObservation = {
+  readonly employees: number;
+  readonly year: number | null;
+  readonly preferred?: boolean;
+  readonly source: 'wikidata' | 'sec-edgar';
+};
+
 export type PartialMeta = {
-  employees: number | null;
-  year: number | null;
+  observations: Array<HeadcountObservation>;
   headquarters: string;
   sector: string;
-  source: string;
 };
 
 const secTickersUrl = 'https://www.sec.gov/files/company_tickers.json';
@@ -61,29 +66,78 @@ export function cleanLabel(text: string): string {
   return trimmed.slice(0, 60);
 }
 
-export function mergeCandidate(
-  store: Map<string, PartialMeta>,
-  domain: string,
-  next: PartialMeta,
-  preferNewerYear: boolean,
-) {
+/** Resolves global employer headcount from retained observations, discarding unresolved conflicts. */
+export function resolveHeadcount(observations: ReadonlyArray<HeadcountObservation>): {
+  readonly employees: number | null;
+  readonly year: number | null;
+  readonly source: string;
+} {
+  const sec = observations.filter((item) => item.source === 'sec-edgar' && item.employees > 0);
+  if (sec.length > 0) {
+    const pick = sec.toSorted(
+      (a, b) => (b.year ?? 0) - (a.year ?? 0) || b.employees - a.employees,
+    )[0];
+    return pick
+      ? { employees: pick.employees, year: pick.year, source: 'sec-edgar' }
+      : { employees: null, year: null, source: '' };
+  }
+  const wiki = observations.filter((item) => item.employees > 0);
+  if (wiki.length === 0) {
+    return { employees: null, year: null, source: '' };
+  }
+  const preferred = wiki.filter((item) => item.preferred);
+  const pool = preferred.length > 0 ? preferred : wiki;
+  const byYear = new Map<number, Array<number>>();
+  for (const item of pool) {
+    const key = item.year ?? -1;
+    const list = byYear.get(key);
+    if (list) {
+      list.push(item.employees);
+    } else {
+      byYear.set(key, [item.employees]);
+    }
+  }
+  for (const counts of byYear.values()) {
+    const min = Math.min(...counts);
+    const max = Math.max(...counts);
+    if (min > 0 && max >= min * 3) {
+      return { employees: null, year: null, source: '' };
+    }
+  }
+  const newest = pool.toSorted(
+    (a, b) => (b.year ?? 0) - (a.year ?? 0) || b.employees - a.employees,
+  )[0];
+  const overallMax = Math.max(...pool.map((item) => item.employees));
+  if (!newest || (preferred.length === 0 && overallMax >= newest.employees * 5)) {
+    return { employees: null, year: null, source: '' };
+  }
+  return { employees: newest.employees, year: newest.year, source: newest.source };
+}
+
+export function mergeCandidate(store: Map<string, PartialMeta>, domain: string, next: PartialMeta) {
   const prev = store.get(domain);
   if (!prev) {
-    store.set(domain, next);
+    store.set(domain, {
+      observations: [...next.observations],
+      headquarters: next.headquarters,
+      sector: next.sector,
+    });
     return;
   }
-  const nextYear = next.year ?? 0;
-  const prevYear = prev.year ?? 0;
-  const takeNextEmployees =
-    next.employees !== null &&
-    (prev.employees === null || (preferNewerYear ? nextYear >= prevYear : nextYear > prevYear));
-  store.set(domain, {
-    employees: takeNextEmployees ? next.employees : prev.employees,
-    year: takeNextEmployees ? next.year : prev.year,
-    headquarters: prev.headquarters || next.headquarters,
-    sector: prev.sector || next.sector,
-    source: takeNextEmployees ? next.source : prev.source || next.source,
-  });
+  const seen = new Set(
+    prev.observations.map(
+      (o) => `${o.source}:${o.employees}:${o.year ?? ''}:${o.preferred ? 1 : 0}`,
+    ),
+  );
+  for (const item of next.observations) {
+    const key = `${item.source}:${item.employees}:${item.year ?? ''}:${item.preferred ? 1 : 0}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      prev.observations.push(item);
+    }
+  }
+  prev.headquarters ||= next.headquarters;
+  prev.sector ||= next.sector;
 }
 
 function normalizeName(value: string): string {
@@ -200,18 +254,11 @@ async function fetchSecCompany(
   const factsJson: unknown = factsRes?.ok ? await factsRes.json().catch(() => null) : null;
   const emp = latestSecEmployees(factsJson);
   if (emp || sic) {
-    mergeCandidate(
-      store,
-      companyDomain,
-      {
-        employees: emp?.employees ?? null,
-        year: emp?.year ?? null,
-        headquarters: '',
-        sector: sic,
-        source: emp ? 'sec-edgar' : '',
-      },
-      true,
-    );
+    mergeCandidate(store, companyDomain, {
+      observations: emp ? [{ employees: emp.employees, year: emp.year, source: 'sec-edgar' }] : [],
+      headquarters: '',
+      sector: sic,
+    });
   }
 }
 
@@ -227,7 +274,8 @@ export async function enrichFromSecEdgar(
     const domain = company.domain.toLowerCase();
     const ticker = domain ? tickers.get(normalizeName(company.name)) : undefined;
     const existing = domain ? store.get(domain) : undefined;
-    const fresh = Boolean(existing?.employees && (existing.year ?? 0) >= 2024 && existing.sector);
+    const resolved = existing ? resolveHeadcount(existing.observations) : null;
+    const fresh = Boolean(resolved?.employees && (resolved.year ?? 0) >= 2024 && existing?.sector);
     if (!domain || !ticker || fresh) {
       continue;
     }

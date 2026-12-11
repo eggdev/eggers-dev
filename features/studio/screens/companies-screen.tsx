@@ -3,8 +3,11 @@ import {
   companyLenses,
   emptyCompanyFilters,
   nextSortState,
+  parseSortOption,
   postedFilterOptions,
   sizeFilterOptions,
+  sortFilterOptions,
+  sortOptionValue,
   workplaceFilterOptions,
 } from '@features/studio/components/companies-filters';
 import type {
@@ -21,6 +24,11 @@ import {
 } from '@features/studio/components/companies-model';
 import type { CompanyTableRow } from '@features/studio/components/companies-model';
 import type { BoardLoadState } from '@features/studio/components/companies-nested-jobs';
+import {
+  emptyDirectoryCopy,
+  optionValue,
+  orderPinnedRows,
+} from '@features/studio/components/companies-sort';
 import { CompaniesTable } from '@features/studio/components/companies-table';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { Button } from '@repo/design-system/ui/button';
@@ -37,40 +45,19 @@ import { jobRecord } from '@repo/jobs/contract/jobs';
 import { useStudioCompanies } from '@repo/jobs/ui/studio-companies';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useRecords } from '@repo/sync/ui/sync-provider';
-import { useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 const pageSize = 25;
 
 export type BoardReader = (url: string, signal: AbortSignal) => Promise<BoardOpenings>;
 
-function optionValue<T extends string>(
-  options: ReadonlyArray<{ readonly value: T }>,
-  candidate: string,
-  fallback: T,
-): T {
-  return options.find((item) => item.value === candidate)?.value ?? fallback;
-}
-
-function emptyDirectoryCopy(
-  query: string,
-  hasStructuredFilters: boolean,
-  hasFilters: boolean,
-): string {
-  if (query.trim() && !hasStructuredFilters) {
-    return 'No matching companies. Try another name or website.';
-  }
-  return hasFilters
-    ? 'No companies match these filters. Try adjusting your criteria.'
-    : 'The company directory is empty.';
-}
-
 export function CompaniesScreen({
   readBoardOpenings,
 }: {
   readonly readBoardOpenings?: BoardReader;
 }) {
-  const { PlaceScreen } = useStudioRouter();
+  const { PlaceScreen, OnLeave } = useStudioRouter();
   const id = useId();
   const now = useDisplayClock();
   const companyDirectory = useStudioCompanies();
@@ -79,10 +66,20 @@ export function CompaniesScreen({
   const [filters, setFilters] = useState<CompanyFilters>(emptyCompanyFilters);
   const [page, setPage] = useState(0);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [pinnedOrder, setPinnedOrder] = useState<ReadonlyArray<string> | null>(null);
   const [boardStates, setBoardStates] = useState<ReadonlyMap<string, BoardLoadState>>(
     () => new Map(),
   );
   const controllers = useRef<Map<string, AbortController>>(new Map());
+
+  const attachRoot = useCallback((node: View | null) => {
+    if (node === null) {
+      for (const controller of controllers.current.values()) {
+        controller.abort();
+      }
+      controllers.current.clear();
+    }
+  }, []);
 
   const rows = companyRowsOf(
     companyDirectory,
@@ -97,7 +94,11 @@ export function CompaniesScreen({
   );
 
   const lensCounts = lensCountsOf(rows, now);
-  const matches = filterAndSortCompanyRows(rows, filters, now);
+  const orderedMatches = filterAndSortCompanyRows(rows, filters, now);
+  const matches =
+    expandedId !== null && pinnedOrder !== null
+      ? orderPinnedRows(orderedMatches, pinnedOrder)
+      : orderedMatches;
   const total = matches.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const boundedPage = Math.max(0, Math.min(page, pageCount - 1));
@@ -105,9 +106,42 @@ export function CompaniesScreen({
   const visible = matches.slice(start, start + pageSize);
   const countLabel = total === 1 ? '1 company' : `${total.toLocaleString('en-US')} companies`;
 
+  function cancelPendingBoards() {
+    if (controllers.current.size === 0) {
+      return;
+    }
+    const abortedKeys = new Set(controllers.current.keys());
+    for (const controller of controllers.current.values()) {
+      controller.abort();
+    }
+    controllers.current.clear();
+    setBoardStates((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const key of abortedKeys) {
+        const entry = next.get(key);
+        if (entry?.status === 'loading') {
+          next.set(key, { status: entry.live ? 'ready' : 'idle', live: entry.live });
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }
+
   const updateFilters = (next: CompanyFilters) => {
+    cancelPendingBoards();
+    setPinnedOrder(null);
+    setExpandedId(null);
     setPage(0);
     setFilters(next);
+  };
+
+  const goToPage = (nextPage: number) => {
+    cancelPendingBoards();
+    setPinnedOrder(null);
+    setExpandedId(null);
+    setPage(nextPage);
   };
 
   const hasStructuredFilters =
@@ -130,7 +164,8 @@ export function CompaniesScreen({
     const canonicalUrl = boardUrlOf(board);
     const key = canonicalUrl.toLowerCase();
     const existing = boardStates.get(key);
-    if (!force && (existing?.status === 'loading' || existing?.live)) {
+    const inFlight = existing?.status === 'loading' && controllers.current.has(key);
+    if (!force && (inFlight || existing?.live)) {
       return;
     }
     controllers.current.get(key)?.abort();
@@ -141,10 +176,16 @@ export function CompaniesScreen({
     );
     try {
       const live = await readBoardOpenings(canonicalUrl, controller.signal);
+      if (controllers.current.get(key) === controller) {
+        controllers.current.delete(key);
+      }
       if (!controller.signal.aborted) {
         setBoardStates((prev) => new Map([...prev, [key, { status: 'ready', live }]]));
       }
     } catch {
+      if (controllers.current.get(key) === controller) {
+        controllers.current.delete(key);
+      }
       if (!controller.signal.aborted) {
         setBoardStates(
           (prev) =>
@@ -155,10 +196,13 @@ export function CompaniesScreen({
   }
 
   function handleToggleExpand(row: CompanyTableRow) {
+    cancelPendingBoards();
     if (expandedId === row.company.id) {
       setExpandedId(null);
+      setPinnedOrder(null);
       return;
     }
+    setPinnedOrder(matches.map((item) => item.company.id));
     setExpandedId(row.company.id);
     fetchBoard(row, false);
   }
@@ -175,7 +219,8 @@ export function CompaniesScreen({
       contentClassName="mx-auto w-full max-w-6xl gap-5 px-4 py-5 desktop:px-8 desktop:py-8"
       footer={<AgentFooter placeholder="Ask about your jobs…" />}
     >
-      <View className="gap-4">
+      <OnLeave run={cancelPendingBoards} />
+      <View ref={attachRoot} className="gap-4">
         <Nav variant="top" aria-label="Company views" className="flex-wrap">
           {companyLenses.map((lens) => (
             <NavItem
@@ -250,6 +295,16 @@ export function CompaniesScreen({
                 }
               />
             </View>
+            <View className="min-w-36 flex-1 gap-1.5 desktop:hidden">
+              <FieldLabel htmlFor={`${id}-sort`}>Sort by</FieldLabel>
+              <Select
+                id={`${id}-sort`}
+                aria-label="Sort by"
+                value={sortOptionValue(filters.sortBy, filters.sortDir)}
+                options={sortFilterOptions}
+                onChange={(value) => updateFilters({ ...filters, ...parseSortOption(value) })}
+              />
+            </View>
             <View className="h-11 min-w-44 justify-center">
               <Switch
                 label="Software roles only"
@@ -304,14 +359,14 @@ export function CompaniesScreen({
                   <Button
                     size="small"
                     disabled={boundedPage === 0}
-                    onPress={() => setPage(boundedPage - 1)}
+                    onPress={() => goToPage(boundedPage - 1)}
                   >
                     Previous
                   </Button>
                   <Button
                     size="small"
                     disabled={start + visible.length >= total}
-                    onPress={() => setPage(boundedPage + 1)}
+                    onPress={() => goToPage(boundedPage + 1)}
                   >
                     Next
                   </Button>

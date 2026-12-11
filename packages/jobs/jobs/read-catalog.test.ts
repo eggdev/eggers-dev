@@ -6,6 +6,7 @@ import { setSourceServer } from '@repo/jobs/commands/set-source.server';
 import { sourceLimits } from '@repo/jobs/contract/sources';
 import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { doneCursor, readCatalog } from '@repo/jobs/jobs/read-catalog';
+import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
 import { saveSource } from '@repo/jobs/repo/sources';
 import { catalogOf } from '@repo/jobs/service/catalog';
 import { act, nextAt, prefer, runOnce, sourceRow, stored } from '@repo/jobs/testing/discovery';
@@ -190,5 +191,42 @@ test('a catalog posting that left its board is no longer listed, and watching it
     foundBy: '',
     companyId: 'c9',
     company: 'Quillfeather',
+  });
+}, 30_000);
+
+test('readCatalog validates Ashby posting heads before summarizing so uninspectable jobs cannot inflate counts', async () => {
+  const boards = fakeBoards();
+  boards.answer('https://jobs.ashbyhq.com/0x', {
+    jobs: [
+      {
+        id: 'swe-valid',
+        title: 'Senior Software Engineer',
+        department: 'Engineering',
+        location: 'Remote',
+        workplaceType: 'Remote',
+        publishedAt: '2026-12-10T10:00:00Z',
+        jobUrl: 'https://jobs.ashbyhq.com/0x/swe-valid',
+      },
+      {
+        title: 'Staff Software Engineer',
+        department: 'Engineering',
+        location: 'Remote',
+        publishedAt: '2026-12-11T10:00:00Z',
+      },
+    ],
+  });
+  const dirCatalog = catalogOf('ashby\t0x\t0x');
+  const rows = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* prefer({ titleWords: ['software engineer'] });
+      yield* runOnce(readCatalog);
+      return yield* (yield* Database).select().from(jobsBoardSummaries);
+    }).pipe(Effect.provide(JobsTest(boards, undefined, { ...noSources(), catalog: dirCatalog }))),
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    id: 'ashby:0x',
+    totalOpenings: 1,
+    sweOpenings: 1,
   });
 }, 30_000);

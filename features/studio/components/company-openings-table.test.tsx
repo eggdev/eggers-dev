@@ -8,6 +8,7 @@ import {
   openingChoices,
   openingsPage,
   savedOpeningRows,
+  trackedOpeningRows,
 } from '@features/studio/components/company-openings-table.model';
 import type { OpeningFilters } from '@features/studio/components/company-openings-table.model';
 import { StudioRouterProvider } from '@features/studio/components/studio-router';
@@ -279,6 +280,51 @@ test('one title link per row uses existing external handling or the matching Stu
     expect(links[1]?.getAttribute('href')).toBe('/studio/jobs/saved-1');
     expect(live.container.querySelectorAll('time')).toHaveLength(0);
     expect(live.container.textContent).toContain('Unknown');
+    expect(live.container.querySelectorAll('th[scope="col"]')).toHaveLength(3);
+  } finally {
+    await live.unmount();
+  }
+});
+
+test('trackedOpeningRows preserves disclosed pay and renders it on the org detail table', async () => {
+  const rows = trackedOpeningRows(
+    [
+      {
+        id: 'tracked-1',
+        company: 'Fernwick',
+        title: 'Senior Backend Engineer',
+        place: 'Remote',
+        posting: '',
+        url: 'https://example.com/jobs/tracked-1',
+        source: 'typed',
+        foundBy: '',
+        postingKey: '',
+        companyId: '',
+        stage: 'Saved',
+        listed: true,
+        readState: 'done',
+        readProblem: '',
+        foundAt: '2026-12-02T00:00:00Z',
+        updatedAt: '2026-12-02T00:00:00Z',
+        postedAt: '2026-12-02T00:00:00Z',
+        closesAt: '',
+        workplace: 'Remote',
+        employment: 'Full-time',
+        department: 'Engineering',
+        pay: '$205k–$245k',
+        history: [{ stage: 'Saved', at: '2026-12-02T00:00:00Z' }],
+        appliedAt: '',
+        appliedVia: '',
+        followUpAt: '',
+        notes: '',
+      },
+    ],
+    now,
+  );
+  expect(rows[0]?.pay).toBe('$205k–$245k');
+  const live = await render(rows);
+  try {
+    expect(live.container.textContent).toContain('$205k–$245k');
     expect(live.container.querySelectorAll('th[scope="col"]')).toHaveLength(3);
   } finally {
     await live.unmount();

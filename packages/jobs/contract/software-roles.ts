@@ -5,10 +5,16 @@
  */
 
 const explicitSoftwareTitle =
-  /\b(?:software|front[- ]?end|back[- ]?end|full[- ]?stack|web\s+(?:engineer|developer)|mobile\s+(?:engineer|developer)|ios\b|android\b|platform\s+engineer|infrastructure\s+engineer|distributed\s+systems|systems?\s+(?:engineer|developer|programmer)|sre\b|site\s+reliability|devops|devsecops|cloud\s+engineer|data\s+engineer|machine\s+learning\s+(?:engineer|scientist)|ml\s+engineer|ai\s+(?:engineer|researcher|systems)|llm\s+engineer|security\s+engineer|product\s+security|application\s+security|compiler\s+engineer|kernel\s+engineer|graphics\s+engineer|firmware\s+engineer|embedded\s+(?:software|engineer|systems)|developer\s+(?:experience|relations|advocate|tools)|founding\s+(?:engineer|developer)|engineering\s+manager|head\s+of\s+engineering|vp\s+of\s+engineering|tech(?:nical)?\s+lead|release\s+engineer|build\s+engineer|qa\s+(?:automation\s+)?engineer|test\s+(?:automation\s+)?engineer|sdet\b)/iu;
+  /\b(?:software\s+(?:engineer(?:ing)?\s+(?:manager|director|lead)|engineer|developer|architect|programmer|lead|intern)|swe\b|front[- ]?end|back[- ]?end|full[- ]?stack|web\s+(?:engineer|developer)|mobile\s+(?:engineer|developer)|(?:ios|android)\s+(?:engineer|developer)|platform\s+engineer|infrastructure\s+engineer|distributed\s+systems|systems?\s+(?:engineer|developer|programmer)|sre\b|site\s+reliability|devops|devsecops|cloud\s+engineer|data\s+engineer|machine\s+learning\s+(?:engineer|scientist)|ml\s+engineer|ai\s+(?:engineer|researcher|systems)|llm\s+engineer|(?:security|product\s+security|application\s+security)\s+engineer|compiler\s+engineer|kernel\s+engineer|graphics\s+engineer|firmware\s+engineer|embedded\s+(?:software|engineer|systems)|developer\s+(?:experience|relations|advocate|tools)|founding\s+(?:engineer|developer)|engineering\s+manager|head\s+of\s+engineering|vp\s+of\s+engineering|tech(?:nical)?\s+lead|release\s+engineer|build\s+engineer|qa\s+(?:automation\s+)?engineer|test\s+(?:automation\s+)?engineer|sdet\b)/iu;
 
-const excludedTitle =
-  /\b(?:sales|solutions?|customer|support|field|mechanical|electrical|civil|chemical|manufacturing|industrial|optical|process|quality\s+assurance\s+technician|facilities|audio|broadcast|recording|network\s+technician|help\s+desk|desktop\s+support|recruiter|recruiting|talent|account\s+executive|customer\s+success|marketing|legal|counsel|attorney|finance|accountant|controller|payroll|executive\s+assistant|office\s+manager)\b/iu;
+const nonSoftwareDiscipline =
+  /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum)\b/iu;
+
+const nonSoftwareEngineeringRole =
+  /\b(?:sales|solutions?|customer|support|field)\s+(?:engineer|engineering|architect|developer)\b/iu;
+
+const nonSoftwareOccupation =
+  /\b(?:account\s+executive|recruiter|recruiting|sales\s+(?:manager|rep|representative|director|lead|specialist|associate|development)|customer\s+success|(?:product|brand|growth|content|field)\s+marketing|(?:general\s+)?counsel|attorney|accountant|controller|payroll|executive\s+assistant|office\s+manager|help\s+desk|desktop\s+support|network\s+technician|quality\s+assurance\s+technician|(?:product|brand|graphic|ux|ui)\s+designer|copywriter)\b/iu;
 
 const engineeringDept =
   /\b(?:engineering|software|technology|tech|r&d|research\s+&\s+development|platform|infrastructure|data\s+&\s+ai|ai\s+&\s+ml)\b/iu;
@@ -16,7 +22,7 @@ const engineeringDept =
 const nonSweDept =
   /\b(?:sales|solutions|customer|support|marketing|finance|legal|people|human\s+resources|hr|talent|recruiting|design|facilities|operations)\b/iu;
 
-const genericEngineer = /\b(?:engineer|developer|programmer|architect)\b/iu;
+const genericEngineer = /\b(?:engineer|developer|programmer|architect|swe)\b/iu;
 
 /** Whether a posting represents a software, infrastructure, security, data, or AI engineering role. */
 export function isSoftwareRole(title: string, department = ''): boolean {
@@ -24,16 +30,16 @@ export function isSoftwareRole(title: string, department = ''): boolean {
   if (!cleanTitle) {
     return false;
   }
+  if (
+    nonSoftwareDiscipline.test(cleanTitle) ||
+    nonSoftwareEngineeringRole.test(cleanTitle) ||
+    nonSoftwareOccupation.test(cleanTitle)
+  ) {
+    return false;
+  }
   const cleanDept = department.trim();
   if (explicitSoftwareTitle.test(cleanTitle)) {
-    // Allow explicit software roles even in mixed departments like "Customer Engineering" if title says Software Engineer.
-    return (
-      /\bsoftware\b/iu.test(cleanTitle) ||
-      !/\b(?:sales|account\s+executive|recruiter)\b/iu.test(cleanTitle)
-    );
-  }
-  if (excludedTitle.test(cleanTitle)) {
-    return false;
+    return !(cleanDept && nonSweDept.test(cleanDept) && !engineeringDept.test(cleanDept));
   }
   if (!genericEngineer.test(cleanTitle)) {
     return false;

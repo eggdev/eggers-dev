@@ -70,6 +70,48 @@ export const workplaceFilterOptions: ReadonlyArray<{
   { value: 'On-site', label: 'On-site' },
 ];
 
+export type CompanySortOption = `${SortColumn}:${SortOrder}`;
+
+export const sortFilterOptions: ReadonlyArray<{
+  readonly value: CompanySortOption;
+  readonly label: string;
+}> = [
+  { value: 'activity:desc', label: 'Activity (default)' },
+  { value: 'newest:desc', label: 'Newest SWE first' },
+  { value: 'roles:desc', label: 'Most SWE roles' },
+  { value: 'size:desc', label: 'Largest size first' },
+  { value: 'size:asc', label: 'Smallest size first' },
+  { value: 'fit:desc', label: 'Highest fit first' },
+  { value: 'company:asc', label: 'Company A–Z' },
+  { value: 'company:desc', label: 'Company Z–A' },
+];
+
+export function sortOptionValue(sortBy: SortColumn, sortDir: SortOrder): CompanySortOption {
+  const candidate: CompanySortOption = `${sortBy}:${sortDir}`;
+  return sortFilterOptions.some((item) => item.value === candidate) ? candidate : 'activity:desc';
+}
+
+export function parseSortOption(value: string): {
+  readonly sortBy: SortColumn;
+  readonly sortDir: SortOrder;
+} {
+  const matched = sortFilterOptions.find((item) => item.value === value)?.value ?? 'activity:desc';
+  const [col, dir] = matched.split(':');
+  const sortColumns: ReadonlyArray<SortColumn> = [
+    'activity',
+    'newest',
+    'roles',
+    'size',
+    'fit',
+    'company',
+  ];
+  const sortBy = sortColumns.find((item) => item === col);
+  return {
+    sortBy: sortBy ?? 'activity',
+    sortDir: dir === 'asc' ? 'asc' : 'desc',
+  };
+}
+
 const shortDate = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',

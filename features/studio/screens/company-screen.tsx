@@ -1,7 +1,9 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { CompanyOpeningsTable } from '@features/studio/components/company-openings-table';
-import type { CompanyOpeningRow } from '@features/studio/components/company-openings-table';
-import { savedOpeningRows } from '@features/studio/components/company-openings-table.model';
+import {
+  savedOpeningRows,
+  trackedOpeningRows,
+} from '@features/studio/components/company-openings-table.model';
 import { timeLabel } from '@features/studio/components/job-parts';
 import { externalLink } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
@@ -23,21 +25,6 @@ export type BoardResult = {
 };
 const back = { label: 'Companies', href: studioPaths.companies } as const;
 
-function trackedRows(jobs: ReadonlyArray<Job>, now: number): Array<CompanyOpeningRow> {
-  return jobs
-    .filter((job) => job.listed && (!job.closesAt || Date.parse(job.closesAt) > now))
-    .map((job) => ({
-      id: job.id,
-      studioJobId: job.id,
-      title: job.title,
-      place: job.place,
-      url: job.url,
-      department: job.department ?? '',
-      workplace: job.workplace ?? '',
-      postedAt: job.postedAt ?? '',
-    }));
-}
-
 function companyOpenings(
   company: StudioCompany,
   live: BoardOpenings | null,
@@ -47,12 +34,12 @@ function companyOpenings(
 ) {
   const board = boardOf(boardUrl);
   if (!board) {
-    return { openings: trackedRows(company.jobs, now) };
+    return { openings: trackedOpeningRows(company.jobs, now) };
   }
   return {
     openings: live
       ? savedOpeningRows(company.name, board, live.openings, jobs)
-      : trackedRows(company.jobs, now),
+      : trackedOpeningRows(company.jobs, now),
     source: { board, company: company.name },
   };
 }

@@ -215,7 +215,12 @@ function those<J>(
   read: (job: J) => Posting | undefined,
   keep: KeepPosting,
 ) {
-  return kept(jobs.map((job) => (keep(headOf(job)) ? read(job) : undefined)));
+  return kept(
+    jobs.map((job) => {
+      const head = headOf(job);
+      return head.postingId !== '' && head.title !== '' && keep(head) ? read(job) : undefined;
+    }),
+  );
 }
 
 const greenhouseHead = (job: typeof greenhouseJob.Type): PostingHead => {

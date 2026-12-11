@@ -2,9 +2,8 @@ import type {
   CompanyFilters,
   CompanyLens,
   CompanyPostedFilter,
-  SortColumn,
-  SortOrder,
 } from '@features/studio/components/companies-filters';
+import { compareCompanyRows, stagePriority } from '@features/studio/components/companies-sort';
 import { searchWords } from '@features/studio/components/jobs-list';
 import { stages, workplaces as allWorkplaces } from '@repo/jobs/contract/applications';
 import type { Stage, Workplace } from '@repo/jobs/contract/applications';
@@ -37,14 +36,6 @@ export type CompanyTableRow = {
 };
 
 const dayMs = 86_400_000;
-
-const stagePriority: Record<Stage, number> = {
-  Interviewing: 5,
-  Applied: 4,
-  Saved: 3,
-  Found: 2,
-  Closed: 1,
-};
 
 function maxIso(values: ReadonlyArray<string>): string {
   let best = '';
@@ -159,13 +150,31 @@ function companyContext(company: StudioCompany) {
   };
 }
 
+function newerSummary(
+  live: BoardSummary | undefined,
+  synced: BoardSummary | undefined,
+): BoardSummary | undefined {
+  if (!live) {
+    return synced;
+  }
+  if (!synced) {
+    return live;
+  }
+  const liveMs = Date.parse(live.checkedAt);
+  const syncedMs = Date.parse(synced.checkedAt);
+  if (Number.isFinite(syncedMs) && (!Number.isFinite(liveMs) || syncedMs > liveMs)) {
+    return synced;
+  }
+  return live;
+}
+
 /** Merges synced board summaries, Studio jobs/fits, metadata, and any live board reads. */
 export function companyRowOf(
   company: StudioCompany,
   liveReads: ReadonlyMap<string, BoardOpenings>,
   now: number,
 ): CompanyTableRow {
-  const sourceSummary = liveSummaryOf(company, liveReads, now) ?? company.summary;
+  const sourceSummary = newerSummary(liveSummaryOf(company, liveReads, now), company.summary);
   const fallback = trackedFallback(company.jobs, now);
   const { totalOpenings, sweOpenings } = resolveCounts(
     sourceSummary,
@@ -173,8 +182,11 @@ export function companyRowOf(
     fallback.count,
     fallback.sweCount,
   );
-  const newestPostedAt = sourceSummary?.newestPostedAt || fallback.newestPostedAt;
-  const newestSweAt = sourceSummary?.newestSweAt || fallback.newestSweAt || newestPostedAt;
+  const newestPostedAt = sourceSummary ? sourceSummary.newestPostedAt : fallback.newestPostedAt;
+  const newestSweAt = sourceSummary ? sourceSummary.newestSweAt : fallback.newestSweAt;
+  const workplaces = sourceSummary
+    ? sourceSummary.workplaces
+    : resolveWorkplaces(undefined, fallback.active);
   return {
     company,
     ...companyContext(company),
@@ -182,8 +194,8 @@ export function companyRowOf(
     sweOpenings,
     newestSweAt,
     newestPostedAt,
-    workplaces: resolveWorkplaces(sourceSummary, fallback.active),
-    paySummary: sourceSummary?.paySummary || fallback.pay,
+    workplaces,
+    paySummary: sourceSummary ? sourceSummary.paySummary : fallback.pay,
     checkedAt: sourceSummary?.checkedAt || company.watch?.lastReadAt || '',
     trackedCount: company.jobs.length,
     activeStage: highestStage(company.jobs),
@@ -205,15 +217,14 @@ function matchesLens(row: CompanyTableRow, lens: CompanyLens, now: number): bool
       return true;
     }
     case 'fresh': {
-      const newestMs = Date.parse(row.newestSweAt || row.newestPostedAt);
-      if (Number.isFinite(newestMs) && newestMs <= now && newestMs >= now - 14 * dayMs) {
-        return true;
+      if ((row.sweOpenings ?? 0) <= 0) {
+        return false;
       }
-      return (row.sweOpenings ?? 0) > 0;
+      const newestMs = Date.parse(row.newestSweAt);
+      return Number.isFinite(newestMs) && newestMs <= now && newestMs >= now - 14 * dayMs;
     }
     case 'high-fit': {
-      const score = row.bestFit?.state === 'rated' ? row.bestFit.score : 0;
-      return score >= 7 || ['Saved', 'Applied', 'Interviewing'].includes(row.activeStage);
+      return row.bestFit?.state === 'rated' && row.bestFit.score >= 7;
     }
     case 'watching': {
       return row.company.watched;
@@ -260,7 +271,10 @@ function matchesNonLensFilters(
     return false;
   }
   if (filters.posted !== 'any') {
-    const ms = Date.parse(row.newestSweAt || row.newestPostedAt);
+    const timestamp = filters.softwareOnly
+      ? row.newestSweAt
+      : row.newestSweAt || row.newestPostedAt;
+    const ms = Date.parse(timestamp);
     if (!Number.isFinite(ms) || ms > now || ms < now - windowMsMap[filters.posted]) {
       return false;
     }
@@ -281,104 +295,6 @@ function matchesNonLensFilters(
   return words.every((word) => haystack.includes(word));
 }
 
-function compareNullable(
-  a: number | null | undefined,
-  b: number | null | undefined,
-  dir: SortOrder,
-) {
-  const left = typeof a === 'number' && Number.isFinite(a) ? a : null;
-  const right = typeof b === 'number' && Number.isFinite(b) ? b : null;
-  if (left === null && right === null) {
-    return 0;
-  }
-  if (left === null) {
-    return 1;
-  }
-  if (right === null) {
-    return -1;
-  }
-  return dir === 'asc' ? left - right : right - left;
-}
-
-function activityKey(row: CompanyTableRow): number {
-  const ms = Date.parse(row.newestSweAt || row.newestPostedAt);
-  if (Number.isFinite(ms)) {
-    return ms;
-  }
-  if ((row.sweOpenings ?? 0) > 0) {
-    return 2;
-  }
-  return row.company.watched || row.trackedCount > 0 ? 1 : 0;
-}
-
-function compareFit(a: CompanyTableRow, b: CompanyTableRow, dir: SortOrder): number {
-  const fitA = a.bestFit?.state === 'rated' ? a.bestFit.score : null;
-  const fitB = b.bestFit?.state === 'rated' ? b.bestFit.score : null;
-  return (
-    compareNullable(fitA, fitB, dir) ||
-    compareNullable(
-      a.activeStage ? stagePriority[a.activeStage] : null,
-      b.activeStage ? stagePriority[b.activeStage] : null,
-      dir,
-    )
-  );
-}
-
-function compareNewest(a: CompanyTableRow, b: CompanyTableRow, dir: SortOrder): number {
-  const leftMs = Date.parse(a.newestSweAt || a.newestPostedAt);
-  const rightMs = Date.parse(b.newestSweAt || b.newestPostedAt);
-  return compareNullable(
-    Number.isFinite(leftMs) ? leftMs : null,
-    Number.isFinite(rightMs) ? rightMs : null,
-    dir,
-  );
-}
-
-function compareActivity(a: CompanyTableRow, b: CompanyTableRow, dir: SortOrder): number {
-  const fitA = a.bestFit?.state === 'rated' ? a.bestFit.score : -1;
-  const fitB = b.bestFit?.state === 'rated' ? b.bestFit.score : -1;
-  const diff =
-    activityKey(b) - activityKey(a) ||
-    (b.sweOpenings ?? -1) - (a.sweOpenings ?? -1) ||
-    fitB - fitA ||
-    b.trackedCount - a.trackedCount ||
-    Number(b.company.watched) - Number(a.company.watched);
-  return dir === 'asc' ? -diff : diff;
-}
-
-function compareRows(
-  a: CompanyTableRow,
-  b: CompanyTableRow,
-  col: SortColumn,
-  dir: SortOrder,
-): number {
-  const nameOrder =
-    a.company.name.localeCompare(b.company.name, 'en') || a.company.id.localeCompare(b.company.id);
-  switch (col) {
-    case 'company': {
-      return dir === 'asc' ? nameOrder : -nameOrder;
-    }
-    case 'size': {
-      return compareNullable(a.employees, b.employees, dir) || nameOrder;
-    }
-    case 'roles': {
-      return (
-        compareNullable(a.sweOpenings ?? a.totalOpenings, b.sweOpenings ?? b.totalOpenings, dir) ||
-        nameOrder
-      );
-    }
-    case 'newest': {
-      return compareNewest(a, b, dir) || nameOrder;
-    }
-    case 'fit': {
-      return compareFit(a, b, dir) || nameOrder;
-    }
-    case 'activity': {
-      return compareActivity(a, b, dir) || nameOrder;
-    }
-  }
-}
-
 export function filterAndSortCompanyRows(
   rows: ReadonlyArray<CompanyTableRow>,
   filters: CompanyFilters,
@@ -390,5 +306,5 @@ export function filterAndSortCompanyRows(
       (row) =>
         matchesLens(row, filters.lens, now) && matchesNonLensFilters(row, filters, words, now),
     )
-    .toSorted((a, b) => compareRows(a, b, filters.sortBy, filters.sortDir));
+    .toSorted((a, b) => compareCompanyRows(a, b, filters.sortBy, filters.sortDir));
 }

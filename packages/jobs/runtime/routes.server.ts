@@ -47,7 +47,7 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
         `jobs/board-summary:${summary.id}:${now}:${summary.totalOpenings}:${summary.sweOpenings}:${summary.newestPostedAt}`,
         (tx) =>
           saveBoardSummary(tx, boardSummaryToRow(summary, actor.organizationId)).pipe(
-            Effect.map((row) => [boardSummaryChange(row)]),
+            Effect.map((row) => (row ? [boardSummaryChange(row)] : [])),
           ),
       ).pipe(
         Effect.catchCause((cause) =>

@@ -5,8 +5,7 @@ import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
 import type { BoardSummaryRow } from '@repo/jobs/repo/schema';
 import { upsertChange } from '@repo/sync/contract/change';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { storedRow } from '@repo/sync/service/stored-row';
-import { getTableName } from 'drizzle-orm';
+import { lte } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
@@ -52,7 +51,7 @@ export const boardSummaryChange = (row: BoardSummaryRow) =>
     organizationId: row.organizationId,
   });
 
-/** Upserts the latest hiring summary for one board in this organization. */
+/** Upserts the latest hiring summary for one board in this organization, ignoring stale writes. */
 export function saveBoardSummary(db: DrizzleDatabase, row: BoardSummaryRow) {
   const { id: _id, organizationId: _organizationId, ...fields } = row;
   return db
@@ -61,7 +60,8 @@ export function saveBoardSummary(db: DrizzleDatabase, row: BoardSummaryRow) {
     .onConflictDoUpdate({
       target: [jobsBoardSummaries.organizationId, jobsBoardSummaries.id],
       set: fields,
+      setWhere: lte(jobsBoardSummaries.checkedAt, row.checkedAt),
     })
     .returning()
-    .pipe(Effect.flatMap(storedRow(getTableName(jobsBoardSummaries))));
+    .pipe(Effect.map((rows) => rows[0] ?? null));
 }

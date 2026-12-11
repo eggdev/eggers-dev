@@ -169,7 +169,7 @@ export function CompanyDirectoryRow({
   const { company } = row;
   const roles = rolesSummary(row);
   const fit = fitBadge(row.bestFit, row.activeStage);
-  const age = relativeAge(row.newestSweAt || row.newestPostedAt, now);
+  const age = relativeAge(row.newestSweAt, now);
   const contextLine = [company.domain, row.headquarters, row.sector].filter(Boolean).join(' · ');
 
   return (

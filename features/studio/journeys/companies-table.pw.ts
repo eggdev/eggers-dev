@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 
 import { expect } from '@playwright/test';
+import { boardUrlOf } from '@repo/jobs/contract/boards';
 import { companiesOf } from '@repo/jobs/contract/companies';
 import { accessible } from '@repo/journeys/testing/a11y';
 import { ownOrganization } from '@repo/journeys/testing/organization';
@@ -22,7 +23,22 @@ if (selected?.status !== 'board') {
   throw new Error('The table journey needs a company with a readable board.');
 }
 const employer = selected;
-const boardUrl = `https://jobs.ashbyhq.com/${employer.board}`;
+const boardUrl = boardUrlOf({
+  provider: employer.provider,
+  name: employer.board,
+  eu: false,
+  postingId: '',
+});
+const adyen = companies.find((company) => company.name === 'Adyen');
+if (adyen?.status !== 'board') {
+  throw new Error('The table journey needs Adyen with a readable board.');
+}
+const adyenBoardUrl = boardUrlOf({
+  provider: adyen.provider,
+  name: adyen.board,
+  eu: false,
+  postingId: '',
+});
 const openings = [
   {
     id: 'senior',
@@ -53,11 +69,36 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   baseURL,
 }) => {
   await ownOrganization(page.context(), baseURL);
-  let reads = 0;
+  let employerReads = 0;
+  let adyenReads = 0;
   await page.route('**/studio/boards/openings?**', async (route) => {
-    expect(new URL(route.request().url()).searchParams.get('url')).toBe(boardUrl);
-    reads++;
-    await route.fulfill({ json: { openings, checkedAt: '2026-12-05T12:00:00Z' } });
+    const requestedUrl = new URL(route.request().url()).searchParams.get('url');
+    if (requestedUrl === boardUrl) {
+      employerReads++;
+      await route.fulfill({ json: { openings, checkedAt: '2026-12-05T12:00:00Z' } });
+      return;
+    }
+    if (requestedUrl === adyenBoardUrl) {
+      adyenReads++;
+      await route.fulfill({
+        json: {
+          checkedAt: '2026-12-11T12:00:00Z',
+          openings: [
+            {
+              id: 'adyen-swe',
+              title: 'Senior Software Engineer, Payments',
+              department: 'Engineering',
+              workplace: 'Hybrid',
+              place: 'Amsterdam',
+              postedAt: '2026-12-11T10:00:00Z',
+              url: `${adyenBoardUrl}/jobs/adyen-swe`,
+            },
+          ],
+        },
+      });
+      return;
+    }
+    throw new Error(`Unexpected board read for ${requestedUrl}`);
   });
   await page.goto('/studio/companies');
   const directoryTable = page.getByRole('table', { name: 'Company directory' });
@@ -65,6 +106,14 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
 
   await page.getByLabel('Company size', { exact: true }).selectOption('enterprise');
   await expect(page.getByText(/of \d+ companies/u)).toBeVisible();
+  const sortSelect = page.getByLabel('Sort by', { exact: true });
+  if (await sortSelect.isVisible()) {
+    await sortSelect.selectOption('size:desc');
+  } else {
+    const sizeHead = directoryTable.getByRole('columnheader', { name: 'Size' });
+    await sizeHead.getByRole('button', { name: 'Size' }).click();
+    await expect(sizeHead).toHaveAttribute('aria-sort', 'descending');
+  }
   await page.getByRole('button', { name: 'Clear filters' }).click();
 
   const companyHead = directoryTable.getByRole('columnheader', { name: 'Company' });
@@ -72,7 +121,7 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   await expect(companyHead).toHaveAttribute('aria-sort', 'ascending');
 
   await page.getByLabel('Search companies', { exact: true }).fill(employer.domain);
-  expect(reads).toBe(0);
+  expect(employerReads).toBe(0);
 
   const expandBtn = page.getByRole('button', {
     name: `Expand jobs for ${employer.name}`,
@@ -80,7 +129,7 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   });
   await expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
   await expandBtn.click();
-  expect(reads).toBe(1);
+  expect(employerReads).toBe(1);
   await expect(
     page.getByRole('button', { name: `Collapse jobs for ${employer.name}`, exact: true }),
   ).toHaveAttribute('aria-expanded', 'true');
@@ -118,6 +167,15 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   await expect(directoryTable).toContainText(employer.name);
 
   await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText(/Page 2 of /u)).toBeVisible();
+  await page.getByRole('button', { name: `Expand jobs for ${adyen.name}`, exact: true }).click();
+  expect(adyenReads).toBe(1);
+  await expect(page.getByRole('table', { name: `${adyen.name} jobs` })).toContainText(
+    'Senior Software Engineer, Payments',
+  );
+  await expect(page.getByText(/Page 2 of /u)).toBeVisible();
+
   const other = companies.find(
     (company) => company.status === 'other-ats' && company.provider === 'workday',
   );
@@ -127,5 +185,6 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   await page.getByLabel('Search companies', { exact: true }).fill(other.domain);
   await page.getByRole('button', { name: `Expand jobs for ${other.name}`, exact: true }).click();
   await expect(page.getByText('Workday does not publish a public JSON feed here.')).toBeVisible();
-  expect(reads).toBe(1);
+  expect(employerReads).toBe(1);
+  expect(adyenReads).toBe(1);
 });

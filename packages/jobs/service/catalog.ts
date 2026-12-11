@@ -1,4 +1,8 @@
+import { boardUrlOf } from '@repo/jobs/contract/boards';
 import type { Board, Provider } from '@repo/jobs/contract/boards';
+import { companiesOf } from '@repo/jobs/contract/companies';
+import type { Company } from '@repo/jobs/contract/companies';
+import companiesText from '@repo/jobs/contract/companies.txt';
 import catalogText from '@repo/jobs/service/catalog.txt';
 import { Context } from 'effect';
 
@@ -58,9 +62,51 @@ export function catalogOf(text: string): ReadonlyArray<CatalogBoard> {
 }
 
 /**
- * The catalog that the read uses. It is the bundled file; a test gives its
- * own invented boards.
+ * Merges the base board catalog with directory companies that expose a supported ATS board,
+ * deduplicating by canonical board identity (`boardUrlOf`) and provider/name key.
+ */
+function mergeCatalogWithDirectory(
+  catalogBoards: ReadonlyArray<CatalogBoard>,
+  directoryCompanies: ReadonlyArray<Company>,
+): ReadonlyArray<CatalogBoard> {
+  const seenUrls = new Set<string>();
+  const seenKeys = new Set<string>();
+  const merged: Array<CatalogBoard> = [];
+  for (const item of catalogBoards) {
+    const url = boardUrlOf(item.board).toLowerCase();
+    if (seenUrls.has(url) || seenKeys.has(item.key)) {
+      continue;
+    }
+    seenUrls.add(url);
+    seenKeys.add(item.key);
+    merged.push(item);
+  }
+  for (const company of directoryCompanies) {
+    if (company.status !== 'board') {
+      continue;
+    }
+    const board: Board = {
+      provider: company.provider,
+      name: company.board,
+      eu: false,
+      postingId: '',
+    };
+    const key = `${company.provider}:${company.board.toLowerCase()}`;
+    const url = boardUrlOf(board).toLowerCase();
+    if (seenUrls.has(url) || seenKeys.has(key)) {
+      continue;
+    }
+    seenUrls.add(url);
+    seenKeys.add(key);
+    merged.push({ key, board, company: company.name.trim() || company.board });
+  }
+  return merged.toSorted(byKey);
+}
+
+/**
+ * The catalog that the read uses. It is the bundled file plus supported directory boards;
+ * a test gives its own invented boards.
  */
 export const Catalog = Context.Reference<ReadonlyArray<CatalogBoard>>('jobs/Catalog', {
-  defaultValue: () => catalogOf(catalogText),
+  defaultValue: () => mergeCatalogWithDirectory(catalogOf(catalogText), companiesOf(companiesText)),
 });

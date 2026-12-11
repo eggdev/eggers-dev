@@ -8,6 +8,7 @@ import type { CompanyOpeningRow } from '@features/studio/components/company-open
 import {
   postedTime,
   savedOpeningRows,
+  trackedOpeningRows,
 } from '@features/studio/components/company-openings-table.model';
 import { searchWords } from '@features/studio/components/jobs-list';
 import { externalLink } from '@features/studio/components/parts';
@@ -31,22 +32,6 @@ export type BoardLoadState = {
 };
 
 const nestedPageSize = 10;
-
-function trackedRows(jobs: ReadonlyArray<Job>, now: number): Array<CompanyOpeningRow> {
-  return jobs
-    .filter((job) => job.listed && (!job.closesAt || Date.parse(job.closesAt) > now))
-    .map((job) => ({
-      id: job.id,
-      studioJobId: job.id,
-      title: job.title,
-      place: job.place,
-      url: job.url,
-      department: job.department ?? '',
-      workplace: job.workplace ?? '',
-      postedAt: job.postedAt ?? '',
-      pay: job.pay ?? '',
-    }));
-}
 
 function sortRows(
   rows: ReadonlyArray<CompanyOpeningRow>,
@@ -192,7 +177,7 @@ export function CompaniesNestedJobs({
   const openings: Array<CompanyOpeningRow> =
     parsedBoard && state.live
       ? savedOpeningRows(company.name, parsedBoard, state.live.openings, allJobs)
-      : trackedRows(company.jobs, now);
+      : trackedOpeningRows(company.jobs, now);
 
   const jobsById = new Map(allJobs.map((job) => [job.id, job]));
   const fitsByJobId = new Map(company.fits.map((fit) => [fit.id, fit]));
@@ -275,9 +260,10 @@ export function CompaniesNestedJobs({
               Refreshing live board openings…
             </Text>
           ) : null}
-          {openings.length === 0 ? (
+          {openings.length === 0 && (!parsedBoard || state.status === 'ready') ? (
             <NoOpeningsBanner row={row} parsedBoard={Boolean(parsedBoard)} />
-          ) : (
+          ) : null}
+          {openings.length > 0 ? (
             <NestedJobsContent
               companyName={company.name}
               sweOnly={sweOnly}
@@ -314,7 +300,7 @@ export function CompaniesNestedJobs({
               }}
               onPageChange={setPage}
             />
-          )}
+          ) : null}
         </>
       )}
     </View>

@@ -106,11 +106,11 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
             tx,
             boardSummaryToRow(summary, current.organizationId),
           );
-          return [
-            ...written,
-            companyChange(yield* saveCompany(tx, parts.read(current))),
-            boardSummaryChange(summaryRow),
-          ];
+          const next = [...written, companyChange(yield* saveCompany(tx, parts.read(current)))];
+          if (summaryRow) {
+            next.push(boardSummaryChange(summaryRow));
+          }
+          return next;
         }),
       );
     }
