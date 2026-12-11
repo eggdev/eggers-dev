@@ -146,7 +146,11 @@ export function loadAdjustedParallel(
   baseParallel: number,
   cores = availableParallelism(),
   load1m = loadavg()[0] ?? 0,
+  env: Env = process.env,
 ): number {
+  if (env['GITHUB_ACTIONS'] === 'true' || env['CLUTCH_HOST_GATE'] === 'off') {
+    return baseParallel;
+  }
   if (load1m >= cores) {
     return Math.max(2, Math.floor(baseParallel / 3));
   }
@@ -162,6 +166,9 @@ export function journeyWorkerEnv(
   cores = availableParallelism(),
   load1m = loadavg()[0] ?? 0,
 ): Record<string, string> {
+  if (env['GITHUB_ACTIONS'] === 'true' || env['CLUTCH_HOST_GATE'] === 'off') {
+    return {};
+  }
   return !env['JOURNEY_WORKERS'] && load1m > cores * 0.5 ? { JOURNEY_WORKERS: '1' } : {};
 }
 
