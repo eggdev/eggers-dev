@@ -1,7 +1,9 @@
 import { roleWebsiteOf } from '@repo/bank/contract/checks';
 import { readImport } from '@repo/bank/contract/import';
+import type { ImportBlock } from '@repo/bank/contract/import';
+import { nameForm } from '@repo/bank/contract/import-duplicates';
 import { bankLimits } from '@repo/bank/contract/limits';
-import { technologyOf } from '@repo/bank/contract/technologies';
+import { findTechnologies, technologyOf } from '@repo/bank/contract/technologies';
 import { isGithubSecretPath } from '@repo/bank/service/github-secret-path';
 import type { GithubEvidence } from '@repo/bank/service/github-source';
 
@@ -33,37 +35,49 @@ export type ExtractedProject = {
   readonly facts: ReadonlyArray<ExtractedFact>;
 };
 
+const defaultConfirmationQuestion =
+  'Confirm this detail and any measured production impact before adding it to your bank.';
+
 const commitCountPattern =
   /\b(?:authored|made|wrote|submitted|landed|merged|has|with)?\s*\d+\s+(?:of\s+\d+\s+)?(?:commits?|pull requests?|prs?)\b/iu;
-const rawShaPattern = /\b[0-9a-f]{12,40}\b/u;
+const hexShaPattern = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/u;
+const hexShaGlobalPattern = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/gu;
 const secretMentionPattern =
-  /(?:^|[\s/`"'(-])(?:\.env(?:\.[a-z0-9_-]+)?|[a-z0-9._-]*secret[a-z0-9._-]*\.json|credentials?\.json|id_(?:rsa|ed25519)|\.npmrc|\.pypirc)(?=$|[\s/`"'),.;:])/iu;
+  /(?:^|[\s/`"'(-])(?:\.env(?:\.[a-z0-9_-]+)?|[a-z0-9._-]+\.env|[a-z0-9._-]*(?:credentials?|secrets?(?!ariat))[a-z0-9._-]*\.json|id_(?:rsa|ed25519)|\.npmrc|\.pypirc)(?=$|[\s/`"'),.;:])/iu;
 const ticketBracketPattern = /\s*\[[A-Z][A-Z0-9]{1,9}-\d+\]\s*/gu;
 const ticketInlinePattern = /\b[A-Z][A-Z0-9]{1,9}-\d+\b/gu;
-const prRefPattern = /(?:\s*\((?:PR\s*)?#\d+\)|\s*\b(?:PR|pull request|issue)\s*#\d+\b)/giu;
+const prRefPattern =
+  /(?:\s*\((?:PR\s*)?#\d+\)|\s*\b(?:PR|pull request|issue)\s+#?\d+\b|\s+#\d+\b)/giu;
 
-/** Cleans model text: strips ticket keys, PR numbers, and excess whitespace, clamped to `max`. */
+/** Clamps a string to `max` characters cleanly on a word boundary without stripping repo slugs. */
+export function clampText(raw: string, max: number): string {
+  const normalized = raw.replaceAll(/\s+/gu, ' ').trim();
+  if (normalized.length <= max) {
+    return normalized;
+  }
+  const sliced = normalized.slice(0, max - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return `${(lastSpace > max * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`;
+}
+
+/** Cleans model text: strips ticket keys, PR/issue numbers, short/full SHAs and excess spaces. */
 export function cleanMinedText(raw: string, max: number): string {
   const cleaned = raw
     .replaceAll(ticketBracketPattern, ' ')
     .replaceAll(prRefPattern, '')
     .replaceAll(ticketInlinePattern, '')
+    .replaceAll(hexShaGlobalPattern, '')
     .replaceAll(/\s+/gu, ' ')
     .replaceAll(/\s+([,.;:])/gu, '$1')
     .trim();
-  if (cleaned.length <= max) {
-    return cleaned;
-  }
-  const sliced = cleaned.slice(0, max - 1);
-  const lastSpace = sliced.lastIndexOf(' ');
-  return `${(lastSpace > max * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`;
+  return clampText(cleaned, max);
 }
 
-/** True when a mined fact leaks commit counts, SHAs, or secret file paths and should be dropped. */
+/** True when generated text leaks commit counts, commit SHAs, or secret file paths. */
 export function hasDisallowedNoise(text: string): boolean {
   if (
     commitCountPattern.test(text) ||
-    rawShaPattern.test(text) ||
+    hexShaPattern.test(text) ||
     secretMentionPattern.test(text)
   ) {
     return true;
@@ -77,6 +91,15 @@ export function hasDisallowedNoise(text: string): boolean {
   return false;
 }
 
+/** Sanitizes a non-fact generated text field, dropping it when disallowed noise remains. */
+function cleanField(raw: string, max: number): string {
+  if (hasDisallowedNoise(raw)) {
+    return '';
+  }
+  const cleaned = cleanMinedText(raw, max);
+  return hasDisallowedNoise(cleaned) ? '' : cleaned;
+}
+
 /** Formats a compact ~4–8 KB evidence digest reused as the cached prompt context across passes. */
 export function formatGithubDigest(evidence: GithubEvidence): string {
   const { metadata } = evidence;
@@ -87,7 +110,7 @@ export function formatGithubDigest(evidence: GithubEvidence): string {
     metadata.description ? `Description: ${metadata.description}` : '',
     metadata.homepage ? `Homepage: ${metadata.homepage}` : '',
     metadata.topics.length > 0 ? `Topics: ${metadata.topics.join(', ')}` : '',
-    `Total readable files: ${evidence.totalFiles}`,
+    `Total readable files: ${evidence.totalFiles}${evidence.treeTruncated ? ' (partial tree; GitHub truncated recursive listing)' : ''}`,
     `Languages: ${evidence.languages.map((item) => `${item.language} (${item.count})`).join(', ') || metadata.language || 'Unknown'}`,
     `Top directories: ${evidence.topDirectories.map((item) => `${item.dir} (${item.count})`).join(', ')}`,
     `Verified manifest technologies: ${evidence.detectedTechnologies.join(', ') || 'None detected'}`,
@@ -130,17 +153,36 @@ export function formatGithubDigest(evidence: GithubEvidence): string {
   return lines.join('\n');
 }
 
-/** Keeps only canonical technologies verified in manifests or explicitly present in the digest. */
+const escapeRegex = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+
+/** Checks whether a non-catalog technology name appears as a whole word in repository evidence. */
+function appearsAsWholeWord(term: string, texts: ReadonlyArray<string>): boolean {
+  if (term.length < 3 || /^readme$/iu.test(term)) {
+    return false;
+  }
+  const pattern = new RegExp(
+    String.raw`(?<![\p{L}\p{N}_]|[\p{L}\p{N}]\.)${escapeRegex(term)}(?![\p{L}\p{N}_]|\.[\p{L}\p{N}])`,
+    'iu',
+  );
+  return texts.some((text) => pattern.test(text));
+}
+
+/** Keeps only canonical technologies verified in manifests or word-boundary matched in evidence. */
 export function filterVerifiedTechnologies(
   claimed: ReadonlyArray<string>,
   verified: ReadonlyArray<string>,
-  digestLower: string,
+  evidenceTexts: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
-  const verifiedKeys = new Map<string, string>();
+  const confirmedByKey = new Map<string, string>();
   for (const name of verified) {
     const tech = technologyOf(name);
     if (tech) {
-      verifiedKeys.set(tech.key, tech.name);
+      confirmedByKey.set(tech.key, tech.name);
+    }
+  }
+  for (const match of findTechnologies(evidenceTexts)) {
+    if (!confirmedByKey.has(match.key)) {
+      confirmedByKey.set(match.key, match.name);
     }
   }
   const out: Array<string> = [];
@@ -150,13 +192,11 @@ export function filterVerifiedTechnologies(
     if (!tech || seen.has(tech.key)) {
       continue;
     }
-    const confirmed = verifiedKeys.get(tech.key);
+    const confirmed = confirmedByKey.get(tech.key);
     if (confirmed) {
       seen.add(tech.key);
       out.push(confirmed);
-      continue;
-    }
-    if (tech.name.length >= 3 && digestLower.includes(tech.name.toLowerCase())) {
+    } else if (tech.kind === null && appearsAsWholeWord(tech.name, evidenceTexts)) {
       seen.add(tech.key);
       out.push(tech.name);
     }
@@ -180,13 +220,38 @@ function isRecent(iso: string, nowMs: number): boolean {
   return Number.isFinite(parsed) && nowMs - parsed < 90 * 24 * 60 * 60 * 1000;
 }
 
+/** Collects the first nested validation problem from a parsed block, if any item is unusable. */
+function nestedBlockProblem(block: ImportBlock): string | undefined {
+  if (block.role && block.role.problems.length > 0) {
+    return block.role.problems[0];
+  }
+  if (block.projects.length === 0) {
+    return 'No usable projects remained after validation.';
+  }
+  for (const project of block.projects) {
+    if (project.problems.length > 0) {
+      return project.problems[0];
+    }
+    for (const tech of project.technologies) {
+      if (tech.problems.length > 0) {
+        return tech.problems[0];
+      }
+    }
+    for (const fact of project.facts) {
+      if (fact.problems.length > 0) {
+        return fact.problems[0];
+      }
+    }
+  }
+  return undefined;
+}
+
 /** Assembles and validates a `version: 1` `bank-import` block from mined projects. */
 export function assembleBankImportBlock(input: {
   readonly evidence: GithubEvidence;
   readonly roleKind: 'job' | 'side';
   readonly roleTitle: string;
   readonly projects: ReadonlyArray<ExtractedProject>;
-  readonly digest: string;
   readonly nowMs: number;
 }):
   | {
@@ -196,8 +261,14 @@ export function assembleBankImportBlock(input: {
       readonly factsFound: number;
     }
   | { readonly ok: false; readonly problem: string } {
-  const { evidence, roleKind, roleTitle, digest, nowMs } = input;
-  const digestLower = digest.toLowerCase();
+  const { evidence, roleKind, roleTitle, nowMs } = input;
+  const evidenceTexts = [
+    evidence.metadata.description,
+    ...evidence.metadata.topics,
+    ...evidence.commits.map((commit) => commit.subject),
+    ...evidence.files.map((file) => file.content),
+  ].filter((entry) => entry.trim() !== '');
+
   const commitDates = evidence.commits
     .map((commit) => commit.date)
     .filter((date) => /^\d{4}-\d{2}/u.test(date))
@@ -210,25 +281,33 @@ export function assembleBankImportBlock(input: {
   const candidateUrl =
     evidence.metadata.homepage.trim() ||
     (evidence.metadata.private ? '' : `https://github.com/${evidence.metadata.fullName}`);
-  const website = roleWebsiteOf(candidateUrl, roleKind) ?? '';
-  const employer = cleanMinedText(
+  const parsedWebsite =
+    candidateUrl.length <= bankLimits.website ? roleWebsiteOf(candidateUrl, roleKind) : undefined;
+  const website = parsedWebsite && parsedWebsite.length <= bankLimits.website ? parsedWebsite : '';
+
+  const employer = clampText(
     roleKind === 'side' ? evidence.repo.repo : evidence.repo.owner,
     bankLimits.employer,
   );
-  const title = cleanMinedText(
-    roleTitle || (roleKind === 'side' ? 'Creator' : 'Software Engineer'),
-    bankLimits.title,
-  );
+  const cleanedTitle = cleanField(roleTitle, bankLimits.title);
+  const title = cleanedTitle || (roleKind === 'side' ? 'Creator' : 'Software Engineer');
 
+  const seenProjectNames = new Set<string>();
   const projects = input.projects
     .map((project) => {
-      const name = cleanMinedText(project.name, bankLimits.name);
-      if (name === '') {
+      const cleanedName = cleanField(project.name, bankLimits.name);
+      const name = cleanedName || clampText(project.name, bankLimits.name);
+      const normalizedName = nameForm(name);
+      if (name === '' || normalizedName === '' || seenProjectNames.has(normalizedName)) {
         return null;
       }
+      seenProjectNames.add(normalizedName);
       const seenFacts = new Set<string>();
       const facts: Array<ExtractedFact & { readonly private: boolean }> = [];
       for (const fact of project.facts) {
+        if (hasDisallowedNoise(fact.text)) {
+          continue;
+        }
         const text = cleanMinedText(fact.text, bankLimits.fact);
         if (text === '' || hasDisallowedNoise(text)) {
           continue;
@@ -238,33 +317,42 @@ export function assembleBankImportBlock(input: {
           continue;
         }
         seenFacts.add(key);
-        const question = cleanMinedText(fact.question, 300);
         const tier: 'bank' | 'bank+question' =
-          fact.tier === 'bank+question' && question !== '' ? 'bank+question' : 'bank';
+          fact.tier === 'bank+question' ? 'bank+question' : 'bank';
+        const cleanedQuestion = cleanField(fact.question, 300);
+        const question =
+          tier === 'bank+question' ? cleanedQuestion || defaultConfirmationQuestion : '';
         facts.push({
           text,
           private: evidence.metadata.private,
           tier,
-          question: tier === 'bank+question' ? question : '',
+          question,
         });
         if (facts.length >= 6) {
           break;
         }
       }
+      const context = cleanField(project.context, bankLimits.part);
+      const action = cleanField(project.action, bankLimits.part);
+      const result = cleanField(project.result, bankLimits.part);
+      const learning = cleanField(project.learning, bankLimits.part);
+      if (facts.length === 0 && context === '' && action === '' && result === '') {
+        return null;
+      }
       return {
         name,
-        context: cleanMinedText(project.context, bankLimits.part),
-        action: cleanMinedText(project.action, bankLimits.part),
-        result: cleanMinedText(project.result, bankLimits.part),
-        learning: cleanMinedText(project.learning, bankLimits.part),
-        teamSize: cleanMinedText(project.teamSize, bankLimits.scope),
-        partners: cleanMinedText(project.partners, bankLimits.scope),
-        reach: cleanMinedText(project.reach, bankLimits.scope),
+        context,
+        action,
+        result,
+        learning,
+        teamSize: cleanField(project.teamSize, bankLimits.scope),
+        partners: cleanField(project.partners, bankLimits.scope),
+        reach: cleanField(project.reach, bankLimits.scope),
         private: evidence.metadata.private,
         technologies: filterVerifiedTechnologies(
           project.technologies,
           evidence.detectedTechnologies,
-          digestLower,
+          evidenceTexts,
         ),
         facts,
       };
@@ -293,6 +381,10 @@ export function assembleBankImportBlock(input: {
   const verified = readImport(text);
   if (!verified.ok) {
     return { ok: false, problem: verified.problem };
+  }
+  const nestedProblem = nestedBlockProblem(verified.block);
+  if (nestedProblem) {
+    return { ok: false, problem: nestedProblem };
   }
   const factsFound = projects.reduce((sum, project) => sum + project.facts.length, 0);
   return { ok: true, text, projectsFound: projects.length, factsFound };

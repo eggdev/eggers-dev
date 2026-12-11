@@ -181,6 +181,7 @@ const githubStatusByProblem: Record<GithubUnread['problem'], number> = {
   forbidden: 403,
   'rate-limited': 429,
   'empty-repo': 422,
+  'no-author-commits': 422,
   'no-answer': 502,
   unreadable: 502,
 };

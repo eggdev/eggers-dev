@@ -80,6 +80,7 @@ export const mineGithubSummaryFields = {
   private: 'boolean',
   defaultBranch: 'string',
   filesScanned: 'number',
+  treeTruncated: 'boolean',
   commitsScanned: 'number',
   authorCommits: 'number',
   projectsFound: 'number',

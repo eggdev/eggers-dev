@@ -1,6 +1,12 @@
 import { catalogEntryOf, findTechnologies } from '@repo/bank/contract/technologies';
 import { isGithubSecretPath, isSkippedTreePath } from '@repo/bank/service/github-secret-path';
 
+/** One regular file entry from the GitHub git tree, pinned to its immutable blob SHA. */
+export type GithubTreeBlob = {
+  readonly path: string;
+  readonly sha: string;
+};
+
 /** One non-secret file excerpt fetched from a repository's default branch. */
 export type GithubFileExcerpt = {
   readonly path: string;
@@ -74,34 +80,40 @@ const packageAliases: Readonly<Record<string, string>> = {
   pytest: 'pytest',
 };
 
-/** Selects up to 8 high-signal non-secret files from a repository tree for digest excerpts. */
-export function selectImportantPaths(paths: ReadonlyArray<string>): ReadonlyArray<string> {
-  const safe = paths.filter((entry) => !isSkippedTreePath(entry) && !isGithubSecretPath(entry));
-  const picked: Array<string> = [];
-  const add = (candidate: string | undefined) => {
-    if (candidate && !picked.includes(candidate) && picked.length < maxFetchedFiles) {
+/** Selects up to 8 high-signal non-secret regular files from a tree, preserving immutable SHAs. */
+export function selectImportantBlobs(
+  blobs: ReadonlyArray<GithubTreeBlob>,
+): ReadonlyArray<GithubTreeBlob> {
+  const safe = blobs.filter(
+    (entry) => !isSkippedTreePath(entry.path) && !isGithubSecretPath(entry.path),
+  );
+  const picked: Array<GithubTreeBlob> = [];
+  const seen = new Set<string>();
+  const add = (candidate: GithubTreeBlob | undefined) => {
+    if (candidate && !seen.has(candidate.path) && picked.length < maxFetchedFiles) {
+      seen.add(candidate.path);
       picked.push(candidate);
     }
   };
-  add(safe.find((entry) => /^readme\.md$/iu.test(entry)));
-  add(safe.find((entry) => entry === 'package.json'));
+  add(safe.find((entry) => /^readme\.md$/iu.test(entry.path)));
+  add(safe.find((entry) => entry.path === 'package.json'));
   add(
     safe.find((entry) =>
-      ['pyproject.toml', 'Cargo.toml', 'go.mod', 'requirements.txt'].includes(entry),
+      ['pyproject.toml', 'Cargo.toml', 'go.mod', 'requirements.txt'].includes(entry.path),
     ),
   );
   const workspaces = safe
-    .filter((entry) => /^(?:apps|packages|services)\/[^/]+\/package\.json$/u.test(entry))
-    .toSorted()
+    .filter((entry) => /^(?:apps|packages|services)\/[^/]+\/package\.json$/u.test(entry.path))
+    .toSorted((a, b) => a.path.localeCompare(b.path))
     .slice(0, 3);
   for (const workspace of workspaces) {
     add(workspace);
   }
-  add(safe.find((entry) => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(entry)));
+  add(safe.find((entry) => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(entry.path)));
   add(
     safe.find((entry) =>
       /(?:^|\/)(?:wrangler\.(?:jsonc?|toml)|Dockerfile|docker-compose\.ya?ml|prisma\/schema\.prisma|supabase\/config\.toml|mise\.toml)$/u.test(
-        entry,
+        entry.path,
       ),
     ),
   );

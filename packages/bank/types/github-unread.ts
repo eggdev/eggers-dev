@@ -12,6 +12,7 @@ const githubProblems = [
   'no-answer',
   'unreadable',
   'empty-repo',
+  'no-author-commits',
 ] as const;
 
 export type GithubProblem = (typeof githubProblems)[number];
@@ -28,6 +29,8 @@ export const githubProblemSentences: Record<GithubProblem, string> = {
   'no-answer': 'GitHub did not answer in time. Try again shortly.',
   unreadable: 'GitHub returned an unexpected response while reading that repository.',
   'empty-repo': 'That repository has no readable source files or manifests to mine.',
+  'no-author-commits':
+    'No commits on the default branch matched that author filter. Check the handle/email or clear the filter.',
 };
 
 export class GithubUnread extends Schema.TaggedError<GithubUnread>()('GithubUnread', {

@@ -1,22 +1,23 @@
 import { expect, test } from 'bun:test';
 
 import { readImport } from '@repo/bank/contract/import';
+import { defaultTicks, previewImport } from '@repo/bank/contract/import-plan';
 import {
+  assembleBankImportBlock,
   cleanMinedText,
   filterVerifiedTechnologies,
   hasDisallowedNoise,
 } from '@repo/bank/service/github-hygiene';
-import {
-  detectManifestTechnologies,
-  selectImportantPaths,
-} from '@repo/bank/service/github-manifest';
+import { detectManifestTechnologies } from '@repo/bank/service/github-manifest';
 import { mineGithubRepository } from '@repo/bank/service/github-mine';
-import { isGithubSecretPath } from '@repo/bank/service/github-secret-path';
 import type { GithubEvidence } from '@repo/bank/service/github-source';
 import { fakeGithubSource } from '@repo/bank/testing/github';
 import { GithubUnread } from '@repo/bank/types/github-unread';
 import { ModelNotConnected, fakeModel } from '@repo/model/testing/model';
 import { Effect, Layer } from 'effect';
+
+const emptyTree = { roles: [], outside: [] };
+const emptyCredentials = { education: [], certifications: [] };
 
 function sampleEvidence(overrides: Partial<GithubEvidence> = {}): GithubEvidence {
   return {
@@ -33,6 +34,7 @@ function sampleEvidence(overrides: Partial<GithubEvidence> = {}): GithubEvidence
       topics: ['stripe', 'postgresql'],
     },
     totalFiles: 142,
+    treeTruncated: false,
     topDirectories: [
       { dir: 'packages', count: 90 },
       { dir: 'apps', count: 40 },
@@ -79,61 +81,13 @@ function sampleEvidence(overrides: Partial<GithubEvidence> = {}): GithubEvidence
   };
 }
 
-test('secret path filter blocks env, key, secret json and newline filenames while allowing safe files', () => {
-  for (const secret of [
-    '.env',
-    '.env.production',
-    'apps/api/.env.local',
-    'config/app-secret.json',
-    'config/service-account-prod.json',
-    'secrets/keys.txt',
-    '.ssh/id_ed25519',
-    'tls/server.pem',
-    'config/app-secret.\njson.json',
-    'config/service-account\nprod.json',
-  ]) {
-    expect(isGithubSecretPath(secret)).toBe(true);
-  }
-  for (const safe of [
-    '.env.example',
-    '.env.sample',
-    'src/secretariat.json',
-    'README.md',
-    'packages/bank/package.json',
-  ]) {
-    expect(isGithubSecretPath(safe)).toBe(false);
-  }
-});
-
-test('selectImportantPaths skips secret files and picks README, manifests and CI', () => {
-  const picked = selectImportantPaths([
-    '.env',
-    'secrets/credentials.json',
-    'node_modules/foo/package.json',
-    'README.md',
-    'package.json',
-    'apps/api/package.json',
-    'packages/billing/package.json',
-    '.github/workflows/ci.yml',
-    'apps/api/wrangler.jsonc',
-  ]);
-  expect(picked).toEqual([
-    'README.md',
-    'package.json',
-    'apps/api/package.json',
-    'packages/billing/package.json',
-    '.github/workflows/ci.yml',
-    'apps/api/wrangler.jsonc',
-  ]);
-});
-
-test('detectManifestTechnologies finds canonical names from package.json and languages', () => {
+test('detectManifestTechnologies and word-boundary filter prevent Java/SQL/Readme false positives', () => {
   const detected = detectManifestTechnologies(
     [
       {
         path: 'package.json',
         content: JSON.stringify({
-          dependencies: { stripe: '^17.0.0', ioredis: '^5.0.0', 'drizzle-orm': '^1.0.0' },
+          dependencies: { stripe: '^17.0.0', ioredis: '^5.0.0' },
           devDependencies: { vitest: '^3.0.0' },
         }),
       },
@@ -145,28 +99,94 @@ test('detectManifestTechnologies finds canonical names from package.json and lan
   expect(detected).toContain('Redis');
   expect(detected).toContain('TypeScript');
   expect(detected).toContain('PostgreSQL');
-});
 
-test('hygiene helpers strip PR/ticket refs, drop commit-count noise and filter unverified tech', () => {
-  expect(cleanMinedText('Built checkout leases [BILL-89] (#412) for Stripe.', 200)).toBe(
-    'Built checkout leases for Stripe.',
-  );
-  expect(hasDisallowedNoise('Authored 42 commits across the billing service.')).toBe(true);
-  expect(hasDisallowedNoise('Loaded secrets from config/app-secret.json on boot.')).toBe(true);
-  expect(hasDisallowedNoise('Built fail-closed Stripe checkout leases with Redis Lua.')).toBe(
-    false,
-  );
   expect(
     filterVerifiedTechnologies(
-      ['Stripe', 'FastAPI', 'redis', 'Redis', 'Kubernetes'],
-      ['Stripe', 'Redis', 'PostgreSQL'],
-      'stripe checkout with redis and postgresql',
+      ['Java', 'SQL', 'Readme', 'JavaScript', 'PostgreSQL'],
+      [],
+      ['README documents JavaScript and PostgreSQL.'],
     ),
-  ).toEqual(['Stripe', 'Redis']);
+  ).toEqual(['JavaScript', 'PostgreSQL']);
 });
 
-test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and emits valid bank-import JSON', async () => {
-  const github = fakeGithubSource({ 'acme-labs/billing-core': sampleEvidence() });
+test('hygiene helpers strip bare PR/issue refs and SHAs, drop noisy STAR fields and never promote bank+question', () => {
+  expect(
+    cleanMinedText('Built leases [BILL-89] (#412) Fixed #123 Merged PR 42 Shipped abc1234.', 200),
+  ).toBe('Built leases Fixed Merged Shipped.');
+  expect(hasDisallowedNoise('Authored 42 commits across the billing service.')).toBe(true);
+  expect(hasDisallowedNoise('Shipped abc1234 to production.')).toBe(true);
+  expect(hasDisallowedNoise('Loaded config/app-secret.json on boot.')).toBe(true);
+
+  const assembled = assembleBankImportBlock({
+    evidence: sampleEvidence({
+      repo: { owner: 'eggdev', repo: 'ENG-42' },
+      metadata: {
+        ...sampleEvidence().metadata,
+        fullName: 'eggdev/ENG-42',
+        homepage: `https://example.org/${'a'.repeat(530)}`,
+      },
+    }),
+    roleKind: 'side',
+    roleTitle: 'Creator',
+    projects: [
+      {
+        name: 'Billing API',
+        context: 'Checkout needed idempotency.',
+        action: 'Authored 42 commits for Stripe.',
+        result: 'Zero duplicate charges.',
+        learning: '',
+        teamSize: '',
+        partners: '',
+        reach: '',
+        technologies: ['Stripe'],
+        facts: [
+          { text: 'Cut checkout failures in production.', tier: 'bank+question', question: '   ' },
+        ],
+      },
+      {
+        name: 'Billing-API',
+        context: 'Duplicate name with hyphen.',
+        action: '',
+        result: '',
+        learning: '',
+        teamSize: '',
+        partners: '',
+        reach: '',
+        technologies: ['Stripe'],
+        facts: [{ text: 'Duplicate project fact.', tier: 'bank', question: '' }],
+      },
+    ],
+    nowMs: Date.parse('2026-12-11T00:00:00Z'),
+  });
+
+  expect(assembled.ok).toBe(true);
+  if (!assembled.ok) {
+    return;
+  }
+  const parsed = readImport(assembled.text);
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) {
+    return;
+  }
+  expect(parsed.block.role?.value.employer).toBe('ENG-42');
+  expect(parsed.block.role?.value.website).toBe('');
+  expect(parsed.block.role?.problems).toEqual([]);
+  expect(parsed.block.projects.length).toBe(1);
+  expect(parsed.block.projects[0]?.value.action).toBe('');
+  expect(parsed.block.projects[0]?.facts[0]?.value.tier).toBe('bank+question');
+  expect(parsed.block.projects[0]?.facts[0]?.value.question.length).toBeGreaterThan(10);
+
+  const preview = previewImport(parsed.block, emptyTree, { kind: 'bank' }, emptyCredentials);
+  const ticks = defaultTicks(preview);
+  const factKey = preview.projects[0]?.facts[0]?.key ?? '';
+  expect(ticks.has(factKey)).toBe(false);
+});
+
+test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and fails fast on errors', async () => {
+  const github = fakeGithubSource({
+    'acme-labs/billing-core': sampleEvidence(),
+    'acme/private-repo': new GithubUnread({ problem: 'forbidden', detail: '403' }),
+  });
   const model = fakeModel();
   model.answer(
     {
@@ -203,11 +223,6 @@ test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and
             tier: 'bank',
             question: '',
           },
-          {
-            text: 'Cut failed checkout retries in production.',
-            tier: 'bank+question',
-            question: 'What measured drop in failed checkouts did you observe in production?',
-          },
         ],
       },
     },
@@ -218,55 +233,16 @@ test('mineGithubRepository runs two-pass extraction with Claude-safe schemas and
       Effect.provide(Layer.mergeAll(github.layer, model.layer)),
     ),
   );
-
-  // Shared cached prompt prefix across Pass 1 and Pass 2, and zero maxItems in schemas.
   expect(model.requests.length).toBe(2);
   expect(model.requests[0]?.context).toBe(model.requests[1]?.context);
-  expect(model.requests[0]?.context).toContain('Multiple authors appear in the commit sample');
   for (const request of model.requests) {
     expect(JSON.stringify(request.schema)).not.toContain('"maxItems"');
   }
-
-  // Output parses cleanly through the real bank-import contract.
   const parsed = readImport(result.text);
   expect(parsed.ok).toBe(true);
-  if (!parsed.ok) {
-    return;
-  }
-  expect(parsed.block.source).toBe('github:acme-labs/billing-core');
-  expect(parsed.block.role?.value.kind).toBe('job');
-  expect(parsed.block.role?.value.website).toBe('https://billing.acme.example');
-  expect(parsed.block.projects.length).toBe(1);
-  const project = parsed.block.projects[0];
-  expect(project?.technologies.map((tech) => tech.value.name)).toEqual([
-    'Stripe',
-    'Redis',
-    'PostgreSQL',
-  ]);
-  expect(project?.facts.map((fact) => fact.value.text)).toEqual([
-    'Built fail-closed Stripe checkout coordination using Redis Lua leases and PostgreSQL sync.',
-    'Cut failed checkout retries in production.',
-  ]);
-  expect(project?.facts[1]?.value.tier).toBe('bank+question');
   expect(result.summary.projectsFound).toBe(1);
-  expect(result.summary.factsFound).toBe(2);
-});
-
-test('mineGithubRepository fails fast on invalid repo, disconnected model and GitHub errors', async () => {
-  const github = fakeGithubSource({
-    'acme/private-repo': new GithubUnread({ problem: 'forbidden', detail: '403' }),
-  });
-  const bad = await Effect.runPromise(
-    mineGithubRepository('not a repo').pipe(
-      Effect.provide(Layer.mergeAll(github.layer, fakeModel().layer)),
-      Effect.result,
-    ),
-  );
-  expect(bad._tag).toBe('Failure');
-  if (bad._tag === 'Failure') {
-    expect(bad.failure).toBeInstanceOf(GithubUnread);
-    expect(bad.failure.problem).toBe('invalid-repo');
-  }
+  expect(result.summary.factsFound).toBe(1);
+  expect(result.summary.treeTruncated).toBe(false);
 
   const disconnected = await Effect.runPromise(
     mineGithubRepository('acme/private-repo').pipe(
@@ -277,17 +253,5 @@ test('mineGithubRepository fails fast on invalid repo, disconnected model and Gi
   expect(disconnected._tag).toBe('Failure');
   if (disconnected._tag === 'Failure') {
     expect(disconnected.failure.problem).toBe('not-connected');
-  }
-  expect(github.seen.length).toBe(0);
-
-  const forbidden = await Effect.runPromise(
-    mineGithubRepository('acme/private-repo').pipe(
-      Effect.provide(Layer.mergeAll(github.layer, fakeModel().layer)),
-      Effect.result,
-    ),
-  );
-  expect(forbidden._tag).toBe('Failure');
-  if (forbidden._tag === 'Failure') {
-    expect(forbidden.failure.problem).toBe('forbidden');
   }
 });

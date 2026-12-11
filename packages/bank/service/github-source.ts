@@ -2,10 +2,10 @@ import { githubSettings } from '@repo/bank/config/github';
 import type { GithubRepoRef } from '@repo/bank/contract/import-route';
 import {
   detectManifestTechnologies,
-  selectImportantPaths,
+  selectImportantBlobs,
   summarizeTree,
 } from '@repo/bank/service/github-manifest';
-import type { GithubFileExcerpt } from '@repo/bank/service/github-manifest';
+import type { GithubFileExcerpt, GithubTreeBlob } from '@repo/bank/service/github-manifest';
 import { isGithubSecretPath, isSkippedTreePath } from '@repo/bank/service/github-secret-path';
 import { GithubUnread } from '@repo/bank/types/github-unread';
 import { Context, Effect, Layer, Option, Redacted, Schema } from 'effect';
@@ -37,6 +37,7 @@ export type GithubEvidence = {
   readonly repo: GithubRepoRef;
   readonly metadata: GithubRepoMetadata;
   readonly totalFiles: number;
+  readonly treeTruncated: boolean;
   readonly topDirectories: ReadonlyArray<{ readonly dir: string; readonly count: number }>;
   readonly languages: ReadonlyArray<{ readonly language: string; readonly count: number }>;
   readonly commits: ReadonlyArray<GithubCommitSample>;
@@ -62,6 +63,8 @@ const userAgent = 'eggers-dev-bank-miner/1.0';
 const requestTimeout = '10 seconds';
 const maxJsonBytes = 5_000_000;
 const maxFileExcerptChars = 2400;
+const regularFileModes = new Set(['100644', '100755']);
+const shaPattern = /^[0-9a-f]{40}$/iu;
 
 const repoSchema = Schema.Struct({
   full_name: Schema.String,
@@ -76,10 +79,13 @@ const repoSchema = Schema.Struct({
 });
 
 const treeSchema = Schema.Struct({
+  truncated: Schema.optionalKey(Schema.Boolean),
   tree: Schema.Array(
     Schema.Struct({
       path: Schema.String,
       type: Schema.String,
+      mode: Schema.String,
+      sha: Schema.String,
       size: Schema.optionalKey(Schema.Number),
     }),
   ),
@@ -103,7 +109,7 @@ const commitSchema = Schema.Array(
   }),
 );
 
-const contentSchema = Schema.Struct({
+const blobSchema = Schema.Struct({
   content: Schema.optionalKey(Schema.String),
   encoding: Schema.optionalKey(Schema.String),
 });
@@ -111,21 +117,27 @@ const contentSchema = Schema.Struct({
 const unread = (problem: GithubUnread['problem'], detail: string) =>
   new GithubUnread({ problem, detail });
 
-/** Decodes GitHub's base64 file content (with embedded newlines) into UTF-8 text. */
-function decodeBase64Utf8(encoded: string): string {
-  const clean = encoded.replaceAll(/\s+/gu, '');
-  const binary = atob(clean);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.codePointAt(index) ?? 0;
-  }
-  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+/** Decodes base64 UTF-8 strictly inside Effect, skipping corrupt or binary (NUL) blobs. */
+export function decodeBase64Text(encoded: string): Effect.Effect<string | null> {
+  return Effect.try(() => {
+    const clean = encoded.replaceAll(/\s+/gu, '');
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      const code = binary.codePointAt(index) ?? 0;
+      if (code === 0) {
+        return null;
+      }
+      bytes[index] = code;
+    }
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  }).pipe(Effect.match({ onFailure: () => null, onSuccess: (text) => text }));
 }
 
-function toCommitSamples(json: unknown): ReadonlyArray<GithubCommitSample> {
+function toCommitSamples(json: unknown): ReadonlyArray<GithubCommitSample> | undefined {
   const decoded = Schema.decodeUnknownOption(commitSchema)(json);
   if (Option.isNone(decoded)) {
-    return [];
+    return undefined;
   }
   return decoded.value.map((item) => ({
     date: (item.commit.author?.date ?? '').slice(0, 10),
@@ -156,9 +168,14 @@ function readGithubJson(url: string, token: string) {
     if (response.status === 404) {
       return yield* unread('not-found', 'Repository or resource not found.');
     }
+    if (response.status === 409) {
+      return yield* unread('empty-repo', 'GitHub reported an empty repository (409).');
+    }
     if (
       response.status === 429 ||
-      (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')
+      (response.status === 403 &&
+        (response.headers.get('x-ratelimit-remaining') === '0' ||
+          response.headers.get('retry-after') !== null))
     ) {
       return yield* unread('rate-limited', `GitHub rate limit hit (${response.status}).`);
     }
@@ -194,15 +211,7 @@ function readGithubJson(url: string, token: string) {
   );
 }
 
-/** Encodes each path segment separately so `/` stays intact for GitHub's `/contents/` endpoint. */
-function encodeRepoPath(relPath: string): string {
-  return relPath
-    .split('/')
-    .map((segment) => encodeURIComponent(segment))
-    .join('/');
-}
-
-/** GitHub REST API reader using optional `GITHUB_TOKEN`. Never reads secret paths. */
+/** GitHub REST API reader using optional `GITHUB_TOKEN`. Never reads secret paths or symlinks. */
 export const GithubSourceLive = Layer.unwrap(
   githubSettings.pipe(
     Effect.map(({ token: configuredToken }) => {
@@ -222,46 +231,62 @@ export const GithubSourceLive = Layer.unwrap(
             const meta = parsedRepo.value;
             const branch = meta.default_branch;
             const authorFilter = (rawAuthor ?? '').trim().slice(0, 120);
-            const [treeResult, allCommitsResult, filteredCommitsResult] = yield* Effect.all(
+            const [treeJson, allCommitsJson, filteredCommitsJson] = yield* Effect.all(
               [
                 readGithubJson(
                   `${base}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
                   token,
-                ).pipe(Effect.result),
+                ),
                 readGithubJson(
                   `${base}/commits?sha=${encodeURIComponent(branch)}&per_page=100`,
                   token,
-                ).pipe(Effect.result),
+                ),
                 authorFilter === ''
-                  ? Effect.succeed({ _tag: 'Success' as const, success: null })
+                  ? Effect.succeed(null)
                   : readGithubJson(
                       `${base}/commits?sha=${encodeURIComponent(branch)}&author=${encodeURIComponent(authorFilter)}&per_page=100`,
                       token,
-                    ).pipe(Effect.result),
+                    ),
               ],
               { concurrency: 3 },
             );
-            const treePaths =
-              treeResult._tag === 'Success'
-                ? Option.match(Schema.decodeUnknownOption(treeSchema)(treeResult.success), {
-                    onNone: () => [],
-                    onSome: (decoded) =>
-                      decoded.tree
-                        .filter((entry) => entry.type === 'blob' && !isSkippedTreePath(entry.path))
-                        .map((entry) => entry.path),
-                  })
-                : [];
-            if (treePaths.length === 0) {
+            const decodedTree = Schema.decodeUnknownOption(treeSchema)(treeJson);
+            if (Option.isNone(decodedTree)) {
+              return yield* unread('unreadable', 'GitHub returned an unexpected tree shape.');
+            }
+            const regularBlobs: ReadonlyArray<GithubTreeBlob> = decodedTree.value.tree
+              .filter(
+                (entry) =>
+                  entry.type === 'blob' &&
+                  regularFileModes.has(entry.mode) &&
+                  shaPattern.test(entry.sha) &&
+                  !isSkippedTreePath(entry.path),
+              )
+              .map((entry) => ({ path: entry.path, sha: entry.sha }));
+            if (regularBlobs.length === 0) {
               return yield* unread('empty-repo', 'No readable non-secret files found in tree.');
             }
-            const allCommits =
-              allCommitsResult._tag === 'Success' ? toCommitSamples(allCommitsResult.success) : [];
-            const filteredCommits =
-              authorFilter !== '' &&
-              filteredCommitsResult._tag === 'Success' &&
-              filteredCommitsResult.success !== null
-                ? toCommitSamples(filteredCommitsResult.success)
-                : [];
+            const allCommits = toCommitSamples(allCommitsJson);
+            if (!allCommits) {
+              return yield* unread('unreadable', 'GitHub returned an unexpected commit list.');
+            }
+            let filteredCommits: ReadonlyArray<GithubCommitSample> = [];
+            if (authorFilter !== '') {
+              const decodedFiltered = toCommitSamples(filteredCommitsJson);
+              if (!decodedFiltered) {
+                return yield* unread(
+                  'unreadable',
+                  'GitHub returned an unexpected author commit list.',
+                );
+              }
+              if (decodedFiltered.length === 0) {
+                return yield* unread(
+                  'no-author-commits',
+                  `No sampled commits matched author "${authorFilter}".`,
+                );
+              }
+              filteredCommits = decodedFiltered;
+            }
             const activeCommits = authorFilter === '' ? allCommits : filteredCommits;
             const authorIds = new Set(
               allCommits
@@ -270,34 +295,38 @@ export const GithubSourceLive = Layer.unwrap(
                 )
                 .filter((id) => id !== ''),
             );
-            const picked = selectImportantPaths(treePaths);
+            const picked = selectImportantBlobs(regularBlobs);
             const fetched = yield* Effect.forEach(
               picked,
-              (relPath) =>
-                isGithubSecretPath(relPath)
+              (blob) =>
+                isGithubSecretPath(blob.path)
                   ? Effect.succeed(null)
-                  : readGithubJson(
-                      `${base}/contents/${encodeRepoPath(relPath)}?ref=${encodeURIComponent(branch)}`,
-                      token,
-                    ).pipe(
-                      Effect.map((json): GithubFileExcerpt | null => {
-                        const decoded = Schema.decodeUnknownOption(contentSchema)(json);
+                  : readGithubJson(`${base}/git/blobs/${encodeURIComponent(blob.sha)}`, token).pipe(
+                      Effect.flatMap((json): Effect.Effect<GithubFileExcerpt | null> => {
+                        const decoded = Schema.decodeUnknownOption(blobSchema)(json);
                         if (
                           Option.isNone(decoded) ||
                           decoded.value.encoding !== 'base64' ||
                           !decoded.value.content
                         ) {
-                          return null;
+                          return Effect.succeed(null);
                         }
-                        const text = decodeBase64Utf8(decoded.value.content);
-                        return { path: relPath, content: text.slice(0, maxFileExcerptChars) };
+                        return decodeBase64Text(decoded.value.content).pipe(
+                          Effect.map((text) =>
+                            text === null
+                              ? null
+                              : { path: blob.path, content: text.slice(0, maxFileExcerptChars) },
+                          ),
+                        );
                       }),
-                      Effect.catch(() => Effect.succeed(null)),
+                      Effect.match({ onFailure: () => null, onSuccess: (file) => file }),
                     ),
               { concurrency: 4 },
             );
             const files = fetched.filter((item): item is GithubFileExcerpt => item !== null);
-            const { topDirectories, languages } = summarizeTree(treePaths);
+            const { topDirectories, languages } = summarizeTree(
+              regularBlobs.map((blob) => blob.path),
+            );
             const topics = meta.topics ?? [];
             return {
               repo,
@@ -312,7 +341,8 @@ export const GithubSourceLive = Layer.unwrap(
                 language: meta.language ?? '',
                 topics,
               },
-              totalFiles: treePaths.length,
+              totalFiles: regularBlobs.length,
+              treeTruncated: decodedTree.value.truncated === true,
               topDirectories,
               languages,
               commits: activeCommits.slice(0, 60),

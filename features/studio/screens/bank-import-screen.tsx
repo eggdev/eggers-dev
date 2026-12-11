@@ -37,7 +37,7 @@ import { useBank, useCredentials } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 /** What the last Check found: the text it read, and its preview or its one problem. */
@@ -209,6 +209,8 @@ function ImportForm({
   const once = useOnePress();
   const draftKey = home?.id ?? lostRole ?? '';
   const [text, setText] = useState(() => draftOf(draftKey));
+  const [draftRevision, setDraftRevision] = useState(0);
+  const revisionRef = useRef(0);
   const [check, setCheck] = useState<Check | null>(null);
   const [ticks, setTicks] = useState<Ticks>(new Set());
   const framing = framingOf(home);
@@ -216,6 +218,8 @@ function ImportForm({
   const again = lostRole ? studioPaths.importToRole(lostRole) : framing.again;
   const target: ImportTarget = home ? { kind: 'role', role: home } : { kind: 'bank' };
   const type = (next: string) => {
+    revisionRef.current += 1;
+    setDraftRevision(revisionRef.current);
     setText(next);
     keepDraft(draftKey, next);
   };
@@ -231,9 +235,13 @@ function ImportForm({
   };
   const run = () => runWith(text);
   const { current, checked, preview, error: checkError } = checkViewOf(check, text);
-  const handleMined = (nextText: string) => {
+  const handleMined = (nextText: string, startedRevision: number) => {
+    if (revisionRef.current !== startedRevision) {
+      return false;
+    }
     type(nextText);
     runWith(nextText);
+    return true;
   };
   // Add builds the plan again on the bank as it is now. When the role, the
   // match, a project of the same name or what the bank holds already
@@ -275,7 +283,13 @@ function ImportForm({
           {lostRoleNote}
         </Text>
       ) : null}
-      {onMine ? <MineGithubCard onMine={onMine} onMined={(res) => handleMined(res.text)} /> : null}
+      {onMine ? (
+        <MineGithubCard
+          onMine={onMine}
+          draftRevision={draftRevision}
+          onMined={(res, startedRevision) => handleMined(res.text, startedRevision)}
+        />
+      ) : null}
       <View className="gap-3">
         <TextField
           label="Bank-import block"
@@ -337,17 +351,28 @@ export function BankImportScreen({
   const tree = useBank();
   const credentials = useCredentials();
   if (!roleId) {
-    return <ImportForm tree={tree} credentials={credentials} home={undefined} onMine={onMine} />;
+    return (
+      <ImportForm
+        key="bank"
+        tree={tree}
+        credentials={credentials}
+        home={undefined}
+        onMine={onMine}
+      />
+    );
   }
   const home = tree.roles.find((node) => node.role.id === roleId)?.role;
   if (home) {
-    return <ImportForm tree={tree} credentials={credentials} home={home} onMine={onMine} />;
+    return (
+      <ImportForm key={home.id} tree={tree} credentials={credentials} home={home} onMine={onMine} />
+    );
   }
   // The role is gone. Text pasted for it is not lost: it opens as an import into the bank.
   return draftOf(roleId) === '' ? (
     <MissingRole />
   ) : (
     <ImportForm
+      key={`lost-${roleId}`}
       tree={tree}
       credentials={credentials}
       home={undefined}

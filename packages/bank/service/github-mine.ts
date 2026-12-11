@@ -1,7 +1,9 @@
+import { nameForm } from '@repo/bank/contract/import-duplicates';
 import { parseGithubRepo } from '@repo/bank/contract/import-route';
 import type { MineGithubResult } from '@repo/bank/contract/import-route';
 import {
   assembleBankImportBlock,
+  clampText,
   cleanMinedText,
   formatGithubDigest,
 } from '@repo/bank/service/github-hygiene';
@@ -135,9 +137,9 @@ function dedupePlanned(projects: ReadonlyArray<PlannedProject>, fallbackName: st
   const seen = new Set<string>();
   const out: Array<PlannedProject> = [];
   for (const project of projects) {
-    const name = cleanMinedText(project.name, 120);
-    const key = name.toLowerCase();
-    if (name === '' || seen.has(key)) {
+    const name = cleanMinedText(project.name, 120) || clampText(project.name, 120);
+    const key = nameForm(name);
+    if (name === '' || key === '' || seen.has(key)) {
       continue;
     }
     seen.add(key);
@@ -151,7 +153,13 @@ function dedupePlanned(projects: ReadonlyArray<PlannedProject>, fallbackName: st
     }
   }
   if (out.length === 0) {
-    return [{ name: fallbackName, focus: 'Core repository architecture and delivery', paths: [] }];
+    return [
+      {
+        name: clampText(fallbackName, 120),
+        focus: 'Core repository architecture and delivery',
+        paths: [],
+      },
+    ];
   }
   return out;
 }
@@ -239,7 +247,6 @@ export function mineGithubRepository(
       roleKind: planAnswer.output.roleKind,
       roleTitle: planAnswer.output.roleTitle,
       projects: extracted,
-      digest,
       nowMs,
     });
     if (!assembled.ok) {
@@ -256,6 +263,7 @@ export function mineGithubRepository(
         private: evidence.metadata.private,
         defaultBranch: evidence.metadata.defaultBranch,
         filesScanned: evidence.totalFiles,
+        treeTruncated: evidence.treeTruncated,
         commitsScanned: evidence.commits.length,
         authorCommits: evidence.authorCommits,
         projectsFound: assembled.projectsFound,

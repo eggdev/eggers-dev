@@ -28,6 +28,7 @@ const repoEvidence: GithubEvidence = {
     topics: ['cloudflare-workers', 'effect'],
   },
   totalFiles: 310,
+  treeTruncated: false,
   topDirectories: [
     { dir: 'packages', count: 200 },
     { dir: 'apps', count: 80 },
@@ -69,6 +70,7 @@ test('POST /studio/bank-mine returns a valid bank-import block for the signed-in
     'eggdev/eggers-dev': repoEvidence,
     'eggdev/secret-repo': new GithubUnread({ problem: 'forbidden', detail: '403' }),
     'eggdev/throttled': new GithubUnread({ problem: 'rate-limited', detail: '429' }),
+    'eggdev/other-repo': new GithubUnread({ problem: 'no-author-commits', detail: '0 matches' }),
   });
   const model = fakeModel();
   model.answer(
@@ -115,6 +117,7 @@ test('POST /studio/bank-mine returns a valid bank-import block for the signed-in
         forbidden: yield* postMine(base, { repo: 'eggdev/secret-repo' }),
         missing: yield* postMine(base, { repo: 'eggdev/does-not-exist' }),
         throttled: yield* postMine(base, { repo: 'eggdev/throttled' }),
+        noAuthor: yield* postMine(base, { repo: 'eggdev/other-repo', author: 'ghost' }),
       };
     }).pipe(
       Effect.provide(testServerWith(ActorsTest(), undefined, model.layer, undefined, github.layer)),
@@ -132,6 +135,7 @@ test('POST /studio/bank-mine returns a valid bank-import block for the signed-in
   expect(answers.forbidden.status).toBe(403);
   expect(answers.missing.status).toBe(404);
   expect(answers.throttled.status).toBe(429);
+  expect(answers.noAuthor.status).toBe(422);
 });
 
 test('POST /studio/bank-mine refuses visitors and returns 503 when no model is connected', async () => {

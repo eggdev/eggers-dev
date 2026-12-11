@@ -62,7 +62,7 @@ const secretFilePatterns: ReadonlyArray<RegExp> = [
   /^\.(?:ht|pg)pass(?:wd)?$/u,
   /^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..+)?$/su,
   /^service[-_]?account.*\.json$/su,
-  /(?:^|[-_.])(?:credentials?|secrets?)(?:[-_.].*)?\.json$/su,
+  /(?:credentials?|secrets?(?!ariat)).*\.json$/su,
 ];
 
 const secretExts = new Set(['.pem', '.key', '.p12', '.pfx', '.jks', '.kdbx', '.gpg', '.asc']);
@@ -99,7 +99,7 @@ export function isGithubSecretPath(relPath: string): boolean {
   if (secretExts.has(extOf(baseName))) {
     return true;
   }
-  if (/^\.env(?:\.|$)/u.test(baseName)) {
+  if (/^\.env(?:\.|$)/u.test(baseName) || baseName.endsWith('.env')) {
     return !/\.(?:example|sample|template)$/u.test(baseName);
   }
   return false;
