@@ -292,7 +292,7 @@ function newlyAddedLineSurvival(
   safeFiles: ReadonlyArray<string>,
   mergeBase: string | null,
 ): boolean {
-  if (safeFiles.length === 0) {
+  if (safeFiles.length === 0 || mergeBase === null) {
     return false;
   }
   const literalPathspecs = safeFiles.map((file) => `:(literal)${file}`);
@@ -312,17 +312,34 @@ function newlyAddedLineSurvival(
     return false;
   }
   const byFile = addedLinesFromPatch(patch.stdout);
+  if (byFile.size === 0) {
+    return false;
+  }
+  const addedPaths = runGitOffline(ctx.root, [
+    'diff-tree',
+    '--root',
+    '--no-commit-id',
+    '--diff-filter=A',
+    '--name-only',
+    '-r',
+    '-z',
+    hash,
+  ]);
+  if (!addedPaths.ok) {
+    if (isMissingObjectError(addedPaths.stderr)) {
+      ctx.missingObjectsCount += 1;
+    }
+    return false;
+  }
+  const addedFiles = new Set(addedPaths.stdout.split('\u0000'));
+  const hasNewFile = [...byFile.keys()].some((file) => addedFiles.has(file));
 
   let novelTotal = 0;
   let novelSurvived = 0;
-  let hasNewFile = false;
 
   for (const [file, lines] of byFile) {
     const targetLines = readBlobLines(ctx, ctx.targetRef, file);
-    const baseLines = mergeBase ? readBlobLines(ctx, mergeBase, file) : null;
-    if (baseLines === null) {
-      hasNewFile = true;
-    }
+    const baseLines = readBlobLines(ctx, mergeBase, file);
     for (const added of lines) {
       if (baseLines?.has(added)) {
         continue;

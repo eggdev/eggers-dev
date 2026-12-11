@@ -234,11 +234,18 @@ test('scopes nested projects, uses fixed-string author match, and reports trunca
   expect(index.git?.createdFilesSurviving).toEqual(['a.ts']);
 });
 
-test('excludes secret paths from the raw rename scan and counts both areas of a safe move', () => {
+test('keeps secretariat.json and excludes secret paths during the raw rename scan', () => {
   const root = makeTempDir();
   git(root, ['init', '-b', 'main']);
   git(root, ['config', 'diff.renames', 'true']);
-  const secretPaths = ['id_rsa', 'service-account.json', 'TLS.PEM', 'pkg/.ssh/config'];
+  const secretPaths = [
+    'id_rsa',
+    'app-secret.json',
+    'my_credentials_prod.json',
+    'service-account.json',
+    'TLS.PEM',
+    'pkg/.ssh/config',
+  ];
   mkdirSync(path.join(root, 'pkg/.ssh'), { recursive: true });
   mkdirSync(path.join(root, 'old'));
   mkdirSync(path.join(root, 'new'));
@@ -246,6 +253,7 @@ test('excludes secret paths from the raw rename scan and counts both areas of a 
     writeFileSync(path.join(root, secret), 'synthetic fixture\n');
   }
   writeFileSync(path.join(root, 'old/tool.ts'), 'export const tool = true;\n');
+  writeFileSync(path.join(root, 'secretariat.json'), '{}\n');
   git(root, ['add', '.']);
   git(root, ['commit', '-m', 'Add fixture files']);
   git(root, ['mv', 'old/tool.ts', 'new/tool.ts']);
@@ -270,30 +278,32 @@ test('excludes secret paths from the raw rename scan and counts both areas of a 
     'new/tool.ts',
     'A',
     'old/tool.ts',
+    'A',
+    'secretariat.json',
     '',
   ]);
 
   const { git: evidence } = collectRepoEvidence(root, {
     git: { authors: ['alex.dev@example.com'] },
   });
-  expect(evidence?.createdFilesSurviving).toEqual(['new/tool.ts']);
-  expect(evidence?.topAreas).toEqual([
+  expect(evidence?.createdFilesSurviving).toEqual(['new/tool.ts', 'secretariat.json']);
+  expect(evidence?.topAreas.filter(({ area }) => area !== '(root)')).toEqual([
     { area: 'old', touches: 2 },
     { area: 'new', touches: 1 },
   ]);
 });
 
 test.each(['Add release sync queue (PROJ-42)', 'Draft unrelated work for PROJ-42'])(
-  'does not ship an unrelated orphan commit by subject or ticket: %s',
+  'does not ship an unrelated orphan commit even when its lines match: %s',
   (subject) => {
     const root = makeTempDir();
     git(root, ['init', '-b', 'main']);
-    writeFileSync(path.join(root, 'sync.ts'), 'export const released = true;\n');
+    writeFileSync(path.join(root, 'sync.ts'), 'export default null;\n');
     git(root, ['add', '.']);
     git(root, ['commit', '-m', 'Add release sync queue (PROJ-42)']);
 
     git(root, ['checkout', '--orphan', 'unrelated']);
-    writeFileSync(path.join(root, 'sync.ts'), 'export const unrelated = true;\n');
+    writeFileSync(path.join(root, 'sync.ts'), '// Unrelated module\nexport default null;\n');
     git(root, ['add', '.']);
     git(root, ['commit', '-m', subject]);
 
@@ -308,6 +318,30 @@ test.each(['Add release sync queue (PROJ-42)', 'Draft unrelated work for PROJ-42
     });
   },
 );
+
+test('requires two novel lines when modifying a file added earlier on the branch', () => {
+  const root = makeTempDir();
+  git(root, ['init', '-b', 'main']);
+  git(root, ['commit', '--allow-empty', '-m', 'Start main']);
+  git(root, ['checkout', '-b', 'feature']);
+  const file = path.join(root, 'sync.ts');
+  writeFileSync(file, 'export const syncEnabled = true;\n');
+  git(root, ['add', 'sync.ts']);
+  git(root, ['commit', '-m', 'Draft sync']);
+  writeFileSync(file, 'export const syncEnabled = true;\nexport const retryLimit = 3;\n');
+  git(root, ['commit', '-am', 'Add retry limit']);
+
+  git(root, ['checkout', 'main']);
+  git(root, ['merge', '--squash', 'feature']);
+  git(root, ['commit', '-m', 'Release sync']);
+
+  const { git: evidence } = collectRepoEvidence(root, {
+    git: { authors: ['alex.dev@example.com'] },
+  });
+  const bySubject = new Map(evidence?.commits.map((commit) => [commit.subject, commit]));
+  expect(bySubject.get('Draft sync')).toMatchObject({ shipped: true, shippedBy: 'lines' });
+  expect(bySubject.get('Add retry limit')).toMatchObject({ shipped: false, shippedBy: 'none' });
+});
 
 test('uses both target-ref tsconfigs for reuse in a nested project', () => {
   const root = makeTempDir();
