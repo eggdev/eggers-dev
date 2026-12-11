@@ -1,9 +1,10 @@
-import type { ResumeSections, ResumeSources } from '@features/studio/components/resume-export';
 import { catalog } from '@repo/bank/contract/catalog';
 import type { TechnologyKind } from '@repo/bank/contract/catalog';
 import { findTechnologies } from '@repo/bank/contract/technologies';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import { projectsIn } from '@repo/bank/contract/tree';
+import type { ResumeSections, ResumeSources } from '@repo/jobs/contract/resume-document';
+import type { SkillGroup } from '@repo/jobs/contract/resume-format';
 
 /** One skill of the resume: its key, its canonical name and its catalog kind, or null for none. */
 export type ResumeSkill = {
@@ -95,8 +96,6 @@ export function skillsOf(
 }
 
 /** One line of Skills: its category and its skills, such as "Languages: TypeScript, SQL". */
-export type SkillGroup = { readonly label: string; readonly names: ReadonlyArray<string> };
-
 /**
  * The categories of Skills, in their order, each with the catalog kinds it
  * holds. A skill the catalog lacks, which only a posting brings, goes under
@@ -119,6 +118,3 @@ export function skillGroupsOf(skills: ReadonlyArray<ResumeSkill>): ReadonlyArray
     return names.length > 0 ? [{ label, names }] : [];
   });
 }
-
-/** A category of Skills as one plain line, which every export writes. */
-export const skillLine = (group: SkillGroup) => `${group.label}: ${group.names.join(', ')}`;

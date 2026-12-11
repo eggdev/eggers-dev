@@ -1,14 +1,14 @@
 import { expect, test } from 'bun:test';
 
 import { pointCoverageOf, pointSummaryOf } from '@features/studio/components/resume-coverage';
-import { groundingFrom, resumeSections } from '@features/studio/components/resume-export';
-import type { ResumeSources } from '@features/studio/components/resume-export';
 import { PointsPanel } from '@features/studio/components/resume-points';
 import { StudioRouterProvider } from '@features/studio/components/studio-router';
 import type { StudioRouter } from '@features/studio/components/studio-router';
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import { bankTree } from '@repo/bank/contract/tree';
 import type { Resume } from '@repo/jobs/contract/resume';
+import { groundingFrom, resumeSections } from '@repo/jobs/contract/resume-document';
+import type { ResumeSources } from '@repo/jobs/contract/resume-document';
 import { basisOf } from '@repo/jobs/contract/resume-grounding';
 import { jobsClient } from '@repo/jobs/runtime/client';
 import { emptyProfile } from '@repo/profile/contract/profile';

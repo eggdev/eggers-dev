@@ -124,7 +124,8 @@ core journeys that every product has.
    public page with no publish step.
 2. **Nothing private reaches the public page.** A role, a project or a fact
    marked "Private" never appears in a public response. Neither does a job, a
-   fit rating, a resume or a Home chat message.
+   fit rating, a job-specific resume or a Home chat message. The general
+   resume may show only what the current public bank and profile support.
 3. **Only the owner changes the information.** A request from the public page
    never writes. A request to the studio is refused without a valid Cloudflare
    Access identity for the owner.
@@ -157,7 +158,7 @@ names it. See [test the workflow](../principles/test-the-workflow.md).
 - **"A record belongs to a tenant."** The product has no tenants. Every record
   belongs to the one owner.
 - **"A resume is a file the owner uploads."** The studio writes each resume
-  from the bank, for one job.
+  from the bank, either for a job or as the public general resume.
 - **"The repository can hold sample career data."** It cannot. This repository
   is public. Tests and fixtures use invented people and companies.
 

@@ -2809,6 +2809,14 @@
       "says": "The owner reads the current openings of one company from its job board."
     },
     {
+      "name": "jobs/read-public-resume",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/public/resume",
+      "body": "none",
+      "says": "A visitor reads the general resume grounded in the current public bank."
+    },
+    {
       "name": "profile/read-public",
       "contract": "profile",
       "method": "GET",

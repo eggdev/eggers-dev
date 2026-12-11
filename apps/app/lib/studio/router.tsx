@@ -21,6 +21,13 @@ function StudioExternalLink({
   className,
   children,
 }: ComponentProps<StudioRouter['ExternalLink']>) {
+  if (href === '/resume.pdf') {
+    return (
+      <a href={href} className={className} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  }
   return (
     <Link href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {children}

@@ -1,3 +1,13 @@
+import type { ProjectTechnology, Role } from '@repo/bank/contract/bank';
+import type { Certification, Education } from '@repo/bank/contract/credentials';
+import type { Credentials } from '@repo/bank/contract/public';
+import { isSideRole } from '@repo/bank/contract/role-kind';
+import { projectsIn } from '@repo/bank/contract/tree';
+import type { BankTree } from '@repo/bank/contract/tree';
+import type { Resume } from '@repo/jobs/contract/resume';
+import { resumeHeadings, skillLine } from '@repo/jobs/contract/resume-format';
+import type { SkillGroup } from '@repo/jobs/contract/resume-format';
+import { currentLine, groundedLine, groundingOf } from '@repo/jobs/contract/resume-grounding';
 import {
   datesOf,
   employerOf,
@@ -6,18 +16,10 @@ import {
   roleTitle,
   shortUrl,
   webHref,
-} from '@features/studio/components/resume-roles';
-import type { ResumeContactItem } from '@features/studio/components/resume-roles';
-import { skillGroupsOf, skillLine } from '@features/studio/components/resume-skills';
-import type { ResumeSkill, SkillGroup } from '@features/studio/components/resume-skills';
-import type { ProjectTechnology, Role } from '@repo/bank/contract/bank';
-import type { Certification, Education } from '@repo/bank/contract/credentials';
-import type { Credentials } from '@repo/bank/contract/public';
-import { isSideRole } from '@repo/bank/contract/role-kind';
-import { projectsIn } from '@repo/bank/contract/tree';
-import type { BankTree } from '@repo/bank/contract/tree';
-import type { Resume } from '@repo/jobs/contract/resume';
-import { currentLine, groundedLine, groundingOf } from '@repo/jobs/contract/resume-grounding';
+} from '@repo/jobs/contract/resume-roles';
+import type { ResumeContactItem } from '@repo/jobs/contract/resume-roles';
+import { skillGroupsOf } from '@repo/jobs/contract/resume-skills';
+import type { ResumeSkill } from '@repo/jobs/contract/resume-skills';
 import type { Profile } from '@repo/profile/contract/profile';
 
 type Line = Resume['lines'][number];
@@ -62,8 +64,10 @@ export type ResumeSections = {
 export type ResumeSources = {
   readonly tree: BankTree;
   readonly technologies: ReadonlyArray<ProjectTechnology>;
-  readonly profile: Profile | undefined;
-  /** The schools and certifications, private ones too: only the owner sends a resume. */
+  readonly profile:
+    | Pick<Profile, 'name' | 'email' | 'phone' | 'place' | 'links' | 'headline' | 'pitch'>
+    | undefined;
+  /** The schools and certifications appropriate to this resume. */
   readonly credentials: Credentials;
 };
 
@@ -291,7 +295,7 @@ const bullets = (entries: ReadonlyArray<ResumeEntry>) => entries.map(({ line }) 
 
 /** The resume as the exports write it, from the sections that the screen shows. */
 export function resumeDocumentOf(
-  profile: Profile | undefined,
+  profile: Parameters<typeof headerOf>[0],
   sections: ResumeSections,
   skills: ReadonlyArray<ResumeSkill>,
   credentials: Credentials,
@@ -323,16 +327,6 @@ export function resumeDocumentOf(
     skills: skillGroupsOf(skills),
   };
 }
-
-/** The headings of the resume, in their order. Each export writes the same words. */
-export const resumeHeadings = {
-  summary: 'Summary',
-  experience: 'Experience',
-  projects: 'Projects',
-  education: 'Education',
-  certifications: 'Certifications',
-  skills: 'Skills',
-} as const;
 
 /** The plain text that Copy and Share export: the same sections as the PDF and the DOCX. */
 export function resumeText(document: ResumeDocument): string {
@@ -372,19 +366,4 @@ export function resumeText(document: ResumeDocument): string {
   section(resumeHeadings.certifications, document.certifications);
   section(resumeHeadings.skills, document.skills.map(skillLine));
   return blocks.filter(Boolean).join('\n\n');
-}
-
-/** A part of a file name: its letters and digits, words joined by "-". */
-const namePart = (value: string) =>
-  value
-    .normalize('NFKD')
-    .replaceAll(/[^\p{L}\p{N}\s-]/gu, '')
-    .trim()
-    .split(/[\s-]+/u)
-    .filter(Boolean)
-    .join('-');
-
-/** The file name of an export, such as `Ada-Lovelace-Resume-Fernwick-Maps.pdf`. */
-export function resumeFileName(name: string, company: string, extension: 'pdf' | 'docx' | 'md') {
-  return `${[namePart(name), 'Resume', namePart(company)].filter(Boolean).join('-')}.${extension}`;
 }

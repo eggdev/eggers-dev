@@ -20,6 +20,7 @@ export const studioPaths = {
   /** The import of a bank-import block into the bank. */
   importWork: '/studio/bank/import',
   profile: '/studio/profile',
+  generalResume: '/studio/profile/resume',
   /** Jobs at one stage filter and in one order. `all` and best fit are the plain list. */
   jobsAt: (stage: string, order = 'fit') => {
     const query = [
@@ -47,7 +48,8 @@ export type StudioHref =
       | 'bank'
       | 'credentials'
       | 'importWork'
-      | 'profile']
+      | 'profile'
+      | 'generalResume']
   | ReturnType<
       (typeof studioPaths)['jobsAt' | 'job' | 'company' | 'project' | 'role' | 'importToRole']
     >;

@@ -11,7 +11,6 @@ import { useSyncExternalStore } from 'react';
 
 import { bootStore } from '@/lib/boot-store';
 import type { BootState } from '@/lib/boot-store';
-import { packages } from '@/lib/packages';
 import { afterSessionEnded, socketHeaders, syncUrl } from '@/lib/server';
 import { registerServiceWorker } from '@/lib/service-worker';
 
@@ -21,8 +20,6 @@ import { registerServiceWorker } from '@/lib/service-worker';
  * engine starts. The list in `lib/packages.ts` is the one place that names
  * the packages of the app: the contracts and the commands come from it.
  */
-const { contracts, commands } = clientOf(packages);
-
 /** The end of the session of the current start, once it has loaded. */
 let endCurrent: (() => Promise<void>) | undefined;
 
@@ -38,7 +35,11 @@ function engineNotStarted() {
  * that the layout shows.
  */
 const store = bootStore<Pool>(async (report) => {
-  const database = await openLocalDatabase('app');
+  const [{ packages }, database] = await Promise.all([
+    import('@/lib/packages'),
+    openLocalDatabase('app'),
+  ]);
+  const { contracts, commands } = clientOf(packages);
   const pool = await loadPool(database, commands, contracts, undefined, (line) => {
     console.error(line);
     report(line);

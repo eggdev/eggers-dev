@@ -1,7 +1,7 @@
-import { groundingFrom } from '@features/studio/components/resume-export';
-import type { ResumeSources } from '@features/studio/components/resume-export';
 import { Text } from '@repo/design-system/ui/text';
 import type { Resume } from '@repo/jobs/contract/resume';
+import { groundingFrom } from '@repo/jobs/contract/resume-document';
+import type { ResumeSources } from '@repo/jobs/contract/resume-document';
 import { groundedLine } from '@repo/jobs/contract/resume-grounding';
 
 type Line = Resume['lines'][number];

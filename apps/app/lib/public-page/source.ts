@@ -1,7 +1,12 @@
 import type { PublicPage } from '@features/public-page/components/public-page-source';
 
 import { publicPageOf } from '@/lib/public-page/public-page-of';
-import { readBank, readChatStatus, readProfile } from '@/lib/public-page/read-public';
+import {
+  readBank,
+  readChatStatus,
+  readProfile,
+  readPublicResume,
+} from '@/lib/public-page/read-public';
 
 /*
  * The source of the public page. Each build reads the same things: the
@@ -59,9 +64,18 @@ async function chatOf(request?: Request) {
  * no name. It throws the 503 page when the profile cannot be read.
  */
 export async function readPublicPage(request?: Request): Promise<PublicPage | null> {
-  const [profile, chat] = await Promise.all([readProfile(request), chatOf(request)]);
+  const [profile, chat, resume] = await Promise.all([
+    readProfile(request),
+    chatOf(request),
+    readPublicResume(request),
+  ]);
   if (profile === 'unavailable') {
     throw unavailable();
   }
-  return profile ? publicPageOf({ profile, ...chat }) : null;
+  if (resume === 'unavailable') {
+    console.error('The public page could not read the resume, so it shows no PDF link.');
+  }
+  return profile
+    ? publicPageOf({ profile, ...chat, resume: resume !== null && resume !== 'unavailable' })
+    : null;
 }

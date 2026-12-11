@@ -16,6 +16,7 @@ the public chat. A visitor asks about the owner's work instead of reading a long
 ## What comes out
 
 - The profile, as the owner last saved it.
+- A `Resume (PDF)` link when the general resume has supported public lines.
 - An answer to the visitor's question, from the bank, in the owner's voice.
 - Exact answers about technologies, such as "How many projects has he used Next.js on?" or
   "What are his latest projects, tech-stack-wise?". The server counts the public projects; the

@@ -1,10 +1,15 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SaveStatus } from '@features/studio/components/autosave';
+import {
+  generalResumeStatus,
+  useGeneralResume,
+} from '@features/studio/components/general-resume-state';
 import { detailColumn } from '@features/studio/components/parts';
 import { LinksField, ProfileField } from '@features/studio/components/profile-fields';
 import type { ProfileEdit } from '@features/studio/components/profile-fields';
 import { SearchFields } from '@features/studio/components/search-fields';
 import { useStudioRouter } from '@features/studio/components/studio-router';
+import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
@@ -41,6 +46,7 @@ function Section({ title, children }: { readonly title: string; readonly childre
  * load of the public page shows it.
  */
 export function ProfileScreen() {
+  const generalResume = useGeneralResume();
   const stored = useProfile();
   const profile = stored ?? blank;
   const { run, pending, refused } = usePendingCommand(editProfile);
@@ -143,6 +149,16 @@ export function ProfileScreen() {
           autoComplete="off"
         />
         <LinksField value={profile.links} save={save} />
+      </Section>
+      <Section title="General resume">
+        <Text role="status" variant="caption" tone="muted">
+          {generalResumeStatus(generalResume)}
+        </Text>
+        <Link href={studioPaths.generalResume}>
+          <Button size="small" className="self-start">
+            Open general resume
+          </Button>
+        </Link>
       </Section>
       <Section title="Search and sharing">
         <SearchFields profile={profile} save={save} />

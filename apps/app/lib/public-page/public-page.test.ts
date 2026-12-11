@@ -89,7 +89,7 @@ const privateTexts = [
   'Secret route planner',
   'Fuel use fell',
 ];
-const sampleOwner = { profile, bank, chat: true };
+const sampleOwner = { profile, bank, chat: true, resume: false };
 
 const loaded = publicPageOf(sampleOwner);
 if (!loaded) {

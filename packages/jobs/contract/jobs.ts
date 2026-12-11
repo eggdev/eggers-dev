@@ -12,6 +12,7 @@ import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
 import { hardStopFields } from '@repo/jobs/contract/hard-stops';
 import { fitProblems } from '@repo/jobs/contract/problems';
+import { readPublicResume } from '@repo/jobs/contract/public-resume';
 import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
 import {
   readCatalogJob,
@@ -425,5 +426,5 @@ export const jobsContract = defineContract('jobs', {
     readHackerNewsJob,
     readXJob,
   ],
-  routes: [readBoardOpenings],
+  routes: [readBoardOpenings, readPublicResume],
 });

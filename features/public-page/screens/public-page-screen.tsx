@@ -39,7 +39,7 @@ function PageFrame({
               {page.headline}
             </Text>
           </View>
-          <ContactList contact={page.contact} Link={Link} />
+          <ContactList contact={page.contact} resume={page.resume} Link={Link} />
           <Text variant="body" className="max-w-lg text-pretty">
             {page.pitch}
           </Text>

@@ -9,7 +9,7 @@ type ContactHref = `mailto:${string}` | `tel:${string}` | `https://${string}` | 
 
 /** The router's link, which the app passes in. Only the app may import the router. */
 export type ContactLink = ComponentType<{
-  readonly href: ContactHref;
+  readonly href: ContactHref | '/resume.pdf';
   /** `me noopener` on a link to another profile of the owner. */
   readonly rel?: string;
   readonly className: string;
@@ -45,9 +45,11 @@ const profileRel = 'me noopener';
 /** The contact details, each a real link. The loader leaves out an empty field. */
 export function ContactList({
   contact,
+  resume = false,
   Link,
 }: {
   readonly contact: Contact;
+  readonly resume?: boolean;
   readonly Link: ContactLink;
 }) {
   const links: Array<{ label: string; href: ContactHref; rel?: string }> = [
@@ -73,6 +75,13 @@ export function ContactList({
           </Link>
         </View>
       ))}
+      {resume ? (
+        <View role="listitem">
+          <Link href="/resume.pdf" className={cn(contactLink, 'inline-flex min-h-11 items-center')}>
+            Resume (PDF)
+          </Link>
+        </View>
+      ) : null}
       {contact.place ? (
         <View role="listitem">
           <Text variant="label" tone="muted" className="font-normal pointer-coarse:py-3">

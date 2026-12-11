@@ -22,6 +22,7 @@ const page: PublicPage = {
   },
   questions: [],
   chat: false,
+  resume: false,
   updatedAt: '2026-11-21T12:00:00.000Z',
   search: { title: '', description: '', previewImage: '', showInSearch: true },
 };

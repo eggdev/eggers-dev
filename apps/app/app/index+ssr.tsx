@@ -29,6 +29,13 @@ export async function loader({ request }: { readonly request?: Request }) {
 
 /** One's link, for the contact details. */
 function ContactAnchor({ href, rel, className, children }: ComponentProps<ContactLink>) {
+  if (href === '/resume.pdf') {
+    return (
+      <a href={href} className={className}>
+        {children}
+      </a>
+    );
+  }
   return (
     <Link href={href} rel={rel} className={className}>
       {children}

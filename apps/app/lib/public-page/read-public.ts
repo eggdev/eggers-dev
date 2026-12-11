@@ -1,5 +1,7 @@
 import { publicBankFields } from '@repo/bank/contract/public';
 import type { PublicBank } from '@repo/bank/contract/public';
+import { publicResumeFields } from '@repo/jobs/contract/public-resume';
+import type { PublicResume } from '@repo/jobs/contract/public-resume';
 import { publicProfileFields } from '@repo/profile/contract/checks';
 import type { PublicProfile } from '@repo/profile/contract/checks';
 import { matches } from '@repo/sync/contract/fields';
@@ -156,6 +158,17 @@ export async function readProfile(request?: Request): Promise<ProfileRead> {
 export async function readBank(request?: Request): Promise<PublicBank | 'unavailable'> {
   const bank = await readPublic(request, '/public/bank', 'bank');
   return matches(publicBankFields, bank) ? bank : 'unavailable';
+}
+
+/** The API's freshly grounded public resume, or null when it has no public lines. */
+export async function readPublicResume(
+  request?: Request,
+): Promise<PublicResume | null | 'unavailable'> {
+  const resume = await readPublic(request, '/public/resume', 'resume');
+  if (resume === null) {
+    return null;
+  }
+  return matches(publicResumeFields, resume) ? resume : 'unavailable';
 }
 
 /**

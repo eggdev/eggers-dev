@@ -1,11 +1,5 @@
 import { coverageOf, sameCompanyResumes } from '@features/studio/components/resume-coverage';
 import type { CoverageItem, CoverageStatus } from '@features/studio/components/resume-coverage';
-import {
-  resumeFileName,
-  resumeHeadings,
-  resumeText,
-} from '@features/studio/components/resume-export';
-import type { ResumeDocument } from '@features/studio/components/resume-export';
 import { shareText } from '@features/studio/components/share-text';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
@@ -14,6 +8,9 @@ import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import type { Resume } from '@repo/jobs/contract/resume';
+import { resumeText } from '@repo/jobs/contract/resume-document';
+import type { ResumeDocument } from '@repo/jobs/contract/resume-document';
+import { resumeFileName, resumeHeadings } from '@repo/jobs/contract/resume-format';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 
@@ -34,7 +31,7 @@ function download(bytes: Uint8Array, name: string, type: string) {
 async function saveFile(kind: 'pdf' | 'docx' | 'md', resume: ResumeDocument, company: string) {
   const name = resumeFileName(resume.name, company, kind);
   if (kind === 'pdf') {
-    const { resumePdf } = await import('@features/studio/components/resume-export-pdf');
+    const { resumePdf } = await import('@repo/jobs/contract/resume-pdf');
     download(resumePdf(resume), name, 'application/pdf');
   } else if (kind === 'docx') {
     const { resumeDocx } = await import('@features/studio/components/resume-export-docx');

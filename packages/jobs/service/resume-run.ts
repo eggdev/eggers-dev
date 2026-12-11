@@ -8,6 +8,7 @@ import {
   checkQuestionOf,
   decodeCheckAnswer,
   fallbackOf,
+  generalResumeInstructions,
   resumeInstructions,
   storedLines,
   verdictsOf,
@@ -25,7 +26,7 @@ import {
   slotQuestionOf,
   summaryAnswerSchema,
   summaryEntriesOf,
-  summaryInstructions,
+  summaryInstructionsOf,
   summaryQuestionOf,
   writerGroupsOf,
 } from '@repo/jobs/service/resume-slots';
@@ -121,7 +122,7 @@ type Written = { readonly problem: FitProblem; readonly lines: ReadonlyArray<Res
 /** What the writer's calls read besides the plan. */
 export type WriteContext = {
   readonly bank: BankRecords;
-  readonly job: TargetJob;
+  readonly job: TargetJob | null;
   readonly vocabulary: ReadonlyArray<string>;
   readonly grounding: Grounding;
   readonly profile: ResumeProfile;
@@ -148,10 +149,11 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     ) =>
       model
         .ask({
-          instructions: resumeInstructions,
+          instructions: context.job ? resumeInstructions : generalResumeInstructions,
           context: '',
           question: slotQuestionOf(
             context.job,
+            context.profile,
             context.vocabulary,
             slots.map((slot) => {
               const role = roles.get(slot.roleId);
@@ -306,7 +308,7 @@ export const writtenSummary = (
     const ask = (refusals: SummaryPrompt['refusals'] = []) =>
       model
         .ask({
-          instructions: summaryInstructions,
+          instructions: summaryInstructionsOf(prompt.job === null),
           context: '',
           question: summaryQuestionOf({ ...prompt, refusals }),
           schema: summaryAnswerSchema,
