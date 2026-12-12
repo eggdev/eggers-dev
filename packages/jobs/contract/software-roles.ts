@@ -93,6 +93,35 @@ function hasRoleSegmentHint(part: string): boolean {
   return roleSegmentHint.test(part.replaceAll(developerTeamNoun, ''));
 }
 
+const seasonOrYearToken = /\b(?:summer|fall|winter|spring|20\d{2}(?:[/-](?:20)?\d{2})?)\b/giu;
+
+function stripSeasonYear(text: string): string {
+  return text.replaceAll(seasonOrYearToken, '').trim().replaceAll(/\s+/gu, ' ');
+}
+
+function normalizeStandalonePrefix(segment: string): string | undefined {
+  if (standalonePrefix.test(segment)) {
+    return segment;
+  }
+  const stripped = stripSeasonYear(segment);
+  return stripped && standalonePrefix.test(stripped) ? stripped : undefined;
+}
+
+function matchCompactPrefix(segment: string): string | undefined {
+  const direct = compactPrefix.exec(segment);
+  if (direct?.[1] && direct[2]) {
+    return `${direct[1]} ${direct[2].trim()}`;
+  }
+  const stripped = stripSeasonYear(segment);
+  if (stripped !== segment) {
+    const match = compactPrefix.exec(stripped);
+    if (match?.[1] && match[2]) {
+      return `${match[1]} ${match[2].trim()}`;
+    }
+  }
+  return undefined;
+}
+
 function extractRoleMatch(
   text: string,
   splitParens: boolean,
@@ -105,26 +134,24 @@ function extractRoleMatch(
     (part) =>
       hasRoleSegmentHint(part) ||
       hasNonSoftwarePrimaryRole(part) ||
-      standalonePrefix.test(part) ||
-      compactPrefix.test(part),
+      Boolean(normalizeStandalonePrefix(part)) ||
+      Boolean(matchCompactPrefix(part)),
   );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
     return { role: text, kind: 'none' };
   }
-  if (standalonePrefix.test(segment)) {
+  const normalizedPrefix = normalizeStandalonePrefix(segment);
+  if (normalizedPrefix) {
     const nextSegment = segments[index + 1];
     return {
-      role: nextSegment ? `${segment} ${nextSegment}` : segment,
+      role: nextSegment ? `${normalizedPrefix} ${nextSegment}` : normalizedPrefix,
       kind: 'prefix',
     };
   }
-  const compactMatch = compactPrefix.exec(segment);
-  if (compactMatch?.[1] && compactMatch[2]) {
-    return {
-      role: `${compactMatch[1]} ${compactMatch[2].trim()}`,
-      kind: 'role',
-    };
+  const compactRole = matchCompactPrefix(segment);
+  if (compactRole) {
+    return { role: compactRole, kind: 'role' };
   }
   return { role: splitNonPrefixCompact(segment), kind: 'role' };
 }
@@ -140,7 +167,7 @@ function isRecognizedRole(candidate: string): boolean {
 
 function primaryRoleOf(cleanTitle: string): string {
   const withoutParens = stripParentheticals(cleanTitle);
-  if (!withoutParens) {
+  if (!withoutParens || !stripSeasonYear(withoutParens)) {
     return extractRoleMatch(cleanTitle, true).role;
   }
   const match = extractRoleMatch(withoutParens, false);

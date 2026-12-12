@@ -244,6 +244,26 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
       expectedSwe: 0,
       expectedNewestSweAt: '',
     },
+    {
+      title: '2027 New Grad (Software Engineer)',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Summer 2027 Internship (Software Engineer)',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: '2027 New Grad (Mechanical Engineer)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Product Marketing 2027 (DevOps)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
   ];
 
   for (const item of cases) {
