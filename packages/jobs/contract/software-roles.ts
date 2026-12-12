@@ -42,7 +42,11 @@ const developerTeamNoun =
 const roleSegmentHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|strategist|editor|planner|producer|officer|administrator|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
 
-const trailingLevelSuffix = / (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9])$/iu;
+const trailingMetadataWord =
+  / (?:remote|hybrid|on[- ]?site|in[- ]?office|in[- ]?person|distributed|global|us|usa|u\.s\.|u\.s\.a\.|uk|u\.k\.|eu|canada|emea|apac|latam|full[- ]?time|part[- ]?time|contract|temporary|temp|i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9])$/iu;
+
+const leadingMetadataWord =
+  /^(?:remote|hybrid|on[- ]?site|in[- ]?office|in[- ]?person|global|us|usa|u\.s\.|u\.s\.a\.|uk|u\.k\.|eu|canada|emea|apac|latam|full[- ]?time|part[- ]?time|contract|temporary|temp|(?:ic|[lpmets])[1-9]) /iu;
 
 const roleEndingHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|strategist|editor|planner|producer|officer|administrator|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
@@ -69,43 +73,100 @@ function isDigitChar(ch: string): boolean {
   return ch >= '0' && ch <= '9';
 }
 
+function isCompactSep(ch: string): boolean {
+  return ch === '-' || ch === '/';
+}
+
 function trimEdgeSeparators(text: string): string {
   let start = 0;
   let end = text.length;
-  while (start < end && (text[start] === ' ' || text[start] === '-' || text[start] === '/')) {
+  while (start < end && (text[start] === ' ' || isCompactSep(text[start]))) {
     start += 1;
   }
-  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '-' || text[end - 1] === '/')) {
+  while (end > start && (text[end - 1] === ' ' || isCompactSep(text[end - 1]))) {
     end -= 1;
   }
   return text.slice(start, end);
 }
 
+function collapseCompactSeparators(text: string): string {
+  let result = '';
+  let i = 0;
+  while (i < text.length) {
+    if (!isCompactSep(text[i])) {
+      result += text[i];
+      i += 1;
+      continue;
+    }
+    let j = i + 1;
+    while (
+      j < text.length &&
+      (isCompactSep(text[j]) ||
+        (text[j] === ' ' && j + 1 < text.length && isCompactSep(text[j + 1])))
+    ) {
+      j += text[j] === ' ' ? 2 : 1;
+    }
+    result += j > i + 1 ? '-' : text[i];
+    i = j;
+  }
+  return result;
+}
+
 function stripCohortFromSegment(segment: string): string {
-  const withoutCohort = segment
-    .replaceAll(seasonOrYearToken, '')
-    .replaceAll(/\s+/gu, ' ')
-    .replaceAll(/[/-](?: ?[/-])+/gu, '-');
-  return trimEdgeSeparators(withoutCohort);
+  return trimEdgeSeparators(
+    collapseCompactSeparators(segment.replaceAll(seasonOrYearToken, '').replaceAll(/\s+/gu, ' ')),
+  );
+}
+
+function stripOuterMetadataWords(text: string): string {
+  let current = text.trim();
+  let match = leadingMetadataWord.exec(current);
+  while (match) {
+    current = current.slice(match[0].length).trim();
+    match = leadingMetadataWord.exec(current);
+  }
+  match = trailingMetadataWord.exec(current);
+  while (match) {
+    current = current.slice(0, match.index).trim();
+    match = trailingMetadataWord.exec(current);
+  }
+  return current;
+}
+
+function findCompactSplit(
+  text: string,
+  predicate: (left: string, rest: string) => boolean,
+): { left: string; rest: string } | undefined {
+  for (let i = 1; i < text.length - 1; i += 1) {
+    if (!isCompactSep(text[i]) || (isDigitChar(text[i - 1]) && isDigitChar(text[i + 1]))) {
+      continue;
+    }
+    const left = text.slice(0, i).trim();
+    const rest = trimEdgeSeparators(text.slice(i + 1));
+    if (predicate(left, rest)) {
+      return { left, rest };
+    }
+  }
+  return undefined;
 }
 
 function stripLeadingCompactMetadata(segment: string): string {
   let current = trimEdgeSeparators(segment);
-  for (let i = 1; i < current.length - 1; i += 1) {
-    const ch = current[i];
-    if (ch !== '/' && ch !== '-') {
-      continue;
-    }
-    if (isDigitChar(current[i - 1]) && isDigitChar(current[i + 1])) {
-      continue;
-    }
-    const left = current.slice(0, i).trim();
-    if (ignorableMetadataSegment.test(left)) {
-      current = trimEdgeSeparators(current.slice(i + 1));
-      i = 0;
-    }
+  let split = findCompactSplit(current, (left) => ignorableMetadataSegment.test(left));
+  while (split) {
+    current = split.rest;
+    split = findCompactSplit(current, (left) => ignorableMetadataSegment.test(left));
   }
   return current;
+}
+
+function cleanSegmentEdges(segment: string): string {
+  return stripOuterMetadataWords(stripLeadingCompactMetadata(segment));
+}
+
+function isIgnorableMetadataSegment(segment: string): boolean {
+  const withoutWords = cleanSegmentEdges(segment);
+  return !withoutWords || ignorableMetadataSegment.test(withoutWords);
 }
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
@@ -117,20 +178,11 @@ function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
 }
 
 function splitNonPrefixCompact(segment: string): string {
-  for (let i = 1; i < segment.length - 1; i += 1) {
-    const ch = segment[i];
-    if (ch !== '/' && ch !== '-') {
-      continue;
-    }
-    if (isDigitChar(segment[i - 1]) && isDigitChar(segment[i + 1])) {
-      continue;
-    }
-    const left = segment.slice(0, i).trim();
-    if (left && (roleEndingHint.test(left) || hasNonSoftwarePrimaryRole(left))) {
-      return left;
-    }
-  }
-  return segment;
+  const split = findCompactSplit(segment, (left) => {
+    const cleaned = stripOuterMetadataWords(left);
+    return Boolean(cleaned && (roleEndingHint.test(cleaned) || hasNonSoftwarePrimaryRole(cleaned)));
+  });
+  return split ? stripOuterMetadataWords(split.left) : segment;
 }
 
 function stripParentheticals(text: string): string {
@@ -157,36 +209,42 @@ function hasRoleSegmentHint(part: string): boolean {
 }
 
 function splitLeadingPrefixCompact(segment: string): { prefix: string; rest: string } | undefined {
-  const cleaned = stripLeadingCompactMetadata(segment);
-  for (let i = 1; i < cleaned.length - 1; i += 1) {
-    const ch = cleaned[i];
-    if (ch !== '/' && ch !== '-') {
-      continue;
+  const split = findCompactSplit(stripLeadingCompactMetadata(segment), (left, rest) =>
+    Boolean(rest && standalonePrefix.test(stripOuterMetadataWords(left))),
+  );
+  return split ? { prefix: stripOuterMetadataWords(split.left), rest: split.rest } : undefined;
+}
+
+function extractStandalonePrefix(segment: string): string | undefined {
+  let current = cleanSegmentEdges(segment);
+  if (!current || standalonePrefix.test(current)) {
+    return current || undefined;
+  }
+  let split = splitLeadingPrefixCompact(current);
+  while (split) {
+    const effectivePrefix = split.prefix;
+    current = cleanSegmentEdges(split.rest);
+    if (!current || isIgnorableMetadataSegment(current)) {
+      return effectivePrefix;
     }
-    if (isDigitChar(cleaned[i - 1]) && isDigitChar(cleaned[i + 1])) {
-      continue;
+    if (standalonePrefix.test(current)) {
+      return current;
     }
-    const left = cleaned.slice(0, i).trim();
-    if (standalonePrefix.test(left)) {
-      const rest = trimEdgeSeparators(cleaned.slice(i + 1));
-      if (rest) {
-        return { prefix: left, rest };
-      }
-    }
+    split = splitLeadingPrefixCompact(current);
   }
   return undefined;
 }
 
 function combinePrefixWithRight(prefix: string, right: string): string {
   let effectivePrefix = prefix;
-  let current = stripLeadingCompactMetadata(right);
+  let current = cleanSegmentEdges(right);
   let nextSplit = current ? splitLeadingPrefixCompact(current) : undefined;
   while (nextSplit) {
     effectivePrefix = nextSplit.prefix;
-    current = stripLeadingCompactMetadata(nextSplit.rest);
+    current = cleanSegmentEdges(nextSplit.rest);
     nextSplit = current ? splitLeadingPrefixCompact(current) : undefined;
   }
-  if (!current) {
+  if (!current || isIgnorableMetadataSegment(current)) {
     return effectivePrefix;
   }
   const compact = splitNonPrefixCompact(current);
@@ -198,28 +256,26 @@ function matchCompactPrefix(segment: string): string | undefined {
   return split ? combinePrefixWithRight(split.prefix, split.rest) : undefined;
 }
 
+function specialtyKindOf(text: string): 'explicit' | 'domain' | undefined {
+  if (explicitSoftwareSpecialty.test(text)) {
+    return 'explicit';
+  }
+  return domainSensitiveSpecialty.test(text) ? 'domain' : undefined;
+}
+
 function matchSpecialtyRole(candidate: string): 'explicit' | 'domain' | undefined {
-  let rest = candidate.replace(trailingLevelSuffix, '').trim();
+  let rest = stripOuterMetadataWords(candidate);
   let match = leadingStandalonePrefix.exec(rest);
   while (match) {
     rest = rest.slice(match[0].length);
-    if (explicitSoftwareSpecialty.test(rest)) {
-      return 'explicit';
-    }
-    if (domainSensitiveSpecialty.test(rest)) {
-      return 'domain';
+    const kind = specialtyKindOf(rest);
+    if (kind) {
+      return kind;
     }
     match = leadingStandalonePrefix.exec(rest);
   }
   const suffixMatch = trailingRoleSuffix.exec(rest);
-  if (!suffixMatch) {
-    return undefined;
-  }
-  const core = rest.slice(0, suffixMatch.index).trim();
-  if (explicitSoftwareSpecialty.test(core)) {
-    return 'explicit';
-  }
-  return domainSensitiveSpecialty.test(core) ? 'domain' : undefined;
+  return suffixMatch ? specialtyKindOf(rest.slice(0, suffixMatch.index).trim()) : undefined;
 }
 
 function extractRoleMatch(
@@ -234,22 +290,24 @@ function extractRoleMatch(
     (part) =>
       hasRoleSegmentHint(part) ||
       hasNonSoftwarePrimaryRole(part) ||
-      standalonePrefix.test(part) ||
+      Boolean(extractStandalonePrefix(part)) ||
       Boolean(matchCompactPrefix(part)),
   );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
     return { role: segments[0] ?? '', kind: 'none' };
   }
-  if (standalonePrefix.test(segment)) {
-    let effectivePrefix = segment;
+  const segmentPrefix = extractStandalonePrefix(segment);
+  if (segmentPrefix) {
+    let effectivePrefix = segmentPrefix;
     for (let j = index + 1; j < segments.length; j += 1) {
       const nextSegment = segments[j];
-      if (ignorableMetadataSegment.test(nextSegment)) {
+      if (isIgnorableMetadataSegment(nextSegment)) {
         continue;
       }
-      if (standalonePrefix.test(nextSegment)) {
-        effectivePrefix = nextSegment;
+      const nextPrefix = extractStandalonePrefix(nextSegment);
+      if (nextPrefix) {
+        effectivePrefix = nextPrefix;
         continue;
       }
       return {
