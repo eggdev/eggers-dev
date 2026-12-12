@@ -5,7 +5,7 @@
  */
 
 const explicitSoftwareTitle =
-  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|software (?:engineering|development) (?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer(?:ing)?|developer|architect|programmer|lead|intern|manager|director)|(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|intern|fellow|apprentice|co-?op|manager|director|head|vp|founding|associate|distinguished) (?:front[- ]?end|back[- ]?end|full[- ]?stack)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer(?:ing)?|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer (?:experience|relations|advocate|tools)|release engineer|build engineer)\b/iu;
+  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|software (?:engineering|development) (?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?)(?: (?:of|in))? (?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer(?:ing)?|developer|architect|programmer|lead|intern|manager|director)|(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|intern|fellow|apprentice|co-?op|manager|director|head|vp|founding|associate|distinguished) (?:front[- ]?end|back[- ]?end|full[- ]?stack)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer(?:ing)?|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer advocate|developer (?:experience|relations|tools) (?:engineer(?:ing)?|developer|architect|lead|manager|director|intern)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? developer (?:experience|relations|tools)|release engineer|build engineer)\b/iu;
 
 const domainSensitiveEngineeringTitle =
   /\b(?:platform engineer|infrastructure engineer|systems? (?:engineer|developer|programmer)|security engineer|embedded (?:engineer|systems)|founding (?:engineer|developer)|qa (?:automation )?engineer|test (?:automation )?engineer|engineering (?:manager|director|lead)|(?:director|vp|vice president|svp|evp|head|manager)(?: of)? engineering|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:platform|infrastructure|systems?|security|qa|test|embedded) engineering|tech(?:nical)? lead)\b/iu;
@@ -30,6 +30,9 @@ const nonSweDept =
 
 const genericEngineer = /\b(?:engineer|developer|programmer|architect|swe)\b/iu;
 
+const developerTeamNoun =
+  /\bdeveloper (?:tools|experience|relations|marketing|ecosystem|community|education|portal|platform|enablement|operations|programs?)\b/giu;
+
 const roleSegmentHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
 
@@ -37,10 +40,10 @@ const roleEndingHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
 
 const standalonePrefix =
-  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
+  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
 
 const compactPrefix =
-  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)[/-](.+)$/iu;
+  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)[/-](.+)$/iu;
 
 const genericSeniorEngineer =
   /\b(?:senior|sr\.?|staff|principal|founding|lead|associate) engineer\b/iu;
@@ -74,36 +77,44 @@ function stripParentheticals(text: string): string {
   return result.trim().replaceAll(/\s+/gu, ' ');
 }
 
+function hasGenericEngineerRole(text: string): boolean {
+  return genericEngineer.test(text.replaceAll(developerTeamNoun, ''));
+}
+
+function hasRoleSegmentHint(part: string): boolean {
+  return roleSegmentHint.test(part.replaceAll(developerTeamNoun, ''));
+}
+
 function extractRoleMatch(
   text: string,
   splitParens: boolean,
-): { role: string; fromStandalonePrefix: boolean } {
+): { role: string; kind: 'none' | 'prefix' | 'role' } {
   const segments = text
     .split(splitParens ? /[,|–—()]| - | \/ /u : /[,|–—]| - | \/ /u)
     .map((part) => part.trim())
     .filter(Boolean);
   const index = segments.findIndex(
-    (part) => roleSegmentHint.test(part) || standalonePrefix.test(part) || compactPrefix.test(part),
+    (part) => hasRoleSegmentHint(part) || standalonePrefix.test(part) || compactPrefix.test(part),
   );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
-    return { role: text, fromStandalonePrefix: false };
+    return { role: text, kind: 'none' };
   }
   if (standalonePrefix.test(segment)) {
     const nextSegment = segments[index + 1];
     return {
       role: nextSegment ? `${segment} ${nextSegment}` : segment,
-      fromStandalonePrefix: true,
+      kind: 'prefix',
     };
   }
   const compactMatch = compactPrefix.exec(segment);
   if (compactMatch?.[1] && compactMatch[2]) {
     return {
       role: `${compactMatch[1]} ${compactMatch[2].trim()}`,
-      fromStandalonePrefix: false,
+      kind: 'role',
     };
   }
-  return { role: splitNonPrefixCompact(segment), fromStandalonePrefix: false };
+  return { role: splitNonPrefixCompact(segment), kind: 'role' };
 }
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
@@ -119,7 +130,7 @@ function isRecognizedRole(candidate: string): boolean {
     hasNonSoftwarePrimaryRole(candidate) ||
     explicitSoftwareTitle.test(candidate) ||
     domainSensitiveEngineeringTitle.test(candidate) ||
-    genericEngineer.test(candidate)
+    hasGenericEngineerRole(candidate)
   );
 }
 
@@ -129,7 +140,7 @@ function primaryRoleOf(cleanTitle: string): string {
     return extractRoleMatch(cleanTitle, true).role;
   }
   const match = extractRoleMatch(withoutParens, false);
-  if (!match.fromStandalonePrefix || isRecognizedRole(match.role)) {
+  if (match.kind === 'role' || (match.kind === 'prefix' && isRecognizedRole(match.role))) {
     return match.role;
   }
   return extractRoleMatch(cleanTitle, true).role;
@@ -165,7 +176,7 @@ export function isSoftwareRole(title: string, department = ''): boolean {
   }
   if (
     hasNonSoftwareQualifier(cleanTitle) ||
-    !genericEngineer.test(primaryRole) ||
+    !hasGenericEngineerRole(primaryRole) ||
     conflictingDept
   ) {
     return false;
