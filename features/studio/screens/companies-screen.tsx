@@ -34,6 +34,7 @@ import { Text } from '@repo/design-system/ui/text';
 import { boardIndexId, boardIndexRecord, indexDirectory } from '@repo/jobs/contract/board-index';
 import type { BoardIndex } from '@repo/jobs/contract/board-index';
 import type { BoardOpeningSearchResult } from '@repo/jobs/contract/board-search';
+import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
 import { fitRecord, jobRecord } from '@repo/jobs/contract/jobs';
 import { useStudioCompanies } from '@repo/jobs/ui/studio-companies';
 import { useDisplayClock } from '@repo/sync/ui/clock';
@@ -121,6 +122,7 @@ export function CompaniesScreen({
   const allJobs = useRecords(jobRecord);
   const allFits = useRecords(fitRecord);
   const boardIndex = useRecords(boardIndexRecord).find((row) => row.id === boardIndexId);
+  const boardSummaries = useRecords(boardSummaryRecord);
   const {
     run: runDirectoryIndex,
     pending: startingIndex,
@@ -137,6 +139,7 @@ export function CompaniesScreen({
     initialView,
     pageSize,
     boardIndex,
+    boardSummaries,
     liveReadSeq: loader.liveReadSeq,
     searchBoardOpenings,
     searchBoardCompanies,

@@ -265,3 +265,22 @@ export function enabledBoardIndexOrganizations(db: DrizzleDatabase) {
     .where(and(eq(jobsBoardIndex.id, boardIndexId), eq(jobsBoardIndex.enabled, true)))
     .pipe(Effect.map((rows) => rows.map((row) => row.organizationId)));
 }
+
+/** Recomputes aggregate counts on `jobs_board_index` when directory indexing has been initialized. */
+export function refreshBoardIndex(db: DrizzleDatabase, organizationId: string, at: Date) {
+  return Effect.gen(function* () {
+    const currentIndex = yield* findBoardIndex(db, organizationId);
+    if (!currentIndex) {
+      return null;
+    }
+    const counts = yield* boardIndexCounts(db, organizationId, at.getTime());
+    const savedIndex = yield* saveBoardIndex(db, {
+      ...currentIndex,
+      indexedBoards: counts.indexedBoards,
+      totalOpenings: counts.totalOpenings,
+      sweOpenings: counts.sweOpenings,
+      updatedAt: at,
+    });
+    return boardIndexChange(savedIndex);
+  });
+}

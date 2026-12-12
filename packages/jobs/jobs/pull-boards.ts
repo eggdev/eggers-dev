@@ -8,16 +8,14 @@ import { partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import {
-  boardIndexChange,
-  boardIndexCounts,
   dedupeActiveOpenings,
-  findBoardIndex,
+  refreshBoardIndex,
   replaceBoardOpenings,
-  saveBoardIndex,
 } from '@repo/jobs/repo/board-openings';
 import {
   boardSummaryChange,
   boardSummaryToRow,
+  nextBoardReadMillis,
   saveBoardSummary,
 } from '@repo/jobs/repo/board-summaries';
 import {
@@ -82,6 +80,7 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
       problem: 'unreadable',
       detail: 'The link is not a job board.',
     });
+    const startedAt = new Date(yield* nextBoardReadMillis(db));
     const read = yield* (board ? boards.readBoard(board) : Effect.fail(notBoard)).pipe(
       Effect.result,
     );
@@ -93,7 +92,7 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
       yield* saveProblem(company, `${key}:0`, problem.problem);
       return;
     }
-    const readAt = yield* now;
+    const readAt = startedAt;
     const activePostings = dedupeActiveOpenings(read.success, readAt.getTime());
     const parts = yield* partsOfRead(db, company, board, read.success, preferences, readAt);
     const boardUrl = boardUrlOf(board);
@@ -128,17 +127,9 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
               now: readAt.getTime(),
             });
             next.push(boardSummaryChange(summaryRow));
-            const currentIndex = yield* findBoardIndex(tx, current.organizationId);
-            if (currentIndex) {
-              const counts = yield* boardIndexCounts(tx, current.organizationId, readAt.getTime());
-              const savedIndex = yield* saveBoardIndex(tx, {
-                ...currentIndex,
-                indexedBoards: counts.indexedBoards,
-                totalOpenings: counts.totalOpenings,
-                sweOpenings: counts.sweOpenings,
-                updatedAt: readAt,
-              });
-              next.push(boardIndexChange(savedIndex));
+            const indexChange = yield* refreshBoardIndex(tx, current.organizationId, readAt);
+            if (indexChange) {
+              next.push(indexChange);
             }
           }
           return next;

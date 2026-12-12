@@ -9,16 +9,14 @@ import { readPublicResume } from '@repo/jobs/contract/public-resume';
 import { generalResumeId } from '@repo/jobs/contract/resume';
 import { publicResumeOf, publicResumeSourcesOf } from '@repo/jobs/contract/resume-publication';
 import {
-  boardIndexChange,
-  boardIndexCounts,
   dedupeActiveOpenings,
-  findBoardIndex,
+  refreshBoardIndex,
   replaceBoardOpenings,
-  saveBoardIndex,
 } from '@repo/jobs/repo/board-openings';
 import {
   boardSummaryChange,
   boardSummaryToRow,
+  nextBoardReadMillis,
   saveBoardSummary,
 } from '@repo/jobs/repo/board-summaries';
 import { companiesOf as watchedCompaniesOf } from '@repo/jobs/repo/jobs';
@@ -46,13 +44,15 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
         { status: 400, headers },
       );
     }
+    const db = yield* Database;
     const boards = yield* JobBoards;
     const directoryBoards = yield* DirectoryBoards;
     const dirMeta = directoryMetaByBoardId(directoryBoards).get(boardSummaryKeyOf(board));
     return yield* Effect.gen(function* () {
+      const startedAt = yield* nextBoardReadMillis(db);
       const postings = yield* boards.readBoard(board);
-      const now = yield* Clock.currentTimeMillis;
-      const checkedAt = new Date(now).toISOString();
+      const now = Math.max(yield* Clock.currentTimeMillis, startedAt);
+      const checkedAt = new Date(startedAt).toISOString();
       const activePostings = dedupeActiveOpenings(postings, now);
       const summary = summarizeOpenings(
         boardSummaryKeyOf(board),
@@ -63,7 +63,7 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
       );
       yield* commitAsSystem(
         actor.organizationId,
-        `jobs/board-summary:${summary.id}:${now}:${summary.totalOpenings}:${summary.sweOpenings}:${summary.newestPostedAt}`,
+        `jobs/board-summary:${summary.id}:${startedAt}:${summary.totalOpenings}:${summary.sweOpenings}:${summary.newestPostedAt}`,
         (tx) =>
           Effect.gen(function* () {
             const row = yield* saveBoardSummary(
@@ -84,21 +84,13 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
               boardUrl: url,
               companyName: dirMeta?.company || watchedName || board.name,
               openings: activePostings,
-              checkedAt: new Date(now),
+              checkedAt: new Date(startedAt),
               now,
             });
             const changes = [boardSummaryChange(row)];
-            const currentIndex = yield* findBoardIndex(tx, actor.organizationId);
-            if (currentIndex) {
-              const counts = yield* boardIndexCounts(tx, actor.organizationId, now);
-              const savedIndex = yield* saveBoardIndex(tx, {
-                ...currentIndex,
-                indexedBoards: counts.indexedBoards,
-                totalOpenings: counts.totalOpenings,
-                sweOpenings: counts.sweOpenings,
-                updatedAt: new Date(now),
-              });
-              changes.push(boardIndexChange(savedIndex));
+            const indexChange = yield* refreshBoardIndex(tx, actor.organizationId, new Date(now));
+            if (indexChange) {
+              changes.push(indexChange);
             }
             return changes;
           }),

@@ -69,7 +69,7 @@ export function CompaniesToolbar({
           let count: string | undefined;
           if (item.id === 'companies') {
             count = companyCount.toLocaleString('en-US');
-          } else if (jobsCount !== null && jobsCount > 0) {
+          } else if (jobsCount !== null) {
             count = jobsCount.toLocaleString('en-US');
           }
           return (

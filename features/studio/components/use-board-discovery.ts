@@ -22,6 +22,7 @@ import type {
   BoardSearchQuery,
   OpeningSortColumn,
 } from '@repo/jobs/contract/board-search';
+import type { BoardSummary } from '@repo/jobs/contract/board-summaries';
 import { useCallback, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 
 export type BoardCompaniesSearcher = (
@@ -81,8 +82,38 @@ function hasOpeningFilter(filters: CompanyFilters, debouncedQuery: string): bool
   );
 }
 
-function formatIndexVersion(boardIndex: BoardIndex | undefined, liveReadSeq: number): string {
-  return `${boardIndex?.indexedBoards ?? 0}|${boardIndex?.totalOpenings ?? 0}|${boardIndex?.lastRunAt ?? ''}|${liveReadSeq}`;
+function hashText(text: string): number {
+  let hash = 2_166_136_261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.codePointAt(i) ?? 0;
+    hash = Math.imul(hash, 16_777_619);
+  }
+  return hash >>> 0;
+}
+
+function summariesVersionOf(summaries: ReadonlyArray<BoardSummary>): string {
+  let maxCheckedAt = '';
+  let xor = 0;
+  let sum = 0;
+  for (const item of summaries) {
+    if (item.checkedAt > maxCheckedAt) {
+      maxCheckedAt = item.checkedAt;
+    }
+    const sig = hashText(
+      `${item.id}\t${item.checkedAt}\t${item.totalOpenings}\t${item.sweOpenings}\t${item.newestPostedAt}`,
+    );
+    xor ^= sig;
+    sum = (sum + sig) >>> 0;
+  }
+  return `${summaries.length}:${maxCheckedAt}:${xor.toString(36)}:${sum.toString(36)}`;
+}
+
+function formatIndexVersion(
+  boardIndex: BoardIndex | undefined,
+  summariesVersion: string,
+  liveReadSeq: number,
+): string {
+  return `${boardIndex?.indexedBoards ?? 0}|${boardIndex?.totalOpenings ?? 0}|${boardIndex?.sweOpenings ?? 0}|${boardIndex?.lastRunAt ?? ''}|${summariesVersion}|${liveReadSeq}`;
 }
 
 function stableCompanySearch(
@@ -121,6 +152,7 @@ export function useBoardDiscovery({
   initialView,
   pageSize,
   boardIndex,
+  boardSummaries = [],
   liveReadSeq,
   searchBoardOpenings,
   searchBoardCompanies,
@@ -128,6 +160,7 @@ export function useBoardDiscovery({
   readonly initialView: DiscoveryView;
   readonly pageSize: number;
   readonly boardIndex?: BoardIndex;
+  readonly boardSummaries?: ReadonlyArray<BoardSummary>;
   readonly liveReadSeq: number;
   readonly searchBoardOpenings?: BoardOpeningsSearcher;
   readonly searchBoardCompanies?: BoardCompaniesSearcher;
@@ -218,7 +251,8 @@ export function useBoardDiscovery({
   const openingsQueryKey = searchParamsOf(openingsQuery).toString();
   const companiesEnabled = view === 'companies' && Boolean(searchBoardCompanies) && hasOpeningQuery;
   const openingsEnabled = view === 'jobs' && Boolean(searchBoardOpenings);
-  const indexVersion = formatIndexVersion(boardIndex, liveReadSeq);
+  const summariesVersion = useMemo(() => summariesVersionOf(boardSummaries), [boardSummaries]);
+  const indexVersion = formatIndexVersion(boardIndex, summariesVersion, liveReadSeq);
 
   const runCompaniesSearch = useMemo(
     () =>

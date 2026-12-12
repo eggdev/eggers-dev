@@ -59,15 +59,15 @@ export function CompaniesIndexBar({
 
   let summary: string;
   if (indexing) {
-    summary = `Indexing live boards… ${indexedBoards.toLocaleString('en-US')} / ${totalBoards.toLocaleString('en-US')} boards · ${totalOpenings.toLocaleString('en-US')} open roles (${sweOpenings.toLocaleString('en-US')} SWE)`;
+    summary = `Indexing… ${indexedBoards.toLocaleString('en-US')} / ${totalBoards.toLocaleString('en-US')} boards · ${totalOpenings.toLocaleString('en-US')} roles (${sweOpenings.toLocaleString('en-US')} SWE)`;
   } else if (indexedBoards === 0) {
-    summary = `0 of ${totalBoards.toLocaleString('en-US')} live ATS boards indexed — index boards to search and filter open roles across every company.`;
+    summary = `0 / ${totalBoards.toLocaleString('en-US')} boards indexed · Index live boards to search open roles`;
   } else {
     summary = `${indexedBoards.toLocaleString('en-US')} / ${totalBoards.toLocaleString('en-US')} boards indexed · ${totalOpenings.toLocaleString('en-US')} open roles (${sweOpenings.toLocaleString('en-US')} SWE)${updated}`;
   }
 
   return (
-    <View className="flex-row flex-wrap items-center justify-between gap-3 rounded-surface border border-line bg-surface px-4 py-3">
+    <View className="min-h-16 flex-row flex-wrap items-center justify-between gap-3 rounded-surface border border-line bg-surface px-4 py-3">
       <View className="min-w-0 flex-1 gap-0.5">
         <Text variant="caption" className="text-pretty tabular-nums">
           {summary}

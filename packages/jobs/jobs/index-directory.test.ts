@@ -5,14 +5,15 @@ import { directoryIndexLimits } from '@repo/jobs/contract/board-index';
 import { indexDirectoryBoards, indexDirectoryOften } from '@repo/jobs/jobs/index-directory';
 import { findBoardIndex, saveBoardIndex } from '@repo/jobs/repo/board-openings';
 import { queryBoardOpenings } from '@repo/jobs/repo/board-openings-search';
-import { directoryBoardsOf } from '@repo/jobs/service/directory-boards';
+import { bundledDirectoryBoards, directoryBoardsOf } from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
+import { JobBoards } from '@repo/jobs/service/job-boards';
 import { act, org, runOnce, stored } from '@repo/jobs/testing/discovery';
 import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
 import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
 import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
 import { Database } from '@repo/sync/service/database';
-import { Effect } from 'effect';
+import { Effect, Fiber, Layer } from 'effect';
 
 function inventedDirectory(greenhouseCount: number): ReadonlyArray<DirectoryBoard> {
   const companies = [
@@ -190,4 +191,135 @@ test('indexDirectory records no-answer problem when every board in a batch fails
     totalBoards: 1,
     problem: 'no-answer',
   });
+});
+
+function deferredSignal() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((_resolve) => {
+    resolve = _resolve;
+  });
+  return { promise, resolve };
+}
+
+test('two overlapping indexDirectory workers cannot regress a finished ~done cycle back to batch 1 cursor', async () => {
+  const boards = fakeBoards();
+  const companies = Array.from(
+    { length: 41 },
+    (_, i) =>
+      `Co ${String(i).padStart(2, '0')}\tco${String(i).padStart(2, '0')}.example\tboard\tgreenhouse\tco${String(i).padStart(2, '0')}\thttps://job-boards.greenhouse.io/co${String(i).padStart(2, '0')}`,
+  );
+  for (let i = 0; i < 41; i += 1) {
+    const slug = `co${String(i).padStart(2, '0')}`;
+    boards.answer(
+      `https://job-boards.greenhouse.io/${slug}`,
+      greenhouseJson(slug, [
+        { id: `${i}`, title: 'Software Engineer', place: 'Remote', html: '<p>SWE</p>' },
+      ]),
+    );
+  }
+  const directory = directoryBoardsOf(companies.join('\n'), '');
+  const workerAPaused = deferredSignal();
+  const releaseWorkerA = deferredSignal();
+  let co39Count = 0;
+
+  const raceBoards: typeof boards & { readonly layer: Layer.Layer<JobBoards> } = {
+    ...boards,
+    layer: Layer.unwrap(
+      Effect.gen(function* () {
+        const inner = yield* JobBoards;
+        return Layer.succeed(JobBoards)({
+          readBoard: (board, keep) => {
+            if (board.name === 'co39') {
+              co39Count += 1;
+              if (co39Count === 1) {
+                workerAPaused.resolve();
+                return Effect.promise(() => releaseWorkerA.promise).pipe(
+                  Effect.andThen(inner.readBoard(board, keep)),
+                );
+              }
+            }
+            return inner.readBoard(board, keep);
+          },
+          readPosting: inner.readPosting,
+        });
+      }).pipe(Effect.provide(boards.layer)),
+    ),
+  };
+
+  const outcome = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      const workerAFiber = yield* Effect.forkChild(runOnce(indexDirectoryBoards, 'worker-a'));
+      yield* Effect.promise(() => workerAPaused.promise);
+
+      // Worker B completes both batches while Worker A is paused at the end of batch 1.
+      yield* runOnce(indexDirectoryBoards, 'worker-b-1');
+      yield* runOnce(indexDirectoryBoards, 'worker-b-2');
+      const midRow = yield* findBoardIndex(db, org);
+
+      releaseWorkerA.resolve();
+      yield* Fiber.join(workerAFiber);
+
+      const finalRow = yield* findBoardIndex(db, org);
+      const readsBeforeIdle = totalReads(boards);
+      yield* runOnce(indexDirectoryBoards, 'post-race-idle');
+      const postRaceReads = totalReads(boards) - readsBeforeIdle;
+      return { midRow, finalRow, postRaceReads };
+    }).pipe(Effect.provide(JobsTest(raceBoards, undefined, { ...noSources(), directory }))),
+  );
+
+  expect(outcome.midRow).toMatchObject({ cursor: '~done', running: false, indexedBoards: 41 });
+  expect(outcome.finalRow).toMatchObject({
+    cursor: '~done',
+    running: false,
+    indexedBoards: 41,
+    problem: '',
+  });
+  expect(outcome.finalRow?.updatedAt.getTime()).toBe(outcome.midRow?.updatedAt.getTime());
+  expect(outcome.postRaceReads).toBe(0);
+}, 30_000);
+
+test('bundledDirectoryBoards includes Lever EU boards such as Quantinuum and indexes them', async () => {
+  const quantinuum = bundledDirectoryBoards.find((entry) => entry.company === 'Quantinuum');
+  expect(quantinuum).toMatchObject({
+    key: 'lever:eu:quantinuum',
+    board: { provider: 'lever', name: 'quantinuum', eu: true, postingId: '' },
+  });
+  if (!quantinuum) {
+    throw new Error('Expected Quantinuum in bundledDirectoryBoards.');
+  }
+  const boards = fakeBoards();
+  boards.answer(
+    'https://jobs.eu.lever.co/quantinuum',
+    leverJson('quantinuum', [
+      {
+        id: 'q-1',
+        title: 'Quantum Systems Software Engineer',
+        place: 'Cambridge, UK',
+        html: '<p>Quantum software</p>',
+      },
+    ]),
+  );
+
+  const searched = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      yield* runOnce(indexDirectoryBoards, 'lever-eu-run');
+      return yield* queryBoardOpenings(
+        db,
+        org,
+        { mode: 'openings', q: 'Quantum' },
+        [quantinuum],
+        Date.now(),
+      );
+    }).pipe(
+      Effect.provide(JobsTest(boards, undefined, { ...noSources(), directory: [quantinuum] })),
+    ),
+  );
+
+  expect(searched.openings.map((o) => [o.boardId, o.companyName, o.id])).toEqual([
+    ['lever:eu:quantinuum', 'Quantinuum', 'q-1'],
+  ]);
 });

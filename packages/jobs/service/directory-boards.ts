@@ -1,6 +1,8 @@
 import { boardSummaryKeyOf } from '@repo/jobs/contract/board-summaries';
+import { boardOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { companiesOf } from '@repo/jobs/contract/companies';
+import type { Company } from '@repo/jobs/contract/companies';
 import companiesText from '@repo/jobs/contract/companies.txt';
 import { companyMetadataMapOf } from '@repo/jobs/contract/company-metadata';
 import type { CompanySizeBand } from '@repo/jobs/contract/company-metadata';
@@ -28,6 +30,22 @@ function byKey(a: DirectoryBoard, b: DirectoryBoard) {
   return a.key < b.key ? -1 : 1;
 }
 
+function supportedBoardOf(company: Company): Board | undefined {
+  if (company.status === 'board') {
+    return {
+      provider: company.provider,
+      name: company.board,
+      eu: false,
+      postingId: '',
+    };
+  }
+  if (company.status === 'other-ats') {
+    const parsed = boardOf(company.url);
+    return parsed ? { ...parsed, postingId: '' } : undefined;
+  }
+  return undefined;
+}
+
 /** Parses `companies.txt` and `company-metadata.txt` into deduplicated, sorted ATS directory boards. */
 export function directoryBoardsOf(
   directoryText: string,
@@ -37,15 +55,10 @@ export function directoryBoardsOf(
   const seenKeys = new Set<string>();
   const items: Array<DirectoryBoard> = [];
   for (const company of companiesOf(directoryText)) {
-    if (company.status !== 'board') {
+    const board = supportedBoardOf(company);
+    if (!board) {
       continue;
     }
-    const board: Board = {
-      provider: company.provider,
-      name: company.board,
-      eu: false,
-      postingId: '',
-    };
     const key = boardSummaryKeyOf(board);
     if (seenKeys.has(key)) {
       continue;
@@ -56,7 +69,7 @@ export function directoryBoardsOf(
     items.push({
       key,
       board,
-      company: company.name.trim() || company.board,
+      company: company.name.trim() || board.name,
       domain,
       sizeBand: meta?.sizeBand ?? 'unknown',
       headquarters: meta?.headquarters ?? '',

@@ -10,10 +10,13 @@ import {
   boardOpeningSearchFields,
   searchBoardOpenings,
 } from '@repo/jobs/contract/board-search';
+import { boardUrlOf } from '@repo/jobs/contract/boards';
 import { jobRecord } from '@repo/jobs/contract/jobs';
 import { jobsClient } from '@repo/jobs/runtime/client';
 import { directoryBoardsOf } from '@repo/jobs/service/directory-boards';
+import { JobBoards } from '@repo/jobs/service/job-boards';
 import { JobBoardsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
+import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { matches } from '@repo/sync/contract/fields';
 import { createPool } from '@repo/sync/runtime/pool';
 import { engine } from '@repo/sync/runtime/transport';
@@ -169,7 +172,8 @@ test('indexDirectory command indexes directory boards over the sync socket witho
           target.searchParams.set('q', 'Security');
           const res = await fetch(target);
           expect(res.status).toBe(200);
-          return (await res.json()) as unknown;
+          const parsed: unknown = await res.json();
+          return parsed;
         });
         return {
           index: pool.get(boardIndexRecord, boardIndexId),
@@ -197,4 +201,108 @@ test('indexDirectory command indexes directory boards over the sync socket witho
   if (matches(boardOpeningSearchFields, outcome.searchBody)) {
     expect(outcome.searchBody.openings.map((o) => o.companyName)).toEqual(['Northwind']);
   }
+}, 20_000);
+
+function deferredSignal() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((_resolve) => {
+    resolve = _resolve;
+  });
+  return { promise, resolve };
+}
+
+test('overlapping board refreshes keep newer read-start response when older read resolves last', async () => {
+  const startedFirst = deferredSignal();
+  const releaseFirst = deferredSignal();
+  let calls = 0;
+
+  const racingBoards = Layer.succeed(JobBoards)({
+    readBoard: (board) => {
+      calls += 1;
+      const callIndex = calls;
+      if (callIndex === 1) {
+        startedFirst.resolve();
+        return Effect.promise(() => releaseFirst.promise).pipe(
+          Effect.as([
+            {
+              postingId: 'older-1',
+              title: 'Older Engineer',
+              place: 'Remote',
+              department: 'Engineering',
+              workplace: 'Remote',
+              remote: true,
+              postedAt: '2026-12-10T09:00:00Z',
+              closesAt: '',
+              pay: '',
+              posting: '',
+              employment: '',
+              url: `${boardUrlOf(board)}/jobs/older-1`,
+            },
+          ]),
+        );
+      }
+      return Effect.succeed([
+        {
+          postingId: 'newer-1',
+          title: 'Newer Engineer',
+          place: 'Remote',
+          department: 'Engineering',
+          workplace: 'Remote',
+          remote: true,
+          postedAt: '2026-12-11T09:00:00Z',
+          closesAt: '',
+          pay: '',
+          posting: '',
+          employment: '',
+          url: `${boardUrlOf(board)}/jobs/newer-1`,
+        },
+      ]);
+    },
+    readPosting: () => Effect.fail(new BoardUnread({ problem: 'gone', detail: 'unused' })),
+  });
+
+  const racingSources = Layer.merge(
+    JobBoardsTest(fakeBoards(), { ...noSources(), directory }),
+    racingBoards,
+  );
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const origin = (yield* syncUrl).replace('ws:', 'http:');
+      yield* Effect.promise(async () => {
+        const readUrl = new URL(readBoardOpenings.path, origin);
+        readUrl.searchParams.set('url', 'https://job-boards.greenhouse.io/fernwick');
+        const req1 = fetch(readUrl);
+        await startedFirst.promise;
+        const res2 = await fetch(readUrl);
+        expect(res2.status).toBe(200);
+        const body2: unknown = await res2.json();
+        const checkedAt2 =
+          typeof body2 === 'object' && body2 !== null && 'checkedAt' in body2
+            ? String(body2.checkedAt)
+            : '';
+
+        const searchUrl = new URL(searchBoardOpenings.path, origin);
+        searchUrl.searchParams.set('q', 'Engineer');
+        const midRes = await fetch(searchUrl);
+        const midSearch: unknown = await midRes.json();
+        expect(matches(boardOpeningSearchFields, midSearch)).toBe(true);
+        if (matches(boardOpeningSearchFields, midSearch)) {
+          expect(midSearch.openings.map((o) => o.title)).toEqual(['Newer Engineer']);
+        }
+
+        releaseFirst.resolve();
+        const res1 = await req1;
+        expect(res1.status).toBe(200);
+
+        const afterRes = await fetch(searchUrl);
+        const afterSearch: unknown = await afterRes.json();
+        expect(matches(boardOpeningSearchFields, afterSearch)).toBe(true);
+        if (matches(boardOpeningSearchFields, afterSearch)) {
+          expect(afterSearch.openings.map((o) => o.title)).toEqual(['Newer Engineer']);
+          expect(afterSearch.openings[0]?.checkedAt).toBe(checkedAt2);
+        }
+      });
+    }).pipe(Effect.provide(testServerWith(ActorsTest(), racingSources))),
+  );
 }, 20_000);

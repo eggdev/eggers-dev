@@ -17,6 +17,8 @@ export const indexedOpeningFields = {
   url: 'string',
   isSoftware: 'boolean',
   checkedAt: 'string',
+  uniqueName: 'boolean?',
+  uniqueUrl: 'boolean?',
 } as const;
 
 export const boardOpeningSearchFields = {

@@ -8,7 +8,8 @@ import type {
   IndexedOpening,
   OpeningSortColumn,
 } from '@repo/jobs/contract/board-search';
-import { boardIndexCounts } from '@repo/jobs/repo/board-openings';
+import { nameKeyOf } from '@repo/jobs/contract/dedupe';
+import { activeOpeningCondition, boardIndexCounts } from '@repo/jobs/repo/board-openings';
 import {
   boundedPageSize,
   buildOpeningWhere,
@@ -20,11 +21,82 @@ import { jobsBoardOpenings } from '@repo/jobs/repo/board-openings-schema';
 import type { BoardOpeningRow } from '@repo/jobs/repo/board-openings-schema';
 import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
+import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import { Effect } from 'effect';
 
-function rowToIndexedOpening(row: BoardOpeningRow): IndexedOpening {
+function resolveOpeningUniqueness(
+  db: DrizzleDatabase,
+  organizationId: string,
+  rows: ReadonlyArray<BoardOpeningRow>,
+  now: number,
+) {
+  return Effect.gen(function* () {
+    const nameCounts = new Map<string, number>();
+    const urlCounts = new Map<string, number>();
+    if (rows.length === 0) {
+      return { nameCounts, urlCounts };
+    }
+    const pageBoardIds = new Set(rows.map((row) => row.boardId));
+    const pageCompanyNorms = new Set(
+      rows.map((row) => nameKeyOf(row.companyName, 'role')).filter(Boolean),
+    );
+    const pageUrls = [...new Set(rows.map((row) => row.url).filter(Boolean))];
+    const activeBoards = yield* db
+      .selectDistinct({
+        boardId: jobsBoardOpenings.boardId,
+        companyName: jobsBoardOpenings.companyName,
+      })
+      .from(jobsBoardOpenings)
+      .where(activeOpeningCondition(organizationId, now));
+    const relevantBoardIds = activeBoards
+      .filter(
+        (entry) =>
+          pageBoardIds.has(entry.boardId) ||
+          pageCompanyNorms.has(nameKeyOf(entry.companyName, 'role')),
+      )
+      .map((entry) => entry.boardId);
+
+    const scopes: Array<SQL> = [];
+    if (relevantBoardIds.length > 0) {
+      scopes.push(inJson(jobsBoardOpenings.boardId, relevantBoardIds));
+    }
+    if (pageUrls.length > 0) {
+      scopes.push(inJson(jobsBoardOpenings.url, pageUrls));
+    }
+    if (scopes.length === 0) {
+      return { nameCounts, urlCounts };
+    }
+    const candidates = yield* db
+      .select({
+        companyName: jobsBoardOpenings.companyName,
+        title: jobsBoardOpenings.title,
+        url: jobsBoardOpenings.url,
+      })
+      .from(jobsBoardOpenings)
+      .where(and(activeOpeningCondition(organizationId, now), or(...scopes)));
+
+    for (const item of candidates) {
+      const nameKey = nameKeyOf(item.companyName, item.title);
+      if (nameKey) {
+        nameCounts.set(nameKey, (nameCounts.get(nameKey) ?? 0) + 1);
+      }
+      if (item.url) {
+        urlCounts.set(item.url, (urlCounts.get(item.url) ?? 0) + 1);
+      }
+    }
+    return { nameCounts, urlCounts };
+  });
+}
+
+function rowToIndexedOpening(
+  row: BoardOpeningRow,
+  nameCounts: ReadonlyMap<string, number>,
+  urlCounts: ReadonlyMap<string, number>,
+): IndexedOpening {
+  const nameKey = nameKeyOf(row.companyName, row.title);
   return {
     boardId: row.boardId,
     boardUrl: row.boardUrl,
@@ -39,6 +111,8 @@ function rowToIndexedOpening(row: BoardOpeningRow): IndexedOpening {
     url: row.url,
     isSoftware: row.isSoftware,
     checkedAt: row.checkedAt.toISOString(),
+    uniqueName: nameKey ? (nameCounts.get(nameKey) ?? 0) <= 1 : true,
+    uniqueUrl: row.url ? (urlCounts.get(row.url) ?? 0) <= 1 : true,
   };
 }
 
@@ -106,6 +180,12 @@ export function queryBoardOpenings(
 
     const rows =
       total === 0 ? [] : yield* selectOpeningPage(db, where, sort, dir, offset, pageSize);
+    const { nameCounts, urlCounts } = yield* resolveOpeningUniqueness(
+      db,
+      organizationId,
+      rows,
+      now,
+    );
 
     return {
       total,
@@ -115,7 +195,7 @@ export function queryBoardOpenings(
       indexedSweOpenings: indexTotals.sweOpenings,
       page,
       pageSize,
-      openings: rows.map(rowToIndexedOpening),
+      openings: rows.map((row) => rowToIndexedOpening(row, nameCounts, urlCounts)),
     };
   });
 }

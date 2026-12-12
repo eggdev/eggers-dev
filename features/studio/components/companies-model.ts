@@ -324,7 +324,7 @@ function resolveFilteredRow(
     readonly hasServerSearch: boolean;
   },
 ): CompanyTableRow | null {
-  if (!matchesLens(row, filters.lens, now)) {
+  if (filters.lens !== 'fresh' && !matchesLens(row, filters.lens, now)) {
     return null;
   }
   if (filters.size !== 'all' && row.sizeBand !== filters.size) {
@@ -341,6 +341,9 @@ function resolveFilteredRow(
       return null;
     }
     return withServerMatch(row, match);
+  }
+  if (filters.lens === 'fresh' && !matchesLens(row, 'fresh', now)) {
+    return null;
   }
   if (!matchesSummaryConstraints(row, filters, words, now)) {
     return null;

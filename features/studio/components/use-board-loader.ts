@@ -58,6 +58,57 @@ function boardTargetOf(
   return board;
 }
 
+const indexedBoardPageSize = 500;
+const maxIndexedBoardPages = 20;
+
+async function loadIndexedBoard(
+  boardId: string,
+  summary: NonNullable<CompanyTableRow['company']['summary']>,
+  searchBoardOpenings: BoardOpeningsSearcher,
+  signal: AbortSignal,
+): Promise<BoardOpenings | null> {
+  const first = await searchBoardOpenings(
+    { mode: 'openings', boardId, page: 0, pageSize: indexedBoardPageSize },
+    signal,
+  );
+  if (first.total === 0) {
+    return summary.totalOpenings === 0 ? toBoardOpenings(first, summary.checkedAt) : null;
+  }
+  if (first.openings.length === 0) {
+    return null;
+  }
+  const pageSize = Math.max(1, first.pageSize);
+  const pageCount = Math.ceil(first.total / pageSize);
+  if (pageCount > maxIndexedBoardPages) {
+    return null;
+  }
+  const byId = new Map(first.openings.map((item) => [item.id, item]));
+  const firstCheckedAt = first.openings[0]?.checkedAt || '';
+
+  for (let page = 1; page < pageCount; page += 1) {
+    const next = await searchBoardOpenings({ mode: 'openings', boardId, page, pageSize }, signal);
+    const nextCheckedAt = next.openings[0]?.checkedAt || '';
+    if (
+      next.total !== first.total ||
+      (firstCheckedAt && nextCheckedAt && nextCheckedAt !== firstCheckedAt)
+    ) {
+      return null;
+    }
+    for (const item of next.openings) {
+      byId.set(item.id, item);
+    }
+    if (next.openings.length === 0) {
+      break;
+    }
+  }
+
+  if (byId.size < first.total) {
+    return null;
+  }
+  const openings = [...byId.values()];
+  return toBoardOpenings({ ...first, total: openings.length, openings }, summary.checkedAt);
+}
+
 /**
  * Manages per-company drawer reads for `CompaniesScreen`, serving indexed boards instantaneously
  * from SQLite when available and falling back to live ATS fetches when unindexed or refreshing.
@@ -117,12 +168,14 @@ export function useBoardLoader({
     force: boolean,
   ): Promise<BoardOpenings> {
     if (!force && row.company.summary && row.boardId && searchBoardOpenings) {
-      const indexed = await searchBoardOpenings(
-        { mode: 'openings', boardId: row.boardId, pageSize: 500 },
+      const indexed = await loadIndexedBoard(
+        row.boardId,
+        row.company.summary,
+        searchBoardOpenings,
         signal,
       );
-      if (indexed.openings.length > 0 || row.company.summary.totalOpenings === 0) {
-        return toBoardOpenings(indexed, row.company.summary.checkedAt);
+      if (indexed) {
+        return indexed;
       }
     }
     if (!readBoardOpenings) {

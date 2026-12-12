@@ -17,6 +17,7 @@ import type { BoardIndexRow } from '@repo/jobs/repo/board-openings-schema';
 import {
   boardSummaryChange,
   boardSummaryToRow,
+  nextBoardReadMillis,
   saveBoardSummary,
 } from '@repo/jobs/repo/board-summaries';
 import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
@@ -58,8 +59,10 @@ function politely<A, E, R>(
 
 function readOneDirectoryBoard(organizationId: string, item: DirectoryBoard, commitKey: string) {
   return Effect.gen(function* () {
+    const db = yield* Database;
     const boards = yield* JobBoards;
     const heads: Array<PostingHead> = [];
+    const at = new Date(yield* nextBoardReadMillis(db));
     // Indexer skips full HTML body decoding by rejecting every posting in the `keep` callback.
     const read = yield* boards
       .readBoard(item.board, (head) => {
@@ -70,7 +73,6 @@ function readOneDirectoryBoard(organizationId: string, item: DirectoryBoard, com
     if (read._tag === 'Failure') {
       return false;
     }
-    const at = yield* now;
     const boardUrl = boardUrlOf(item.board);
     const activeHeads = dedupeActiveOpenings(heads, at.getTime());
     const summary = summarizeOpenings(
@@ -114,8 +116,13 @@ function settleIdleRun(
 ) {
   return commitAsSystem(organizationId, `jobs/index-dir:${runId}:settle`, (tx) =>
     Effect.gen(function* () {
-      const current = (yield* findBoardIndex(tx, organizationId)) ?? stored;
-      if (!current.running) {
+      const current = yield* findBoardIndex(tx, organizationId);
+      if (
+        !current ||
+        !current.running ||
+        current.cursor !== doneCursor ||
+        current.cycleStartedAt?.getTime() !== stored.cycleStartedAt?.getTime()
+      ) {
         return [];
       }
       const counts = yield* boardIndexCounts(tx, organizationId, at.getTime());
@@ -133,10 +140,29 @@ function settleIdleRun(
   );
 }
 
+function countsDiffer(
+  existing: BoardIndexRow,
+  counts: {
+    readonly indexedBoards: number;
+    readonly totalOpenings: number;
+    readonly sweOpenings: number;
+  },
+  totalBoards: number,
+) {
+  return (
+    existing.indexedBoards !== counts.indexedBoards ||
+    existing.totalOpenings !== counts.totalOpenings ||
+    existing.sweOpenings !== counts.sweOpenings ||
+    existing.totalBoards !== totalBoards
+  );
+}
+
 function commitBatchState(params: {
   readonly organizationId: string;
   readonly runId: string;
   readonly totalBoards: number;
+  readonly expectedCursor: string | null;
+  readonly expectedCycleStartedAtMs: number | null;
   readonly lastKey: string | undefined;
   readonly done: boolean;
   readonly cycleStartedAt: Date;
@@ -144,12 +170,36 @@ function commitBatchState(params: {
 }) {
   return commitAsSystem(params.organizationId, `jobs/index-dir:${params.runId}:state`, (tx) =>
     Effect.gen(function* () {
-      const outbox = yield* Outbox;
+      const existing = yield* findBoardIndex(tx, params.organizationId);
+      if (existing && !existing.enabled) {
+        return [];
+      }
       const afterAt = yield* now;
       const counts = yield* boardIndexCounts(tx, params.organizationId, afterAt.getTime());
+      const currentCursor = existing ? existing.cursor : null;
+      const currentCycleMs = existing?.cycleStartedAt ? existing.cycleStartedAt.getTime() : null;
+      const matchesPredecessor =
+        currentCursor === params.expectedCursor &&
+        currentCycleMs === params.expectedCycleStartedAtMs;
+
+      if (!matchesPredecessor) {
+        if (!existing || !countsDiffer(existing, counts, params.totalBoards)) {
+          return [];
+        }
+        const refreshed = yield* saveBoardIndex(tx, {
+          ...existing,
+          indexedBoards: counts.indexedBoards,
+          totalBoards: params.totalBoards,
+          totalOpenings: counts.totalOpenings,
+          sweOpenings: counts.sweOpenings,
+          updatedAt: afterAt,
+        });
+        return [boardIndexChange(refreshed)];
+      }
+
+      const outbox = yield* Outbox;
       const current =
-        (yield* findBoardIndex(tx, params.organizationId)) ??
-        blankBoardIndexRow(params.organizationId, params.totalBoards, afterAt);
+        existing ?? blankBoardIndexRow(params.organizationId, params.totalBoards, afterAt);
       const saved = yield* saveBoardIndex(tx, {
         ...current,
         running: !params.done,
@@ -191,6 +241,19 @@ function isCycleDue(stored: BoardIndexRow | undefined, force: boolean, at: Date)
   );
 }
 
+function nextCycleStartMs(
+  cycleDue: boolean,
+  at: Date,
+  expectedCycleStartedAtMs: number | null,
+): number {
+  if (!cycleDue) {
+    return expectedCycleStartedAtMs ?? at.getTime();
+  }
+  return expectedCycleStartedAtMs === null
+    ? at.getTime()
+    : Math.max(at.getTime(), expectedCycleStartedAtMs + 1);
+}
+
 function indexOrganization(organizationId: string, force: boolean, runId: string) {
   return Effect.gen(function* () {
     const db = yield* Database;
@@ -209,8 +272,12 @@ function indexOrganization(organizationId: string, force: boolean, runId: string
       return;
     }
 
+    const expectedCursor: string | null = stored ? stored.cursor : null;
+    const expectedCycleStartedAtMs: number | null = stored?.cycleStartedAt
+      ? stored.cycleStartedAt.getTime()
+      : null;
     const effectiveCursor = cycleDue ? '' : (stored?.cursor ?? '');
-    const cycleStartedAt = cycleDue ? at : (stored?.cycleStartedAt ?? at);
+    const cycleStartedAt = new Date(nextCycleStartMs(cycleDue, at, expectedCycleStartedAtMs));
     const batch = directory
       .filter((item) => item.key > effectiveCursor)
       .slice(0, directoryIndexLimits.boardsPerRun);
@@ -227,6 +294,8 @@ function indexOrganization(organizationId: string, force: boolean, runId: string
       organizationId,
       runId,
       totalBoards: directory.length,
+      expectedCursor,
+      expectedCycleStartedAtMs,
       lastKey: last?.key,
       done,
       cycleStartedAt,

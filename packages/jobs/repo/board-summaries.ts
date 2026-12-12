@@ -6,7 +6,7 @@ import type { BoardSummaryRow } from '@repo/jobs/repo/schema';
 import { upsertChange } from '@repo/sync/contract/change';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { lte } from 'drizzle-orm';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
 const dateOf = (value: string) => {
@@ -50,6 +50,20 @@ export const boardSummaryChange = (row: BoardSummaryRow) =>
   upsertChange(boardSummaryRecord, boardSummaryToRecord(row), {
     organizationId: row.organizationId,
   });
+
+const lastReadByDb = new WeakMap<object, number>();
+
+/** Allocates a monotonic read-start timestamp per database instance before network I/O. */
+export function nextBoardReadMillis(db: DrizzleDatabase): Effect.Effect<number> {
+  return Clock.currentTimeMillis.pipe(
+    Effect.map((millis) => {
+      const prev = lastReadByDb.get(db) ?? 0;
+      const next = millis > prev ? millis : prev + 1;
+      lastReadByDb.set(db, next);
+      return next;
+    }),
+  );
+}
 
 /** Upserts the latest hiring summary for one board in this organization, ignoring stale writes. */
 export function saveBoardSummary(db: DrizzleDatabase, row: BoardSummaryRow) {

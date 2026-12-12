@@ -76,7 +76,7 @@ export function CompaniesTable({
             Newest SWE
           </TableHead>
           <TableHead
-            className="hidden desktop:table-cell desktop:w-52"
+            className="hidden desktop:table-cell desktop:w-56"
             sortDirection={sortDirFor(sortBy, sortDir, 'fit')}
             onSort={() => onSort('fit')}
           >

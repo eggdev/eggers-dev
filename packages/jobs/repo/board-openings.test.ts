@@ -134,3 +134,92 @@ test('replaceBoardOpenings chunks >15-row batches under DO parameter limits, ded
   expect(outcome.laterCounts.totalOpenings).toBe(21);
   expect(outcome.laterPage.total).toBe(0);
 });
+
+test('queryBoardOpenings marks duplicate company+title names non-unique across separate pages and filtered slices', async () => {
+  const board = { provider: 'ashby' as const, eu: false, name: 'alpha', postingId: '' };
+  const boardUrl = 'https://jobs.ashbyhq.com/alpha';
+  const outcome = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      yield* replaceBoardOpenings(db, {
+        organizationId: orgA,
+        board,
+        boardUrl,
+        companyName: 'Alpha',
+        openings: [
+          {
+            postingId: 'dup-1',
+            title: 'Software Engineer',
+            place: 'Remote',
+            department: 'Engineering',
+            workplace: 'Remote',
+            postedAt: new Date(now - hourMs).toISOString(),
+            pay: '',
+            url: `${boardUrl}/dup-1`,
+          },
+          {
+            postingId: 'dup-2',
+            title: 'Software Engineer',
+            place: 'Austin',
+            department: 'Engineering',
+            workplace: 'Hybrid',
+            postedAt: new Date(now - 2 * hourMs).toISOString(),
+            pay: '',
+            url: `${boardUrl}/dup-2`,
+          },
+          {
+            postingId: 'uniq-1',
+            title: 'Staff Security Engineer',
+            place: 'Remote',
+            department: 'Engineering',
+            workplace: 'Remote',
+            postedAt: new Date(now - 3 * hourMs).toISOString(),
+            pay: '',
+            url: `${boardUrl}/uniq-1`,
+          },
+        ],
+        checkedAt: new Date(now),
+        now,
+      });
+      const page0 = yield* queryBoardOpenings(
+        db,
+        orgA,
+        { mode: 'openings', page: 0, pageSize: 1 },
+        sampleDirectory,
+        now,
+      );
+      const page1 = yield* queryBoardOpenings(
+        db,
+        orgA,
+        { mode: 'openings', page: 1, pageSize: 1 },
+        sampleDirectory,
+        now,
+      );
+      const remoteOnly = yield* queryBoardOpenings(
+        db,
+        orgA,
+        { mode: 'openings', workplace: 'Remote', pageSize: 10 },
+        sampleDirectory,
+        now,
+      );
+      return { page0, page1, remoteOnly };
+    }).pipe(Effect.provide(JobsTest())),
+  );
+
+  expect(outcome.page0.openings[0]).toMatchObject({
+    id: 'dup-1',
+    uniqueName: false,
+    uniqueUrl: true,
+  });
+  expect(outcome.page1.openings[0]).toMatchObject({
+    id: 'dup-2',
+    uniqueName: false,
+    uniqueUrl: true,
+  });
+  expect(
+    outcome.remoteOnly.openings.map((item) => [item.id, item.uniqueName, item.uniqueUrl]),
+  ).toEqual([
+    ['dup-1', false, true],
+    ['uniq-1', true, true],
+  ]);
+});

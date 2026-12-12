@@ -31,31 +31,28 @@ const sizeVariant: Record<CompanyTableRow['sizeBand'], BadgeVariant> = {
   unknown: 'outline',
 };
 
+const stageVariants: Record<Exclude<CompanyTableRow['activeStage'], ''>, BadgeVariant> = {
+  Interviewing: 'success',
+  Applied: 'success',
+  Saved: 'info',
+  Found: 'neutral',
+  Closed: 'outline',
+};
+
+const fitVariants: Record<string, BadgeVariant> = { Apply: 'success', Maybe: 'warning' };
+
 function fitBadge(bestFit: Fit | undefined, activeStage: CompanyTableRow['activeStage']) {
   if (bestFit?.state === 'rated') {
-    let variant: BadgeVariant = 'outline';
-    if (bestFit.recommendation === 'Apply') {
-      variant = 'success';
-    } else if (bestFit.recommendation === 'Maybe') {
-      variant = 'warning';
-    }
     return {
-      variant,
+      variant: fitVariants[bestFit.recommendation] ?? 'outline',
       label: bestFit.recommendation
         ? `${bestFit.score}/10 ${bestFit.recommendation}`
         : `${bestFit.score}/10`,
     };
   }
-  if (activeStage === 'Interviewing' || activeStage === 'Applied') {
-    return { variant: 'success' as const, label: activeStage };
-  }
-  if (activeStage === 'Saved') {
-    return { variant: 'info' as const, label: activeStage };
-  }
-  if (activeStage === 'Found') {
-    return { variant: 'neutral' as const, label: activeStage };
-  }
-  return null;
+  return activeStage && activeStage !== 'Closed'
+    ? { variant: stageVariants[activeStage], label: activeStage }
+    : null;
 }
 
 function rolesSummary(row: CompanyTableRow): { primary: string; secondary: string } {
@@ -285,7 +282,7 @@ export function CompanyDirectoryRow({
                 className={expanded ? 'text-fg' : 'text-fg-muted'}
               />
             </Button>
-            <View className="min-w-0 flex-1 gap-1 pt-0.5">
+            <View className="min-h-10 min-w-0 flex-1 gap-1 pt-0.5">
               <View className="flex-row flex-wrap items-center gap-1.5">
                 <Link href={studioPaths.company(company.id)}>
                   <Text
@@ -367,7 +364,12 @@ export function CompanyDirectoryRow({
               ) : null}
             </View>
             {row.paySummary ? (
-              <Text variant="caption" tone="muted" className="tabular-nums">
+              <Text
+                variant="caption"
+                tone="muted"
+                numberOfLines={1}
+                className="max-w-full truncate tabular-nums"
+              >
                 {row.paySummary}
               </Text>
             ) : null}

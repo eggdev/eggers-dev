@@ -40,6 +40,8 @@ export function matchedOpeningRows<
     readonly url: string;
     readonly companyName: string;
     readonly board: Board;
+    readonly uniqueName?: boolean | null;
+    readonly uniqueUrl?: boolean | null;
   },
 >(
   entries: ReadonlyArray<T>,
@@ -55,8 +57,8 @@ export function matchedOpeningRows<
     name: nameKeyOf(entry.companyName, entry.title),
   }));
   for (const { entry, key, name } of candidates) {
-    indexUnique(byUrl, entry.url, key);
-    indexUnique(byName, name, key);
+    indexUnique(byUrl, entry.url, entry.uniqueUrl === false ? null : key);
+    indexUnique(byName, name, entry.uniqueName === false ? null : key);
   }
   for (const job of jobs) {
     if (isBoardKey(job.postingKey)) {

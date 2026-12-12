@@ -179,3 +179,30 @@ test('summarizeOpenings counts Research Intern, Machine Learning toward SWE open
   expect(summary.sweOpenings).toBe(2);
   expect(summary.newestSweAt).toBe('2026-11-03T03:21:18.900Z');
 });
+
+test('summarizeOpenings ignores future postedAt timestamps when computing newest dates', () => {
+  const summary = summarizeOpenings(
+    'ashby:fernwick',
+    'https://jobs.ashbyhq.com/fernwick',
+    [
+      {
+        title: 'Backend Engineer',
+        department: 'Engineering',
+        workplace: 'Remote',
+        postedAt: '2026-12-09T12:00:00.000Z',
+      },
+      {
+        title: 'Future Glitch Engineer',
+        department: 'Engineering',
+        workplace: 'Remote',
+        postedAt: '2026-12-11T12:00:00.000Z',
+      },
+    ],
+    '2026-12-10T12:00:00.000Z',
+    now,
+  );
+  expect(summary.totalOpenings).toBe(2);
+  expect(summary.sweOpenings).toBe(2);
+  expect(summary.newestPostedAt).toBe('2026-12-09T12:00:00.000Z');
+  expect(summary.newestSweAt).toBe('2026-12-09T12:00:00.000Z');
+});
