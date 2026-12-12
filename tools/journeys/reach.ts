@@ -10,7 +10,8 @@ import { declaresAppId } from '@tools/native/build';
  * each one must pass on it. This is the one place that states it. CI reads it
  * to start the native jobs.
  *
- * - Every change reaches web. The web journeys run on every PR.
+ * - Every change reaches web. The web check runs on every PR. Its internal
+ *   selection is in tools/journeys/ci-selection.ts.
  * - A change reaches native when it touches a native app, a native journey
  *   (`*.maestro.yaml` or `*.journey.ts`), the native tooling in
  *   `tools/native/` or a shared runtime package. A shared runtime package is
@@ -124,7 +125,7 @@ async function main(args: Array<string>, root = process.cwd()) {
   }
   const outputs = outputsOf(root, reach);
   const hasApp = nativeApps(root).length > 0;
-  console.log(`Web: reached. Every PR runs the web journeys.`);
+  console.log(`Web: reached. The journeys job selects the web checks.`);
   if (!reach.native) {
     console.log('Native: not reached. No changed file is native code or shared runtime code.');
   } else if (hasApp) {

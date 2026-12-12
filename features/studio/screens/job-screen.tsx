@@ -186,7 +186,7 @@ export function JobScreen({ id }: { readonly id: string }) {
       title={job.company.trim() || 'Job'}
       back={back}
       scrollKey={`job-${job.id}`}
-      contentClassName={detailColumn}
+      contentClassName={`@container ${detailColumn}`}
       footer={<AgentFooter placeholder="Ask about this job…" />}
     >
       <View className="gap-2">
@@ -221,8 +221,9 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
-      {/* The fit panel loads after the job, so its space is held to keep the page from shifting. */}
-      <View className="min-h-48 gap-4">
+      {/* Jobs with posting text can get a hard stop after the first paint.
+          On a phone, one reason and the two stacked actions need 260 px. */}
+      <View className={posting ? 'min-h-65 gap-4 @md:min-h-48' : 'min-h-48 gap-4'}>
         <FitPanel job={job} />
       </View>
       <ResumeScreen id={job.id} />

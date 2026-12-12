@@ -116,7 +116,7 @@ export function coreWithout(root: string, name: string): ReadonlyArray<string> {
 export const inboxCommandOf = (root: string) => journeyConfig(root)?.journeys?.inbox;
 
 /**
- * The devices that each web journey runs on, on every PR: the three widths of
+ * The devices that each selected web journey runs on: the three widths of
  * docs/principles/mobile-first.md#three-widths. `width` names the screenshot
  * baselines of each one. See docs/contributing/end-to-end-testing.md#devices.
  */

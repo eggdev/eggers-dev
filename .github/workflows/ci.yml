@@ -134,8 +134,8 @@ jobs:
           fi
 
   # Journeys drive the web app in a browser against the dev servers, so they
-  # run in their own job and not in validate. Each web journey runs on a phone
-  # (390 x 844), a tablet (820 x 1180) and a desktop (1440 x 900), on every PR.
+  # run in their own job. Each selected journey runs on a phone (390 x 844),
+  # a tablet (820 x 1180) and a desktop (1440 x 900).
   # See docs/contributing/end-to-end-testing.md#devices.
   journeys:
     needs: [route]
@@ -145,6 +145,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Compare the actual merge tree with its first parent.
+          fetch-depth: 2
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           cache: ${{ runner.environment != 'self-hosted' }}
@@ -165,11 +167,12 @@ jobs:
       - name: Install the Chromium system libraries
         if: runner.environment != 'self-hosted' && steps.browsers.outputs.cache-hit == 'true'
         run: bunx playwright install-deps chromium
-      # Each test that needs a real Chromium: the page scripts of the journey kit, and each
-      # local database of the object pool that the project has. Validate has no browser.
-      - name: Run the browser tests
-        run: git ls-files -- 'packages/*.browser.test.ts' | sed 's#^#./#' | xargs bun test
-      - run: bun tools/journeys/run.ts --all
+      # Only an internal PR to main may narrow the suite. Run browser unit
+      # tests during startup and require both to pass before the journeys.
+      - name: Run browser tests and web journeys
+        env:
+          JOURNEY_PR_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && (github.actor == 'eggdev' || github.actor == 'eggdev-clutch-bot[bot]') && github.event.pull_request.base.sha || '' }}
+        run: bun tools/journeys/run.ts --ci
       - name: Keep the traces of a failed journey
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

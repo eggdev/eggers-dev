@@ -275,3 +275,14 @@ test('a passed core journey run that did not record each catalog outcome, signed
     expect(unprovenCore(root, [signInJourney], () => [run('Phone', proven)])).toHaveLength(4);
   });
 });
+
+test('CI cannot succeed with zero development journeys', async () => {
+  await inRepo(
+    { 'package.json': JSON.stringify({ name: 'shop' }), 'apps/app/package.json': app },
+    async (root) => {
+      const { sink, lines } = capture({});
+      expect(await main(root, '--ci', sink)).toBe(1);
+      expect(lines).toContain('CI requires at least one web journey.');
+    },
+  );
+});

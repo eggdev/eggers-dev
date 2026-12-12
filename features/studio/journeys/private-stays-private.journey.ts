@@ -28,9 +28,11 @@ import {
   open,
   see,
   serverText,
+  settled,
   submit,
   tap,
   text,
+  webOnly,
 } from '@repo/journeys/testing/steps';
 
 const employer = 'Quillfeather Systems';
@@ -38,6 +40,7 @@ const project = 'Moving card payments onto a queue';
 const publicFact = 'Failed payments fell from 4% to 0.6% in the first quarter.';
 const privateFact = 'Cut the pages to the on-call engineer from 30 a month to 4.';
 const saved = text('All changes saved');
+const savedOrder = 'The web editor numbers rows by creation time, which the server confirms.';
 
 export const privateStaysPrivate = journey('nothing marked private reaches a public response', [
   open('/studio/profile'),
@@ -55,11 +58,17 @@ export const privateStaysPrivate = journey('nothing marked private reaches a pub
   fill(field('Name'), project),
   tap(button('Add a fact')),
   fill(field('Fact 1'), publicFact),
-  // Enter in a fact adds the next one.
+  // Confirm the first row before Enter inserts another one. An acknowledgment
+  // can change the order while a numbered field is being filled.
+  serverText('/public/bank', { api: true, holds: [project, publicFact] }),
   submit(field('Fact 1')),
+  see(field('Fact 2')),
+  webOnly(settled(), savedOrder),
   fill(field('Fact 2'), privateFact),
   tap(field('Name')),
   see(saved),
+  // Prove both writes before testing which one disappears from the public read.
+  serverText('/public/bank', { api: true, holds: [publicFact, privateFact] }),
   tap(button('Keep fact 2 private')),
   see(saved),
   serverText('/public/bank', { api: true, holds: [project, publicFact], lacks: [privateFact] }),
