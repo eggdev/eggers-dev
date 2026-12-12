@@ -91,9 +91,31 @@ function hasRoleSegmentHint(part: string): boolean {
 }
 
 const seasonOrYearToken = /\b(?:summer|fall|winter|spring|20\d{2}(?:[/-](?:20)?\d{2})?)\b/giu;
+const leadingSeasonYearToken =
+  /^(?:(?:summer|fall|winter|spring)(?: |$)|20\d{2}(?:[/-](?:20)?\d{2})?(?: |[/-]|$))/iu;
+
+function isDigitChar(ch: string): boolean {
+  return ch >= '0' && ch <= '9';
+}
 
 function stripSeasonYear(text: string): string {
   return text.replaceAll(seasonOrYearToken, '').trim().replaceAll(/\s+/gu, ' ');
+}
+
+function stripLeadingSeasonYear(text: string): string {
+  let current = text.trim();
+  let match = leadingSeasonYearToken.exec(current);
+  while (match) {
+    current = current.slice(match[0].length).trim();
+    match = leadingSeasonYearToken.exec(current);
+  }
+  return current;
+}
+
+function combinePrefixWithRight(prefix: string, right: string): string {
+  const cleaned = stripLeadingSeasonYear(right);
+  const compact = cleaned ? splitNonPrefixCompact(cleaned) : '';
+  return compact ? `${prefix} ${compact}` : prefix;
 }
 
 function normalizeStandalonePrefix(segment: string): string | undefined {
@@ -110,12 +132,15 @@ function matchCompactPrefix(segment: string): string | undefined {
     if (ch !== '/' && ch !== '-') {
       continue;
     }
+    if (isDigitChar(segment[i - 1]) && isDigitChar(segment[i + 1])) {
+      continue;
+    }
     const left = segment.slice(0, i).trim();
     const prefix = normalizeStandalonePrefix(left);
     if (prefix) {
       const right = segment.slice(i + 1).trim();
       if (right) {
-        return `${prefix} ${right}`;
+        return combinePrefixWithRight(prefix, right);
       }
     }
   }
@@ -145,7 +170,7 @@ function extractRoleMatch(
   if (normalizedPrefix) {
     const nextSegment = segments[index + 1];
     return {
-      role: nextSegment ? `${normalizedPrefix} ${nextSegment}` : normalizedPrefix,
+      role: nextSegment ? combinePrefixWithRight(normalizedPrefix, nextSegment) : normalizedPrefix,
       kind: 'prefix',
     };
   }

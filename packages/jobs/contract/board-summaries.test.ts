@@ -279,6 +279,21 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
       expectedSwe: 0,
       expectedNewestSweAt: '',
     },
+    {
+      title: 'Summer Internship 2027/Finance Analyst-Software Engineer',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: '2027 New Grad-2027 Software Engineering',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'New Grad 2026-2027-Software Engineering',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
   ];
 
   for (const item of cases) {
