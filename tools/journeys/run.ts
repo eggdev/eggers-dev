@@ -5,6 +5,7 @@ import { missingJourneys } from '@tools/check-journeys';
 import { deployOf } from '@tools/deploy';
 import { devApps, urlOf, withLocalhostNames } from '@tools/dev';
 import { journeyWorkers, withHostSlot } from '@tools/host-gate';
+import { changedFiles, selectForCi } from '@tools/journeys/ci-selection';
 import { unprovenCore } from '@tools/journeys/core-proof';
 import { hunt } from '@tools/journeys/hunt';
 import { budgetOf, inboxCommandOf, journeys, webDevices } from '@tools/journeys/journeys';
@@ -25,7 +26,8 @@ import type { Platform } from '@tools/native/device-host';
 
 /**
  * Runs one journey: `mise exec -- bun run journey <id>`. `--all` runs every
- * web journey in one browser run, as CI does. A web journey runs
+ * web journey in one browser run. `--ci` adds browser unit tests and
+ * checks a trusted PR diff for isolated changes. A web journey runs
  * in Playwright against the web app, which `journeys.webApp` in clutch.yaml
  * names, or the one app under apps/ with a web entry, on each device in
  * `webDevices`. Running servers are used again. When
@@ -170,22 +172,31 @@ function collect(root: string, selected: ReadonlyArray<Journey>, dir: string) {
 
 /**
  * The journeys that `id` selects: one by its ID, or each web journey for
- * `--all` and `--hunt`. Those two leave out each `Production: only` journey,
- * which needs a deployed site.
+ * `--all` and `--hunt`, or the PR selection for `--ci`. These omit each
+ * `Production: only` journey, which needs a deployed site.
  */
 function select(
   root: string,
   all: ReadonlyArray<Journey>,
   id: string | undefined,
   productionUrl: string | undefined,
+  sink: Sink,
 ): Array<Journey> | string {
   if (id === '--production') {
     return productionUrl
       ? all.filter((item) => item.platform === 'web')
       : '--production needs the URL to prove.';
   }
-  if (id === '--all' || id === '--hunt') {
-    return all.filter((item) => item.platform === 'web' && productionField(root, item) !== 'only');
+  if (id === '--all' || id === '--hunt' || id === '--ci') {
+    const web = all.filter(
+      (item) => item.platform === 'web' && productionField(root, item) !== 'only',
+    );
+    if (id !== '--ci') {
+      return web;
+    }
+    const { selected, why } = selectForCi(root, web, changedFiles(root, sink.env.JOURNEY_PR_BASE));
+    sink.log(why);
+    return selected.length ? selected : 'CI requires at least one web journey.';
   }
   const journey = all.find((item) => item.id === id);
   if (journey === undefined) {
@@ -280,7 +291,7 @@ export async function main(
   productionUrl?: string,
   repeat?: number,
 ): Promise<number> {
-  const found = select(root, journeys(root), id, productionUrl);
+  const found = select(root, journeys(root), id, productionUrl, sink);
   if (typeof found === 'string') {
     sink.error(found);
     return 1;
@@ -317,16 +328,16 @@ export async function main(
     sink.error(web);
     return 1;
   }
-  const workers = journeyWorkers(id, sink.env);
+  const workers = journeyWorkers(id === '--ci' ? '--all' : id, sink.env);
   const apps = devApps(root);
   const urls = new Map(apps.map((app) => [app.name, urlOf(root, app.name)]));
-  const started = await startServers(root, apps, urls);
-  // A step that reads a public route of the API, such as `serverText`, finds it here.
-  const api = apps.find((app) => app.folder === 'apps/api');
-  if (api) {
-    process.env.JOURNEY_API_URL = urls.get(api.name);
-  }
+  const started = await startServers(root, apps, urls, id === '--ci');
   try {
+    // A step that reads a public route of the API, such as `serverText`, finds it here.
+    const api = apps.find((app) => app.folder === 'apps/api');
+    if (api) {
+      process.env.JOURNEY_API_URL = urls.get(api.name);
+    }
     const url = urls.get(web.name) ?? '';
     return id === '--hunt'
       ? await hunt(root, selected, repeat ?? 0, sink, (env, args, tries) =>

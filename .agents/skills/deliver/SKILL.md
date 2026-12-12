@@ -99,6 +99,12 @@ Use the local `.agents/skills/verify/SKILL.md`. If absent or missing a required
 journey, invoke setup-verification to establish or extend it; then return to
 delivery. Never create verify-<project> or a parallel lifecycle runner.
 
+Group findings about the same behavior into one review round. Before editing,
+write focused tests for the failing cases, nearby boundaries and cases that
+must keep working. Run them locally while iterating. Review the combined diff,
+run the required verification on that revision and push the verified fixes
+together. A new failure or an independent change can start another round.
+
 Implement reviewable increments, run focused checks, review the diff and correct
 confirmed defects. Record unrelated findings without expanding scope. For
 persisted state or installed clients, exercise supported older state as well as

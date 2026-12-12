@@ -65,7 +65,12 @@ runs the `validate`, `commits`, `secrets` and `journeys` jobs of each open PR
 with `act`. It posts each result as a commit status with the job's name.
 
 - Its block for this repository is in `~/.config/local-ci/config.yaml`.
-- `sast` is left out. It is CodeQL, which needs GitHub Actions.
+- GitHub runs static analysis separately. On this public repository, the
+  JavaScript and TypeScript, Python and Actions scans run in parallel on
+  GitHub-hosted runners. Separate databases let CodeQL reuse a compatible
+  default-branch cache for the languages that support it. A cold scan still
+  covers all three languages. The `sast` check requires all selected scans.
+  The Semgrep fallback runs once, without the CodeQL jobs.
 - Workflows that start on `workflow_run`, `schedule` or `push` do not run. So
   release and deploy wait for Actions.
 

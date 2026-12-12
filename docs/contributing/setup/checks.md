@@ -306,8 +306,8 @@ PR it runs `bun run validate --changed` against the PR's target branch, so it
 checks only what the PR affects. See [only what changed](#only-what-changed).
 A push to `main` runs the full `validate`, and so does a PR whose base is all
 zeros. The job keeps the name `validate`, so its status keeps its name. A second
-job, `journeys`, runs
-every web journey in Chromium. See
+job, `journeys`, runs the [selected web journeys](../end-to-end-testing.md#pr-selection)
+in Chromium. See
 [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) and
 [journeys](./verification.md#where-journeys-run).
 

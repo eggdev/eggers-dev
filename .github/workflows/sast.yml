@@ -1,8 +1,6 @@
 # Static analysis (SAST) on each PR, on each push to main, and weekly, so a new
-# rule finds old code too. One `sast` job picks the engine, scans and is the
-# required check, so one ruleset fits every repository and a private
-# repository pays for one runner. A pull request that changes only Markdown or
-# images skips the scan, since no scanned file changed.
+# rule finds old code too. The `sast` check requires every selected scan.
+# Only Markdown and image changes can skip the scan on a pull request.
 #
 # `sast` in clutch.yaml picks the engine: auto (the default), codeql or semgrep.
 # Under auto, where GitHub code scanning takes results (a public repository, or
@@ -36,17 +34,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The required check.
-  sast:
+  prepare:
+    outputs:
+      codeql: ${{ steps.pick.outputs.engine == 'codeql' && steps.scope.outputs.scan == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
-      # Reads the code scanning alerts list, to see whether code scanning is
-      # on, and uploads CodeQL results. Permissions are per job, so the
-      # Semgrep path holds them too, unused.
-      security-events: write
-      actions: read
+      # Probe whether the repository accepts CodeQL uploads.
+      security-events: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,25 +101,16 @@ jobs:
         run: |
           scan=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '.files[].filename')"
-            count="$(printf '%s\n' "$files" | grep -c . || true)"
-            code="$(printf '%s\n' "$files" | grep -vE '\.(md|png|webp)$' | grep -c . || true)"
-            if [ "$count" -gt 0 ] && [ "$count" -lt 300 ] && [ "$code" = 0 ]; then
+            docs="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '
+              .files | length > 0 and length < 300 and
+              all(.[]; [.filename, .previous_filename // .filename] |
+                all(test("[.](md|png|webp)\\z")))')"
+            if [ "$docs" = true ]; then
               scan=false
               echo "::notice title=SAST skipped::This pull request changes only Markdown or images, so no scanned file changed."
             fi
           fi
           echo "scan=$scan" >> "$GITHUB_OUTPUT"
-      # CodeQL reads each language here without a build, so one job runs all
-      # three. actions covers the workflows. python covers tools/verification
-      # and the skill scripts.
-      - if: steps.pick.outputs.engine == 'codeql' && steps.scope.outputs.scan == 'true'
-        uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
-        with:
-          languages: javascript-typescript, actions, python
-          build-mode: none
-      - if: steps.pick.outputs.engine == 'codeql' && steps.scope.outputs.scan == 'true'
-        uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
       # A finding fails the job and prints in the log. A false positive gets
       # `nosemgrep: rule-id -- reason` on its line or the line above, and
       # check-suppressions rejects one without a reason. Each rule turned off
@@ -147,3 +134,50 @@ jobs:
             --exclude-rule javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp \
             --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age \
             --exclude-rule package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age
+
+  # The Actions extractor does not support CodeQL's incremental database.
+  # Keep it out of the JS and Python databases so each can reuse its own
+  # default-branch cache when available. Each scan still analyzes the repo.
+  codeql:
+    needs: [prepare]
+    if: needs.prepare.outputs.codeql == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        with:
+          category: /language:${{ matrix.language }}
+
+  # Keep one stable check and reject missing output, failure or cancellation.
+  sast:
+    needs: [prepare, codeql]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require the selected scans
+        env:
+          PREPARE: ${{ needs.prepare.result }}
+          EXPECT_CODEQL: ${{ needs.prepare.outputs.codeql }}
+          CODEQL: ${{ needs.codeql.result }}
+        run: |
+          case "$PREPARE/$EXPECT_CODEQL/$CODEQL" in
+            success/true/success|success/false/skipped) exit 0 ;;
+            *) echo "::error::The selected static analysis did not complete successfully."; exit 1 ;;
+          esac

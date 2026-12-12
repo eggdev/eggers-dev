@@ -74,9 +74,27 @@ The same workflow has a `claims` job. It proves the contract claims of each
 package with a new seed each night. Unlike the `journeys` job, it fails when
 a claim breaks. See [Claims](./architecture/contract.md#claims).
 
+## PR selection
+
+The `journeys` job runs `bun tools/journeys/run.ts --ci`. The browser unit
+tests run while the dev servers start. Both must pass before Playwright runs.
+
+A trusted, same-repository PR against `main` can run a smaller set when the
+merge changes only documentation, isolated test files or journey files.
+[Selection](../../tools/journeys/ci-selection.ts) compares the actual merge
+with its first parent and verifies that parent against the event's base SHA.
+It includes the edited web journeys, all core journeys, the development checks
+for [hard invariants](./project-intent.md#hard-invariants) and each journey
+that also runs on production. Production-only checks stay on the deployed site.
+
+Runtime changes, missing history, deleted journeys, unknown inputs and
+incomplete invariant mappings run the full development suite. So do forks,
+pushes to `main` and manual runs. To run the full suite locally, use
+`mise exec -- bun run journey --all`.
+
 ## Devices
 
-Each web journey runs on three devices, on every PR. They are the three
+Each selected web journey runs on three devices. They are the three
 widths of [mobile first](../principles/mobile-first.md#three-widths).
 
 | Device  | Viewport   | Emulation                                     | Screenshot name |

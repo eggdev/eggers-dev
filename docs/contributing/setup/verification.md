@@ -164,8 +164,8 @@ web flow. Replace the draft goal with the real one before the feature ships.
 Journeys need a browser and the dev servers, so `validate` does not run them.
 They run in these places:
 
-- CI runs `bun run journey --all` in the `journeys` job. The job caches
-  Chromium for each Playwright version.
+- CI runs `bun run journey --ci` in the `journeys` job. The job caches
+  Chromium for each Playwright version. See [PR selection](../end-to-end-testing.md#pr-selection).
 - `bun run journey --hunt 20` runs each web journey 20 times on each device
   with no retry, and counts the first runs that failed. See
   [flake hunt](../end-to-end-testing.md#flake-hunt).
