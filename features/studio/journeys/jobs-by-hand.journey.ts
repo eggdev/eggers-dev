@@ -19,7 +19,7 @@
  * | Open Applications | It counts 1 application, lists the due follow-up, and "Mark done" clears it | text assertions, `job-applications` screenshots |
  * | Add a second job and close it from the list | It shows under Closed and not under All | text assertions |
  * | On Watching, type Oslo as the place to accept and turn on "I need visa sponsorship" | The status line says "All changes saved", and the hard stops name Oslo as the place an on-site job must be in | text assertions |
- * | Add a third job, on-site in Paris | It shows "Skip · a hard stop rules this job out" with the reason, and no score and no model state: no model read it | text assertions, `job-hard-stop` screenshots |
+ * | Add a third job, on-site in Paris | It shows "Skip · a hard stop rules this job out" with the reason and both actions, without a score or model state. Resume stays in place as the actions load. | text and button assertions, layout shift budget, `job-hard-stop` screenshots |
  * | Open Jobs | The row of the third job says "Skip · hard stop" | text assertion |
  * | Open Jobs in a second browser context | Both jobs show at their stages, so they came from the server | text assertions |
  * | Read `/` and `GET /public/bank` | Neither holds a title, a company or a contact of a job | `serverText` assertions |
@@ -138,6 +138,8 @@ export const jobsByHand = journey('the owner keeps jobs by hand, and no job is p
   see(heading(third, 2)),
   see(text('Skip · a hard stop rules this job out')),
   see(text(stopReason)),
+  see(text('Change your hard stops')),
+  see(button('Check again')),
   gone(text("The studio's model is not connected.")),
   shot('job-hard-stop'),
   open('/studio/jobs'),
