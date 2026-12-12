@@ -1,101 +1,189 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
+import { AvailableJobsTable } from '@features/studio/components/available-jobs-table';
 import {
-  companyLenses,
   emptyCompanyFilters,
   nextSortState,
   parseSortOption,
-  postedFilterOptions,
-  sizeFilterOptions,
-  sortFilterOptions,
-  sortOptionValue,
-  workplaceFilterOptions,
 } from '@features/studio/components/companies-filters';
 import type {
   CompanyFilters,
-  CompanyPostedFilter,
-  CompanySizeFilter,
-  CompanyWorkplaceFilter,
+  DiscoveryView,
   SortColumn,
 } from '@features/studio/components/companies-filters';
+import { CompaniesIndexBar } from '@features/studio/components/companies-index-bar';
 import {
   companyRowsOf,
   filterAndSortCompanyRows,
   lensCountsOf,
 } from '@features/studio/components/companies-model';
 import type { CompanyTableRow } from '@features/studio/components/companies-model';
-import type { BoardLoadState } from '@features/studio/components/companies-nested-jobs';
-import {
-  emptyDirectoryCopy,
-  isLiveCacheStale,
-  optionValue,
-  orderPinnedRows,
-} from '@features/studio/components/companies-sort';
-import { CompaniesTable } from '@features/studio/components/companies-table';
+import { orderPinnedRows } from '@features/studio/components/companies-sort';
+import { CompaniesToolbar } from '@features/studio/components/companies-toolbar';
+import { CompanyDirectoryPanel } from '@features/studio/components/company-directory-panel';
+import { useOnePress } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
+import { useBoardDiscovery } from '@features/studio/components/use-board-discovery';
+import type { BoardCompaniesSearcher } from '@features/studio/components/use-board-discovery';
+import { useBoardLoader } from '@features/studio/components/use-board-loader';
+import type {
+  BoardOpeningsSearcher,
+  BoardReader,
+} from '@features/studio/components/use-board-loader';
 import { Button } from '@repo/design-system/ui/button';
-import { FieldLabel } from '@repo/design-system/ui/field-label';
-import { Nav, NavItem } from '@repo/design-system/ui/nav';
-import { Select } from '@repo/design-system/ui/select';
-import { Switch } from '@repo/design-system/ui/switch';
-import { TableFooter, TableFrame } from '@repo/design-system/ui/table';
 import { Text } from '@repo/design-system/ui/text';
-import { TextField } from '@repo/design-system/ui/text-field';
-import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
-import { boardOf, boardUrlOf } from '@repo/jobs/contract/boards';
-import { jobRecord } from '@repo/jobs/contract/jobs';
+import { boardIndexId, boardIndexRecord, indexDirectory } from '@repo/jobs/contract/board-index';
+import type { BoardIndex } from '@repo/jobs/contract/board-index';
+import type { BoardOpeningSearchResult } from '@repo/jobs/contract/board-search';
+import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
+import { fitRecord, jobRecord } from '@repo/jobs/contract/jobs';
 import { useStudioCompanies } from '@repo/jobs/ui/studio-companies';
 import { useDisplayClock } from '@repo/sync/ui/clock';
-import { useRecords } from '@repo/sync/ui/sync-provider';
-import { useCallback, useId, useRef, useState } from 'react';
+import { usePendingCommand, useRecords } from '@repo/sync/ui/sync-provider';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 const pageSize = 25;
 
-export type BoardReader = (url: string, signal: AbortSignal) => Promise<BoardOpenings>;
+function companiesCountText(total: number, start: number, visibleLength: number): string {
+  const unit = total === 1 ? '1 company' : `${total.toLocaleString('en-US')} companies`;
+  return total > pageSize ? `${start + 1}–${start + visibleLength} of ${unit}` : unit;
+}
 
+function jobsCountText(data: BoardOpeningSearchResult | null): string {
+  if (!data) {
+    return 'Available jobs';
+  }
+  if (data.total === 0) {
+    return '0 available jobs';
+  }
+  const start = data.page * data.pageSize;
+  const end = start + data.openings.length;
+  const unit =
+    data.total === 1 ? '1 available job' : `${data.total.toLocaleString('en-US')} available jobs`;
+  const scope =
+    data.totalBoards > 0
+      ? ` across ${data.totalBoards.toLocaleString('en-US')} ${data.totalBoards === 1 ? 'company' : 'companies'}`
+      : '';
+  return data.total > data.pageSize ? `${start + 1}–${end} of ${unit}${scope}` : `${unit}${scope}`;
+}
+
+function hasStructuredCompanyFilters(filters: CompanyFilters): boolean {
+  return (
+    filters.lens !== 'all' ||
+    filters.size !== 'all' ||
+    filters.posted !== 'any' ||
+    filters.workplace !== 'all' ||
+    filters.softwareOnly ||
+    filters.hasPay
+  );
+}
+
+function resolvedIndexCounts(
+  boardIndex: BoardIndex | undefined,
+  searchTotals: { readonly boards: number; readonly openings: number; readonly swe: number } | null,
+) {
+  if (searchTotals) {
+    return {
+      indexedBoards: searchTotals.boards,
+      totalOpenings: searchTotals.openings,
+      sweOpenings: searchTotals.swe,
+    };
+  }
+  return {
+    indexedBoards: boardIndex?.indexedBoards ?? 0,
+    totalOpenings: boardIndex?.totalOpenings ?? 0,
+    sweOpenings: boardIndex?.sweOpenings ?? 0,
+  };
+}
+
+function resolvedJobsNavCount(
+  view: DiscoveryView,
+  openingsTotal: number | undefined,
+  companyMatchTotal: number | undefined,
+  fallbackTotal: number,
+): number {
+  if (view === 'jobs') {
+    return openingsTotal ?? fallbackTotal;
+  }
+  return companyMatchTotal ?? fallbackTotal;
+}
+
+/**
+ * Discovery hub joining the curated ATS company directory, live batch indexing, server-backed
+ * per-opening company matching, and the filterable Available jobs table across all indexed roles.
+ */
 export function CompaniesScreen({
   readBoardOpenings,
+  searchBoardOpenings,
+  searchBoardCompanies,
+  initialView = 'companies',
 }: {
   readonly readBoardOpenings?: BoardReader;
+  readonly searchBoardOpenings?: BoardOpeningsSearcher;
+  readonly searchBoardCompanies?: BoardCompaniesSearcher;
+  readonly initialView?: DiscoveryView;
 }) {
   const { PlaceScreen, OnLeave } = useStudioRouter();
-  const id = useId();
   const now = useDisplayClock();
   const companyDirectory = useStudioCompanies();
   const allJobs = useRecords(jobRecord);
+  const allFits = useRecords(fitRecord);
+  const boardIndex = useRecords(boardIndexRecord).find((row) => row.id === boardIndexId);
+  const boardSummaries = useRecords(boardSummaryRecord);
+  const {
+    run: runDirectoryIndex,
+    pending: startingIndex,
+    refused: indexRefused,
+  } = usePendingCommand(indexDirectory);
+  const once = useOnePress();
 
-  const [filters, setFilters] = useState<CompanyFilters>(emptyCompanyFilters);
   const [page, setPage] = useState(0);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pinnedOrder, setPinnedOrder] = useState<ReadonlyArray<string> | null>(null);
-  const [boardStates, setBoardStates] = useState<ReadonlyMap<string, BoardLoadState>>(
-    () => new Map(),
-  );
-  const controllers = useRef<Map<string, AbortController>>(new Map());
 
-  const attachRoot = useCallback((node: View | null) => {
-    if (node === null) {
-      for (const controller of controllers.current.values()) {
-        controller.abort();
+  const loader = useBoardLoader({ readBoardOpenings, searchBoardOpenings });
+  const discovery = useBoardDiscovery({
+    initialView,
+    pageSize,
+    boardIndex,
+    boardSummaries,
+    liveReadSeq: loader.liveReadSeq,
+    searchBoardOpenings,
+    searchBoardCompanies,
+  });
+
+  const { cancelPendingBoards } = loader;
+  const { abortSearches } = discovery;
+  const handleCleanup = useCallback(() => {
+    cancelPendingBoards();
+    abortSearches();
+  }, [cancelPendingBoards, abortSearches]);
+
+  const attachRoot = useCallback(
+    (node: View | null) => {
+      if (node === null) {
+        handleCleanup();
       }
-      controllers.current.clear();
-    }
-  }, []);
-
-  const rows = companyRowsOf(
-    companyDirectory,
-    new Map(
-      [...boardStates.entries()]
-        .filter((entry): entry is [string, BoardLoadState & { readonly live: BoardOpenings }] =>
-          Boolean(entry[1].live),
-        )
-        .map(([url, state]) => [url, state.live]),
-    ),
-    now,
+    },
+    [handleCleanup],
   );
 
+  const rows = companyRowsOf(companyDirectory, loader.liveReadsMap, now);
+  const companiesByBoardId = useMemo(
+    () => new Map(rows.filter((row) => row.boardId).map((row) => [row.boardId, row])),
+    [rows],
+  );
+  const totalDirectoryBoards = rows.filter((row) => row.isLiveBoard).length;
   const lensCounts = lensCountsOf(rows, now);
-  const orderedMatches = filterAndSortCompanyRows(rows, filters, now);
+  const counts = resolvedIndexCounts(boardIndex, discovery.searchTotals);
+  const indexingActive = startingIndex || Boolean(boardIndex?.running);
+
+  const orderedMatches = filterAndSortCompanyRows(
+    rows,
+    discovery.filters,
+    now,
+    discovery.activeCompanySearch,
+  );
   const matches =
     expandedId !== null && pinnedOrder !== null
       ? orderPinnedRows(orderedMatches, pinnedOrder)
@@ -105,105 +193,21 @@ export function CompaniesScreen({
   const boundedPage = Math.max(0, Math.min(page, pageCount - 1));
   const start = boundedPage * pageSize;
   const visible = matches.slice(start, start + pageSize);
-  const countLabel = total === 1 ? '1 company' : `${total.toLocaleString('en-US')} companies`;
 
-  function cancelPendingBoards() {
-    if (controllers.current.size === 0) {
-      return;
-    }
-    const abortedKeys = new Set(controllers.current.keys());
-    for (const controller of controllers.current.values()) {
-      controller.abort();
-    }
-    controllers.current.clear();
-    setBoardStates((prev) => {
-      let changed = false;
-      const next = new Map(prev);
-      for (const key of abortedKeys) {
-        const entry = next.get(key);
-        if (entry?.status === 'loading') {
-          next.set(key, { status: entry.live ? 'ready' : 'idle', live: entry.live });
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }
+  const { filters } = discovery;
+  const hasStructuredFilters = hasStructuredCompanyFilters(filters);
+  const hasFilters = filters.query.trim() !== '' || hasStructuredFilters;
 
-  const updateFilters = (next: CompanyFilters) => {
-    cancelPendingBoards();
+  function updateFilters(next: CompanyFilters, immediate = false) {
+    loader.cancelPendingBoards();
     setPinnedOrder(null);
     setExpandedId(null);
     setPage(0);
-    setFilters(next);
-  };
-
-  const goToPage = (nextPage: number) => {
-    cancelPendingBoards();
-    setPinnedOrder(null);
-    setExpandedId(null);
-    setPage(nextPage);
-  };
-
-  const hasStructuredFilters =
-    filters.lens !== 'all' ||
-    filters.size !== 'all' ||
-    filters.posted !== 'any' ||
-    filters.workplace !== 'all' ||
-    filters.softwareOnly;
-
-  const hasFilters = filters.query.trim() !== '' || hasStructuredFilters;
-
-  async function fetchBoard(row: CompanyTableRow, force = false) {
-    if (!readBoardOpenings || !row.company.board) {
-      return;
-    }
-    const board = boardOf(row.company.board.url);
-    if (!board) {
-      return;
-    }
-    const canonicalUrl = boardUrlOf(board);
-    const key = canonicalUrl.toLowerCase();
-    const existing = boardStates.get(key);
-    const freshLive = Boolean(
-      existing?.live && !isLiveCacheStale(existing.live, row.company.summary),
-    );
-    const inFlight = existing?.status === 'loading' && controllers.current.has(key);
-    if (!force && (inFlight || freshLive)) {
-      return;
-    }
-    const freshStored = (prevLive: BoardOpenings | null | undefined) =>
-      prevLive && !isLiveCacheStale(prevLive, row.company.summary) ? prevLive : null;
-    controllers.current.get(key)?.abort();
-    const controller = new AbortController();
-    controllers.current.set(key, controller);
-    setBoardStates(
-      (prev) =>
-        new Map([...prev, [key, { status: 'loading', live: freshStored(prev.get(key)?.live) }]]),
-    );
-    try {
-      const live = await readBoardOpenings(canonicalUrl, controller.signal);
-      if (controllers.current.get(key) === controller) {
-        controllers.current.delete(key);
-      }
-      if (!controller.signal.aborted) {
-        setBoardStates((prev) => new Map([...prev, [key, { status: 'ready', live }]]));
-      }
-    } catch {
-      if (controllers.current.get(key) === controller) {
-        controllers.current.delete(key);
-      }
-      if (!controller.signal.aborted) {
-        setBoardStates(
-          (prev) =>
-            new Map([...prev, [key, { status: 'failed', live: freshStored(prev.get(key)?.live) }]]),
-        );
-      }
-    }
+    discovery.setNextFilters(next, immediate);
   }
 
   function handleToggleExpand(row: CompanyTableRow) {
-    cancelPendingBoards();
+    loader.cancelPendingBoards();
     if (expandedId === row.company.id) {
       setExpandedId(null);
       setPinnedOrder(null);
@@ -211,13 +215,31 @@ export function CompaniesScreen({
     }
     setPinnedOrder(matches.map((item) => item.company.id));
     setExpandedId(row.company.id);
-    fetchBoard(row, false);
+    loader.fetchBoard(row, false);
   }
 
   function handleSort(column: SortColumn) {
     const next = nextSortState(filters.sortBy, filters.sortDir, column);
     updateFilters({ ...filters, ...next });
   }
+
+  function handlePageChange(nextPage: number) {
+    loader.cancelPendingBoards();
+    setPinnedOrder(null);
+    setExpandedId(null);
+    setPage(nextPage);
+  }
+
+  function handleStartIndex() {
+    once(() => runDirectoryIndex({ at: 'now' }));
+  }
+
+  const jobsNavCount = resolvedJobsNavCount(
+    discovery.view,
+    discovery.openingsSearch.data?.total,
+    discovery.activeCompanySearch?.totalMatchingOpenings,
+    counts.totalOpenings,
+  );
 
   return (
     <PlaceScreen
@@ -226,172 +248,108 @@ export function CompaniesScreen({
       contentClassName="mx-auto w-full max-w-6xl gap-5 px-4 py-5 desktop:px-8 desktop:py-8"
       footer={<AgentFooter placeholder="Ask about your jobs…" />}
     >
-      <OnLeave run={cancelPendingBoards} />
+      <OnLeave run={handleCleanup} />
       <View ref={attachRoot} className="gap-4">
-        <Nav variant="top" aria-label="Company views" className="flex-wrap">
-          {companyLenses.map((lens) => (
-            <NavItem
-              key={lens.id}
-              label={lens.label}
-              count={lensCounts[lens.id].toLocaleString('en-US')}
-              selected={filters.lens === lens.id}
-              onPress={() => updateFilters({ ...filters, lens: lens.id })}
-            />
-          ))}
-        </Nav>
+        <CompaniesIndexBar
+          boardIndex={boardIndex}
+          indexedBoards={counts.indexedBoards}
+          totalOpenings={counts.totalOpenings}
+          sweOpenings={counts.sweOpenings}
+          totalBoards={totalDirectoryBoards}
+          indexing={indexingActive}
+          refusedReason={indexRefused?.reason}
+          onStartIndex={handleStartIndex}
+        />
 
-        <View className="gap-3">
-          <TextField
-            label="Search companies"
-            placeholder="Name, website, sector, or role"
-            value={filters.query}
-            onChangeText={(query) => updateFilters({ ...filters, query })}
-            inputMode="search"
-            enterKeyHint="search"
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect={false}
-          />
-          <View className="flex-row flex-wrap items-end gap-3">
-            <View className="min-w-36 flex-1 gap-1.5">
-              <FieldLabel htmlFor={`${id}-size`}>Company size</FieldLabel>
-              <Select
-                id={`${id}-size`}
-                aria-label="Company size"
-                value={filters.size}
-                options={sizeFilterOptions}
-                onChange={(value) =>
-                  updateFilters({
-                    ...filters,
-                    size: optionValue<CompanySizeFilter>(sizeFilterOptions, value, 'all'),
-                  })
-                }
-              />
-            </View>
-            <View className="min-w-36 flex-1 gap-1.5">
-              <FieldLabel htmlFor={`${id}-posted`}>Freshness</FieldLabel>
-              <Select
-                id={`${id}-posted`}
-                aria-label="Freshness"
-                value={filters.posted}
-                options={postedFilterOptions}
-                onChange={(value) =>
-                  updateFilters({
-                    ...filters,
-                    posted: optionValue<CompanyPostedFilter>(postedFilterOptions, value, 'any'),
-                  })
-                }
-              />
-            </View>
-            <View className="min-w-36 flex-1 gap-1.5">
-              <FieldLabel htmlFor={`${id}-workplace`}>Workplace</FieldLabel>
-              <Select
-                id={`${id}-workplace`}
-                aria-label="Workplace"
-                value={filters.workplace}
-                options={workplaceFilterOptions}
-                onChange={(value) =>
-                  updateFilters({
-                    ...filters,
-                    workplace: optionValue<CompanyWorkplaceFilter>(
-                      workplaceFilterOptions,
-                      value,
-                      'all',
-                    ),
-                  })
-                }
-              />
-            </View>
-            <View className="min-w-36 flex-1 gap-1.5 desktop:hidden">
-              <FieldLabel htmlFor={`${id}-sort`}>Sort by</FieldLabel>
-              <Select
-                id={`${id}-sort`}
-                aria-label="Sort by"
-                value={sortOptionValue(filters.sortBy, filters.sortDir)}
-                options={sortFilterOptions}
-                onChange={(value) => updateFilters({ ...filters, ...parseSortOption(value) })}
-              />
-            </View>
-            <View className="h-11 min-w-44 justify-center">
-              <Switch
-                label="Software roles only"
-                checked={filters.softwareOnly}
-                onCheckedChange={(softwareOnly) => updateFilters({ ...filters, softwareOnly })}
-              />
-            </View>
-          </View>
-        </View>
+        <CompaniesToolbar
+          view={discovery.view}
+          onViewChange={(nextView) => {
+            loader.cancelPendingBoards();
+            setPinnedOrder(null);
+            setExpandedId(null);
+            setPage(0);
+            discovery.setView(nextView);
+          }}
+          companyCount={total}
+          jobsCount={jobsNavCount}
+          filters={filters}
+          lensCounts={lensCounts}
+          jobsSortBy={discovery.jobsSortBy}
+          jobsSortDir={discovery.jobsSortDir}
+          onFiltersChange={(next) => updateFilters(next)}
+          onJobsSortOptionChange={(value) => discovery.handleJobsSortOption(value)}
+          onCompanySortOptionChange={(value) =>
+            updateFilters({ ...filters, ...parseSortOption(value) })
+          }
+          onCommitQuery={() => discovery.handleCommitQuery()}
+        />
 
         <View className="h-10 flex-row items-center justify-between gap-2">
-          <Text
-            variant="caption"
-            tone="muted"
-            role="status"
-            className="min-w-0 shrink tabular-nums"
-          >
-            {total > pageSize
-              ? `${start + 1}–${start + visible.length} of ${countLabel}`
-              : countLabel}
-          </Text>
+          <View className="min-w-0 shrink flex-row items-center gap-2">
+            <Text
+              variant="caption"
+              tone="muted"
+              role="status"
+              className="min-w-0 shrink tabular-nums"
+            >
+              {discovery.view === 'jobs'
+                ? jobsCountText(discovery.openingsSearch.data)
+                : companiesCountText(total, start, visible.length)}
+            </Text>
+            {discovery.view === 'companies' && discovery.searchingIndexedCompanies ? (
+              <Text variant="caption" tone="muted">
+                Updating…
+              </Text>
+            ) : null}
+          </View>
           {hasFilters ? (
-            <Button size="compact" onPress={() => updateFilters(emptyCompanyFilters)}>
+            <Button size="compact" onPress={() => updateFilters(emptyCompanyFilters, true)}>
               Clear filters
             </Button>
           ) : null}
         </View>
 
-        {visible.length > 0 ? (
-          <TableFrame>
-            <CompaniesTable
-              bodyKey={`${filters.lens}|${filters.size}|${filters.posted}|${filters.workplace}|${filters.softwareOnly}|${filters.sortBy}|${filters.sortDir}|${boundedPage}|${filters.query}`}
-              rows={visible}
-              sortBy={filters.sortBy}
-              sortDir={filters.sortDir}
-              onSort={handleSort}
-              expandedId={expandedId}
-              boardStates={boardStates}
-              defaultSoftwareOnly={filters.softwareOnly}
-              onToggleExpand={handleToggleExpand}
-              onRefreshBoard={(row) => {
-                fetchBoard(row, true);
-              }}
-              allJobs={allJobs}
-            />
-            {total > pageSize ? (
-              <TableFooter>
-                <Text variant="caption" tone="muted" className="tabular-nums">
-                  {`Page ${boundedPage + 1} of ${pageCount}`}
-                </Text>
-                <View className="flex-row gap-2">
-                  <Button
-                    size="small"
-                    disabled={boundedPage === 0}
-                    onPress={() => goToPage(boundedPage - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    size="small"
-                    disabled={start + visible.length >= total}
-                    onPress={() => goToPage(boundedPage + 1)}
-                  >
-                    Next
-                  </Button>
-                </View>
-              </TableFooter>
-            ) : null}
-          </TableFrame>
+        {discovery.view === 'jobs' ? (
+          <AvailableJobsTable
+            search={discovery.openingsSearch}
+            currentKey={discovery.openingsQueryKey}
+            sortBy={discovery.jobsSortBy}
+            sortDir={discovery.jobsSortDir}
+            onSort={(col) => discovery.handleJobsSort(col)}
+            onPageChange={(nextPage) => discovery.handleJobsPageChange(nextPage)}
+            onRetry={() => discovery.handleRetryOpenings()}
+            onClearFilters={() => updateFilters(emptyCompanyFilters, true)}
+            onStartIndex={handleStartIndex}
+            indexing={indexingActive}
+            hasFilters={hasFilters}
+            softwareOnly={filters.softwareOnly}
+            allJobs={allJobs}
+            allFits={allFits}
+            companiesByBoardId={companiesByBoardId}
+          />
         ) : (
-          <View className="items-start gap-3 rounded-surface border border-line bg-surface px-5 py-6">
-            <Text tone="muted">
-              {emptyDirectoryCopy(filters.query, hasStructuredFilters, hasFilters)}
-            </Text>
-            {hasFilters ? (
-              <Button size="small" onPress={() => updateFilters(emptyCompanyFilters)}>
-                Clear filters
-              </Button>
-            ) : null}
-          </View>
+          <CompanyDirectoryPanel
+            pageSize={pageSize}
+            filters={filters}
+            visible={visible}
+            total={total}
+            start={start}
+            boundedPage={boundedPage}
+            pageCount={pageCount}
+            expandedId={expandedId}
+            boardStates={loader.boardStates}
+            searchingIndexed={discovery.searchingIndexedCompanies}
+            hasStructuredFilters={hasStructuredFilters}
+            hasFilters={hasFilters}
+            allJobs={allJobs}
+            onSort={handleSort}
+            onToggleExpand={handleToggleExpand}
+            onRefreshBoard={(row) => {
+              loader.fetchBoard(row, true);
+            }}
+            onPageChange={handlePageChange}
+            onClearFilters={() => updateFilters(emptyCompanyFilters, true)}
+          />
         )}
       </View>
     </PlaceScreen>

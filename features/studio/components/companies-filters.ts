@@ -1,6 +1,8 @@
 import type { Workplace } from '@repo/jobs/contract/applications';
+import type { OpeningSortColumn } from '@repo/jobs/contract/board-search';
 import type { CompanySizeBand } from '@repo/jobs/contract/company-metadata';
 
+export type DiscoveryView = 'companies' | 'jobs';
 export type CompanyLens = 'all' | 'fresh' | 'high-fit' | 'watching' | 'live';
 export type CompanySizeFilter = 'all' | CompanySizeBand;
 export type CompanyPostedFilter = 'any' | '24h' | '7d' | '30d';
@@ -15,6 +17,7 @@ export type CompanyFilters = {
   readonly posted: CompanyPostedFilter;
   readonly workplace: CompanyWorkplaceFilter;
   readonly softwareOnly: boolean;
+  readonly hasPay: boolean;
   readonly sortBy: SortColumn;
   readonly sortDir: SortOrder;
 };
@@ -26,9 +29,18 @@ export const emptyCompanyFilters: CompanyFilters = {
   posted: 'any',
   workplace: 'all',
   softwareOnly: false,
+  hasPay: false,
   sortBy: 'activity',
   sortDir: 'desc',
 };
+
+export const discoveryViews: ReadonlyArray<{
+  readonly id: DiscoveryView;
+  readonly label: string;
+}> = [
+  { id: 'companies', label: 'Companies' },
+  { id: 'jobs', label: 'Available jobs' },
+];
 
 export const companyLenses: ReadonlyArray<{ readonly id: CompanyLens; readonly label: string }> = [
   { id: 'all', label: 'All' },
@@ -86,9 +98,31 @@ export const sortFilterOptions: ReadonlyArray<{
   { value: 'company:desc', label: 'Company Z–A' },
 ];
 
+export type OpeningSortOption = `${OpeningSortColumn}:${SortOrder}`;
+
+export const openingSortOptions: ReadonlyArray<{
+  readonly value: OpeningSortOption;
+  readonly label: string;
+}> = [
+  { value: 'newest:desc', label: 'Newest listed' },
+  { value: 'newest:asc', label: 'Oldest listed' },
+  { value: 'pay:desc', label: 'Highest pay' },
+  { value: 'pay:asc', label: 'Lowest pay' },
+  { value: 'company:asc', label: 'Company A–Z' },
+  { value: 'title:asc', label: 'Role A–Z' },
+];
+
 export function sortOptionValue(sortBy: SortColumn, sortDir: SortOrder): CompanySortOption {
   const candidate: CompanySortOption = `${sortBy}:${sortDir}`;
   return sortFilterOptions.some((item) => item.value === candidate) ? candidate : 'activity:desc';
+}
+
+export function openingSortOptionValue(
+  sortBy: OpeningSortColumn,
+  sortDir: SortOrder,
+): OpeningSortOption {
+  const candidate: OpeningSortOption = `${sortBy}:${sortDir}`;
+  return openingSortOptions.some((item) => item.value === candidate) ? candidate : 'newest:desc';
 }
 
 export function parseSortOption(value: string): {
@@ -108,6 +142,20 @@ export function parseSortOption(value: string): {
   const sortBy = sortColumns.find((item) => item === col);
   return {
     sortBy: sortBy ?? 'activity',
+    sortDir: dir === 'asc' ? 'asc' : 'desc',
+  };
+}
+
+export function parseOpeningSortOption(value: string): {
+  readonly sortBy: OpeningSortColumn;
+  readonly sortDir: SortOrder;
+} {
+  const matched = openingSortOptions.find((item) => item.value === value)?.value ?? 'newest:desc';
+  const [col, dir] = matched.split(':');
+  const columns: ReadonlyArray<OpeningSortColumn> = ['newest', 'company', 'title', 'pay'];
+  const sortBy = columns.find((item) => item === col);
+  return {
+    sortBy: sortBy ?? 'newest',
     sortDir: dir === 'asc' ? 'asc' : 'desc',
   };
 }
@@ -160,4 +208,16 @@ export function nextSortState(
     return { sortBy: clicked, sortDir: currentDir === 'desc' ? 'asc' : 'desc' };
   }
   return { sortBy: clicked, sortDir: clicked === 'company' ? 'asc' : 'desc' };
+}
+
+export function nextOpeningSortState(
+  currentBy: OpeningSortColumn,
+  currentDir: SortOrder,
+  clicked: OpeningSortColumn,
+): { readonly sortBy: OpeningSortColumn; readonly sortDir: SortOrder } {
+  if (currentBy === clicked) {
+    return { sortBy: clicked, sortDir: currentDir === 'desc' ? 'asc' : 'desc' };
+  }
+  const defaultDir = clicked === 'company' || clicked === 'title' ? 'asc' : 'desc';
+  return { sortBy: clicked, sortDir: defaultDir };
 }

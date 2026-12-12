@@ -2,12 +2,15 @@ import { SyncGroupsFromAccess } from '@repo/access/service/access';
 import { accessTables } from '@repo/access/testing/access';
 import { bankContract } from '@repo/bank/contract/bank';
 import { bankTables } from '@repo/bank/testing/bank';
+import { OwnerTest } from '@repo/identity/testing/actor';
 import { boardOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsContract } from '@repo/jobs/contract/jobs';
 import { migrateJobs } from '@repo/jobs/runtime/server.server';
 import { Catalog } from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
+import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
+import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
 import { HackerNews } from '@repo/jobs/service/hacker-news';
 import type { HnThread } from '@repo/jobs/service/hacker-news';
 import type { HnComment } from '@repo/jobs/service/hn-comments';
@@ -223,11 +226,12 @@ export function fakeX(configured = true): FakeX {
   };
 }
 
-/** The outside sources of a test: invented boards, Hacker News, X and catalog. */
+/** The outside sources of a test: invented boards, Hacker News, X, catalog, and optional directory. */
 export type FakeSources = {
   readonly hn: FakeHackerNews;
   readonly x: FakeX;
   readonly catalog: ReadonlyArray<CatalogBoard>;
+  readonly directory?: ReadonlyArray<DirectoryBoard>;
 };
 
 /** Sources that hold nothing: no thread, no X token and an empty catalog. */
@@ -238,7 +242,12 @@ export const noSources = (): FakeSources => ({
 });
 
 const sourcesLayer = (sources: FakeSources) =>
-  Layer.mergeAll(sources.hn.layer, sources.x.layer, Layer.succeed(Catalog)(sources.catalog));
+  Layer.mergeAll(
+    sources.hn.layer,
+    sources.x.layer,
+    Layer.succeed(Catalog)(sources.catalog),
+    ...(sources.directory ? [Layer.succeed(DirectoryBoards)(sources.directory)] : []),
+  );
 
 /**
  * Job boards that hold nothing, each one gone, with no Hacker News thread,
@@ -263,6 +272,8 @@ export const JobsTest = (
     Layer.mergeAll(
       eventLog([jobsContract, bankContract, profileContract]),
       JobBoardsTest(boards, sources),
+      OwnerTest(),
+      ...(sources.directory ? [] : [Layer.succeed(DirectoryBoards)([])]),
       model,
     ),
     Layer.provideMerge(

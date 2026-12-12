@@ -8,8 +8,14 @@ import { partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import {
+  dedupeActiveOpenings,
+  refreshBoardIndex,
+  replaceBoardOpenings,
+} from '@repo/jobs/repo/board-openings';
+import {
   boardSummaryChange,
   boardSummaryToRow,
+  nextBoardReadMillis,
   saveBoardSummary,
 } from '@repo/jobs/repo/board-summaries';
 import {
@@ -74,6 +80,7 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
       problem: 'unreadable',
       detail: 'The link is not a job board.',
     });
+    const startedAt = new Date(yield* nextBoardReadMillis(db));
     const read = yield* (board ? boards.readBoard(board) : Effect.fail(notBoard)).pipe(
       Effect.result,
     );
@@ -85,12 +92,14 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
       yield* saveProblem(company, `${key}:0`, problem.problem);
       return;
     }
-    const readAt = yield* now;
+    const readAt = startedAt;
+    const activePostings = dedupeActiveOpenings(read.success, readAt.getTime());
     const parts = yield* partsOfRead(db, company, board, read.success, preferences, readAt);
+    const boardUrl = boardUrlOf(board);
     const summary = summarizeOpenings(
       boardSummaryKeyOf(board),
-      boardUrlOf(board),
-      read.success,
+      boardUrl,
+      activePostings,
       readAt.toISOString(),
       readAt.getTime(),
     );
@@ -108,7 +117,20 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
           );
           const next = [...written, companyChange(yield* saveCompany(tx, parts.read(current)))];
           if (summaryRow) {
+            yield* replaceBoardOpenings(tx, {
+              organizationId: current.organizationId,
+              board,
+              boardUrl,
+              companyName: current.name,
+              openings: activePostings,
+              checkedAt: readAt,
+              now: readAt.getTime(),
+            });
             next.push(boardSummaryChange(summaryRow));
+            const indexChange = yield* refreshBoardIndex(tx, current.organizationId, readAt);
+            if (indexChange) {
+              next.push(indexChange);
+            }
           }
           return next;
         }),

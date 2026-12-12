@@ -32,25 +32,33 @@ function indexUnique(index: Map<string, string | null>, clue: string, id: string
   }
 }
 
-/** Match every stage in Jobs, including jobs added by URL before a board identity was known. */
-export function savedOpeningRows(
-  company: string,
-  board: Board,
-  openings: ReadonlyArray<BoardOpening>,
+/** Match every stage in Jobs across arbitrary multi-company openings, linking back to Studio jobs. */
+export function matchedOpeningRows<
+  T extends {
+    readonly id: string;
+    readonly title: string;
+    readonly url: string;
+    readonly companyName: string;
+    readonly board: Board;
+    readonly uniqueName?: boolean | null;
+    readonly uniqueUrl?: boolean | null;
+  },
+>(
+  entries: ReadonlyArray<T>,
   jobs: ReadonlyArray<Pick<Job, 'id' | 'postingKey' | 'url' | 'company' | 'title'>>,
-): Array<CompanyOpeningRow> {
+): Array<T & { readonly studioJobId?: string; readonly matchByName?: boolean }> {
   const saved = new Map<string, string>();
   const byUrl = new Map<string, string | null>();
   const byName = new Map<string, string | null>();
   const jobsByName = new Map<string, string | null>();
-  const candidates = openings.map((opening) => ({
-    opening,
-    key: postingKeyOf(board, opening.id),
-    name: nameKeyOf(company, opening.title),
+  const candidates = entries.map((entry) => ({
+    entry,
+    key: postingKeyOf(entry.board, entry.id),
+    name: nameKeyOf(entry.companyName, entry.title),
   }));
-  for (const { opening, key, name } of candidates) {
-    indexUnique(byUrl, opening.url, key);
-    indexUnique(byName, name, key);
+  for (const { entry, key, name } of candidates) {
+    indexUnique(byUrl, entry.url, entry.uniqueUrl === false ? null : key);
+    indexUnique(byName, name, entry.uniqueName === false ? null : key);
   }
   for (const job of jobs) {
     if (isBoardKey(job.postingKey)) {
@@ -65,12 +73,25 @@ export function savedOpeningRows(
       }
     }
   }
-  return candidates.map(({ opening, key, name }) => {
+  return candidates.map(({ entry, key, name }) => {
     const legacyJob = jobsByName.get(name);
     const matchByName = byName.get(name) === key && legacyJob !== null;
     const studioJobId = saved.get(key) ?? (matchByName ? legacyJob : undefined);
-    return { ...opening, studioJobId: studioJobId ?? undefined, matchByName };
+    return { ...entry, studioJobId: studioJobId ?? undefined, matchByName };
   });
+}
+
+/** Match every stage in Jobs for openings belonging to one company board. */
+export function savedOpeningRows(
+  company: string,
+  board: Board,
+  openings: ReadonlyArray<BoardOpening>,
+  jobs: ReadonlyArray<Pick<Job, 'id' | 'postingKey' | 'url' | 'company' | 'title'>>,
+): Array<CompanyOpeningRow> {
+  return matchedOpeningRows(
+    openings.map((opening) => ({ ...opening, companyName: company, board })),
+    jobs,
+  ).map(({ companyName: _companyName, board: _board, ...rest }) => rest);
 }
 
 export const openingOrders = [

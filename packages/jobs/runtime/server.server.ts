@@ -9,6 +9,7 @@ import { editJobServer } from '@repo/jobs/commands/edit-job.server';
 import { editLinkedInServer } from '@repo/jobs/commands/edit-linkedin.server';
 import { editPreferencesServer } from '@repo/jobs/commands/edit-preferences.server';
 import { editResumeServer } from '@repo/jobs/commands/edit-resume.server';
+import { indexDirectoryServer } from '@repo/jobs/commands/index-directory.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
 import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { removeCompanyServer } from '@repo/jobs/commands/remove-company.server';
@@ -18,6 +19,7 @@ import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeLinkedInServer } from '@repo/jobs/commands/write-linkedin.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
 import { jobsContract } from '@repo/jobs/contract/jobs';
+import { indexDirectoryBoards, indexDirectoryOften } from '@repo/jobs/jobs/index-directory';
 import { pullBoards, pullBoardsHourly } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, checkModelOften, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { readCatalog, readCatalogOften } from '@repo/jobs/jobs/read-catalog';
@@ -27,6 +29,7 @@ import { readX, readXOften } from '@repo/jobs/jobs/read-x';
 import { writeLinkedIn } from '@repo/jobs/jobs/write-linkedin';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { migrations } from '@repo/jobs/repo/migrations';
+import { searchBoardOpeningsRoute } from '@repo/jobs/runtime/board-search-route.server';
 import { readBoardOpeningsRoute, readPublicResumeRoute } from '@repo/jobs/runtime/routes.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { migratePackage } from '@repo/sync/service/migrations';
@@ -46,13 +49,14 @@ export function migrateJobs(db: DrizzleDatabase) {
  * provides. The server app lists it in `packages`.
  */
 export const jobsServer = serverPackage(jobsContract, {
-  routes: [readBoardOpeningsRoute, readPublicResumeRoute],
+  routes: [readBoardOpeningsRoute, searchBoardOpeningsRoute, readPublicResumeRoute],
   changes: [
     addCompanyServer,
     editCompanyServer,
     removeCompanyServer,
     editPreferencesServer,
     pullNowServer,
+    indexDirectoryServer,
     addJobServer,
     editJobServer,
     setStageServer,
@@ -70,6 +74,7 @@ export const jobsServer = serverPackage(jobsContract, {
   ],
   jobs: [
     pullBoards,
+    indexDirectoryBoards,
     readPosting,
     writeResumes,
     writeLinkedIn,
@@ -80,6 +85,13 @@ export const jobsServer = serverPackage(jobsContract, {
     readHackerNews,
     readX,
   ],
-  schedules: [pullBoardsHourly, checkModelOften, readCatalogOften, readHackerNewsDaily, readXOften],
+  schedules: [
+    pullBoardsHourly,
+    indexDirectoryOften,
+    checkModelOften,
+    readCatalogOften,
+    readHackerNewsDaily,
+    readXOften,
+  ],
   migrate: migrateJobs,
 });

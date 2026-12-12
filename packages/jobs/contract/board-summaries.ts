@@ -47,9 +47,9 @@ export type SummarizableOpening = {
   readonly pay?: string | null;
 };
 
-function newerIso(current: string, candidate: string): string {
+function newerIso(current: string, candidate: string, now: number): string {
   const parsed = Date.parse(candidate);
-  if (!Number.isFinite(parsed)) {
+  if (!Number.isFinite(parsed) || parsed > now) {
     return current;
   }
   const normalized = new Date(parsed).toISOString();
@@ -83,7 +83,7 @@ export function summarizeOpenings(
       }
     }
     totalOpenings += 1;
-    newestPostedAt = newerIso(newestPostedAt, opening.postedAt);
+    newestPostedAt = newerIso(newestPostedAt, opening.postedAt, now);
     const placeType = workplaces.find((value) => value === opening.workplace);
     if (placeType) {
       workplaceSet.add(placeType);
@@ -94,7 +94,7 @@ export function summarizeOpenings(
     }
     if (isSoftwareRole(opening.title, opening.department)) {
       sweOpenings += 1;
-      newestSweAt = newerIso(newestSweAt, opening.postedAt);
+      newestSweAt = newerIso(newestSweAt, opening.postedAt, now);
       if (pay && !swePay) {
         swePay = pay;
       }

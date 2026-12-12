@@ -1,9 +1,11 @@
+import { boardSummaryKeyOf } from '@repo/jobs/contract/board-summaries';
 import { boardUrlOf } from '@repo/jobs/contract/boards';
 import type { Board, Provider } from '@repo/jobs/contract/boards';
 import { companiesOf } from '@repo/jobs/contract/companies';
 import type { Company } from '@repo/jobs/contract/companies';
 import companiesText from '@repo/jobs/contract/companies.txt';
 import catalogText from '@repo/jobs/service/catalog.txt';
+import { supportedDirectoryBoardOf } from '@repo/jobs/service/directory-boards';
 import { Context } from 'effect';
 
 /**
@@ -82,23 +84,18 @@ function mergeCatalogWithDirectory(
     merged.push(item);
   }
   for (const company of directoryCompanies) {
-    if (company.status !== 'board') {
+    const board = supportedDirectoryBoardOf(company);
+    if (!board) {
       continue;
     }
-    const board: Board = {
-      provider: company.provider,
-      name: company.board,
-      eu: false,
-      postingId: '',
-    };
-    const key = `${company.provider}:${company.board.toLowerCase()}`;
+    const key = boardSummaryKeyOf(board);
     const url = boardUrlOf(board).toLowerCase();
     if (seenUrls.has(url) || seenKeys.has(key)) {
       continue;
     }
     seenUrls.add(url);
     seenKeys.add(key);
-    merged.push({ key, board, company: company.name.trim() || company.board });
+    merged.push({ key, board, company: company.name.trim() || board.name });
   }
   return merged.toSorted(byKey);
 }

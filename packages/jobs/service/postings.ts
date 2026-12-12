@@ -186,7 +186,7 @@ function ashbyId(job: typeof ashbyJob.Type): string {
 const kept = (postings: ReadonlyArray<Posting | undefined>) =>
   postings.filter((item): item is Posting => item !== undefined);
 
-/** What a posting's ID, title, place, metadata, and remote mark are, before its body text is read. */
+/** What a posting's ID, title, place, metadata, url, and remote mark are, before its body text is read. */
 export type PostingHead = {
   readonly postingId: string;
   readonly title: string;
@@ -197,6 +197,7 @@ export type PostingHead = {
   readonly postedAt: string;
   readonly closesAt: string;
   readonly pay: string;
+  readonly url: string;
 };
 
 /**
@@ -243,6 +244,7 @@ const greenhouseHead = (job: typeof greenhouseJob.Type): PostingHead => {
           range.currency_type,
         )
       : '',
+    url: linkOf(job.absolute_url),
   };
 };
 const leverHead = (job: typeof leverPosting.Type): PostingHead => ({
@@ -258,6 +260,7 @@ const leverHead = (job: typeof leverPosting.Type): PostingHead => ({
   postedAt: timeOf(job.createdAt),
   closesAt: '',
   pay: leverPay(job),
+  url: linkOf(job.hostedUrl),
 });
 const ashbyHead = (job: typeof ashbyJob.Type): PostingHead => ({
   postingId: ashbyId(job),
@@ -274,12 +277,12 @@ const ashbyHead = (job: typeof ashbyJob.Type): PostingHead => ({
       '',
     applicationLimits.pay,
   ),
+  url: linkOf(job.jobUrl),
 });
 
 function fromGreenhouse(job: typeof greenhouseJob.Type): Posting | undefined {
   return posting({
     ...greenhouseHead(job),
-    url: linkOf(job.absolute_url),
     // The content is HTML written as entities: decode it once to get the HTML.
     posting: textOf(decodeEntities(job.content ?? '')),
     employment: '',
@@ -291,7 +294,6 @@ function fromLever(job: typeof leverPosting.Type): Posting | undefined {
   const description = job.descriptionPlain ?? textOf(job.description ?? '');
   return posting({
     ...leverHead(job),
-    url: linkOf(job.hostedUrl),
     posting: plainText([description, ...lists, job.additionalPlain ?? ''].join('\n\n')),
     employment: line(job.categories?.commitment ?? '', applicationLimits.employment),
   });
@@ -303,7 +305,6 @@ function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
   }
   return posting({
     ...ashbyHead(job),
-    url: linkOf(job.jobUrl),
     posting: job.descriptionPlain
       ? plainText(job.descriptionPlain)
       : textOf(job.descriptionHtml ?? ''),

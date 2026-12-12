@@ -24,6 +24,7 @@ export function CompaniesTable({
   expandedId,
   boardStates,
   defaultSoftwareOnly,
+  roleQueryForRow,
   onToggleExpand,
   onRefreshBoard,
   allJobs,
@@ -36,6 +37,7 @@ export function CompaniesTable({
   readonly expandedId: string | null;
   readonly boardStates: ReadonlyMap<string, BoardLoadState>;
   readonly defaultSoftwareOnly: boolean;
+  readonly roleQueryForRow?: (row: CompanyTableRow) => string;
   readonly onToggleExpand: (row: CompanyTableRow) => void;
   readonly onRefreshBoard: (row: CompanyTableRow) => void;
   readonly allJobs: ReadonlyArray<Job>;
@@ -74,7 +76,7 @@ export function CompaniesTable({
             Newest SWE
           </TableHead>
           <TableHead
-            className="hidden desktop:table-cell desktop:w-52"
+            className="hidden desktop:table-cell desktop:w-56"
             sortDirection={sortDirFor(sortBy, sortDir, 'fit')}
             onSort={() => onSort('fit')}
           >
@@ -102,6 +104,7 @@ export function CompaniesTable({
               expanded={expandedId === company.id}
               boardState={boardState}
               defaultSoftwareOnly={defaultSoftwareOnly}
+              initialRoleQuery={roleQueryForRow?.(row)}
               onToggleExpand={onToggleExpand}
               onRefreshBoard={onRefreshBoard}
               allJobs={allJobs}
