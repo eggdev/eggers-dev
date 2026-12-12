@@ -144,6 +144,36 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
       expectedSwe: 1,
       expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
     },
+    {
+      title: 'Lead Full-Stack Developer',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Lead Front-End Engineer',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Software Engineering Co-op',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Senior (Remote) Software Engineer',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Senior (L5) Backend Engineer',
+      expectedSwe: 1,
+      expectedNewestSweAt: '2026-12-08T10:00:00.000Z',
+    },
+    {
+      title: 'Director of Engineering (Hardware Design)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
   ];
 
   for (const item of cases) {

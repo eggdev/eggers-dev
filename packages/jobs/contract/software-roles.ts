@@ -33,6 +33,9 @@ const genericEngineer = /\b(?:engineer|developer|programmer|architect|swe)\b/iu;
 const roleSegmentHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
 
+const roleEndingHint =
+  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)$/iu;
+
 const standalonePrefix =
   /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
 
@@ -49,16 +52,31 @@ function splitNonPrefixCompact(segment: string): string {
       continue;
     }
     const left = segment.slice(0, i).trim();
-    if (left && roleSegmentHint.test(left)) {
+    if (left && roleEndingHint.test(left)) {
       return left;
     }
   }
   return segment;
 }
 
-function primaryRoleOf(cleanTitle: string): string {
-  const segments = cleanTitle
-    .split(/[,|–—()]| - | \/ /u)
+function stripParentheticals(text: string): string {
+  let result = '';
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')' && depth > 0) {
+      depth -= 1;
+    } else if (depth === 0) {
+      result += ch;
+    }
+  }
+  return result.trim().replaceAll(/\s+/gu, ' ');
+}
+
+function extractRoleSegment(text: string, splitParens: boolean): string {
+  const segments = text
+    .split(splitParens ? /[,|–—()]| - | \/ /u : /[,|–—]| - | \/ /u)
     .map((part) => part.trim())
     .filter(Boolean);
   const index = segments.findIndex(
@@ -66,7 +84,7 @@ function primaryRoleOf(cleanTitle: string): string {
   );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
-    return cleanTitle;
+    return text;
   }
   const nextSegment = segments[index + 1];
   if (nextSegment && standalonePrefix.test(segment)) {
@@ -77,6 +95,17 @@ function primaryRoleOf(cleanTitle: string): string {
     return `${compactMatch[1]} ${compactMatch[2].trim()}`;
   }
   return splitNonPrefixCompact(segment);
+}
+
+function primaryRoleOf(cleanTitle: string): string {
+  const withoutParens = stripParentheticals(cleanTitle);
+  if (withoutParens) {
+    const candidate = extractRoleSegment(withoutParens, false);
+    if (!standalonePrefix.test(candidate)) {
+      return candidate;
+    }
+  }
+  return extractRoleSegment(cleanTitle, true);
 }
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
