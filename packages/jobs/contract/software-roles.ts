@@ -42,9 +42,6 @@ const roleEndingHint =
 const standalonePrefix =
   /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|early career|entry[- ]?level|campus(?: hire)?|university hire|rotational(?: program)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
 
-const compactPrefix =
-  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|early career|entry[- ]?level|campus(?: hire)?|university hire|rotational(?: program)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)[/-](.+)$/iu;
-
 const genericSeniorEngineer =
   /\b(?:senior|sr\.?|staff|principal|founding|lead|associate) engineer\b/iu;
 
@@ -108,15 +105,18 @@ function normalizeStandalonePrefix(segment: string): string | undefined {
 }
 
 function matchCompactPrefix(segment: string): string | undefined {
-  const direct = compactPrefix.exec(segment);
-  if (direct?.[1] && direct[2]) {
-    return `${direct[1]} ${direct[2].trim()}`;
-  }
-  const stripped = stripSeasonYear(segment);
-  if (stripped !== segment) {
-    const match = compactPrefix.exec(stripped);
-    if (match?.[1] && match[2]) {
-      return `${match[1]} ${match[2].trim()}`;
+  for (let i = 1; i < segment.length - 1; i += 1) {
+    const ch = segment[i];
+    if (ch !== '/' && ch !== '-') {
+      continue;
+    }
+    const left = segment.slice(0, i).trim();
+    const prefix = normalizeStandalonePrefix(left);
+    if (prefix) {
+      const right = segment.slice(i + 1).trim();
+      if (right) {
+        return `${prefix} ${right}`;
+      }
     }
   }
   return undefined;

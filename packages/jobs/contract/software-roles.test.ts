@@ -119,6 +119,11 @@ test('identifies genuine software, infrastructure, security, data, and ML roles'
   expect(isSoftwareRole('Fall 2027 Co-op (Software Engineering)', 'Engineering')).toBe(true);
   expect(isSoftwareRole('2027 New Grad-Software Engineer', 'Engineering')).toBe(true);
   expect(isSoftwareRole('Summer 2027 (Software Engineer)', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('New Grad 2027-Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Summer Internship 2027/Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Co-op 2027-Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Entry-Level 2027/Software Engineer', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('2026-2027 New Grad-Software Engineering', 'Engineering')).toBe(true);
 });
 
 test('excludes sales, support, recruiting, design, and physical engineering roles', () => {
@@ -226,6 +231,10 @@ test('excludes sales, support, recruiting, design, and physical engineering role
   expect(isSoftwareRole('2027 Finance Director-Software Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Marketing 2027 (DevOps)', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Brand Strategist 2027 (DevOps)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('New Grad 2027-Mechanical Engineering', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Summer Internship 2027/Mechanical Engineering', 'Engineering')).toBe(
+    false,
+  );
   expect(isSoftwareRole('Software Support Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Front-End Designer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Designer', 'Design')).toBe(false);
