@@ -1,0 +1,875 @@
+# Verified public employer metadata keyed by lowercase website domain.
+# Columns: domain, sizeBand, employees, headquarters, sector, source, year (tab-separated).
+# Sources: Wikidata (CC0, P856 website match + P1128/P159/P452) and SEC EDGAR (public domain, EntityNumberOfEmployees + SIC).
+# tools/company-metadata.ts generates this file. Unknown fields stay empty.
+3m.com	enterprise	94987	Maplewood	mining industry	wikidata	2020
+abbott.com	enterprise	73000	North Chicago	medical technology industry	wikidata	2015
+abbvie.com	unknown		North Chicago	biotechnology		
+abcellera.com	unknown		Vancouver	biotechnology		
+ably.com	unknown		London	software industry		
+about.gitlab.com	unknown			Services-Prepackaged Software		
+about.google	enterprise	53600	Mountain View	Internet	wikidata	2014
+aboutcoupang.com	unknown			Retail-Catalog & Mail-Order Houses		
+aboutwayfair.com	unknown			Retail-Catalog & Mail-Order Houses		
+accenture.com	enterprise	779000	Dublin	information technology	wikidata	2025
+activisionblizzard.com	enterprise	9000	Santa Monica	video game industry	wikidata	2016
+adevinta.com	unknown			classified advertising		
+adobe.com	enterprise	25988	San Jose	artificial intelligence	wikidata	2021
+adp.com	unknown		Roseland	software industry		
+adyen.com	unknown		Amsterdam	mobile payment industry		
+aerospace.org	unknown		Chantilly	aerospace industry		
+aeva.com	unknown		Mountain View			
+affirm.com	unknown		San Francisco	fintech		
+aflac.com	enterprise	12003	Columbus	Accident & Health Insurance	wikidata	2020
+agilityrobotics.com	unknown		Oregon			
+agora.io	unknown			Services-Prepackaged Software		
+ai21.com	unknown		Tel Aviv	AI industry		
+airbnb.com	enterprise	5597	Brussels	hospitality industry	wikidata	2020
+aircanada.com	unknown		Montreal	air transport		
+airtable.com	unknown		San Francisco	software as a service		
+airwallex.com	enterprise	2300	San Francisco	financial services	wikidata	2026
+akamai.com	enterprise	8368	Massachusetts	web hosting service	wikidata	2020
+alan.com	unknown		Paris			
+albertsonscompanies.com	enterprise	250000	Boise	retail	wikidata	
+alchemy.com	unknown		San Francisco			
+algolia.com	unknown		Paris	artificial intelligence		
+alibabagroup.com	enterprise	251462	Binjiang District	e-commerce	wikidata	2021
+allenai.org	unknown		Seattle			
+ally.com	unknown		New York City	financial services		
+alteryx.com	unknown		Irvine	software industry		
+amazon.com	enterprise	1500000	Seattle	retail	wikidata	2023
+amd.com	enterprise	15500	Santa Clara	computer industry	wikidata	2021
+americanexpress.com	enterprise	64000	New York City	financial services	wikidata	2021
+amilabs.xyz	unknown		Paris	AI industry		
+amplitude.com	unknown			Services-Prepackaged Software		
+anaplan.com	unknown		San Francisco	business software industry		
+anchorage.com	unknown		San Francisco	fintech		
+anduril.com	unknown		California	defence industry		
+anl.gov	enterprise	3400	Lemont		wikidata	
+antaresindustries.com	unknown		Torrance	nuclear power		
+antgroup.com	unknown		Xihu District	financial services		
+anthropic.com	enterprise	5300	San Francisco	artificial intelligence	wikidata	2026
+anyscale.com	unknown		San Francisco	software industry		
+apify.com	startup	66	Prague		wikidata	2021
+apollo.io	unknown		San Francisco	information technology industry		
+appfolio.com	unknown			Services-Prepackaged Software		
+apple.com	enterprise	167000	Cupertino	software industry	wikidata	2026
+appliedintuition.com	unknown		Sunnyvale			
+appliedmaterials.com	unknown		Santa Clara			
+applovin.com	unknown		Palo Alto	software industry		
+appsflyer.com	unknown		Herzliya			
+apptronik.com	unknown		Texas			
+aptiv.com	unknown		Dublin	automotive industry		
+aptoslabs.com	unknown		Palo Alto			
+aqr.com	unknown		Greenwich	hedge fund		
+aquasec.com	unknown		Ramat Gan	information technology industry		
+archer.com	unknown		San Jose	aviation		
+arcticwolf.com	unknown			computer security		
+arista.com	unknown		Santa Clara	computer network		
+aritzia.com	unknown		Vancouver	retail		
+arm.com	enterprise	3294	Cambridge		wikidata	2015
+asana.com	unknown		San Francisco	software industry		
+asml.com	enterprise	43520	Veldhoven	semiconductor industry	wikidata	2026
+astranis.com	unknown		San Francisco	aerospace industry		
+astronomer.io	unknown		New York City	artificial intelligence		
+atlan.com	midsize	556	New York City	artificial intelligence	wikidata	2026
+atlassian.com	enterprise	13241	Sydney	software industry	wikidata	2026
+atombank.co.uk	unknown		Durham	banking		
+att.com	enterprise	202600	Dallas	telecommunications industry	wikidata	2021
+audacy.com	unknown		Bala Cynwyd			
+aurora.tech	unknown		Pittsburgh	autonomous truck		
+autodesk.com	unknown		San Francisco	software development		
+automationanywhere.com	unknown		San Jose	software industry		
+automattic.com	midsize	940	San Francisco	Internet	wikidata	
+autoscout24.com	midsize	600	Grünwald	online marketplace	wikidata	2022
+autotrader.co.uk	unknown		Manchester			
+avalara.com	enterprise	4302			wikidata	2023
+b2c2.com	unknown		Luxembourg	financial services		
+backblaze.com	unknown		San Mateo	cloud storage		
+baesystems.com	enterprise	100000	Farnborough	information security	wikidata	2024
+baichuan-ai.com	unknown		Beijing	information technology		
+bain.com	enterprise	9000	Boston	management consulting industry	wikidata	
+bandainamco.co.jp	enterprise	12347	Tokyo	video game industry	wikidata	2025
+bandwidth.com	unknown		Raleigh	Services-Prepackaged Software		
+bankofamerica.com	enterprise	213000	Charlotte	financial services	wikidata	2023
+bcg.com	enterprise	18500	Boston	management consulting industry	wikidata	
+beehiiv.com	unknown		New York City	technology		
+bell.ca	enterprise	55250	Île des Soeurs	telecommunications industry	wikidata	
+benchling.com	unknown		San Francisco			
+bendingspoons.com	unknown		Milan	digital technology		
+bettercloud.com	unknown		New York City	software industry		
+bfl.ai	unknown		Freiburg im Breisgau			
+bhvr.com	growth	200	Montreal	video game industry	wikidata	
+bilibili.com	unknown		Yangpu District	Internet		
+bill.com	unknown		Palo Alto	Services-Prepackaged Software		
+binance.com	unknown		United Arab Emirates	finance		
+bird.com	midsize	500	Amsterdam	telecommunications	wikidata	2026
+bit.ly	unknown			Services-Prepackaged Software		
+bitfinex.com	unknown		British Virgin Islands			
+bitget.com	unknown		Seychelles	financial services		
+bitpanda.com	unknown		Vienna	fintech		
+bitso.com	unknown			financial services		
+bk.com	unknown		Miami-Dade County	fast food restaurant chain		
+blablacar.com	unknown		Paris	transport		
+blackrock.com	enterprise	19800	New York City	asset management	wikidata	2023
+blackstone.com	enterprise	4735	New York City	financial services	wikidata	2023
+block.xyz	unknown		San Francisco	financial services		
+bloomberg.com	enterprise	20000	New York City	media industry	wikidata	2019
+blueorigin.com	enterprise	3501	Washington	aerospace industry	wikidata	2021
+bmo.com	enterprise	46778	First Canadian Place	economics of banking	wikidata	2015
+bnl.gov	enterprise	2750	Upton		wikidata	
+bny.com	unknown		Brussels	financial services		
+boeing.com	enterprise	171000	Chicago	arms industry	wikidata	2023
+bolt.eu	enterprise	4206	Tallinn	transport	wikidata	2024
+bombardier.com	enterprise	13800	Montreal	aerospace industry	wikidata	
+boomi.com	unknown		Chesterbrook	software industry		
+boomsupersonic.com	unknown		Centennial	aircraft industry		
+bosch.com	enterprise	413000	Gerlingen	semiconductor industry	wikidata	2025
+bostondynamics.com	midsize	501	Waltham	robotics	wikidata	
+box.com	unknown		Redwood City	cloud storage		
+bp.com	enterprise	70100	Madrid	petroleum industry	wikidata	2019
+braze.com	unknown		New York City	software industry		
+brex.com	unknown		San Francisco	fintech		
+bridgewater.com	midsize	1300	Westport	hedge fund	wikidata	2025
+brightdata.com	unknown		Israel			
+broadcom.com	enterprise	20000	Irvine	semiconductor industry	wikidata	2023
+broadridge.com	unknown		Lake Success	financial services		
+bunq.com	unknown		Amsterdam	financial services		
+bvnk.com	unknown		St. Julian's	financial services		
+bybit.com	unknown		Dubai	cryptocurrency		
+caci.com	unknown		Arlington County	professional services industry		
+cadence.com	unknown		San Jose	software industry		
+calm.com	unknown		San Francisco	software industry		
+canonical.com	midsize	1175	London	software industry	wikidata	
+capco.com	unknown		London			
+capcom.com	enterprise	3976	Chūō-ku	video game industry	wikidata	2026
+capgemini.com	enterprise	336900	Paris	IT service management	wikidata	2024
+capitalone.com	unknown		McLean	financial services		
+careem.com	unknown		Dubai	transport industry		
+careers.chewy.com	unknown			Retail-Catalog & Mail-Order Houses		
+careers.expediagroup.com	unknown			Transportation Services		
+careers.fedex.com	unknown			Air Courier Services		
+careers.homedepot.com	unknown			Retail-Lumber & Other Building Materials Dealers		
+careers.nike.com	unknown			Rubber & Plastics Footwear		
+careers.roblox.com	unknown			Services-Prepackaged Software		
+careers.snap.com	unknown			Services-Computer Programming, Data Processing, Etc.		
+careersatdoordash.com	unknown			Services-Business Services, NEC		
+cargurus.com	unknown		Cambridge	Services-Computer Processing & Data Preparation		
+carousell.com	unknown		Singapore	e-commerce		
+carvana.com	enterprise	21000	Tempe	e-commerce	wikidata	
+caterpillar.com	enterprise	104000	Leicester	mechanical engineering	wikidata	2018
+catonetworks.com	unknown		Tel Aviv	computer network		
+caxton.com	unknown		Berkeley Square	hedge fund		
+cdprojekt.com	midsize	1297	Warsaw	video game industry	wikidata	2023
+celonis.com	unknown		Munich			
+cerebras.ai	unknown		San Francisco	artificial intelligence		
+cfs.energy	unknown		Devens	energy industry		
+cgi.com	enterprise	90000	Montreal	IT service management	wikidata	
+chai-research.com	startup	15	Palo Alto	artificial intelligence	wikidata	2025
+chainalysis.com	unknown		Fifth Avenue			
+checkpoint.com	unknown		Tel Aviv	computer security software		
+chegg.com	unknown		Santa Clara	educational technology		
+chevron.com	enterprise	48600	Rotterdam	petroleum industry	wikidata	2018
+chick-fil-a.com	unknown		Georgia	restaurant		
+chime.com	unknown		San Francisco	financial services		
+chipotle.com	enterprise	45200	Denver	fast food	wikidata	2013
+chubb.com	unknown		Warren	insurance		
+cibc.com	unknown		Toronto	economics of banking		
+ciena.com	unknown		Hanover	telecommunications industry		
+ciklum.com	enterprise	2500	Kyiv	software engineering	wikidata	
+circle.com	unknown		Boston			
+circleci.com	unknown		San Francisco	software development		
+cisco.com	enterprise	86200	Tewksbury	networking hardware	wikidata	2025
+citadel.com	unknown		Miami	hedge fund		
+citadelsecurities.com	unknown		Miami	financial services		
+citigroup.com	enterprise	219000	Hong Kong	investment	wikidata	2016
+clear.bank	unknown		London	financial services		
+clio.com	unknown		Burnaby	legal tech		
+cloudflare.com	enterprise	2440	San Francisco	information and communications technology	wikidata	2021
+cmegroup.com	enterprise	2300	London	finance	wikidata	
+cnh.com	enterprise	62828	Amsterdam	automotive industry	wikidata	2016
+coca-colacompany.com	enterprise	69700	Atlanta	fast-moving consumer goods	wikidata	2024
+cockroachlabs.com	unknown		New York City	software industry		
+coderabbit.ai	unknown		Walnut Creek	machine learning		
+cognition.ai	unknown		San Francisco			
+cognizant.com	enterprise	351600	Teaneck	information technology industry	wikidata	2025
+cohere.com	unknown		San Francisco			
+cohesity.com	enterprise	5800	Santa Clara	information technology	wikidata	2026
+coinbase.com	midsize	1249	San Francisco	Bitcoin	wikidata	2020
+collibra.com	unknown			software industry		
+comet.com	unknown		New York City	artificial intelligence		
+compass.com	unknown		New York City	Real Estate Agents & Managers (For Others)		
+confluent.io	unknown		Mountain View			
+contentful.com	unknown		Berlin			
+contentsquare.com	unknown		8th arrondissement of Paris	publishing of application software		
+contextual.ai	unknown		Mountain View	artificial intelligence		
+continental.com	enterprise	202763	Hanover	automotive industry	wikidata	2023
+coreweave.com	unknown		Roseland	Services-Prepackaged Software		
+corporate.visa.com	enterprise	31600	Mission Rock	financial services	wikidata	2024
+corporate.walmart.com	unknown		Leeds	Retail-Variety Stores		
+costco.com	enterprise	316000	Issaquah	retail	wikidata	2023
+crowdstrike.com	enterprise	7925	Austin	computer security	wikidata	2024
+crusoe.ai	unknown		Denver			
+crypto.com	unknown		Singapore	cryptocurrency industry		
+cummins.com	unknown		Columbus	manufacture of machinery and equipment		
+cvshealth.com	enterprise	300000	Rhode Island	retail	wikidata	2019
+daikin.com	enterprise	56240	Umeda	electronics	wikidata	
+databricks.com	enterprise	4000	San Francisco	software industry	wikidata	2022
+datadoghq.com	unknown		New York City	IT performance management		
+db.com	enterprise	90130	Frankfurt	financial services	wikidata	2023
+decart.ai	unknown		Tel Aviv			
+deepgram.com	unknown		San Francisco			
+deepmind.google	enterprise	10000	London	artificial intelligence	wikidata	
+deepseek.com	unknown		Hangzhou	artificial intelligence		
+deere.com	enterprise	67000	Moline	manufacture of machinery and equipment	wikidata	2013
+deezer.com	midsize	602			wikidata	2023
+deliveroo.co.uk	unknown		London	e-commerce		
+deliveryhero.com	enterprise	47981	Berlin	food delivery	wikidata	2023
+delltechnologies.com	unknown		Round Rock	information technology		
+deloitte.com	enterprise	345374	New York City	accounting services	wikidata	2021
+delta.com	unknown		Atlanta	aviation		
+denso.com	unknown		Kariya	automotive industry		
+deputy.com	unknown		San Francisco	workforce management		
+descript.com	unknown		San Francisco	artificial intelligence		
+deshaw.com	midsize	1300	New York City	hedge fund	wikidata	
+desjardins.com	enterprise	58774	Lévis	financial services	wikidata	2022
+dickssportinggoods.com	enterprise	37600	Coraopolis	retail	wikidata	2015
+didiglobal.com	unknown		Beijing	transport industry		
+digitalocean.com	unknown		New York City	cloud computing		
+digits.com	unknown		San Francisco	software industry		
+docusign.com	unknown		San Francisco	business software industry		
+dollargeneral.com	unknown		Goodlettsville	retail		
+dollartree.com	enterprise	145000	Chesapeake	retail	wikidata	2015
+dominos.com	unknown		Ann Arbor Charter Township	restaurant		
+domo.com	unknown		American Fork	business software industry		
+dovetail.com	unknown		Sydney	software as a service		
+doximity.com	unknown		San Mateo	online service provider		
+dreamgames.com	unknown		Istanbul	video game industry		
+dropbox.com	midsize	1200	San Francisco	cloud storage	wikidata	2016
+dualentry.com	unknown		New York City	enterprise resource planning		
+duckcreek.com	unknown		Bolivar	insurance		
+duke-energy.com	unknown		Charlotte	electricity generation		
+duolingo.com	unknown		Pittsburgh	Services-Prepackaged Software		
+dxc.com	enterprise	170500	Tysons	quaternary sector of the economy	wikidata	2017
+dymonasia.com	unknown		Singapore	financial services		
+dynatrace.com	unknown		Boston	observability		
+e2b.dev	unknown		San Francisco	cloud computing		
+ea.com	enterprise	11000	Decatur	video game industry	wikidata	2021
+eaton.com	unknown		Tczew	Misc Industrial & Commercial Machinery & Equipment		
+ebayinc.com	unknown			Services-Business Services, NEC		
+ecobee.com	unknown		Toronto	home automation		
+eglp.com	unknown		New York City			
+eightsleep.com	unknown		New York City	bedding		
+einride.tech	unknown			automotive industry		
+elastic.co	unknown		Mountain View	software industry		
+elementcapital.com	unknown		New York City			
+elevenlabs.io	midsize	1000	London	technology	wikidata	2026
+eliseai.com	unknown			artificial intelligence		
+embracer.com	enterprise	15218	Karlstad	video game industry	wikidata	2024
+emerson.com	enterprise	134900	St. Louis	electrical industry	wikidata	2012
+endava.com	unknown		London	Services-Computer Programming Services		
+epam.com	enterprise	52650	Pennsylvania	outsourcing	wikidata	2021
+epic.com	unknown		Verona	information technology		
+epicgames.com	enterprise	4000	Cary	video game industry	wikidata	2023
+ericsson.com	enterprise	101322	Stockholm	information and communications technology	wikidata	2021
+erieinsurance.com	unknown		Erie	insurance		
+esa.int	unknown		Paris	research and development		
+eso.org	midsize	730	Garching bei München		wikidata	2017
+etsy.com	unknown		New York	e-commerce		
+eventbrite.com	unknown		San Francisco			
+exxonmobil.com	enterprise	74900	Calgary	petroleum industry	wikidata	2019
+ey.com	enterprise	300000	More London	accounting services	wikidata	2022
+f5.com	unknown		Seattle	technology		
+faire.com	midsize	920	San Francisco		wikidata	
+falconx.io	unknown		Birkirkara	financial services		
+fanaticsinc.com	enterprise	22000	New York City	retail	wikidata	2024
+fastly.com	unknown		San Francisco	computer security		
+fastretailing.com	enterprise	60935	Yamaguchi	retail	wikidata	2026
+fathom.ai	unknown			Real Estate Agents & Managers (For Others)		
+figma.com	growth	324	San Francisco	software industry	wikidata	
+figure.ai	unknown		Sunnyvale	information technology		
+finastra.com	unknown		London	software industry		
+finix.com	unknown		San Francisco	financial services		
+fireblocks.com	unknown		Tel Aviv	fintech		
+firecrawl.dev	unknown		San Francisco	software industry		
+fireflyspace.com	growth	150	Cedar Park	aerospace industry	wikidata	2018
+fiserv.com	enterprise	21000	Brookfield	financial services	wikidata	2013
+fisglobal.com	unknown			fintech		
+flatiron.com	unknown		New York City			
+flexport.com	enterprise	2082	San Francisco		wikidata	2026
+flipkart.com	unknown		Bengaluru	e-commerce		
+flocksafety.com	unknown		Atlanta			
+flowtraders.com	unknown		New York City	financial services		
+fly.io	unknown		Chicago	cloud hosting		
+fnal.gov	unknown		Batavia			
+forter.com	unknown		New York	computer security		
+fortinet.com	enterprise	15109	Sunnyvale	computer security	wikidata	2025
+foxcorporation.com	enterprise	9000	New York City	media industry	wikidata	
+freshbooks.com	unknown		Toronto	software as a service		
+freshworks.com	unknown		San Mateo	Services-Prepackaged Software		
+ft.com	unknown		Bracken House	journalism		
+fujifilm.com	enterprise	75845	Tokyo	photographic process	wikidata	2006
+funplus.com	unknown		Switzerland	interactive entertainment		
+gapinc.com	enterprise	152000	San Francisco	retail	wikidata	
+garmin.com	unknown		Olathe	software industry		
+geaerospace.com	enterprise	174000	Evendale	aerospace industry	wikidata	2020
+geely.com	enterprise	124846	Hangzhou	automotive industry	wikidata	2019
+gemini.com	unknown		New York City	cryptocurrency industry		
+gene.com	enterprise	14815	South San Francisco	pharmaceutical industry	wikidata	2016
+generaldynamics.com	unknown			Ship & Boat Building & Repairing		
+generalmatter.com	unknown		San Francisco	Other Basic Inorganic Chemical Manufacturing		
+generatebiomedicines.com	unknown			Pharmaceutical Preparations		
+geotab.com	unknown		Oakville	telematics		
+getjobber.com	midsize	1000	Edmonton	software industry	wikidata	2026
+getyourguide.com	midsize	1000	Berlin	tourism	wikidata	2019
+github.com	unknown		San Francisco	business software industry		
+global.abb	enterprise	110000	Zurich	electrical engineering	wikidata	2024
+global.brother	unknown		Nagoya	printer		
+global.honda	enterprise	204035	Minato	industrial manufacturing	wikidata	2022
+global.toyota	enterprise	359542	Toyota	automotive industry	wikidata	2020
+globallogic.com	unknown		San Jose	IT outsourcing industry		
+globant.com	unknown		Buenos Aires	software development		
+gm.com	enterprise	164000	Detroit	automotive industry	wikidata	2019
+godaddy.com	enterprise	5990	Tempe	commerce	wikidata	2017
+gojek.com	unknown		Indonesia	software industry		
+goldmansachs.com	enterprise	34400	New York City	financial services	wikidata	2016
+grammarly.com	unknown		San Francisco			
+greynoise.io	unknown		Washington, D.C.	computer security		
+groq.com	unknown		Mountain View	semiconductor industry		
+group.bnpparibas	enterprise	180000	Paris	other monetary intermediations	wikidata	2025
+group.trip.com	unknown		Shanghai	tourism industry		
+groww.in	unknown		Bengaluru	financial services		
+grubhub.com	unknown		Chicago			
+guidewire.com	unknown		San Mateo			
+gusto.com	unknown		San Francisco	software industry		
+halliburton.com	enterprise	70000	Dubai	petroleum	wikidata	2014
+harmonic.fun	unknown			Radio & Tv Broadcasting & Communications Equipment		
+harness.io	midsize	1200	San Francisco	software industry	wikidata	2026
+harvey.ai	unknown			artificial intelligence		
+hashicorp.com	unknown		San Francisco	IT infrastructure		
+hasura.io	unknown		Bengaluru	software industry		
+hcltech.com	unknown		Noida	information technology		
+hcompany.ai	unknown		Paris	artificial intelligence		
+headspace.com	unknown		Los Angeles	health care industry		
+hedra.com	unknown		San Francisco	artificial intelligence		
+helionenergy.com	unknown		Redmond	energy industry		
+hermeus.com	unknown		Georgia	aircraft industry		
+hesaitech.com	unknown		Shanghai			
+hex.tech	unknown		San Francisco			
+heygen.com	unknown		Los Angeles			
+higgsfield.ai	unknown			text-to-video generation		
+hingehealth.com	unknown			Services-Computer Processing & Data Preparation		
+hitachi.com	enterprise	287901	Marunouchi	electrical industry	wikidata	2026
+hm.com	enterprise	177000	Stockholm	retail	wikidata	2019
+home.barclays	enterprise	79900	London	economics of banking	wikidata	2017
+home.cern	enterprise	2704	Meyrin		wikidata	2024
+honeycomb.io	unknown		San Francisco	software industry		
+honeywell.com	enterprise	99000	Charlotte	retail	wikidata	2021
+hootsuite.com	unknown		Vancouver	social media		
+hopper.com	unknown		Boston			
+hp.com	unknown		Vienna	software industry		
+hpe.com	enterprise	60000	Spring	computer hardware industry	wikidata	2018
+hsbc.com	enterprise	219697	8 Canada Square	insurance	wikidata	2021
+huawei.com	enterprise	197000	Shenzhen	telecommunications industry	wikidata	2021
+hubspot.com	enterprise	8246	Cambridge	marketing	wikidata	2024
+hudson-trading.com	unknown			financial services		
+hudsonbaycapital.com	unknown		New York	financial services		
+huggingface.co	growth	250	Paris		wikidata	2025
+huntress.com	unknown		Columbia			
+hyundai.com	unknown		Seoul	automotive industry		
+ibm.com	enterprise	352600	Malmö	information technology	wikidata	2019
+ifood.com.br	unknown		São Paulo			
+ikea.com	unknown			design		
+illumina.com	enterprise	9250	San Diego	biotechnology	wikidata	
+imc.com	midsize	1300	Reston	financial services	wikidata	2024
+impulsespace.com	unknown		Boulder			
+indeed.com	unknown		Austin			
+inditex.com	enterprise	161281	Arteixo	retail	wikidata	2023
+indrive.com	enterprise	3700	Nicosia	information technology	wikidata	2022
+infobip.com	unknown		London	telecommunications industry		
+infosys.com	enterprise	200364	Bengaluru	IT service management	wikidata	2017
+innoviz.tech	unknown		Rosh HaAyin	automotive industry		
+instacart.com	unknown		San Francisco	retail		
+intactfc.com	unknown		Toronto	insurance		
+intel.com	enterprise	121100	Santa Clara	electrical industry	wikidata	2021
+interac.ca	unknown			financial services		
+intuit.com	unknown		Mountain View	enterprise software		
+intuitive.com	unknown		Sunnyvale	Orthopedic, Prosthetic & Surgical Appliances & Supplies		
+ioi.dk	unknown		Copenhagen	video game industry		
+iongroup.com	unknown		London	financial services		
+ionq.com	unknown			Services-Computer Integrated Systems Design		
+island.io	unknown		Dallas	information security		
+isomorphiclabs.com	unknown		London			
+jackhenry.com	unknown		Monett			
+janestreet.com	unknown		New York City	financial services		
+jd.com	enterprise	62000	Beijing	e-commerce	wikidata	
+jetbrains.com	growth	168	Prague	software industry	wikidata	2024
+jhuapl.edu	unknown			arms industry		
+jnj.com	enterprise	138200	Budapest	pharmaceutical industry	wikidata	2026
+jobs.aa.com	unknown			Air Transportation, Scheduled		
+jobs.bestbuy.com	unknown			Retail-Radio, Tv & Consumer Electronics Stores		
+jobyaviation.com	unknown		Santa Cruz	aerospace industry		
+jpl.nasa.gov	enterprise	5500			wikidata	2024
+jpmorganchase.com	enterprise	271025	New York City	economics of banking	wikidata	2021
+jumptrading.com	unknown		Chicago			
+justeattakeaway.com	midsize	900	Amsterdam	e-commerce	wikidata	
+kagi.com	unknown		Palo Alto			
+kakaobank.com	unknown		Gyeonggi Province	financial services		
+kakaocorp.com	unknown		Seoul	Internet		
+kalshi.com	unknown		New York City			
+keenable.ai	unknown			artificial intelligence		
+kestra.io	unknown		Villeneuve-d'Ascq			
+keyence.com	unknown		Osaka	electronics		
+keyrock.com	unknown		Paris	financial services		
+khanacademy.org	unknown		Mountain View	educational technology		
+kia.com	unknown		Seoul	automotive industry		
+kinaxis.com	unknown			IT service management		
+klarna.com	unknown		Stockholm	mobile payment industry		
+klaviyo.com	enterprise	2368	Boston	information technology	wikidata	2025
+klook.com	unknown		Hong Kong	tourism		
+konami.com	enterprise	10392	Tokyo	video game industry	wikidata	
+kpmg.com	enterprise	236000	London	accounting services	wikidata	2021
+krafton.com	unknown		Seongnam	video game industry		
+kraken.com	enterprise	2600	San Francisco	cryptocurrency industry	wikidata	
+krea.ai	unknown		San Francisco	generative artificial intelligence		
+kuaishou.com	unknown		Beijing	Internet		
+kyndryl.com	unknown		New York City	Services-Computer Integrated Systems Design		
+l3harris.com	unknown		Melbourne	arms industry		
+lanl.gov	enterprise	14150	Los Alamos	national security	wikidata	
+larian.com	growth	450	Ghent	video game industry	wikidata	2023
+launchdarkly.com	unknown		United States			
+ledger.com	midsize	700	Paris	fintech	wikidata	
+leidos.com	unknown		Reston	defense contractor		
+lemonade.com	unknown		New York City	insurance		
+lenovo.com	enterprise	77000	Beijing	electronics	wikidata	2023
+lg.com	enterprise	222000	Seoul	conglomerate	wikidata	2023
+libertymutualgroup.com	unknown		Boston	insurance		
+lightmatter.co	unknown		Mountain View	semiconductor industry		
+lighton.ai	unknown			artificial intelligence		
+lightspeedhq.com	unknown		Montreal	Services-Prepackaged Software		
+lilly.com	enterprise	38350	Indianapolis	pharmaceutical industry	wikidata	2018
+linear.app	unknown			software industry		
+linkedin.com	unknown		Sunnyvale			
+linklogistics.com	unknown			logistics		
+lixiang.com	enterprise	31591	Beijing	automotive industry	wikidata	2023
+llnl.gov	enterprise	9563	Livermore	research	wikidata	
+loblaw.ca	unknown		Brampton	retail		
+lockheedmartin.com	enterprise	110000	Bethesda	information security	wikidata	2020
+loops.so	unknown			email marketing		
+lovable.dev	unknown		Stockholm	artificial intelligence		
+lpl.com	unknown		San Diego	financial services		
+lucidmotors.com	enterprise	6500	Newark	automotive industry	wikidata	2023
+lumalabs.ai	unknown		Palo Alto			
+lunar.app	growth	387	Aarhus	financial services	wikidata	2022
+lyft.com	unknown		San Francisco	transport		
+magna.com	enterprise	108000	Aurora	automotive industry	wikidata	
+magnite.com	unknown		Los Angeles	advertising industry		
+mambu.com	unknown		Berlin	fintech		
+man.com	unknown		London	financial services		
+marex.com	unknown			Security & Commodity Brokers, Dealers, Exchanges & Services		
+marqeta.com	unknown		Oakland	fintech		
+marriott.com	unknown		Washington, D.C.	hotel industry		
+marsh.com	unknown			professional service		
+mastercard.com	enterprise	33400	Purchase	financial services	wikidata	2023
+maymobility.com	unknown		Ann Arbor	automobile engineering		
+mazda.com	enterprise	48750	Fuchū-chō	automotive industry	wikidata	2022
+mckinsey.com	enterprise	40000	New York City	management consulting industry	wikidata	2026
+medtronic.com	enterprise	86000	Luxembourg	medical technology industry	wikidata	2018
+meituan.com	enterprise	108900	Beijing	e-commerce	wikidata	2024
+mercedes-benz.com	unknown		Stuttgart	automotive industry		
+merck.com	enterprise	70000	Haar	pharmaceutical industry	wikidata	2015
+mercury.com	midsize	800	San Francisco	financial services	wikidata	2024
+metlife.com	unknown		New York City	insurance industry		
+metr.org	unknown		Berkeley	computer industry		
+mi.com	enterprise	16683	Beijing	mobile phone	wikidata	2018
+micron.com	enterprise	48000	Boise		wikidata	2024
+microsoft.com	enterprise	228000	Redmond	software development	wikidata	2024
+microvision.com	unknown		Redmond	Electronic Components, NEC		
+midjourney.com	unknown		South San Francisco			
+mihoyo.com	enterprise	5000	Shanghai	video game industry	wikidata	2023
+minimax.io	unknown		Shanghai			
+mistral.ai	midsize	1000	Paris	artificial intelligence	wikidata	2026
+mitre.org	unknown		Bedford			
+mitsubishielectric.com	unknown		Chiyoda	electronics		
+mixpanel.com	unknown		San Francisco	analytics		
+mlp.com	unknown		New York City	real estate manager		
+modernatx.com	enterprise	5800	Cambridge	pharmaceutical industry	wikidata	2024
+mollie.com	unknown		Amsterdam	financial services		
+monday.com	unknown		Tel Aviv	software industry		
+moneygram.com	unknown		Dallas	wire transfer		
+mongodb.com	enterprise	5640	New York City	software industry	wikidata	2025
+monzo.com	unknown		United Kingdom	financial services		
+moodys.com	unknown		New York City	financial services		
+moonactive.com	unknown		Tel Aviv			
+moonpay.com	unknown		Amsterdam	cryptocurrency industry		
+moonshot.ai	unknown		Beijing			
+morganstanley.com	enterprise	80006	New York City	financial services	wikidata	2023
+morningstar.com	enterprise	9556	Chicago	financial services	wikidata	2021
+mozilla.org	unknown		San Francisco	software industry		
+mphasis.com	unknown		Bengaluru	IT service management		
+mtch.com	unknown		Kerrville	online dating service		
+murex.com	unknown		Paris			
+mux.com	unknown		San Francisco			
+mwam.com	unknown		London	hedge fund		
+n26.com	midsize	1500	Berlin	financial services	wikidata	2021
+n8n.io	unknown		Berlin			
+nasa.gov	enterprise	18000	Washington, D.C.	space exploration	wikidata	2021
+nasdaq.com	unknown		New York City	financial services		
+nationwide.com	unknown		One Nationwide Plaza	financial services		
+navair.navy.mil	unknown		Naval Air Station Patuxent River			
+navan.com	unknown		Palo Alto	corporate travel management		
+navercorp.com	unknown		Seongnam	conglomerate		
+nec.com	unknown		Tokyo	electronics		
+netapp.com	enterprise	12000	Sunnyvale	Computer Storage Devices	wikidata	2022
+netflix.com	unknown			Services-Video Tape Rental		
+netlify.com	growth	200	San Francisco	cloud computing	wikidata	2021
+netskope.com	unknown		Santa Clara	computer security		
+neuralink.com	growth	300	San Francisco	neurotechnology	wikidata	2022
+newbalance.com	unknown		Boston	footwear industry		
+newrelic.com	unknown		San Francisco	software industry		
+newscorp.com	enterprise	51000	New York City	mass media	wikidata	2010
+nexon.co.jp	unknown		Tokyo	video game industry		
+nextdoor.com	midsize	704	San Francisco	social media	wikidata	2022
+nexteraenergy.com	unknown		Juno Beach	energy company		
+nintendo.com	enterprise	7317	Redmond	video game industry	wikidata	2023
+nio.com	unknown		Hefei	automotive industry		
+nissan-global.com	enterprise	136134	Yokohama	automotive industry	wikidata	2020
+nist.gov	enterprise	3400	Gaithersburg		wikidata	2021
+nium.com	unknown		Singapore			
+nokia.com	enterprise	103083	Espoo	computer network	wikidata	2018
+northerntrust.com	enterprise	20900	Illinois	financial services	wikidata	2020
+northropgrumman.com	enterprise	65600	Falls Church	arms industry	wikidata	2015
+novartis.com	enterprise	119418	Basel	chemical industry	wikidata	
+nsa.gov	unknown		Fort George G. Meade			
+nscale.com	unknown		London	IT infrastructure		
+nttdata.com	unknown		Toyosu	IT service management		
+nuro.ai	unknown		Mountain View	robotics		
+nutanix.com	unknown		San Jose	virtualization		
+nvidia.com	enterprise	42000	Santa Clara	semiconductor industry	wikidata	2026
+nytimes.com	midsize	1700	New York Times Building	publishing	wikidata	2021
+odoo.com	enterprise	6000	Ramillies	software industry	wikidata	2025
+offerup.com	unknown		Bellevue			
+oklo.com	unknown		Sunnyvale	nuclear industry		
+okta.com	unknown		San Francisco	software industry		
+okx.com	unknown		Sliema	cryptocurrency industry		
+olacabs.com	unknown		Bengaluru	information technology		
+olympus-global.com	enterprise	33300	Shinjuku	electronics	wikidata	2016
+omio.com	unknown		Berlin			
+openai.com	enterprise	4500	San Francisco	artificial intelligence	wikidata	2026
+opendoor.com	unknown		San Francisco	real estate development		
+openrouter.ai	unknown		New York City			
+opensea.io	unknown			digital art		
+opentext.com	unknown		Waterloo	software industry		
+optiver.com	midsize	997	Amsterdam	financial services	wikidata	
+opus.pro	unknown		Palo Alto	artificial intelligence		
+oracle.com	enterprise	162000	Austin	software development	wikidata	2025
+orca.security	unknown		Tel Aviv	information security		
+ornl.gov	enterprise	3800	Oak Ridge		wikidata	
+oscarhealth.com	unknown			Hospital & Medical Service Plans		
+ouraring.com	unknown		Linnanmaa	wearable technology		
+ouster.com	unknown		San Francisco	General Industrial Machinery & Equipment, NEC		
+owkin.com	unknown		Paris	computer programming		
+oxylabs.io	unknown		Lithuania	Internet industry		
+paccar.com	enterprise	22800	Bellevue	automotive industry	wikidata	
+pagerduty.com	unknown		San Francisco	information technology industry		
+palantir.com	enterprise	4429	Miami	computer and network surveillance	wikidata	2025
+paloaltonetworks.com	enterprise	13900	Santa Clara	computer security	wikidata	2024
+papegames.com	unknown		Suzhou	video game industry		
+paradigm.xyz	unknown		San Francisco			
+paramount.com	unknown		Los Angeles	film industry		
+pathai.com	unknown		Brookline			
+patronus.ai	unknown		San Francisco	artificial intelligence		
+paxos.com	unknown		New York City	cryptocurrency		
+paychex.com	unknown		Rochester	Services-Engineering, Accounting, Research, Management		
+payhawk.com	growth	305	London	software industry	wikidata	2024
+paylocity.com	unknown		Schaumburg	software as a service		
+payoneer.com	unknown		New York City			
+paypal.com	unknown		Luxembourg	fintech		
+paypay.ne.jp	unknown		Chiyoda	Services-Business Services, NEC		
+paytm.com	unknown		Noida	economics of banking		
+pddholdings.com	enterprise	12992	Dublin	e-commerce	wikidata	2022
+pdtpartners.com	unknown		New York City	hedge fund		
+peak6.com	unknown		Chicago			
+pearlabyss.com	unknown			video game industry		
+pennylane.com	unknown		Cherbourg-Octeville	software industry		
+pepsico.com	enterprise	309000	Purchase	food industry	wikidata	2021
+persistent.com	unknown		Pune	IT service management		
+pfizer.com	enterprise	88300	New York City	pharmaceutical industry	wikidata	2019
+pg.com	enterprise	105000	Ohio	pharmaceutical industry	wikidata	2016
+philips.com	enterprise	81592	Amsterdam	electrical industry	wikidata	2020
+phonepe.com	unknown		Bengaluru			
+photoroom.com	unknown		Paris	photography		
+pinecone.io	unknown		New York City	software development		
+pingidentity.com	unknown		Denver	software as a service		
+pinterest.com	unknown		Palo Alto	Services-Computer Programming, Data Processing, Etc.		
+plaid.com	unknown		San Francisco	National Basketball Association		
+planet.com	midsize	600	San Francisco	space industry	wikidata	2023
+plausible.io	unknown		Tartu			
+playdead.com	unknown		Copenhagen	video game industry		
+playrix.com	enterprise	2300	Dublin	video game industry	wikidata	
+playtika.com	unknown		Israel	video game industry		
+pnc.com	enterprise	52906	One PNC Plaza	economics of banking	wikidata	
+pnnl.gov	enterprise	6089	Richland		wikidata	
+point72.com	unknown		Stamford	hedge fund		
+polestar.com	unknown		Gothenburg	automotive industry		
+pony.ai	midsize	1300	Fremont	autonomous car	wikidata	2024
+porsche.com	enterprise	36996	Stuttgart	automotive industry	wikidata	2021
+pos.toasttab.com	unknown		Boston	Services-Computer Processing & Data Preparation		
+prisma.io	unknown		Berlin	information technology		
+prismatic.io	unknown		Sioux Falls	software industry		
+procore.com	unknown		Carpinteria	construction		
+proofpoint.com	unknown		Denver	computer security		
+proton.me	unknown		Plan-les-Ouates	software industry		
+prudential.com	enterprise	41671	Prudential Headquarters	life insurance	wikidata	2020
+psiquantum.com	unknown		Palo Alto	quantum computing industry		
+puma.com	enterprise	18668	Herzogenaurach	textile industry	wikidata	2024
+purestorage.com	unknown		Mountain View	recording medium		
+pwc.com	unknown		Alingsås	audit		
+qlik.com	unknown		King of Prussia	software industry		
+qonto.com	midsize	1600	Paris	financial services	wikidata	2023
+quadrature.ai	unknown		London	securities industry		
+qualcomm.com	enterprise	45000	Issy-les-Moulineaux	telecommunications	wikidata	2021
+quantinuum.com	unknown		Cambridge	quantum computing industry		
+quantlab.com	unknown			financial services		
+qumulo.com	unknown		Seattle	computer storage media		
+quora.com	growth	200	Mountain View	knowledge base	wikidata	
+ramp.com	unknown		New York	fintech		
+razorpay.com	unknown		Bengaluru	software industry		
+rbc.com	unknown		Toronto	economics of banking		
+rea-group.com	unknown		Melbourne			
+recursion.com	unknown		Salt Lake City			
+recursive.com	unknown		San Francisco	artificial intelligence		
+redditinc.com	unknown		San Francisco	Services-Computer Processing & Data Preparation		
+redhat.com	enterprise	19000	Raleigh	software industry	wikidata	2022
+reflection.ai	growth	320	Brooklyn	artificial intelligence	wikidata	2026
+reka.ai	unknown		Sunnyvale			
+relativityspace.com	startup	60	Los Angeles	space industry	wikidata	2019
+remedygames.com	growth	149	Espoo	video game industry	wikidata	2017
+remitly.com	unknown		Seattle	Internet industry		
+rentec.com	unknown		Setauket-East Setauket	hedge fund		
+replit.com	unknown		San Francisco			
+reply.com	unknown		Turin			
+resend.com	unknown		San Francisco	communication		
+retellai.com	unknown		Redwood City	artificial intelligence		
+retool.com	unknown			Internet		
+revolut.com	unknown			financial services		
+ricoh.com	unknown		Tokyo	electronics industry		
+rigetti.com	unknown		Berkeley	quantum computing industry		
+riotgames.com	enterprise	2500	Los Angeles	software development	wikidata	2018
+ripple.com	unknown		San Francisco	software industry		
+robinhood.com	unknown		Palo Alto	financial services		
+roche.com	enterprise	100920	Basel	chemical industry	wikidata	2021
+rocketlabcorp.com	unknown		Long Beach	aerospace industry		
+rockwellautomation.com	unknown		Milwaukee	Measuring & Controlling Devices, NEC		
+rogers.com	unknown		Toronto	telecommunications industry		
+rokt.com	unknown		New York City	e-commerce		
+rtx.com	enterprise	182000	Arlington County	arms industry	wikidata	2022
+rubrik.com	enterprise	2500	Palo Alto	computer security	wikidata	2022
+sage.com	unknown		Newcastle upon Tyne	software industry		
+saic.com	unknown		Tysons	technology		
+sailpoint.com	unknown			Services-Prepackaged Software		
+sakana.ai	unknown		Minato	information and communications industry		
+salesforce.com	enterprise	35000	San Francisco	automation	wikidata	2019
+sambanova.ai	unknown		Palo Alto	artificial intelligence		
+samsara.com	unknown		San Francisco	Services-Computer Integrated Systems Design		
+samsung.com	enterprise	262647	Samsung Town	conglomerate	wikidata	2024
+sandia.gov	enterprise	16988	Kirtland Air Force Base		wikidata	
+sanity.io	unknown		San Francisco			
+santander.com	unknown		Santander	economics of banking		
+sap.com	enterprise	106043	Walldorf	software development	wikidata	2023
+scalable.capital	unknown		Munich	financial services		
+scale.com	midsize	900	San Francisco		wikidata	2025
+schibsted.com	growth	401		media company	wikidata	2026
+scopely.com	unknown		Los Angeles	video game industry		
+scotiabank.com	enterprise	89000	Toronto	economics of banking	wikidata	2015
+se.com	enterprise	166025	Mâcon	electrical industry	wikidata	2021
+sea.com	unknown		Singapore	e-commerce		
+seatgeek.com	unknown		New York City	Internet		
+secondfront.com	unknown		Wilmington	military technology		
+securitize.io	unknown		United States	fintech		
+seek.com.au	unknown			employment		
+sega.com	enterprise	3238	Shinagawa	video game industry	wikidata	2020
+sentinelone.com	unknown		Mountain View	computer security		
+sentry.io	unknown		San Francisco			
+servicenow.com	enterprise	10371	Santa Clara	enterprise software	wikidata	2019
+servicetitan.com	enterprise	2802		Services-Prepackaged Software	wikidata	2024
+shell.com	enterprise	90000	London	petroleum industry	wikidata	2023
+shopify.com	enterprise	8300	Ottawa	e-commerce	wikidata	2023
+siemens.com	enterprise	320000	Munich	electrical engineering	wikidata	2023
+sift.com	unknown		San Francisco			
+sig.com	unknown		Bala Cynwyd	investment		
+sigmacomputing.com	unknown		San Francisco			
+sinch.com	unknown		Stockholm	telecommunications industry		
+singlestore.com	unknown		San Francisco			
+siriusxm.com	enterprise	5515	New York City	radio broadcasting	wikidata	2024
+sisense.com	unknown		Tel Aviv	business intelligence		
+skydio.com	unknown		San Francisco	aerospace industry		
+skyscanner.net	unknown		Edinburgh			
+slac.stanford.edu	midsize	1684	Menlo Park		wikidata	
+slack.com	unknown		San Francisco	business software industry		
+slalom.com	enterprise	9483	Seattle	Management Consulting Services	wikidata	2026
+slb.com	enterprise	100000	Houston	petroleum industry	wikidata	2019
+smilegate.com	unknown		Toronto	video game industry		
+snaplogic.com	unknown		San Mateo			
+snowflake.com	midsize	1400	San Mateo	cloud computing	wikidata	2019
+snyk.io	unknown		Boston	computer security		
+sofi.com	unknown		San Francisco	financial services		
+softserveinc.com	unknown		Austin	software development		
+sony.com	unknown			computer hardware industry		
+soprasteria.com	enterprise	50000	Annecy-le-Vieux	IT systems and software consulting	wikidata	2020
+soundcloud.com	unknown		Berlin	Internet		
+sourcegraph.com	unknown			information technology		
+southwest.com	enterprise	59793	Dallas	air transport	wikidata	2019
+spacex.com	enterprise	22000	Starbase	space industry	wikidata	2026
+speechmatics.com	growth	113		speech recognition	wikidata	2021
+spendesk.com	unknown		Paris	IT systems and software consulting		
+spglobal.com	enterprise	35000	New York City	financial services	wikidata	2022
+square-enix.com	enterprise	5077	Shinjuku	video game industry	wikidata	2020
+squarespace.com	unknown		New York City	software industry		
+ssctech.com	unknown		Windsor	financial services		
+ssi.inc	unknown		Palo Alto			
+stability.ai	unknown		London	artificial intelligence		
+starbucks.com	enterprise	383000	Seattle	coffee industry	wikidata	2021
+starcloud.com	unknown		Redmond	space industry		
+starlingbank.com	enterprise	4158	London	software development	wikidata	2026
+statefarm.com	enterprise	67029	Bloomington	insurance	wikidata	
+statestreet.com	enterprise	33783	London	financial services	wikidata	2016
+stellantis.com	enterprise	258275	Windsor	automobile manufacturer	wikidata	2023
+stockx.com	unknown		Detroit	e-commerce		
+stokespace.com	startup	18	Kent	space industry	wikidata	2021
+storj.io	unknown		Atlanta			
+stripe.com	enterprise	8000	San Francisco	financial services	wikidata	2022
+stryker.com	enterprise	22000	Portage	medical technology	wikidata	2012
+stubhub.com	unknown		San Francisco	Services-Miscellaneous Amusement & Recreation		
+subaru.co.jp	enterprise	37866	Shibuya	automotive industry	wikidata	2025
+sumup.com	unknown		London	fintech		
+sunlife.com	enterprise	15000	Toronto	health care	wikidata	
+suno.com	unknown		Massachusetts	music industry		
+supabase.com	growth	120	Singapore	software industry	wikidata	2026
+supercell.com	growth	300	Ruoholahti	software development	wikidata	2019
+supergiantgames.com	startup	24	San Jose	video game industry	wikidata	
+surgehq.ai	unknown		San Francisco			
+suse.com	enterprise	2000	Nuremberg	software development	wikidata	2021
+synopsys.com	unknown		Mountain View	software industry		
+synthesia.io	unknown		London			
+t-mobile.com	enterprise	38000	Bellevue	telecommunications industry	wikidata	
+tailscale.com	unknown		Toronto	software industry		
+take2games.com	enterprise	6495	New York City	video game industry	wikidata	2021
+tana.inc	unknown		Norway	artificial intelligence		
+tandem.co.uk	unknown		London	financial services		
+tanium.com	unknown		Emeryville	business software industry		
+target.com	enterprise	400000	Minneapolis	retail	wikidata	2025
+tavus.io	unknown			artificial intelligence		
+tcs.com	enterprise	600000	Mumbai	IT service management	wikidata	
+team.bumble.com	unknown			Services-Computer Programming, Data Processing, Etc.		
+telnyx.com	unknown		Austin			
+telus.com	unknown		Vancouver	telecommunications		
+temenos.com	unknown		Geneva	fintech		
+tempus.com	unknown		Chicago	Services-Computer Programming, Data Processing, Etc.		
+tencent.com	enterprise	62885	Grand Cayman	information technology	wikidata	2019
+tenstorrent.com	unknown		North York	semiconductor industry		
+tesla.com	enterprise	140473	Austin	automotive industry	wikidata	2023
+theguardian.com	unknown		London	journalism		
+thehartford.com	enterprise	19200	Connecticut	insurance	wikidata	2025
+thekrogerco.com	enterprise	453000	Cincinnati	retail	wikidata	2018
+thermofisher.com	enterprise	67816	Waltham	biotechnology industry	wikidata	2023
+thetradedesk.com	unknown		Ventura	online advertising		
+thetrainline.com	startup	51	Paris	rail transport	wikidata	2022
+thoughtspot.com	unknown		Palo Alto	analytics		
+thoughtworks.com	unknown		Chicago	technology		
+ti.com	enterprise	31000	Dallas	electronics	wikidata	2021
+tines.com	growth	200	Dublin	software industry	wikidata	2024
+tjx.com	unknown		Framingham	retail		
+together.ai	unknown		San Francisco			
+torq.io	unknown		Tel Aviv	information security		
+toss.im	unknown		Yeoksam-dong	fintech		
+tower-research.com	unknown		New York City	financial services		
+traderepublic.com	unknown		Berlin	financial services		
+transmarketgroup.com	unknown		Chicago			
+travelers.com	unknown		New York City	insurance		
+traveloka.com	unknown		Jakarta			
+tray.ai	unknown		San Francisco	software industry		
+trayport.com	unknown		London			
+trezor.io	unknown		Prague			
+tricentis.com	unknown		Vienna	software industry		
+truist.com	enterprise	30000	Charlotte	financial services	wikidata	
+tsmc.com	enterprise	65152	Hsinchu Science Park	semiconductor industry	wikidata	2021
+twilio.com	unknown		San Francisco	Voice over IP		
+twitch.tv	unknown		San Francisco			
+twosigma.com	unknown		New York City	hedge fund		
+uber.com	enterprise	12000	San Francisco	information technology	wikidata	2017
+ubs.com	unknown		Zurich	economics of banking		
+uipath.com	enterprise	4000	New York City	software industry	wikidata	
+unilever.com	enterprise	148000	London	food industry	wikidata	2021
+unisys.com	unknown		Blue Bell	IT service management		
+united.com	unknown		Chicago	air transport		
+unitedhealthgroup.com	enterprise	58000	Minnetonka	health insurance	wikidata	
+unitree.com	unknown		Hangzhou	robotics		
+unity.com	enterprise	2000	San Francisco	video game industry	wikidata	2018
+usbank.com	unknown		Minneapolis	financial services		
+valeo.com	unknown		Paris	automotive industry		
+valvesoftware.com	growth	336	Bellevue	video game industry	wikidata	2021
+varda.com	unknown		El Segundo	space industry		
+varonis.com	unknown		New York City	software industry		
+veeam.com	enterprise	4400	Baar	information technology	wikidata	2015
+veeva.com	unknown		Pleasanton	software industry		
+vercel.com	unknown		San Francisco			
+verily.com	unknown		San Francisco	biotechnology		
+verkada.com	unknown		San Mateo			
+vertexinc.com	unknown			Services-Prepackaged Software		
+vestiairecollective.com	unknown		Paris			
+vinted.com	unknown		Vilnius	fashion		
+virtu.com	unknown		New York City	financial services		
+virtusa.com	enterprise	32000	Westborough	information technology	wikidata	
+vividseats.com	unknown		Chicago	Services-Miscellaneous Amusement & Recreation		
+voleon.com	unknown		Berkeley			
+volvocars.com	enterprise	43000	Gothenburg	automotive industry	wikidata	2018
+voyagertechnologies.com	unknown		Denver	arms industry		
+walgreens.com	enterprise	210500	Deerfield	retail	wikidata	2011
+wallapop.com	unknown		Barcelona	Recommerce		
+wasabi.com	unknown		Boston			
+washingtonpost.com	midsize	1000	Washington, D.C.		wikidata	2021
+wawa.com	unknown		Chester Heights	petroleum industry		
+waymo.com	enterprise	2500	Mountain View	taxi service	wikidata	2023
+wayve.ai	unknown		London	artificial intelligence		
+wbd.com	unknown		Amsterdam	mass media		
+wd.com	unknown			Computer Storage Devices		
+we.are.expensify.com	unknown			Services-Prepackaged Software		
+wealthfront.com	unknown		Palo Alto	financial services		
+wealthsimple.com	unknown		Toronto	financial services		
+wegmans.com	unknown		Rochester	grocery store		
+weibo.com	unknown		Beijing	Internet		
+weka.io	unknown		Tel Aviv	artificial intelligence		
+wellsfargo.com	enterprise	150500	San Francisco	economics of banking	wikidata	
+weride.ai	unknown		Guangzhou	autonomous car		
+westernunion.com	enterprise	11000	Denver	financial services	wikidata	2020
+whatnot.com	unknown		Los Angeles	e-commerce		
+whoop.com	unknown		Boston			
+whop.com	unknown		New York City	e-commerce		
+wikimediafoundation.org	midsize	700	San Francisco		wikidata	2023
+wipro.com	unknown		Bengaluru	IT service management		
+wise.com	unknown		London	finance		
+withpersona.com	unknown		San Francisco	identity document		
+wix.com	enterprise	5929	Tel Aviv	Internet	wikidata	2024
+wiz.io	unknown			computer security software		
+workday.com	enterprise	20000	Pleasanton	software industry	wikidata	2025
+xero.com	unknown		Wellington	software industry		
+xiaohongshu.com	unknown			social media		
+xtxmarkets.com	unknown		London			
+yahooinc.com	enterprise	14000	New York City	Internet	wikidata	2017
+yelp.com	enterprise	4350	San Francisco	information technology	wikidata	2017
+yum.com	enterprise	90000	Louisville	retail	wikidata	2016
+z.ai	unknown		Beijing			
+zapenergy.com	unknown		Seattle	energy industry		
+zapier.com	unknown			cloud computing		
+zensar.com	unknown		Pune	IT service management		
+zerodha.com	unknown		Bengaluru	financial services		
+zf.com	unknown		Passau	automotive industry		
+zillow.com	unknown		Seattle			
+zipline.com	unknown		Half Moon Bay	logistics		
+zoho.com	unknown		India	software industry		
+zomato.com	unknown		New Delhi			
+zoom.com	enterprise	2000	San Jose	video conference	wikidata	2019
+zoox.com	unknown		Foster City	transport		
+zopa.com	unknown		London	economics of banking		
+zscaler.com	unknown		San Jose	internet security		

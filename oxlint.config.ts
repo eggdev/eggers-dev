@@ -274,13 +274,6 @@ export default defineConfig({
       rules: { 'react/button-has-type': 'off' },
     },
     {
-      // The picker of a design proposal prototype is harness chrome, not
-      // product UI. Only a development build loads it, through a route in
-      // apps/app/app/proposals/. Product code still uses `Button`.
-      files: ['apps/app/lib/proposals/proposal-picker.tsx'],
-      rules: { 'repo-components/design-system-only': 'off' },
-    },
-    {
       // A type assertion tells the compiler to trust a value, so a wrong
       // shape gets through. Product code narrows instead: a schema at the
       // boundary, the fields of a record or a command in the object pool, or

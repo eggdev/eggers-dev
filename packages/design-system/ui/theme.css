@@ -39,6 +39,15 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-danger: var(--danger);
+  --color-table-head: var(--table-head);
+  --color-info-tint: var(--info-tint);
+  --color-info-fg: var(--info-fg);
+  --color-success-tint: var(--success-tint);
+  --color-success-fg: var(--success-fg);
+  --color-warning-tint: var(--warning-tint);
+  --color-warning-fg: var(--warning-fg);
+  --color-error-tint: var(--error-tint);
+  --color-error-fg: var(--error-fg);
   --color-transparent: transparent;
 
   /* Web only. iOS draws a small shadow as dark arcs at rounded corners. */
@@ -95,6 +104,8 @@
   --container-xl: 36rem;
   /* The page at desktop width: a 14rem side column, a gap and a reading column. */
   --container-4xl: 56rem;
+  /* A dense multi-column data table on desktop. */
+  --container-6xl: 72rem;
 }
 
 :root {
@@ -141,6 +152,15 @@
   --accent-hover: #444ab8;
   /* oklch(0.54 0.2 27) */
   --danger: #c92324;
+  --table-head: #f4f5f7;
+  --info-tint: #eef0fc;
+  --info-fg: #3b44a8;
+  --success-tint: #e6f6ef;
+  --success-fg: #0b6b49;
+  --warning-tint: #fef1e6;
+  --warning-fg: #9a3e00;
+  --error-tint: #fdecec;
+  --error-fg: #a61b1b;
 
   --elevation-raised: 0 0.0625rem 0.125rem 0 rgb(0 0 0 / 5%);
   --elevation-focus: 0 0 0 0.1875rem rgb(80 90 200 / 30%);
@@ -183,6 +203,15 @@
   --accent-hover: #525dbd;
   /* oklch(0.68 0.18 25) */
   --danger: #f3625d;
+  --table-head: #15161a;
+  --info-tint: #1d2038;
+  --info-fg: #cad3ff;
+  --success-tint: #0b2620;
+  --success-fg: #83efc3;
+  --warning-tint: #341c0e;
+  --warning-fg: #ffc7b5;
+  --error-tint: #3a1416;
+  --error-fg: #ffc6c0;
 
   --elevation-raised: 0 0.0625rem 0.125rem 0 rgb(0 0 0 / 30%);
   --elevation-focus: 0 0 0 0.1875rem rgb(94 106 210 / 35%);
@@ -213,6 +242,10 @@
 /* The thumb of a switch slides with `translate`, a transform, and its fills change color. */
 @utility transition-switch {
   transition-property: translate, scale, background-color, border-color;
+}
+/* Table and list rows tween background color under the pointer. */
+@utility transition-row {
+  transition-property: background-color;
 }
 
 /*

@@ -5,6 +5,26 @@ import type { Board } from '@repo/jobs/contract/boards';
 import { isBoardKey, nameKeyOf } from '@repo/jobs/contract/dedupe';
 import type { Job } from '@repo/jobs/contract/jobs';
 
+/** Projects active listed Studio jobs into opening rows for org drawers and detail pages. */
+export function trackedOpeningRows(
+  jobs: ReadonlyArray<Job>,
+  now: number,
+): Array<CompanyOpeningRow> {
+  return jobs
+    .filter((job) => job.listed && (!job.closesAt || Date.parse(job.closesAt) > now))
+    .map((job) => ({
+      id: job.id,
+      studioJobId: job.id,
+      title: job.title,
+      place: job.place,
+      url: job.url,
+      department: job.department ?? '',
+      workplace: job.workplace ?? '',
+      postedAt: job.postedAt ?? '',
+      pay: job.pay ?? '',
+    }));
+}
+
 /** A null entry means that this clue alone cannot identify a record. */
 function indexUnique(index: Map<string, string | null>, clue: string, id: string | null) {
   if (clue) {

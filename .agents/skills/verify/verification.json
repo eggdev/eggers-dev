@@ -365,6 +365,29 @@
         "packages/jobs/ui/company-directory.ts"
       ]
     },
+    "companies-table": {
+      "platform": "web",
+      "role": "the owner filtering, sorting, and expanding company rows inline to inspect nested jobs, save to Jobs, and toggle Watch",
+      "ownsStack": true,
+      "timeoutSeconds": 300,
+      "artifactPaths": ["test-results/journeys"],
+      "commands": [["mise", "exec", "--", "bun", "run", "journey", "companies-table"]],
+      "paths": [
+        "apps/app/app/studio+spa/companies/**",
+        "apps/app/lib/studio/companies-page.tsx",
+        "apps/app/lib/studio/read-board-openings.ts",
+        "features/studio/components/companies-*",
+        "features/studio/screens/companies-screen.tsx",
+        "features/studio/journeys/companies-table.pw.ts",
+        "packages/design-system/ui/table*",
+        "packages/design-system/ui/badge.tsx",
+        "packages/design-system/ui/skeleton.tsx",
+        "packages/jobs/contract/company-metadata*",
+        "packages/jobs/contract/board-summaries*",
+        "packages/jobs/contract/software-roles*",
+        "packages/jobs/ui/studio-companies.ts"
+      ]
+    },
     "jobs-by-hand": {
       "platform": "web",
       "role": "the dev actor in the studio, then the same owner in a second browser context, and the public reads, against the dev servers",

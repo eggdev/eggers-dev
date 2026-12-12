@@ -1,14 +1,14 @@
 ---
 title: Companies portal
-status: proposed # proposed | adopted | current | historical
+status: current # proposed | adopted | current | historical
 date: 2026-12-11 # the day the proposal opened
 issue: '#154' # the GitHub issue for the work
 screen: features/studio/screens/companies-screen.tsx
-prototype: apps/app/lib/proposals/companies-portal.tsx
-gallery: /proposals/companies-portal # the route that shows the directions
+prototype: ''
+gallery: ''
 directions: [today, a, b, c]
-adopted: '' # the chosen letter, once adopted
-decided: '' # the date of the owner's choice
+adopted: a # the chosen letter, once adopted
+decided: 2026-12-11 # the date of the owner's choice
 retired: '' # historical only: why, or the record that replaced it
 ---
 
@@ -68,4 +68,18 @@ Attached in the proposal pull request (captured at `1440Ã—900` desktop and `390Ã
 
 ## Decision
 
+Adopted Direction A (`Hiring Radar`) refined as a sortable Data Table with an expandable nested table of each organization's jobs, pulling semantic status tint roles, `Badge`, `Skeleton`, and `Table` primitives adapted from the Clutch design system:
+
+> "Yeah lets do A but more data table with a nested table of the jobs associated with the org - take a look at the Clutch design system, pull in some stuff from there that you need"
+
 ## Spec
+
+- **Design system primitives & tokens (`packages/design-system/ui/`):** Added opaque WCAG-AA light/dark tint pairs (`table-head`, `info-tint`/`info-fg`, `success-tint`/`success-fg`, `warning-tint`/`warning-fg`, `error-tint`/`error-fg`), `--container-6xl`, `transition-row`, `Badge`, `Skeleton`, cross-platform `Table` (`TableFrame`, `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead` with `aria-sort`, `TableCell`, `TableExpandedRow`, `TableFooter`), and Lucide sort/chevron icons (`chevron-down`, `arrow-down`, `arrow-up-down`).
+- **Employer size & hiring signals (`packages/jobs/`):**
+  - Shared `isSoftwareRole(title, department)` classifier (`packages/jobs/contract/software-roles.ts`).
+  - Public employer size/headcount/HQ/sector enrichment from Wikidata (CC0) and SEC EDGAR (`tools/company-metadata.ts` -> `packages/jobs/contract/company-metadata.txt`, 871 domains, 306 verified headcounts).
+  - Disclosed `pay` added optionally to `BoardOpening` (`packages/jobs/contract/board-openings.ts`).
+  - Persisted and synced `BoardSummary` record (`packages/jobs/contract/board-summaries.ts`, `jobs_board_summaries` SQLite table via Drizzle migration) updated on on-demand board reads, hourly watch pulls, and daily directory catalog sweeps.
+- **Production Companies portal (`features/studio/`):**
+  - Lenses (`All`, `Fresh SWE`, `High Fit`, `Watching`, `Live boards`), keyword search, size/freshness/workplace/`Software roles only` filters, and sortable Data Table columns (`Company`, `Size`, `Roles`, `Newest SWE`, `Workplace & Fit`).
+  - Inline expandable drawer per org showing a nested `Table` of that org's jobs (live openings on Greenhouse/Lever/Ashby loaded on demand, Studio tracked stage + Fit scores, disclosed pay, inline `Software only` filter, and 1-click `Add to Jobs`), plus inline `Watch` / `Watching` toggle and responsive compact phone rows.

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { ActorsTest } from '@repo/identity/testing/actor';
+import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
 import {
   addCompany,
   jobRecord,
@@ -60,11 +61,21 @@ test('a watched company that a client adds is read on the server, and its jobs r
         pool.run(pullNow, { at });
         yield* until(() => pool.get(pullRecord, pullId)?.running === true);
         yield* until(() => pool.get(pullRecord, pullId)?.running === false);
-        return { read, ids: pool.ids(jobRecord), stage: pool.get(jobRecord, first)?.stage };
+        return {
+          read,
+          summary: pool.get(boardSummaryRecord, 'greenhouse:fernwick'),
+          ids: pool.ids(jobRecord),
+          stage: pool.get(jobRecord, first)?.stage,
+        };
       }).pipe(Effect.scoped, Effect.provide(socketClient(url)));
     }).pipe(Effect.provide(testServerWith(ActorsTest(), JobBoardsTest(boards)))),
   );
   expect(outcome.read).toMatchObject({ lastPostingCount: 2, lastKeptCount: 2, lastProblem: '' });
+  expect(outcome.summary).toMatchObject({
+    id: 'greenhouse:fernwick',
+    totalOpenings: 2,
+    sweOpenings: 2,
+  });
   expect([...outcome.ids].toSorted()).toEqual([first, 'pull:greenhouse:fernwick:202']);
   expect(outcome.stage).toBe('Closed');
   expect(boards.reads.get('greenhouse:fernwick')).toBe(2);

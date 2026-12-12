@@ -335,3 +335,28 @@ export const jobsContacts = sqliteTable(
   ],
 );
 export type ContactRow = typeof jobsContacts.$inferSelect;
+
+/**
+ * Hiring velocity and role-count summary per ATS board, updated when the server
+ * reads a board on demand, during hourly watch pulls, or in daily catalog sweeps.
+ */
+export const jobsBoardSummaries = sqliteTable(
+  'jobs_board_summaries',
+  {
+    id: text('id').notNull(),
+    organizationId: text('organization_id').notNull(),
+    boardUrl: text('board_url').notNull(),
+    totalOpenings: integer('total_openings').notNull().default(0),
+    sweOpenings: integer('swe_openings').notNull().default(0),
+    newestPostedAt: at('newest_posted_at'),
+    newestSweAt: at('newest_swe_at'),
+    workplaces: text('workplaces', { mode: 'json' })
+      .$type<ReadonlyArray<Workplace>>()
+      .notNull()
+      .default([]),
+    paySummary: text('pay_summary').notNull().default(''),
+    checkedAt: at('checked_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
+);
+export type BoardSummaryRow = typeof jobsBoardSummaries.$inferSelect;

@@ -11,10 +11,21 @@ import type { OpeningFilters } from '@features/studio/components/company-opening
 import { externalLink, useOnePress } from '@features/studio/components/parts';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
+import { Badge } from '@repo/design-system/ui/badge';
 import { Button } from '@repo/design-system/ui/button';
 import { cn } from '@repo/design-system/ui/cn';
 import { FieldLabel } from '@repo/design-system/ui/field-label';
 import { Select } from '@repo/design-system/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableFrame,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@repo/design-system/ui/table';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import type { BoardOpening } from '@repo/jobs/contract/board-openings';
@@ -73,9 +84,9 @@ function OpeningAction({ opening, source }: { opening: CompanyOpeningRow; source
   if (opening.studioJobId) {
     return (
       <View className="flex-row flex-wrap items-center gap-x-2">
-        <Text variant="caption" tone="muted" role="status">
+        <Badge variant="success" size="sm">
           {pending ? 'Adding to Jobs…' : 'In Jobs'}
-        </Text>
+        </Badge>
         {url ? (
           <ExternalLink href={url} className={externalLink}>
             Employer posting
@@ -124,51 +135,58 @@ function OpeningRows({
 }) {
   if (Platform.OS === 'web') {
     return (
-      <div role="region" aria-label="Company openings table" className="min-w-0">
-        <table className="w-full min-w-0 table-fixed border-collapse text-left font-sans text-caption text-fg">
-          <caption className="sr-only">Company openings</caption>
-          <thead className="border-b border-line text-fg-muted">
-            <tr>
-              <th scope="col" className="w-1/2 px-2 py-3 font-medium">
-                Job title
-              </th>
-              <th scope="col" className="px-2 py-3 font-medium">
-                Location
-              </th>
-              <th scope="col" className="w-1/4 px-2 py-3 font-medium">
-                Date listed
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+      <TableFrame>
+        <Table caption="Company openings">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-1/2">Job title</TableHead>
+              <TableHead>Location</TableHead>
+              <TableHead className="w-1/4">Date listed</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((opening) => {
               const time = postedTime(opening.postedAt);
-              const metadata = [opening.department.trim(), opening.workplace.trim()]
+              const metadata = [
+                opening.department.trim(),
+                opening.workplace.trim(),
+                opening.pay?.trim() ?? '',
+              ]
                 .filter(Boolean)
                 .join(' · ');
               return (
-                <tr key={opening.id} className="border-b border-line align-top">
-                  <td className="px-2 py-2">
+                <TableRow key={opening.id}>
+                  <TableCell>
                     <OpeningTitle opening={opening} />
                     {metadata ? <p className="pb-2 break-words text-fg-muted">{metadata}</p> : null}
                     {source ? <OpeningAction opening={opening} source={source} /> : null}
-                  </td>
-                  <td className="px-2 py-5 break-words">
-                    {opening.place.trim() || 'Not provided'}
-                  </td>
-                  <td className="px-2 py-5 tabular-nums">
+                  </TableCell>
+                  <TableCell className="py-5 break-words">
+                    <View className="items-start gap-1">
+                      <Text variant="caption">{opening.place.trim() || 'Not provided'}</Text>
+                      {opening.workplace.trim() ? (
+                        <Badge
+                          variant={opening.workplace.trim() === 'Remote' ? 'info' : 'outline'}
+                          size="sm"
+                        >
+                          {opening.workplace.trim()}
+                        </Badge>
+                      ) : null}
+                    </View>
+                  </TableCell>
+                  <TableCell className="py-5 tabular-nums">
                     {time === undefined ? (
                       'Unknown'
                     ) : (
                       <time dateTime={opening.postedAt}>{dateFormat.format(time)}</time>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </TableFrame>
     );
   }
   return (
@@ -179,7 +197,9 @@ function OpeningRows({
           <View key={opening.id} role="listitem" className="gap-1 border-b border-line py-3">
             <OpeningTitle opening={opening} />
             <Text variant="caption" tone="muted">
-              {[opening.place, opening.department, opening.workplace].filter(Boolean).join(' · ')}
+              {[opening.place, opening.department, opening.workplace, opening.pay]
+                .filter(Boolean)
+                .join(' · ')}
             </Text>
             <Text variant="caption">{`Date listed · ${time === undefined ? 'Unknown' : dateFormat.format(time)}`}</Text>
             {source ? <OpeningAction opening={opening} source={source} /> : null}
@@ -307,10 +327,10 @@ export function CompanyOpeningsTable({
         <OpeningRows rows={rows} source={source} />
       )}
       {pageCount > 1 ? (
-        <View
+        <TableFooter
           role="navigation"
           aria-label="Openings pages"
-          className="flex-row flex-wrap items-center justify-between gap-3"
+          className="rounded-surface border border-line"
         >
           <Button disabled={page === 0} onPress={() => setRequestedPage(page - 1)}>
             Previous page
@@ -321,7 +341,7 @@ export function CompanyOpeningsTable({
           <Button disabled={page + 1 === pageCount} onPress={() => setRequestedPage(page + 1)}>
             Next page
           </Button>
-        </View>
+        </TableFooter>
       ) : null}
     </View>
   );

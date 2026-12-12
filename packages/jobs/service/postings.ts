@@ -163,33 +163,6 @@ function posting(fields: Posting): Posting | undefined {
   return fields.postingId === '' || fields.title === '' ? undefined : fields;
 }
 
-function fromGreenhouse(job: typeof greenhouseJob.Type): Posting | undefined {
-  const place = line(job.location?.name ?? '', jobsLimits.place);
-  const range = job.pay_input_ranges?.[0];
-  return posting({
-    postingId: idOf(String(job.id)),
-    title: line(job.title, jobsLimits.title),
-    place,
-    url: linkOf(job.absolute_url),
-    // The content is HTML written as entities: decode it once to get the HTML.
-    posting: textOf(decodeEntities(job.content ?? '')),
-    remote: false,
-    // `updated_at` moves with each edit, so it never stands in for the time a posting went up.
-    postedAt: timeOf(job.first_published),
-    closesAt: timeOf(job.application_deadline),
-    workplace: workplaceOfPlace(place),
-    employment: '',
-    department: line(job.departments?.[0]?.name ?? '', applicationLimits.department),
-    pay: range
-      ? payOf(
-          range.min_cents === null || range.min_cents === undefined ? null : range.min_cents / 100,
-          range.max_cents === null || range.max_cents === undefined ? null : range.max_cents / 100,
-          range.currency_type,
-        )
-      : '',
-  });
-}
-
 /** The pay of a Lever posting: its range, else its own words. */
 function leverPay(job: typeof leverPosting.Type): string {
   const range = job.salaryRange;
@@ -197,28 +170,6 @@ function leverPay(job: typeof leverPosting.Type): string {
     payOf(range?.min, range?.max, range?.currency, leverIntervals[range?.interval ?? '']) ||
     line(job.salaryDescriptionPlain ?? '', applicationLimits.pay)
   );
-}
-
-function fromLever(job: typeof leverPosting.Type): Posting | undefined {
-  const lists = (job.lists ?? []).map((item) => `${item.text}\n${textOf(item.content)}`);
-  const description = job.descriptionPlain ?? textOf(job.description ?? '');
-  return posting({
-    postingId: idOf(job.id),
-    title: line(job.text, jobsLimits.title),
-    place: line(job.categories?.location ?? '', jobsLimits.place),
-    url: linkOf(job.hostedUrl),
-    posting: plainText([description, ...lists, job.additionalPlain ?? ''].join('\n\n')),
-    remote: job.workplaceType === 'remote',
-    postedAt: timeOf(job.createdAt),
-    closesAt: '',
-    workplace: leverWorkplaces[job.workplaceType ?? ''] ?? '',
-    employment: line(job.categories?.commitment ?? '', applicationLimits.employment),
-    department: line(
-      job.categories?.department ?? job.categories?.team ?? '',
-      applicationLimits.department,
-    ),
-    pay: leverPay(job),
-  });
 }
 
 /** The ID of an Ashby posting: its `id`, else the last part of its `jobUrl`. */
@@ -232,43 +183,20 @@ function ashbyId(job: typeof ashbyJob.Type): string {
   return idOf(job.id ?? fromUrl);
 }
 
-function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
-  if (job.isListed === false) {
-    return undefined;
-  }
-  const url = linkOf(job.jobUrl);
-  return posting({
-    postingId: ashbyId(job),
-    title: line(job.title, jobsLimits.title),
-    place: line(job.location ?? '', jobsLimits.place),
-    url,
-    posting: job.descriptionPlain
-      ? plainText(job.descriptionPlain)
-      : textOf(job.descriptionHtml ?? ''),
-    remote: job.isRemote === true || job.workplaceType === 'Remote',
-    postedAt: timeOf(job.publishedAt),
-    closesAt: '',
-    workplace: ashbyWorkplaces[job.workplaceType ?? ''] ?? (job.isRemote === true ? 'Remote' : ''),
-    employment: ashbyEmployment[job.employmentType ?? ''] ?? '',
-    department: line(job.department ?? job.team ?? '', applicationLimits.department),
-    pay: line(
-      job.compensation?.compensationTierSummary ??
-        job.compensation?.scrapeableCompensationSalarySummary ??
-        '',
-      applicationLimits.pay,
-    ),
-  });
-}
-
 const kept = (postings: ReadonlyArray<Posting | undefined>) =>
   postings.filter((item): item is Posting => item !== undefined);
 
-/** What a posting's ID, title, place and remote mark are, before its text is read. */
-type PostingHead = {
+/** What a posting's ID, title, place, metadata, and remote mark are, before its body text is read. */
+export type PostingHead = {
   readonly postingId: string;
   readonly title: string;
   readonly place: string;
   readonly remote: boolean;
+  readonly department: string;
+  readonly workplace: Workplace | '';
+  readonly postedAt: string;
+  readonly closesAt: string;
+  readonly pay: string;
 };
 
 /**
@@ -287,27 +215,101 @@ function those<J>(
   read: (job: J) => Posting | undefined,
   keep: KeepPosting,
 ) {
-  return kept(jobs.map((job) => (keep(headOf(job)) ? read(job) : undefined)));
+  return kept(
+    jobs.map((job) => {
+      const head = headOf(job);
+      return head.postingId !== '' && head.title !== '' && keep(head) ? read(job) : undefined;
+    }),
+  );
 }
 
-const greenhouseHead = (job: typeof greenhouseJob.Type): PostingHead => ({
-  postingId: idOf(String(job.id)),
-  title: job.title,
-  place: job.location?.name ?? '',
-  remote: false,
-});
+const greenhouseHead = (job: typeof greenhouseJob.Type): PostingHead => {
+  const place = line(job.location?.name ?? '', jobsLimits.place);
+  const range = job.pay_input_ranges?.[0];
+  return {
+    postingId: idOf(String(job.id)),
+    title: line(job.title, jobsLimits.title),
+    place,
+    remote: false,
+    department: line(job.departments?.[0]?.name ?? '', applicationLimits.department),
+    workplace: workplaceOfPlace(place),
+    // `updated_at` moves with each edit, so it never stands in for the time a posting went up.
+    postedAt: timeOf(job.first_published),
+    closesAt: timeOf(job.application_deadline),
+    pay: range
+      ? payOf(
+          range.min_cents === null || range.min_cents === undefined ? null : range.min_cents / 100,
+          range.max_cents === null || range.max_cents === undefined ? null : range.max_cents / 100,
+          range.currency_type,
+        )
+      : '',
+  };
+};
 const leverHead = (job: typeof leverPosting.Type): PostingHead => ({
   postingId: idOf(job.id),
-  title: job.text,
-  place: job.categories?.location ?? '',
+  title: line(job.text, jobsLimits.title),
+  place: line(job.categories?.location ?? '', jobsLimits.place),
   remote: job.workplaceType === 'remote',
+  department: line(
+    job.categories?.department ?? job.categories?.team ?? '',
+    applicationLimits.department,
+  ),
+  workplace: leverWorkplaces[job.workplaceType ?? ''] ?? '',
+  postedAt: timeOf(job.createdAt),
+  closesAt: '',
+  pay: leverPay(job),
 });
 const ashbyHead = (job: typeof ashbyJob.Type): PostingHead => ({
   postingId: ashbyId(job),
-  title: job.title,
-  place: job.location ?? '',
+  title: line(job.title, jobsLimits.title),
+  place: line(job.location ?? '', jobsLimits.place),
   remote: job.isRemote === true || job.workplaceType === 'Remote',
+  department: line(job.department ?? job.team ?? '', applicationLimits.department),
+  workplace: ashbyWorkplaces[job.workplaceType ?? ''] ?? (job.isRemote === true ? 'Remote' : ''),
+  postedAt: timeOf(job.publishedAt),
+  closesAt: '',
+  pay: line(
+    job.compensation?.compensationTierSummary ??
+      job.compensation?.scrapeableCompensationSalarySummary ??
+      '',
+    applicationLimits.pay,
+  ),
 });
+
+function fromGreenhouse(job: typeof greenhouseJob.Type): Posting | undefined {
+  return posting({
+    ...greenhouseHead(job),
+    url: linkOf(job.absolute_url),
+    // The content is HTML written as entities: decode it once to get the HTML.
+    posting: textOf(decodeEntities(job.content ?? '')),
+    employment: '',
+  });
+}
+
+function fromLever(job: typeof leverPosting.Type): Posting | undefined {
+  const lists = (job.lists ?? []).map((item) => `${item.text}\n${textOf(item.content)}`);
+  const description = job.descriptionPlain ?? textOf(job.description ?? '');
+  return posting({
+    ...leverHead(job),
+    url: linkOf(job.hostedUrl),
+    posting: plainText([description, ...lists, job.additionalPlain ?? ''].join('\n\n')),
+    employment: line(job.categories?.commitment ?? '', applicationLimits.employment),
+  });
+}
+
+function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
+  if (job.isListed === false) {
+    return undefined;
+  }
+  return posting({
+    ...ashbyHead(job),
+    url: linkOf(job.jobUrl),
+    posting: job.descriptionPlain
+      ? plainText(job.descriptionPlain)
+      : textOf(job.descriptionHtml ?? ''),
+    employment: ashbyEmployment[job.employmentType ?? ''] ?? '',
+  });
+}
 
 /**
  * The postings of a whole board, from the JSON it sent, or undefined when

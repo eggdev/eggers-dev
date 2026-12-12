@@ -1,10 +1,7 @@
 import { afterBoot } from '@/lib/studio/after-boot';
 
-const CompaniesScreen = afterBoot(
-  () => import('@features/studio/screens/companies-screen'),
-  'CompaniesScreen',
-);
+const CompaniesPage = afterBoot(() => import('@/lib/studio/companies-page'), 'CompaniesPage');
 
 export default function CompaniesRoute() {
-  return <CompaniesScreen />;
+  return <CompaniesPage />;
 }

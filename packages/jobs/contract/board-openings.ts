@@ -1,4 +1,4 @@
-import { list, shape } from '@repo/sync/contract/fields';
+import { list, optional, shape } from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
 import { route } from '@repo/sync/contract/route';
@@ -10,6 +10,7 @@ const openingFields = {
   department: 'string',
   workplace: 'string',
   postedAt: 'string',
+  pay: optional('string'),
   url: 'string',
 } as const;
 
