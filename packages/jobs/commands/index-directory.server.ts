@@ -3,6 +3,7 @@ import { indexDirectoryBoards } from '@repo/jobs/jobs/index-directory';
 import {
   blankBoardIndexRow,
   boardIndexChange,
+  boardIndexCounts,
   findBoardIndex,
   saveBoardIndex,
 } from '@repo/jobs/repo/board-openings';
@@ -31,13 +32,17 @@ export const indexDirectoryServer = serverChange(indexDirectory, {
       }
       const totalBoards = current?.totalBoards || bundledDirectoryBoards.length;
       const base = current ?? blankBoardIndexRow(organizationId, totalBoards, at);
+      const counts = yield* boardIndexCounts(db, organizationId, now);
       const startingFresh = base.cycleStartedAt === null || base.cursor === doneCursor;
       const saved = yield* saveBoardIndex(db, {
         ...base,
         enabled: true,
         running: true,
         cursor: startingFresh ? '' : base.cursor,
+        indexedBoards: counts.indexedBoards,
         totalBoards,
+        totalOpenings: counts.totalOpenings,
+        sweOpenings: counts.sweOpenings,
         cycleStartedAt: startingFresh ? at : base.cycleStartedAt,
         cycleFinishedAt: startingFresh ? null : base.cycleFinishedAt,
         problem: '',

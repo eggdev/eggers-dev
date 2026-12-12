@@ -41,6 +41,7 @@ test('createBoardSearchStore tracks dataKey independently of loading key, refres
     data: 'alpha-result',
     key: 'q=alpha',
     dataKey: 'q=alpha',
+    dataVersion: 'v1',
   });
   unsub1();
 
@@ -55,6 +56,7 @@ test('createBoardSearchStore tracks dataKey independently of loading key, refres
     status: 'loading',
     key: 'q=beta',
     dataKey: 'q=alpha',
+    dataVersion: 'v1',
     data: 'alpha-result',
   });
   second.resolve('beta-result');

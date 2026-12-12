@@ -30,7 +30,8 @@ function byKey(a: DirectoryBoard, b: DirectoryBoard) {
   return a.key < b.key ? -1 : 1;
 }
 
-function supportedBoardOf(company: Company): Board | undefined {
+/** Extracts a supported ATS `Board` from a checked-in directory `Company` row. */
+export function supportedDirectoryBoardOf(company: Company): Board | undefined {
   if (company.status === 'board') {
     return {
       provider: company.provider,
@@ -55,7 +56,7 @@ export function directoryBoardsOf(
   const seenKeys = new Set<string>();
   const items: Array<DirectoryBoard> = [];
   for (const company of companiesOf(directoryText)) {
-    const board = supportedBoardOf(company);
+    const board = supportedDirectoryBoardOf(company);
     if (!board) {
       continue;
     }

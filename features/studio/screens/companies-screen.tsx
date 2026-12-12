@@ -82,10 +82,17 @@ function resolvedIndexCounts(
   boardIndex: BoardIndex | undefined,
   searchTotals: { readonly boards: number; readonly openings: number; readonly swe: number } | null,
 ) {
+  if (searchTotals) {
+    return {
+      indexedBoards: searchTotals.boards,
+      totalOpenings: searchTotals.openings,
+      sweOpenings: searchTotals.swe,
+    };
+  }
   return {
-    indexedBoards: Math.max(boardIndex?.indexedBoards ?? 0, searchTotals?.boards ?? 0),
-    totalOpenings: boardIndex?.totalOpenings ?? searchTotals?.openings ?? 0,
-    sweOpenings: boardIndex?.sweOpenings ?? searchTotals?.swe ?? 0,
+    indexedBoards: boardIndex?.indexedBoards ?? 0,
+    totalOpenings: boardIndex?.totalOpenings ?? 0,
+    sweOpenings: boardIndex?.sweOpenings ?? 0,
   };
 }
 

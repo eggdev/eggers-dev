@@ -46,19 +46,31 @@ function useSearchStore<T>(
   return useSyncExternalStore(subscribe, store.getSnapshot, store.getSnapshot);
 }
 
+function freshTotals(
+  snapshot:
+    | BoardSearchSnapshot<BoardOpeningSearchResult>
+    | BoardSearchSnapshot<BoardCompanySearchResult>,
+  indexVersion: string,
+) {
+  if (!snapshot.data || snapshot.dataVersion !== indexVersion) {
+    return null;
+  }
+  return {
+    boards: snapshot.data.indexedBoards,
+    openings: snapshot.data.indexedOpenings,
+    swe: snapshot.data.indexedSweOpenings,
+  };
+}
+
 function totalsFromResult(
   view: DiscoveryView,
-  openingsData: BoardOpeningSearchResult | null,
-  companiesData: BoardCompanySearchResult | null,
+  openingsSearch: BoardSearchSnapshot<BoardOpeningSearchResult>,
+  companiesSearch: BoardSearchSnapshot<BoardCompanySearchResult>,
+  indexVersion: string,
 ) {
-  const source = view === 'jobs' ? openingsData : companiesData;
-  return source
-    ? {
-        boards: source.indexedBoards,
-        openings: source.indexedOpenings,
-        swe: source.indexedSweOpenings,
-      }
-    : null;
+  const primary = view === 'jobs' ? openingsSearch : companiesSearch;
+  const fallback = view === 'jobs' ? companiesSearch : openingsSearch;
+  return freshTotals(primary, indexVersion) ?? freshTotals(fallback, indexVersion);
 }
 
 function effectiveCompanyFilters(filters: CompanyFilters) {
@@ -284,7 +296,7 @@ export function useBoardDiscovery({
     indexVersion,
   );
 
-  const searchTotals = totalsFromResult(view, openingsSearch.data, companiesSearch.data);
+  const searchTotals = totalsFromResult(view, openingsSearch, companiesSearch, indexVersion);
   const activeCompanySearch = stableCompanySearch(
     companiesSearch,
     companiesQueryKey,

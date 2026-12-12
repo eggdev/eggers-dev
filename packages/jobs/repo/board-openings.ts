@@ -274,12 +274,14 @@ export function refreshBoardIndex(db: DrizzleDatabase, organizationId: string, a
       return null;
     }
     const counts = yield* boardIndexCounts(db, organizationId, at.getTime());
+    const updatedAt =
+      at.getTime() >= currentIndex.updatedAt.getTime() ? at : currentIndex.updatedAt;
     const savedIndex = yield* saveBoardIndex(db, {
       ...currentIndex,
       indexedBoards: counts.indexedBoards,
       totalOpenings: counts.totalOpenings,
       sweOpenings: counts.sweOpenings,
-      updatedAt: at,
+      updatedAt,
     });
     return boardIndexChange(savedIndex);
   });

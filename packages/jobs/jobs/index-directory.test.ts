@@ -13,7 +13,8 @@ import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixture
 import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
 import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
 import { Database } from '@repo/sync/service/database';
-import { Effect, Fiber, Layer } from 'effect';
+import { EventLog } from '@repo/sync/service/event-log';
+import { Effect, Fiber, Layer, Stream } from 'effect';
 
 function inventedDirectory(greenhouseCount: number): ReadonlyArray<DirectoryBoard> {
   const companies = [
@@ -201,39 +202,25 @@ function deferredSignal() {
   return { promise, resolve };
 }
 
-test('two overlapping indexDirectory workers cannot regress a finished ~done cycle back to batch 1 cursor', async () => {
-  const boards = fakeBoards();
-  const companies = Array.from(
-    { length: 41 },
-    (_, i) =>
-      `Co ${String(i).padStart(2, '0')}\tco${String(i).padStart(2, '0')}.example\tboard\tgreenhouse\tco${String(i).padStart(2, '0')}\thttps://job-boards.greenhouse.io/co${String(i).padStart(2, '0')}`,
-  );
-  for (let i = 0; i < 41; i += 1) {
-    const slug = `co${String(i).padStart(2, '0')}`;
-    boards.answer(
-      `https://job-boards.greenhouse.io/${slug}`,
-      greenhouseJson(slug, [
-        { id: `${i}`, title: 'Software Engineer', place: 'Remote', html: '<p>SWE</p>' },
-      ]),
-    );
-  }
-  const directory = directoryBoardsOf(companies.join('\n'), '');
-  const workerAPaused = deferredSignal();
-  const releaseWorkerA = deferredSignal();
-  let co39Count = 0;
-
-  const raceBoards: typeof boards & { readonly layer: Layer.Layer<JobBoards> } = {
+function pauseFirstBoardRead(
+  boards: ReturnType<typeof fakeBoards>,
+  boardName: string,
+  paused: { readonly resolve: () => void },
+  release: { readonly promise: Promise<void> },
+): typeof boards & { readonly layer: Layer.Layer<JobBoards> } {
+  let hits = 0;
+  return {
     ...boards,
     layer: Layer.unwrap(
       Effect.gen(function* () {
         const inner = yield* JobBoards;
         return Layer.succeed(JobBoards)({
           readBoard: (board, keep) => {
-            if (board.name === 'co39') {
-              co39Count += 1;
-              if (co39Count === 1) {
-                workerAPaused.resolve();
-                return Effect.promise(() => releaseWorkerA.promise).pipe(
+            if (board.name === boardName) {
+              hits += 1;
+              if (hits === 1) {
+                paused.resolve();
+                return Effect.promise(() => release.promise).pipe(
                   Effect.andThen(inner.readBoard(board, keep)),
                 );
               }
@@ -245,6 +232,32 @@ test('two overlapping indexDirectory workers cannot regress a finished ~done cyc
       }).pipe(Effect.provide(boards.layer)),
     ),
   };
+}
+
+function setupGreenhouseDirectory(
+  boards: ReturnType<typeof fakeBoards>,
+  prefix: string,
+  count: number,
+) {
+  const lines = Array.from({ length: count }, (_, i) => {
+    const slug = `${prefix}${String(i).padStart(2, '0')}`;
+    boards.answer(
+      `https://job-boards.greenhouse.io/${slug}`,
+      greenhouseJson(slug, [
+        { id: `${i}`, title: 'Software Engineer', place: 'Remote', html: '<p>SWE</p>' },
+      ]),
+    );
+    return `${slug}\t${slug}.example\tboard\tgreenhouse\t${slug}\thttps://job-boards.greenhouse.io/${slug}`;
+  });
+  return directoryBoardsOf(lines.join('\n'), '');
+}
+
+test('two overlapping indexDirectory workers cannot regress a finished ~done cycle back to batch 1 cursor', async () => {
+  const boards = fakeBoards();
+  const directory = setupGreenhouseDirectory(boards, 'co', 41);
+  const workerAPaused = deferredSignal();
+  const releaseWorkerA = deferredSignal();
+  const raceBoards = pauseFirstBoardRead(boards, 'co39', workerAPaused, releaseWorkerA);
 
   const outcome = await Effect.runPromise(
     Effect.gen(function* () {
@@ -322,4 +335,63 @@ test('bundledDirectoryBoards includes Lever EU boards such as Quantinuum and ind
   expect(searched.openings.map((o) => [o.boardId, o.companyName, o.id])).toEqual([
     ['lever:eu:quantinuum', 'Quantinuum', 'q-1'],
   ]);
+});
+
+test('indexDirectory atomically refreshes BoardIndex counts and emits deltas mid-batch before commitBatchState', async () => {
+  const boards = fakeBoards();
+  const directory = setupGreenhouseDirectory(boards, 'mid', 4);
+  const fourthPaused = deferredSignal();
+  const releaseFourth = deferredSignal();
+  const pausedBoards = pauseFirstBoardRead(boards, 'mid03', fourthPaused, releaseFourth);
+
+  const outcome = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      const log = yield* EventLog;
+      yield* act(indexDirectoryServer, { at: '2026-12-12T10:00:00.000Z' });
+      const fiber = yield* Effect.forkChild(runOnce(indexDirectoryBoards, 'mid-batch-run'));
+      yield* Effect.promise(() => fourthPaused.promise);
+      // Wait for concurrent sibling boards mid0..mid2 to finish their in-memory SQLite transactions.
+      for (let i = 0; i < 40; i += 1) {
+        const current = yield* findBoardIndex(db, org);
+        if ((current?.indexedBoards ?? 0) >= 3) {
+          break;
+        }
+        yield* Effect.sleep('10 millis');
+      }
+      const midIndex = yield* findBoardIndex(db, org);
+      const midSearch = yield* queryBoardOpenings(
+        db,
+        org,
+        { mode: 'openings' },
+        directory,
+        Date.now(),
+      );
+      const pages = yield* Stream.runCollect(log.backlog(org, 0, new Set([`org:${org}`])));
+      const midDeltas = pages.flatMap((p) => p.deltas).flatMap((d) => d.changes);
+      releaseFourth.resolve();
+      yield* Fiber.join(fiber);
+      const finalIndex = yield* findBoardIndex(db, org);
+      return { midIndex, midSearch, midDeltas, finalIndex };
+    }).pipe(Effect.provide(JobsTest(pausedBoards, undefined, { ...noSources(), directory }))),
+  );
+
+  expect(outcome.midSearch.total).toBe(3);
+  expect(outcome.midIndex).toMatchObject({
+    running: true,
+    indexedBoards: 3,
+    totalOpenings: 3,
+    sweOpenings: 3,
+  });
+  expect(
+    outcome.midDeltas.some(
+      (c) => c.model === 'BoardIndex' && c.action === 'upsert' && c.data?.totalOpenings === 3,
+    ),
+  ).toBe(true);
+  expect(outcome.finalIndex).toMatchObject({
+    running: false,
+    indexedBoards: 4,
+    totalOpenings: 4,
+    sweOpenings: 4,
+  });
 });

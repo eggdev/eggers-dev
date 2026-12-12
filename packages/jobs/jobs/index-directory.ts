@@ -10,6 +10,7 @@ import {
   dedupeActiveOpenings,
   enabledBoardIndexOrganizations,
   findBoardIndex,
+  refreshBoardIndex,
   replaceBoardOpenings,
   saveBoardIndex,
 } from '@repo/jobs/repo/board-openings';
@@ -28,6 +29,7 @@ import { Database } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import type { Job } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
+import type { Change } from '@repo/sync/types/protocol';
 import { Cause, Clock, Config, Effect } from 'effect';
 
 const dayMs = directoryIndexLimits.cycleHours * 60 * 60 * 1000;
@@ -100,7 +102,13 @@ function readOneDirectoryBoard(organizationId: string, item: DirectoryBoard, com
           checkedAt: at,
           now: at.getTime(),
         });
-        return [boardSummaryChange(savedSummary)];
+        const changes: Array<Change> = [boardSummaryChange(savedSummary)];
+        const refreshedAt = new Date(Math.max(yield* Clock.currentTimeMillis, at.getTime()));
+        const indexChange = yield* refreshBoardIndex(tx, organizationId, refreshedAt);
+        if (indexChange) {
+          changes.push(indexChange);
+        }
+        return changes;
       }),
     );
     return true;

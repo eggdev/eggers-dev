@@ -7,9 +7,10 @@ import { sourceLimits } from '@repo/jobs/contract/sources';
 import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { doneCursor, readCatalog } from '@repo/jobs/jobs/read-catalog';
 import { blankBoardIndexRow, findBoardIndex, saveBoardIndex } from '@repo/jobs/repo/board-openings';
+import { queryBoardOpenings } from '@repo/jobs/repo/board-openings-search';
 import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
 import { saveSource } from '@repo/jobs/repo/sources';
-import { catalogOf } from '@repo/jobs/service/catalog';
+import { Catalog, catalogOf } from '@repo/jobs/service/catalog';
 import { act, nextAt, prefer, runOnce, sourceRow, stored } from '@repo/jobs/testing/discovery';
 import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
 import type { FakePosting } from '@repo/jobs/testing/fixtures';
@@ -265,4 +266,58 @@ test('readCatalog refreshes jobs_board_index counts and emits a BoardIndex chang
     sweOpenings: 1,
   });
   expect(outcome.boardIndexEvents.length).toBeGreaterThanOrEqual(1);
+}, 30_000);
+
+test('readCatalog reads Lever EU boards present in the default Catalog such as Quantinuum and indexes them', async () => {
+  const defaultCatalog = await Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* Catalog;
+    }),
+  );
+  const quantinuum = defaultCatalog.find((entry) => entry.key === 'lever:eu:quantinuum');
+  if (!quantinuum) {
+    throw new Error('Expected lever:eu:quantinuum in default Catalog.');
+  }
+  const boards = fakeBoards();
+  boards.answer(
+    'https://jobs.eu.lever.co/quantinuum',
+    leverJson('quantinuum', [
+      {
+        id: 'q-catalog-1',
+        title: 'Quantum Compiler Software Engineer',
+        place: 'Cambridge, UK',
+        html: '<p>Compile quantum circuits</p>',
+      },
+    ]),
+  );
+
+  const outcome = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      yield* saveBoardIndex(
+        db,
+        blankBoardIndexRow('org-test', 100, new Date('2026-12-09T00:00:00Z')),
+      );
+      yield* prefer({ titleWords: ['quantum compiler'] });
+      yield* runOnce(readCatalog);
+      const summaries = yield* db.select().from(jobsBoardSummaries);
+      const index = yield* findBoardIndex(db, 'org-test');
+      const searched = yield* queryBoardOpenings(
+        db,
+        'org-test',
+        { mode: 'openings', boardId: 'lever:eu:quantinuum' },
+        [],
+        Date.now(),
+      );
+      return { summaries, index, searched };
+    }).pipe(Effect.provide(JobsTest(boards, undefined, { ...noSources(), catalog: [quantinuum] }))),
+  );
+
+  expect(outcome.summaries).toMatchObject([
+    { id: 'lever:eu:quantinuum', totalOpenings: 1, sweOpenings: 1 },
+  ]);
+  expect(outcome.index).toMatchObject({ indexedBoards: 1, totalOpenings: 1, sweOpenings: 1 });
+  expect(outcome.searched.openings.map((item) => [item.boardId, item.id])).toEqual([
+    ['lever:eu:quantinuum', 'q-catalog-1'],
+  ]);
 }, 30_000);

@@ -28,6 +28,8 @@ function toBoardOpenings(
       postedAt: item.postedAt,
       pay: item.pay,
       url: item.url,
+      uniqueName: item.uniqueName,
+      uniqueUrl: item.uniqueUrl,
     })),
   };
 }
@@ -59,7 +61,6 @@ function boardTargetOf(
 }
 
 const indexedBoardPageSize = 500;
-const maxIndexedBoardPages = 20;
 
 async function loadIndexedBoard(
   boardId: string,
@@ -79,13 +80,13 @@ async function loadIndexedBoard(
   }
   const pageSize = Math.max(1, first.pageSize);
   const pageCount = Math.ceil(first.total / pageSize);
-  if (pageCount > maxIndexedBoardPages) {
-    return null;
-  }
   const byId = new Map(first.openings.map((item) => [item.id, item]));
   const firstCheckedAt = first.openings[0]?.checkedAt || '';
 
   for (let page = 1; page < pageCount; page += 1) {
+    if (signal.aborted) {
+      return null;
+    }
     const next = await searchBoardOpenings({ mode: 'openings', boardId, page, pageSize }, signal);
     const nextCheckedAt = next.openings[0]?.checkedAt || '';
     if (

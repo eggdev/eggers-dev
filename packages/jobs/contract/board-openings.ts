@@ -12,6 +12,8 @@ const openingFields = {
   postedAt: 'string',
   pay: optional('string'),
   url: 'string',
+  uniqueName: 'boolean?',
+  uniqueUrl: 'boolean?',
 } as const;
 
 export const boardOpeningsFields = {

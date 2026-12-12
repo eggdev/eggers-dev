@@ -3,6 +3,7 @@ export type BoardSearchSnapshot<T> = {
   readonly data: T | null;
   readonly key: string;
   readonly dataKey: string;
+  readonly dataVersion: string;
 };
 
 type BoardSearchRunner<T> = (signal: AbortSignal) => Promise<T>;
@@ -27,7 +28,13 @@ export type BoardSearchStore<T> = {
  * refreshing to avoid flicker, and requires zero `useEffect`.
  */
 export function createBoardSearchStore<T>(): BoardSearchStore<T> {
-  let snapshot: BoardSearchSnapshot<T> = { status: 'idle', data: null, key: '', dataKey: '' };
+  let snapshot: BoardSearchSnapshot<T> = {
+    status: 'idle',
+    data: null,
+    key: '',
+    dataKey: '',
+    dataVersion: '',
+  };
   let activeController: AbortController | null = null;
   let lastEnabled = false;
   let lastKey = '';
@@ -64,6 +71,7 @@ export function createBoardSearchStore<T>(): BoardSearchStore<T> {
         data: snapshot.data,
         key: snapshot.key,
         dataKey: snapshot.dataKey,
+        dataVersion: snapshot.dataVersion,
       };
       notify();
     }
@@ -90,7 +98,7 @@ export function createBoardSearchStore<T>(): BoardSearchStore<T> {
       }
       loadedKey = key;
       loadedVersion = version;
-      snapshot = { status: 'ready', data, key, dataKey: key };
+      snapshot = { status: 'ready', data, key, dataKey: key, dataVersion: version };
       notify();
     } catch {
       if (controller.signal.aborted || seq !== requestSeq) {
@@ -104,6 +112,7 @@ export function createBoardSearchStore<T>(): BoardSearchStore<T> {
         data: snapshot.data,
         key,
         dataKey: snapshot.dataKey,
+        dataVersion: snapshot.dataVersion,
       };
       notify();
     }
@@ -122,6 +131,7 @@ export function createBoardSearchStore<T>(): BoardSearchStore<T> {
       data: snapshot.data,
       key,
       dataKey: snapshot.dataKey,
+      dataVersion: snapshot.dataVersion,
     };
     notify();
     void executeRequest(key, version, seq, controller, run);
