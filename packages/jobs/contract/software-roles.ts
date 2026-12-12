@@ -34,7 +34,7 @@ const roleSegmentHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
 
 const roleEndingHint =
-  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)$/iu;
+  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
 
 const standalonePrefix =
   /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
@@ -97,23 +97,32 @@ function extractRoleSegment(text: string, splitParens: boolean): string {
   return splitNonPrefixCompact(segment);
 }
 
-function primaryRoleOf(cleanTitle: string): string {
-  const withoutParens = stripParentheticals(cleanTitle);
-  if (withoutParens) {
-    const candidate = extractRoleSegment(withoutParens, false);
-    if (!standalonePrefix.test(candidate)) {
-      return candidate;
-    }
-  }
-  return extractRoleSegment(cleanTitle, true);
-}
-
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
   return (
     nonSoftwareDisciplineRole.test(primaryRole) ||
     nonSoftwareEngineeringRole.test(primaryRole) ||
     nonSoftwareOccupation.test(primaryRole)
   );
+}
+
+function isRecognizedRole(candidate: string): boolean {
+  return (
+    hasNonSoftwarePrimaryRole(candidate) ||
+    explicitSoftwareTitle.test(candidate) ||
+    domainSensitiveEngineeringTitle.test(candidate) ||
+    genericEngineer.test(candidate)
+  );
+}
+
+function primaryRoleOf(cleanTitle: string): string {
+  const withoutParens = stripParentheticals(cleanTitle);
+  if (withoutParens) {
+    const candidate = extractRoleSegment(withoutParens, false);
+    if (isRecognizedRole(candidate)) {
+      return candidate;
+    }
+  }
+  return extractRoleSegment(cleanTitle, true);
 }
 
 function hasNonSoftwareQualifier(cleanTitle: string): boolean {

@@ -93,6 +93,14 @@ test('identifies genuine software, infrastructure, security, data, and ML roles'
   expect(isSoftwareRole('Manager (Developer Experience)', 'Engineering')).toBe(true);
   expect(isSoftwareRole('Manager (Remote), Developer Experience', 'Engineering')).toBe(true);
   expect(isSoftwareRole('Intern (Summer 2027) - Backend Engineer', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Intern (Software Engineering) - Summer 2027', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Manager (Developer Experience), Remote', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Director (Site Reliability Engineering) - US', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Senior (Frontend) - Remote', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Software Engineer II-Manufacturing Test Engineering', 'Engineering')).toBe(
+    true,
+  );
+  expect(isSoftwareRole('Software Engineer 3/Audio Platform', 'Engineering')).toBe(true);
 });
 
 test('excludes sales, support, recruiting, design, and physical engineering roles', () => {
@@ -162,6 +170,16 @@ test('excludes sales, support, recruiting, design, and physical engineering role
   expect(isSoftwareRole('Senior (Remote) Account Executive', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Intern (Mechanical Engineering)', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Lead Electro-Mechanical Engineer', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Finance Director II-Software Engineer', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Marketing Manager II/Backend Engineer', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Marketing Manager III-Frontend', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Finance Director L6/Software Engineer', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Marketing Manager 2-Backend Engineer', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Intern (Mechanical Engineering) - Summer 2027', 'Engineering')).toBe(
+    false,
+  );
+  expect(isSoftwareRole('Director (Hardware Design), Remote', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Marketing Manager (Backend Engineer)', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Software Support Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Front-End Designer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Designer', 'Design')).toBe(false);
