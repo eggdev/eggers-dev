@@ -1,7 +1,19 @@
+import type { DiscoveryView } from '@features/studio/components/companies-filters';
 import { CompaniesScreen } from '@features/studio/screens/companies-screen';
 
-import { readBoardOpenings } from '@/lib/studio/read-board-openings';
+import {
+  readBoardOpenings,
+  searchBoardCompanies,
+  searchBoardOpenings,
+} from '@/lib/studio/read-board-openings';
 
-export function CompaniesPage() {
-  return <CompaniesScreen readBoardOpenings={readBoardOpenings} />;
+export function CompaniesPage({ initialView }: { readonly initialView?: DiscoveryView }) {
+  return (
+    <CompaniesScreen
+      initialView={initialView}
+      readBoardOpenings={readBoardOpenings}
+      searchBoardOpenings={searchBoardOpenings}
+      searchBoardCompanies={searchBoardCompanies}
+    />
+  );
 }

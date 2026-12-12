@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "9a6e0d58465e3584",
-  "since": "7cb22b11e0c9f33d",
+  "digest": "4374122e73f784ea",
+  "since": "9a6e0d58465e3584",
   "breaks": [],
   "records": [
     {
@@ -12,6 +12,26 @@
         "document": "json",
         "id": "string",
         "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "BoardIndex",
+      "contract": "jobs",
+      "fields": {
+        "cycleFinishedAt": "string",
+        "cycleStartedAt": "string",
+        "id": "string",
+        "indexedBoards": "integer",
+        "lastRunAt": "string",
+        "problem": {
+          "kind": "enum",
+          "values": ["", "no-answer", "unreadable"]
+        },
+        "running": "boolean",
+        "sweOpenings": "integer",
+        "totalBoards": "integer",
+        "totalOpenings": "integer"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -2441,6 +2461,17 @@
       "refuses": ["invalid-value"]
     },
     {
+      "name": "jobs/index-directory",
+      "contract": "jobs",
+      "input": {
+        "at": "now"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": []
+    },
+    {
       "name": "jobs/pull-now",
       "contract": "jobs",
       "input": {
@@ -2674,6 +2705,16 @@
       "name": "jobs/check-model",
       "contract": "jobs",
       "payload": {}
+    },
+    {
+      "name": "jobs/index-directory",
+      "contract": "jobs",
+      "payload": {
+        "force": {
+          "kind": "optional",
+          "of": "boolean"
+        }
+      }
     },
     {
       "name": "jobs/pull-boards",
@@ -2943,6 +2984,14 @@
       "path": "/public/resume",
       "body": "none",
       "says": "A visitor reads the general resume grounded in the current public bank."
+    },
+    {
+      "name": "jobs/search-board-openings",
+      "contract": "jobs",
+      "method": "GET",
+      "path": "/studio/boards/search",
+      "body": "none",
+      "says": "The owner searches and filters indexed openings across job boards."
     },
     {
       "name": "profile/read-public",

@@ -8,6 +8,14 @@ import { partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import {
+  boardIndexChange,
+  boardIndexCounts,
+  dedupeActiveOpenings,
+  findBoardIndex,
+  replaceBoardOpenings,
+  saveBoardIndex,
+} from '@repo/jobs/repo/board-openings';
+import {
   boardSummaryChange,
   boardSummaryToRow,
   saveBoardSummary,
@@ -86,11 +94,13 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
       return;
     }
     const readAt = yield* now;
+    const activePostings = dedupeActiveOpenings(read.success, readAt.getTime());
     const parts = yield* partsOfRead(db, company, board, read.success, preferences, readAt);
+    const boardUrl = boardUrlOf(board);
     const summary = summarizeOpenings(
       boardSummaryKeyOf(board),
-      boardUrlOf(board),
-      read.success,
+      boardUrl,
+      activePostings,
       readAt.toISOString(),
       readAt.getTime(),
     );
@@ -108,7 +118,28 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
           );
           const next = [...written, companyChange(yield* saveCompany(tx, parts.read(current)))];
           if (summaryRow) {
+            yield* replaceBoardOpenings(tx, {
+              organizationId: current.organizationId,
+              board,
+              boardUrl,
+              companyName: current.name,
+              openings: activePostings,
+              checkedAt: readAt,
+              now: readAt.getTime(),
+            });
             next.push(boardSummaryChange(summaryRow));
+            const currentIndex = yield* findBoardIndex(tx, current.organizationId);
+            if (currentIndex) {
+              const counts = yield* boardIndexCounts(tx, current.organizationId, readAt.getTime());
+              const savedIndex = yield* saveBoardIndex(tx, {
+                ...currentIndex,
+                indexedBoards: counts.indexedBoards,
+                totalOpenings: counts.totalOpenings,
+                sweOpenings: counts.sweOpenings,
+                updatedAt: readAt,
+              });
+              next.push(boardIndexChange(savedIndex));
+            }
           }
           return next;
         }),

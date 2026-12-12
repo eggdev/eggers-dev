@@ -9,11 +9,21 @@ import { readPublicResume } from '@repo/jobs/contract/public-resume';
 import { generalResumeId } from '@repo/jobs/contract/resume';
 import { publicResumeOf, publicResumeSourcesOf } from '@repo/jobs/contract/resume-publication';
 import {
+  boardIndexChange,
+  boardIndexCounts,
+  dedupeActiveOpenings,
+  findBoardIndex,
+  replaceBoardOpenings,
+  saveBoardIndex,
+} from '@repo/jobs/repo/board-openings';
+import {
   boardSummaryChange,
   boardSummaryToRow,
   saveBoardSummary,
 } from '@repo/jobs/repo/board-summaries';
+import { companiesOf as watchedCompaniesOf } from '@repo/jobs/repo/jobs';
 import { findResume } from '@repo/jobs/repo/resumes';
+import { DirectoryBoards, directoryMetaByBoardId } from '@repo/jobs/service/directory-boards';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
@@ -37,18 +47,61 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
       );
     }
     const boards = yield* JobBoards;
+    const directoryBoards = yield* DirectoryBoards;
+    const dirMeta = directoryMetaByBoardId(directoryBoards).get(boardSummaryKeyOf(board));
     return yield* Effect.gen(function* () {
       const postings = yield* boards.readBoard(board);
       const now = yield* Clock.currentTimeMillis;
       const checkedAt = new Date(now).toISOString();
-      const summary = summarizeOpenings(boardSummaryKeyOf(board), url, postings, checkedAt, now);
+      const activePostings = dedupeActiveOpenings(postings, now);
+      const summary = summarizeOpenings(
+        boardSummaryKeyOf(board),
+        url,
+        activePostings,
+        checkedAt,
+        now,
+      );
       yield* commitAsSystem(
         actor.organizationId,
         `jobs/board-summary:${summary.id}:${now}:${summary.totalOpenings}:${summary.sweOpenings}:${summary.newestPostedAt}`,
         (tx) =>
-          saveBoardSummary(tx, boardSummaryToRow(summary, actor.organizationId)).pipe(
-            Effect.map((row) => (row ? [boardSummaryChange(row)] : [])),
-          ),
+          Effect.gen(function* () {
+            const row = yield* saveBoardSummary(
+              tx,
+              boardSummaryToRow(summary, actor.organizationId),
+            );
+            if (!row) {
+              return [];
+            }
+            const watchedName = dirMeta?.company
+              ? ''
+              : ((yield* watchedCompaniesOf(tx, actor.organizationId)).find(
+                  (company) => company.boardUrl.toLowerCase() === url.toLowerCase(),
+                )?.name ?? '');
+            yield* replaceBoardOpenings(tx, {
+              organizationId: actor.organizationId,
+              board,
+              boardUrl: url,
+              companyName: dirMeta?.company || watchedName || board.name,
+              openings: activePostings,
+              checkedAt: new Date(now),
+              now,
+            });
+            const changes = [boardSummaryChange(row)];
+            const currentIndex = yield* findBoardIndex(tx, actor.organizationId);
+            if (currentIndex) {
+              const counts = yield* boardIndexCounts(tx, actor.organizationId, now);
+              const savedIndex = yield* saveBoardIndex(tx, {
+                ...currentIndex,
+                indexedBoards: counts.indexedBoards,
+                totalOpenings: counts.totalOpenings,
+                sweOpenings: counts.sweOpenings,
+                updatedAt: new Date(now),
+              });
+              changes.push(boardIndexChange(savedIndex));
+            }
+            return changes;
+          }),
       ).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning(`Could not save board summary for ${url}`, cause),

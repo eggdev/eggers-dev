@@ -188,3 +188,126 @@ test('expand an org row inline to inspect nested jobs, filter, add to Jobs, and 
   expect(employerReads).toBe(1);
   expect(adyenReads).toBe(1);
 });
+
+test('search and filter indexed Available jobs across companies, add one to Jobs, and see inline previews on Companies', async ({
+  page,
+  baseURL,
+}) => {
+  await ownOrganization(page.context(), baseURL);
+  const opening = {
+    boardId: `greenhouse:${adyen.board}`,
+    boardUrl: adyenBoardUrl,
+    companyName: adyen.name,
+    id: 'adyen-staff-k8s',
+    title: 'Staff Platform Engineer, Kubernetes',
+    department: 'Engineering',
+    place: 'Remote, EU',
+    workplace: 'Remote',
+    postedAt: '2026-12-11T10:00:00.000Z',
+    pay: '220,000–260,000 EUR',
+    url: `${adyenBoardUrl}/jobs/adyen-staff-k8s`,
+    isSoftware: true,
+    checkedAt: '2026-12-11T12:00:00.000Z',
+  };
+
+  await page.route('**/studio/boards/search?**', async (route) => {
+    const url = new URL(route.request().url());
+    const mode = url.searchParams.get('mode');
+    const q = (url.searchParams.get('q') ?? '').toLowerCase();
+    const matchesQuery =
+      !q ||
+      opening.title.toLowerCase().includes(q) ||
+      opening.companyName.toLowerCase().includes(q) ||
+      q.includes('kubernetes');
+    const matchesRemote =
+      (url.searchParams.get('workplace') ?? 'all') === 'all' ||
+      url.searchParams.get('workplace') === 'Remote';
+    const matchesPay = url.searchParams.get('hasPay') !== 'true' || opening.pay !== '';
+    const hit = matchesQuery && matchesRemote && matchesPay;
+
+    if (mode === 'companies') {
+      await route.fulfill({
+        json: {
+          indexedBoards: 1,
+          indexedOpenings: 1,
+          indexedSweOpenings: 1,
+          totalMatchingOpenings: hit ? 1 : 0,
+          indexedBoardIds: [opening.boardId],
+          matches: hit
+            ? [
+                {
+                  boardId: opening.boardId,
+                  boardUrl: adyenBoardUrl,
+                  matchingCount: 1,
+                  matchingSweCount: 1,
+                  newestMatchAt: opening.postedAt,
+                  workplaces: ['Remote'],
+                  paySummary: opening.pay,
+                  sampleOpenings: [
+                    {
+                      id: opening.id,
+                      title: opening.title,
+                      place: opening.place,
+                      workplace: opening.workplace,
+                      postedAt: opening.postedAt,
+                      pay: opening.pay,
+                      url: opening.url,
+                      isSoftware: true,
+                    },
+                  ],
+                },
+              ]
+            : [],
+        },
+      });
+      return;
+    }
+
+    await route.fulfill({
+      json: {
+        total: hit ? 1 : 0,
+        totalBoards: hit ? 1 : 0,
+        indexedBoards: 1,
+        indexedOpenings: 1,
+        indexedSweOpenings: 1,
+        page: 0,
+        pageSize: 25,
+        openings: hit ? [opening] : [],
+      },
+    });
+  });
+
+  await page.goto('/studio/companies');
+  await page
+    .getByRole('navigation', { name: 'Discovery view' })
+    .getByText('Available jobs')
+    .click();
+
+  const jobsTable = page.getByRole('table', { name: 'Available jobs' });
+  await expect(jobsTable).toBeVisible();
+  await expect(jobsTable).toContainText(opening.title);
+  await expect(jobsTable).toContainText(opening.pay);
+
+  await page.getByRole('switch', { name: 'Software roles only', exact: true }).click();
+  await page.getByRole('switch', { name: 'Has pay listed', exact: true }).click();
+  await page.getByLabel('Workplace', { exact: true }).selectOption('Remote');
+  await page.getByLabel('Search available jobs', { exact: true }).fill('Kubernetes');
+  await page.getByLabel('Search available jobs', { exact: true }).press('Enter');
+
+  await expect(jobsTable).toContainText(opening.title);
+  await accessible(page, 'available jobs discovery view');
+
+  await jobsTable
+    .getByRole('button', { name: `Add to Jobs, ${opening.title} at ${adyen.name}`, exact: true })
+    .click();
+  await expect(jobsTable.getByText('Found', { exact: true })).toBeVisible();
+  await expect(jobsTable.getByRole('link', { name: opening.title, exact: true })).toHaveAttribute(
+    'href',
+    /\/studio\/jobs\/[^/?#]+$/u,
+  );
+
+  await page.getByRole('navigation', { name: 'Discovery view' }).getByText('Companies').click();
+  const directoryTable = page.getByRole('table', { name: 'Company directory' });
+  await expect(directoryTable).toContainText(adyen.name);
+  await expect(directoryTable).toContainText(opening.title);
+});

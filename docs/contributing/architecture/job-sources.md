@@ -109,7 +109,8 @@ employers from synced jobs. A board identifies a company across display-name
 changes. Jobs and Watching also link to the directory.
 
 Opening a company reads its Greenhouse, Lever or Ashby board through the
-owner-only `GET /studio/boards/openings` route. The API validates the board
+owner-only `GET /studio/boards/openings` route (or reads from the server-side
+opening index when available). The API validates the board
 address and fetches the provider's fixed API host. It returns the current
 listings and their publication dates independently of the owner's saved
 preferences. **Add to Jobs** on an opening adds it at Found. Jobs reads the
@@ -119,6 +120,33 @@ links to an earlier manual or feed job when its company and title identify a
 single match. Separate board listings with the same title keep their own IDs. Other employers
 show their available career links and listed jobs from Studio. A failed
 board read keeps the tracked openings visible and offers a retry.
+
+### Server-side opening index and Available jobs search
+
+To make every open posting searchable and filterable across the whole directory
+without pushing tens of thousands of raw postings over WebSocket sync:
+
+- **Per-opening SQLite index (`jobs_board_openings`).** Whenever any board is
+  read and accepted (`GET /studio/boards/openings`, hourly watch pulls, catalog
+  sweeps, or directory indexing), active non-expired postings are stored in
+  `jobs_board_openings` alongside `jobs_board_summaries`. Each board's rows are
+  replaced atomically when a fresher summary is accepted, and rows past
+  `closes_at` are excluded.
+- **Directory indexer (`jobs/index-directory`).** A manual command or the
+  10-minute `indexDirectoryOften` schedule sweeps all supported directory
+  boards in polite batches of 40 (`directoryIndexLimits.boardsPerRun`) with a
+  10-second delay between batches over a 24-hour cycle. Reads reject every
+  posting in the `keep` callback to parse only `PostingHead` metadata and skip
+  HTML detail decoding, run without `titleWords`, and never create candidate
+  rows in `jobs_jobs`. Synced progress is exposed via `BoardIndex`
+  (`jobs_board_index`).
+- **Search route (`GET /studio/boards/search`).** An owner-authenticated,
+  `private, no-store` endpoint supporting multi-word query text, `softwareOnly`,
+  `workplace`, `posted` (`24h`, `7d`, `14d`, `30d`), `size`, `hasPay`, `boardId`,
+  sorting (`newest`, `company`, `title`, `pay`), and pagination in two modes:
+  `mode=openings` powers the **Available jobs** table on `/studio/companies`,
+  and `mode=companies` aggregates exact per-opening conjunction counts and top
+  3 sample postings back into the **Companies** table.
 
 - **Status.** `board` identifies a verified Greenhouse, Lever or Ashby board
   by name. `other-ats` records a board URL from the employer's careers page.
@@ -218,6 +246,12 @@ invented catalog goes through the `Catalog` reference.
   with the same name is not taken.
 - `packages/jobs/service/hn-comments.test.ts`: the comment parser on
   comments in the shape of real posts.
-- `apps/api/src/job-discovery.test.ts`: over the sync socket, a catalog job
-  reaches the client with its source, and watching its company from the job
-  makes it the pull's.
+- `packages/jobs/repo/board-openings.test.ts`: chunked SQLite writes, expired
+  opening exclusion, multi-word search with LIKE escaping, conjunction filtering,
+  pay sorting, top-3 company samples, and organization isolation.
+- `packages/jobs/jobs/index-directory.test.ts`: 40-board batch indexing,
+  HTML-skip reads, batch chaining, 24h cycle reset, and zero writes to
+  `jobs_jobs`.
+- `apps/api/src/job-discovery.test.ts` and `apps/api/src/board-search.test.ts`:
+  over the sync socket and HTTP routes, catalog discovery, `GET /studio/boards/search`
+  auth/isolation, and public route isolation.

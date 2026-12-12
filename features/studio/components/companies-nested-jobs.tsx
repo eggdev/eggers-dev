@@ -237,18 +237,20 @@ export function CompaniesNestedJobs({
   row,
   state,
   defaultSoftwareOnly,
+  initialRoleQuery,
   onRefresh,
   allJobs,
 }: {
   readonly row: CompanyTableRow;
   readonly state: BoardLoadState;
   readonly defaultSoftwareOnly: boolean;
+  readonly initialRoleQuery?: string;
   readonly onRefresh: () => void;
   readonly allJobs: ReadonlyArray<Job>;
 }) {
   const { company } = row;
   const now = useDisplayClock();
-  const [roleQuery, setRoleQuery] = useState('');
+  const [roleQuery, setRoleQuery] = useState(initialRoleQuery ?? '');
   const [sweOnly, setSweOnly] = useState(defaultSoftwareOnly);
   const [sortBy, setSortBy] = useState<NestedSort>('newest');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');

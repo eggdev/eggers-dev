@@ -8,7 +8,13 @@ import {
   removeContact,
   stages,
 } from '@repo/jobs/contract/applications';
+import {
+  boardIndexRecord,
+  indexDirectory,
+  indexDirectoryBoardsJob,
+} from '@repo/jobs/contract/board-index';
 import { pullBoardsJob, readBoardOpenings } from '@repo/jobs/contract/board-openings';
+import { searchBoardOpenings } from '@repo/jobs/contract/board-search';
 import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
 import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
@@ -196,22 +202,7 @@ export type Recommendation = (typeof recommendations)[number];
 
 const fitLine = text({ max: jobsLimits.fitLine });
 
-/**
- * The fit rating of one job, with the ID of the job. Only the server writes
- * it, from the posting, the bank and the preferences. `score` is 1 to 10,
- * and 0 before the first rating. Each strength names the bank facts behind
- * it by their IDs; the server keeps only IDs that the bank holds, and drops
- * a strength with none. The screen shows each fact as the bank's own
- * sentence. `bankVersion` is `bankVersionOf` of the bank the rating read, so
- * the studio can tell that the bank changed since. A new rating keeps the
- * fields of the last one while it runs.
- * `technologies` matches each technology of the posting with the owner's
- * confirmed ones, private projects too: `count` projects use it, 0 when the
- * bank lacks it, and `projectIds` are the latest of them. It came after the
- * first release, so read a missing one as none. The hard stops, the
- * qualifications, the skill evidence, the level and the types of the gaps
- * are in `fit-checks.ts`.
- */
+/** Fit rating of one job, written only by the server from the posting, bank, and preferences. */
 export const fitRecord = record('Fit', {
   fields: {
     id: 'string',
@@ -388,6 +379,7 @@ export const jobsContract = defineContract('jobs', {
     contactRecord,
     sourceRecord,
     boardSummaryRecord,
+    boardIndexRecord,
   ],
   commands: [
     addCompany,
@@ -395,6 +387,7 @@ export const jobsContract = defineContract('jobs', {
     removeCompany,
     editPreferences,
     pullNow,
+    indexDirectory,
     addJob,
     editJob,
     setStage,
@@ -413,6 +406,7 @@ export const jobsContract = defineContract('jobs', {
   loads: [],
   jobs: [
     pullBoardsJob,
+    indexDirectoryBoardsJob,
     readPostingJob,
     rateJobJob,
     rateNewJobsJob,
@@ -423,5 +417,5 @@ export const jobsContract = defineContract('jobs', {
     readHackerNewsJob,
     readXJob,
   ],
-  routes: [readBoardOpenings, readPublicResume],
+  routes: [readBoardOpenings, searchBoardOpenings, readPublicResume],
 });

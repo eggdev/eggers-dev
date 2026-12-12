@@ -13,6 +13,7 @@ import {
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
+import { dedupeActiveOpenings, replaceBoardOpenings } from '@repo/jobs/repo/board-openings';
 import {
   boardSummaryChange,
   boardSummaryToRow,
@@ -126,10 +127,11 @@ function readBoard(
           }
         }
         if (recordSummary) {
+          const activeHeads = dedupeActiveOpenings(heads, at.getTime());
           const summary = summarizeOpenings(
             boardSummaryKeyOf(item.board),
             url,
-            heads,
+            activeHeads,
             at.toISOString(),
             at.getTime(),
           );
@@ -138,6 +140,15 @@ function readBoard(
             boardSummaryToRow(summary, organizationId),
           );
           if (savedSummary) {
+            yield* replaceBoardOpenings(tx, {
+              organizationId,
+              board: item.board,
+              boardUrl: url,
+              companyName: item.company,
+              openings: activeHeads,
+              checkedAt: at,
+              now: at.getTime(),
+            });
             written.push(boardSummaryChange(savedSummary));
           }
         }

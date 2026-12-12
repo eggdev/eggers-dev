@@ -3,11 +3,20 @@ import type {
   CompanyLens,
   CompanyPostedFilter,
 } from '@features/studio/components/companies-filters';
-import { compareCompanyRows, stagePriority } from '@features/studio/components/companies-sort';
+import {
+  compareCompanyRows,
+  highestStage,
+  maxIso,
+} from '@features/studio/components/companies-sort';
 import { searchWords } from '@features/studio/components/jobs-list';
-import { stages, workplaces as allWorkplaces } from '@repo/jobs/contract/applications';
+import { workplaces as allWorkplaces } from '@repo/jobs/contract/applications';
 import type { Stage, Workplace } from '@repo/jobs/contract/applications';
 import type { BoardOpenings } from '@repo/jobs/contract/board-openings';
+import type {
+  BoardCompanySearchResult,
+  CompanyMatchSample,
+  CompanyOpeningMatch,
+} from '@repo/jobs/contract/board-search';
 import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
 import type { BoardSummary } from '@repo/jobs/contract/board-summaries';
 import { boardOf } from '@repo/jobs/contract/boards';
@@ -18,6 +27,7 @@ import type { StudioCompany } from '@repo/jobs/ui/studio-companies';
 
 export type CompanyTableRow = {
   readonly company: StudioCompany;
+  readonly boardId: string;
   readonly sizeBand: CompanySizeBand;
   readonly employees: number | null;
   readonly headquarters: string;
@@ -33,35 +43,13 @@ export type CompanyTableRow = {
   readonly activeStage: Stage | '';
   readonly bestFit?: Fit;
   readonly isLiveBoard: boolean;
+  readonly matchingOpenings?: number;
+  readonly matchingSweOpenings?: number;
+  readonly matchingNewestAt?: string;
+  readonly sampleOpenings?: ReadonlyArray<CompanyMatchSample>;
 };
 
 const dayMs = 86_400_000;
-
-function maxIso(values: ReadonlyArray<string>): string {
-  let best = '';
-  let bestMs = -Infinity;
-  for (const value of values) {
-    const ms = Date.parse(value);
-    if (Number.isFinite(ms) && ms > bestMs) {
-      bestMs = ms;
-      best = new Date(ms).toISOString();
-    }
-  }
-  return best;
-}
-
-function highestStage(jobs: ReadonlyArray<Job>): Stage | '' {
-  let best: Stage | '' = '';
-  let rank = 0;
-  for (const job of jobs) {
-    const stageRank = stagePriority[job.stage];
-    if (stageRank > rank && stages.includes(job.stage)) {
-      rank = stageRank;
-      best = job.stage;
-    }
-  }
-  return best;
-}
 
 function liveSummaryOf(
   company: StudioCompany,
@@ -141,12 +129,14 @@ function trackedFallback(jobs: ReadonlyArray<Job>, now: number) {
 
 function companyContext(company: StudioCompany) {
   const { metadata, board } = company;
+  const parsed = board ? boardOf(board.url) : undefined;
   return {
+    boardId: parsed ? boardSummaryKeyOf(parsed) : '',
     sizeBand: metadata?.sizeBand ?? 'unknown',
     employees: metadata?.employees ?? null,
     headquarters: metadata?.headquarters ?? '',
     sector: metadata?.sector ?? '',
-    isLiveBoard: Boolean(board && boardOf(board.url)),
+    isLiveBoard: Boolean(parsed),
   };
 }
 
@@ -211,17 +201,18 @@ export function companyRowsOf(
   return companies.map((company) => companyRowOf(company, liveReads, now));
 }
 
+function withinWindow(iso: string, windowMs: number, now: number): boolean {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) && ms <= now && ms >= now - windowMs;
+}
+
 function matchesLens(row: CompanyTableRow, lens: CompanyLens, now: number): boolean {
   switch (lens) {
     case 'all': {
       return true;
     }
     case 'fresh': {
-      if ((row.sweOpenings ?? 0) <= 0) {
-        return false;
-      }
-      const newestMs = Date.parse(row.newestSweAt);
-      return Number.isFinite(newestMs) && newestMs <= now && newestMs >= now - 14 * dayMs;
+      return (row.sweOpenings ?? 0) > 0 && withinWindow(row.newestSweAt, 14 * dayMs, now);
     }
     case 'high-fit': {
       return row.bestFit?.state === 'rated' && row.bestFit.score >= 7;
@@ -255,30 +246,11 @@ const windowMsMap: Record<CompanyPostedFilter, number> = {
   '30d': 30 * dayMs,
 };
 
-function matchesNonLensFilters(
+/** Whether a company's own name/domain/metadata/tracked jobs match every search word. */
+export function matchesCompanyMetadataText(
   row: CompanyTableRow,
-  filters: CompanyFilters,
   words: ReadonlyArray<string>,
-  now: number,
 ): boolean {
-  if (filters.size !== 'all' && row.sizeBand !== filters.size) {
-    return false;
-  }
-  if (filters.workplace !== 'all' && !row.workplaces.includes(filters.workplace)) {
-    return false;
-  }
-  if (filters.softwareOnly && (row.sweOpenings ?? 0) === 0) {
-    return false;
-  }
-  if (filters.posted !== 'any') {
-    const timestamp = filters.softwareOnly
-      ? row.newestSweAt
-      : row.newestPostedAt || row.newestSweAt;
-    const ms = Date.parse(timestamp);
-    if (!Number.isFinite(ms) || ms > now || ms < now - windowMsMap[filters.posted]) {
-      return false;
-    }
-  }
   if (words.length === 0) {
     return true;
   }
@@ -295,16 +267,114 @@ function matchesNonLensFilters(
   return words.every((word) => haystack.includes(word));
 }
 
+function matchesSummaryConstraints(
+  row: CompanyTableRow,
+  filters: CompanyFilters,
+  words: ReadonlyArray<string>,
+  now: number,
+): boolean {
+  if (filters.workplace !== 'all' && !row.workplaces.includes(filters.workplace)) {
+    return false;
+  }
+  if (filters.softwareOnly && (row.sweOpenings ?? 0) === 0) {
+    return false;
+  }
+  if (filters.hasPay && !row.paySummary.trim()) {
+    return false;
+  }
+  if (filters.posted !== 'any') {
+    const timestamp = filters.softwareOnly
+      ? row.newestSweAt
+      : row.newestPostedAt || row.newestSweAt;
+    if (!withinWindow(timestamp, windowMsMap[filters.posted], now)) {
+      return false;
+    }
+  }
+  return matchesCompanyMetadataText(row, words);
+}
+
+function withServerMatch(
+  row: CompanyTableRow,
+  match: CompanyOpeningMatch | undefined,
+): CompanyTableRow {
+  if (!match) {
+    return row;
+  }
+  return {
+    ...row,
+    matchingOpenings: match.matchingCount,
+    matchingSweOpenings: match.matchingSweCount,
+    matchingNewestAt: match.newestMatchAt,
+    workplaces: match.workplaces.length > 0 ? match.workplaces : row.workplaces,
+    paySummary: match.paySummary || row.paySummary,
+    sampleOpenings: match.sampleOpenings,
+  };
+}
+
+function resolveFilteredRow(
+  row: CompanyTableRow,
+  filters: CompanyFilters,
+  words: ReadonlyArray<string>,
+  now: number,
+  options: {
+    readonly hasOpeningConstraints: boolean;
+    readonly hasOpeningQuery: boolean;
+    readonly indexedSet: ReadonlySet<string>;
+    readonly matchByBoardId: ReadonlyMap<string, CompanyOpeningMatch>;
+    readonly hasServerSearch: boolean;
+  },
+): CompanyTableRow | null {
+  if (!matchesLens(row, filters.lens, now)) {
+    return null;
+  }
+  if (filters.size !== 'all' && row.sizeBand !== filters.size) {
+    return null;
+  }
+  const match = row.boardId ? options.matchByBoardId.get(row.boardId) : undefined;
+  if (
+    options.hasServerSearch &&
+    options.hasOpeningQuery &&
+    row.boardId &&
+    options.indexedSet.has(row.boardId)
+  ) {
+    if (!match && (options.hasOpeningConstraints || !matchesCompanyMetadataText(row, words))) {
+      return null;
+    }
+    return withServerMatch(row, match);
+  }
+  if (!matchesSummaryConstraints(row, filters, words, now)) {
+    return null;
+  }
+  return withServerMatch(row, options.hasOpeningQuery ? match : undefined);
+}
+
 export function filterAndSortCompanyRows(
   rows: ReadonlyArray<CompanyTableRow>,
   filters: CompanyFilters,
   now: number,
+  companySearch?: BoardCompanySearchResult | null,
 ): Array<CompanyTableRow> {
   const words = searchWords(filters.query);
-  return rows
-    .filter(
-      (row) =>
-        matchesLens(row, filters.lens, now) && matchesNonLensFilters(row, filters, words, now),
-    )
-    .toSorted((a, b) => compareCompanyRows(a, b, filters.sortBy, filters.sortDir));
+  const hasOpeningConstraints =
+    filters.lens === 'fresh' ||
+    filters.workplace !== 'all' ||
+    filters.posted !== 'any' ||
+    filters.softwareOnly ||
+    filters.hasPay;
+  const options = {
+    hasOpeningConstraints,
+    hasOpeningQuery: hasOpeningConstraints || words.length > 0,
+    indexedSet: new Set(companySearch?.indexedBoardIds),
+    matchByBoardId: new Map((companySearch?.matches ?? []).map((item) => [item.boardId, item])),
+    hasServerSearch: Boolean(companySearch),
+  };
+
+  const filtered: Array<CompanyTableRow> = [];
+  for (const row of rows) {
+    const resolved = resolveFilteredRow(row, filters, words, now, options);
+    if (resolved) {
+      filtered.push(resolved);
+    }
+  }
+  return filtered.toSorted((a, b) => compareCompanyRows(a, b, filters.sortBy, filters.sortDir));
 }
