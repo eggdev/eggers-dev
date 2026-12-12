@@ -194,6 +194,21 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
       expectedSwe: 0,
       expectedNewestSweAt: '',
     },
+    {
+      title: 'Technical Writer (Developer Tools)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Technical Writer (Developer Experience)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Technical Writer, Developer Tools',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
   ];
 
   for (const item of cases) {

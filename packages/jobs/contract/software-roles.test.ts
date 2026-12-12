@@ -180,6 +180,15 @@ test('excludes sales, support, recruiting, design, and physical engineering role
   );
   expect(isSoftwareRole('Director (Hardware Design), Remote', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Marketing Manager (Backend Engineer)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Technical Writer (Developer Tools)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Technical Writer (Developer Experience)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Technical Writer, Developer Tools', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Technical Writer - Developer Experience', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Technical Writer/Developer Tools', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Senior Technical Writer (Developer Tools)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Lead, Technical Writer (Developer Tools)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('UX Researcher (Developer Experience)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Solutions Consultant (Developer Tools)', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Software Support Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Front-End Designer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Designer', 'Design')).toBe(false);

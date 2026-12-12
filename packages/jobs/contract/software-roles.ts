@@ -20,7 +20,7 @@ const nonSoftwareEngineeringRole =
   /\b(?:sales|solutions?|customer|support|field) (?:engineer|engineering|architect|developer)\b/iu;
 
 const nonSoftwareOccupation =
-  /\b(?:account executive|recruiter|recruiting|talent acquisition|sales (?:manager|rep|representative|director|lead|specialist|associate|development)|customer success|(?:product|brand|growth|content|field) marketing|(?:product|program|project|technical program|operations) manager|coordinator|(?:general )?counsel|attorney|accountant|controller|payroll|executive assistant|office manager|help desk|desktop support|network technician|quality assurance technician|(?:product|brand|graphic|ux|ui|web|visual|interaction|front[- ]?end) designer|copywriter)\b/iu;
+  /\b(?:account executive|recruiter|recruiting|talent acquisition|technical writer|sales (?:manager|rep|representative|director|lead|specialist|associate|development)|customer success|(?:product|brand|growth|content|field) marketing|(?:product|program|project|technical program|operations) manager|coordinator|(?:general )?counsel|attorney|accountant|controller|payroll|executive assistant|office manager|help desk|desktop support|network technician|quality assurance technician|(?:product|brand|graphic|ux|ui|web|visual|interaction|front[- ]?end) designer|copywriter)\b/iu;
 
 const engineeringDept =
   /\b(?:engineering|software|technology|tech|r&d|research & development|platform|infrastructure|data & ai|ai & ml)\b/iu;
@@ -31,10 +31,10 @@ const nonSweDept =
 const genericEngineer = /\b(?:engineer|developer|programmer|architect|swe)\b/iu;
 
 const roleSegmentHint =
-  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
+  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
 
 const roleEndingHint =
-  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
+  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
 
 const standalonePrefix =
   /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
@@ -74,7 +74,10 @@ function stripParentheticals(text: string): string {
   return result.trim().replaceAll(/\s+/gu, ' ');
 }
 
-function extractRoleSegment(text: string, splitParens: boolean): string {
+function extractRoleMatch(
+  text: string,
+  splitParens: boolean,
+): { role: string; fromStandalonePrefix: boolean } {
   const segments = text
     .split(splitParens ? /[,|–—()]| - | \/ /u : /[,|–—]| - | \/ /u)
     .map((part) => part.trim())
@@ -84,17 +87,23 @@ function extractRoleSegment(text: string, splitParens: boolean): string {
   );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
-    return text;
+    return { role: text, fromStandalonePrefix: false };
   }
-  const nextSegment = segments[index + 1];
-  if (nextSegment && standalonePrefix.test(segment)) {
-    return `${segment} ${nextSegment}`;
+  if (standalonePrefix.test(segment)) {
+    const nextSegment = segments[index + 1];
+    return {
+      role: nextSegment ? `${segment} ${nextSegment}` : segment,
+      fromStandalonePrefix: true,
+    };
   }
   const compactMatch = compactPrefix.exec(segment);
   if (compactMatch?.[1] && compactMatch[2]) {
-    return `${compactMatch[1]} ${compactMatch[2].trim()}`;
+    return {
+      role: `${compactMatch[1]} ${compactMatch[2].trim()}`,
+      fromStandalonePrefix: false,
+    };
   }
-  return splitNonPrefixCompact(segment);
+  return { role: splitNonPrefixCompact(segment), fromStandalonePrefix: false };
 }
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
@@ -116,13 +125,14 @@ function isRecognizedRole(candidate: string): boolean {
 
 function primaryRoleOf(cleanTitle: string): string {
   const withoutParens = stripParentheticals(cleanTitle);
-  if (withoutParens) {
-    const candidate = extractRoleSegment(withoutParens, false);
-    if (isRecognizedRole(candidate)) {
-      return candidate;
-    }
+  if (!withoutParens) {
+    return extractRoleMatch(cleanTitle, true).role;
   }
-  return extractRoleSegment(cleanTitle, true);
+  const match = extractRoleMatch(withoutParens, false);
+  if (!match.fromStandalonePrefix || isRecognizedRole(match.role)) {
+    return match.role;
+  }
+  return extractRoleMatch(cleanTitle, true).role;
 }
 
 function hasNonSoftwareQualifier(cleanTitle: string): boolean {
