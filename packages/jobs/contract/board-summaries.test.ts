@@ -123,6 +123,8 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
     ['Research Scientist, Machine Learning', 1],
     ['Research Scientist, Biology', 0],
     ['Member of Technical Staff', 1],
+    ['Research Intern, Machine Learning', 1],
+    ['Research Intern, Biology', 0],
   ];
 
   for (const [title, expectedSwe] of cases) {
@@ -144,4 +146,36 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
     expect(summary.sweOpenings).toBe(expectedSwe);
     expect(summary.newestSweAt).toBe(expectedSwe ? '2026-12-08T10:00:00.000Z' : '');
   }
+});
+
+test('summarizeOpenings counts Research Intern, Machine Learning toward SWE openings and newestSweAt', () => {
+  const summary = summarizeOpenings(
+    'ashby:onepot',
+    'https://jobs.ashbyhq.com/onepot',
+    [
+      {
+        title: 'Research Scientist, Machine Learning',
+        department: 'Research',
+        workplace: 'Hybrid',
+        postedAt: '2026-08-07T00:00:00Z',
+      },
+      {
+        title: 'Research Intern, Machine Learning',
+        department: 'Research',
+        workplace: 'Hybrid',
+        postedAt: '2026-11-03T03:21:18.900Z',
+      },
+      {
+        title: 'Research Scientist, Biology',
+        department: 'Research',
+        workplace: 'On-site',
+        postedAt: '2026-11-10T00:00:00Z',
+      },
+    ],
+    '2026-12-10T12:00:00.000Z',
+    now,
+  );
+  expect(summary.totalOpenings).toBe(3);
+  expect(summary.sweOpenings).toBe(2);
+  expect(summary.newestSweAt).toBe('2026-11-03T03:21:18.900Z');
 });

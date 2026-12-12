@@ -188,6 +188,11 @@ test('identifies genuine software, infrastructure, security, data, and ML roles'
   expect(isSoftwareRole('Member of Technical Staff', '')).toBe(true);
   expect(isSoftwareRole('Product Engineer', 'Product')).toBe(true);
   expect(isSoftwareRole('Forward Deployed Engineer', '')).toBe(true);
+  expect(isSoftwareRole('Research Intern, Machine Learning', 'Research')).toBe(true);
+  expect(isSoftwareRole('Research Intern, Machine Learning', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Machine Learning Research Intern', 'Research')).toBe(true);
+  expect(isSoftwareRole('Research Fellow, AI', 'Research')).toBe(true);
+  expect(isSoftwareRole('Research Lead, Machine Learning', 'Research')).toBe(true);
 });
 
 test('excludes sales, support, recruiting, design, and physical engineering roles', () => {
@@ -366,6 +371,10 @@ test('excludes sales, support, recruiting, design, and physical engineering role
   expect(isSoftwareRole('Research Scientist, Machine Learning', 'Sales')).toBe(false);
   expect(isSoftwareRole('Member of Technical Staff, Hardware', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Engineer, Mechanical', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Research Intern', 'Research')).toBe(false);
+  expect(isSoftwareRole('Research Intern, Biology', 'Research')).toBe(false);
+  expect(isSoftwareRole('Research Intern, Mechanical Engineering', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Research Intern, Machine Learning', 'Sales')).toBe(false);
   expect(isSoftwareRole('Software Support Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Front-End Designer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Designer', 'Design')).toBe(false);
