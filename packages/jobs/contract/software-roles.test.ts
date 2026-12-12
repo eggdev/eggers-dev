@@ -169,6 +169,9 @@ test('identifies genuine software, infrastructure, security, data, and ML roles'
   );
   expect(isSoftwareRole('Senior Remote Backend', 'Engineering')).toBe(true);
   expect(isSoftwareRole('Intern (San Francisco), Software Engineering', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Software Engineering Remote Intern', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Software Engineering US Hybrid Co-op', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Senior (Hardware) Software Engineer', 'Engineering')).toBe(true);
 });
 
 test('excludes sales, support, recruiting, design, and physical engineering roles', () => {
@@ -326,6 +329,17 @@ test('excludes sales, support, recruiting, design, and physical engineering role
   ).toBe(false);
   expect(isSoftwareRole('New Grad (Finance Analyst), DevOps', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Manager/Director (Hardware Design), DevOps', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Manager/Director (Hardware Engineering)/DevOps', 'Engineering')).toBe(
+    false,
+  );
+  expect(isSoftwareRole('Manager/Director (Hardware Design)/DevOps', 'Engineering')).toBe(false);
+  expect(
+    isSoftwareRole(
+      'Intern (San Francisco) (Mechanical Engineering), Software Engineering',
+      'Engineering',
+    ),
+  ).toBe(false);
+  expect(isSoftwareRole('New Grad (Finance Analyst)/DevOps', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Software Support Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Front-End Designer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Designer', 'Design')).toBe(false);
