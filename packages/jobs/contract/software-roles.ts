@@ -40,13 +40,21 @@ const roleEndingHint =
   /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
 
 const standalonePrefix =
-  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
+  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|early career|entry[- ]?level|campus(?: hire)?|university hire|rotational(?: program)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
 
 const compactPrefix =
-  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)[/-](.+)$/iu;
+  /^((?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|early career|entry[- ]?level|campus(?: hire)?|university hire|rotational(?: program)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)[/-](.+)$/iu;
 
 const genericSeniorEngineer =
   /\b(?:senior|sr\.?|staff|principal|founding|lead|associate) engineer\b/iu;
+
+function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
+  return (
+    nonSoftwareDisciplineRole.test(primaryRole) ||
+    nonSoftwareEngineeringRole.test(primaryRole) ||
+    nonSoftwareOccupation.test(primaryRole)
+  );
+}
 
 function splitNonPrefixCompact(segment: string): string {
   for (let i = 1; i < segment.length - 1; i += 1) {
@@ -55,7 +63,7 @@ function splitNonPrefixCompact(segment: string): string {
       continue;
     }
     const left = segment.slice(0, i).trim();
-    if (left && roleEndingHint.test(left)) {
+    if (left && (roleEndingHint.test(left) || hasNonSoftwarePrimaryRole(left))) {
       return left;
     }
   }
@@ -94,7 +102,11 @@ function extractRoleMatch(
     .map((part) => part.trim())
     .filter(Boolean);
   const index = segments.findIndex(
-    (part) => hasRoleSegmentHint(part) || standalonePrefix.test(part) || compactPrefix.test(part),
+    (part) =>
+      hasRoleSegmentHint(part) ||
+      hasNonSoftwarePrimaryRole(part) ||
+      standalonePrefix.test(part) ||
+      compactPrefix.test(part),
   );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
@@ -117,14 +129,6 @@ function extractRoleMatch(
   return { role: splitNonPrefixCompact(segment), kind: 'role' };
 }
 
-function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
-  return (
-    nonSoftwareDisciplineRole.test(primaryRole) ||
-    nonSoftwareEngineeringRole.test(primaryRole) ||
-    nonSoftwareOccupation.test(primaryRole)
-  );
-}
-
 function isRecognizedRole(candidate: string): boolean {
   return (
     hasNonSoftwarePrimaryRole(candidate) ||
@@ -140,7 +144,7 @@ function primaryRoleOf(cleanTitle: string): string {
     return extractRoleMatch(cleanTitle, true).role;
   }
   const match = extractRoleMatch(withoutParens, false);
-  if (match.kind === 'role' || (match.kind === 'prefix' && isRecognizedRole(match.role))) {
+  if (match.kind !== 'prefix' || isRecognizedRole(match.role)) {
     return match.role;
   }
   return extractRoleMatch(cleanTitle, true).role;

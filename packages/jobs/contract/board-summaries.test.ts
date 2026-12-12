@@ -229,6 +229,21 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
       expectedSwe: 0,
       expectedNewestSweAt: '',
     },
+    {
+      title: 'Product Marketing (DevOps)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Talent Acquisition (SRE)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
+    {
+      title: 'Brand Strategist (DevOps)',
+      expectedSwe: 0,
+      expectedNewestSweAt: '',
+    },
   ];
 
   for (const item of cases) {

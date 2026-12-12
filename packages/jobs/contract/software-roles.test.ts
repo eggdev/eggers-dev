@@ -110,6 +110,8 @@ test('identifies genuine software, infrastructure, security, data, and ML roles'
   expect(isSoftwareRole('Developer Advocate', 'Engineering')).toBe(true);
   expect(isSoftwareRole('Head of Developer Experience', 'Engineering')).toBe(true);
   expect(isSoftwareRole('Developer Tools - Senior Software Engineer', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('(Remote) New Grad (Software Engineer)', 'Engineering')).toBe(true);
+  expect(isSoftwareRole('Entry-Level (Software Engineer)', 'Engineering')).toBe(true);
 });
 
 test('excludes sales, support, recruiting, design, and physical engineering roles', () => {
@@ -203,6 +205,15 @@ test('excludes sales, support, recruiting, design, and physical engineering role
   expect(isSoftwareRole('Brand Strategist (Developer Tools)', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Copy Editor (Developer Experience)', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Developer Marketing', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Product Marketing (DevOps)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Talent Acquisition (SRE)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Product Marketing, DevOps', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Talent Acquisition, SRE', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Product Marketing/DevOps', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Talent Acquisition-SRE', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Customer Success (DevOps)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Brand Strategist (DevOps)', 'Engineering')).toBe(false);
+  expect(isSoftwareRole('Copy Editor (SRE)', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Software Support Engineer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Front-End Designer', 'Engineering')).toBe(false);
   expect(isSoftwareRole('Product Designer', 'Design')).toBe(false);
