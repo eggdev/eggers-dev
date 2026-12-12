@@ -26,6 +26,7 @@ import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import type { PostingHead } from '@repo/jobs/service/postings';
 import { Database } from '@repo/sync/service/database';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import type { Job } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
@@ -262,12 +263,44 @@ function nextCycleStartMs(
     : Math.max(at.getTime(), expectedCycleStartedAtMs + 1);
 }
 
+function ensureStartedIndex(
+  db: DrizzleDatabase,
+  organizationId: string,
+  runId: string,
+  totalBoards: number,
+  at: Date,
+) {
+  return Effect.gen(function* () {
+    yield* commitAsSystem(organizationId, `jobs/index-dir:${runId}:init`, (tx) =>
+      Effect.gen(function* () {
+        const existing = yield* findBoardIndex(tx, organizationId);
+        if (existing) {
+          return [];
+        }
+        const counts = yield* boardIndexCounts(tx, organizationId, at.getTime());
+        const saved = yield* saveBoardIndex(tx, {
+          ...blankBoardIndexRow(organizationId, totalBoards, at),
+          running: true,
+          indexedBoards: counts.indexedBoards,
+          totalOpenings: counts.totalOpenings,
+          sweOpenings: counts.sweOpenings,
+          cycleStartedAt: at,
+        });
+        return [boardIndexChange(saved)];
+      }),
+    );
+    return yield* findBoardIndex(db, organizationId);
+  });
+}
+
 function indexOrganization(organizationId: string, force: boolean, runId: string) {
   return Effect.gen(function* () {
     const db = yield* Database;
     const directory = yield* DirectoryBoards;
     const at = yield* now;
-    const stored = yield* findBoardIndex(db, organizationId);
+    const initial = yield* findBoardIndex(db, organizationId);
+    const stored =
+      initial ?? (yield* ensureStartedIndex(db, organizationId, runId, directory.length, at));
     if (stored && !stored.enabled) {
       return;
     }
