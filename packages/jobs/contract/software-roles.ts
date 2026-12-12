@@ -5,10 +5,16 @@
  */
 
 const explicitSoftwareTitle =
-  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|software (?:engineering|development) (?:engineer|developer|manager|director|lead|intern|fellow|apprentice|co-?op|architect)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?)(?: (?:of|in))? (?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer(?:ing)?|developer|architect|programmer|lead|intern|manager|director)|(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|intern|fellow|apprentice|co-?op|manager|director|head|vp|founding|associate|distinguished) (?:front[- ]?end|back[- ]?end|full[- ]?stack)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer(?:ing)?|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer advocate|developer (?:experience|relations|tools) (?:engineer(?:ing)?|developer|architect|lead|manager|director|intern)|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? developer (?:experience|relations|tools)|release engineer|build engineer)\b/iu;
+  /\b(?:software (?:(?:qa|test|quality) )?(?:engineer|developer|architect|programmer|lead|intern)|swe|sde|sdet|(?:front[- ]?end|back[- ]?end|full[- ]?stack) (?:engineer|developer|architect|programmer|lead|intern|manager|director)|web (?:engineer|developer)|mobile (?:engineer|developer)|(?:ios|android) (?:engineer|developer)|distributed systems (?:engineer|developer|architect|lead|manager|intern)|sre|site reliability (?:engineer|architect|lead|manager|director|intern)|devops|devsecops|mlops|cloud engineer|data engineer|machine learning (?:engineer|scientist)|ml engineer|ai (?:systems )?(?:engineer|researcher|architect|scientist)|llm engineer|(?:application security|product security) engineer|compiler engineer|kernel engineer|graphics engineer|firmware engineer|embedded software (?:engineer|developer|architect|lead|manager|intern)|developer advocate|developer (?:experience|relations|tools) (?:engineer|developer|architect|lead|manager|director|intern)|release engineer|build engineer)\b/iu;
 
 const domainSensitiveEngineeringTitle =
-  /\b(?:platform engineer|infrastructure engineer|systems? (?:engineer|developer|programmer)|security engineer|embedded (?:engineer|systems)|founding (?:engineer|developer)|qa (?:automation )?engineer|test (?:automation )?engineer|engineering (?:manager|director|lead)|(?:director|vp|vice president|svp|evp|head|manager)(?: of)? engineering|(?:director|vp|vice president|svp|evp|head|manager|lead|intern|fellow|apprentice|co-?op)(?: (?:of|in))? (?:platform|infrastructure|systems?|security|qa|test|embedded) engineering|tech(?:nical)? lead)\b/iu;
+  /\b(?:platform engineer|infrastructure engineer|systems? (?:engineer|developer|programmer)|security engineer|embedded (?:engineer|systems)|founding (?:engineer|developer)|qa (?:automation )?engineer|test (?:automation )?engineer|tech(?:nical)? lead)\b/iu;
+
+const explicitSoftwareSpecialty =
+  /^(?:(?:software|web|mobile|ios|android|cloud|data|ml|machine learning|ai|compiler|kernel|graphics|firmware|release|build|embedded software|front[- ]?end|back[- ]?end|full[- ]?stack|distributed systems|site reliability) (?:engineering|development)|front[- ]?end|back[- ]?end|full[- ]?stack|developer (?:experience|relations|tools)|sre|devops|devsecops|mlops|swe|sde|sdet)$/iu;
+
+const domainSensitiveSpecialty =
+  /^(?:(?:platform|infrastructure|systems?|security|qa|test|embedded) )?engineering$/iu;
 
 const nonSoftwareDiscipline =
   /\b(?:mechanical|electrical|civil|chemical|structural|manufacturing|industrial|optical|process|facilities|audio|broadcast|recording|aerospace|biomedical|environmental|geotechnical|petroleum|hardware|electronics|silicon|asic|fpga|pcb|rf|analog|thermal|acoustic|materials|metallurgical|nuclear|mining|marine|mechatronics|avionics|propulsion|electro-?mechanical|photonics|semiconductor|power electronics|hvac)\b/iu;
@@ -34,16 +40,73 @@ const developerTeamNoun =
   /\bdeveloper (?:tools|experience|relations|marketing|ecosystem|community|education|portal|platform|enablement|operations|programs?)\b/giu;
 
 const roleSegmentHint =
-  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
+  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|strategist|editor|planner|producer|officer|administrator|swe|sde|sdet|sre|devops|devsecops|mlops)\b/iu;
+
+const trailingLevelSuffix = / (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9])$/iu;
 
 const roleEndingHint =
-  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
+  /\b(?:engineer(?:ing)?|developer|programmer|architect|scientist|researcher|manager|director|vp|vice president|svp|evp|head|lead|intern|fellow|apprentice|co-?op|technician|specialist|designer|writer|consultant|recruiter|recruiting|counsel|attorney|accountant|controller|copywriter|executive|coordinator|analyst|representative|rep|advocate|strategist|editor|planner|producer|officer|administrator|swe|sde|sdet|sre|devops|devsecops|mlops)(?: (?:i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9]))?$/iu;
 
 const standalonePrefix =
-  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|senior vice president|executive vice president|vice president|svp|evp|head|lead)|(?:(?:summer|fall|winter|spring) )?internship|(?:new|university|campus) grad(?:uate)?|early career|entry[- ]?level|campus(?: hire)?|university hire|rotational(?: program)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
+  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|vice president|svp|evp|head|lead)|internship|(?:new|university|campus) grad(?:uate)?|early career|entry[- ]?level|campus(?: hire)?|university hire|rotational(?: program)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)$/iu;
+
+const leadingStandalonePrefix =
+  /^(?:(?:(?:senior|sr\.?|junior|jr\.?|associate|staff|principal|executive|group|distinguished|chief|interim|acting|founding) )?(?:intern|fellow|apprentice|co-?op|manager|director|vp|vice president|svp|evp|head|lead)|internship|(?:new|university|campus) grad(?:uate)?|early career|entry[- ]?level|campus(?: hire)?|university hire|rotational(?: program)?|senior|sr\.?|junior|jr\.?|associate|staff|principal|founding|distinguished)(?: (?:of|in))? /iu;
+
+const trailingRoleSuffix =
+  / (?:engineer|developer|programmer|architect|manager|director|senior vice president|executive vice president|vice president|vp|svp|evp|head|lead|intern|fellow|apprentice|co-?op|internship)$/iu;
 
 const genericSeniorEngineer =
   /\b(?:senior|sr\.?|staff|principal|founding|lead|associate) engineer\b/iu;
+
+const seasonOrYearToken =
+  /\b(?:summer|fall|winter|spring(?![- ]?(?:boot|framework|mvc)\b)|20\d{2}(?:[/-](?:20)?\d{2})?)\b/giu;
+
+const ignorableMetadataSegment =
+  /^(?:remote|hybrid|on[- ]?site|in[- ]?office|in[- ]?person|distributed|global|us|usa|u\.s\.|u\.s\.a\.|uk|u\.k\.|eu|canada|emea|apac|latam|full[- ]?time|part[- ]?time|contract|temporary|temp|i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9])$/iu;
+
+function isDigitChar(ch: string): boolean {
+  return ch >= '0' && ch <= '9';
+}
+
+function trimEdgeSeparators(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && (text[start] === ' ' || text[start] === '-' || text[start] === '/')) {
+    start += 1;
+  }
+  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '-' || text[end - 1] === '/')) {
+    end -= 1;
+  }
+  return text.slice(start, end);
+}
+
+function stripCohortFromSegment(segment: string): string {
+  const withoutCohort = segment
+    .replaceAll(seasonOrYearToken, '')
+    .replaceAll(/\s+/gu, ' ')
+    .replaceAll(/[/-](?: ?[/-])+/gu, '-');
+  return trimEdgeSeparators(withoutCohort);
+}
+
+function stripLeadingCompactMetadata(segment: string): string {
+  let current = trimEdgeSeparators(segment);
+  for (let i = 1; i < current.length - 1; i += 1) {
+    const ch = current[i];
+    if (ch !== '/' && ch !== '-') {
+      continue;
+    }
+    if (isDigitChar(current[i - 1]) && isDigitChar(current[i + 1])) {
+      continue;
+    }
+    const left = current.slice(0, i).trim();
+    if (ignorableMetadataSegment.test(left)) {
+      current = trimEdgeSeparators(current.slice(i + 1));
+      i = 0;
+    }
+  }
+  return current;
+}
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
   return (
@@ -57,6 +120,9 @@ function splitNonPrefixCompact(segment: string): string {
   for (let i = 1; i < segment.length - 1; i += 1) {
     const ch = segment[i];
     if (ch !== '/' && ch !== '-') {
+      continue;
+    }
+    if (isDigitChar(segment[i - 1]) && isDigitChar(segment[i + 1])) {
       continue;
     }
     const left = segment.slice(0, i).trim();
@@ -90,61 +156,70 @@ function hasRoleSegmentHint(part: string): boolean {
   return roleSegmentHint.test(part.replaceAll(developerTeamNoun, ''));
 }
 
-const seasonOrYearToken = /\b(?:summer|fall|winter|spring|20\d{2}(?:[/-](?:20)?\d{2})?)\b/giu;
-const leadingSeasonYearToken =
-  /^(?:(?:summer|fall|winter|spring)(?: |$)|20\d{2}(?:[/-](?:20)?\d{2})?(?: |[/-]|$))/iu;
-
-function isDigitChar(ch: string): boolean {
-  return ch >= '0' && ch <= '9';
-}
-
-function stripSeasonYear(text: string): string {
-  return text.replaceAll(seasonOrYearToken, '').trim().replaceAll(/\s+/gu, ' ');
-}
-
-function stripLeadingSeasonYear(text: string): string {
-  let current = text.trim();
-  let match = leadingSeasonYearToken.exec(current);
-  while (match) {
-    current = current.slice(match[0].length).trim();
-    match = leadingSeasonYearToken.exec(current);
-  }
-  return current;
-}
-
-function combinePrefixWithRight(prefix: string, right: string): string {
-  const cleaned = stripLeadingSeasonYear(right);
-  const compact = cleaned ? splitNonPrefixCompact(cleaned) : '';
-  return compact ? `${prefix} ${compact}` : prefix;
-}
-
-function normalizeStandalonePrefix(segment: string): string | undefined {
-  if (standalonePrefix.test(segment)) {
-    return segment;
-  }
-  const stripped = stripSeasonYear(segment);
-  return stripped && standalonePrefix.test(stripped) ? stripped : undefined;
-}
-
-function matchCompactPrefix(segment: string): string | undefined {
-  for (let i = 1; i < segment.length - 1; i += 1) {
-    const ch = segment[i];
+function splitLeadingPrefixCompact(segment: string): { prefix: string; rest: string } | undefined {
+  const cleaned = stripLeadingCompactMetadata(segment);
+  for (let i = 1; i < cleaned.length - 1; i += 1) {
+    const ch = cleaned[i];
     if (ch !== '/' && ch !== '-') {
       continue;
     }
-    if (isDigitChar(segment[i - 1]) && isDigitChar(segment[i + 1])) {
+    if (isDigitChar(cleaned[i - 1]) && isDigitChar(cleaned[i + 1])) {
       continue;
     }
-    const left = segment.slice(0, i).trim();
-    const prefix = normalizeStandalonePrefix(left);
-    if (prefix) {
-      const right = segment.slice(i + 1).trim();
-      if (right) {
-        return combinePrefixWithRight(prefix, right);
+    const left = cleaned.slice(0, i).trim();
+    if (standalonePrefix.test(left)) {
+      const rest = trimEdgeSeparators(cleaned.slice(i + 1));
+      if (rest) {
+        return { prefix: left, rest };
       }
     }
   }
   return undefined;
+}
+
+function combinePrefixWithRight(prefix: string, right: string): string {
+  let effectivePrefix = prefix;
+  let current = stripLeadingCompactMetadata(right);
+  let nextSplit = current ? splitLeadingPrefixCompact(current) : undefined;
+  while (nextSplit) {
+    effectivePrefix = nextSplit.prefix;
+    current = stripLeadingCompactMetadata(nextSplit.rest);
+    nextSplit = current ? splitLeadingPrefixCompact(current) : undefined;
+  }
+  if (!current) {
+    return effectivePrefix;
+  }
+  const compact = splitNonPrefixCompact(current);
+  return compact ? `${effectivePrefix} ${compact}` : effectivePrefix;
+}
+
+function matchCompactPrefix(segment: string): string | undefined {
+  const split = splitLeadingPrefixCompact(segment);
+  return split ? combinePrefixWithRight(split.prefix, split.rest) : undefined;
+}
+
+function matchSpecialtyRole(candidate: string): 'explicit' | 'domain' | undefined {
+  let rest = candidate.replace(trailingLevelSuffix, '').trim();
+  let match = leadingStandalonePrefix.exec(rest);
+  while (match) {
+    rest = rest.slice(match[0].length);
+    if (explicitSoftwareSpecialty.test(rest)) {
+      return 'explicit';
+    }
+    if (domainSensitiveSpecialty.test(rest)) {
+      return 'domain';
+    }
+    match = leadingStandalonePrefix.exec(rest);
+  }
+  const suffixMatch = trailingRoleSuffix.exec(rest);
+  if (!suffixMatch) {
+    return undefined;
+  }
+  const core = rest.slice(0, suffixMatch.index).trim();
+  if (explicitSoftwareSpecialty.test(core)) {
+    return 'explicit';
+  }
+  return domainSensitiveSpecialty.test(core) ? 'domain' : undefined;
 }
 
 function extractRoleMatch(
@@ -153,32 +228,42 @@ function extractRoleMatch(
 ): { role: string; kind: 'none' | 'prefix' | 'role' } {
   const segments = text
     .split(splitParens ? /[,|–—()]| - | \/ /u : /[,|–—]| - | \/ /u)
-    .map((part) => part.trim())
+    .map(stripCohortFromSegment)
     .filter(Boolean);
   const index = segments.findIndex(
     (part) =>
       hasRoleSegmentHint(part) ||
       hasNonSoftwarePrimaryRole(part) ||
-      Boolean(normalizeStandalonePrefix(part)) ||
+      standalonePrefix.test(part) ||
       Boolean(matchCompactPrefix(part)),
   );
   const segment = index === -1 ? undefined : segments[index];
   if (!segment) {
-    return { role: text, kind: 'none' };
+    return { role: segments[0] ?? '', kind: 'none' };
   }
-  const normalizedPrefix = normalizeStandalonePrefix(segment);
-  if (normalizedPrefix) {
-    const nextSegment = segments[index + 1];
-    return {
-      role: nextSegment ? combinePrefixWithRight(normalizedPrefix, nextSegment) : normalizedPrefix,
-      kind: 'prefix',
-    };
+  if (standalonePrefix.test(segment)) {
+    let effectivePrefix = segment;
+    for (let j = index + 1; j < segments.length; j += 1) {
+      const nextSegment = segments[j];
+      if (ignorableMetadataSegment.test(nextSegment)) {
+        continue;
+      }
+      if (standalonePrefix.test(nextSegment)) {
+        effectivePrefix = nextSegment;
+        continue;
+      }
+      return {
+        role: combinePrefixWithRight(effectivePrefix, nextSegment),
+        kind: 'prefix',
+      };
+    }
+    return { role: effectivePrefix, kind: 'prefix' };
   }
   const compactRole = matchCompactPrefix(segment);
   if (compactRole) {
     return { role: compactRole, kind: 'role' };
   }
-  return { role: splitNonPrefixCompact(segment), kind: 'role' };
+  return { role: splitNonPrefixCompact(stripLeadingCompactMetadata(segment)), kind: 'role' };
 }
 
 function isRecognizedRole(candidate: string): boolean {
@@ -186,13 +271,14 @@ function isRecognizedRole(candidate: string): boolean {
     hasNonSoftwarePrimaryRole(candidate) ||
     explicitSoftwareTitle.test(candidate) ||
     domainSensitiveEngineeringTitle.test(candidate) ||
+    Boolean(matchSpecialtyRole(candidate)) ||
     hasGenericEngineerRole(candidate)
   );
 }
 
 function primaryRoleOf(cleanTitle: string): string {
   const withoutParens = stripParentheticals(cleanTitle);
-  if (!withoutParens || !stripSeasonYear(withoutParens)) {
+  if (!withoutParens || !stripCohortFromSegment(withoutParens)) {
     return extractRoleMatch(cleanTitle, true).role;
   }
   const match = extractRoleMatch(withoutParens, false);
@@ -217,17 +303,18 @@ export function isSoftwareRole(title: string, department = ''): boolean {
     return false;
   }
   const primaryRole = primaryRoleOf(cleanTitle);
-  if (hasNonSoftwarePrimaryRole(primaryRole)) {
+  if (!primaryRole || hasNonSoftwarePrimaryRole(primaryRole)) {
     return false;
   }
   const cleanDept = department.trim().replaceAll(/\s+/gu, ' ');
   const conflictingDept = Boolean(
     cleanDept && nonSweDept.test(cleanDept) && !engineeringDept.test(cleanDept),
   );
-  if (explicitSoftwareTitle.test(primaryRole)) {
+  const specialtyMatch = matchSpecialtyRole(primaryRole);
+  if (explicitSoftwareTitle.test(primaryRole) || specialtyMatch === 'explicit') {
     return !conflictingDept;
   }
-  if (domainSensitiveEngineeringTitle.test(primaryRole)) {
+  if (domainSensitiveEngineeringTitle.test(primaryRole) || specialtyMatch === 'domain') {
     return !conflictingDept && !hasNonSoftwareQualifier(cleanTitle);
   }
   if (
