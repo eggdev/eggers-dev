@@ -69,10 +69,6 @@ const seasonOrYearToken =
 const ignorableMetadataSegment =
   /^(?:remote|hybrid|on[- ]?site|in[- ]?office|in[- ]?person|distributed|global|us|usa|u\.s\.|u\.s\.a\.|uk|u\.k\.|eu|canada|emea|apac|latam|full[- ]?time|part[- ]?time|contract|temporary|temp|i{1,3}|iv|vi?|[1-9]|(?:ic|[lpmets])[1-9])$/iu;
 
-function isDigitChar(ch: string): boolean {
-  return ch >= '0' && ch <= '9';
-}
-
 function isCompactSep(ch: string): boolean {
   return ch === '-' || ch === '/';
 }
@@ -133,12 +129,20 @@ function stripOuterMetadataWords(text: string): string {
   return current;
 }
 
+function isMetadataWords(text: string): boolean {
+  const stripped = stripOuterMetadataWords(text);
+  return !stripped || ignorableMetadataSegment.test(stripped);
+}
+
 function findCompactSplit(
   text: string,
   predicate: (left: string, rest: string) => boolean,
 ): { left: string; rest: string } | undefined {
   for (let i = 1; i < text.length - 1; i += 1) {
-    if (!isCompactSep(text[i]) || (isDigitChar(text[i - 1]) && isDigitChar(text[i + 1]))) {
+    if (
+      !isCompactSep(text[i]) ||
+      (text[i - 1] >= '0' && text[i - 1] <= '9' && text[i + 1] >= '0' && text[i + 1] <= '9')
+    ) {
       continue;
     }
     const left = text.slice(0, i).trim();
@@ -152,10 +156,10 @@ function findCompactSplit(
 
 function stripLeadingCompactMetadata(segment: string): string {
   let current = trimEdgeSeparators(segment);
-  let split = findCompactSplit(current, (left) => ignorableMetadataSegment.test(left));
+  let split = findCompactSplit(current, isMetadataWords);
   while (split) {
     current = split.rest;
-    split = findCompactSplit(current, (left) => ignorableMetadataSegment.test(left));
+    split = findCompactSplit(current, isMetadataWords);
   }
   return current;
 }
@@ -165,8 +169,7 @@ function cleanSegmentEdges(segment: string): string {
 }
 
 function isIgnorableMetadataSegment(segment: string): boolean {
-  const withoutWords = cleanSegmentEdges(segment);
-  return !withoutWords || ignorableMetadataSegment.test(withoutWords);
+  return isMetadataWords(stripLeadingCompactMetadata(segment));
 }
 
 function hasNonSoftwarePrimaryRole(primaryRole: string): boolean {
@@ -200,12 +203,8 @@ function stripParentheticals(text: string): string {
   return result.trim().replaceAll(/\s+/gu, ' ');
 }
 
-function hasGenericEngineerRole(text: string): boolean {
-  return genericEngineer.test(text.replaceAll(developerTeamNoun, ''));
-}
-
-function hasRoleSegmentHint(part: string): boolean {
-  return roleSegmentHint.test(part.replaceAll(developerTeamNoun, ''));
+function hasRoleToken(pattern: RegExp, text: string): boolean {
+  return pattern.test(text.replaceAll(developerTeamNoun, ''));
 }
 
 function splitLeadingPrefixCompact(segment: string): { prefix: string; rest: string } | undefined {
@@ -267,7 +266,7 @@ function matchSpecialtyRole(candidate: string): 'explicit' | 'domain' | undefine
   let rest = stripOuterMetadataWords(candidate);
   let match = leadingStandalonePrefix.exec(rest);
   while (match) {
-    rest = rest.slice(match[0].length);
+    rest = stripOuterMetadataWords(rest.slice(match[0].length));
     const kind = specialtyKindOf(rest);
     if (kind) {
       return kind;
@@ -288,7 +287,7 @@ function extractRoleMatch(
     .filter(Boolean);
   const index = segments.findIndex(
     (part) =>
-      hasRoleSegmentHint(part) ||
+      hasRoleToken(roleSegmentHint, part) ||
       hasNonSoftwarePrimaryRole(part) ||
       Boolean(extractStandalonePrefix(part)) ||
       Boolean(matchCompactPrefix(part)),
@@ -330,7 +329,15 @@ function isRecognizedRole(candidate: string): boolean {
     explicitSoftwareTitle.test(candidate) ||
     domainSensitiveEngineeringTitle.test(candidate) ||
     Boolean(matchSpecialtyRole(candidate)) ||
-    hasGenericEngineerRole(candidate)
+    hasRoleToken(genericEngineer, candidate)
+  );
+}
+
+function hasNonSoftwareQualifier(cleanTitle: string): boolean {
+  return (
+    nonSoftwareDiscipline.test(cleanTitle) ||
+    nonSoftwareEngineeringRole.test(cleanTitle) ||
+    nonSoftwareOccupation.test(cleanTitle)
   );
 }
 
@@ -340,18 +347,20 @@ function primaryRoleOf(cleanTitle: string): string {
     return extractRoleMatch(cleanTitle, true).role;
   }
   const match = extractRoleMatch(withoutParens, false);
-  if (match.kind !== 'prefix' || isRecognizedRole(match.role)) {
+  if (match.kind !== 'prefix') {
     return match.role;
   }
-  return extractRoleMatch(cleanTitle, true).role;
-}
-
-function hasNonSoftwareQualifier(cleanTitle: string): boolean {
-  return (
-    nonSoftwareDiscipline.test(cleanTitle) ||
-    nonSoftwareEngineeringRole.test(cleanTitle) ||
-    nonSoftwareOccupation.test(cleanTitle)
-  );
+  const withParens = extractRoleMatch(cleanTitle, true).role;
+  const parenRole = withParens.replace(leadingStandalonePrefix, '');
+  if (
+    !isRecognizedRole(match.role) ||
+    hasNonSoftwarePrimaryRole(withParens) ||
+    hasNonSoftwareQualifier(withParens) ||
+    (hasRoleToken(roleSegmentHint, parenRole) && !isRecognizedRole(withParens))
+  ) {
+    return withParens;
+  }
+  return match.role;
 }
 
 /** Whether a posting represents a software, infrastructure, security, data, or AI engineering role. */
@@ -377,7 +386,7 @@ export function isSoftwareRole(title: string, department = ''): boolean {
   }
   if (
     hasNonSoftwareQualifier(cleanTitle) ||
-    !hasGenericEngineerRole(primaryRole) ||
+    !hasRoleToken(genericEngineer, primaryRole) ||
     conflictingDept
   ) {
     return false;
