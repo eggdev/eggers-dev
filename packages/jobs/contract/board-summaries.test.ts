@@ -120,6 +120,9 @@ test('summarizeOpenings classifies standalone role prefixes and hardware/domain 
     ['Software Engineering Team Lead', 1],
     ['AI Research Scientist', 1],
     ['Mechanical Engineering Team Lead', 0],
+    ['Research Scientist, Machine Learning', 1],
+    ['Research Scientist, Biology', 0],
+    ['Member of Technical Staff', 1],
   ];
 
   for (const [title, expectedSwe] of cases) {
