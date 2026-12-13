@@ -170,6 +170,26 @@ export function claimAutoRating(
   });
 }
 
+/** Max lag between `saveFit` and `outbox.enqueue` inside a pre-upgrade `rateJobServer` transaction. */
+const legacyManualLagMs = 5000;
+
+function legacyManualOwnership(
+  currentFit: FitRow | undefined,
+  jobCreatedAt: Date | undefined,
+): { readonly active: boolean; readonly expectedRequestedAt: number | undefined } | undefined {
+  if (!currentFit || jobCreatedAt === undefined) {
+    return undefined;
+  }
+  const lag = jobCreatedAt.getTime() - currentFit.requestedAt.getTime();
+  if (currentFit.state === 'rating' && lag >= 0 && lag <= legacyManualLagMs) {
+    return { active: true, expectedRequestedAt: currentFit.requestedAt.getTime() };
+  }
+  if (lag < 0) {
+    return { active: false, expectedRequestedAt: undefined };
+  }
+  return undefined;
+}
+
 /** Resolves request ownership using committed start/end history without adopting foreign rows. */
 export function resolveRequestedFit(
   db: DrizzleDatabase,
@@ -178,6 +198,7 @@ export function resolveRequestedFit(
   key: string,
   asked: boolean,
   requestedAt?: string,
+  jobCreatedAt?: Date,
 ) {
   return Effect.gen(function* () {
     const ended = yield* findSystemCommit(organizationId, `${key}:end`);
@@ -198,6 +219,12 @@ export function resolveRequestedFit(
         currentFit?.state === 'rating' &&
         currentFit.requestedAt.getTime() === ownStartedAt;
       return { active: ownsCurrent, expectedRequestedAt: ownStartedAt };
+    }
+    if (asked) {
+      const legacy = legacyManualOwnership(currentFit, jobCreatedAt);
+      if (legacy) {
+        return legacy;
+      }
     }
     const now = yield* Clock.currentTimeMillis;
     const activeElsewhere =

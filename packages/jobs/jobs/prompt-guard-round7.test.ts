@@ -4,8 +4,8 @@ import { addFactServer } from '@repo/bank/commands/add-fact.server';
 import { addProjectServer } from '@repo/bank/commands/add-project.server';
 import { testActor } from '@repo/identity/testing/actor';
 import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
-import { rateJobs } from '@repo/jobs/jobs/rate-job';
-import { findFit } from '@repo/jobs/repo/fits';
+import { blankFit, rateJobs } from '@repo/jobs/jobs/rate-job';
+import { findFit, saveFit } from '@repo/jobs/repo/fits';
 import { saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
 import { Model } from '@repo/model/service/model';
@@ -157,6 +157,9 @@ function runPreAckScenario(mode: 'rated-manual' | 'failed-auto') {
         yield* seedBank(mode).pipe(Effect.provideService(Clock.Clock, manualClock.clock));
         manualClock.set(t0);
         yield* saveJob(db, baseJob(jobId, new Date(t0)));
+        if (mode === 'rated-manual') {
+          yield* saveFit(db, blankFit(org, jobId, new Date(t0)));
+        }
         yield* outbox
           .enqueue(
             db,

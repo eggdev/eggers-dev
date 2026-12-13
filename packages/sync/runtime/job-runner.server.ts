@@ -24,6 +24,7 @@ function contextOf(job: JobRow, log: EventLog['Service']): JobContext {
     jobId: job.id,
     organizationId: job.organizationId,
     attempt: job.attempts,
+    createdAt: job.createdAt,
     commit: (write) =>
       job.organizationId === null
         ? Effect.die(new Error(`The job ${job.id} has no organization, so it cannot commit.`))

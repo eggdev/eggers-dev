@@ -188,6 +188,7 @@ function rateOne(
   asked: boolean,
   key: string,
   requestedAt?: string,
+  jobCreatedAt?: Date,
 ) {
   return Effect.gen(function* () {
     const db = yield* Database;
@@ -203,6 +204,7 @@ function rateOne(
       key,
       asked,
       requestedAt,
+      jobCreatedAt,
     );
     if (!ownership.active) {
       return;
@@ -214,13 +216,7 @@ function rateOne(
     const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
     const preAlerts = unboundedJobFitAlerts(job);
     const expectedListing = { title: job.title, company: job.company, posting: job.posting };
-    const scrubbed = scrubListingWithAlerts(job, preAlerts);
-    const scrubbedJob = {
-      ...job,
-      title: scrubbed.title,
-      company: scrubbed.company,
-      posting: scrubbed.posting,
-    };
+    const scrubbedJob = { ...job, ...scrubListingWithAlerts(job, preAlerts) };
     const finish = (outcome: Outcome, alerts: ReadonlyArray<PromptAlert> = []) =>
       writeFit(
         organizationId,
@@ -335,6 +331,7 @@ export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt }, co
         asked,
         `jobs/fit:${context.jobId}`,
         requestedAt ?? undefined,
+        context.createdAt,
       ),
 );
 

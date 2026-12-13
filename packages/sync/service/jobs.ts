@@ -13,6 +13,7 @@ export type JobContext = {
   readonly jobId: string;
   readonly organizationId: string | null;
   readonly attempt: number;
+  readonly createdAt?: Date;
   /**
    * Commits changes to the event log as the system actor, so each client of
    * their sync groups gets a delta. The job ID makes a retry commit once.
