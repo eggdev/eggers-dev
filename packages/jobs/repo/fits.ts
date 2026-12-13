@@ -30,7 +30,7 @@ import { deleteChange, upsertChange } from '@repo/sync/contract/change';
 import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, count, desc, eq, getTableName, gte, ne, notExists, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableName, gte, notExists, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -226,7 +226,7 @@ export function unratedFoundJobs(
           eq(jobsJobs.organizationId, organizationId),
           inJson(jobsJobs.source, foundSources),
           gte(jobsJobs.foundAt, since),
-          ne(jobsJobs.posting, ''),
+          sql`(${jobsJobs.posting} <> '' OR ${jobsJobs.promptAlerts} <> '[]')`,
           notExists(
             db
               .select({ id: jobsFits.id })

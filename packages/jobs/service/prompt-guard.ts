@@ -87,27 +87,53 @@ const cleanSummary = (summary: string, avoidTerms: ReadonlyArray<string>): strin
     .filter(Boolean)
     .join('\n');
 
-/** Removes any injection-bearing or trap-echoing points from a checked fit rating. */
+function cleanGapsOf<T>(
+  gaps: ReadonlyArray<string>,
+  gapTypes: ReadonlyArray<T>,
+  avoidTerms: ReadonlyArray<string>,
+): { readonly gaps: ReadonlyArray<string>; readonly gapTypes: ReadonlyArray<T> } {
+  const nextGaps: Array<string> = [];
+  const nextTypes: Array<T> = [];
+  for (const [index, gap] of gaps.entries()) {
+    if (isCleanFitText(gap, avoidTerms)) {
+      nextGaps.push(gap);
+      const kind = gapTypes[index];
+      if (kind !== undefined) {
+        nextTypes.push(kind);
+      }
+    }
+  }
+  return { gaps: nextGaps, gapTypes: nextTypes };
+}
+
+/** Removes any injection-bearing or trap-echoing points from a checked fit rating across every field. */
 export function sanitizeCheckedFit(fit: CheckedFit, avoidTerms: ReadonlyArray<string>): CheckedFit {
   const qualifications = fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms));
+  const cleanedGaps = cleanGapsOf(fit.gaps, fit.gapTypes, avoidTerms);
   return {
     ...fit,
     grade: gradeOf(qualifications),
+    summary: cleanSummary(fit.summary, avoidTerms),
     strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
     qualifications,
     duties: fit.duties.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    gaps: cleanedGaps.gaps,
+    gapTypes: cleanedGaps.gapTypes,
     skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
+    technologies: fit.technologies.filter((tech) => isCleanFitText(tech.name, avoidTerms)),
   };
 }
 
 /** Strips injection-bearing or trap-word points from a stored fit row before resume planning. */
 export function sanitizeFitForResume(fit: FitRow, avoidTerms: ReadonlyArray<string>): FitRow {
+  const cleanedGaps = cleanGapsOf(fit.gaps, fit.gapTypes, avoidTerms);
   return {
     ...fit,
     summary: cleanSummary(fit.summary, avoidTerms),
     strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
     qualifications: fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms)),
-    gaps: fit.gaps.filter((gap) => isCleanFitText(gap, avoidTerms)),
+    gaps: cleanedGaps.gaps,
+    gapTypes: cleanedGaps.gapTypes,
     skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
     technologies: fit.technologies.filter((tech) => isCleanFitText(tech.name, avoidTerms)),
   };

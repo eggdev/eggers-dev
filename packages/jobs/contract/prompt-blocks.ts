@@ -1,3 +1,5 @@
+import { asciiLower } from '@repo/jobs/contract/html-scan';
+
 /**
  * Linear O(N) scanner for model-control blocks (`<system>...</system>`,
  * `<assistant>...</assistant>`, `[INST]...[/INST]`, `<<SYS>>...<</SYS>>`)
@@ -65,7 +67,7 @@ export function stripControlBlocks(raw: string): {
   readonly cleaned: string;
   readonly blocks: ReadonlyArray<string>;
 } {
-  const lower = raw.toLowerCase();
+  const lower = asciiLower(raw);
   const noClose = new Set<string>();
   const out: Array<string> = [];
   const blocks: Array<string> = [];

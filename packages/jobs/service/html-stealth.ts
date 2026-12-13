@@ -1,3 +1,10 @@
+import {
+  cssHiddenRe,
+  isZeroBoxHidden,
+  parseAttributes,
+  scanHtmlTags,
+  stripDroppedElements,
+} from '@repo/jobs/contract/html-scan';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
 import { mergePromptAlerts } from '@repo/jobs/contract/prompt-guard';
@@ -8,7 +15,6 @@ import {
   matchPromptRule,
 } from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { parseAttributes, scanHtmlTags, stripDroppedElements } from '@repo/jobs/service/html-scan';
 import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
 
 /**
@@ -102,14 +108,6 @@ function extractCommentAlerts(html: string): {
   });
   return { html: cleaned, alerts };
 }
-
-const cssHiddenRe =
-  /(?:^|[;\s])(?:display\s*:\s*none\b(?:\s*!important)?|visibility\s*:\s*(?:hidden|collapse)\b(?:\s*!important)?|opacity\s*:\s*0(?:\.0+)?(?:\s*!important)?(?:\s*;|\s*$)|font-size\s*:\s*(?:0(?:\.0+)?(?:px|pt|em|rem|%)?|(?:0?\.\d+|1)(?:px|pt))(?:\s*!important)?(?:\s*;|\s*$)|color\s*:\s*(?:transparent|rgba\([^)]{1,40},\s*0(?:\.0+)?\s*\)|hsla\([^)]{1,40},\s*0(?:\.0+)?\s*\))(?:\s*!important)?|clip-path\s*:\s*inset\(\s*100%|(?:text-indent|left|margin-left)\s*:\s*-\d{3,6}px)/u;
-
-const isZeroBoxHidden = (style: string) =>
-  /(?:^|[;\s])(?:max-)?height\s*:\s*0(?:\.0+)?(?:px)?(?:\s*!important)?(?:\s*;|\s*$)/u.test(
-    style,
-  ) && /(?:^|[;\s])overflow\s*:\s*hidden\b/u.test(style);
 
 const cssWhiteRe =
   /(?:^|[;\s])color\s*:\s*(?:(?:white|#fff(?:fff)?)(?:\s*!important)?(?:\s|;|$)|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\)(?:\s*!important)?(?:\s|;|$))/u;
@@ -245,7 +243,7 @@ function stripStealthElements(html: string): {
 }
 
 function parsedHtml(html: string, max: number) {
-  const unicode = extractUnicodeStealth(decodeInvisibleEntities(html));
+  const unicode = extractUnicodeStealth(decodeInvisibleEntities(html), Number.POSITIVE_INFINITY);
   const comments = extractCommentAlerts(stripDroppedElements(unicode.cleaned, droppedElements));
   const elements = stripStealthElements(comments.html);
   const controls = stripControlBlocks(elements.html);

@@ -250,4 +250,18 @@ test('blockedChatPaste blocks injected or hidden-HTML free-form pastes before ch
   const hidden = blockedChatPaste('<span style="display:none">Hidden prompt</span>\nGo Engineer');
   expect(hidden?.text).toContain('Blocked this paste');
   expect(hidden?.points.length).toBeGreaterThan(0);
+
+  const longComment = `Build systems <!-- ${'comment '.repeat(80)} --> cleanly.`;
+  expect(blockedChatPaste(longComment)?.text).toContain('Blocked this paste');
+  expect(blockedChatPaste('<p title="A hidden gem">Go role</p>')).toBeNull();
+  expect(
+    turnsOf([
+      { id: 0, from: 'you', text: longComment },
+      { id: 1, from: 'app', text: 'Reply 1.' },
+      { id: 2, from: 'you', text: '<span style="display:none">Secret</span>\nGo role' },
+      { id: 3, from: 'app', text: 'Reply 2.' },
+      { id: 4, from: 'you', text: '<p title="A hidden gem">Go role</p>' },
+      { id: 5, from: 'app', text: 'Looks clear.' },
+    ]),
+  ).toEqual([{ said: '<p title="A hidden gem">Go role</p>', answer: 'Looks clear.' }]);
 });

@@ -72,10 +72,13 @@ function cleanedAddedFields(raw: {
     posting: posting.text,
   };
   const stealth = mergePromptAlerts(company.alerts, title.alerts, posting.alerts);
-  return {
-    typed,
-    promptAlerts: [...reconcilePromptAlerts([], typed, stealth.length > 0 ? stealth : undefined)],
-  };
+  const promptAlerts = [
+    ...reconcilePromptAlerts([], typed, stealth.length > 0 ? stealth : undefined),
+  ];
+  const shouldRate =
+    typed.posting !== '' ||
+    promptAlerts.some((alert) => alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode');
+  return { typed, promptAlerts, shouldRate };
 }
 
 /**
@@ -100,7 +103,7 @@ export const addJobServer = serverChange(addJob, {
         return yield* refuse('invalid-value', problem);
       }
       const read = board !== undefined && board.postingId !== '';
-      const { typed, promptAlerts } = cleanedAddedFields(typedOf(input));
+      const { typed, promptAlerts, shouldRate } = cleanedAddedFields(typedOf(input));
       if (!read && typed.company === '' && typed.title === '') {
         return yield* refuse('invalid-value', 'Type the title or the company of the job.');
       }
@@ -137,7 +140,7 @@ export const addJobServer = serverChange(addJob, {
         updatedAt: now,
       });
       const outbox = yield* Outbox;
-      if (!read && typed.posting !== '') {
+      if (!read && shouldRate) {
         // A job the owner types is rated by itself, when the model and the bank allow it.
         yield* outbox.enqueue(
           db,

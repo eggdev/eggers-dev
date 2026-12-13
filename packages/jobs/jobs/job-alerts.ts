@@ -1,3 +1,4 @@
+import { fitStatusId } from '@repo/jobs/contract/jobs';
 import {
   mergePromptAlerts,
   reconcilePromptAlerts,
@@ -5,11 +6,21 @@ import {
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import {
+  deleteFitRow,
+  findFit,
+  findFitStatus,
+  fitChange,
+  fitRemoval,
+  fitStatusChange,
+  saveFit,
+  saveFitStatus,
+} from '@repo/jobs/repo/fits';
 import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { JobRow } from '@repo/jobs/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { commitAsSystem } from '@repo/sync/service/system-write';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 /** Revision snapshot used to prevent stale workers from resurrecting cleared alerts. */
 export type ListingSnapshot = {
@@ -24,12 +35,59 @@ export const matchesListingRevision = (job: JobRow, expected?: ListingSnapshot):
     job.company === expected.company &&
     job.posting === expected.posting);
 
-/** Whether a non-empty listing leaves zero usable posting text after scrubbing all prompt injections. */
+/**
+ * Whether a listing leaves no usable text after scrubbing prompt injections,
+ * either because every line was scrubbed or because stealth HTML/Unicode extraction
+ * emptied the posting while leaving an ingestion-owned stealth alert.
+ */
 export const isAllInjectionPosting = (
   job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>,
-): boolean =>
-  job.posting.trim() !== '' &&
-  scrubListingWithAlerts(job, unboundedJobFitAlerts(job)).posting.trim() === '';
+): boolean => {
+  const alerts = unboundedJobFitAlerts(job);
+  if (job.posting.trim() !== '') {
+    return scrubListingWithAlerts(job, alerts).posting.trim() === '';
+  }
+  return alerts.some((alert) => alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode');
+};
+
+/**
+ * Releases a stranded `'rating'` row when the job's listing changed mid-flight:
+ * first ratings delete their blank placeholder so the UI stays retryable, while
+ * re-ratings restore `state: 'rated'` with the previous score.
+ */
+export function releaseStrandedFit(tx: DrizzleDatabase, organizationId: string, jobId: string) {
+  return Effect.gen(function* () {
+    const existing = yield* findFit(tx, organizationId, jobId);
+    if (existing?.state !== 'rating') {
+      return [];
+    }
+    if (existing.ratedAt === null) {
+      const deleted = yield* deleteFitRow(tx, organizationId, jobId);
+      return deleted.map(fitRemoval);
+    }
+    const restored = yield* saveFit(tx, { ...existing, state: 'rated' });
+    return [fitChange(restored)];
+  });
+}
+
+/** Writes whether the model is connected, when the stored status says otherwise. */
+export function writeFitStatus(organizationId: string, connected: boolean, key: string) {
+  return commitAsSystem(organizationId, key, (tx) =>
+    Effect.gen(function* () {
+      const current = yield* findFitStatus(tx, organizationId);
+      if (current?.connected === connected) {
+        return [];
+      }
+      const row = {
+        id: fitStatusId,
+        organizationId,
+        connected,
+        checkedAt: new Date(yield* Clock.currentTimeMillis),
+      };
+      return [fitStatusChange(yield* saveFitStatus(tx, row))];
+    }),
+  );
+}
 
 /**
  * Reconciles current job alerts with non-stealth worker detections only when

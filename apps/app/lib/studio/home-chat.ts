@@ -7,7 +7,6 @@ import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
-import { scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
 import { resumeRecord } from '@repo/jobs/contract/resume';
 import { useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useRecords, useStampedCommand } from '@repo/sync/ui/sync-provider';
@@ -116,7 +115,7 @@ export function turnsOf(messages: ReadonlyArray<ChatMessage>): StudioMessage['tu
     if (
       message.from === 'you' &&
       !message.isJobEntry &&
-      scanListingForInjections({ posting: message.text }).allAlerts.length === 0 &&
+      blockedChatPaste(message.text) === null &&
       reply?.from === 'app' &&
       reply.state === undefined
     ) {

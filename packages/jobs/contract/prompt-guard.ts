@@ -125,7 +125,7 @@ function scanAndScrubText(
   readonly alerts: ReadonlyArray<PromptAlert>;
   readonly hadTrap: boolean;
 } {
-  const stealth = extractUnicodeStealth(raw);
+  const stealth = extractUnicodeStealth(raw, Number.POSITIVE_INFINITY);
   const alerts: Array<PromptAlert> = [...stealth.alerts];
   let hadTrap = stealth.alerts.length > 0;
   const blocked = stripControlBlocks(stealth.cleaned);

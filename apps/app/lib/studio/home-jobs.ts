@@ -1,6 +1,7 @@
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import { studioChatLimits } from '@repo/chat/contract/chat';
 import { boardOf, isWebAddress, providerNames } from '@repo/jobs/contract/boards';
+import { hasHiddenHtmlMarkup } from '@repo/jobs/contract/html-scan';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import {
@@ -206,15 +207,12 @@ export function detailsOf(
     });
 }
 
-const stealthMarkupRe =
-  /<!--[\s\S]{1,400}-->|<[a-z][a-z0-9-]{0,30}\b[^<>]{0,400}\b(?:hidden\b(?!=["']?false)|style\s*=\s*["'][^"']{0,200}\b(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0|font-size\s*:\s*0))/iu;
-
 /** Blocks free-form pasted postings containing prompt injections or hidden HTML before sending to chat. */
 export function blockedChatPaste(
   text: string,
 ): { readonly text: string; readonly points: ReadonlyArray<string> } | null {
   const alerts = scanListingForInjections({ posting: text }).allAlerts;
-  const stealthHtml = stealthMarkupRe.test(text);
+  const stealthHtml = hasHiddenHtmlMarkup(text);
   if (alerts.length === 0 && !stealthHtml) {
     return null;
   }

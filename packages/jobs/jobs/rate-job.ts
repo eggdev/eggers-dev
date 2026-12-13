@@ -4,7 +4,6 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { noChecks } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
 import type { FitStop } from '@repo/jobs/contract/hard-stops';
-import { fitStatusId } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
@@ -18,19 +17,18 @@ import {
   commitJobAlerts,
   isAllInjectionPosting,
   matchesListingRevision,
+  releaseStrandedFit,
   syncJobAlerts,
+  writeFitStatus,
 } from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import {
   findFit,
-  findFitStatus,
   fitChange,
-  fitStatusChange,
   organizationsWithJobs,
   ratingsSince,
   saveFit,
-  saveFitStatus,
   storedChecks,
   unratedFoundJobs,
 } from '@repo/jobs/repo/fits';
@@ -106,20 +104,6 @@ function levelLineOf(studio: ReturnType<typeof studioGapsOf>): string {
   return gap ? gap.text : 'the posting or the bank names no level to compare.';
 }
 
-/** Writes whether the model is connected, when the stored status says otherwise. */
-function writeStatus(organizationId: string, connected: boolean, key: string) {
-  return commitAsSystem(organizationId, key, (tx) =>
-    Effect.gen(function* () {
-      const current = yield* findFitStatus(tx, organizationId);
-      if (current?.connected === connected) {
-        return [];
-      }
-      const row = { id: fitStatusId, organizationId, connected, checkedAt: yield* now };
-      return [fitStatusChange(yield* saveFitStatus(tx, row))];
-    }),
-  );
-}
-
 type Outcome =
   | { readonly state: 'rating' }
   | { readonly state: 'failed'; readonly problem: Exclude<FitProblem, ''> }
@@ -169,8 +153,13 @@ function writeFit(
   return commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
       const currentJob = yield* findJob(tx, organizationId, jobId);
-      if (!currentJob || !matchesListingRevision(currentJob, expectedListing)) {
+      if (!currentJob) {
         return [];
+      }
+      if (!matchesListingRevision(currentJob, expectedListing)) {
+        return outcome.state === 'rating'
+          ? []
+          : yield* releaseStrandedFit(tx, organizationId, jobId);
       }
       const { job: savedJob, changes: jobChanges } = yield* syncJobAlerts(
         tx,
@@ -223,7 +212,7 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
     if (!job) {
       return;
     }
-    yield* writeStatus(organizationId, model.connected, `${key}:status`);
+    yield* writeFitStatus(organizationId, model.connected, `${key}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
@@ -236,7 +225,7 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
       company: scrubbed.company,
       posting: scrubbed.posting,
     };
-    if (job.posting.trim() !== '' && scrubbedJob.posting.trim() === '') {
+    if (isAllInjectionPosting(job)) {
       yield* writeFit(
         organizationId,
         jobId,
@@ -356,7 +345,7 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     }
     const db = yield* Database;
     const model = yield* Model;
-    yield* writeStatus(organizationId, model.connected, `jobs/fit:${context.jobId}:status`);
+    yield* writeFitStatus(organizationId, model.connected, `jobs/fit:${context.jobId}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
     const offline = !model.connected || !bank.facts.some((fact) => fact.text.trim() !== '');
     const lately = yield* ratingsSince(db, organizationId, new Date((yield* now).getTime() - day));
@@ -383,7 +372,7 @@ export const checkModel = defineJob(checkModelJob, (_payload, context) =>
   Effect.gen(function* () {
     const model = yield* Model;
     for (const organizationId of yield* organizationsWithJobs(yield* Database)) {
-      yield* writeStatus(organizationId, model.connected, `${context.jobId}:${organizationId}`);
+      yield* writeFitStatus(organizationId, model.connected, `${context.jobId}:${organizationId}`);
     }
   }),
 );

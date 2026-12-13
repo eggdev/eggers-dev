@@ -1,5 +1,5 @@
+import { scanHtmlTags, stripDroppedElements } from '@repo/jobs/contract/html-scan';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
-import { scanHtmlTags, stripDroppedElements } from '@repo/jobs/service/html-scan';
 
 /**
  * Posting text comes from a third party, so the server never keeps it as

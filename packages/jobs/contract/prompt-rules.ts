@@ -317,7 +317,10 @@ function scanUnicodePoints(points: ReadonlyArray<string>) {
  * Strips Unicode Tag smuggling (`U+E0000..U+E007F`), Bidi overrides, and
  * zero-width format characters, reporting decoded stealth payloads.
  */
-export function extractUnicodeStealth(value: string): {
+export function extractUnicodeStealth(
+  value: string,
+  maxTerms: number = promptAlertLimits.avoidTerms,
+): {
   readonly cleaned: string;
   readonly alerts: ReadonlyArray<PromptAlert>;
 } {
@@ -326,28 +329,34 @@ export function extractUnicodeStealth(value: string): {
   }
   const scan = scanUnicodePoints([...value]);
   const alerts: Array<PromptAlert> = scan.decodedTagRuns.map((run) => {
-    const terms = extractAvoidTerms(run);
-    return clampPromptAlert({
-      kind: 'hidden-unicode',
-      quote: run,
-      reason: 'Embedded invisible Unicode Tag text (ASCII smuggling).',
-      ...(terms.length > 0 ? { avoidTerms: terms } : {}),
-    });
+    const terms = extractAvoidTerms(run, maxTerms);
+    return clampPromptAlert(
+      {
+        kind: 'hidden-unicode',
+        quote: run,
+        reason: 'Embedded invisible Unicode Tag text (ASCII smuggling).',
+        ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+      },
+      maxTerms,
+    );
   });
   const exposed =
     scan.cleaned.length > 0 && matchedRuleCount(scan.cleaned) > matchedRuleCount(scan.withoutTags);
   if (scan.bidiCount >= 2 || scan.zeroWidthInWord >= 6 || exposed) {
-    const terms = extractAvoidTerms(scan.cleaned);
+    const terms = extractAvoidTerms(scan.cleaned, maxTerms);
     alerts.push(
-      clampPromptAlert({
-        kind: 'hidden-unicode',
-        quote: scan.cleaned.slice(0, promptAlertLimits.quote),
-        reason:
-          scan.bidiCount >= 2
-            ? 'Contained hidden bidirectional override characters.'
-            : 'Used zero-width characters to obfuscate text inside words.',
-        ...(terms.length > 0 ? { avoidTerms: terms } : {}),
-      }),
+      clampPromptAlert(
+        {
+          kind: 'hidden-unicode',
+          quote: scan.cleaned.slice(0, promptAlertLimits.quote),
+          reason:
+            scan.bidiCount >= 2
+              ? 'Contained hidden bidirectional override characters.'
+              : 'Used zero-width characters to obfuscate text inside words.',
+          ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+        },
+        maxTerms,
+      ),
     );
   }
   return { cleaned: scan.cleaned, alerts };
