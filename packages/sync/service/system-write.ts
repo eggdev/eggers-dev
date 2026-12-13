@@ -1,3 +1,5 @@
+import { findTransactionChanges } from '@repo/sync/repo/events';
+import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
 import type { Change } from '@repo/sync/types/protocol';
@@ -15,4 +17,11 @@ export function commitAsSystem<E, R>(
   write: (db: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, E, R>,
 ) {
   return EventLog.pipe(Effect.flatMap((log) => log.commit(organizationId, `system:${key}`, write)));
+}
+
+/** Reads whether a prior `commitAsSystem` key already committed and its recorded changes when available. */
+export function findSystemCommit(organizationId: string, key: string) {
+  return Database.pipe(
+    Effect.flatMap((db) => findTransactionChanges(db, organizationId, `system:${key}`)),
+  );
 }

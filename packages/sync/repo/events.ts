@@ -39,6 +39,34 @@ export function findTransaction(
     .pipe(Effect.map((rows) => rows[0]?.syncId));
 }
 
+const emptyChanges: ReadonlyArray<Change> = [];
+
+/** Returns whether `transactionId` has committed and its stored changes when still in `sync_events`. */
+export function findTransactionChanges(
+  db: DrizzleDatabase,
+  organizationId: string,
+  transactionId: string,
+) {
+  return Effect.gen(function* () {
+    const [event] = yield* db
+      .select({ changes: syncEvents.changes })
+      .from(syncEvents)
+      .where(
+        and(
+          eq(syncEvents.organizationId, organizationId),
+          eq(syncEvents.transactionId, transactionId),
+        ),
+      );
+    if (event) {
+      return { committed: true as const, changes: event.changes };
+    }
+    const trimmed = yield* findTransaction(db, organizationId, transactionId);
+    return trimmed === undefined
+      ? { committed: false as const, changes: emptyChanges }
+      : { committed: true as const, changes: emptyChanges };
+  });
+}
+
 /** One key for each record of an organization. */
 const recordKey = (change: { readonly model: string; readonly id: string }) =>
   `${change.model}\u0000${change.id}`;

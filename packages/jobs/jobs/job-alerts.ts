@@ -1,4 +1,4 @@
-import { fitStatusId } from '@repo/jobs/contract/jobs';
+import { fitRecord, fitStatusId } from '@repo/jobs/contract/jobs';
 import {
   reconcilePromptAlerts,
   scrubListingWithAlerts,
@@ -18,7 +18,7 @@ import {
 import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { commitAsSystem } from '@repo/sync/service/system-write';
+import { commitAsSystem, findSystemCommit } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
 
@@ -108,19 +108,37 @@ function releaseStrandedFit(
   });
 }
 
-/** Claims a unique per-attempt rating slot only when no active rating or prior auto-rating owns it. */
+function fitRequestedAtFromChanges(
+  changes: ReadonlyArray<Change>,
+  jobId: string,
+): number | undefined {
+  for (const change of changes) {
+    if (change.model !== fitRecord.name || change.id !== jobId || change.action !== 'upsert') {
+      continue;
+    }
+    const raw = change.data?.requestedAt;
+    if (typeof raw === 'string') {
+      const parsed = Date.parse(raw);
+      if (!Number.isNaN(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Claims a per-job start slot only when no active rating or prior auto-rating owns the fit row. */
 export function claimAutoRating(
   organizationId: string,
   jobId: string,
   key: string,
-  attempt: number,
   asked: boolean,
   expectedListing: ListingSnapshot,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
 ) {
   return Effect.gen(function* () {
     let startedAt: number | undefined;
-    yield* commitAsSystem(organizationId, `${key}:start:${attempt}`, (tx) =>
+    yield* commitAsSystem(organizationId, `${key}:start`, (tx) =>
       Effect.gen(function* () {
         const currentJob = yield* findJob(tx, organizationId, jobId);
         if (!currentJob || !matchesListingRevision(currentJob, expectedListing)) {
@@ -152,20 +170,34 @@ export function claimAutoRating(
   });
 }
 
-/** Resolves explicit request ownership without ever adopting another request's live row. */
+/** Resolves request ownership using committed start/end history without adopting foreign rows. */
 export function resolveRequestedFit(
   db: DrizzleDatabase,
   organizationId: string,
   jobId: string,
+  key: string,
   asked: boolean,
   requestedAt?: string,
 ) {
   return Effect.gen(function* () {
+    const ended = yield* findSystemCommit(organizationId, `${key}:end`);
+    if (ended.committed) {
+      return { active: false, expectedRequestedAt: undefined };
+    }
     const currentFit = yield* findFit(db, organizationId, jobId);
     const parsed = requestedAt ? Date.parse(requestedAt) : Number.NaN;
     if (!Number.isNaN(parsed)) {
       const active = currentFit?.state === 'rating' && currentFit.requestedAt.getTime() === parsed;
       return { active, expectedRequestedAt: parsed };
+    }
+    const priorStart = yield* findSystemCommit(organizationId, `${key}:start`);
+    if (priorStart.committed) {
+      const ownStartedAt = fitRequestedAtFromChanges(priorStart.changes, jobId);
+      const ownsCurrent =
+        ownStartedAt !== undefined &&
+        currentFit?.state === 'rating' &&
+        currentFit.requestedAt.getTime() === ownStartedAt;
+      return { active: ownsCurrent, expectedRequestedAt: ownStartedAt };
     }
     const now = yield* Clock.currentTimeMillis;
     const activeElsewhere =
@@ -173,6 +205,29 @@ export function resolveRequestedFit(
     const alreadyRated = !asked && currentFit?.state === 'rated';
     return { active: !activeElsewhere && !alreadyRated, expectedRequestedAt: undefined };
   });
+}
+
+/** Releases an automatic run's own `'rating'` row when a retry hits a non-rating problem. */
+export function releaseAutoProblem(
+  organizationId: string,
+  jobId: string,
+  key: string,
+  expectedListing: ListingSnapshot,
+  expectedRequestedAt: number,
+) {
+  return commitAsSystem(organizationId, key, (tx) =>
+    Effect.gen(function* () {
+      const currentJob = yield* findJob(tx, organizationId, jobId);
+      if (!currentJob) {
+        return [];
+      }
+      const { changes: jobChanges } = matchesListingRevision(currentJob, expectedListing)
+        ? yield* syncJobAlerts(tx, currentJob, [], expectedListing)
+        : { changes: [] as const };
+      const released = yield* releaseStrandedFit(tx, organizationId, jobId, expectedRequestedAt);
+      return [...jobChanges, ...released];
+    }),
+  );
 }
 
 /** Commits a fit outcome only if the listing still matches and the request still owns the fit row. */

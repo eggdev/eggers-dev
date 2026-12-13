@@ -18,6 +18,7 @@ import {
   commitFitOutcome,
   commitJobAlerts,
   isAllInjectionPosting,
+  releaseAutoProblem,
   resolveRequestedFit,
   writeFitStatus,
 } from '@repo/jobs/jobs/job-alerts';
@@ -186,7 +187,6 @@ function rateOne(
   jobId: string,
   asked: boolean,
   key: string,
-  attempt: number,
   requestedAt?: string,
 ) {
   return Effect.gen(function* () {
@@ -196,7 +196,14 @@ function rateOne(
     if (!job) {
       return;
     }
-    const ownership = yield* resolveRequestedFit(db, organizationId, jobId, asked, requestedAt);
+    const ownership = yield* resolveRequestedFit(
+      db,
+      organizationId,
+      jobId,
+      key,
+      asked,
+      requestedAt,
+    );
     if (!ownership.active) {
       return;
     }
@@ -244,9 +251,19 @@ function rateOne(
       problem = 'empty-bank';
     }
     if (problem) {
-      yield* asked
-        ? finish({ state: 'failed', problem })
-        : commitJobAlerts(organizationId, jobId, [], `${key}:alerts`, expectedListing);
+      if (asked) {
+        yield* finish({ state: 'failed', problem });
+      } else if (expectedRequestedAt === undefined) {
+        yield* commitJobAlerts(organizationId, jobId, [], `${key}:alerts`, expectedListing);
+      } else {
+        yield* releaseAutoProblem(
+          organizationId,
+          jobId,
+          `${key}:end`,
+          expectedListing,
+          expectedRequestedAt,
+        );
+      }
       return;
     }
     if (expectedRequestedAt === undefined) {
@@ -254,7 +271,6 @@ function rateOne(
         organizationId,
         jobId,
         key,
-        attempt,
         asked,
         expectedListing,
         blankFit,
@@ -318,7 +334,6 @@ export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt }, co
         jobId,
         asked,
         `jobs/fit:${context.jobId}`,
-        context.attempt,
         requestedAt ?? undefined,
       ),
 );
@@ -353,8 +368,7 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     );
     yield* Effect.forEach(
       ids,
-      (id) =>
-        rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`, context.attempt),
+      (id) => rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`),
       { concurrency: ratingsAtOnce, discard: true },
     );
   }),
