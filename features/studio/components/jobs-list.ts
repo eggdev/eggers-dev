@@ -1,5 +1,6 @@
 import type { Stage } from '@repo/jobs/contract/applications';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
+import { hasPromptAlerts } from '@repo/jobs/contract/prompt-guard';
 
 /**
  * The filters, the order and the search of the Jobs list, on this device.
@@ -9,7 +10,12 @@ import type { Fit, Job } from '@repo/jobs/contract/jobs';
  * the bank.
  */
 
-export type JobFilter = { readonly id: string; readonly label: string; readonly stage?: Stage };
+export type JobFilter = {
+  readonly id: string;
+  readonly label: string;
+  readonly stage?: Stage;
+  readonly flagged?: boolean;
+};
 
 export const jobFilters: ReadonlyArray<JobFilter> = [
   { id: 'all', label: 'All' },
@@ -17,6 +23,7 @@ export const jobFilters: ReadonlyArray<JobFilter> = [
   { id: 'saved', label: 'Saved', stage: 'Saved' },
   { id: 'applied', label: 'Applied', stage: 'Applied' },
   { id: 'interviewing', label: 'Interviewing', stage: 'Interviewing' },
+  { id: 'flagged', label: 'Flagged', flagged: true },
   { id: 'closed', label: 'Closed', stage: 'Closed' },
 ];
 
@@ -27,6 +34,9 @@ export function filterOf(id: string | undefined): JobFilter {
 
 /** Whether a filter keeps a job. */
 function keeps(filter: JobFilter, job: Job): boolean {
+  if (filter.flagged) {
+    return hasPromptAlerts(job);
+  }
   return filter.stage ? job.stage === filter.stage : job.stage !== 'Closed';
 }
 

@@ -67,6 +67,7 @@ function foundOfComment(comment: HnComment, preferences: PreferenceLists): Found
     employment: job.employment,
     department: '',
     pay: job.pay,
+    ...(job.stealthAlerts?.length ? { stealthAlerts: job.stealthAlerts } : {}),
   };
 }
 

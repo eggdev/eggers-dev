@@ -1,5 +1,6 @@
 import { isWebAddress } from '@repo/jobs/contract/boards';
 import { editJob } from '@repo/jobs/contract/jobs';
+import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Clock, Effect } from 'effect';
@@ -20,13 +21,23 @@ export const editJobServer = serverChange(editJob, {
         );
       }
       const now = new Date(yield* Clock.currentTimeMillis);
+      const company = input.company ?? current.company;
+      const title = input.title ?? current.title;
+      const posting = input.posting ?? current.posting;
+      const promptAlerts = reconcilePromptAlerts(
+        current.promptAlerts,
+        { company, title, posting },
+        undefined,
+        input.posting !== undefined && input.posting !== current.posting,
+      );
       const row = yield* saveJob(db, {
         ...current,
-        company: input.company ?? current.company,
-        title: input.title ?? current.title,
+        company,
+        title,
         place: input.place ?? current.place,
-        posting: input.posting ?? current.posting,
+        posting,
         url,
+        promptAlerts: [...promptAlerts],
         updatedAt: now,
       });
       return [jobChange(row)];

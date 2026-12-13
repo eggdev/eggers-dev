@@ -8,6 +8,14 @@ import { fitStatusId } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import {
+  allPromptAlertsOf,
+  avoidTermsOf,
+  mergePromptAlerts,
+  scrubListingWithAlerts,
+} from '@repo/jobs/contract/prompt-guard';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { commitJobAlerts, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import {
   findFit,
@@ -33,6 +41,7 @@ import {
 } from '@repo/jobs/service/fit-technologies';
 import { hardStopsOf } from '@repo/jobs/service/hard-stops';
 import { studioGapsOf } from '@repo/jobs/service/level';
+import { sanitizeCheckedFit, verifiedModelAlerts } from '@repo/jobs/service/prompt-guard';
 import { postingSectionsOf } from '@repo/jobs/service/qualifications';
 import { Model } from '@repo/model/service/model';
 import { Database } from '@repo/sync/service/database';
@@ -144,17 +153,20 @@ function finishedRow(
   return { ...base, ...storedChecks(outcome.fit), ...done };
 }
 
-/**
- * Writes the state of one rating. A job that the owner deleted meanwhile
- * gets no rating. A failed rating keeps the result of the last one, which
- * the screen does not show while the rating has failed.
- */
-function writeFit(organizationId: string, jobId: string, key: string, outcome: Outcome) {
+function writeFit(
+  organizationId: string,
+  jobId: string,
+  key: string,
+  outcome: Outcome,
+  alerts: ReadonlyArray<PromptAlert> = [],
+) {
   return commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
-      if (!(yield* findJob(tx, organizationId, jobId))) {
+      const currentJob = yield* findJob(tx, organizationId, jobId);
+      if (!currentJob) {
         return [];
       }
+      const { job: savedJob, changes: jobChanges } = yield* syncJobAlerts(tx, currentJob, alerts);
       const at = yield* now;
       const base =
         (yield* findFit(tx, organizationId, jobId)) ?? blankFit(organizationId, jobId, at);
@@ -167,12 +179,13 @@ function writeFit(organizationId: string, jobId: string, key: string, outcome: O
               problem: outcome.state === 'failed' ? outcome.problem : '',
             };
       const change = fitChange(yield* saveFit(tx, row));
-      const job = yield* findJob(tx, organizationId, jobId);
       const resume =
-        outcome.state === 'rated' && job?.stage === 'Saved'
+        outcome.state === 'rated' &&
+        savedJob.stage === 'Saved' &&
+        savedJob.promptAlerts.length === 0
           ? yield* queueResume(tx, organizationId, jobId, `${key}:resume`, true)
           : [];
-      return [change, ...resume];
+      return [...jobChanges, change, ...resume];
     }),
   );
 }
@@ -203,13 +216,23 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
     const bank = yield* bankRecordsOf(db, organizationId);
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
-    const stops = hardStopsOf(job, preferences);
+    const preAlerts = allPromptAlertsOf(job);
+    const scrubbed = scrubListingWithAlerts(job, preAlerts);
+    const scrubbedJob = {
+      ...job,
+      title: scrubbed.title,
+      company: scrubbed.company,
+      posting: scrubbed.posting,
+    };
+    const stops = hardStopsOf(scrubbedJob, preferences);
     if (stops.length > 0) {
-      yield* writeFit(organizationId, jobId, `${key}:end`, {
-        state: 'stopped',
-        stops,
-        bankVersion,
-      });
+      yield* writeFit(
+        organizationId,
+        jobId,
+        `${key}:end`,
+        { state: 'stopped', stops, bankVersion },
+        preAlerts,
+      );
       return;
     }
     const prompt = bankPromptOf(bank, preferences);
@@ -220,25 +243,27 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
       problem = 'empty-bank';
     } else if (job.posting.trim() === '') {
       problem = 'no-posting';
+    } else if (scrubbedJob.posting.trim() === '') {
+      problem = 'refused';
     }
     if (problem) {
-      if (asked) {
-        yield* writeFit(organizationId, jobId, `${key}:end`, { state: 'failed', problem });
-      }
+      yield* asked
+        ? writeFit(organizationId, jobId, `${key}:end`, { state: 'failed', problem }, preAlerts)
+        : commitJobAlerts(organizationId, jobId, preAlerts, `${key}:alerts`);
       return;
     }
     if (!asked) {
-      yield* writeFit(organizationId, jobId, `${key}:start`, { state: 'rating' });
+      yield* writeFit(organizationId, jobId, `${key}:start`, { state: 'rating' }, preAlerts);
     }
-    const texts = postingTextsOf(job);
+    const texts = postingTextsOf(scrubbedJob);
     const technologies = technologyMatchOf(findTechnologies(texts), bank);
-    const sections = postingSectionsOf(job.posting);
-    const studio = studioGapsOf(job, bank.roles, yield* now);
+    const sections = postingSectionsOf(scrubbedJob.posting);
+    const studio = studioGapsOf(scrubbedJob, bank.roles, yield* now);
     const answer = yield* model
       .ask({
         instructions: fitInstructions,
         context: prompt.context,
-        question: postingPromptOf(job, {
+        question: postingPromptOf(scrubbedJob, {
           technologies,
           sections,
           level: levelLineOf(studio),
@@ -249,21 +274,29 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
         effort: 'medium',
       })
       .pipe(Effect.result);
+    const modelAlerts =
+      answer._tag === 'Success'
+        ? verifiedModelAlerts(answer.success.output.promptAlerts, scrubbedJob, job)
+        : [];
+    const combinedAlerts = mergePromptAlerts(preAlerts, modelAlerts);
     const outcome: Outcome =
       answer._tag === 'Failure'
         ? { state: 'failed', problem: fitProblemOf(answer.failure.problem) }
         : {
             state: 'rated',
-            fit: checkedFit(
-              answer.success.output,
-              prompt,
-              job.posting,
-              fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
-              { sections, texts, level: studio.level, gaps: studio.gaps },
+            fit: sanitizeCheckedFit(
+              checkedFit(
+                answer.success.output,
+                prompt,
+                scrubbedJob.posting,
+                fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
+                { sections, texts, level: studio.level, gaps: studio.gaps },
+              ),
+              avoidTermsOf(combinedAlerts),
             ),
             bankVersion,
           };
-    yield* writeFit(organizationId, jobId, `${key}:end`, outcome);
+    yield* writeFit(organizationId, jobId, `${key}:end`, outcome, combinedAlerts);
   });
 }
 

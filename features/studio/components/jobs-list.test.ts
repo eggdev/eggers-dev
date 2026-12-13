@@ -54,6 +54,7 @@ test('"All" leaves out closed jobs, and each stage counts its own', () => {
     saved: 1,
     applied: 0,
     interviewing: 0,
+    flagged: 0,
     closed: 1,
   });
   expect(shownJobs(jobs, filterOf('closed'), []).map((job) => job.id)).toEqual(['j3']);
@@ -191,4 +192,15 @@ test('the strong & fresh order puts those matches first, then best fit, and a st
     'stopped',
   ]);
   expect(orderOf('strong')).toBe('strong');
+});
+
+test('"Flagged" keeps jobs with stored or detected prompt-injection alerts', () => {
+  const withAlert: Job = {
+    ...base,
+    id: 'flagged-1',
+    promptAlerts: [{ kind: 'hidden-html', quote: 'hidden rule', reason: 'Hid text.' }],
+  };
+  const list: ReadonlyArray<Job> = [base, withAlert];
+  expect(countsOf(list).flagged).toBe(1);
+  expect(shownJobs(list, filterOf('flagged'), []).map((j) => j.id)).toEqual(['flagged-1']);
 });

@@ -36,11 +36,20 @@ export type StudioChat = {
   readonly busy: boolean;
 };
 
+export type PromptAlertJobSummary = {
+  readonly id: string;
+  readonly title: string;
+  readonly company: string;
+  readonly count: number;
+};
+
 export type Studio = {
   /** The Home chat, or null while the studio chat is not connected. */
   readonly chat: StudioChat | null;
   /** This month's model spend, or null until the server says. */
   readonly modelSpend: ModelSpendView | null;
+  /** Active jobs with prompt-injection alerts, reported directly to the owner on Home. */
+  readonly promptAlertJobs?: ReadonlyArray<PromptAlertJobSummary>;
 };
 
 /** This month's model spend as the studio shows it. */

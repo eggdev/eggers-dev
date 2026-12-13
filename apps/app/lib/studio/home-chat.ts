@@ -7,6 +7,7 @@ import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
+import { allPromptAlertsOf } from '@repo/jobs/contract/prompt-guard';
 import { resumeRecord } from '@repo/jobs/contract/resume';
 import { useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useRecords, useStampedCommand } from '@repo/sync/ui/sync-provider';
@@ -370,8 +371,17 @@ export function useHomeChat(): Studio {
     }
   };
 
+  const promptAlertJobs = jobs.flatMap((job) => {
+    if (job.stage === 'Closed') {
+      return [];
+    }
+    const count = allPromptAlertsOf(job).length;
+    return count > 0 ? [{ id: job.id, title: job.title, company: job.company, count }] : [];
+  });
+
   return {
     chat: connected === true ? { messages, draft, setDraft, say, act, acts, busy } : null,
     modelSpend: spendViewOf(spent),
+    promptAlertJobs,
   };
 }

@@ -26,6 +26,7 @@ import {
   writeLinkedInJob,
 } from '@repo/jobs/contract/linkedin';
 import { fitProblems } from '@repo/jobs/contract/problems';
+import { promptAlertsField } from '@repo/jobs/contract/prompt-guard';
 import { readPublicResume } from '@repo/jobs/contract/public-resume';
 import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
 import {
@@ -168,6 +169,7 @@ export const jobRecord = record('Job', {
     updatedAt: 'string',
     ...postingFields,
     ...applicationFields,
+    ...promptAlertsField,
   },
   groups: [organizationGroup.ofScope],
 });

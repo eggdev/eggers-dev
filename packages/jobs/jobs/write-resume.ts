@@ -4,14 +4,28 @@ import { bankTree, bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { pointsOf } from '@repo/jobs/contract/fit-checks';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import {
+  allPromptAlertsOf,
+  avoidTermsOf,
+  hasPromptAlerts,
+  mergePromptAlerts,
+  scrubListingWithAlerts,
+} from '@repo/jobs/contract/prompt-guard';
 import { generalResumeId, resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { groundingOf } from '@repo/jobs/contract/resume-grounding';
+import { syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
 import { findFit, pointsOfRow } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import type { ResumeRow } from '@repo/jobs/repo/schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
+import {
+  hasJobOrFitAlerts,
+  hasNewTrapTerms,
+  sanitizeFitForResume,
+  scanFitTexts,
+} from '@repo/jobs/service/prompt-guard';
 import { judged, storedLines } from '@repo/jobs/service/resume';
 import type { ResumeProfile } from '@repo/jobs/service/resume';
 import { omittedFactIdsOf, planResume } from '@repo/jobs/service/resume-plan';
@@ -90,6 +104,7 @@ const writtenLines = (
   fit: Fit | null,
   bank: BankRecords,
   profile: ResumeProfile,
+  avoidTerms: ReadonlyArray<string> = [],
 ) =>
   Effect.gen(function* () {
     const points = fit ? pointsOf(pointsOfRow(fit)) : [];
@@ -102,6 +117,7 @@ const writtenLines = (
       vocabulary: fit ? vocabularyOf(fit) : [],
       grounding,
       profile,
+      avoidTerms,
     });
     if (written.problem !== '') {
       return written;
@@ -141,6 +157,7 @@ const writtenLines = (
         credentials: credentialsOf(bank),
         bullets,
         sideBullets,
+        avoidTerms,
       },
       grounding,
       profile,
@@ -212,7 +229,7 @@ const versionOf = (records: BankRecords, of: ResumeProfile) =>
  * that changed during the run fails the run rather than commit lines from an
  * older one.
  */
-export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
+export const writeResumes = defineJob(writeResumeJob, ({ jobId, allowFlagged }, context) =>
   Effect.gen(function* () {
     const { organizationId } = context;
     if (organizationId === null) {
@@ -230,18 +247,32 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
       return;
     }
     const fit = general ? null : yield* findFit(db, organizationId, jobId);
+    const alerts = job
+      ? mergePromptAlerts(allPromptAlertsOf(job), fit ? scanFitTexts(fit) : [])
+      : [];
     const model = yield* Model;
     const { bank, profile } = yield* resumeSourcesOf(db, organizationId, jobId);
     let problem: FitProblem = '';
     let lines: ReadonlyArray<ResumeLine> = [];
-    if (!model.connected) {
+    if (alerts.length > 0 && allowFlagged !== true) {
+      problem = 'refused';
+    } else if (!model.connected) {
       problem = 'not-connected';
     } else if (!bank.facts.some((fact) => fact.text.trim() !== '')) {
       problem = 'empty-bank';
     } else if (general) {
       ({ problem, lines } = yield* writtenLines(null, null, bank, profile));
     } else if (job && fit?.state === 'rated') {
-      ({ problem, lines } = yield* writtenLines(job, fit, bank, profile));
+      const avoidTerms = avoidTermsOf(alerts);
+      const cleanJob = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
+      const cleanFit = alerts.length > 0 ? sanitizeFitForResume(fit, avoidTerms) : fit;
+      ({ problem, lines } = yield* writtenLines(
+        { title: cleanJob.title, company: cleanJob.company },
+        cleanFit,
+        bank,
+        profile,
+        avoidTerms,
+      ));
     } else {
       problem = 'unreadable';
     }
@@ -249,18 +280,32 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
     yield* commitAsSystem(organizationId, `resume:${context.jobId}:end`, (tx) =>
       Effect.gen(function* () {
         const current = yield* findResume(tx, organizationId, jobId);
-        if (!current || (!general && !(yield* findJob(tx, organizationId, jobId)))) {
+        const currentJob = general ? null : yield* findJob(tx, organizationId, jobId);
+        if (!current || (!general && !currentJob)) {
           return [];
         }
+        const liveAlerts = currentJob
+          ? mergePromptAlerts(alerts, allPromptAlertsOf(currentJob))
+          : alerts;
+        const jobChanges =
+          currentJob && liveAlerts.length > 0
+            ? (yield* syncJobAlerts(tx, currentJob, liveAlerts)).changes
+            : [];
+        const newlyFlagged =
+          currentJob !== null &&
+          ((allowFlagged !== true && hasPromptAlerts(currentJob)) ||
+            hasNewTrapTerms(alerts, liveAlerts));
         const latest = yield* resumeSourcesOf(tx, organizationId, jobId);
         const changed = version !== versionOf(latest.bank, latest.profile);
-        const failed = problem !== '' || changed;
+        const failed = problem !== '' || changed || newlyFlagged;
+        const failureProblem: FitProblem = newlyFlagged ? 'refused' : problem || 'unreadable';
         return [
+          ...jobChanges,
           resumeChange(
             yield* saveResume(tx, {
               ...current,
               state: failed ? 'failed' : 'ready',
-              problem: failed ? problem || 'unreadable' : '',
+              problem: failed ? failureProblem : '',
               lines: failed ? current.lines : lines,
               bankVersion: failed
                 ? current.bankVersion
@@ -275,20 +320,45 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
 );
 
 /** Asks for a run of the resume after the commit: a write when it is writing, else the check of the owner's lines. */
-export function queueRun(db: DrizzleDatabase, organizationId: string, id: string, key: string) {
+export function queueRun(
+  db: DrizzleDatabase,
+  organizationId: string,
+  id: string,
+  key: string,
+  allowFlagged = false,
+) {
   return Effect.gen(function* () {
     const outbox = yield* Outbox;
-    yield* outbox.enqueue(db, writeResumes, { jobId: id }, { id: key, organizationId });
+    const payload = { jobId: id, ...(allowFlagged ? { allowFlagged: true } : {}) };
+    yield* outbox.enqueue(db, writeResumes, payload, { id: key, organizationId });
   });
 }
 
+const canQueueJob = (
+  db: DrizzleDatabase,
+  organizationId: string,
+  id: string,
+  auto: boolean,
+  allowFlagged: boolean,
+) =>
+  id === generalResumeId
+    ? Effect.succeed(true)
+    : Effect.gen(function* () {
+        const fit = yield* findFit(db, organizationId, id);
+        const job = yield* findJob(db, organizationId, id);
+        if (!job || fit?.state !== 'rated') {
+          return false;
+        }
+        return (
+          !(auto && (fit.stops ?? []).length > 0) &&
+          !(hasJobOrFitAlerts(job, fit) && (auto || !allowFlagged))
+        );
+      });
+
 /**
  * Marks the general resume or the resume of a rated job as writing and asks for the run after the
- * commit. A run that is writing already is not started twice, unless it has
- * written for longer than `resumeLimits.stoppedAfterMs` and so has stopped.
- * `auto` is a run the server starts by itself, on a save or a new rating: it
- * starts only when the job has no resume lines yet, so it never replaces a
- * resume. Only the owner's "Write resume again" does.
+ * commit. Flagged listings NEVER auto-generate, and hard-stopped jobs NEVER auto-generate when saved.
+ * Manual writes on flagged listings require `allowFlagged`.
  */
 export function queueResume(
   db: DrizzleDatabase,
@@ -296,9 +366,10 @@ export function queueResume(
   id: string,
   key: string,
   auto: boolean,
+  allowFlagged = false,
 ) {
   return Effect.gen(function* () {
-    if (id !== generalResumeId && (yield* findFit(db, organizationId, id))?.state !== 'rated') {
+    if (!(yield* canQueueJob(db, organizationId, id, auto, allowFlagged))) {
       return [];
     }
     const current = yield* findResume(db, organizationId, id);
@@ -309,7 +380,7 @@ export function queueResume(
     if (running || (auto && (current?.lines.length ?? 0) > 0)) {
       return [];
     }
-    yield* queueRun(db, organizationId, id, key);
+    yield* queueRun(db, organizationId, id, key, allowFlagged);
     return [
       resumeChange(
         yield* saveResume(db, {

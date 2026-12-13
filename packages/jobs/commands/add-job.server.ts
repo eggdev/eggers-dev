@@ -3,6 +3,7 @@ import type { Board } from '@repo/jobs/contract/boards';
 import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import type { Keyed } from '@repo/jobs/contract/dedupe';
 import { addJob } from '@repo/jobs/contract/jobs';
+import { scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
 import { generalResumeId } from '@repo/jobs/contract/resume';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
@@ -94,6 +95,7 @@ export const addJobServer = serverChange(addJob, {
         yield* undismissPosting(db, organizationId, postingKey);
       }
       const now = new Date(yield* Clock.currentTimeMillis);
+      const promptAlerts = [...scanListingForInjections(typed).alerts];
       const row = yield* saveJob(db, {
         ...unappliedJob,
         id: input.id,
@@ -107,6 +109,7 @@ export const addJobServer = serverChange(addJob, {
         listed: true,
         readState: read ? 'reading' : 'done',
         readProblem: '',
+        promptAlerts,
         foundAt: now,
         updatedAt: now,
       });

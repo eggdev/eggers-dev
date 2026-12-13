@@ -3,7 +3,15 @@ import type { Workplace } from '@repo/jobs/contract/applications';
 import { isPostingId, isWebAddress } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
-import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
+import { mergePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { extractUnicodeStealth } from '@repo/jobs/contract/prompt-rules';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import {
+  extractHtmlWithStealth,
+  leverStealthBody,
+  plainOrStealthHtml,
+} from '@repo/jobs/service/html-stealth';
+import { decodeRawEntities, plainText } from '@repo/jobs/service/html-text';
 import {
   ashbyEmployment,
   ashbyWorkplaces,
@@ -67,6 +75,8 @@ export type Posting = {
   readonly department: string;
   /** The pay the board gives, in words, such as "120,000–150,000 USD a year", or ''. */
   readonly pay: string;
+  /** Stealth HTML or Unicode prompt-injection alerts caught while parsing the posting. */
+  readonly stealthAlerts?: ReadonlyArray<PromptAlert>;
 };
 
 const maybe = <S extends Schema.Top>(schema: S) => Schema.optionalKey(Schema.NullOr(schema));
@@ -120,6 +130,7 @@ const leverPosting = Schema.Struct({
   description: maybe(Schema.String),
   descriptionPlain: maybe(Schema.String),
   lists: maybe(Schema.Array(Schema.Struct({ text: Schema.String, content: Schema.String }))),
+  additional: maybe(Schema.String),
   additionalPlain: maybe(Schema.String),
 });
 const leverBoard = Schema.Array(leverPosting);
@@ -281,21 +292,24 @@ const ashbyHead = (job: typeof ashbyJob.Type): PostingHead => ({
 });
 
 function fromGreenhouse(job: typeof greenhouseJob.Type): Posting | undefined {
+  // The content is HTML written as entities: decode once without stripping stealth Unicode first.
+  const parsed = extractHtmlWithStealth(decodeRawEntities(job.content ?? ''));
+  const stealthAlerts = mergePromptAlerts(extractUnicodeStealth(job.title).alerts, parsed.alerts);
   return posting({
     ...greenhouseHead(job),
-    // The content is HTML written as entities: decode it once to get the HTML.
-    posting: textOf(decodeEntities(job.content ?? '')),
+    posting: parsed.text,
     employment: '',
+    ...(stealthAlerts.length > 0 ? { stealthAlerts } : {}),
   });
 }
 
 function fromLever(job: typeof leverPosting.Type): Posting | undefined {
-  const lists = (job.lists ?? []).map((item) => `${item.text}\n${textOf(item.content)}`);
-  const description = job.descriptionPlain ?? textOf(job.description ?? '');
+  const body = leverStealthBody(job);
   return posting({
     ...leverHead(job),
-    posting: plainText([description, ...lists, job.additionalPlain ?? ''].join('\n\n')),
+    posting: body.text,
     employment: line(job.categories?.commitment ?? '', applicationLimits.employment),
+    ...(body.alerts.length > 0 ? { stealthAlerts: body.alerts } : {}),
   });
 }
 
@@ -303,12 +317,12 @@ function fromAshby(job: typeof ashbyJob.Type): Posting | undefined {
   if (job.isListed === false) {
     return undefined;
   }
+  const body = plainOrStealthHtml(job.title, job.descriptionPlain, job.descriptionHtml);
   return posting({
     ...ashbyHead(job),
-    posting: job.descriptionPlain
-      ? plainText(job.descriptionPlain)
-      : textOf(job.descriptionHtml ?? ''),
+    posting: body.text,
     employment: ashbyEmployment[job.employmentType ?? ''] ?? '',
+    ...(body.alerts.length > 0 ? { stealthAlerts: body.alerts } : {}),
   });
 }
 

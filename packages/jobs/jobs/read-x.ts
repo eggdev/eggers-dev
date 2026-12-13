@@ -3,6 +3,8 @@ import type { Board } from '@repo/jobs/contract/boards';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { mergePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { extractUnicodeStealth } from '@repo/jobs/contract/prompt-rules';
 import { readXJob, sourceLimits, xResultsFor } from '@repo/jobs/contract/sources';
 import {
   commitFound,
@@ -86,12 +88,13 @@ function titleOf(text: string): string {
 
 /** The job of a post's own text, or undefined when the post does not suit the preferences. */
 function foundOfPost(post: XPost, preferences: PreferenceLists): Found | undefined {
+  const stealth = extractUnicodeStealth(post.text);
   const company = post.authorName || `@${post.username}`;
   const candidate = {
-    title: post.text,
-    place: post.text,
+    title: stealth.cleaned,
+    place: stealth.cleaned,
     company,
-    remote: /\bremote\b/iu.test(post.text),
+    remote: /\bremote\b/iu.test(stealth.cleaned),
   };
   if (!suits(candidate, preferences)) {
     return undefined;
@@ -100,9 +103,9 @@ function foundOfPost(post: XPost, preferences: PreferenceLists): Found | undefin
     source: 'x',
     postingKey: `x:${post.id}`,
     company,
-    title: titleOf(post.text) || 'Hiring post',
+    title: titleOf(stealth.cleaned) || 'Hiring post',
     place: '',
-    posting: `@${post.username} on X:\n\n${post.text}`,
+    posting: `@${post.username} on X:\n\n${stealth.cleaned}`,
     url: xPostUrl(post),
     postedAt: post.createdAt,
     closesAt: '',
@@ -110,6 +113,7 @@ function foundOfPost(post: XPost, preferences: PreferenceLists): Found | undefin
     employment: '',
     department: '',
     pay: '',
+    ...(stealth.alerts.length > 0 ? { stealthAlerts: stealth.alerts } : {}),
   };
 }
 
@@ -140,12 +144,15 @@ function foundOf(post: XPost, preferences: PreferenceLists, companyOf: (board: B
       return null;
     }
     const found = foundOfPosting('x', board, company, read.success, boardUrlOf(board));
+    const stealth = extractUnicodeStealth(post.text);
+    const stealthAlerts = mergePromptAlerts(found.stealthAlerts, stealth.alerts);
     return {
       ...found,
       posting: `Shared by @${post.username} on X: ${xPostUrl(post)}\n\n${found.posting}`.slice(
         0,
         jobsLimits.posting,
       ),
+      ...(stealthAlerts.length > 0 ? { stealthAlerts } : {}),
     };
   });
 }

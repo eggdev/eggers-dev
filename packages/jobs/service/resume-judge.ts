@@ -1,6 +1,7 @@
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { claimProblem } from '@repo/jobs/contract/resume-claims';
 import { quotesFact } from '@repo/jobs/contract/resume-grounding';
+import { avoidTermProblem } from '@repo/jobs/service/prompt-guard';
 import { judged, lengthProblem, summarySentencesOf } from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged } from '@repo/jobs/service/resume';
 
@@ -137,9 +138,20 @@ function narrowedDraft(draft: Draft, grounding: Grounding): Draft {
 }
 
 /** The rules of a written line, with the length of a bullet or a summary sentence. */
-export function judge(draft: Draft, grounding: Grounding, over: string | null = null): Judged {
+export function judge(
+  draft: Draft,
+  grounding: Grounding,
+  over: string | null = null,
+  avoidTerms: ReadonlyArray<string> = [],
+): Judged {
   const narrowed = narrowedDraft(draft, grounding);
   const verdict = judged(narrowed, grounding);
+  if (verdict.kind !== 'refused' && avoidTerms.length > 0) {
+    const trapped = avoidTermProblem(narrowed.text, verdict.sources, avoidTerms);
+    if (trapped) {
+      return { draft: narrowed, kind: 'refused', reason: trapped };
+    }
+  }
   const checkLength =
     verdict.kind === 'reword' || (narrowed.part === 'Summary' && verdict.kind === 'quote');
   const multiSentence =

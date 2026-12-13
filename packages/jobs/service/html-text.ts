@@ -107,20 +107,51 @@ const named: Readonly<Record<string, string>> = {
   times: '×',
 };
 
-/** A code point that is safe to show: not a control character, a surrogate or beyond Unicode. */
+const isHiddenCode = (code: number) =>
+  (code >= 0x20_2a && code <= 0x20_2e) ||
+  (code >= 0x20_66 && code <= 0x20_69) ||
+  code === 0x06_1c ||
+  (code >= 0x20_0b && code <= 0x20_0f) ||
+  (code >= 0x20_60 && code <= 0x20_64) ||
+  code === 0xfe_ff ||
+  code === 0x00_ad ||
+  (code >= 0x0e_00_00 && code <= 0x0e_00_7f);
+
+/** A code point that is safe to show: not a control, surrogate, tag, bidi or zero-width char. */
 function shownCharacter(code: number): string {
   const control = code < 0x20 && code !== 0x09 && code !== 0x0a;
   const separator = code === 0x20_28 || code === 0x20_29;
-  if (!Number.isFinite(code) || control || separator || (code >= 0x7f && code < 0xa0)) {
+  if (
+    !Number.isFinite(code) ||
+    control ||
+    separator ||
+    isHiddenCode(code) ||
+    (code >= 0x7f && code < 0xa0)
+  ) {
     return '';
   }
-  if (code > 0x10_ff_ff) {
-    return '';
-  }
-  if (code >= 0xd8_00 && code <= 0xdf_ff) {
+  if (code > 0x10_ff_ff || (code >= 0xd8_00 && code <= 0xdf_ff)) {
     return '';
   }
   return String.fromCodePoint(code);
+}
+
+const isUsableCode = (code: number) =>
+  Number.isFinite(code) && code > 0 && code <= 0x10_ff_ff && !(code >= 0xd8_00 && code <= 0xdf_ff);
+
+/** Decodes entities without stripping Unicode Tags/Bidi/zero-width so callers can inspect stealth text first. */
+export function decodeRawEntities(value: string): string {
+  return value.replaceAll(/&(#x[0-9a-f]+|#[0-9]+|[a-z][a-z0-9]*);/giu, (whole, body: string) => {
+    if (body.startsWith('#x') || body.startsWith('#X')) {
+      const code = Number.parseInt(body.slice(2), 16);
+      return isUsableCode(code) ? String.fromCodePoint(code) : '';
+    }
+    if (body.startsWith('#')) {
+      const code = Math.trunc(Number(body.slice(1)));
+      return isUsableCode(code) ? String.fromCodePoint(code) : '';
+    }
+    return named[body.toLowerCase()] ?? whole;
+  });
 }
 
 /** Decodes the entities of a text once: `&amp;` becomes `&`, `&#60;` becomes `<`. */

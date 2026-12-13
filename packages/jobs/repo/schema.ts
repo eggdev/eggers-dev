@@ -9,6 +9,7 @@ import type {
 import type { FitStop, PayCurrency } from '@repo/jobs/contract/hard-stops';
 import type { LinkedInEntry } from '@repo/jobs/contract/linkedin';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
 import {
@@ -128,6 +129,10 @@ export const jobsJobs = sqliteTable(
     appliedVia: text('applied_via').notNull().default(''),
     followUpAt: at('follow_up_at'),
     notes: text('notes').notNull().default(''),
+    promptAlerts: text('prompt_alerts', { mode: 'json' })
+      .$type<ReadonlyArray<PromptAlert>>()
+      .notNull()
+      .default([]),
   },
   (table) => [
     primaryKey({ columns: [table.organizationId, table.id] }),

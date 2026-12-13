@@ -3,6 +3,7 @@ import { studioChatLimits } from '@repo/chat/contract/chat';
 import { boardOf, isWebAddress, providerNames } from '@repo/jobs/contract/boards';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
+import { allPromptAlertsOf, scrubListingWithAlerts } from '@repo/jobs/contract/prompt-guard';
 
 /**
  * The jobs as the Home chat reads and adds them: what the model may know of
@@ -22,9 +23,11 @@ export function jobsOf(
     .slice(0, studioChatLimits.jobs)
     .map((job) => {
       const fit = fits.get(job.id);
+      const alerts = allPromptAlertsOf(job);
+      const clean = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
       return {
-        title: job.title.slice(0, 300),
-        company: job.company.slice(0, 200),
+        title: clean.title.slice(0, 300),
+        company: clean.company.slice(0, 200),
         stage: job.stage,
         score: fit?.state === 'rated' ? fit.score : -1,
       };
@@ -154,12 +157,20 @@ export function detailsOf(
   return newestFirst(jobs)
     .filter((job) => names(job.title) || names(job.company))
     .slice(0, studioChatLimits.details)
-    .map((job) => ({
-      title: job.title.slice(0, 300),
-      company: job.company.slice(0, 200),
-      place: job.place.slice(0, 300),
-      url: job.url.slice(0, 2000),
-      posting: job.posting.slice(0, studioChatLimits.posting),
-      fit: fitText(fits.get(job.id)),
-    }));
+    .map((job) => {
+      const alerts = allPromptAlertsOf(job);
+      const clean = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
+      const posting =
+        alerts.length > 0
+          ? `[Prompt-injection alert reported to owner (${alerts.length}): auto-resume is blocked. Scrubbed posting below.]\n${clean.posting}`
+          : job.posting;
+      return {
+        title: clean.title.slice(0, 300),
+        company: clean.company.slice(0, 200),
+        place: job.place.slice(0, 300),
+        url: job.url.slice(0, 2000),
+        posting: posting.slice(0, studioChatLimits.posting),
+        fit: fitText(fits.get(job.id)),
+      };
+    });
 }
