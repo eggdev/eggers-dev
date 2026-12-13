@@ -10,12 +10,16 @@ import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import {
   allAvoidTermsOf,
-  allPromptAlertsOf,
-  mergePromptAlerts,
   scrubListingWithAlerts,
+  unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { commitJobAlerts, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import {
+  commitJobAlerts,
+  isAllInjectionPosting,
+  matchesListingRevision,
+  syncJobAlerts,
+} from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import {
@@ -165,7 +169,7 @@ function writeFit(
   return commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
       const currentJob = yield* findJob(tx, organizationId, jobId);
-      if (!currentJob) {
+      if (!currentJob || !matchesListingRevision(currentJob, expectedListing)) {
         return [];
       }
       const { job: savedJob, changes: jobChanges } = yield* syncJobAlerts(
@@ -223,12 +227,8 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
     const bank = yield* bankRecordsOf(db, organizationId);
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
-    const preAlerts = allPromptAlertsOf(job);
-    const expectedListing: ListingSnapshot = {
-      title: job.title,
-      company: job.company,
-      posting: job.posting,
-    };
+    const preAlerts = unboundedJobFitAlerts(job);
+    const expectedListing = { title: job.title, company: job.company, posting: job.posting };
     const scrubbed = scrubListingWithAlerts(job, preAlerts);
     const scrubbedJob = {
       ...job,
@@ -236,6 +236,17 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
       company: scrubbed.company,
       posting: scrubbed.posting,
     };
+    if (job.posting.trim() !== '' && scrubbedJob.posting.trim() === '') {
+      yield* writeFit(
+        organizationId,
+        jobId,
+        `${key}:end`,
+        { state: 'failed', problem: 'refused' },
+        [],
+        expectedListing,
+      );
+      return;
+    }
     const stops = hardStopsOf(scrubbedJob, preferences);
     if (stops.length > 0) {
       yield* writeFit(
@@ -252,15 +263,13 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
     let problem: Exclude<FitProblem, ''> | undefined;
     if (job.posting.trim() === '') {
       problem = 'no-posting';
-    } else if (scrubbedJob.posting.trim() === '') {
-      problem = 'refused';
     } else if (!model.connected) {
       problem = 'not-connected';
     } else if (prompt.factIdOf.size === 0) {
       problem = 'empty-bank';
     }
     if (problem) {
-      yield* asked || problem === 'refused'
+      yield* asked
         ? writeFit(
             organizationId,
             jobId,
@@ -305,7 +314,7 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
       answer._tag === 'Success'
         ? verifiedModelAlerts(answer.success.output.promptAlerts, scrubbedJob, job)
         : [];
-    const combinedAlerts = mergePromptAlerts(preAlerts, modelAlerts);
+    const avoidTerms = allAvoidTermsOf([...preAlerts, ...modelAlerts]);
     const outcome: Outcome =
       answer._tag === 'Failure'
         ? { state: 'failed', problem: fitProblemOf(answer.failure.problem) }
@@ -319,7 +328,7 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
                 fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
                 { sections, texts, level: studio.level, gaps: studio.gaps },
               ),
-              allAvoidTermsOf(combinedAlerts),
+              avoidTerms,
             ),
             bankVersion,
           };
@@ -349,15 +358,18 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     const model = yield* Model;
     yield* writeStatus(organizationId, model.connected, `jobs/fit:${context.jobId}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
-    if (!model.connected || !bank.facts.some((fact) => fact.text.trim() !== '')) {
-      return;
-    }
+    const offline = !model.connected || !bank.facts.some((fact) => fact.text.trim() !== '');
     const lately = yield* ratingsSince(db, organizationId, new Date((yield* now).getTime() - day));
-    const room = Math.min(ratedPerPull, ratedPerDay - lately);
+    const room = offline ? ratedPerPull : Math.min(ratedPerPull, ratedPerDay - lately);
     if (room <= 0) {
       return;
     }
-    const ids = yield* unratedFoundJobs(db, organizationId, new Date(since), room);
+    const candidates = yield* unratedFoundJobs(db, organizationId, new Date(since), room);
+    let ids = candidates;
+    if (offline) {
+      const rows = yield* Effect.all(candidates.map((id) => findJob(db, organizationId, id)));
+      ids = rows.flatMap((row) => (row && isAllInjectionPosting(row) ? [row.id] : []));
+    }
     yield* Effect.forEach(
       ids,
       (id) => rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`),

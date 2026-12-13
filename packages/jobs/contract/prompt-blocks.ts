@@ -22,11 +22,14 @@ function matchTagOpener(
   lower: string,
   at: number,
 ): { readonly end: number; readonly tag: string } | null {
+  const scanLimit = Math.min(lower.length, at + 52);
   for (const tag of controlTags) {
-    if (lower.startsWith(tag, at + 1) && isTagBoundary(lower[at + 1 + tag.length])) {
-      const close = lower.indexOf('>', at + 1 + tag.length);
-      if (close !== -1 && close - at <= 50) {
-        return { end: close + 1, tag };
+    const boundaryAt = at + 1 + tag.length;
+    if (lower.startsWith(tag, at + 1) && isTagBoundary(lower[boundaryAt])) {
+      for (let cursor = boundaryAt; cursor < scanLimit; cursor++) {
+        if (lower[cursor] === '>') {
+          return { end: cursor + 1, tag };
+        }
       }
       return null;
     }
@@ -68,15 +71,21 @@ export function stripControlBlocks(raw: string): {
   const blocks: Array<string> = [];
   let copied = 0;
   let pos = 0;
+  let nextLt = raw.indexOf('<');
+  let nextBr = raw.indexOf('[');
   while (pos < raw.length) {
-    const lt = raw.indexOf('<', pos);
-    const br = raw.indexOf('[', pos);
-    if (lt === -1 && br === -1) {
+    if (nextLt !== -1 && nextLt < pos) {
+      nextLt = raw.indexOf('<', pos);
+    }
+    if (nextBr !== -1 && nextBr < pos) {
+      nextBr = raw.indexOf('[', pos);
+    }
+    if (nextLt === -1 && nextBr === -1) {
       break;
     }
-    let at = lt;
-    if (lt === -1 || (br !== -1 && br < lt)) {
-      at = br;
+    let at = nextLt;
+    if (nextLt === -1 || (nextBr !== -1 && nextBr < nextLt)) {
+      at = nextBr;
     }
     let closeEnd = -1;
     if (lower.startsWith('[inst]', at)) {

@@ -5,8 +5,9 @@ import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import {
   allAvoidTermsOf,
-  allJobAlertsOf,
+  scanListingForInjections,
   scrubListingWithAlerts,
+  unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
@@ -29,7 +30,7 @@ export function jobsOf(
     .slice(0, studioChatLimits.jobs)
     .map((job) => {
       const fit = fits.get(job.id);
-      const alerts = allJobAlertsOf(job, fit);
+      const alerts = unboundedJobFitAlerts(job, fit);
       const clean = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
       return {
         title: clean.title.slice(0, 300),
@@ -42,7 +43,7 @@ export function jobsOf(
 
 /** A line about one job: its title, its company and its fit. */
 function jobLine(job: Job, fit: Fit | undefined): string {
-  const alerts = allJobAlertsOf(job, fit);
+  const alerts = unboundedJobFitAlerts(job, fit);
   const display = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
   const name = `${display.title.trim() || 'Untitled'} at ${display.company.trim() || 'an unnamed company'}`;
   if (fit?.state === 'rated') {
@@ -188,7 +189,7 @@ export function detailsOf(
     .slice(0, studioChatLimits.details)
     .map((job) => {
       const fit = fits.get(job.id);
-      const alerts = allJobAlertsOf(job, fit);
+      const alerts = unboundedJobFitAlerts(job, fit);
       const clean = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
       const posting =
         alerts.length > 0
@@ -203,4 +204,45 @@ export function detailsOf(
         fit: fitText(fit, alerts),
       };
     });
+}
+
+const stealthMarkupRe =
+  /<!--[\s\S]{1,400}-->|<[a-z][a-z0-9-]{0,30}\b[^<>]{0,400}\b(?:hidden\b(?!=["']?false)|style\s*=\s*["'][^"']{0,200}\b(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0|font-size\s*:\s*0))/iu;
+
+/** Blocks free-form pasted postings containing prompt injections or hidden HTML before sending to chat. */
+export function blockedChatPaste(
+  text: string,
+): { readonly text: string; readonly points: ReadonlyArray<string> } | null {
+  const alerts = scanListingForInjections({ posting: text }).allAlerts;
+  const stealthHtml = stealthMarkupRe.test(text);
+  if (alerts.length === 0 && !stealthHtml) {
+    return null;
+  }
+  const points = alerts.map((alert) => `${alert.reason} (“${alert.quote}”)`);
+  if (stealthHtml && !alerts.some((a) => a.kind === 'hidden-html')) {
+    points.push('Hidden HTML or comment markup detected in pasted text.');
+  }
+  return {
+    text: 'Blocked this paste before sending it to the chat model because it contains a prompt-injection or hidden-text pattern. Use “Add a job” in Jobs if you want to save and quarantine it safely.',
+    points,
+  };
+}
+
+/** Active jobs that have a stored or live-detected prompt-injection alert. */
+export function promptAlertJobsOf(
+  jobs: ReadonlyArray<Job>,
+  fits: ReadonlyMap<string, Fit>,
+): ReadonlyArray<{
+  readonly id: string;
+  readonly title: string;
+  readonly company: string;
+  readonly count: number;
+}> {
+  return jobs.flatMap((job) => {
+    if (job.stage === 'Closed') {
+      return [];
+    }
+    const count = unboundedJobFitAlerts(job, fits.get(job.id)).length;
+    return count > 0 ? [{ id: job.id, title: job.title, company: job.company, count }] : [];
+  });
 }

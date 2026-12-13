@@ -1,4 +1,9 @@
-import { mergePromptAlerts, reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import {
+  mergePromptAlerts,
+  reconcilePromptAlerts,
+  scrubListingWithAlerts,
+  unboundedJobFitAlerts,
+} from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { JobRow } from '@repo/jobs/repo/schema';
@@ -13,11 +18,18 @@ export type ListingSnapshot = {
   readonly posting: string;
 };
 
-const matchesRevision = (job: JobRow, expected?: ListingSnapshot) =>
+export const matchesListingRevision = (job: JobRow, expected?: ListingSnapshot): boolean =>
   !expected ||
   (job.title === expected.title &&
     job.company === expected.company &&
     job.posting === expected.posting);
+
+/** Whether a non-empty listing leaves zero usable posting text after scrubbing all prompt injections. */
+export const isAllInjectionPosting = (
+  job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>,
+): boolean =>
+  job.posting.trim() !== '' &&
+  scrubListingWithAlerts(job, unboundedJobFitAlerts(job)).posting.trim() === '';
 
 /**
  * Reconciles current job alerts with non-stealth worker detections only when
@@ -31,7 +43,7 @@ export function syncJobAlerts(
   expectedListing?: ListingSnapshot,
 ) {
   return Effect.gen(function* () {
-    const liveWorkerAlerts = matchesRevision(job, expectedListing)
+    const liveWorkerAlerts = matchesListingRevision(job, expectedListing)
       ? workerAlerts.filter(
           (alert) => alert.kind !== 'hidden-html' && alert.kind !== 'hidden-unicode',
         )

@@ -1,4 +1,5 @@
 import { jobsLimits } from '@repo/jobs/contract/jobs';
+import { scanHtmlTags, stripDroppedElements } from '@repo/jobs/service/html-scan';
 
 /**
  * Posting text comes from a third party, so the server never keeps it as
@@ -11,7 +12,7 @@ import { jobsLimits } from '@repo/jobs/contract/jobs';
  */
 
 /** Elements whose contents are never text: they go with what is inside them. */
-const dropped = [
+const dropped = new Set([
   'script',
   'style',
   'noscript',
@@ -27,7 +28,7 @@ const dropped = [
   'select',
   'textarea',
   'button',
-] as const;
+]);
 
 /** Elements inside a line, which join their text to the words around them. */
 const inline = new Set([
@@ -201,35 +202,38 @@ export function plainText(text: string, max: number = jobsLimits.posting): strin
   return capped(tidy(withoutControls(text)), max);
 }
 
+function tagReplacement(closing: boolean, name: string): string {
+  if (name === 'li' && !closing) {
+    return '\n• ';
+  }
+  if (inline.has(name)) {
+    return '';
+  }
+  return blocks.has(name) ? '\n' : ' ';
+}
+
 /**
  * The text of an HTML fragment. A comment, a dropped element with its
  * contents, and every tag go; each block ends its line; a list item starts
  * with a bullet. An unclosed dropped element drops the rest of the text.
  */
 export function textOf(html: string, max: number = jobsLimits.posting): string {
-  let rest = html.replaceAll(/<!--[\s\S]*?(?:-->|$)/gu, '');
-  for (const name of dropped) {
-    rest = rest.replaceAll(
-      new RegExp(`<${name}\\b[^>]*>[\\s\\S]*?(?:<\\/${name}\\s*>|$)`, 'giu'),
-      ' ',
-    );
-    // A dropped element that closes itself, such as `<embed />`, or a stray closing tag.
-    rest = rest.replaceAll(new RegExp(`<\\/?${name}\\b[^>]*>`, 'giu'), ' ');
+  const withoutComments = html.replaceAll(/<!--[\s\S]*?(?:-->|$)/gu, '');
+  const stripped = stripDroppedElements(withoutComments, dropped);
+  const tags = scanHtmlTags(stripped);
+  const parts: Array<string> = [];
+  let cursor = 0;
+  for (const tag of tags) {
+    if (tag.start > cursor) {
+      parts.push(stripped.slice(cursor, tag.start));
+    }
+    parts.push(tagReplacement(tag.closing, tag.name));
+    cursor = tag.end;
   }
-  rest = rest.replaceAll(
-    /<\/?([a-z][a-z0-9]*)\b(?:[^>"']|"[^"]*"|'[^']*')*>/giu,
-    (tag, name: string) => {
-      const lower = name.toLowerCase();
-      if (lower === 'li' && !tag.startsWith('</')) {
-        return '\n• ';
-      }
-      if (inline.has(lower)) {
-        return '';
-      }
-      return blocks.has(lower) ? '\n' : ' ';
-    },
+  const tail = stripped.slice(cursor);
+  const lastLt = tail.lastIndexOf('<');
+  parts.push(
+    lastLt !== -1 && /^<[a-z!/?]/iu.test(tail.slice(lastLt)) ? tail.slice(0, lastLt) : tail,
   );
-  // A `<` that starts no tag, such as one cut off at the end, goes with what follows it.
-  rest = rest.replaceAll(/<[a-z!/?][^>]*$/giu, '');
-  return plainText(decodeEntities(rest), max);
+  return plainText(decodeEntities(parts.join('')), max);
 }

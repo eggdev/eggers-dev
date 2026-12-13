@@ -8,7 +8,7 @@ import {
   matchPromptRule,
 } from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { parseAttributes, scanHtmlTags } from '@repo/jobs/service/html-scan';
+import { parseAttributes, scanHtmlTags, stripDroppedElements } from '@repo/jobs/service/html-scan';
 import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
 
 /**
@@ -19,7 +19,7 @@ import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text'
  * invisible Unicode smuggling.
  */
 
-const droppedElements = [
+const droppedElements = new Set([
   'script',
   'style',
   'noscript',
@@ -35,7 +35,7 @@ const droppedElements = [
   'select',
   'textarea',
   'button',
-] as const;
+]);
 
 const voidTags = new Set([
   'area',
@@ -78,18 +78,6 @@ function decodeInvisibleEntities(html: string): string {
         : Math.trunc(Number(body));
     return isStealthCode(code) ? String.fromCodePoint(code) : whole;
   });
-}
-
-function stripDroppedElements(html: string): string {
-  let rest = html;
-  for (const name of droppedElements) {
-    rest = rest.replaceAll(
-      new RegExp(`<${name}\\b[^>]*>[\\s\\S]*?(?:<\\/${name}\\s*>|$)`, 'giu'),
-      ' ',
-    );
-    rest = rest.replaceAll(new RegExp(`<\\/?${name}\\b[^>]*>`, 'giu'), ' ');
-  }
-  return rest;
 }
 
 function extractCommentAlerts(html: string): {
@@ -137,7 +125,7 @@ const elementKind = (attrs: string, insideHidden: boolean): Frame['kind'] => {
   if (insideHidden) {
     return 'visible';
   }
-  const { hidden, style } = parseAttributes(attrs);
+  const { hidden, style } = parseAttributes(attrs, decodeEntities);
   if (hidden || cssHiddenRe.test(style) || isZeroBoxHidden(style)) {
     return 'hidden';
   }
@@ -258,7 +246,7 @@ function stripStealthElements(html: string): {
 
 function parsedHtml(html: string, max: number) {
   const unicode = extractUnicodeStealth(decodeInvisibleEntities(html));
-  const comments = extractCommentAlerts(stripDroppedElements(unicode.cleaned));
+  const comments = extractCommentAlerts(stripDroppedElements(unicode.cleaned, droppedElements));
   const elements = stripStealthElements(comments.html);
   const controls = stripControlBlocks(elements.html);
   const controlAlerts = controls.blocks.map((quote) => {
@@ -301,8 +289,28 @@ const htmlCloseTagRe =
 const htmlOpenTagRe =
   /<(?:div|span|p|br|hr|ul|ol|li|h[1-6]|section|article|table|script|style|noscript|template|iframe)\b[^<>]{0,600}>/iu;
 
-const looksLikeHtml = (value: string) =>
-  value.includes('<!--') || htmlCloseTagRe.test(value) || htmlOpenTagRe.test(value);
+const customCloseTagRe = /<\/[a-z][a-z0-9]*-[a-z0-9-]{1,40}\s*>/iu;
+
+function looksLikeHtml(value: string): boolean {
+  if (
+    value.includes('<!--') ||
+    htmlCloseTagRe.test(value) ||
+    htmlOpenTagRe.test(value) ||
+    customCloseTagRe.test(value)
+  ) {
+    return true;
+  }
+  if (!value.includes('<') || !value.includes('>')) {
+    return false;
+  }
+  return scanHtmlTags(value).some((tag) => {
+    if (tag.closing) {
+      return false;
+    }
+    const parsed = parseAttributes(tag.attrs, decodeEntities);
+    return parsed.hidden || parsed.style !== '';
+  });
+}
 
 /**
  * Extracts visible text and stealth alerts when manually pasted input contains

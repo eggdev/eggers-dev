@@ -31,13 +31,14 @@ function collectAlerts(
   limit: boolean,
   groups: ReadonlyArray<ReadonlyArray<PromptAlert> | null | undefined>,
 ): ReadonlyArray<PromptAlert> {
+  const maxTerms = limit ? promptAlertLimits.avoidTerms : Number.POSITIVE_INFINITY;
   const byKey = new Map<string, PromptAlert>();
   for (const group of groups) {
     if (!group) {
       continue;
     }
     for (const raw of group) {
-      const next = clampPromptAlert(raw);
+      const next = clampPromptAlert(raw, maxTerms);
       if (!next.quote && !next.reason) {
         continue;
       }
@@ -104,13 +105,16 @@ export function allAvoidTermsOf(alerts: ReadonlyArray<PromptAlert>): ReadonlyArr
 const sentenceEndRe = /(?<=[.!?])\s+/u;
 
 function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
-  const terms = extractAvoidTerms(quote);
-  return clampPromptAlert({
-    kind,
-    quote,
-    reason,
-    ...(terms.length > 0 ? { avoidTerms: terms } : {}),
-  });
+  const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
+  return clampPromptAlert(
+    {
+      kind,
+      quote,
+      reason,
+      ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+    },
+    Number.POSITIVE_INFINITY,
+  );
 }
 
 function scanAndScrubText(
@@ -221,17 +225,21 @@ export function reconcilePromptAlerts(
   const hay = normalizeForMatch(
     `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.posting ?? ''}`,
   );
-  const retained = (existing ?? []).filter((alert) => {
+  const retainedStealth: Array<PromptAlert> = [];
+  const retainedModel: Array<PromptAlert> = [];
+  for (const alert of existing ?? []) {
     if (alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode') {
-      return incomingStealth === undefined && !postingReplaced;
-    }
-    if (alert.kind === 'model-detected') {
+      if (incomingStealth === undefined && !postingReplaced) {
+        retainedStealth.push(alert);
+      }
+    } else if (alert.kind === 'model-detected') {
       const q = normalizeForMatch(alert.quote);
-      return q.length >= 12 && hay.includes(q);
+      if (q.length >= 12 && hay.includes(q)) {
+        retainedModel.push(alert);
+      }
     }
-    return false;
-  });
-  return mergePromptAlerts(incomingStealth, deterministic, retained);
+  }
+  return mergePromptAlerts(incomingStealth, retainedStealth, deterministic, retainedModel);
 }
 
 /** Combined alerts from stored stealth/model detections plus a live deterministic scan. */
@@ -263,8 +271,8 @@ export function scanFitAlerts(
   if (!fit) {
     return [];
   }
-  const summaryAlerts = fit.summary ? scanAndScrubText(fit.summary).alerts : [];
-  const texts = [
+  const entries = [
+    ...(fit.summary ? [fit.summary] : []),
     ...(fit.strengths ?? []).map((s) => s.text),
     ...(fit.qualifications ?? []).map((q) => q.text),
     ...(fit.duties ?? []).map((d) => d.text),
@@ -273,14 +281,10 @@ export function scanFitAlerts(
     ...(fit.technologies ?? []).map((t) => t.name),
     ...(fit.stops ?? []).map((s) => s.text),
   ];
-  const found: Array<PromptAlert> = [...summaryAlerts];
-  for (const entry of texts) {
-    const hit = matchPromptRule(entry);
-    if (hit) {
-      found.push(alertFor(hit.kind, entry, hit.reason));
-    }
-  }
-  return collectAlerts(false, [found]);
+  return collectAlerts(
+    false,
+    entries.map((entry) => scanAndScrubText(entry).alerts),
+  );
 }
 
 /** Full unbounded alert list across job fields, stored alerts, and fit points. */

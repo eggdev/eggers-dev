@@ -105,3 +105,23 @@ export const whereOf = (role: RoleNode | null) => {
     ? `under your side project ${role.role.employer.trim() || 'with no name'}`
     : `under ${role.role.title.trim() || 'your role'} at ${role.role.employer.trim() || 'an unnamed employer'}`;
 };
+
+/** Resolves a chat reply picking a role for a new project or returns a follow-up question. */
+export function resolveProjectRole(
+  bank: BankTree,
+  text: string,
+): { readonly role: RoleNode | null } | { readonly question: string } {
+  const role = roleNamed(bank, text);
+  if (role && 'ambiguous' in role) {
+    return {
+      question: `More than one role has that name: ${role.ambiguous.map(roleLabelOf).join(' and ')}. Say "job" or "side project" with the name.`,
+    };
+  }
+  if (role === undefined) {
+    const employers = bank.roles.map((node) => node.role.employer.trim()).filter(Boolean);
+    return {
+      question: `No role matches "${text}". Name the employer of one of your roles${employers.length > 0 ? `, such as ${employers.slice(0, 3).join(', ')}` : ''}, or say "none".`,
+    };
+  }
+  return { role };
+}

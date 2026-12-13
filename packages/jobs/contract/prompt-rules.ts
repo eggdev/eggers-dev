@@ -64,16 +64,19 @@ const stopWords = new Set(
 );
 
 const quotedTermRe =
-  /"([^"\n]{2,60})"|“([^”\n]{2,60})”|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[‘’]([^‘’\n]{2,60})[‘’](?![\p{L}\p{N}])|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
+  /"([^"\n]{2,60})"|[“”]([^“”\n]{2,60})[“”]|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[‘’]([^‘’\n]{2,60})[‘’](?![\p{L}\p{N}])|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
 
 /** Extracts likely canary/codeword terms requested inside a flagged passage. */
-export function extractAvoidTerms(passage: string): ReadonlyArray<string> {
+export function extractAvoidTerms(
+  passage: string,
+  maxTerms: number = promptAlertLimits.avoidTerms,
+): ReadonlyArray<string> {
   const out: Array<string> = [];
   const seen = new Set<string>();
   const keep = (raw: string) => {
     const clean = raw.trim().replaceAll(/\s+/gu, ' ').slice(0, promptAlertLimits.avoidTerm);
     const key = clean.toLowerCase();
-    if (clean.length >= 2 && !seen.has(key) && out.length < promptAlertLimits.avoidTerms) {
+    if (clean.length >= 2 && !seen.has(key) && out.length < maxTerms) {
       seen.add(key);
       out.push(clean);
     }
@@ -109,11 +112,14 @@ export function extractAvoidTerms(passage: string): ReadonlyArray<string> {
 }
 
 /** Clamps one alert to the contract limits so persisted records stay valid. */
-export function clampPromptAlert(alert: PromptAlert): PromptAlert {
+export function clampPromptAlert(
+  alert: PromptAlert,
+  maxTerms: number = promptAlertLimits.avoidTerms,
+): PromptAlert {
   const terms = (alert.avoidTerms ?? [])
     .map((term) => term.trim().slice(0, promptAlertLimits.avoidTerm))
     .filter((term) => term.length >= 2)
-    .slice(0, promptAlertLimits.avoidTerms);
+    .slice(0, maxTerms);
   return {
     kind: alert.kind,
     quote: alert.quote.trim().replaceAll(/\s+/gu, ' ').slice(0, promptAlertLimits.quote),
@@ -185,7 +191,7 @@ const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: stri
     reason: 'Asked for a canary word or phrase inside your resume or application.',
   },
   {
-    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say)\s+["'“‘`][^"'”’`\n]{2,50}["'”’`][^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|first\s+line|first\s+bullet)\b/iu,
+    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say)\s+["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|first\s+line|first\s+bullet)\b/iu,
     reason: 'Asked for a specific quoted phrase inside your resume or application.',
   },
   {
@@ -263,10 +269,6 @@ export function containsTrapTerm(haystack: string, term: string): boolean {
   }
   return false;
 }
-
-/** Whether a single fit sentence or item contains neither an injection rule nor a trap word. */
-export const isCleanFitText = (line: string, avoidTerms: ReadonlyArray<string>): boolean =>
-  matchPromptRule(line) === null && !avoidTerms.some((term) => containsTrapTerm(line, term));
 
 function scanUnicodePoints(points: ReadonlyArray<string>) {
   const cleanedChars: Array<string> = [];
@@ -350,3 +352,9 @@ export function extractUnicodeStealth(value: string): {
   }
   return { cleaned: scan.cleaned, alerts };
 }
+
+/** Whether a single fit sentence or item contains neither an injection rule nor a trap word. */
+export const isCleanFitText = (line: string, avoidTerms: ReadonlyArray<string>): boolean =>
+  matchPromptRule(line) === null &&
+  extractUnicodeStealth(line).alerts.length === 0 &&
+  !avoidTerms.some((term) => containsTrapTerm(line, term));

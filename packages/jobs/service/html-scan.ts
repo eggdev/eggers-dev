@@ -1,5 +1,3 @@
-import { decodeEntities } from '@repo/jobs/service/html-text';
-
 /**
  * Linear O(N) HTML tag and attribute scanners. Attribute parsing isolates
  * quoted values (so `title="A hidden gem"` or `title="style='display:none'"`
@@ -61,7 +59,10 @@ function readAttrValue(
 }
 
 /** Parses attribute names and values from an opening tag's attribute slice in O(M). */
-export function parseAttributes(attrs: string): {
+export function parseAttributes(
+  attrs: string,
+  decode: (value: string) => string = (value) => value,
+): {
   readonly hidden: boolean;
   readonly style: string;
 } {
@@ -84,7 +85,7 @@ export function parseAttributes(attrs: string): {
     if (name === 'hidden' && (!parsed.hasValue || parsed.value.trim().toLowerCase() !== 'false')) {
       hidden = true;
     } else if (name === 'style' && parsed.hasValue && styles.length < 4) {
-      styles.push(decodeEntities(parsed.value.slice(0, 600)).toLowerCase());
+      styles.push(decode(parsed.value.slice(0, 600)).toLowerCase());
     }
   }
   return { hidden, style: styles.join(';') };
@@ -165,4 +166,81 @@ export function scanHtmlTags(html: string): ReadonlyArray<ScannedTag> {
     pos = end.gt + 1;
   }
   return tags;
+}
+
+function findDroppedCloseEnd(lower: string, name: string, from: number): number {
+  const token = `</${name}`;
+  let at = lower.indexOf(token, from);
+  while (at !== -1) {
+    const cursor = skipSpaces(lower, at + token.length);
+    if (lower[cursor] === '>') {
+      return cursor + 1;
+    }
+    at = lower.indexOf(token, at + token.length);
+  }
+  return -1;
+}
+
+function matchDroppedOpener(
+  lower: string,
+  start: number,
+  names: ReadonlySet<string>,
+): {
+  readonly closing: boolean;
+  readonly selfClosing: boolean;
+  readonly name: string;
+  readonly end: number;
+} | null {
+  let cursor = start + 1;
+  const closing = lower[cursor] === '/';
+  if (closing) {
+    cursor++;
+  }
+  const nameStart = cursor;
+  while (
+    cursor < lower.length &&
+    cursor - nameStart <= 32 &&
+    isTagNameChar(lower.codePointAt(cursor) ?? 0)
+  ) {
+    cursor++;
+  }
+  const name = lower.slice(nameStart, cursor);
+  const after = lower[cursor];
+  if (!names.has(name) || (after !== '>' && after !== '/' && !isSpace(after))) {
+    return null;
+  }
+  const end = findTagEnd(lower, cursor, Math.min(lower.length - 1, start + 512));
+  if (end.gt === -1) {
+    return null;
+  }
+  const selfClosing = lower.slice(cursor, end.gt).trimEnd().endsWith('/') || name === 'embed';
+  return { closing, selfClosing, name, end: end.gt + 1 };
+}
+
+/** Removes dropped blocks (e.g. `<script>...</script>`, `<style>...</style>`) in O(N) time. */
+export function stripDroppedElements(html: string, names: ReadonlySet<string>): string {
+  const lower = html.toLowerCase();
+  const out: Array<string> = [];
+  let copied = 0;
+  let nextLt = lower.indexOf('<');
+  while (nextLt !== -1) {
+    const opener = matchDroppedOpener(lower, nextLt, names);
+    if (!opener) {
+      nextLt = lower.indexOf('<', nextLt + 1);
+      continue;
+    }
+    let { end } = opener;
+    if (!opener.closing && !opener.selfClosing) {
+      const closeEnd = findDroppedCloseEnd(lower, opener.name, opener.end);
+      end = closeEnd === -1 ? html.length : closeEnd;
+    }
+    out.push(html.slice(copied, nextLt), ' ');
+    copied = end;
+    nextLt = lower.indexOf('<', end);
+  }
+  if (copied === 0) {
+    return html;
+  }
+  out.push(html.slice(copied));
+  return out.join('');
 }
