@@ -1,4 +1,4 @@
-import { fitRecord, fitStatusId } from '@repo/jobs/contract/jobs';
+import { fitStatusId } from '@repo/jobs/contract/jobs';
 import {
   reconcilePromptAlerts,
   scrubListingWithAlerts,
@@ -18,11 +18,7 @@ import {
 import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import {
-  commitAsSystem,
-  findRecordWriter,
-  findSystemCommit,
-} from '@repo/sync/service/system-write';
+import { commitAsSystem } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
 
@@ -112,25 +108,6 @@ function releaseStrandedFit(
   });
 }
 
-function fitRequestedAtFromChanges(
-  changes: ReadonlyArray<Change>,
-  jobId: string,
-): number | undefined {
-  for (const change of changes) {
-    if (change.model !== fitRecord.name || change.id !== jobId || change.action !== 'upsert') {
-      continue;
-    }
-    const raw = change.data?.requestedAt;
-    if (typeof raw === 'string') {
-      const parsed = Date.parse(raw);
-      if (!Number.isNaN(parsed)) {
-        return parsed;
-      }
-    }
-  }
-  return undefined;
-}
-
 /** Claims a per-job start slot only when no active rating or prior auto-rating owns the fit row. */
 export function claimAutoRating(
   organizationId: string,
@@ -171,90 +148,6 @@ export function claimAutoRating(
     return startedAt === undefined
       ? { claimed: false as const }
       : { claimed: true as const, requestedAt: startedAt };
-  });
-}
-
-function isSystemRatingFit(
-  writer:
-    | {
-        readonly transactionId: string | undefined;
-        readonly data: Readonly<Record<string, unknown>> | null;
-      }
-    | undefined,
-  currentFit: FitRow,
-): boolean {
-  if (!writer?.transactionId?.startsWith('system:')) {
-    return false;
-  }
-  const raw = writer.data?.requestedAt;
-  return typeof raw === 'string' && Date.parse(raw) === currentFit.requestedAt.getTime();
-}
-
-function resolveLegacyManualFit(
-  organizationId: string,
-  jobId: string,
-  currentFit: FitRow | undefined,
-  jobCreatedAt: Date | undefined,
-) {
-  return Effect.gen(function* () {
-    if (!currentFit || jobCreatedAt === undefined) {
-      return;
-    }
-    if (jobCreatedAt.getTime() < currentFit.requestedAt.getTime()) {
-      return { active: false, expectedRequestedAt: undefined };
-    }
-    if (currentFit.state !== 'rating') {
-      return;
-    }
-    const writer = yield* findRecordWriter(organizationId, fitRecord.name, jobId);
-    if (isSystemRatingFit(writer, currentFit)) {
-      return;
-    }
-    return { active: true, expectedRequestedAt: currentFit.requestedAt.getTime() };
-  });
-}
-
-/** Resolves request ownership using committed start/end history without adopting foreign rows. */
-export function resolveRequestedFit(
-  db: DrizzleDatabase,
-  organizationId: string,
-  jobId: string,
-  key: string,
-  asked: boolean,
-  requestedAt?: string,
-  jobCreatedAt?: Date,
-) {
-  return Effect.gen(function* () {
-    const ended = yield* findSystemCommit(organizationId, `${key}:end`);
-    if (ended.committed) {
-      return { active: false, expectedRequestedAt: undefined };
-    }
-    const currentFit = yield* findFit(db, organizationId, jobId);
-    const parsed = requestedAt ? Date.parse(requestedAt) : Number.NaN;
-    if (!Number.isNaN(parsed)) {
-      const active = currentFit?.state === 'rating' && currentFit.requestedAt.getTime() === parsed;
-      return { active, expectedRequestedAt: parsed };
-    }
-    const priorStart = yield* findSystemCommit(organizationId, `${key}:start`);
-    if (priorStart.committed) {
-      const ownStartedAt = fitRequestedAtFromChanges(priorStart.changes, jobId);
-      const ownsCurrent =
-        ownStartedAt !== undefined &&
-        currentFit?.state === 'rating' &&
-        currentFit.requestedAt.getTime() === ownStartedAt;
-      return { active: ownsCurrent, expectedRequestedAt: ownStartedAt };
-    }
-    if (asked) {
-      const legacy = yield* resolveLegacyManualFit(organizationId, jobId, currentFit, jobCreatedAt);
-      if (legacy) {
-        return legacy;
-      }
-    }
-    const now = yield* Clock.currentTimeMillis;
-    const activeElsewhere =
-      currentFit?.state === 'rating' && now - currentFit.requestedAt.getTime() < ratingStoppedAfter;
-    const alreadyRated = !asked && currentFit?.state === 'rated';
-    return { active: !activeElsewhere && !alreadyRated, expectedRequestedAt: undefined };
   });
 }
 

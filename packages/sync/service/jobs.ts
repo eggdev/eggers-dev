@@ -1,7 +1,8 @@
 import { matches } from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import type { JobDeclaration, PayloadFields } from '@repo/sync/contract/job';
-import { insertJob } from '@repo/sync/repo/jobs';
+import { hasNewerJob, insertJob } from '@repo/sync/repo/jobs';
+import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { transactionSafe } from '@repo/sync/service/transaction-safe';
 import { JobPayloadMismatch } from '@repo/sync/types/job-payload-mismatch';
@@ -108,6 +109,18 @@ export const OutboxLive = Layer.succeed(Outbox)({
       );
     }),
 });
+
+/** Whether an outbox job enqueued after `afterJobId` matches `match`. */
+export function hasNewerOutboxJob(
+  organizationId: string,
+  name: string,
+  afterJobId: string,
+  match: (payload: unknown) => boolean,
+) {
+  return Database.pipe(
+    Effect.flatMap((db) => hasNewerJob(db, organizationId, name, afterJobId, match)),
+  );
+}
 
 /** A job that the job runner asks for again at each interval. */
 export type JobSchedule<R = never> = {

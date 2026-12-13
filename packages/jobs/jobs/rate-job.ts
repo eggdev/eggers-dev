@@ -13,13 +13,14 @@ import {
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { resolveRequestedFit } from '@repo/jobs/jobs/fit-ownership';
+import type { RateRequest } from '@repo/jobs/jobs/fit-ownership';
 import {
   claimAutoRating,
   commitFitOutcome,
   commitJobAlerts,
   isAllInjectionPosting,
   releaseAutoProblem,
-  resolveRequestedFit,
   writeFitStatus,
 } from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
@@ -187,8 +188,7 @@ function rateOne(
   jobId: string,
   asked: boolean,
   key: string,
-  requestedAt?: string,
-  jobCreatedAt?: Date,
+  request?: RateRequest,
 ) {
   return Effect.gen(function* () {
     const db = yield* Database;
@@ -197,15 +197,7 @@ function rateOne(
     if (!job) {
       return;
     }
-    const ownership = yield* resolveRequestedFit(
-      db,
-      organizationId,
-      jobId,
-      key,
-      asked,
-      requestedAt,
-      jobCreatedAt,
-    );
+    const ownership = yield* resolveRequestedFit(db, organizationId, jobId, key, asked, request);
     if (!ownership.active) {
       return;
     }
@@ -325,14 +317,11 @@ function rateOne(
 export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt }, context) =>
   context.organizationId === null
     ? Effect.void
-    : rateOne(
-        context.organizationId,
-        jobId,
-        asked,
-        `jobs/fit:${context.jobId}`,
-        requestedAt ?? undefined,
-        context.createdAt,
-      ),
+    : rateOne(context.organizationId, jobId, asked, `jobs/fit:${context.jobId}`, {
+        requestedAt: requestedAt ?? undefined,
+        createdAt: context.createdAt,
+        outboxJobId: context.jobId,
+      }),
 );
 
 /**
