@@ -8,7 +8,9 @@ import { job } from '@repo/sync/contract/job';
  * itself does nothing when the model is not connected or the bank is empty.
  * A hard stop needs neither: it ends the rating before any model runs.
  */
-export const rateJobJob = job('jobs/rate', { payload: { jobId: 'string', asked: 'boolean' } });
+export const rateJobJob = job('jobs/rate', {
+  payload: { jobId: 'string', asked: 'boolean', requestedAt: 'string?' },
+});
 
 /**
  * Rates the jobs that a pull or a source found since `since`, the freshest

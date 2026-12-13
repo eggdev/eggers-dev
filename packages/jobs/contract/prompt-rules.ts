@@ -69,7 +69,7 @@ const quotedTermRe =
 /** Extracts likely canary/codeword terms requested inside a flagged passage. */
 export function extractAvoidTerms(
   passage: string,
-  maxTerms: number = promptAlertLimits.avoidTerms,
+  maxTerms: number = Number.POSITIVE_INFINITY,
 ): ReadonlyArray<string> {
   const out: Array<string> = [];
   const seen = new Set<string>();
@@ -114,12 +114,18 @@ export function extractAvoidTerms(
 /** Clamps one alert to the contract limits so persisted records stay valid. */
 export function clampPromptAlert(
   alert: PromptAlert,
-  maxTerms: number = promptAlertLimits.avoidTerms,
+  maxTerms: number = Number.POSITIVE_INFINITY,
 ): PromptAlert {
-  const terms = (alert.avoidTerms ?? [])
-    .map((term) => term.trim().slice(0, promptAlertLimits.avoidTerm))
-    .filter((term) => term.length >= 2)
-    .slice(0, maxTerms);
+  const seen = new Set<string>();
+  const terms: Array<string> = [];
+  for (const raw of alert.avoidTerms ?? []) {
+    const clean = raw.trim().slice(0, promptAlertLimits.avoidTerm);
+    const key = clean.toLowerCase();
+    if (clean.length >= 2 && !seen.has(key) && terms.length < maxTerms) {
+      seen.add(key);
+      terms.push(clean);
+    }
+  }
   return {
     kind: alert.kind,
     quote: alert.quote.trim().replaceAll(/\s+/gu, ' ').slice(0, promptAlertLimits.quote),
@@ -319,7 +325,7 @@ function scanUnicodePoints(points: ReadonlyArray<string>) {
  */
 export function extractUnicodeStealth(
   value: string,
-  maxTerms: number = promptAlertLimits.avoidTerms,
+  maxTerms: number = Number.POSITIVE_INFINITY,
 ): {
   readonly cleaned: string;
   readonly alerts: ReadonlyArray<PromptAlert>;

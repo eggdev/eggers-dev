@@ -25,7 +25,7 @@ import { fitProblems } from '@repo/jobs/contract/problems';
 import { sourceIds } from '@repo/jobs/contract/sources';
 import { findPreferences } from '@repo/jobs/repo/jobs';
 import { jobsFitStatus, jobsFits, jobsJobs } from '@repo/jobs/repo/schema';
-import type { FitRow, FitStatusRow } from '@repo/jobs/repo/schema';
+import type { FitRow, FitStatusRow, JobRow } from '@repo/jobs/repo/schema';
 import { deleteChange, upsertChange } from '@repo/sync/contract/change';
 import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -202,21 +202,26 @@ const queueWindow = 200;
 
 /**
  * The found jobs, of the pull, the catalog, Hacker News or X, found at or
- * after `since`, that have posting text and no fit rating yet, at most
- * `limit` of them, in the order of `ratingOrder`.
+ * after `since`, that have posting text or stored stealth alerts and no fit
+ * rating yet, optionally filtered by `keep` before taking at most `limit`
+ * of them in the order of `ratingOrder`.
  */
 export function unratedFoundJobs(
   db: DrizzleDatabase,
   organizationId: string,
   since: Date,
   limit: number,
+  keep?: (job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>) => boolean,
 ) {
   return Effect.gen(function* () {
     const preferences = yield* findPreferences(db, organizationId);
-    const rows = yield* db
+    const query = db
       .select({
         id: jobsJobs.id,
         title: jobsJobs.title,
+        company: jobsJobs.company,
+        posting: jobsJobs.posting,
+        promptAlerts: jobsJobs.promptAlerts,
         postedAt: jobsJobs.postedAt,
         foundAt: jobsJobs.foundAt,
       })
@@ -237,9 +242,10 @@ export function unratedFoundJobs(
           ),
         ),
       )
-      .orderBy(desc(sql`coalesce(${jobsJobs.postedAt}, ${jobsJobs.foundAt})`), jobsJobs.id)
-      .limit(queueWindow);
-    return ratingOrder(rows, preferences?.titleWords ?? [])
+      .orderBy(desc(sql`coalesce(${jobsJobs.postedAt}, ${jobsJobs.foundAt})`), jobsJobs.id);
+    const rows = yield* keep ? query : query.limit(queueWindow);
+    const eligible = keep ? rows.filter(keep) : rows;
+    return ratingOrder(eligible, preferences?.titleWords ?? [])
       .slice(0, limit)
       .map((row) => row.id);
   });

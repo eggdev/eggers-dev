@@ -2772,7 +2772,8 @@
       "contract": "jobs",
       "payload": {
         "asked": "boolean",
-        "jobId": "string"
+        "jobId": "string",
+        "requestedAt": "string?"
       }
     },
     {

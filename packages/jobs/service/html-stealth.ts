@@ -155,7 +155,7 @@ function hiddenAlertFor(
   innerHtml: string,
   requireRule: boolean,
 ): { readonly alert?: PromptAlert; readonly strip: boolean } {
-  const plain = textOf(innerHtml, 600).replaceAll(/\s+/gu, ' ').trim();
+  const plain = textOf(innerHtml, jobsLimits.posting).replaceAll(/\s+/gu, ' ').trim();
   if (!plain) {
     return { strip: !requireRule };
   }

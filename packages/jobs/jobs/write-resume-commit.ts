@@ -57,11 +57,7 @@ function verifyGuardAndSync(
     const rawGuard = resumeGuardSnapshotOf(currentJob, currentFit);
     const rawMismatch =
       !draft.startGuard || resumeGuardMismatch(draft.startGuard, rawGuard, draft.allowFlagged);
-    const overCap =
-      currentJob.promptAlerts.length > promptAlertLimits.alerts ||
-      currentJob.promptAlerts.some(
-        (alert) => (alert.avoidTerms?.length ?? 0) > promptAlertLimits.avoidTerms,
-      );
+    const overCap = currentJob.promptAlerts.length > promptAlertLimits.alerts;
     if (overCap) {
       return { guardFailed: rawMismatch, changes: [] as const };
     }

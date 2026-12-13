@@ -26,42 +26,75 @@ export const promptAlertsField = {
 export const promptAlertKey = (alert: Pick<PromptAlert, 'kind' | 'quote'>) =>
   `${alert.kind}:${normalizeForMatch(alert.quote).slice(0, 140)}`;
 
-/** Deduplicates and merges alert lists with optional alert/term bounds. */
+function uniqueTerms(
+  lists: ReadonlyArray<ReadonlyArray<string> | null | undefined>,
+  maxTerms: number,
+): ReadonlyArray<string> {
+  const seen = new Set<string>();
+  const out: Array<string> = [];
+  for (const group of lists) {
+    for (const raw of group ?? []) {
+      const clean = raw.trim();
+      const key = clean.toLowerCase();
+      if (clean.length >= 2 && !seen.has(key) && out.length < maxTerms) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+  }
+  return out;
+}
+
+function appendTermsToKey(
+  byKey: Map<string, PromptAlert>,
+  key: string,
+  terms: ReadonlyArray<string> | null | undefined,
+) {
+  const held = byKey.get(key);
+  if (!held) {
+    return;
+  }
+  const mergedTerms = uniqueTerms([held.avoidTerms, terms], Number.POSITIVE_INFINITY);
+  byKey.set(key, {
+    ...held,
+    ...(mergedTerms.length > 0 ? { avoidTerms: mergedTerms } : {}),
+  });
+}
+
+/** Deduplicates and merges alert lists with optional alert-count bounds while preserving all avoidTerms. */
 function collectAlerts(
   limit: boolean,
   groups: ReadonlyArray<ReadonlyArray<PromptAlert> | null | undefined>,
 ): ReadonlyArray<PromptAlert> {
-  const maxTerms = limit ? promptAlertLimits.avoidTerms : Number.POSITIVE_INFINITY;
   const byKey = new Map<string, PromptAlert>();
+  let lastStealthKey: string | undefined;
   for (const group of groups) {
-    if (!group) {
-      continue;
-    }
-    for (const raw of group) {
-      const next = clampPromptAlert(raw, maxTerms);
+    for (const raw of group ?? []) {
+      const next = clampPromptAlert(raw);
       if (!next.quote && !next.reason) {
         continue;
       }
       const key = promptAlertKey(next);
-      const held = byKey.get(key);
-      if (!held) {
-        if (!limit || byKey.size < promptAlertLimits.alerts) {
-          byKey.set(key, next);
+      const stealth = next.kind === 'hidden-html' || next.kind === 'hidden-unicode';
+      if (byKey.has(key)) {
+        appendTermsToKey(byKey, key, next.avoidTerms);
+        if (stealth) {
+          lastStealthKey = key;
         }
-        continue;
+      } else if (!limit || byKey.size < promptAlertLimits.alerts) {
+        byKey.set(key, next);
+        if (stealth) {
+          lastStealthKey = key;
+        }
+      } else if (stealth && next.avoidTerms?.length && lastStealthKey !== undefined) {
+        appendTermsToKey(byKey, lastStealthKey, next.avoidTerms);
       }
-      const combined = [...new Set([...(held.avoidTerms ?? []), ...(next.avoidTerms ?? [])])];
-      const mergedTerms = limit ? combined.slice(0, promptAlertLimits.avoidTerms) : combined;
-      byKey.set(key, {
-        ...held,
-        ...(mergedTerms.length > 0 ? { avoidTerms: mergedTerms } : {}),
-      });
     }
   }
   return [...byKey.values()];
 }
 
-/** Deduplicates and merges alert lists, combining avoidTerms for matching quotes within contract limits. */
+/** Deduplicates and merges alert lists, combining all avoidTerms for matching quotes. */
 export function mergePromptAlerts(
   ...groups: ReadonlyArray<ReadonlyArray<PromptAlert> | null | undefined>
 ): ReadonlyArray<PromptAlert> {
@@ -69,38 +102,18 @@ export function mergePromptAlerts(
 }
 
 /** Collects deduplicated trap terms up to UI/contract limit for display cards. */
-export function avoidTermsOf(alerts: ReadonlyArray<PromptAlert>): ReadonlyArray<string> {
-  const seen = new Set<string>();
-  const out: Array<string> = [];
-  for (const alert of alerts) {
-    for (const term of alert.avoidTerms ?? []) {
-      const clean = term.trim();
-      const key = clean.toLowerCase();
-      if (clean.length >= 2 && !seen.has(key) && out.length < promptAlertLimits.avoidTerms) {
-        seen.add(key);
-        out.push(clean);
-      }
-    }
-  }
-  return out;
-}
+export const avoidTermsOf = (alerts: ReadonlyArray<PromptAlert>): ReadonlyArray<string> =>
+  uniqueTerms(
+    alerts.map((alert) => alert.avoidTerms),
+    promptAlertLimits.avoidTerms,
+  );
 
 /** Collects every unique trap term across all alerts without the 8-item display cap. */
-export function allAvoidTermsOf(alerts: ReadonlyArray<PromptAlert>): ReadonlyArray<string> {
-  const seen = new Set<string>();
-  const out: Array<string> = [];
-  for (const alert of alerts) {
-    for (const term of alert.avoidTerms ?? []) {
-      const clean = term.trim();
-      const key = clean.toLowerCase();
-      if (clean.length >= 2 && !seen.has(key)) {
-        seen.add(key);
-        out.push(clean);
-      }
-    }
-  }
-  return out;
-}
+export const allAvoidTermsOf = (alerts: ReadonlyArray<PromptAlert>): ReadonlyArray<string> =>
+  uniqueTerms(
+    alerts.map((alert) => alert.avoidTerms),
+    Number.POSITIVE_INFINITY,
+  );
 
 const sentenceEndRe = /(?<=[.!?])\s+/u;
 
@@ -207,7 +220,7 @@ export function scanListingForInjections(fields: {
     scrubbedTitle: safeField(title, fields.title ?? '', 'Untitled role'),
     scrubbedCompany: safeField(company, fields.company ?? '', 'Unnamed company'),
     scrubbedPosting: posting.scrubbed,
-    avoidTerms: avoidTermsOf(allAlerts),
+    avoidTerms: allAvoidTermsOf(allAlerts),
   };
 }
 
