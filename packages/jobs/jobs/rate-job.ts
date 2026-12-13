@@ -141,6 +141,7 @@ function writeFit(
   organizationId: string,
   jobId: string,
   key: string,
+  asked: boolean,
   outcome: Outcome,
   alerts: ReadonlyArray<PromptAlert> = [],
   expectedListing?: ListingSnapshot,
@@ -150,6 +151,7 @@ function writeFit(
     organizationId,
     jobId,
     key,
+    asked,
     (base, at) =>
       outcome.state === 'failed'
         ? { ...base, state: 'failed', problem: outcome.problem }
@@ -184,6 +186,7 @@ function rateOne(
   jobId: string,
   asked: boolean,
   key: string,
+  attempt: number,
   requestedAt?: string,
 ) {
   return Effect.gen(function* () {
@@ -211,29 +214,24 @@ function rateOne(
       company: scrubbed.company,
       posting: scrubbed.posting,
     };
-    if (isAllInjectionPosting(job)) {
-      yield* writeFit(
+    const finish = (outcome: Outcome, alerts: ReadonlyArray<PromptAlert> = []) =>
+      writeFit(
         organizationId,
         jobId,
         `${key}:end`,
-        { state: 'failed', problem: 'refused' },
-        [],
+        asked,
+        outcome,
+        alerts,
         expectedListing,
         expectedRequestedAt,
       );
+    if (isAllInjectionPosting(job)) {
+      yield* finish({ state: 'failed', problem: 'refused' });
       return;
     }
     const stops = hardStopsOf(scrubbedJob, preferences);
     if (stops.length > 0) {
-      yield* writeFit(
-        organizationId,
-        jobId,
-        `${key}:end`,
-        { state: 'stopped', stops, bankVersion },
-        [],
-        expectedListing,
-        expectedRequestedAt,
-      );
+      yield* finish({ state: 'stopped', stops, bankVersion });
       return;
     }
     const prompt = bankPromptOf(bank, preferences);
@@ -247,24 +245,17 @@ function rateOne(
     }
     if (problem) {
       yield* asked
-        ? writeFit(
-            organizationId,
-            jobId,
-            `${key}:end`,
-            { state: 'failed', problem },
-            [],
-            expectedListing,
-            expectedRequestedAt,
-          )
+        ? finish({ state: 'failed', problem })
         : commitJobAlerts(organizationId, jobId, [], `${key}:alerts`, expectedListing);
       return;
     }
-    if (!asked) {
+    if (expectedRequestedAt === undefined) {
       const claim = yield* claimAutoRating(
-        db,
         organizationId,
         jobId,
         key,
+        attempt,
+        asked,
         expectedListing,
         blankFit,
       );
@@ -314,15 +305,7 @@ function rateOne(
             ),
             bankVersion,
           };
-    yield* writeFit(
-      organizationId,
-      jobId,
-      `${key}:end`,
-      outcome,
-      modelAlerts,
-      expectedListing,
-      expectedRequestedAt,
-    );
+    yield* finish(outcome, modelAlerts);
   });
 }
 
@@ -335,6 +318,7 @@ export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt }, co
         jobId,
         asked,
         `jobs/fit:${context.jobId}`,
+        context.attempt,
         requestedAt ?? undefined,
       ),
 );
@@ -369,7 +353,8 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     );
     yield* Effect.forEach(
       ids,
-      (id) => rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`),
+      (id) =>
+        rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`, context.attempt),
       { concurrency: ratingsAtOnce, discard: true },
     );
   }),

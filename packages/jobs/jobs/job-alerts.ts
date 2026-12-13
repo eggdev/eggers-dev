@@ -108,21 +108,20 @@ function releaseStrandedFit(
   });
 }
 
-/** Claims an automatic rating slot if the job still matches and no active rating is running. */
+/** Claims a unique per-attempt rating slot only when no active rating or prior auto-rating owns it. */
 export function claimAutoRating(
-  db: DrizzleDatabase,
   organizationId: string,
   jobId: string,
   key: string,
+  attempt: number,
+  asked: boolean,
   expectedListing: ListingSnapshot,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
 ) {
   return Effect.gen(function* () {
-    let ran = false;
     let startedAt: number | undefined;
-    yield* commitAsSystem(organizationId, `${key}:start`, (tx) =>
+    yield* commitAsSystem(organizationId, `${key}:start:${attempt}`, (tx) =>
       Effect.gen(function* () {
-        ran = true;
         const currentJob = yield* findJob(tx, organizationId, jobId);
         if (!currentJob || !matchesListingRevision(currentJob, expectedListing)) {
           return [];
@@ -130,8 +129,9 @@ export function claimAutoRating(
         const at = new Date(yield* Clock.currentTimeMillis);
         const existing = yield* findFit(tx, organizationId, jobId);
         if (
-          existing?.state === 'rating' &&
-          at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter
+          (existing?.state === 'rating' &&
+            at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter) ||
+          (!asked && existing?.state === 'rated')
         ) {
           return [];
         }
@@ -146,20 +146,13 @@ export function claimAutoRating(
         return [...jobChanges, fitChange(saved)];
       }),
     );
-    if (startedAt !== undefined) {
-      return { claimed: true as const, requestedAt: startedAt };
-    }
-    if (!ran) {
-      const existing = yield* findFit(db, organizationId, jobId);
-      if (existing?.state === 'rating') {
-        return { claimed: true as const, requestedAt: existing.requestedAt.getTime() };
-      }
-    }
-    return { claimed: false as const };
+    return startedAt === undefined
+      ? { claimed: false as const }
+      : { claimed: true as const, requestedAt: startedAt };
   });
 }
 
-/** Resolves the expected request timestamp for an incoming manual or automatic rating job. */
+/** Resolves explicit request ownership without ever adopting another request's live row. */
 export function resolveRequestedFit(
   db: DrizzleDatabase,
   organizationId: string,
@@ -168,19 +161,17 @@ export function resolveRequestedFit(
   requestedAt?: string,
 ) {
   return Effect.gen(function* () {
+    const currentFit = yield* findFit(db, organizationId, jobId);
     const parsed = requestedAt ? Date.parse(requestedAt) : Number.NaN;
     if (!Number.isNaN(parsed)) {
-      const currentFit = yield* findFit(db, organizationId, jobId);
       const active = currentFit?.state === 'rating' && currentFit.requestedAt.getTime() === parsed;
       return { active, expectedRequestedAt: parsed };
     }
-    if (asked) {
-      const currentFit = yield* findFit(db, organizationId, jobId);
-      const expectedRequestedAt =
-        currentFit?.state === 'rating' ? currentFit.requestedAt.getTime() : undefined;
-      return { active: true, expectedRequestedAt };
-    }
-    return { active: true, expectedRequestedAt: undefined };
+    const now = yield* Clock.currentTimeMillis;
+    const activeElsewhere =
+      currentFit?.state === 'rating' && now - currentFit.requestedAt.getTime() < ratingStoppedAfter;
+    const alreadyRated = !asked && currentFit?.state === 'rated';
+    return { active: !activeElsewhere && !alreadyRated, expectedRequestedAt: undefined };
   });
 }
 
@@ -189,6 +180,7 @@ export function commitFitOutcome<E, R>(
   organizationId: string,
   jobId: string,
   key: string,
+  asked: boolean,
   makeRow: (base: FitRow, at: Date) => FitRow,
   alerts: ReadonlyArray<PromptAlert>,
   expectedListing: ListingSnapshot | undefined,
@@ -208,12 +200,16 @@ export function commitFitOutcome<E, R>(
       const existing = yield* findFit(tx, organizationId, jobId);
       const at = new Date(yield* Clock.currentTimeMillis);
       if (expectedRequestedAt !== undefined) {
-        if (existing?.requestedAt.getTime() !== expectedRequestedAt) {
+        if (
+          existing?.state !== 'rating' ||
+          existing.requestedAt.getTime() !== expectedRequestedAt
+        ) {
           return [];
         }
       } else if (
-        existing?.state === 'rating' &&
-        at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter
+        (existing?.state === 'rating' &&
+          at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter) ||
+        (!asked && existing?.state === 'rated')
       ) {
         return [];
       }

@@ -61,12 +61,28 @@ function appendTermsToKey(
   });
 }
 
+const isStealthAlert = (alert: PromptAlert) =>
+  alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode';
+
+const shouldKeepAlert = (
+  limit: boolean,
+  next: PromptAlert,
+  stealthCount: number,
+  totalSize: number,
+) =>
+  !limit ||
+  next.kind === 'model-detected' ||
+  (isStealthAlert(next)
+    ? stealthCount < promptAlertLimits.alerts
+    : totalSize < promptAlertLimits.alerts);
+
 /** Deduplicates and merges alert lists with optional alert-count bounds while preserving all avoidTerms. */
 function collectAlerts(
   limit: boolean,
   groups: ReadonlyArray<ReadonlyArray<PromptAlert> | null | undefined>,
 ): ReadonlyArray<PromptAlert> {
   const byKey = new Map<string, PromptAlert>();
+  let stealthCount = 0;
   let lastStealthKey: string | undefined;
   for (const group of groups) {
     for (const raw of group ?? []) {
@@ -75,15 +91,16 @@ function collectAlerts(
         continue;
       }
       const key = promptAlertKey(next);
-      const stealth = next.kind === 'hidden-html' || next.kind === 'hidden-unicode';
+      const stealth = isStealthAlert(next);
       if (byKey.has(key)) {
         appendTermsToKey(byKey, key, next.avoidTerms);
         if (stealth) {
           lastStealthKey = key;
         }
-      } else if (!limit || byKey.size < promptAlertLimits.alerts) {
+      } else if (shouldKeepAlert(limit, next, stealthCount, byKey.size)) {
         byKey.set(key, next);
         if (stealth) {
+          stealthCount++;
           lastStealthKey = key;
         }
       } else if (stealth && next.avoidTerms?.length && lastStealthKey !== undefined) {
@@ -255,13 +272,15 @@ export function reconcilePromptAlerts(
   return mergePromptAlerts(incomingStealth, retainedStealth, deterministic, retainedModel);
 }
 
-/** Combined alerts from stored stealth/model detections plus a live deterministic scan. */
-export function allPromptAlertsOf(job: {
+type JobAlertFields = {
   readonly title?: string;
   readonly company?: string;
   readonly posting?: string;
   readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
-}): ReadonlyArray<PromptAlert> {
+};
+
+/** Combined alerts from stored stealth/model detections plus a live deterministic scan. */
+export function allPromptAlertsOf(job: JobAlertFields): ReadonlyArray<PromptAlert> {
   return mergePromptAlerts(job.promptAlerts, scanListingForInjections(job).alerts);
 }
 
@@ -302,12 +321,7 @@ export function scanFitAlerts(
 
 /** Full unbounded alert list across job fields, stored alerts, and fit points. */
 export function unboundedJobFitAlerts(
-  job: {
-    readonly title?: string;
-    readonly company?: string;
-    readonly posting?: string;
-    readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
-  },
+  job: JobAlertFields,
   fit?: Parameters<typeof scanFitAlerts>[0],
 ): ReadonlyArray<PromptAlert> {
   return collectAlerts(false, [
@@ -326,12 +340,7 @@ export function allJobAlertsOf(
 }
 
 /** Whether a job carries any stored or freshly detected prompt-injection alert. */
-export function hasPromptAlerts(job: {
-  readonly title?: string;
-  readonly company?: string;
-  readonly posting?: string;
-  readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
-}): boolean {
+export function hasPromptAlerts(job: JobAlertFields): boolean {
   return (
     collectAlerts(false, [job.promptAlerts, scanListingForInjections(job).allAlerts]).length > 0
   );
