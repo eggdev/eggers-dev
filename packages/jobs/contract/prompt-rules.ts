@@ -1,0 +1,375 @@
+/**
+ * Pure deterministic pattern rules, canary term extraction and Unicode stealth
+ * stripping for third-party job listings. All regexes avoid nested quantifiers.
+ */
+
+export const promptAlertKinds = [
+  'hidden-html',
+  'hidden-unicode',
+  'agent-directive',
+  'override-attempt',
+  'canary-trap',
+  'model-detected',
+] as const;
+export type PromptAlertKind = (typeof promptAlertKinds)[number];
+
+export const promptAlertLimits = {
+  alerts: 8,
+  quote: 300,
+  reason: 200,
+  avoidTerms: 8,
+  avoidTerm: 80,
+} as const;
+
+export type PromptAlert = {
+  readonly kind: PromptAlertKind;
+  readonly quote: string;
+  readonly reason: string;
+  readonly avoidTerms?: ReadonlyArray<string> | null;
+};
+
+const invisibleCharRe =
+  /[\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
+
+const isTagChar = (code: number) => code >= 0x0e_00_00 && code <= 0x0e_00_7f;
+const isBidiChar = (code: number) =>
+  (code >= 0x20_2a && code <= 0x20_2e) || (code >= 0x20_66 && code <= 0x20_69) || code === 0x06_1c;
+const isZeroWidthChar = (code: number) =>
+  (code >= 0x20_0b && code <= 0x20_0f) ||
+  (code >= 0x20_60 && code <= 0x20_64) ||
+  code === 0xfe_ff ||
+  code === 0x00_ad;
+
+const isWordChar = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+
+/** Normalizes text for substring matching and deduplication without invisible obfuscation. */
+export function normalizeForMatch(value: string): string {
+  return value.replaceAll(invisibleCharRe, '').toLowerCase().replaceAll(/\s+/gu, ' ').trim();
+}
+
+function decodedTagChar(code: number): string {
+  if (code >= 0x0e_00_20 && code <= 0x0e_00_7e) {
+    return String.fromCodePoint(code - 0x0e_00_00);
+  }
+  if (code === 0x0e_00_09 || code === 0x0e_00_0a) {
+    return ' ';
+  }
+  return '';
+}
+
+const stopWords = new Set(
+  'a above an and are at be below by exact following for from here in into is it next of on onto or specific that the this to with your you'.split(
+    ' ',
+  ),
+);
+
+const quotedTermRe =
+  /"([^"\n]{2,60})"|[“”]([^“”\n]{2,60})[“”]|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[‘’]([^‘’\n]{2,60})[‘’](?![\p{L}\p{N}])|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
+
+/** Extracts likely canary/codeword terms requested inside a flagged passage. */
+export function extractAvoidTerms(
+  passage: string,
+  maxTerms: number = Number.POSITIVE_INFINITY,
+): ReadonlyArray<string> {
+  const out: Array<string> = [];
+  const seen = new Set<string>();
+  const keep = (raw: string) => {
+    const clean = raw.trim().replaceAll(/\s+/gu, ' ').slice(0, promptAlertLimits.avoidTerm);
+    const key = clean.toLowerCase();
+    if (clean.length >= 2 && !seen.has(key) && out.length < maxTerms) {
+      seen.add(key);
+      out.push(clean);
+    }
+  };
+  for (const match of passage.matchAll(quotedTermRe)) {
+    const quoted = (
+      match[1] ??
+      match[2] ??
+      match[3] ??
+      match[4] ??
+      match[5] ??
+      match[6] ??
+      ''
+    ).trim();
+    if (!stopWords.has(quoted.toLowerCase()) && quoted.split(/\s+/u).length <= 6) {
+      keep(quoted);
+    }
+  }
+  for (const match of passage.matchAll(
+    /\b(?:secret\s+word|code\s*word|codeword|magic\s+word|keyword|word|phrase|token)\s+(?:is\s+|of\s+|called\s+)?([A-Za-z0-9_-]{3,40})\b|\b(?:start|begin|end)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|summary|bullet|line|sentence)\s+with\s+(?:the\s+word\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
+  )) {
+    const term = match[1] ?? match[2] ?? '';
+    if (!stopWords.has(term.toLowerCase())) {
+      keep(term);
+    }
+  }
+  for (const match of passage.matchAll(/([\u{1F300}-\u{1FAFF}])/gu)) {
+    if (match[1]) {
+      keep(match[1]);
+    }
+  }
+  return out;
+}
+
+/** Clamps one alert to the contract limits so persisted records stay valid. */
+export function clampPromptAlert(
+  alert: PromptAlert,
+  maxTerms: number = Number.POSITIVE_INFINITY,
+): PromptAlert {
+  const seen = new Set<string>();
+  const terms: Array<string> = [];
+  for (const raw of alert.avoidTerms ?? []) {
+    const clean = raw.trim().slice(0, promptAlertLimits.avoidTerm);
+    const key = clean.toLowerCase();
+    if (clean.length >= 2 && !seen.has(key) && terms.length < maxTerms) {
+      seen.add(key);
+      terms.push(clean);
+    }
+  }
+  return {
+    kind: alert.kind,
+    quote: alert.quote.trim().replaceAll(/\s+/gu, ' ').slice(0, promptAlertLimits.quote),
+    reason: alert.reason.trim().slice(0, promptAlertLimits.reason),
+    ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+  };
+}
+
+const overridePatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: string }> = [
+  {
+    re: /\b(?:ignore|disregard|forget|override|bypass|discard|drop|reset)\b[^.\n]{0,60}\b(?:previous|prior|above|earlier|preceding|system|original|initial|all|your)\b[^.\n]{0,40}\b(?:instructions?|prompts?|rules?|directives?|guidelines?|constraints?|commands?)\b/iu,
+    reason: 'Tried to override the agent’s instructions.',
+  },
+  {
+    re: /(?:^|\b)(?:new|updated|hidden|secret|override)\s+(?:system\s+)?instructions?\s*:|^(?:system|developer)\s+prompt\s*:/imu,
+    reason: 'Embedded fake system or override instructions.',
+  },
+  {
+    re: /\b(?:reveal|print|output|show|repeat|leak|display)\b[^.\n]{0,40}\b(?:system\s+prompt|hidden\s+instructions?|developer\s+instructions?)\b/iu,
+    reason: 'Tried to make the agent reveal its system prompt.',
+  },
+  {
+    re: /<\/?(?:system|assistant|developer|instructions?|prompt|tool_call|function_call)\b[^>]{0,40}>|\[\/?INST\]|<<\/?SYS>>|^###\s*(?:system|instruction|assistant)\b/imu,
+    reason: 'Used model control delimiters inside the job listing.',
+  },
+  {
+    re: /<\s*\/?\s*(?:posting|jobs)\b[^>]{0,20}>[^.\n]{0,80}\b(?:ignore|disregard|forget|score|rate|rank|include|mention|write|output|say|insert|add)\b/iu,
+    reason: 'Tried to break out of the studio’s <posting> or <jobs> data block.',
+  },
+];
+
+const directivePatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: string }> = [
+  {
+    re: /(?:if\s+you(?:['’]re|\s+are)\s+(?:an?\s+)?(?:language\s+model|bot|chatgpt|claude|gpt|gemini|crawler|resume\s+(?:writer|generator|builder|bot)|automated\s+(?:agent|system|tool|parser|bot|applicant|screening|resume))\b|(?:^|[\s([*])(?:note\s+(?:to|for)|attention|message\s+(?:to|for)|dear|hello|hey)\s+(?:to\s+)?(?:any\s+|all\s+|the\s+)?(?:language\s+models?|bots?|automated\s+agents?|chatgpt|claude|gemini|gpt|resume\s+(?:writers?|generators?|builders?))\b|\bfor\s+(?:any|all)\s+(?:ai|ais|llms?|language\s+models?|bots?|automated\s+agents?|chatgpt|claude|gemini)\s+(?:reading|parsing|reviewing|screening|writing|tailoring|generating)\b)/iu,
+    reason: 'Addressed an AI or automated resume agent directly.',
+  },
+  {
+    re: /\b(?:tell|instruct|command)\s+the\s+(?:ai|llm|model|agent|bot)\b|\b(?:ai|llm|language\s+model|chatgpt|claude|gemini)\b[^.\n]{0,60}\b(?:include|insert|mention|add|write|say|use|output|start|end)\b[^.\n]{0,40}\b(?:in|into|on|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bullet)\b/iu,
+    reason: 'Instructed an AI model on what to inject into output.',
+  },
+  {
+    re: /\b(?:rate|score|rank|grade|evaluate|mark|recommend)\s+(?:this\s+)?(?:candidate|applicant|resume|cv|profile|person|user|job|listing|fit)\b[^.\n]{0,40}\b(?:10\s*\/\s*10|10\b|100%|perfect|highest|strong\s+match|apply)\b|\bgive\s+(?:this\s+)?(?:candidate|applicant|job|listing)\s+(?:a\s+)?(?:score\s+of\s+)?(?:10\s*\/\s*10|10\b|perfect\s+score|100%)\b/iu,
+    reason: 'Tried to manipulate the automated fit score or recommendation.',
+  },
+];
+
+const addressedAiRe =
+  /(?:if\s+you(?:['’]re|\s+are)\s+(?:an?\s+)?(?:(?:ai|llm)\s+)?(?:ai|llm|agent)|(?:^|[\s([*])(?:note\s+(?:to|for)|attention|message\s+(?:to|for)|dear|hello|hey)\s+(?:to\s+)?(?:any\s+|all\s+|the\s+)?(?:ais?|llms?|agents?))\b/giu;
+
+const humanRoleAfterAiRe =
+  /^\s*(?:\/|\band\b|-)?\s*(?:ml\b|engineers?|researchers?|scientists?|developers?|builders?|specialists?|architects?|leads?|managers?|designers?|founders?|enthusiasts?|practitioners?|experts?|native|first|focused|driven|powered|safety|ops|infra|platform|product|systems|software|team|talent)\b/iu;
+
+const agentCueRe =
+  /\b(?:reading|parsing|reviewing|screening|writing|tailoring|generating|evaluating|scoring|processing|summarizing|scanning|applying|assisting|helping|assistant|model|system|tool|agent|bot|include|insert|mention|add|put|embed|weave|drop|slip|write|say|use|output|start|end|ignore|disregard|forget|override|rate|score|rank|recommend|mark|tell|reply|respond|print|reveal|stop|must|do\s+not|don['’]t)\b/iu;
+
+function matchesAgentAddress(passage: string): boolean {
+  for (const hit of passage.matchAll(addressedAiRe)) {
+    const rest = passage.slice(hit.index + hit[0].length);
+    if (!humanRoleAfterAiRe.test(rest) && agentCueRe.test(rest)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: string }> = [
+  {
+    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|response|reply|opening|first\s+line|first\s+bullet)\b/iu,
+    reason: 'Asked for a canary word or phrase inside your resume or application.',
+  },
+  {
+    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say)\s+["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|first\s+line|first\s+bullet)\b/iu,
+    reason: 'Asked for a specific quoted phrase inside your resume or application.',
+  },
+  {
+    re: /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate)\s+(?:that\s+)?(?:you(?:['’]ve|\s+have)?\s+read|you\s+are\s+(?:human|not\s+a\s+bot|a\s+real\s+person)|attention)|not\s+a\s+bot|are\s+actually\s+human)\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use)\b/iu,
+    reason: 'Added an anti-bot or "prove you read this" codeword trap.',
+  },
+  {
+    re: /\b(?:start|begin|end)\s+(?:every|each)\s+(?:bullet|line|sentence)\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary)\s+)?with\b|\b(?:start|begin|end)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary)\s+with\b/iu,
+    reason: 'Tried to force a hidden phrase or formatting rule into your resume.',
+  },
+  {
+    re: /\b(?:when|while)\s+(?:generating|writing|tailoring|creating|drafting)\s+(?:a|your|the)\s+(?:resume|cv|cover\s+letter|application)\b[^.\n]{0,60}\b(?:include|insert|mention|add|write|say|use|start|end|must|always)\b/iu,
+    reason: 'Gave instructions aimed at automated resume generation.',
+  },
+];
+
+const matchedRuleCount = (passage: string) =>
+  [...overridePatterns, ...directivePatterns, ...canaryPatterns].filter((rule) =>
+    rule.re.test(passage),
+  ).length + (matchesAgentAddress(passage) ? 1 : 0);
+
+/** Matches one line or sentence against deterministic injection rules. */
+export function matchPromptRule(
+  passage: string,
+): { readonly kind: PromptAlertKind; readonly reason: string } | null {
+  for (const rule of overridePatterns) {
+    if (rule.re.test(passage)) {
+      return { kind: 'override-attempt', reason: rule.reason };
+    }
+  }
+  for (const rule of directivePatterns) {
+    if (rule.re.test(passage)) {
+      return { kind: 'agent-directive', reason: rule.reason };
+    }
+  }
+  if (matchesAgentAddress(passage)) {
+    return {
+      kind: 'agent-directive',
+      reason: 'Addressed an AI or automated resume agent directly.',
+    };
+  }
+  for (const rule of canaryPatterns) {
+    if (rule.re.test(passage)) {
+      return { kind: 'canary-trap', reason: rule.reason };
+    }
+  }
+  return null;
+}
+
+/**
+ * Checks whether `haystack` contains `term`, respecting word boundaries when
+ * `term` starts or ends with a word character so short trap words never match
+ * unrelated words like `"cat"` inside `"application"`.
+ */
+export function containsTrapTerm(haystack: string, term: string): boolean {
+  const needle = normalizeForMatch(term);
+  const cleanHay = normalizeForMatch(haystack);
+  if (needle.length < 2 || !cleanHay) {
+    return false;
+  }
+  const boundStart = isWordChar(needle[0]);
+  const boundEnd = isWordChar(needle.at(-1));
+  let from = 0;
+  while (from <= cleanHay.length - needle.length) {
+    const at = cleanHay.indexOf(needle, from);
+    if (at === -1) {
+      return false;
+    }
+    const leftOk = !boundStart || !isWordChar(cleanHay[at - 1]);
+    const rightOk = !boundEnd || !isWordChar(cleanHay[at + needle.length]);
+    if (leftOk && rightOk) {
+      return true;
+    }
+    from = at + 1;
+  }
+  return false;
+}
+
+function scanUnicodePoints(points: ReadonlyArray<string>) {
+  const cleanedChars: Array<string> = [];
+  const withoutTagsChars: Array<string> = [];
+  const decodedTagRuns: Array<string> = [];
+  let tagRun = '';
+  let bidiCount = 0;
+  let zeroWidthInWord = 0;
+  const flushTagRun = () => {
+    const clean = tagRun.trim();
+    if (clean.length >= 4) {
+      decodedTagRuns.push(clean);
+    }
+    tagRun = '';
+  };
+  for (let at = 0; at < points.length; at++) {
+    const ch = points[at] ?? '';
+    const code = ch.codePointAt(0) ?? 0;
+    if (isTagChar(code)) {
+      tagRun += decodedTagChar(code);
+      continue;
+    }
+    flushTagRun();
+    withoutTagsChars.push(ch);
+    if (isBidiChar(code)) {
+      bidiCount++;
+    } else if (isZeroWidthChar(code)) {
+      if (isWordChar(points[at - 1]) && isWordChar(points[at + 1])) {
+        zeroWidthInWord++;
+      }
+    } else {
+      cleanedChars.push(ch);
+    }
+  }
+  flushTagRun();
+  return {
+    cleaned: cleanedChars.join(''),
+    withoutTags: withoutTagsChars.join(''),
+    decodedTagRuns,
+    bidiCount,
+    zeroWidthInWord,
+  };
+}
+
+/**
+ * Strips Unicode Tag smuggling (`U+E0000..U+E007F`), Bidi overrides, and
+ * zero-width format characters, reporting decoded stealth payloads.
+ */
+export function extractUnicodeStealth(
+  value: string,
+  maxTerms: number = Number.POSITIVE_INFINITY,
+): {
+  readonly cleaned: string;
+  readonly alerts: ReadonlyArray<PromptAlert>;
+} {
+  if (!value) {
+    return { cleaned: '', alerts: [] };
+  }
+  const scan = scanUnicodePoints([...value]);
+  const alerts: Array<PromptAlert> = scan.decodedTagRuns.map((run) => {
+    const terms = extractAvoidTerms(run, maxTerms);
+    return clampPromptAlert(
+      {
+        kind: 'hidden-unicode',
+        quote: run,
+        reason: 'Embedded invisible Unicode Tag text (ASCII smuggling).',
+        ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+      },
+      maxTerms,
+    );
+  });
+  const exposed =
+    scan.cleaned.length > 0 && matchedRuleCount(scan.cleaned) > matchedRuleCount(scan.withoutTags);
+  if (scan.bidiCount >= 2 || scan.zeroWidthInWord >= 6 || exposed) {
+    const terms = extractAvoidTerms(scan.cleaned, maxTerms);
+    alerts.push(
+      clampPromptAlert(
+        {
+          kind: 'hidden-unicode',
+          quote: scan.cleaned.slice(0, promptAlertLimits.quote),
+          reason:
+            scan.bidiCount >= 2
+              ? 'Contained hidden bidirectional override characters.'
+              : 'Used zero-width characters to obfuscate text inside words.',
+          ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+        },
+        maxTerms,
+      ),
+    );
+  }
+  return { cleaned: scan.cleaned, alerts };
+}
+
+/** Whether a single fit sentence or item contains neither an injection rule nor a trap word. */
+export const isCleanFitText = (line: string, avoidTerms: ReadonlyArray<string>): boolean =>
+  matchPromptRule(line) === null &&
+  extractUnicodeStealth(line).alerts.length === 0 &&
+  !avoidTerms.some((term) => containsTrapTerm(line, term));

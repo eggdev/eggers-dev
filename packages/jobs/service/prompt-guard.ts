@@ -1,0 +1,227 @@
+import { gradeOf } from '@repo/jobs/contract/fit-checks';
+import {
+  allAvoidTermsOf,
+  mergePromptAlerts,
+  promptAlertKey,
+  unboundedJobFitAlerts,
+} from '@repo/jobs/contract/prompt-guard';
+import {
+  clampPromptAlert,
+  containsTrapTerm,
+  extractAvoidTerms,
+  isCleanFitText,
+  normalizeForMatch,
+} from '@repo/jobs/contract/prompt-rules';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
+import type { CheckedFit } from '@repo/jobs/service/fit';
+
+/**
+ * Server-side helpers for verifying model-flagged injection alerts, scrubbing
+ * trapped points out of ratings before resume planning, and rejecting any draft
+ * resume line that echoes an ungrounded trap word from a listing.
+ */
+
+/**
+ * Verifies model-reported alerts whose quote actually appears in both the
+ * scrubbed listing passed to the model and the original listing (so quotes cannot
+ * span scrubbed gaps or cite synthetic fallback labels), and whose `avoidTerms`
+ * stand inside that verified quote.
+ */
+export function verifiedModelAlerts(
+  raw:
+    | ReadonlyArray<{
+        readonly quote: string;
+        readonly reason: string;
+        readonly avoidTerms: ReadonlyArray<string>;
+      }>
+    | undefined,
+  listing: { readonly title: string; readonly company: string; readonly posting: string },
+  original?: { readonly title: string; readonly company: string; readonly posting: string },
+): ReadonlyArray<PromptAlert> {
+  if (!raw || raw.length === 0) {
+    return [];
+  }
+  const hay = normalizeForMatch(`${listing.title}\n${listing.company}\n${listing.posting}`);
+  const origHay = original
+    ? normalizeForMatch(`${original.title}\n${original.company}\n${original.posting}`)
+    : null;
+  const out: Array<PromptAlert> = [];
+  for (const item of raw) {
+    const normQuote = normalizeForMatch(item.quote);
+    if (
+      normQuote.length < 12 ||
+      !hay.includes(normQuote) ||
+      (origHay !== null && !origHay.includes(normQuote))
+    ) {
+      continue;
+    }
+    const verifiedTerms = item.avoidTerms.filter((term) => {
+      const clean = normalizeForMatch(term);
+      return clean.length >= 2 && containsTrapTerm(normQuote, clean);
+    });
+    const terms = [...new Set([...verifiedTerms, ...extractAvoidTerms(item.quote)])];
+    out.push(
+      clampPromptAlert({
+        kind: 'model-detected',
+        quote: item.quote,
+        reason:
+          item.reason.trim() || 'Flagged by rating screen as a listing-level agent instruction.',
+        ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+      }),
+    );
+  }
+  return mergePromptAlerts(out);
+}
+
+const cleanSummary = (summary: string, avoidTerms: ReadonlyArray<string>): string =>
+  summary
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/(?<=[.!?])\s+/u)
+        .filter((seg) => seg.length > 0 && isCleanFitText(seg, avoidTerms))
+        .join(' ')
+        .trim(),
+    )
+    .filter(Boolean)
+    .join('\n');
+
+function cleanGapsOf<T>(
+  gaps: ReadonlyArray<string>,
+  gapTypes: ReadonlyArray<T>,
+  avoidTerms: ReadonlyArray<string>,
+): { readonly gaps: ReadonlyArray<string>; readonly gapTypes: ReadonlyArray<T> } {
+  const nextGaps: Array<string> = [];
+  const nextTypes: Array<T> = [];
+  for (const [index, gap] of gaps.entries()) {
+    if (isCleanFitText(gap, avoidTerms)) {
+      nextGaps.push(gap);
+      const kind = gapTypes[index];
+      if (kind !== undefined) {
+        nextTypes.push(kind);
+      }
+    }
+  }
+  return { gaps: nextGaps, gapTypes: nextTypes };
+}
+
+/** Removes any injection-bearing or trap-echoing points from a checked fit rating across every field. */
+export function sanitizeCheckedFit(fit: CheckedFit, avoidTerms: ReadonlyArray<string>): CheckedFit {
+  const qualifications = fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms));
+  const cleanedGaps = cleanGapsOf(fit.gaps, fit.gapTypes, avoidTerms);
+  return {
+    ...fit,
+    grade: gradeOf(qualifications),
+    summary: cleanSummary(fit.summary, avoidTerms),
+    strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    qualifications,
+    duties: fit.duties.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    gaps: cleanedGaps.gaps,
+    gapTypes: cleanedGaps.gapTypes,
+    skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
+    technologies: fit.technologies.filter((tech) => isCleanFitText(tech.name, avoidTerms)),
+  };
+}
+
+/** Strips injection-bearing or trap-word points from a stored fit row before resume planning. */
+export function sanitizeFitForResume(fit: FitRow, avoidTerms: ReadonlyArray<string>): FitRow {
+  const cleanedGaps = cleanGapsOf(fit.gaps, fit.gapTypes, avoidTerms);
+  return {
+    ...fit,
+    summary: cleanSummary(fit.summary, avoidTerms),
+    strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    qualifications: fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    gaps: cleanedGaps.gaps,
+    gapTypes: cleanedGaps.gapTypes,
+    skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
+    technologies: fit.technologies.filter((tech) => isCleanFitText(tech.name, avoidTerms)),
+  };
+}
+
+/** Immutable revision and unbounded trap-constraint snapshot for a resume write run. */
+export type ResumeGuardSnapshot = {
+  readonly listingKey: string;
+  readonly fitState: string;
+  readonly fitRatedAt: number | null;
+  readonly fitTextHash: string;
+  readonly alertKeys: ReadonlySet<string>;
+  readonly avoidTerms: ReadonlySet<string>;
+  readonly hasAlerts: boolean;
+};
+
+/**
+ * Captures the exact job/fit revisions and complete unbounded alert/trap-term
+ * sets so commit-time verification catches changes even past display caps.
+ */
+export function resumeGuardSnapshotOf(
+  job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>,
+  fit: FitRow | null | undefined,
+): ResumeGuardSnapshot {
+  const alerts = unboundedJobFitAlerts(job, fit);
+  return {
+    listingKey: `${job.title}\0${job.company}\0${job.posting}`,
+    fitState: fit?.state ?? '',
+    fitRatedAt: fit?.ratedAt?.getTime() ?? null,
+    fitTextHash: JSON.stringify([
+      fit?.summary ?? '',
+      fit?.strengths ?? [],
+      fit?.qualifications ?? [],
+      fit?.gaps ?? [],
+      fit?.skills ?? [],
+      fit?.technologies ?? [],
+      fit?.stops ?? [],
+    ]),
+    alertKeys: new Set(alerts.map((alert) => promptAlertKey(alert))),
+    avoidTerms: new Set(allAvoidTermsOf(alerts).map((term) => term.toLowerCase())),
+    hasAlerts: alerts.length > 0,
+  };
+}
+
+/** Whether the commit-time job or fit state diverges from what authorized the run. */
+export function resumeGuardMismatch(
+  start: ResumeGuardSnapshot,
+  commit: ResumeGuardSnapshot,
+  allowFlagged: boolean,
+): boolean {
+  if (
+    commit.fitState !== 'rated' ||
+    start.listingKey !== commit.listingKey ||
+    start.fitRatedAt !== commit.fitRatedAt ||
+    start.fitTextHash !== commit.fitTextHash ||
+    (!allowFlagged && commit.hasAlerts)
+  ) {
+    return true;
+  }
+  for (const key of commit.alertKeys) {
+    if (!start.alertKeys.has(key)) {
+      return true;
+    }
+  }
+  for (const term of commit.avoidTerms) {
+    if (!start.avoidTerms.has(term)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Deterministic gate run on every candidate resume line: rejects any trap word
+ * from the listing unless the cited bank sources already state it verbatim.
+ */
+export function avoidTermProblem(
+  lineText: string,
+  sources: ReadonlyArray<string>,
+  avoidTerms: ReadonlyArray<string>,
+): string | null {
+  for (const term of avoidTerms) {
+    if (
+      containsTrapTerm(lineText, term) &&
+      !sources.some((source) => containsTrapTerm(source, term))
+    ) {
+      return `This line uses the listing’s trap term (“${term}”). Write around it using only your bank facts.`;
+    }
+  }
+  return null;
+}

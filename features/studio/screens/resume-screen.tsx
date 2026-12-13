@@ -6,6 +6,7 @@ import { useBudgetUsedUp } from '@features/studio/components/studio-source';
 import { useBank, useBankVersion, useCredentials, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { resumeRecord, writeResume } from '@repo/jobs/contract/resume';
 import type { Resume } from '@repo/jobs/contract/resume';
 import { useFit, useJobs, useModelConnected, useResume } from '@repo/jobs/ui/use-jobs';
@@ -18,10 +19,12 @@ function ResumeStatus({
   resume,
   rated,
   connected,
+  flagged,
 }: {
   readonly resume: Resume | undefined;
   readonly rated: boolean;
   readonly connected: boolean;
+  readonly flagged: boolean;
 }) {
   const budgetUsedUp = useBudgetUsedUp();
   const kept = (resume?.lines.length ?? 0) > 0;
@@ -40,16 +43,30 @@ function ResumeStatus({
     );
   }
   if (resume?.state === 'failed' && resume.problem !== '') {
+    const problemCopy =
+      flagged && resume.problem === 'refused'
+        ? 'Automatic resume generation is blocked because this listing raised a prompt-injection alert.'
+        : fitProblemText(resume.problem, budgetUsedUp);
     return (
       <Text role="alert" variant="caption" tone="danger">
-        {`The studio could not write this resume. ${fitProblemText(resume.problem, budgetUsedUp)}${kept ? ' The last resume stays below.' : ''}`}
+        {`The studio could not write this resume. ${problemCopy}${kept ? ' The last resume stays below.' : ''}`}
+      </Text>
+    );
+  }
+  if (flagged && rated && !resume) {
+    return (
+      <Text variant="caption" tone="danger">
+        Auto-resume is disabled for this flagged listing. Choose “Write resume around it” to draft a
+        factual resume while stripping the prompt trap and blocking requested keywords.
       </Text>
     );
   }
   if (!rated && !kept) {
     return (
       <Text variant="caption" tone="muted">
-        Rate this job before writing a resume. Saving a rated job writes its resume by itself.
+        {flagged
+          ? 'Rate this job first. Auto-resume stays disabled for flagged listings.'
+          : 'Rate this job before writing a resume. Saving a rated job writes its resume by itself.'}
       </Text>
     );
   }
@@ -66,6 +83,13 @@ export function ResumeScreen({ id }: { readonly id: string }) {
   const write = usePendingCommand(writeResume);
   const rated = fit?.state === 'rated';
   const job = jobs.find((item) => item.id === id);
+  const flagged = job ? hasJobAlerts(job, fit) : false;
+  let buttonLabel = 'Write resume';
+  if (flagged) {
+    buttonLabel = resume ? 'Write resume around it again' : 'Write resume around it';
+  } else if (resume) {
+    buttonLabel = 'Write resume again';
+  }
   const sources = {
     tree: useBank(),
     technologies: useTechnologies(),
@@ -76,16 +100,16 @@ export function ResumeScreen({ id }: { readonly id: string }) {
   return (
     <View className="gap-4 border-t border-line pt-6" aria-label="Resume">
       <SectionTitle>Resume</SectionTitle>
-      <ResumeStatus resume={resume} rated={rated} connected={connected} />
+      <ResumeStatus resume={resume} rated={rated} connected={connected} flagged={flagged} />
       {job ? <SameCompanyNote job={job} jobs={jobs} resumes={resumes} /> : null}
       {connected && rated ? (
         <Button
           size="small"
           className="self-start"
           disabled={write.pending}
-          onPress={() => write.run({ id })}
+          onPress={() => write.run(flagged ? { id, allowFlagged: true } : { id })}
         >
-          {resume ? 'Write resume again' : 'Write resume'}
+          {buttonLabel}
         </Button>
       ) : null}
       {write.refused ? (

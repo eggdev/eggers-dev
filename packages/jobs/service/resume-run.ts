@@ -90,9 +90,12 @@ const checkAll = (
   drafts: ReadonlyArray<Draft>,
   grounding: Grounding,
   over: ReadonlyArray<string | null> = [],
+  avoidTerms: ReadonlyArray<string> = [],
 ) =>
   Effect.gen(function* () {
-    const verdicts = drafts.map((draft, at) => judge(draft, grounding, over[at] ?? null));
+    const verdicts = drafts.map((draft, at) =>
+      judge(draft, grounding, over[at] ?? null, avoidTerms),
+    );
     const refusalOf = yield* refusalsOf(verdicts.filter((verdict) => verdict.kind === 'reword'));
     return verdicts.map((verdict): Checked => {
       if (verdict.kind === 'refused') {
@@ -126,6 +129,7 @@ export type WriteContext = {
   readonly vocabulary: ReadonlyArray<string>;
   readonly grounding: Grounding;
   readonly profile: ResumeProfile;
+  readonly avoidTerms?: ReadonlyArray<string>;
 };
 
 /**
@@ -166,6 +170,7 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
                 ...(refusal ? { refusal } : {}),
               };
             }),
+            context.avoidTerms,
           ),
           schema: slotAnswerSchema(slots.map((slot) => slot.slotId)),
           decode: decodeSlotAnswer,
@@ -217,6 +222,8 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     const first = yield* checkAll(
       writable.flatMap((slot) => written.get(slot.slotId) ?? []),
       grounding,
+      [],
+      context.avoidTerms,
     );
     const lines = new Map(writable.map((slot, at) => [slot.slotId, first[at]]));
     const retry = plan.slots.filter((slot) => {
@@ -241,6 +248,8 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
         const checked = yield* checkAll(
           again.flatMap((slot) => repaired.success.get(slot.slotId) ?? []),
           grounding,
+          [],
+          context.avoidTerms,
         );
         for (const [at, slot] of again.entries()) {
           lines.set(slot.slotId, checked[at]);
@@ -272,6 +281,7 @@ const checkSummaryEntries = (
   entries: ReadonlyArray<SummaryDraft>,
   grounding: Grounding,
   before = 0,
+  avoidTerms: ReadonlyArray<string> = [],
 ) =>
   Effect.gen(function* () {
     const over = pastSummary(
@@ -280,7 +290,7 @@ const checkSummaryEntries = (
     );
     const verdicts = entries.map((entry, at): Judged =>
       entry.badBullet === null
-        ? judge(entry.draft, grounding, over[at] ?? null)
+        ? judge(entry.draft, grounding, over[at] ?? null, avoidTerms)
         : { draft: entry.draft, kind: 'refused', reason: entry.badBullet },
     );
     const refusalOf = yield* refusalsOf(verdicts.filter((verdict) => verdict.kind === 'reword'));
@@ -325,7 +335,7 @@ export const writtenSummary = (
     if (answer._tag === 'Failure') {
       return none;
     }
-    const lines = yield* checkSummaryEntries(answer.success, grounding);
+    const lines = yield* checkSummaryEntries(answer.success, grounding, 0, prompt.avoidTerms);
     const refused = lines.filter(fixable);
     if (refused.length === 0) {
       return capSummaryWords(storedOf(lines, grounding, profile));
@@ -339,7 +349,7 @@ export const writtenSummary = (
     const rewritten = repaired.success.slice(0, refused.length);
     const kept = lines.filter((line) => !fixable(line));
     const before = kept.reduce((sum, line) => sum + wordCount(line.verdict.draft.text), 0);
-    const checked = yield* checkSummaryEntries(rewritten, grounding, before);
+    const checked = yield* checkSummaryEntries(rewritten, grounding, before, prompt.avoidTerms);
     const again = new Map(refused.map((line, at) => [line, checked[at] ?? line]));
     return capSummaryWords(
       storedOf(

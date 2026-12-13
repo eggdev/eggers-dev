@@ -99,7 +99,7 @@ export type ResumeLine = {
  * call never runs inside the command.
  */
 export const writeResume = command('jobs/write-resume', {
-  input: { id: 'string', at: 'now' },
+  input: { id: 'string', allowFlagged: 'boolean?', at: 'now' },
   waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
@@ -132,4 +132,6 @@ export const editResume = command('jobs/edit-resume', {
  * `writing`. Otherwise it checks the owner's reworded lines that wait as
  * `checking`.
  */
-export const writeResumeJob = job('jobs/write-resume', { payload: { jobId: 'string' } });
+export const writeResumeJob = job('jobs/write-resume', {
+  payload: { jobId: 'string', allowFlagged: 'boolean?' },
+});

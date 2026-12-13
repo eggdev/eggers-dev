@@ -1,0 +1,1 @@
+ALTER TABLE `jobs_jobs` ADD `prompt_alerts` text DEFAULT '[]' NOT NULL;

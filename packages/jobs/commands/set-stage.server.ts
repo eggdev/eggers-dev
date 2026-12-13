@@ -1,5 +1,6 @@
 import { withStage } from '@repo/jobs/contract/applications';
 import { setStage } from '@repo/jobs/contract/jobs';
+import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import { findJob, jobChange, jobToRecord, jobToRow, saveJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
@@ -34,6 +35,12 @@ export const setStageServer = serverChange(setStage, {
         withStage(jobToRecord(current), input.stage, input.at),
         actor.organizationId,
       );
-      return [...resume, jobChange(yield* saveJob(db, { ...staged, updatedAt: now }))];
+      const promptAlerts = reconcilePromptAlerts(staged.promptAlerts, staged);
+      return [
+        ...resume,
+        jobChange(
+          yield* saveJob(db, { ...staged, promptAlerts: [...promptAlerts], updatedAt: now }),
+        ),
+      ];
     }),
 });

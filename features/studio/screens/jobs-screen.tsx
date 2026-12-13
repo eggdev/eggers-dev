@@ -22,6 +22,7 @@ import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import { followUpDue } from '@repo/jobs/contract/application-summary';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useRef, useState } from 'react';
@@ -48,6 +49,10 @@ const emptyFilter: Record<string, { title: string; body: string }> = {
   interviewing: {
     title: 'No jobs at Interviewing',
     body: 'Set a job to Interviewing once a company talks to you about it.',
+  },
+  flagged: {
+    title: 'No flagged jobs',
+    body: 'Listings that carry hidden instructions or canary traps show here, and never auto-generate a resume.',
   },
   closed: {
     title: 'No closed jobs',
@@ -81,6 +86,70 @@ function countLine(
   return `${jobsWord}, ${strong > 0 ? `${strong} strong & fresh, ` : ''}${orderWords[order]}`;
 }
 
+/** The quiet status buttons under the job count (prompt alerts, follow-ups due, failed boards). */
+function JobsStatusRow({
+  flaggedOpen,
+  filterId,
+  order,
+  due,
+  failed,
+}: {
+  readonly flaggedOpen: number;
+  readonly filterId: string;
+  readonly order: JobOrder;
+  readonly due: number;
+  readonly failed: number;
+}) {
+  const { Link } = useStudioRouter();
+  return (
+    <>
+      <View className="flex-row flex-wrap gap-2">
+        <BrowseCompanies />
+        {flaggedOpen > 0 && filterId !== 'flagged' ? (
+          <Link href={studioPaths.jobsAt('flagged', order)}>
+            <Button size="compact">
+              <Text variant="caption" tone="danger" className="font-medium">
+                {flaggedOpen === 1
+                  ? '1 prompt-injection alert'
+                  : `${flaggedOpen} prompt-injection alerts`}
+              </Text>
+              <Icon name="chevron-right" className="text-fg-muted" />
+            </Button>
+          </Link>
+        ) : null}
+        {due > 0 ? (
+          <Link href={studioPaths.applications}>
+            <Button size="compact">
+              <Text variant="caption" tone="danger" className="font-medium">
+                {due === 1 ? '1 follow-up due' : `${due} follow-ups due`}
+              </Text>
+              <Icon name="chevron-right" className="text-fg-muted" />
+            </Button>
+          </Link>
+        ) : null}
+        <Link href={studioPaths.applications}>
+          <Button size="compact">
+            <Text variant="caption" className="font-medium">
+              Applications
+            </Text>
+            <Icon name="chevron-right" className="text-fg-muted" />
+          </Button>
+        </Link>
+      </View>
+      {failed > 0 ? (
+        <Link href={studioPaths.watching}>
+          <Button size="compact" className="self-start">
+            <Text variant="caption" className="font-medium">
+              {`${boardsLabel(failed)} could not be read in the last pull`}
+            </Text>
+            <Icon name="chevron-right" className="text-fg-muted" />
+          </Button>
+        </Link>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Jobs: every job the hourly pull found and every job the owner added, the
  * best fit first, the strong and fresh matches first, or the newest first. The stage filter and the order live
@@ -104,7 +173,7 @@ export function JobsScreen({
   const companies = useCompanies();
   const { Link, PlaceScreen } = useStudioRouter();
   const filter = filterOf(stageId);
-  const counts = countsOf(jobs);
+  const counts = countsOf(jobs, fits);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,9 +191,15 @@ export function JobsScreen({
     field.current?.focus();
   };
   const words = searchWords(applied);
-  const shown = shownJobs(jobs, filter, words);
+  const shown = shownJobs(jobs, filter, words, fits);
   const failed = companies.filter((company) => company.lastProblem !== '').length;
   const due = jobs.filter((job) => followUpDue(job, now)).length;
+  const flaggedOpen = jobs.filter(
+    (job) => job.stage !== 'Closed' && hasJobAlerts(job, fits.get(job.id)),
+  ).length;
+  const visibleFilters = jobFilters.filter(
+    (item) => !item.flagged || (counts[item.id] ?? 0) > 0 || filter.id === item.id,
+  );
   const strong = shown.filter((job) => isStrongFresh(job, fits.get(job.id), now)).length;
   return (
     <PlaceScreen
@@ -152,7 +227,7 @@ export function JobsScreen({
             aria-label="Job stages"
             className="flex-wrap gap-y-1 pointer-coarse:gap-y-3"
           >
-            {jobFilters.map((item) => (
+            {visibleFilters.map((item) => (
               <Link key={item.id} href={studioPaths.jobsAt(item.id, order)} replace>
                 <NavItem
                   label={item.label}
@@ -222,37 +297,13 @@ export function JobsScreen({
                 ))}
               </Nav>
             </View>
-            <View className="flex-row flex-wrap gap-2">
-              <BrowseCompanies />
-              {due > 0 ? (
-                <Link href={studioPaths.applications}>
-                  <Button size="compact">
-                    <Text variant="caption" tone="danger" className="font-medium">
-                      {due === 1 ? '1 follow-up due' : `${due} follow-ups due`}
-                    </Text>
-                    <Icon name="chevron-right" className="text-fg-muted" />
-                  </Button>
-                </Link>
-              ) : null}
-              <Link href={studioPaths.applications}>
-                <Button size="compact">
-                  <Text variant="caption" className="font-medium">
-                    Applications
-                  </Text>
-                  <Icon name="chevron-right" className="text-fg-muted" />
-                </Button>
-              </Link>
-            </View>
-            {failed > 0 ? (
-              <Link href={studioPaths.watching}>
-                <Button size="compact" className="self-start">
-                  <Text variant="caption" className="font-medium">
-                    {`${boardsLabel(failed)} could not be read in the last pull`}
-                  </Text>
-                  <Icon name="chevron-right" className="text-fg-muted" />
-                </Button>
-              </Link>
-            ) : null}
+            <JobsStatusRow
+              flaggedOpen={flaggedOpen}
+              filterId={filter.id}
+              order={order}
+              due={due}
+              failed={failed}
+            />
           </View>
           {shown.length === 0 && words.length > 0 ? (
             <EmptyState

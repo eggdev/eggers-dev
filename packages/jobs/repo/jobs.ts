@@ -11,6 +11,7 @@ import {
 } from '@repo/jobs/contract/jobs';
 import type { Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
+import { clampPromptAlert, promptAlertKinds } from '@repo/jobs/contract/prompt-rules';
 import { sourceIds } from '@repo/jobs/contract/sources';
 import { jobsCompanies, jobsJobs, jobsPreferences, jobsPulls } from '@repo/jobs/repo/schema';
 import type { CompanyRow, JobRow, PreferencesRow, PullRow } from '@repo/jobs/repo/schema';
@@ -129,6 +130,9 @@ export function jobToRecord(row: JobRow): Job {
     appliedVia: oneOf(['', ...howApplied] as const, row.appliedVia),
     followUpAt: iso(row.followUpAt),
     notes: row.notes,
+    promptAlerts: row.promptAlerts.map((alert) =>
+      clampPromptAlert({ ...alert, kind: oneOf(promptAlertKinds, alert.kind) }),
+    ),
   };
 }
 
@@ -162,6 +166,9 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
     appliedVia: record.appliedVia ?? '',
     followUpAt: dateOf(record.followUpAt ?? ''),
     notes: record.notes ?? '',
+    promptAlerts: (record.promptAlerts ?? []).map((alert) =>
+      clampPromptAlert({ ...alert, kind: oneOf(promptAlertKinds, alert.kind) }),
+    ),
   };
 }
 
@@ -178,6 +185,7 @@ export const unappliedJob = {
   appliedVia: '',
   followUpAt: null,
   notes: '',
+  promptAlerts: [],
 } as const satisfies Partial<JobRow>;
 
 function pullToRecord(row: PullRow): Pull {

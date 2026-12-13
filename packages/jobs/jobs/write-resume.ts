@@ -1,17 +1,23 @@
-import { publicBankRecordsOf } from '@repo/bank/contract/public';
 import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, bankVersionOf } from '@repo/bank/contract/tree';
-import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { pointsOf } from '@repo/jobs/contract/fit-checks';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import {
+  allAvoidTermsOf,
+  hasJobAlerts,
+  scrubListingWithAlerts,
+  unboundedJobFitAlerts,
+} from '@repo/jobs/contract/prompt-guard';
 import { generalResumeId, resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { groundingOf } from '@repo/jobs/contract/resume-grounding';
+import { commitWriteResult, resumeSourcesOf, versionOf } from '@repo/jobs/jobs/write-resume-commit';
 import { findFit, pointsOfRow } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
-import type { ResumeRow } from '@repo/jobs/repo/schema';
+import type { JobRow, ResumeRow } from '@repo/jobs/repo/schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
+import { resumeGuardSnapshotOf, sanitizeFitForResume } from '@repo/jobs/service/prompt-guard';
 import { judged, storedLines } from '@repo/jobs/service/resume';
 import type { ResumeProfile } from '@repo/jobs/service/resume';
 import { omittedFactIdsOf, planResume } from '@repo/jobs/service/resume-plan';
@@ -20,8 +26,6 @@ import { refusalsOf, writtenBullets, writtenSummary } from '@repo/jobs/service/r
 import { monthText, roleHeaderOf } from '@repo/jobs/service/resume-slots';
 import type { TargetJob } from '@repo/jobs/service/resume-slots';
 import { Model } from '@repo/model/service/model';
-import { publicProfileOf } from '@repo/profile/contract/checks';
-import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { defineJob, Outbox } from '@repo/sync/service/jobs';
@@ -29,17 +33,6 @@ import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Clock, Effect } from 'effect';
 
 type Fit = NonNullable<Effect.Success<ReturnType<typeof findFit>>>;
-
-/** The current sources of a resume. Only a job's private resume reads private records. */
-const resumeSourcesOf = (db: DrizzleDatabase, organizationId: string, id: string) =>
-  Effect.gen(function* () {
-    const records = yield* bankRecordsOf(db, organizationId);
-    const bank = id === generalResumeId ? publicBankRecordsOf(records) : records;
-    const row = yield* profileRecordOf(db, organizationId);
-    const source = row && id === generalResumeId ? publicProfileOf(row) : row;
-    const profile = { headline: source?.headline ?? '', pitch: source?.pitch ?? '' };
-    return { bank, profile };
-  });
 
 export const resumeGroundingOf = (db: DrizzleDatabase, organizationId: string, id: string) =>
   resumeSourcesOf(db, organizationId, id).pipe(
@@ -90,6 +83,7 @@ const writtenLines = (
   fit: Fit | null,
   bank: BankRecords,
   profile: ResumeProfile,
+  avoidTerms: ReadonlyArray<string> = [],
 ) =>
   Effect.gen(function* () {
     const points = fit ? pointsOf(pointsOfRow(fit)) : [];
@@ -102,6 +96,7 @@ const writtenLines = (
       vocabulary: fit ? vocabularyOf(fit) : [],
       grounding,
       profile,
+      avoidTerms,
     });
     if (written.problem !== '') {
       return written;
@@ -141,6 +136,7 @@ const writtenLines = (
         credentials: credentialsOf(bank),
         bullets,
         sideBullets,
+        avoidTerms,
       },
       grounding,
       profile,
@@ -200,19 +196,61 @@ const checkEdits = (organizationId: string, jobId: string, current: ResumeRow, k
     );
   });
 
-/** The version of the sources of a resume: the bank with its technologies, and the headline and pitch. */
-const versionOf = (records: BankRecords, of: ResumeProfile) =>
-  `${bankVersionOf(records.roles, records.projects, records.facts, records.technologies)}|${JSON.stringify([of, records.education, records.certifications])}`;
+const failedOutcome = (
+  problem: FitProblem,
+): { readonly problem: FitProblem; readonly lines: ReadonlyArray<ResumeLine> } => ({
+  problem,
+  lines: [],
+});
+
+function draftWriteOutcome(
+  modelConnected: boolean,
+  bank: BankRecords,
+  profile: { readonly headline: string; readonly pitch: string },
+  general: boolean,
+  job: JobRow | null,
+  fit: Fit | null,
+  alerts: ReturnType<typeof unboundedJobFitAlerts>,
+  startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null,
+  allowFlagged: boolean,
+) {
+  return Effect.gen(function* () {
+    if (startGuard?.hasAlerts && !allowFlagged) {
+      return failedOutcome('refused');
+    }
+    if (!modelConnected) {
+      return failedOutcome('not-connected');
+    }
+    if (!bank.facts.some((fact) => fact.text.trim() !== '')) {
+      return failedOutcome('empty-bank');
+    }
+    if (general) {
+      return yield* writtenLines(null, null, bank, profile);
+    }
+    if (job && fit?.state === 'rated') {
+      const avoidTerms = allAvoidTermsOf(alerts);
+      const cleanJob = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
+      const cleanFit = alerts.length > 0 ? sanitizeFitForResume(fit, avoidTerms) : fit;
+      return yield* writtenLines(
+        { title: cleanJob.title, company: cleanJob.company },
+        cleanFit,
+        bank,
+        profile,
+        avoidTerms,
+      );
+    }
+    return failedOutcome('unreadable');
+  });
+}
 
 /**
  * Writes a job or general resume, or checks the owner's reworded lines when
  * the resume is not writing. The model is asked only when it is connected
  * and the bank holds a fact. A failed run keeps the lines of the last good
- * one, so a rewrite never wipes a resume the owner edited. A bank or profile
- * that changed during the run fails the run rather than commit lines from an
- * older one.
+ * one, so a rewrite never wipes a resume the owner edited. A bank, fit, or
+ * listing guard that changed during the run fails cleanly without overwriting lines.
  */
-export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
+export const writeResumes = defineJob(writeResumeJob, ({ jobId, allowFlagged }, context) =>
   Effect.gen(function* () {
     const { organizationId } = context;
     if (organizationId === null) {
@@ -230,65 +268,76 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId }, context) =>
       return;
     }
     const fit = general ? null : yield* findFit(db, organizationId, jobId);
+    const alerts = job ? unboundedJobFitAlerts(job, fit) : [];
+    const startGuard = job ? resumeGuardSnapshotOf(job, fit) : null;
+    const expectedListing = job
+      ? { title: job.title, company: job.company, posting: job.posting }
+      : undefined;
     const model = yield* Model;
     const { bank, profile } = yield* resumeSourcesOf(db, organizationId, jobId);
-    let problem: FitProblem = '';
-    let lines: ReadonlyArray<ResumeLine> = [];
-    if (!model.connected) {
-      problem = 'not-connected';
-    } else if (!bank.facts.some((fact) => fact.text.trim() !== '')) {
-      problem = 'empty-bank';
-    } else if (general) {
-      ({ problem, lines } = yield* writtenLines(null, null, bank, profile));
-    } else if (job && fit?.state === 'rated') {
-      ({ problem, lines } = yield* writtenLines(job, fit, bank, profile));
-    } else {
-      problem = 'unreadable';
-    }
-    const version = versionOf(bank, profile);
-    yield* commitAsSystem(organizationId, `resume:${context.jobId}:end`, (tx) =>
-      Effect.gen(function* () {
-        const current = yield* findResume(tx, organizationId, jobId);
-        if (!current || (!general && !(yield* findJob(tx, organizationId, jobId)))) {
-          return [];
-        }
-        const latest = yield* resumeSourcesOf(tx, organizationId, jobId);
-        const changed = version !== versionOf(latest.bank, latest.profile);
-        const failed = problem !== '' || changed;
-        return [
-          resumeChange(
-            yield* saveResume(tx, {
-              ...current,
-              state: failed ? 'failed' : 'ready',
-              problem: failed ? problem || 'unreadable' : '',
-              lines: failed ? current.lines : lines,
-              bankVersion: failed
-                ? current.bankVersion
-                : bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
-              updatedAt: new Date(yield* Clock.currentTimeMillis),
-            }),
-          ),
-        ];
-      }),
+    const { problem, lines } = yield* draftWriteOutcome(
+      model.connected,
+      bank,
+      profile,
+      general,
+      job,
+      fit,
+      alerts,
+      startGuard,
+      allowFlagged === true,
     );
+    yield* commitWriteResult(organizationId, jobId, `resume:${context.jobId}:end`, {
+      problem,
+      lines,
+      bank,
+      version: versionOf(bank, profile),
+      startGuard,
+      expectedListing,
+      allowFlagged: allowFlagged === true,
+    });
   }),
 );
 
 /** Asks for a run of the resume after the commit: a write when it is writing, else the check of the owner's lines. */
-export function queueRun(db: DrizzleDatabase, organizationId: string, id: string, key: string) {
+export function queueRun(
+  db: DrizzleDatabase,
+  organizationId: string,
+  id: string,
+  key: string,
+  allowFlagged = false,
+) {
   return Effect.gen(function* () {
     const outbox = yield* Outbox;
-    yield* outbox.enqueue(db, writeResumes, { jobId: id }, { id: key, organizationId });
+    const payload = { jobId: id, ...(allowFlagged ? { allowFlagged: true } : {}) };
+    yield* outbox.enqueue(db, writeResumes, payload, { id: key, organizationId });
   });
 }
 
+const canQueueJob = (
+  db: DrizzleDatabase,
+  organizationId: string,
+  id: string,
+  auto: boolean,
+  allowFlagged: boolean,
+) =>
+  id === generalResumeId
+    ? Effect.succeed(true)
+    : Effect.gen(function* () {
+        const fit = yield* findFit(db, organizationId, id);
+        const job = yield* findJob(db, organizationId, id);
+        if (!job || fit?.state !== 'rated') {
+          return false;
+        }
+        return (
+          !(auto && (fit.stops ?? []).length > 0) &&
+          !(hasJobAlerts(job, fit) && (auto || !allowFlagged))
+        );
+      });
+
 /**
  * Marks the general resume or the resume of a rated job as writing and asks for the run after the
- * commit. A run that is writing already is not started twice, unless it has
- * written for longer than `resumeLimits.stoppedAfterMs` and so has stopped.
- * `auto` is a run the server starts by itself, on a save or a new rating: it
- * starts only when the job has no resume lines yet, so it never replaces a
- * resume. Only the owner's "Write resume again" does.
+ * commit. Flagged listings NEVER auto-generate, and hard-stopped jobs NEVER auto-generate when saved.
+ * Manual writes on flagged listings require `allowFlagged`.
  */
 export function queueResume(
   db: DrizzleDatabase,
@@ -296,9 +345,10 @@ export function queueResume(
   id: string,
   key: string,
   auto: boolean,
+  allowFlagged = false,
 ) {
   return Effect.gen(function* () {
-    if (id !== generalResumeId && (yield* findFit(db, organizationId, id))?.state !== 'rated') {
+    if (!(yield* canQueueJob(db, organizationId, id, auto, allowFlagged))) {
       return [];
     }
     const current = yield* findResume(db, organizationId, id);
@@ -309,7 +359,7 @@ export function queueResume(
     if (running || (auto && (current?.lines.length ?? 0) > 0)) {
       return [];
     }
-    yield* queueRun(db, organizationId, id, key);
+    yield* queueRun(db, organizationId, id, key, allowFlagged);
     return [
       resumeChange(
         yield* saveResume(db, {

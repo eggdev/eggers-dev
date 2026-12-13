@@ -4,20 +4,30 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { noChecks } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
 import type { FitStop } from '@repo/jobs/contract/hard-stops';
-import { fitStatusId } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import {
+  allAvoidTermsOf,
+  scrubListingWithAlerts,
+  unboundedJobFitAlerts,
+} from '@repo/jobs/contract/prompt-guard';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { resolveRequestedFit } from '@repo/jobs/jobs/fit-ownership';
+import type { RateRequest } from '@repo/jobs/jobs/fit-ownership';
+import {
+  claimAutoRating,
+  commitFitOutcome,
+  commitJobAlerts,
+  isAllInjectionPosting,
+  releaseAutoProblem,
+  writeFitStatus,
+} from '@repo/jobs/jobs/job-alerts';
+import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import {
-  findFit,
-  findFitStatus,
-  fitChange,
-  fitStatusChange,
   organizationsWithJobs,
   ratingsSince,
-  saveFit,
-  saveFitStatus,
   storedChecks,
   unratedFoundJobs,
 } from '@repo/jobs/repo/fits';
@@ -33,11 +43,11 @@ import {
 } from '@repo/jobs/service/fit-technologies';
 import { hardStopsOf } from '@repo/jobs/service/hard-stops';
 import { studioGapsOf } from '@repo/jobs/service/level';
+import { sanitizeCheckedFit, verifiedModelAlerts } from '@repo/jobs/service/prompt-guard';
 import { postingSectionsOf } from '@repo/jobs/service/qualifications';
 import { Model } from '@repo/model/service/model';
 import { Database } from '@repo/sync/service/database';
 import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
-import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Clock, Effect } from 'effect';
 
 /** The most jobs that one pull rates by itself. */
@@ -92,22 +102,7 @@ function levelLineOf(studio: ReturnType<typeof studioGapsOf>): string {
   return gap ? gap.text : 'the posting or the bank names no level to compare.';
 }
 
-/** Writes whether the model is connected, when the stored status says otherwise. */
-function writeStatus(organizationId: string, connected: boolean, key: string) {
-  return commitAsSystem(organizationId, key, (tx) =>
-    Effect.gen(function* () {
-      const current = yield* findFitStatus(tx, organizationId);
-      if (current?.connected === connected) {
-        return [];
-      }
-      const row = { id: fitStatusId, organizationId, connected, checkedAt: yield* now };
-      return [fitStatusChange(yield* saveFitStatus(tx, row))];
-    }),
-  );
-}
-
 type Outcome =
-  | { readonly state: 'rating' }
   | { readonly state: 'failed'; readonly problem: Exclude<FitProblem, ''> }
   | { readonly state: 'rated'; readonly fit: CheckedFit; readonly bankVersion: string }
   | {
@@ -144,36 +139,33 @@ function finishedRow(
   return { ...base, ...storedChecks(outcome.fit), ...done };
 }
 
-/**
- * Writes the state of one rating. A job that the owner deleted meanwhile
- * gets no rating. A failed rating keeps the result of the last one, which
- * the screen does not show while the rating has failed.
- */
-function writeFit(organizationId: string, jobId: string, key: string, outcome: Outcome) {
-  return commitAsSystem(organizationId, key, (tx) =>
-    Effect.gen(function* () {
-      if (!(yield* findJob(tx, organizationId, jobId))) {
-        return [];
-      }
-      const at = yield* now;
-      const base =
-        (yield* findFit(tx, organizationId, jobId)) ?? blankFit(organizationId, jobId, at);
-      const row: FitRow =
-        outcome.state === 'rated' || outcome.state === 'stopped'
-          ? finishedRow(base, outcome, at)
-          : {
-              ...base,
-              state: outcome.state,
-              problem: outcome.state === 'failed' ? outcome.problem : '',
-            };
-      const change = fitChange(yield* saveFit(tx, row));
-      const job = yield* findJob(tx, organizationId, jobId);
-      const resume =
-        outcome.state === 'rated' && job?.stage === 'Saved'
-          ? yield* queueResume(tx, organizationId, jobId, `${key}:resume`, true)
-          : [];
-      return [change, ...resume];
-    }),
+function writeFit(
+  organizationId: string,
+  jobId: string,
+  key: string,
+  asked: boolean,
+  outcome: Outcome,
+  alerts: ReadonlyArray<PromptAlert> = [],
+  expectedListing?: ListingSnapshot,
+  expectedRequestedAt?: number,
+) {
+  return commitFitOutcome(
+    organizationId,
+    jobId,
+    key,
+    asked,
+    (base, at) =>
+      outcome.state === 'failed'
+        ? { ...base, state: 'failed', problem: outcome.problem }
+        : finishedRow(base, outcome, at),
+    alerts,
+    expectedListing,
+    expectedRequestedAt,
+    blankFit,
+    (tx, savedJob) =>
+      outcome.state === 'rated' && savedJob.stage === 'Saved' && savedJob.promptAlerts.length === 0
+        ? queueResume(tx, organizationId, jobId, `${key}:resume`, true)
+        : Effect.succeed([]),
   );
 }
 
@@ -191,7 +183,13 @@ function writeFit(organizationId: string, jobId: string, key: string, outcome: O
  * the outbox does not run the call again: the SDK has retried already. Each
  * commit is keyed by `key`, so a job that runs again commits each step once.
  */
-function rateOne(organizationId: string, jobId: string, asked: boolean, key: string) {
+function rateOne(
+  organizationId: string,
+  jobId: string,
+  asked: boolean,
+  key: string,
+  request?: RateRequest,
+) {
   return Effect.gen(function* () {
     const db = yield* Database;
     const model = yield* Model;
@@ -199,46 +197,86 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
     if (!job) {
       return;
     }
-    yield* writeStatus(organizationId, model.connected, `${key}:status`);
+    const ownership = yield* resolveRequestedFit(db, organizationId, jobId, key, asked, request);
+    if (!ownership.active) {
+      return;
+    }
+    let { expectedRequestedAt } = ownership;
+    yield* writeFitStatus(organizationId, model.connected, `${key}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
-    const stops = hardStopsOf(job, preferences);
+    const preAlerts = unboundedJobFitAlerts(job);
+    const expectedListing = { title: job.title, company: job.company, posting: job.posting };
+    const scrubbedJob = { ...job, ...scrubListingWithAlerts(job, preAlerts) };
+    const finish = (outcome: Outcome, alerts: ReadonlyArray<PromptAlert> = []) =>
+      writeFit(
+        organizationId,
+        jobId,
+        `${key}:end`,
+        asked,
+        outcome,
+        alerts,
+        expectedListing,
+        expectedRequestedAt,
+      );
+    if (isAllInjectionPosting(job)) {
+      yield* finish({ state: 'failed', problem: 'refused' });
+      return;
+    }
+    const stops = hardStopsOf(scrubbedJob, preferences);
     if (stops.length > 0) {
-      yield* writeFit(organizationId, jobId, `${key}:end`, {
-        state: 'stopped',
-        stops,
-        bankVersion,
-      });
+      yield* finish({ state: 'stopped', stops, bankVersion });
       return;
     }
     const prompt = bankPromptOf(bank, preferences);
     let problem: Exclude<FitProblem, ''> | undefined;
-    if (!model.connected) {
+    if (job.posting.trim() === '') {
+      problem = 'no-posting';
+    } else if (!model.connected) {
       problem = 'not-connected';
     } else if (prompt.factIdOf.size === 0) {
       problem = 'empty-bank';
-    } else if (job.posting.trim() === '') {
-      problem = 'no-posting';
     }
     if (problem) {
       if (asked) {
-        yield* writeFit(organizationId, jobId, `${key}:end`, { state: 'failed', problem });
+        yield* finish({ state: 'failed', problem });
+      } else if (expectedRequestedAt === undefined) {
+        yield* commitJobAlerts(organizationId, jobId, [], `${key}:alerts`, expectedListing);
+      } else {
+        yield* releaseAutoProblem(
+          organizationId,
+          jobId,
+          `${key}:end`,
+          expectedListing,
+          expectedRequestedAt,
+        );
       }
       return;
     }
-    if (!asked) {
-      yield* writeFit(organizationId, jobId, `${key}:start`, { state: 'rating' });
+    if (expectedRequestedAt === undefined) {
+      const claim = yield* claimAutoRating(
+        organizationId,
+        jobId,
+        key,
+        asked,
+        expectedListing,
+        blankFit,
+      );
+      if (!claim.claimed) {
+        return;
+      }
+      expectedRequestedAt = claim.requestedAt;
     }
-    const texts = postingTextsOf(job);
+    const texts = postingTextsOf(scrubbedJob);
     const technologies = technologyMatchOf(findTechnologies(texts), bank);
-    const sections = postingSectionsOf(job.posting);
-    const studio = studioGapsOf(job, bank.roles, yield* now);
+    const sections = postingSectionsOf(scrubbedJob.posting);
+    const studio = studioGapsOf(scrubbedJob, bank.roles, yield* now);
     const answer = yield* model
       .ask({
         instructions: fitInstructions,
         context: prompt.context,
-        question: postingPromptOf(job, {
+        question: postingPromptOf(scrubbedJob, {
           technologies,
           sections,
           level: levelLineOf(studio),
@@ -249,29 +287,41 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
         effort: 'medium',
       })
       .pipe(Effect.result);
+    const modelAlerts =
+      answer._tag === 'Success'
+        ? verifiedModelAlerts(answer.success.output.promptAlerts, scrubbedJob, job)
+        : [];
+    const avoidTerms = allAvoidTermsOf([...preAlerts, ...modelAlerts]);
     const outcome: Outcome =
       answer._tag === 'Failure'
         ? { state: 'failed', problem: fitProblemOf(answer.failure.problem) }
         : {
             state: 'rated',
-            fit: checkedFit(
-              answer.success.output,
-              prompt,
-              job.posting,
-              fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
-              { sections, texts, level: studio.level, gaps: studio.gaps },
+            fit: sanitizeCheckedFit(
+              checkedFit(
+                answer.success.output,
+                prompt,
+                scrubbedJob.posting,
+                fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
+                { sections, texts, level: studio.level, gaps: studio.gaps },
+              ),
+              avoidTerms,
             ),
             bankVersion,
           };
-    yield* writeFit(organizationId, jobId, `${key}:end`, outcome);
+    yield* finish(outcome, modelAlerts);
   });
 }
 
 /** Rates one job: the owner asked for it, or the owner added the job by hand. */
-export const rateJobs = defineJob(rateJobJob, ({ jobId, asked }, context) =>
+export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt }, context) =>
   context.organizationId === null
     ? Effect.void
-    : rateOne(context.organizationId, jobId, asked, `jobs/fit:${context.jobId}`),
+    : rateOne(context.organizationId, jobId, asked, `jobs/fit:${context.jobId}`, {
+        requestedAt: requestedAt ?? undefined,
+        createdAt: context.createdAt,
+        outboxJobId: context.jobId,
+      }),
 );
 
 /**
@@ -287,17 +337,21 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     }
     const db = yield* Database;
     const model = yield* Model;
-    yield* writeStatus(organizationId, model.connected, `jobs/fit:${context.jobId}:status`);
+    yield* writeFitStatus(organizationId, model.connected, `jobs/fit:${context.jobId}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
-    if (!model.connected || !bank.facts.some((fact) => fact.text.trim() !== '')) {
-      return;
-    }
+    const offline = !model.connected || !bank.facts.some((fact) => fact.text.trim() !== '');
     const lately = yield* ratingsSince(db, organizationId, new Date((yield* now).getTime() - day));
-    const room = Math.min(ratedPerPull, ratedPerDay - lately);
+    const room = offline ? ratedPerPull : Math.min(ratedPerPull, ratedPerDay - lately);
     if (room <= 0) {
       return;
     }
-    const ids = yield* unratedFoundJobs(db, organizationId, new Date(since), room);
+    const ids = yield* unratedFoundJobs(
+      db,
+      organizationId,
+      new Date(since),
+      room,
+      offline ? isAllInjectionPosting : undefined,
+    );
     yield* Effect.forEach(
       ids,
       (id) => rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`),
@@ -311,7 +365,7 @@ export const checkModel = defineJob(checkModelJob, (_payload, context) =>
   Effect.gen(function* () {
     const model = yield* Model;
     for (const organizationId of yield* organizationsWithJobs(yield* Database)) {
-      yield* writeStatus(organizationId, model.connected, `${context.jobId}:${organizationId}`);
+      yield* writeFitStatus(organizationId, model.connected, `${context.jobId}:${organizationId}`);
     }
   }),
 );

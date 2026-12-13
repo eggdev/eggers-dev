@@ -18,6 +18,7 @@ import type { Stage } from '@repo/jobs/contract/applications';
 import { problemSentences } from '@repo/jobs/contract/boards';
 import { setStage } from '@repo/jobs/contract/jobs';
 import type { Fit, Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { sourceLabels } from '@repo/jobs/contract/sources';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { View } from 'react-native';
@@ -212,6 +213,7 @@ export function JobListRow({
   const when = ageLabel(job, now);
   const label = sourceLabelOf(job);
   const marks = marksOf(job, now);
+  const flagged = hasJobAlerts(job, fit);
   return (
     <Link href={studioPaths.job(job.id)}>
       <ListLink
@@ -227,7 +229,12 @@ export function JobListRow({
           >
             {title || (reading ? 'Reading the posting…' : 'Untitled job')}
           </Text>
-          <View className="flex-row items-center gap-2 desktop:w-96 desktop:justify-end">
+          <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5 desktop:w-96 desktop:flex-nowrap desktop:justify-end">
+            {flagged ? (
+              <Text variant="caption" tone="danger" className="shrink-0 font-medium">
+                Prompt alert
+              </Text>
+            ) : null}
             {due ? (
               <Text variant="caption" tone="danger" className="shrink-0 font-medium">
                 Follow-up due

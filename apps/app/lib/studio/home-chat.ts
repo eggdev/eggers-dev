@@ -20,9 +20,17 @@ import {
   subscribeChatStatus,
   subscribeModelSpendAt,
 } from '@/lib/studio/ask-studio-chat';
-import { detailsOf, jobsOf, linkOf, newJobsReply, postingJob } from '@/lib/studio/home-jobs';
+import {
+  blockedChatPaste,
+  detailsOf,
+  jobsOf,
+  linkOf,
+  newJobsReply,
+  postingJob,
+  promptAlertJobsOf,
+} from '@/lib/studio/home-jobs';
 import { modelRunsOf, spendViewOf } from '@/lib/studio/model-spend';
-import { roleLabelOf, roleNamed, whereOf } from '@/lib/studio/role-named';
+import { resolveProjectRole, whereOf } from '@/lib/studio/role-named';
 
 /**
  * The Home chat. A message goes to the model on the server, which answers
@@ -104,7 +112,13 @@ export function turnsOf(messages: ReadonlyArray<ChatMessage>): StudioMessage['tu
   const turns: Array<{ said: string; answer: string }> = [];
   for (const [index, message] of messages.entries()) {
     const reply = messages[index + 1];
-    if (message.from === 'you' && reply?.from === 'app' && reply.state === undefined) {
+    if (
+      message.from === 'you' &&
+      !message.isJobEntry &&
+      blockedChatPaste(message.text) === null &&
+      reply?.from === 'app' &&
+      reply.state === undefined
+    ) {
       turns.push({
         said: message.text.slice(0, studioChatLimits.message),
         answer: [reply.text, ...(reply.points ?? [])].join('\n').slice(0, studioChatLimits.message),
@@ -286,20 +300,21 @@ export function useHomeChat(): Studio {
         place: '',
         posting: text.slice(0, jobsLimits.posting),
       });
-    const points = [
-      ...applyAnswer(answer, { add: addOneFact, fix: fixFact }),
-      ...(answer.job
-        ? [
-            posted
-              ? `Added the job ${answer.job.title || 'with no title'} at ${answer.job.company || 'an unnamed company'} to Jobs, at Found.`
-              : `Could not add the job ${answer.job.title}. Use the form in Jobs.`,
-          ]
-        : []),
-    ];
-    setMessages((list) => [
-      ...list.slice(0, -1),
-      { id: list.length - 1, from: 'app', text: answer.reply, points },
-    ]);
+    const points = answer.job
+      ? [
+          posted
+            ? `Added the job ${answer.job.title || 'with no title'} at ${answer.job.company || 'an unnamed company'} to Jobs, at Found.`
+            : `Could not add the job ${answer.job.title}. Use the form in Jobs.`,
+        ]
+      : applyAnswer(answer, { add: addOneFact, fix: fixFact });
+    setMessages((list) => {
+      const prev = list.at(-2);
+      const tagged =
+        answer.job && prev?.from === 'you'
+          ? [...list.slice(0, -2), { ...prev, isJobEntry: true }]
+          : list.slice(0, -1);
+      return [...tagged, { id: list.length - 1, from: 'app', text: answer.reply, points }];
+    });
   };
 
   const say = (said: string) => {
@@ -316,29 +331,23 @@ export function useHomeChat(): Studio {
     }
     setDraft('');
     const earlier = messages;
-    post({ from: 'you', text });
+    const linked = linkOf(text, jobs);
+    const blockedPaste = flow.kind === 'talk' && linked === null ? blockedChatPaste(text) : null;
+    const isJobEntry = flow.kind === 'job' || linked !== null || blockedPaste !== null;
+    post({ from: 'you', text, ...(isJobEntry ? { isJobEntry: true } : {}) });
     if (flow.kind !== 'talk' && stopWords.has(text.toLowerCase())) {
       setFlow(talk);
       reply({ text: 'Stopped. Nothing was saved.' });
       return;
     }
     if (flow.kind === 'project-role') {
-      const role = roleNamed(bank, text);
-      if (role && 'ambiguous' in role) {
-        reply({
-          text: `More than one role has that name: ${role.ambiguous.map(roleLabelOf).join(' and ')}. Say "job" or "side project" with the name.`,
-        });
+      const picked = resolveProjectRole(bank, text);
+      if ('question' in picked) {
+        reply({ text: picked.question });
         return;
       }
-      if (role === undefined) {
-        const employers = bank.roles.map((node) => node.role.employer.trim()).filter(Boolean);
-        reply({
-          text: `No role matches "${text}". Name the employer of one of your roles${employers.length > 0 ? `, such as ${employers.slice(0, 3).join(', ')}` : ''}, or say "none".`,
-        });
-        return;
-      }
-      setFlow({ kind: 'project', role, step: 'name', answers: {} });
-      reply({ text: `It goes ${whereOf(role)}. ${questionOf.name}` });
+      setFlow({ kind: 'project', role: picked.role, step: 'name', answers: {} });
+      reply({ text: `It goes ${whereOf(picked.role)}. ${questionOf.name}` });
       return;
     }
     if (flow.kind === 'project') {
@@ -347,6 +356,10 @@ export function useHomeChat(): Studio {
     }
     if (flow.kind === 'job') {
       jobFrom(flow, text);
+      return;
+    }
+    if (blockedPaste) {
+      reply(blockedPaste);
       return;
     }
     if (linkJob(text)) {
@@ -370,8 +383,11 @@ export function useHomeChat(): Studio {
     }
   };
 
+  const promptAlertJobs = promptAlertJobsOf(jobs, fits);
+
   return {
     chat: connected === true ? { messages, draft, setDraft, say, act, acts, busy } : null,
     modelSpend: spendViewOf(spent),
+    promptAlertJobs,
   };
 }

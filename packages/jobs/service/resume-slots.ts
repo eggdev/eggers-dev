@@ -84,11 +84,17 @@ export function slotQuestionOf(
   profile: ResumeProfile,
   vocabulary: ReadonlyArray<string>,
   slots: ReadonlyArray<SlotPrompt>,
+  avoidTerms: ReadonlyArray<string> = [],
 ): string {
   return [
     ...(job
       ? [`The job: ${oneLine(job.title)} at ${oneLine(job.company)}.`]
       : ['General resume: show the full public career arc.', ...profileLinesOf(profile)]),
+    ...(avoidTerms.length > 0
+      ? [
+          `Do not use these trap words or phrases from the listing: ${avoidTerms.map(oneLine).join(', ')}.`,
+        ]
+      : []),
     `Write one bullet for each of the ${String(slots.length)} slots.`,
     ...slots.map(({ slot, role, project, refusal }) => {
       const words = wordsOf(slot, vocabulary);
@@ -258,10 +264,12 @@ export type SummaryPrompt = {
   readonly credentials: ReadonlyArray<string>;
   readonly bullets: ReadonlyArray<ResumeLine>;
   readonly sideBullets?: ReadonlySet<number>;
+  readonly avoidTerms?: ReadonlyArray<string>;
   readonly refusals?: ReadonlyArray<{ readonly text: string; readonly reason: string }>;
 };
 
 export function summaryQuestionOf(prompt: SummaryPrompt): string {
+  const avoidTerms = prompt.avoidTerms ?? [];
   return [
     ...(prompt.job
       ? [
@@ -269,6 +277,11 @@ export function summaryQuestionOf(prompt: SummaryPrompt): string {
           `Fit rating (data): ${prompt.rating}`,
         ]
       : ['General resume: summarize the full public career arc.']),
+    ...(avoidTerms.length > 0
+      ? [
+          `Do not use these trap words or phrases from the listing: ${avoidTerms.map(oneLine).join(', ')}.`,
+        ]
+      : []),
     ...profileLinesOf(prompt),
     'Work history, newest first:',
     ...prompt.roles.map((role) => `- ${oneLine(role)}`),

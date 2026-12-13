@@ -12,6 +12,8 @@ export type ChatMessage = {
   readonly id: number;
   readonly from: 'you' | 'app';
   readonly text: string;
+  /** True when the message entered a third-party job listing (never replayed as owner words). */
+  readonly isJobEntry?: boolean;
   /** What the reply did or found, one line each, such as each fact that it added. */
   readonly points?: ReadonlyArray<string>;
   /** `waiting` while the reply is on its way. `failed` when it says why none came. */
@@ -36,11 +38,20 @@ export type StudioChat = {
   readonly busy: boolean;
 };
 
+export type PromptAlertJobSummary = {
+  readonly id: string;
+  readonly title: string;
+  readonly company: string;
+  readonly count: number;
+};
+
 export type Studio = {
   /** The Home chat, or null while the studio chat is not connected. */
   readonly chat: StudioChat | null;
   /** This month's model spend, or null until the server says. */
   readonly modelSpend: ModelSpendView | null;
+  /** Active jobs with prompt-injection alerts, reported directly to the owner on Home. */
+  readonly promptAlertJobs?: ReadonlyArray<PromptAlertJobSummary>;
 };
 
 /** This month's model spend as the studio shows it. */

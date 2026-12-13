@@ -3,6 +3,7 @@ import type { Board } from '@repo/jobs/contract/boards';
 import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { dismissedAmong } from '@repo/jobs/repo/dismissed';
 import {
   jobChange,
@@ -152,7 +153,19 @@ function writePostings(
         const companyId = follows ? company.id : job.companyId;
         const name = follows ? company.name : job.company;
         const source = follows ? 'pull' : job.source;
-        if (changes(job, fields, companyId) || name !== job.company || source !== job.source) {
+        const promptAlerts = reconcilePromptAlerts(
+          job.promptAlerts,
+          { company: name, title: fields.title, posting: fields.posting },
+          posting.stealthAlerts ?? [],
+          job.posting !== fields.posting,
+        );
+        const alertsChanged = JSON.stringify(job.promptAlerts) !== JSON.stringify(promptAlerts);
+        if (
+          changes(job, fields, companyId) ||
+          name !== job.company ||
+          source !== job.source ||
+          alertsChanged
+        ) {
           const row = {
             ...job,
             ...fields,
@@ -160,6 +173,7 @@ function writePostings(
             companyId,
             source,
             listed: true,
+            promptAlerts: [...promptAlerts],
             updatedAt: at,
           };
           written.push(jobChange(yield* saveJob(db, row)));
@@ -169,6 +183,11 @@ function writePostings(
         !dismissed.has(key) &&
         !index.holds({ company: company.name, title: posting.title, postingKey: key })
       ) {
+        const promptAlerts = reconcilePromptAlerts(
+          [],
+          { company: company.name, title: fields.title, posting: fields.posting },
+          posting.stealthAlerts ?? [],
+        );
         const row: JobRow = {
           ...unappliedJob,
           id: `pull:${key}`,
@@ -182,6 +201,7 @@ function writePostings(
           listed: true,
           readState: 'done',
           readProblem: '',
+          promptAlerts: [...promptAlerts],
           foundAt: at,
           updatedAt: at,
         };

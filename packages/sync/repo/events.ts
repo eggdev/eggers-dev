@@ -39,6 +39,81 @@ export function findTransaction(
     .pipe(Effect.map((rows) => rows[0]?.syncId));
 }
 
+const emptyChanges: ReadonlyArray<Change> = [];
+
+/** Returns whether `transactionId` has committed and its stored changes when still in `sync_events`. */
+export function findTransactionChanges(
+  db: DrizzleDatabase,
+  organizationId: string,
+  transactionId: string,
+) {
+  return Effect.gen(function* () {
+    const [event] = yield* db
+      .select({ changes: syncEvents.changes })
+      .from(syncEvents)
+      .where(
+        and(
+          eq(syncEvents.organizationId, organizationId),
+          eq(syncEvents.transactionId, transactionId),
+        ),
+      );
+    if (event) {
+      return { committed: true as const, changes: event.changes };
+    }
+    const trimmed = yield* findTransaction(db, organizationId, transactionId);
+    return trimmed === undefined
+      ? { committed: false as const, changes: emptyChanges }
+      : { committed: true as const, changes: emptyChanges };
+  });
+}
+
+/** Returns the latest live record's stored data and committing transaction ID, surviving log trims. */
+export function findRecordCommit(
+  db: DrizzleDatabase,
+  organizationId: string,
+  model: string,
+  recordId: string,
+) {
+  return Effect.gen(function* () {
+    const [record] = yield* db
+      .select({
+        syncId: syncRecords.syncId,
+        data: syncRecords.data,
+        deleted: syncRecords.deleted,
+      })
+      .from(syncRecords)
+      .where(
+        and(
+          eq(syncRecords.organizationId, organizationId),
+          eq(syncRecords.model, model),
+          eq(syncRecords.recordId, recordId),
+        ),
+      );
+    if (!record || record.deleted) {
+      return;
+    }
+    const [live] = yield* db
+      .select({ transactionId: syncEvents.transactionId })
+      .from(syncEvents)
+      .where(
+        and(eq(syncEvents.organizationId, organizationId), eq(syncEvents.syncId, record.syncId)),
+      );
+    if (live) {
+      return { transactionId: live.transactionId ?? undefined, data: record.data };
+    }
+    const [trimmed] = yield* db
+      .select({ transactionId: syncTransactions.transactionId })
+      .from(syncTransactions)
+      .where(
+        and(
+          eq(syncTransactions.organizationId, organizationId),
+          eq(syncTransactions.syncId, record.syncId),
+        ),
+      );
+    return { transactionId: trimmed?.transactionId, data: record.data };
+  });
+}
+
 /** One key for each record of an organization. */
 const recordKey = (change: { readonly model: string; readonly id: string }) =>
   `${change.model}\u0000${change.id}`;

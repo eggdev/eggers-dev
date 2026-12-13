@@ -5,6 +5,7 @@ import {
   qualificationKinds,
 } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits, recommendations } from '@repo/jobs/contract/jobs';
+import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
 import { Schema } from 'effect';
 
 /**
@@ -28,6 +29,7 @@ export const fitAnswerSchema = {
     'duties',
     'skills',
     'technologies',
+    'promptAlerts',
   ],
   properties: {
     score: { type: 'integer', enum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
@@ -105,6 +107,20 @@ export const fitAnswerSchema = {
       items: { type: 'string' },
       maxItems: jobsLimits.fitTechnologies,
     },
+    promptAlerts: {
+      type: 'array',
+      maxItems: promptAlertLimits.alerts,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['quote', 'reason', 'avoidTerms'],
+        properties: {
+          quote: { type: 'string' },
+          reason: { type: 'string' },
+          avoidTerms: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
   },
 } as const;
 
@@ -150,6 +166,15 @@ const FitAnswer = Schema.Struct({
     ),
   ),
   technologies: Schema.optionalKey(Schema.Array(Schema.String)),
+  promptAlerts: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        quote: Schema.String,
+        reason: Schema.String,
+        avoidTerms: Schema.Array(Schema.String),
+      }),
+    ),
+  ),
 });
 export type FitAnswer = typeof FitAnswer.Type;
 

@@ -1,5 +1,6 @@
 import type { Stage } from '@repo/jobs/contract/applications';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 
 /**
  * The filters, the order and the search of the Jobs list, on this device.
@@ -9,7 +10,12 @@ import type { Fit, Job } from '@repo/jobs/contract/jobs';
  * the bank.
  */
 
-export type JobFilter = { readonly id: string; readonly label: string; readonly stage?: Stage };
+export type JobFilter = {
+  readonly id: string;
+  readonly label: string;
+  readonly stage?: Stage;
+  readonly flagged?: boolean;
+};
 
 export const jobFilters: ReadonlyArray<JobFilter> = [
   { id: 'all', label: 'All' },
@@ -17,6 +23,7 @@ export const jobFilters: ReadonlyArray<JobFilter> = [
   { id: 'saved', label: 'Saved', stage: 'Saved' },
   { id: 'applied', label: 'Applied', stage: 'Applied' },
   { id: 'interviewing', label: 'Interviewing', stage: 'Interviewing' },
+  { id: 'flagged', label: 'Flagged', flagged: true },
   { id: 'closed', label: 'Closed', stage: 'Closed' },
 ];
 
@@ -26,14 +33,23 @@ export function filterOf(id: string | undefined): JobFilter {
 }
 
 /** Whether a filter keeps a job. */
-function keeps(filter: JobFilter, job: Job): boolean {
+function keeps(filter: JobFilter, job: Job, fit?: Fit): boolean {
+  if (filter.flagged) {
+    return hasJobAlerts(job, fit);
+  }
   return filter.stage ? job.stage === filter.stage : job.stage !== 'Closed';
 }
 
 /** How many jobs each filter keeps, by its ID. */
-export function countsOf(jobs: ReadonlyArray<Job>): Record<string, number> {
+export function countsOf(
+  jobs: ReadonlyArray<Job>,
+  fits?: ReadonlyMap<string, Fit>,
+): Record<string, number> {
   return Object.fromEntries(
-    jobFilters.map((filter) => [filter.id, jobs.filter((job) => keeps(filter, job)).length]),
+    jobFilters.map((filter) => [
+      filter.id,
+      jobs.filter((job) => keeps(filter, job, fits?.get(job.id))).length,
+    ]),
   );
 }
 
@@ -47,9 +63,10 @@ export function shownJobs(
   jobs: ReadonlyArray<Job>,
   filter: JobFilter,
   words: ReadonlyArray<string>,
+  fits?: ReadonlyMap<string, Fit>,
 ): ReadonlyArray<Job> {
   return jobs.filter((job) => {
-    if (!keeps(filter, job)) {
+    if (!keeps(filter, job, fits?.get(job.id))) {
       return false;
     }
     const text = `${job.company} ${job.title} ${job.place}`.toLowerCase();

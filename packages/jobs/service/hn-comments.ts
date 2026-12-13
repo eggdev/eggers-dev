@@ -1,6 +1,8 @@
 import type { Workplace } from '@repo/jobs/contract/applications';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
-import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { extractHtmlWithStealth } from '@repo/jobs/service/html-stealth';
+import { decodeEntities, plainText } from '@repo/jobs/service/html-text';
 
 /**
  * A top-level comment of the Hacker News "Who is hiring?" thread, read as a
@@ -41,6 +43,8 @@ export type HnJob = {
   readonly head: string;
   /** The whole comment, as plain text. */
   readonly text: string;
+  /** Stealth HTML or Unicode prompt-injection alerts caught in the comment. */
+  readonly stealthAlerts?: ReadonlyArray<PromptAlert>;
 };
 
 const roleWords =
@@ -64,8 +68,7 @@ const line = (text: string, max: number) => plainText(text, max).replaceAll('\n'
 /** The first paragraph of a comment, as plain text: Hacker News starts each next one with `<p>`. */
 function headOf(html: string): string {
   const first = html.split(/<p>/iu)[0] ?? '';
-  // `textOf` drops every tag the way a posting's text does; the studio shows the result as text.
-  return line(textOf(first), 600);
+  return line(extractHtmlWithStealth(first, 600).text, 600);
 }
 
 /** The fields of a first line: split at `|`, else at a dash with spaces around it. */
@@ -159,7 +162,7 @@ export function hnJobOf(html: string): HnJob {
   const workplaces = all('workplace');
   const place = firstOf('place') || workplaces.find(namesPlace) || workplaces.find(isRemote) || '';
   const workplace = workplaces.map(workplaceOf).find(Boolean) ?? (isRemote(place) ? 'Remote' : '');
-  const text = textOf(html);
+  const { text, alerts: stealthAlerts } = extractHtmlWithStealth(html);
   const link = firstOf('link');
   return {
     company: line(first.replaceAll(/\s*\(yc[^)]*\)/giu, ''), jobsLimits.company),
@@ -175,6 +178,7 @@ export function hnJobOf(html: string): HnJob {
     email: emailLike.exec(text)?.[0] ?? '',
     head,
     text,
+    ...(stealthAlerts.length > 0 ? { stealthAlerts } : {}),
   };
 }
 

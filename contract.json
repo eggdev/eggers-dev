@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "4374122e73f784ea",
-  "since": "9a6e0d58465e3584",
+  "digest": "96cd8b7f2a839bd3",
+  "since": "4374122e73f784ea",
   "breaks": [],
   "records": [
     {
@@ -469,6 +469,49 @@
           "max": 20000
         },
         "postingKey": "string",
+        "promptAlerts": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "avoidTerms": {
+                  "kind": "optional",
+                  "of": {
+                    "kind": "list",
+                    "of": {
+                      "kind": "string",
+                      "min": 0,
+                      "max": 80
+                    }
+                  }
+                },
+                "kind": {
+                  "kind": "enum",
+                  "values": [
+                    "agent-directive",
+                    "canary-trap",
+                    "hidden-html",
+                    "hidden-unicode",
+                    "model-detected",
+                    "override-attempt"
+                  ]
+                },
+                "quote": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 300
+                },
+                "reason": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 200
+                }
+              }
+            }
+          }
+        },
         "readProblem": {
           "kind": "enum",
           "values": ["", "gone", "no-answer", "unreadable"]
@@ -2563,6 +2606,7 @@
       "name": "jobs/write-resume",
       "contract": "jobs",
       "input": {
+        "allowFlagged": "boolean?",
         "at": "now",
         "id": "string"
       },
@@ -2728,7 +2772,8 @@
       "contract": "jobs",
       "payload": {
         "asked": "boolean",
-        "jobId": "string"
+        "jobId": "string",
+        "requestedAt": "string?"
       }
     },
     {
@@ -2777,6 +2822,7 @@
       "name": "jobs/write-resume",
       "contract": "jobs",
       "payload": {
+        "allowFlagged": "boolean?",
         "jobId": "string"
       }
     }

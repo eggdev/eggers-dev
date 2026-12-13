@@ -1,13 +1,11 @@
 import { rateJob } from '@repo/jobs/contract/jobs';
+import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
 import { blankFit, rateJobs } from '@repo/jobs/jobs/rate-job';
 import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Outbox } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
-
-/** A rating that has run this long has stopped, and a new one may start. */
-const stoppedAfter = 5 * 60 * 1000;
 
 /**
  * Marks the rating of a job as running, and asks for it after this
@@ -24,7 +22,7 @@ export const rateJobServer = serverChange(rateJob, {
       }
       const now = yield* Clock.currentTimeMillis;
       const current = yield* findFit(db, organizationId, input.id);
-      if (current?.state === 'rating' && now - current.requestedAt.getTime() < stoppedAfter) {
+      if (current?.state === 'rating' && now - current.requestedAt.getTime() < ratingStoppedAfter) {
         return [];
       }
       const at = new Date(now);
@@ -35,7 +33,7 @@ export const rateJobServer = serverChange(rateJob, {
       yield* outbox.enqueue(
         db,
         rateJobs,
-        { jobId: input.id, asked: true },
+        { jobId: input.id, asked: true, requestedAt: at.toISOString() },
         { id: `jobs/rate:${organizationId}:${input.id}:${input.at}`, organizationId },
       );
       return [fitChange(yield* saveFit(db, row))];

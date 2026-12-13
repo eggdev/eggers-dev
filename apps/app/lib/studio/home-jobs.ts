@@ -1,8 +1,17 @@
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import { studioChatLimits } from '@repo/chat/contract/chat';
 import { boardOf, isWebAddress, providerNames } from '@repo/jobs/contract/boards';
+import { hasHiddenHtmlMarkup } from '@repo/jobs/contract/html-scan';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
+import {
+  allAvoidTermsOf,
+  scanListingForInjections,
+  scrubListingWithAlerts,
+  unboundedJobFitAlerts,
+} from '@repo/jobs/contract/prompt-guard';
+import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 
 /**
  * The jobs as the Home chat reads and adds them: what the model may know of
@@ -22,9 +31,11 @@ export function jobsOf(
     .slice(0, studioChatLimits.jobs)
     .map((job) => {
       const fit = fits.get(job.id);
+      const alerts = unboundedJobFitAlerts(job, fit);
+      const clean = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
       return {
-        title: job.title.slice(0, 300),
-        company: job.company.slice(0, 200),
+        title: clean.title.slice(0, 300),
+        company: clean.company.slice(0, 200),
         stage: job.stage,
         score: fit?.state === 'rated' ? fit.score : -1,
       };
@@ -33,7 +44,9 @@ export function jobsOf(
 
 /** A line about one job: its title, its company and its fit. */
 function jobLine(job: Job, fit: Fit | undefined): string {
-  const name = `${job.title.trim() || 'Untitled'} at ${job.company.trim() || 'an unnamed company'}`;
+  const alerts = unboundedJobFitAlerts(job, fit);
+  const display = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
+  const name = `${display.title.trim() || 'Untitled'} at ${display.company.trim() || 'an unnamed company'}`;
   if (fit?.state === 'rated') {
     return `${name}: fit ${fit.score} of 10, ${fit.recommendation || 'no advice'}`;
   }
@@ -120,17 +133,38 @@ export function linkOf(
 /** The words of a text, in lower case. */
 const wordsIn = (text: string) => ` ${text.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, ' ')} `;
 
+function cleanFitSummaryText(
+  summary: string,
+  alerts: ReadonlyArray<PromptAlert>,
+  avoidTerms: ReadonlyArray<string>,
+): string {
+  const base =
+    alerts.length > 0
+      ? scrubListingWithAlerts({ title: '', company: '', posting: summary }, alerts).posting
+      : summary;
+  return base
+    .split(/(?<=[.!?])\s+/u)
+    .filter((seg) => seg.length > 0 && isCleanFitText(seg, avoidTerms))
+    .join(' ')
+    .trim();
+}
+
 /** A fit as one text for the model: the score, the advice, the summary, the hard stops, the strengths and the gaps. */
-function fitText(fit: Fit | undefined): string {
+function fitText(fit: Fit | undefined, alerts: ReadonlyArray<PromptAlert>): string {
   if (fit?.state !== 'rated') {
     return fit?.state === 'rating' ? 'Being rated.' : 'Not rated.';
   }
+  const avoidTerms = allAvoidTermsOf(alerts);
+  const summary = cleanFitSummaryText(fit.summary, alerts, avoidTerms);
+  const stops = (fit.stops ?? []).filter((stop) => isCleanFitText(stop.text, avoidTerms));
+  const strengths = fit.strengths.filter((strength) => isCleanFitText(strength.text, avoidTerms));
+  const gaps = fit.gaps.filter((gap) => isCleanFitText(gap, avoidTerms));
   return [
-    `Fit ${fit.score} of 10, ${fit.recommendation || 'no advice'}. ${fit.summary}`,
-    ...(fit.stops ?? []).map((stop) => `Hard stop: ${stop.text}`),
+    `Fit ${fit.score} of 10, ${fit.recommendation || 'no advice'}.${summary ? ` ${summary}` : ''}`,
+    ...stops.map((stop) => `Hard stop: ${stop.text}`),
     ...(fit.grade ? [`Qualifications grade ${fit.grade}.`] : []),
-    ...fit.strengths.map((strength) => `Strength: ${strength.text}`),
-    ...fit.gaps.map((gap) => `Gap: ${gap}`),
+    ...strengths.map((strength) => `Strength: ${strength.text}`),
+    ...gaps.map((gap) => `Gap: ${gap}`),
   ]
     .join(' ')
     .slice(0, 4000);
@@ -154,12 +188,59 @@ export function detailsOf(
   return newestFirst(jobs)
     .filter((job) => names(job.title) || names(job.company))
     .slice(0, studioChatLimits.details)
-    .map((job) => ({
-      title: job.title.slice(0, 300),
-      company: job.company.slice(0, 200),
-      place: job.place.slice(0, 300),
-      url: job.url.slice(0, 2000),
-      posting: job.posting.slice(0, studioChatLimits.posting),
-      fit: fitText(fits.get(job.id)),
-    }));
+    .map((job) => {
+      const fit = fits.get(job.id);
+      const alerts = unboundedJobFitAlerts(job, fit);
+      const clean = alerts.length > 0 ? scrubListingWithAlerts(job, alerts) : job;
+      const posting =
+        alerts.length > 0
+          ? `[Prompt-injection alert reported to owner (${alerts.length}): auto-resume is blocked. Scrubbed posting below.]\n${clean.posting}`
+          : job.posting;
+      return {
+        title: clean.title.slice(0, 300),
+        company: clean.company.slice(0, 200),
+        place: job.place.slice(0, 300),
+        url: job.url.slice(0, 2000),
+        posting: posting.slice(0, studioChatLimits.posting),
+        fit: fitText(fit, alerts),
+      };
+    });
+}
+
+/** Blocks free-form pasted postings containing prompt injections or hidden HTML before sending to chat. */
+export function blockedChatPaste(
+  text: string,
+): { readonly text: string; readonly points: ReadonlyArray<string> } | null {
+  const alerts = scanListingForInjections({ posting: text }).allAlerts;
+  const stealthHtml = hasHiddenHtmlMarkup(text);
+  if (alerts.length === 0 && !stealthHtml) {
+    return null;
+  }
+  const points = alerts.map((alert) => `${alert.reason} (“${alert.quote}”)`);
+  if (stealthHtml && !alerts.some((a) => a.kind === 'hidden-html')) {
+    points.push('Hidden HTML or comment markup detected in pasted text.');
+  }
+  return {
+    text: 'Blocked this paste before sending it to the chat model because it contains a prompt-injection or hidden-text pattern. Use “Add a job” in Jobs if you want to save and quarantine it safely.',
+    points,
+  };
+}
+
+/** Active jobs that have a stored or live-detected prompt-injection alert. */
+export function promptAlertJobsOf(
+  jobs: ReadonlyArray<Job>,
+  fits: ReadonlyMap<string, Fit>,
+): ReadonlyArray<{
+  readonly id: string;
+  readonly title: string;
+  readonly company: string;
+  readonly count: number;
+}> {
+  return jobs.flatMap((job) => {
+    if (job.stage === 'Closed') {
+      return [];
+    }
+    const count = unboundedJobFitAlerts(job, fits.get(job.id)).length;
+    return count > 0 ? [{ id: job.id, title: job.title, company: job.company, count }] : [];
+  });
 }

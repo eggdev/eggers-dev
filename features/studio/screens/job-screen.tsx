@@ -15,6 +15,7 @@ import {
   detailColumn,
   externalLink,
 } from '@features/studio/components/parts';
+import { PromptAlertCard } from '@features/studio/components/prompt-alert-card';
 import { useStudioRouter, webAddressOf } from '@features/studio/components/studio-router';
 import { WatchFromJob } from '@features/studio/components/watching-parts';
 import { studioPaths } from '@features/studio/gate';
@@ -28,7 +29,8 @@ import { mayFocusField } from '@repo/design-system/ui/text-field';
 import { isWebAddress, problemSentences } from '@repo/jobs/contract/boards';
 import { deleteJob, editJob, jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Job } from '@repo/jobs/contract/jobs';
-import { useJobs } from '@repo/jobs/ui/use-jobs';
+import { allJobAlertsOf } from '@repo/jobs/contract/prompt-guard';
+import { useFit, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId } from 'react';
@@ -150,6 +152,7 @@ function ReadNote({ job }: { readonly job: Job }) {
  */
 export function JobScreen({ id }: { readonly id: string }) {
   const jobs = useJobs();
+  const fit = useFit(id);
   const { Link, ExternalLink, PlaceScreen, navigate } = useStudioRouter();
   const saving = useSaving();
   const remove = useCommand(deleteJob);
@@ -181,6 +184,7 @@ export function JobScreen({ id }: { readonly id: string }) {
   const own = job.source !== 'pull';
   const posting = job.posting.trim();
   const link = webAddressOf(job.url);
+  const alerts = allJobAlertsOf(job, fit);
   return (
     <PlaceScreen
       title={job.company.trim() || 'Job'}
@@ -221,6 +225,7 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
+      {alerts.length > 0 ? <PromptAlertCard alerts={alerts} company={job.company} /> : null}
       {/* Jobs with posting text can get a hard stop after the first paint.
           On a phone, one reason and the two stacked actions need 260 px. */}
       <View className={posting ? 'min-h-65 gap-4 @md:min-h-48' : 'min-h-48 gap-4'}>

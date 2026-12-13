@@ -1,5 +1,6 @@
 import { boardOf, boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import { readPostingJob } from '@repo/jobs/contract/jobs';
+import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { boardFields } from '@repo/jobs/jobs/pull-parts';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { companiesOf, findJob, findJobByPosting, jobChange, saveJob } from '@repo/jobs/repo/jobs';
@@ -64,19 +65,29 @@ export const readPosting = defineJob(readPostingJob, (payload, { organizationId,
         const key = postingKeyOf(board, posting.postingId);
         const holder = yield* findJobByPosting(tx, organizationId, key);
         const fields = boardFields(posting, current.url);
+        const company = current.company || watched?.name || board.name;
+        const title = current.title || posting.title;
+        const postingText = current.posting || posting.posting;
+        const promptAlerts = reconcilePromptAlerts(
+          current.promptAlerts,
+          { company, title, posting: postingText },
+          current.posting === '' ? (posting.stealthAlerts ?? []) : undefined,
+          current.posting === '',
+        );
         const row = {
           ...current,
           ...fields,
-          company: current.company || watched?.name || board.name,
-          title: current.title || posting.title,
+          company,
+          title,
           place: current.place || posting.place,
-          posting: current.posting || posting.posting,
+          posting: postingText,
           url: readUrl ? current.url : fields.url,
           // Another job may hold the posting already; then this one stays a job of its own.
           postingKey: holder && holder.id !== current.id ? '' : key,
           companyId: watched?.id ?? '',
           readState: 'done',
           readProblem: '',
+          promptAlerts: [...promptAlerts],
           updatedAt,
         };
         if (row.posting.trim() !== '') {

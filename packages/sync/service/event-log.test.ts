@@ -3,9 +3,16 @@ import { expect, test } from 'bun:test';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { record } from '@repo/sync/contract/record';
-import { syncEvents } from '@repo/sync/repo/schema';
+import { findTransactionChanges } from '@repo/sync/repo/events';
+import { syncEvents, syncTransactions } from '@repo/sync/repo/schema';
+import { trimLog } from '@repo/sync/repo/trim';
 import { Database } from '@repo/sync/service/database';
 import { EventLog, eventLog } from '@repo/sync/service/event-log';
+import {
+  commitAsSystem,
+  findRecordWriter,
+  findSystemCommit,
+} from '@repo/sync/service/system-write';
 import { DatabaseTest } from '@repo/sync/testing/database';
 import type { Change } from '@repo/sync/types/protocol';
 import { sql } from 'drizzle-orm';
@@ -250,4 +257,50 @@ test('the backlog and the snapshot leave out each change of a model that no cont
   expect(read.snapshot).toEqual([
     { deltas: [{ syncId: 1, transactionId: null, changes: [change('a')] }], more: false },
   ]);
+});
+
+test('findTransactionChanges and findSystemCommit report uncommitted, live, and trimmed commits', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      const before = yield* findSystemCommit('org-a', 'k1');
+      yield* commitAsSystem('org-a', 'k1', () => Effect.succeed([change('a')]));
+      const live = yield* findSystemCommit('org-a', 'k1');
+      yield* db.insert(syncTransactions).values({
+        organizationId: 'org-a',
+        transactionId: 'system:k1',
+        syncId: 1,
+        createdAt: new Date(0),
+      });
+      yield* db.delete(syncEvents).where(sql`transaction_id = 'system:k1'`);
+      const trimmed = yield* findTransactionChanges(db, 'org-a', 'system:k1');
+      return { before, live, trimmed };
+    }).pipe(Effect.provide(eventLog([cards]).pipe(Layer.provideMerge(DatabaseTest())))),
+  );
+  expect(result.before).toEqual({ committed: false, changes: [] });
+  expect(result.live).toEqual({ committed: true, changes: [change('a')] });
+  expect(result.trimmed).toEqual({ committed: true, changes: [] });
+});
+
+test('findRecordWriter reports missing, live, trimmed, and deleted records', async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      const missing = yield* findRecordWriter('org-a', 'Card', 'a');
+      yield* commitAsSystem('org-a', 'w1', () => Effect.succeed([change('a')]));
+      const live = yield* findRecordWriter('org-a', 'Card', 'a');
+      yield* commitAsSystem('org-a', 'w2', () => Effect.succeed([change('b')]));
+      yield* trimLog(db, new Date(Date.now() + 60_000));
+      const trimmed = yield* findRecordWriter('org-a', 'Card', 'a');
+      yield* commitAsSystem('org-a', 'w3', () =>
+        Effect.succeed([{ ...change('a'), action: 'delete' as const }]),
+      );
+      const deleted = yield* findRecordWriter('org-a', 'Card', 'a');
+      return { missing, live, trimmed, deleted };
+    }).pipe(Effect.provide(eventLog([cards]).pipe(Layer.provideMerge(DatabaseTest())))),
+  );
+  expect(result.missing).toBeUndefined();
+  expect(result.live).toEqual({ transactionId: 'system:w1', data: { id: 'a', title: 'a' } });
+  expect(result.trimmed).toEqual({ transactionId: 'system:w1', data: { id: 'a', title: 'a' } });
+  expect(result.deleted).toBeUndefined();
 });

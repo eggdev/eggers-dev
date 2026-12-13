@@ -3,6 +3,8 @@ import { postingKeyOf } from '@repo/jobs/contract/boards';
 import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { SourceId } from '@repo/jobs/contract/sources';
 import { partsOf, sizeOfJob } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
@@ -41,6 +43,7 @@ export type Found = {
   readonly employment: string;
   readonly department: string;
   readonly pay: string;
+  readonly stealthAlerts?: ReadonlyArray<PromptAlert>;
 };
 
 /** A posting of a job board as a found posting of a source. */
@@ -65,6 +68,7 @@ export function foundOfPosting(
     employment: posting.employment,
     department: posting.department,
     pay: posting.pay,
+    ...(posting.stealthAlerts?.length ? { stealthAlerts: posting.stealthAlerts } : {}),
   };
 }
 
@@ -98,6 +102,13 @@ function jobOf(organizationId: string, found: Found, at: Date): JobRow {
     employment: found.employment,
     department: found.department,
     pay: found.pay,
+    promptAlerts: [
+      ...reconcilePromptAlerts(
+        [],
+        { title: found.title, company: found.company, posting: found.posting },
+        found.stealthAlerts,
+      ),
+    ],
   };
 }
 

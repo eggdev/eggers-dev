@@ -176,9 +176,10 @@ function Talk({ chat }: { readonly chat: StudioChat }) {
  * line shows this month's model spend against its budget.
  */
 export function HomeScreen() {
-  const { chat, modelSpend } = useStudio();
-  const { PlaceScreen } = useStudioRouter();
+  const { chat, modelSpend, promptAlertJobs = [] } = useStudio();
+  const { Link, PlaceScreen } = useStudioRouter();
   const talking = chat !== null && chat.messages.length > 0;
+  const firstAlert = promptAlertJobs[0];
   return (
     <PlaceScreen
       title="Home"
@@ -187,6 +188,36 @@ export function HomeScreen() {
       footer={<HomeFooter chat={chat} modelSpend={modelSpend} />}
       contentClassName="mx-auto w-full max-w-xl grow px-4 pt-8 pb-4 desktop:px-0"
     >
+      {firstAlert ? (
+        <View
+          role="alert"
+          className="mb-6 flex-row flex-wrap items-center justify-between gap-2 rounded-surface border border-danger bg-surface-raised p-3.5"
+        >
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text variant="caption" tone="danger" className="font-semibold">
+              {promptAlertJobs.length === 1
+                ? 'Prompt-injection alert — auto-resume blocked'
+                : `${promptAlertJobs.length} listings flagged with prompt-injection alerts`}
+            </Text>
+            <Text variant="caption" tone="muted" className="text-pretty">
+              {promptAlertJobs.length === 1
+                ? `${firstAlert.title.trim() || 'Untitled job'} at ${firstAlert.company.trim() || 'an unnamed company'}`
+                : 'Auto-resumes are blocked for flagged listings. Review what they tried before acting.'}
+            </Text>
+          </View>
+          <Link
+            href={
+              promptAlertJobs.length === 1
+                ? studioPaths.job(firstAlert.id)
+                : studioPaths.jobsAt('flagged')
+            }
+          >
+            <Button size="compact">
+              {promptAlertJobs.length === 1 ? 'Review listing' : 'View flagged'}
+            </Button>
+          </Link>
+        </View>
+      ) : null}
       {talking ? (
         <Talk chat={chat} />
       ) : (

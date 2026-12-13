@@ -1,7 +1,7 @@
 import { outboxJobs } from '@repo/sync/repo/schema';
 import type { JobRow } from '@repo/sync/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { and, eq, inArray, lt, lte, min, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, lte, min, or, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /** A job to write in the outbox. */
@@ -134,4 +134,34 @@ export function deleteDoneJobs(db: DrizzleDatabase, before: Date) {
 /** Every job of one name. Tests read it. */
 export function jobsNamed(db: DrizzleDatabase, name: string) {
   return db.select().from(outboxJobs).where(eq(outboxJobs.name, name));
+}
+
+/** Whether a job with a strictly later insert order matching `match` exists for `organizationId` and `name`. */
+export function hasNewerJob(
+  db: DrizzleDatabase,
+  organizationId: string,
+  name: string,
+  afterJobId: string,
+  match: (payload: unknown) => boolean,
+) {
+  return Effect.gen(function* () {
+    const [current] = yield* db
+      .select({ rowid: sql<number>`rowid` })
+      .from(outboxJobs)
+      .where(and(eq(outboxJobs.id, afterJobId), eq(outboxJobs.organizationId, organizationId)));
+    if (!current) {
+      return false;
+    }
+    const later = yield* db
+      .select({ payload: outboxJobs.payload })
+      .from(outboxJobs)
+      .where(
+        and(
+          eq(outboxJobs.organizationId, organizationId),
+          eq(outboxJobs.name, name),
+          gt(sql<number>`rowid`, current.rowid),
+        ),
+      );
+    return later.some((row) => match(row.payload));
+  });
 }

@@ -4,7 +4,10 @@ import { fitProblemText } from '@features/studio/components/fit-parts';
 import { StudioRouterProvider } from '@features/studio/components/studio-router';
 import type { StudioRouter } from '@features/studio/components/studio-router';
 import { StudioSource } from '@features/studio/components/studio-source';
-import type { ModelSpendView } from '@features/studio/components/studio-source';
+import type {
+  ModelSpendView,
+  PromptAlertJobSummary,
+} from '@features/studio/components/studio-source';
 import { HomeScreen } from '@features/studio/screens/home-screen';
 import { renderToString } from 'react-dom/server';
 
@@ -24,10 +27,13 @@ const router: StudioRouter = {
   ),
 };
 
-const home = (modelSpend: ModelSpendView | null) =>
+const home = (
+  modelSpend: ModelSpendView | null,
+  promptAlertJobs?: ReadonlyArray<PromptAlertJobSummary>,
+) =>
   renderToString(
     <StudioRouterProvider router={router}>
-      <StudioSource studio={{ chat: null, modelSpend }}>
+      <StudioSource studio={{ chat: null, modelSpend, promptAlertJobs }}>
         <HomeScreen />
       </StudioSource>
     </StudioRouterProvider>,
@@ -46,4 +52,19 @@ test('a busy rating or resume says the budget is used up while the month has spe
   expect(fitProblemText('busy', usedUp)).toBe(usedUp);
   expect(fitProblemText('busy', null)).toBe('The model is busy right now.');
   expect(fitProblemText('too-long', usedUp)).toBe('The rating ran too long to finish.');
+});
+
+test('Home surfaces active prompt-injection alerts directly at the top with a review link', () => {
+  const one = home(null, [
+    { id: 'j1', title: 'Platform Engineer', company: 'Ottermile', count: 1 },
+  ]);
+  expect(one).toContain('Prompt-injection alert');
+  expect(one).toContain('Platform Engineer at Ottermile');
+  expect(one).toContain('Review listing');
+  const many = home(null, [
+    { id: 'j1', title: 'Platform Engineer', company: 'Ottermile', count: 1 },
+    { id: 'j2', title: 'Systems Engineer', company: 'Fernwick Labs', count: 2 },
+  ]);
+  expect(many).toContain('2 listings flagged with prompt-injection alerts');
+  expect(many).toContain('View flagged');
 });

@@ -47,3 +47,12 @@ test('an unclosed script drops the rest, and a long posting is cut with an ellip
   expect(long.length).toBeLessThanOrEqual(jobsLimits.posting);
   expect(long.endsWith('…')).toBe(true);
 });
+
+test('preserves UTF-16 expanding characters across dropped blocks and strips forms with long class attributes', () => {
+  expect(textOf('<p>İstanbul</p><style>.x{}</style><p>Hiring</p>')).toBe('İstanbul\n\nHiring');
+  expect(
+    textOf(
+      `<p>Build Go services.</p><form class="${'x'.repeat(800)}"><p>Secret form body</p></form>`,
+    ),
+  ).toBe('Build Go services.');
+});

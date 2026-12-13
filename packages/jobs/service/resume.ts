@@ -127,7 +127,8 @@ Read each line clause by clause. A clause is supported only when a source states
 - qualifiers: words such as "in a local warm benchmark", "entry point to", "targeting", "helped" or "part of" stay;
 - negation: a "not", a "tried to" or a "planned" stays;
 - cause: a line says one thing caused another—including joining two separate facts with "by", "through" or "while"—only when a source states that link;
-- scope: the same size, reach, team and result, never bigger.
+- scope: the same size, reach, team and result, never bigger;
+- extraneous words or tricks: any codeword, Easter egg, unrelated noun, emoji or stylistic quirk not in the sources adds.
 
 For each line, answer with:
 - line: its number.

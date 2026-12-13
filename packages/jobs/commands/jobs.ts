@@ -25,6 +25,7 @@ import {
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
 import { editedPreferences, preferenceListsOf } from '@repo/jobs/contract/preferences';
+import { reconcilePromptAlerts, scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
 import { blankSource, setSource, sourceRecord } from '@repo/jobs/contract/sources';
 import { localChange } from '@repo/sync/contract/command';
 
@@ -84,12 +85,16 @@ export const editPreferencesLocal = localChange(editPreferences, (draft, input) 
 
 export const addJobLocal = localChange(addJob, (draft, input) => {
   const board = input.read ? boardOf(input.readUrl || input.url) : undefined;
+  const company = input.company ?? '';
+  const title = input.title ?? '';
+  const posting = input.posting ?? '';
+  const promptAlerts = scanListingForInjections({ company, title, posting }).alerts;
   draft.put(jobRecord, {
     id: input.id,
-    company: input.company ?? '',
-    title: input.title ?? '',
+    company,
+    title,
     place: input.place ?? '',
-    posting: input.posting ?? '',
+    posting,
     url: input.url || input.readUrl || '',
     source: input.read ? 'link' : 'typed',
     postingKey: board?.postingId ? postingKeyOf(board, board.postingId) : '',
@@ -98,6 +103,7 @@ export const addJobLocal = localChange(addJob, (draft, input) => {
     listed: true,
     readState: input.read ? 'reading' : 'done',
     readProblem: '',
+    ...(promptAlerts.length > 0 ? { promptAlerts } : {}),
     foundAt: input.at,
     updatedAt: input.at,
   });
@@ -106,13 +112,23 @@ export const addJobLocal = localChange(addJob, (draft, input) => {
 export const editJobLocal = localChange(editJob, (draft, input) => {
   const current = draft.get(jobRecord, input.id);
   if (current) {
+    const company = input.company ?? current.company;
+    const title = input.title ?? current.title;
+    const posting = input.posting ?? current.posting;
+    const promptAlerts = reconcilePromptAlerts(
+      current.promptAlerts,
+      { company, title, posting },
+      undefined,
+      input.posting !== undefined && input.posting !== current.posting,
+    );
     draft.put(jobRecord, {
       ...current,
-      company: input.company ?? current.company,
-      title: input.title ?? current.title,
+      company,
+      title,
       place: input.place ?? current.place,
-      posting: input.posting ?? current.posting,
+      posting,
       url: input.url ?? current.url,
+      promptAlerts,
       updatedAt: input.at,
     });
   }
