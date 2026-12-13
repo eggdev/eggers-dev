@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "96cd8b7f2a839bd3",
-  "since": "4374122e73f784ea",
+  "digest": "bf418be6a7a1cf6a",
+  "since": "96cd8b7f2a839bd3",
   "breaks": [],
   "records": [
     {
@@ -178,6 +178,17 @@
       "contract": "jobs",
       "fields": {
         "bankVersion": "string",
+        "confidence": {
+          "kind": "optional",
+          "of": "integer"
+        },
+        "depth": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["deep", "quick"]
+          }
+        },
         "duties": {
           "kind": "optional",
           "of": {
@@ -2773,6 +2784,13 @@
       "payload": {
         "asked": "boolean",
         "jobId": "string",
+        "mode": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["deep", "quick"]
+          }
+        },
         "requestedAt": "string?"
       }
     },

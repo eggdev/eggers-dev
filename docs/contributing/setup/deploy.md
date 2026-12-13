@@ -6,12 +6,13 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
 
 ## What runs where
 
-| Part           | Cloudflare name           | Address                                                                         | Config                    |
-| -------------- | ------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
-| Web Worker     | `eggers-dev`              | Route `eggers.dev/*`                                                            | `apps/app/wrangler.jsonc` |
-| API Worker     | `eggers-dev-api`          | Routes `/sync*`, `/studio/chat*` and `/studio/boards/*` on eggers.dev           | `apps/api/wrangler.jsonc` |
-| Durable Object | class `Space`, one object | Reached only through the API Worker. It holds every table in its SQLite storage | `apps/api/src/space.ts`   |
-| Model          | Workers AI                | The binding `AI` of the API Worker, through AI Gateway `eggers-dev`             | `apps/api/wrangler.jsonc` |
+| Part           | Cloudflare name            | Address                                                                         | Config                     |
+| -------------- | -------------------------- | ------------------------------------------------------------------------------- | -------------------------- |
+| Web Worker     | `eggers-dev`               | Route `eggers.dev/*`                                                            | `apps/app/wrangler.jsonc`  |
+| API Worker     | `eggers-dev-api`           | Routes `/sync*`, `/studio/chat*` and `/studio/boards/*` on eggers.dev           | `apps/api/wrangler.jsonc`  |
+| Durable Object | class `Space`, one object  | Reached only through the API Worker. It holds every table in its SQLite storage | `apps/api/src/space.ts`    |
+| Container      | class `Laya`, `standard-1` | Offline Laya (`multilingual`) classifier (`sleepAfter: '2m'`, no internet)      | `apps/api/laya/Dockerfile` |
+| Model          | Workers AI                 | The binding `AI` of the API Worker, through AI Gateway `eggers-dev`             | `apps/api/wrangler.jsonc`  |
 
 - The web Worker is One's server build. It renders `/` on each request, and
   serves the studio's files. One merges `apps/app/wrangler.jsonc` into
@@ -48,14 +49,14 @@ See [decision 0009](../decisions/0009-durable-object-sqlite.md).
 [`tools/cloudflare-deploy.ts`](../../../tools/cloudflare-deploy.ts) deploys
 both Workers. Wrangler reads `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` from the environment, and the Deploy workflow passes
-both from its secrets.
+both from its secrets (`CLOUDFLARE_API_TOKEN` requires `Account: Containers Edit`
+alongside Workers and Access deploy scopes to push the `Laya` container image).
 
 1. It checks that the API Worker holds each secret that its config requires,
    and the Claude secrets when `MODEL_PROVIDER` is `anthropic`.
 2. It builds the web client as a Worker.
-3. It deploys the API Worker and its Durable Object. Wrangler bundles the
-   Worker, every package and each migration in one script. No image builds,
-   and the machine needs no Docker.
+3. It deploys the API Worker, its `Space` Durable Object (`v2`), and the offline
+   `Laya` container (`v3`, built from `apps/api/laya/Dockerfile` via Docker).
 4. It deploys the web Worker. The API goes first, so the new API Worker is
    live before the new client. A change that a new client and the old API
    cannot share is a one-way door. Ship the API half in one PR, and the
@@ -184,7 +185,7 @@ so a deploy never drops the source by mistake. See
 
 ## Run the production build on your machine
 
-Nothing here reaches Cloudflare, and no step needs Docker.
+Nothing here reaches Cloudflare; `--dry-run` builds the `Laya` container image locally via Docker, while `wrangler dev --local` sets `enable_containers: false`.
 
 ```sh
 # Both Workers bundle, and Wrangler prints the size of each. Nothing uploads.
@@ -192,7 +193,7 @@ mise exec -- bun tools/cloudflare-deploy.ts --dry-run
 
 # The web Worker, with the API Worker behind its service binding, at port 18787.
 cd apps/app && WEB_DEPLOY=cloudflare mise exec -- bun run build:web
-cd dist/worker && NODE_ENV=development API_IDENTITY=dev MODEL_PROVIDER=off mise exec -- bunx wrangler dev \
+cd dist/worker && NODE_ENV=development API_IDENTITY=dev MODEL_PROVIDER=off DECISION_PROVIDER=off mise exec -- bunx wrangler dev \
   -c wrangler.json -c ../../../api/wrangler.jsonc --port 18787 --persist-to "$(mktemp -d)" \
   --local --var SITE_ORIGIN:http://localhost:18787
 
@@ -208,7 +209,7 @@ device with `/studio Expected: 302, Received: 200`, and that failure is the
 expected one: with no Access in front, the studio opens. `API_IDENTITY=dev`
 gives the local API the development actors in place of the Access check.
 A `--var` reaches only the first config, the web Worker. The API Worker takes
-`NODE_ENV`, `API_IDENTITY` and `MODEL_PROVIDER` from the environment, since
+`NODE_ENV`, `API_IDENTITY`, `MODEL_PROVIDER` and `DECISION_PROVIDER` from the environment, since
 its config names secrets. `--local` keeps the binding `AI` from calling
 Cloudflare, and `MODEL_PROVIDER=off` turns the model off.
 

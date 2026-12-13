@@ -329,6 +329,7 @@ const canQueueJob = (
           return false;
         }
         return (
+          !(auto && fit.depth === 'quick') &&
           !(auto && (fit.stops ?? []).length > 0) &&
           !(hasJobAlerts(job, fit) && (auto || !allowFlagged))
         );

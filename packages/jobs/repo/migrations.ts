@@ -7,6 +7,7 @@ import linkedin from '@repo/jobs/repo/migrations/20261211182205_linkedin/migrati
 import boardSummaries from '@repo/jobs/repo/migrations/20261211221946_exotic_tinkerer/migration.sql';
 import boardOpeningsIndex from '@repo/jobs/repo/migrations/20261212043358_first_genesis/migration.sql';
 import promptAlerts from '@repo/jobs/repo/migrations/20261213012551_prompt_alerts/migration.sql';
+import layaTriage from '@repo/jobs/repo/migrations/20261213164437_fixed_post/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
@@ -23,4 +24,5 @@ export const migrations = {
   '20261211221946_exotic_tinkerer': boardSummaries,
   '20261212043358_first_genesis': boardOpeningsIndex,
   '20261213012551_prompt_alerts': promptAlerts,
+  '20261213164437_fixed_post': layaTriage,
 };

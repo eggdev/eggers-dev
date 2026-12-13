@@ -5,9 +5,11 @@ import { readCatalogJob, sourceLimits } from '@repo/jobs/contract/sources';
 import {
   addFound,
   commitSource,
+  countAddedJobs,
   foundOfPosting,
   now,
   rateFound,
+  screenFound,
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
@@ -24,6 +26,7 @@ import {
 } from '@repo/jobs/repo/board-summaries';
 import { companiesOf as watchedCompaniesOf, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { SourceRow } from '@repo/jobs/repo/schema';
+import { saveScreenedBatch } from '@repo/jobs/repo/screened';
 import { jobsWithKeyPrefix, organizationsWithTitleWords } from '@repo/jobs/repo/sources';
 import { Catalog } from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
@@ -110,13 +113,15 @@ function readBoard(
     const found = read.success.map((posting) =>
       foundOfPosting('catalog', item.board, item.company, posting, url),
     );
+    const screening = yield* screenFound(organizationId, found, at);
     const prefix = postingKeyOf(item.board, '');
     const recordSummary = directoryBoardUrls.has(url.toLowerCase());
     let added = 0;
     yield* commitAsSystem(organizationId, key, (tx) =>
       Effect.gen(function* () {
-        const written: Array<Change> = yield* addFound(tx, organizationId, found, at);
-        added = written.length;
+        const written: Array<Change> = yield* addFound(tx, organizationId, found, at, screening);
+        added = countAddedJobs(written);
+        yield* saveScreenedBatch(tx, screening.screenedRows);
         for (const job of yield* jobsWithKeyPrefix(tx, organizationId, 'catalog', prefix)) {
           if (job.listed && !onBoard.has(job.postingKey)) {
             written.push(jobChange(yield* saveJob(tx, { ...job, listed: false, updatedAt: at })));

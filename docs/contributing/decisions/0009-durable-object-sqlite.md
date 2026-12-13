@@ -1,6 +1,6 @@
 # 0009: No database server, and no container
 
-- **Status:** accepted
+- **Status:** amended by [0015](./0015-laya-container-triage.md)
 - **Date:** 2026-11-30
 
 ## Context
@@ -11,8 +11,8 @@ Object storage as a second store.
 
 That shape has two vendors, a container image and a wake of 1 to 3 seconds.
 The product has one owner and no production data. A Durable Object with
-SQLite storage holds a database beside the code that reads it. So it is the
-only store, not a second one.
+SQLite storage holds a database beside the code that reads it, making it
+the sole store.
 
 A spike on the branch `spike/do-sqlite` proved the risky parts on the local
 Workers runtime:

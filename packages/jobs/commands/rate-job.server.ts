@@ -33,7 +33,7 @@ export const rateJobServer = serverChange(rateJob, {
       yield* outbox.enqueue(
         db,
         rateJobs,
-        { jobId: input.id, asked: true, requestedAt: at.toISOString() },
+        { jobId: input.id, asked: true, requestedAt: at.toISOString(), mode: 'deep' },
         { id: `jobs/rate:${organizationId}:${input.id}:${input.at}`, organizationId },
       );
       return [fitChange(yield* saveFit(db, row))];

@@ -1,3 +1,5 @@
+import { fitDepths } from '@repo/jobs/contract/fit-checks';
+import { oneOf, optional } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
 
 /** The background jobs of the fit rating. `contract/jobs.ts` lists them in the jobs contract. */
@@ -9,7 +11,12 @@ import { job } from '@repo/sync/contract/job';
  * A hard stop needs neither: it ends the rating before any model runs.
  */
 export const rateJobJob = job('jobs/rate', {
-  payload: { jobId: 'string', asked: 'boolean', requestedAt: 'string?' },
+  payload: {
+    jobId: 'string',
+    asked: 'boolean',
+    requestedAt: 'string?',
+    mode: optional(oneOf(...fitDepths)),
+  },
 });
 
 /**

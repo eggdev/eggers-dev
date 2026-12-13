@@ -116,6 +116,7 @@ export function claimAutoRating(
   asked: boolean,
   expectedListing: ListingSnapshot,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
+  allowQuickUpgrade = false,
 ) {
   return Effect.gen(function* () {
     let startedAt: number | undefined;
@@ -127,10 +128,14 @@ export function claimAutoRating(
         }
         const at = new Date(yield* Clock.currentTimeMillis);
         const existing = yield* findFit(tx, organizationId, jobId);
+        const alreadyRated =
+          !asked &&
+          existing?.state === 'rated' &&
+          !(allowQuickUpgrade && existing.depth === 'quick');
         if (
           (existing?.state === 'rating' &&
             at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter) ||
-          (!asked && existing?.state === 'rated')
+          alreadyRated
         ) {
           return [];
         }
@@ -186,6 +191,7 @@ export function commitFitOutcome<E, R>(
   expectedRequestedAt: number | undefined,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
   afterSave: (tx: DrizzleDatabase, job: JobRow) => Effect.Effect<ReadonlyArray<Change>, E, R>,
+  allowQuickUpgrade = false,
 ) {
   return commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
@@ -198,6 +204,8 @@ export function commitFitOutcome<E, R>(
       }
       const existing = yield* findFit(tx, organizationId, jobId);
       const at = new Date(yield* Clock.currentTimeMillis);
+      const alreadyRated =
+        !asked && existing?.state === 'rated' && !(allowQuickUpgrade && existing.depth === 'quick');
       if (expectedRequestedAt !== undefined) {
         if (
           existing?.state !== 'rating' ||
@@ -208,7 +216,7 @@ export function commitFitOutcome<E, R>(
       } else if (
         (existing?.state === 'rating' &&
           at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter) ||
-        (!asked && existing?.state === 'rated')
+        alreadyRated
       ) {
         return [];
       }

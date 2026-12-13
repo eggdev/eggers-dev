@@ -162,8 +162,10 @@ not cache, and the call still works.
 
 `ANTHROPIC_API_KEY` is the Claude key, and only `MODEL_PROVIDER=anthropic`
 reads it. `ANTHROPIC_BASE_URL` is optional and can point Claude at the AI
-Gateway. A dev run calls no model: `apps/api/dev.ts` sets
-`MODEL_PROVIDER=off` unless the developer opts in. See
+Gateway. `DECISION_PROVIDER` (`laya` or `off`) and optional `LAYA_BASE_URL`
+control `DecisionModelLive` for the `Laya` container (`LayaBinding` in
+deploy). A dev run calls neither: `apps/api/dev.ts` sets `MODEL_PROVIDER=off`
+and `DECISION_PROVIDER=off` unless the developer opts in. See
 [environment variables](../setup/environment-variables.md#the-model-in-development).
 
 ## Add a feature that calls the model
@@ -181,8 +183,9 @@ Gateway. A dev run calls no model: `apps/api/dev.ts` sets
 ## What to read when changing it
 
 - `packages/model/service/model.ts` and `packages/model/runtime/workers-ai.server.ts`
+- `packages/model/service/decision-model.ts` and `packages/model/runtime/laya.server.ts`, rapid Laya triage behind `LayaBinding` / `LAYA_BASE_URL`
 - `packages/model/service/spend.ts`, `service/provider.ts` and `contract/budget.ts`, the budget, and `apps/api/src/spend-ledger.ts`, its ledger
-- `packages/jobs/jobs/rate-job.ts`, the first feature that calls `ask`
+- `packages/jobs/jobs/rate-job.ts` and `packages/jobs/jobs/screen-discovered.ts`, rapid Laya triage and deep fit analysis
 - `packages/chat/runtime/routes.server.ts`, the public chat, which calls `chat`
 - [The owner reviews jobs](./owner-reviews-jobs.md#fit)
 - [Decision 0007](../decisions/0007-one-platform-runs-the-code.md)

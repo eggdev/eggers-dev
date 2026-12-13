@@ -1,0 +1,215 @@
+import { expect, test } from 'bun:test';
+
+import { noPreferences } from '@repo/jobs/contract/preferences';
+import type { BankRecords } from '@repo/jobs/service/fit';
+import {
+  careerProfileOf,
+  evaluateTriage,
+  jobFamilies,
+  postingContentHash,
+  postingStateOf,
+  quickFitRowOf,
+  targetFamiliesOf,
+  triageQuestions,
+} from '@repo/jobs/service/triage';
+import type { DecisionResult } from '@repo/model/service/decision-model';
+
+const now = new Date('2026-12-13T12:00:00.000Z');
+
+const emptyBank: BankRecords = {
+  roles: [],
+  projects: [],
+  facts: [],
+  technologies: [],
+};
+
+const sampleBank: BankRecords = {
+  roles: [
+    {
+      id: 'role-1',
+      kind: 'job',
+      employer: 'Acme',
+      title: 'Senior Software Engineer',
+      start: '2022-01',
+      end: '',
+      private: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'role-side',
+      kind: 'side',
+      employer: 'Indie',
+      title: 'Creator',
+      start: '2024-01',
+      end: '',
+      private: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
+  projects: [
+    {
+      id: 'proj-1',
+      roleId: 'role-1',
+      name: 'API',
+      context: '',
+      action: 'Built TypeScript services.',
+      result: '',
+      learning: '',
+      private: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
+  facts: [
+    {
+      id: 'F1',
+      projectId: 'proj-1',
+      text: 'Built TypeScript workers.',
+      source: 'owner',
+      private: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
+  technologies: [
+    {
+      id: 'tech-1',
+      projectId: 'proj-1',
+      key: 'typescript',
+      name: 'TypeScript',
+      status: 'confirmed',
+      source: 'owner',
+      evidence: '',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'tech-2',
+      projectId: 'proj-1',
+      key: 'postgresql',
+      name: 'PostgreSQL',
+      status: 'confirmed',
+      source: 'owner',
+      evidence: '',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
+};
+
+function choiceResult(
+  choice: string,
+  probabilities: Readonly<Record<string, number>>,
+  answerConfidence = 0.9,
+): DecisionResult {
+  return {
+    model: 'multilingual',
+    usage: { inputTokens: 20, outputTokens: 0 },
+    answers: {
+      job_family: {
+        type: 'choice',
+        choice,
+        probabilities,
+        confidence: answerConfidence,
+        answerConfidence,
+      },
+    },
+  };
+}
+
+test('careerProfileOf returns null without career signals and builds deterministic profile versions', () => {
+  expect(careerProfileOf(emptyBank, noPreferences, null)).toBeNull();
+
+  const career = careerProfileOf(
+    sampleBank,
+    { ...noPreferences, titleWords: ['software engineer', 'platform engineer'] },
+    { headline: 'Staff TypeScript & Distributed Systems Engineer', pitch: '' },
+  );
+  expect(career).not.toBeNull();
+  expect(career?.state).toEqual({
+    target_titles: 'software engineer, platform engineer',
+    roles: 'Senior Software Engineer',
+    headline: 'Staff TypeScript & Distributed Systems Engineer',
+    technologies: 'PostgreSQL, TypeScript',
+  });
+
+  const changedTitle = careerProfileOf(
+    sampleBank,
+    { ...noPreferences, titleWords: ['backend engineer'] },
+    { headline: 'Staff TypeScript & Distributed Systems Engineer', pitch: '' },
+  );
+  expect(changedTitle?.version).not.toBe(career?.version);
+});
+
+test('postingStateOf keeps only job fields and postingContentHash detects edits', () => {
+  const state = postingStateOf({
+    title: '  Senior   Backend Engineer ',
+    department: '',
+    posting: 'Build APIs in TypeScript.',
+  });
+  expect(state).toEqual({
+    title: 'Senior Backend Engineer',
+    description: 'Build APIs in TypeScript.',
+  });
+  expect(state).not.toHaveProperty('department');
+  expect(Object.keys(triageQuestions.job_family?.criteria ?? {})).toEqual([...jobFamilies]);
+
+  const hashA = postingContentHash({ title: 'Engineer', posting: 'TypeScript' });
+  const hashB = postingContentHash({ title: 'Engineer', posting: 'TypeScript and Go' });
+  expect(hashA).not.toBe(hashB);
+});
+
+test('targetFamiliesOf and evaluateTriage reject off-target postings and score aligned ones cleanly', () => {
+  expect(
+    targetFamiliesOf(choiceResult('other', { other: 0.95, software_engineering: 0.05 })),
+  ).toBeNull();
+
+  const targets = targetFamiliesOf(
+    choiceResult('software_engineering', {
+      software_engineering: 0.72,
+      data_ml_ai: 0.24,
+      other: 0.04,
+    }),
+  );
+  expect(targets).toEqual(new Set(['software_engineering', 'data_ml_ai']));
+  if (!targets) {
+    throw new Error('Expected target families.');
+  }
+
+  const offTarget = evaluateTriage(
+    choiceResult('admin_support_operations', {
+      admin_support_operations: 0.99,
+      software_engineering: 0,
+    }),
+    targets,
+    { title: 'Office Assistant', posting: 'Manage schedules, visitors, and supplies.' },
+    sampleBank,
+    now,
+  );
+  expect(offTarget.keep).toBe(false);
+  expect(offTarget.recommendation).toBe('Skip');
+
+  const aligned = evaluateTriage(
+    choiceResult('software_engineering', { software_engineering: 0.95 }, 0.91),
+    targets,
+    {
+      title: 'Senior Software Engineer',
+      posting: 'Build TypeScript and PostgreSQL services for our cloud platform.',
+    },
+    sampleBank,
+    now,
+  );
+  expect(aligned.keep).toBe(true);
+  expect(aligned.confidence).toBe(91);
+  expect(aligned.score).toBe(9);
+  expect(aligned.recommendation).toBe('Apply');
+  expect(aligned.summary).toContain('Quick screen (91% confidence)');
+  expect(aligned.summary).toContain('2 of 2 listed technologies match your bank');
+
+  const row = quickFitRowOf('org-1', 'job-1', aligned, 'v1', now);
+  expect(row.depth).toBe('quick');
+  expect(row.confidence).toBe(91);
+  expect(row.state).toBe('rated');
+});

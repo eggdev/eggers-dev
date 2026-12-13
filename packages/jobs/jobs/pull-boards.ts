@@ -4,9 +4,10 @@ import { boardOf, boardUrlOf } from '@repo/jobs/contract/boards';
 import { pullId } from '@repo/jobs/contract/jobs';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { partsOfRead } from '@repo/jobs/jobs/pull-parts';
+import { newCandidatesForPull, partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
+import { screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
 import {
   dedupeActiveOpenings,
   refreshBoardIndex,
@@ -30,6 +31,7 @@ import {
   watchingOrganizations,
 } from '@repo/jobs/repo/jobs';
 import type { CompanyRow } from '@repo/jobs/repo/schema';
+import { saveScreenedBatch } from '@repo/jobs/repo/screened';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
@@ -94,7 +96,17 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
     }
     const readAt = startedAt;
     const activePostings = dedupeActiveOpenings(read.success, readAt.getTime());
-    const parts = yield* partsOfRead(db, company, board, read.success, preferences, readAt);
+    const candidates = yield* newCandidatesForPull(db, company, board, read.success, preferences);
+    const screening = yield* screenDiscovered(company.organizationId, candidates, readAt);
+    const parts = yield* partsOfRead(
+      db,
+      company,
+      board,
+      read.success,
+      preferences,
+      readAt,
+      screening,
+    );
     const boardUrl = boardUrlOf(board);
     const summary = summarizeOpenings(
       boardSummaryKeyOf(board),
@@ -111,6 +123,7 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
           if (!last) {
             return written;
           }
+          yield* saveScreenedBatch(tx, screening.screenedRows);
           const summaryRow = yield* saveBoardSummary(
             tx,
             boardSummaryToRow(summary, current.organizationId),

@@ -59,6 +59,10 @@ export type LevelVerdict = (typeof levelVerdicts)[number];
 export const gapTypes = ['title', 'skill', 'experience', 'other'] as const;
 export type GapType = (typeof gapTypes)[number];
 
+/** Whether a fit record came from rapid Laya career triage or deep bank analysis. */
+export const fitDepths = ['quick', 'deep'] as const;
+export type FitDepth = (typeof fitDepths)[number];
+
 /** The longest values of the checks. */
 export const fitCheckLimits = {
   qualifications: 18,
@@ -147,6 +151,8 @@ export const fitCheckFields = {
   ),
   level: optional(oneOf('', ...levelVerdicts)),
   gapTypes: optional(list(oneOf(...gapTypes))),
+  depth: optional(oneOf(...fitDepths)),
+  confidence: optional('integer'),
 } as const;
 
 /** The skill evidence as a share from 0 to 1, or undefined with no skill. */

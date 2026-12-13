@@ -1,3 +1,4 @@
+import type { FitDepth } from '@repo/jobs/contract/fit-checks';
 import { rateJobJob } from '@repo/jobs/contract/fit-jobs';
 import { fitRecord } from '@repo/jobs/contract/jobs';
 import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
@@ -14,6 +15,7 @@ export type RateRequest = {
   readonly requestedAt?: string | undefined;
   readonly createdAt?: Date | undefined;
   readonly outboxJobId?: string | undefined;
+  readonly mode?: FitDepth | undefined;
 };
 
 type RecordWriter = {
@@ -171,7 +173,11 @@ export function resolveRequestedFit(
     const now = yield* Clock.currentTimeMillis;
     const activeElsewhere =
       currentFit?.state === 'rating' && now - currentFit.requestedAt.getTime() < ratingStoppedAfter;
-    const alreadyRated = !asked && currentFit?.state === 'rated';
+    const allowQuickUpgrade = request?.mode === 'deep';
+    const alreadyRated =
+      !asked &&
+      currentFit?.state === 'rated' &&
+      !(allowQuickUpgrade && currentFit.depth === 'quick');
     return { active: !activeElsewhere && !alreadyRated, expectedRequestedAt: undefined };
   });
 }

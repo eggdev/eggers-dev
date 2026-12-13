@@ -1,5 +1,6 @@
 import {
   evidenceStatuses,
+  fitDepths,
   fitGrades,
   gapTypes,
   levelVerdicts,
@@ -116,6 +117,8 @@ function fitToRecord(row: FitRow): Fit {
     })),
     level: oneOf(['', ...levelVerdicts] as const, row.level),
     gapTypes: row.gapTypes.map((type) => oneOf(gapTypes, type)),
+    depth: oneOf(fitDepths, row.depth),
+    confidence: row.confidence,
     bankVersion: row.bankVersion,
     requestedAt: row.requestedAt.toISOString(),
     ratedAt: iso(row.ratedAt),
@@ -252,10 +255,9 @@ export function unratedFoundJobs(
 }
 
 /**
- * How many ratings of an organization were asked for at or after `since`:
- * the fits whose `requested_at` is that late. A fit that a hard stop ended
- * called no model, so it does not count. The automatic ratings read it to
- * stay under their daily cap.
+ * How many deep ratings of an organization were asked for at or after `since`:
+ * the deep fits whose `requested_at` is that late. Hard-stop rejections and
+ * quick Laya screens do not count toward the daily deep-analysis cap.
  */
 export function ratingsSince(db: DrizzleDatabase, organizationId: string, since: Date) {
   return db
@@ -265,10 +267,56 @@ export function ratingsSince(db: DrizzleDatabase, organizationId: string, since:
       and(
         eq(jobsFits.organizationId, organizationId),
         gte(jobsFits.requestedAt, since),
+        eq(jobsFits.depth, 'deep'),
         sql`${jobsFits.stops} = '[]'`,
       ),
     )
     .pipe(Effect.map((rows) => rows[0]?.count ?? 0));
+}
+
+/**
+ * Quick-screened found jobs whose preliminary verdict is `Apply`, found at or
+ * after `since`, with no hard stop, ordered like `unratedFoundJobs` for
+ * automatic escalation to deep analysis.
+ */
+export function escalatableFoundJobs(
+  db: DrizzleDatabase,
+  organizationId: string,
+  since: Date,
+  limit: number,
+) {
+  return Effect.gen(function* () {
+    const preferences = yield* findPreferences(db, organizationId);
+    const rows = yield* db
+      .select({
+        id: jobsJobs.id,
+        title: jobsJobs.title,
+        postedAt: jobsJobs.postedAt,
+        foundAt: jobsJobs.foundAt,
+      })
+      .from(jobsJobs)
+      .innerJoin(
+        jobsFits,
+        and(eq(jobsFits.organizationId, jobsJobs.organizationId), eq(jobsFits.id, jobsJobs.id)),
+      )
+      .where(
+        and(
+          eq(jobsJobs.organizationId, organizationId),
+          inJson(jobsJobs.source, foundSources),
+          gte(jobsJobs.foundAt, since),
+          sql`(${jobsJobs.posting} <> '' OR ${jobsJobs.promptAlerts} <> '[]')`,
+          eq(jobsFits.state, 'rated'),
+          eq(jobsFits.depth, 'quick'),
+          eq(jobsFits.recommendation, 'Apply'),
+          sql`${jobsFits.stops} = '[]'`,
+        ),
+      )
+      .orderBy(desc(sql`coalesce(${jobsJobs.postedAt}, ${jobsJobs.foundAt})`), jobsJobs.id)
+      .limit(queueWindow);
+    return ratingOrder(rows, preferences?.titleWords ?? [])
+      .slice(0, limit)
+      .map((row) => row.id);
+  });
 }
 
 /** Each organization that holds at least one job. The check of the model writes their status. */

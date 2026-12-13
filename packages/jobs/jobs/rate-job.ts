@@ -1,50 +1,34 @@
-import { findTechnologies } from '@repo/bank/contract/technologies';
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { noChecks } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
-import type { FitStop } from '@repo/jobs/contract/hard-stops';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
-import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import {
-  allAvoidTermsOf,
-  scrubListingWithAlerts,
-  unboundedJobFitAlerts,
-} from '@repo/jobs/contract/prompt-guard';
+import { scrubListingWithAlerts, unboundedJobFitAlerts } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import { resolveRequestedFit } from '@repo/jobs/jobs/fit-ownership';
 import type { RateRequest } from '@repo/jobs/jobs/fit-ownership';
+import { claimAutoRating, isAllInjectionPosting, writeFitStatus } from '@repo/jobs/jobs/job-alerts';
 import {
-  claimAutoRating,
-  commitFitOutcome,
-  commitJobAlerts,
-  isAllInjectionPosting,
-  releaseAutoProblem,
-  writeFitStatus,
-} from '@repo/jobs/jobs/job-alerts';
-import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
-import { queueResume } from '@repo/jobs/jobs/write-resume';
+  abandonAutoFit,
+  askDeepFit,
+  commitFitResult,
+  runQuickFit,
+} from '@repo/jobs/jobs/rate-outcome';
+import type { FitOutcome } from '@repo/jobs/jobs/rate-outcome';
 import {
+  escalatableFoundJobs,
+  findFit,
   organizationsWithJobs,
   ratingsSince,
   storedChecks,
   unratedFoundJobs,
 } from '@repo/jobs/repo/fits';
 import { findJob, findPreferences } from '@repo/jobs/repo/jobs';
-import type { FitRow } from '@repo/jobs/repo/schema';
-import { bankPromptOf, checkedFit, fitInstructions, postingPromptOf } from '@repo/jobs/service/fit';
-import type { CheckedFit } from '@repo/jobs/service/fit';
-import { decodeFitAnswer, fitAnswerSchema } from '@repo/jobs/service/fit-answer';
-import {
-  fullMatchOf,
-  postingTextsOf,
-  technologyMatchOf,
-} from '@repo/jobs/service/fit-technologies';
+import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
+import { bankPromptOf } from '@repo/jobs/service/fit';
 import { hardStopsOf } from '@repo/jobs/service/hard-stops';
-import { studioGapsOf } from '@repo/jobs/service/level';
-import { sanitizeCheckedFit, verifiedModelAlerts } from '@repo/jobs/service/prompt-guard';
-import { postingSectionsOf } from '@repo/jobs/service/qualifications';
+import { DecisionModel } from '@repo/model/service/decision-model';
 import { Model } from '@repo/model/service/model';
 import { Database } from '@repo/sync/service/database';
 import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
@@ -53,20 +37,13 @@ import { Clock, Effect } from 'effect';
 /** The most jobs that one pull rates by itself. */
 export const ratedPerPull = 25;
 /**
- * The most ratings in 24 hours, past which a pull rates nothing by itself.
- * A pull runs each hour, so this keeps the model's cost and its gateway's
- * rate limit of 120 requests in 10 minutes in reach. The owner may still ask
- * for a rating.
+ * The most automatic deep ratings an organization runs in 24 hours. Quick
+ * Laya screens and hard-stop rejections do not consume this cap.
  */
 export const ratedPerDay = 100;
 const day = 24 * 60 * 60 * 1000;
 /** How many ratings of a pull run at once. Few, so the cache of the first serves the rest. */
 const ratingsAtOnce = 2;
-/**
- * The room the model has for its thinking and its answer. A rating thinks
- * for 6,000 to 8,000 tokens on a small bank, so a large bank has room too.
- */
-const answerTokens = 32_000;
 
 const now = Clock.currentTimeMillis.pipe(Effect.map((millis) => new Date(millis)));
 
@@ -84,6 +61,8 @@ export function blankFit(organizationId: string, id: string, at: Date): FitRow {
     gaps: [],
     technologies: [],
     ...storedChecks(noChecks),
+    depth: 'deep',
+    confidence: 0,
     bankVersion: '',
     requestedAt: at,
     ratedAt: null,
@@ -93,95 +72,28 @@ export function blankFit(organizationId: string, id: string, at: Date): FitRow {
 /** The summary of a rating that a hard stop ended. The stops say why. */
 export const stoppedSummary = 'A hard stop rules this job out, so no model rated it.';
 
-/** The studio's level check as one line of the prompt. */
-function levelLineOf(studio: ReturnType<typeof studioGapsOf>): string {
-  if (studio.level === 'match') {
-    return "the posting's level matches the bank's roles.";
+function deepProblemOf(
+  job: JobRow,
+  modelConnected: boolean,
+  factCount: number,
+): Exclude<FitProblem, ''> | undefined {
+  if (job.posting.trim() === '') {
+    return 'no-posting';
   }
-  const gap = studio.gaps.find((item) => item.type === 'experience');
-  return gap ? gap.text : 'the posting or the bank names no level to compare.';
-}
-
-type Outcome =
-  | { readonly state: 'failed'; readonly problem: Exclude<FitProblem, ''> }
-  | { readonly state: 'rated'; readonly fit: CheckedFit; readonly bankVersion: string }
-  | {
-      readonly state: 'stopped';
-      readonly stops: ReadonlyArray<FitStop>;
-      readonly bankVersion: string;
-    };
-
-/**
- * The row of a finished rating. A rating that a hard stop ended is Skip,
- * with the score 1 so every list sorts it last, the stops as its reason and
- * nothing else: no model read the job.
- */
-function finishedRow(
-  base: FitRow,
-  outcome: Extract<Outcome, { state: 'rated' | 'stopped' }>,
-  at: Date,
-): FitRow {
-  const done = { state: 'rated', problem: '', bankVersion: outcome.bankVersion, ratedAt: at };
-  if (outcome.state === 'stopped') {
-    return {
-      ...base,
-      ...storedChecks(noChecks),
-      ...done,
-      score: 1,
-      recommendation: 'Skip',
-      summary: stoppedSummary,
-      strengths: [],
-      gaps: [],
-      technologies: [],
-      stops: outcome.stops,
-    };
+  if (!modelConnected) {
+    return 'not-connected';
   }
-  return { ...base, ...storedChecks(outcome.fit), ...done };
-}
-
-function writeFit(
-  organizationId: string,
-  jobId: string,
-  key: string,
-  asked: boolean,
-  outcome: Outcome,
-  alerts: ReadonlyArray<PromptAlert> = [],
-  expectedListing?: ListingSnapshot,
-  expectedRequestedAt?: number,
-) {
-  return commitFitOutcome(
-    organizationId,
-    jobId,
-    key,
-    asked,
-    (base, at) =>
-      outcome.state === 'failed'
-        ? { ...base, state: 'failed', problem: outcome.problem }
-        : finishedRow(base, outcome, at),
-    alerts,
-    expectedListing,
-    expectedRequestedAt,
-    blankFit,
-    (tx, savedJob) =>
-      outcome.state === 'rated' && savedJob.stage === 'Saved' && savedJob.promptAlerts.length === 0
-        ? queueResume(tx, organizationId, jobId, `${key}:resume`, true)
-        : Effect.succeed([]),
-  );
+  if (factCount === 0) {
+    return 'empty-bank';
+  }
+  return undefined;
 }
 
 /**
- * Rates one job against the bank and the preferences. The hard stops run
- * first, with no model: a job that fails one is Skip at once, with the
- * reason, and no model call runs, so it costs nothing and does not count
- * toward the daily cap. Then the catalog matcher
- * finds the technologies of the posting, and the prompt carries their match
- * with the owner's confirmed ones; the names the model adds count where the
- * posting holds them. Each rating makes the match again. When the model is not
- * connected, the bank holds no fact, or the job has no posting text, a rating
- * the owner asked for fails with that reason, and one the server started does
- * nothing. A failed model call becomes a failed rating with its reason, so
- * the outbox does not run the call again: the SDK has retried already. Each
- * commit is keyed by `key`, so a job that runs again commits each step once.
+ * Rates one job against the bank and the preferences. Hard stops and
+ * all-injection refusals run first before either quick Laya triage or deep
+ * model analysis. Failed automatic escalations restore any prior valid quick
+ * fit rather than overwriting it with a failure state.
  */
 function rateOne(
   organizationId: string,
@@ -193,15 +105,20 @@ function rateOne(
   return Effect.gen(function* () {
     const db = yield* Database;
     const model = yield* Model;
+    const decision = yield* DecisionModel;
     const job = yield* findJob(db, organizationId, jobId);
     if (!job) {
       return;
     }
+    const priorFit = yield* findFit(db, organizationId, jobId);
+    const wasQuick = priorFit?.state === 'rated' && priorFit.depth === 'quick';
     const ownership = yield* resolveRequestedFit(db, organizationId, jobId, key, asked, request);
     if (!ownership.active) {
       return;
     }
     let { expectedRequestedAt } = ownership;
+    const mode = asked ? 'deep' : request?.mode;
+    const allowQuickUpgrade = mode === 'deep';
     yield* writeFitStatus(organizationId, model.connected, `${key}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
@@ -209,17 +126,21 @@ function rateOne(
     const preAlerts = unboundedJobFitAlerts(job);
     const expectedListing = { title: job.title, company: job.company, posting: job.posting };
     const scrubbedJob = { ...job, ...scrubListingWithAlerts(job, preAlerts) };
-    const finish = (outcome: Outcome, alerts: ReadonlyArray<PromptAlert> = []) =>
-      writeFit(
+    const finish = (outcome: FitOutcome, alerts: ReadonlyArray<PromptAlert> = []) =>
+      commitFitResult({
         organizationId,
         jobId,
-        `${key}:end`,
+        key: `${key}:end`,
         asked,
         outcome,
+        stoppedSummary,
+        makeBlankFit: blankFit,
         alerts,
         expectedListing,
         expectedRequestedAt,
-      );
+        allowQuickUpgrade,
+      });
+
     if (isAllInjectionPosting(job)) {
       yield* finish({ state: 'failed', problem: 'refused' });
       return;
@@ -229,29 +150,33 @@ function rateOne(
       yield* finish({ state: 'stopped', stops, bankVersion });
       return;
     }
-    const prompt = bankPromptOf(bank, preferences);
-    let problem: Exclude<FitProblem, ''> | undefined;
-    if (job.posting.trim() === '') {
-      problem = 'no-posting';
-    } else if (!model.connected) {
-      problem = 'not-connected';
-    } else if (prompt.factIdOf.size === 0) {
-      problem = 'empty-bank';
+
+    if (mode === 'quick' && !asked && decision.connected) {
+      yield* runQuickFit({
+        organizationId,
+        jobId,
+        key,
+        rawJob: job,
+        scrubbedJob,
+        preAlerts,
+        expectedListing,
+        expectedRequestedAt,
+        bank,
+        bankVersion,
+        preferences,
+        stoppedSummary,
+        makeBlankFit: blankFit,
+        at: yield* now,
+      });
+      return;
     }
+
+    const prompt = bankPromptOf(bank, preferences);
+    const problem = deepProblemOf(job, model.connected, prompt.factIdOf.size);
     if (problem) {
-      if (asked) {
-        yield* finish({ state: 'failed', problem });
-      } else if (expectedRequestedAt === undefined) {
-        yield* commitJobAlerts(organizationId, jobId, [], `${key}:alerts`, expectedListing);
-      } else {
-        yield* releaseAutoProblem(
-          organizationId,
-          jobId,
-          `${key}:end`,
-          expectedListing,
-          expectedRequestedAt,
-        );
-      }
+      yield* asked
+        ? finish({ state: 'failed', problem })
+        : abandonAutoFit({ organizationId, jobId, key, expectedListing, expectedRequestedAt });
       return;
     }
     if (expectedRequestedAt === undefined) {
@@ -262,72 +187,46 @@ function rateOne(
         asked,
         expectedListing,
         blankFit,
+        allowQuickUpgrade,
       );
       if (!claim.claimed) {
         return;
       }
       expectedRequestedAt = claim.requestedAt;
     }
-    const texts = postingTextsOf(scrubbedJob);
-    const technologies = technologyMatchOf(findTechnologies(texts), bank);
-    const sections = postingSectionsOf(scrubbedJob.posting);
-    const studio = studioGapsOf(scrubbedJob, bank.roles, yield* now);
-    const answer = yield* model
-      .ask({
-        instructions: fitInstructions,
-        context: prompt.context,
-        question: postingPromptOf(scrubbedJob, {
-          technologies,
-          sections,
-          level: levelLineOf(studio),
-        }),
-        schema: fitAnswerSchema,
-        decode: decodeFitAnswer,
-        maxTokens: answerTokens,
-        effort: 'medium',
-      })
-      .pipe(Effect.result);
-    const modelAlerts =
-      answer._tag === 'Success'
-        ? verifiedModelAlerts(answer.success.output.promptAlerts, scrubbedJob, job)
-        : [];
-    const avoidTerms = allAvoidTermsOf([...preAlerts, ...modelAlerts]);
-    const outcome: Outcome =
-      answer._tag === 'Failure'
-        ? { state: 'failed', problem: fitProblemOf(answer.failure.problem) }
-        : {
-            state: 'rated',
-            fit: sanitizeCheckedFit(
-              checkedFit(
-                answer.success.output,
-                prompt,
-                scrubbedJob.posting,
-                fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
-                { sections, texts, level: studio.level, gaps: studio.gaps },
-              ),
-              avoidTerms,
-            ),
-            bankVersion,
-          };
+    const { outcome, modelAlerts } = yield* askDeepFit({
+      bank,
+      bankVersion,
+      prompt,
+      rawJob: job,
+      scrubbedJob,
+      preAlerts,
+      at: yield* now,
+    });
+    if (outcome.state === 'failed' && !asked && wasQuick) {
+      yield* abandonAutoFit({ organizationId, jobId, key, expectedListing, expectedRequestedAt });
+      return;
+    }
     yield* finish(outcome, modelAlerts);
   });
 }
 
 /** Rates one job: the owner asked for it, or the owner added the job by hand. */
-export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt }, context) =>
+export const rateJobs = defineJob(rateJobJob, ({ jobId, asked, requestedAt, mode }, context) =>
   context.organizationId === null
     ? Effect.void
     : rateOne(context.organizationId, jobId, asked, `jobs/fit:${context.jobId}`, {
         requestedAt: requestedAt ?? undefined,
         createdAt: context.createdAt,
         outboxJobId: context.jobId,
+        mode: mode ?? undefined,
       }),
 );
 
 /**
- * Rates the newest jobs that a pull found, at most 25, two at a time, and
- * fewer when the ratings of the last 24 hours near 100. It does nothing when
- * the model is not connected or the bank holds no fact.
+ * Rates newly found jobs: quick Laya screens run first without consuming the
+ * daily LLM cap, then qualifying `'Apply'` candidates escalate to deep analysis
+ * within `ratedPerPull` and `ratedPerDay`.
  */
 export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
   Effect.gen(function* () {
@@ -337,18 +236,54 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
     }
     const db = yield* Database;
     const model = yield* Model;
+    const decision = yield* DecisionModel;
     yield* writeFitStatus(organizationId, model.connected, `jobs/fit:${context.jobId}:status`);
     const bank = yield* bankRecordsOf(db, organizationId);
     const offline = !model.connected || !bank.facts.some((fact) => fact.text.trim() !== '');
     const lately = yield* ratingsSince(db, organizationId, new Date((yield* now).getTime() - day));
     const room = offline ? ratedPerPull : Math.min(ratedPerPull, ratedPerDay - lately);
+    const sinceDate = new Date(since);
+
+    if (decision.connected) {
+      const quickIds = yield* unratedFoundJobs(db, organizationId, sinceDate, ratedPerPull);
+      yield* Effect.forEach(
+        quickIds,
+        (id) =>
+          rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:quick:${id}`, {
+            mode: 'quick',
+          }),
+        { concurrency: ratingsAtOnce, discard: true },
+      );
+      if (offline || room <= 0) {
+        return;
+      }
+      const escalateIds = yield* escalatableFoundJobs(db, organizationId, sinceDate, room);
+      const seen = new Set(escalateIds);
+      const remaining = room - escalateIds.length;
+      const fallbackIds =
+        remaining > 0
+          ? (yield* unratedFoundJobs(db, organizationId, sinceDate, room))
+              .filter((id) => !seen.has(id))
+              .slice(0, remaining)
+          : [];
+      yield* Effect.forEach(
+        [...escalateIds, ...fallbackIds],
+        (id) =>
+          rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:deep:${id}`, {
+            mode: 'deep',
+          }),
+        { concurrency: ratingsAtOnce, discard: true },
+      );
+      return;
+    }
+
     if (room <= 0) {
       return;
     }
     const ids = yield* unratedFoundJobs(
       db,
       organizationId,
-      new Date(since),
+      sinceDate,
       room,
       offline ? isAllInjectionPosting : undefined,
     );
@@ -357,6 +292,20 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
       (id) => rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:${id}`),
       { concurrency: ratingsAtOnce, discard: true },
     );
+    if (!offline && ids.length < room) {
+      const seen = new Set(ids);
+      const escalateIds = (yield* escalatableFoundJobs(db, organizationId, sinceDate, room))
+        .filter((id) => !seen.has(id))
+        .slice(0, room - ids.length);
+      yield* Effect.forEach(
+        escalateIds,
+        (id) =>
+          rateOne(organizationId, id, false, `jobs/fit:${context.jobId}:deep:${id}`, {
+            mode: 'deep',
+          }),
+        { concurrency: ratingsAtOnce, discard: true },
+      );
+    }
   }),
 );
 
