@@ -65,6 +65,50 @@ export function nextBoardReadMillis(db: DrizzleDatabase): Effect.Effect<number> 
   );
 }
 
+const leverIntervalMs = 1000;
+const lastLeverByDb = new WeakMap<object, number>();
+
+function markLeverRequest(db: DrizzleDatabase, nowMs: number): void {
+  lastLeverByDb.set(db, nowMs);
+}
+
+/** Milliseconds remaining before the next Lever request on this database, if one ran within 1 s. */
+export function leverWaitMillis(db: DrizzleDatabase, nowMs: number): number {
+  const prev = lastLeverByDb.get(db);
+  if (prev === undefined) {
+    return 0;
+  }
+  if (nowMs < prev) {
+    return leverIntervalMs;
+  }
+  return Math.max(0, leverIntervalMs - (nowMs - prev));
+}
+
+/** Sleeps 1 s if a Lever request ran on `db` within the last second. */
+export function waitForLeverSlot(db: DrizzleDatabase): Effect.Effect<void> {
+  return Clock.currentTimeMillis.pipe(
+    Effect.flatMap((nowMs) =>
+      leverWaitMillis(db, nowMs) > 0 ? Effect.sleep('1 second') : Effect.void,
+    ),
+  );
+}
+
+/** Wraps a board read so Lever requests stamp their start and finish on the per-DB cadence. */
+export function trackLeverRead<A, E, R>(
+  db: DrizzleDatabase,
+  provider: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  if (provider !== 'lever') {
+    return effect;
+  }
+  const stamp = Clock.currentTimeMillis.pipe(
+    Effect.tap((nowMs) => Effect.sync(() => markLeverRequest(db, nowMs))),
+    Effect.asVoid,
+  );
+  return stamp.pipe(Effect.andThen(effect), Effect.ensuring(stamp));
+}
+
 /** Upserts the latest hiring summary for one board in this organization, ignoring stale writes. */
 export function saveBoardSummary(db: DrizzleDatabase, row: BoardSummaryRow) {
   const { id: _id, organizationId: _organizationId, ...fields } = row;

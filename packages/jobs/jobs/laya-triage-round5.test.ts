@@ -13,7 +13,7 @@ import { findSource } from '@repo/jobs/repo/sources';
 import { catalogOf } from '@repo/jobs/service/catalog';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { runOnce } from '@repo/jobs/testing/discovery';
-import { greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
+import { ashbyJson, greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
 import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionState } from '@repo/model/service/decision-model';
@@ -29,52 +29,47 @@ let seq = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 14, 1, 0, seq++)).toISOString();
 const orgActor = (id: string): Actor => ({ userId: `user-${id}`, organizationId: id });
 
-function actAs<R>(actor: Actor, change: ServerChange<R>, input: object) {
-  return Effect.gen(function* () {
-    const log = yield* EventLog;
-    return yield* log.commit(actor.organizationId, `r5:${seq++}`, (tx) =>
-      change.run({ at: nextAt(), ...input }, { db: tx, actor }),
-    );
-  });
-}
+const actAs = <R>(actor: Actor, change: ServerChange<R>, input: object) =>
+  EventLog.pipe(
+    Effect.flatMap((log) =>
+      log.commit(actor.organizationId, `r5:${seq++}`, (tx) =>
+        change.run({ at: nextAt(), ...input }, { db: tx, actor }),
+      ),
+    ),
+  );
 
-const seedOrgBank = (actor: Actor) =>
-  Effect.gen(function* () {
-    yield* actAs(actor, addRoleServer, {
+function seedOrgBank(actor: Actor) {
+  return Effect.all([
+    actAs(actor, addRoleServer, {
       id: 'r1',
       employer: 'Q',
       title: 'Software Engineer',
       start: '2021-01',
-    });
-    yield* actAs(actor, addProjectServer, { id: 'p1', roleId: 'r1', name: 'Core API' });
-    yield* actAs(actor, addFactServer, {
-      id: 'f1',
-      projectId: 'p1',
-      text: 'Built TypeScript APIs.',
-    });
-  });
+    }),
+    actAs(actor, addProjectServer, { id: 'p1', roleId: 'r1', name: 'Core API' }),
+    actAs(actor, addFactServer, { id: 'f1', projectId: 'p1', text: 'Built TypeScript APIs.' }),
+  ]);
+}
+
+const pick = (choice: string, probabilities: Readonly<Record<string, number>>) => ({
+  job_family: {
+    type: 'choice' as const,
+    choice,
+    probabilities,
+    confidence: 0.9,
+    answerConfidence: 0.9,
+  },
+});
 
 function layaEvaluator(state: DecisionState) {
-  let choice = 'software_engineering';
-  let probabilities: Readonly<Record<string, number>> = {
-    software_engineering: 0.91,
-    data_ml_ai: 0.05,
-  };
   if (typeof state === 'string') {
-    choice = 'other';
-    probabilities = { other: 0.9 };
-  } else if ('target_titles' in state || 'roles' in state || 'headline' in state) {
-    probabilities = { software_engineering: 0.95, data_ml_ai: 0.05 };
+    return pick('other', { other: 0.9 });
   }
-  return {
-    job_family: {
-      type: 'choice' as const,
-      choice,
-      probabilities,
-      confidence: 0.9,
-      answerConfidence: 0.9,
-    },
-  };
+  const keyHit = 'target_titles' in state || 'roles' in state || 'headline' in state;
+  return pick('software_engineering', {
+    software_engineering: keyHit ? 0.95 : 0.91,
+    data_ml_ai: 0.05,
+  });
 }
 
 const liveClock = Effect.runSync(Clock.Clock);
@@ -82,9 +77,7 @@ const liveClock = Effect.runSync(Clock.Clock);
 function makeManualClock(startMs: number) {
   let nowMs = startMs;
   const ns = () => BigInt(nowMs) * 1_000_000n;
-  const inc1s = Effect.sync(() => {
-    nowMs += 1000;
-  });
+  const inc1s = Effect.sync(() => (nowMs += 1000));
   const clock: Clock.Clock = {
     currentTimeMillisUnsafe: () => nowMs,
     currentTimeMillis: Effect.sync(() => nowMs),
@@ -92,7 +85,7 @@ function makeManualClock(startMs: number) {
     currentTimeNanos: Effect.sync(ns),
     monotonicTimeNanosUnsafe: ns,
     monotonicTimeNanos: Effect.sync(ns),
-    sleep: (d) => (Duration.toMillis(d) === 1000 ? inc1s : liveClock.sleep(d)),
+    sleep: (d) => (Duration.toMillis(d) === 1000 ? Effect.asVoid(inc1s) : liveClock.sleep(d)),
   };
   return {
     clock,
@@ -104,22 +97,19 @@ function makeManualClock(startMs: number) {
 
 function slowDecisionLayer(clock: ReturnType<typeof makeManualClock>, stepMs: number) {
   let batchCalls = 0;
-  const base = fakeDecisionModel(layaEvaluator);
   const layer = Layer.effect(
     DecisionModel,
-    Effect.gen(function* () {
-      const inner = yield* DecisionModel;
-      return {
+    DecisionModel.pipe(
+      Effect.map((inner) => ({
         ...inner,
-        decideBatch: (request) =>
-          Effect.gen(function* () {
+        decideBatch: (req) =>
+          Effect.sync(() => {
             batchCalls += 1;
             clock.advance(stepMs);
-            return yield* inner.decideBatch(request);
-          }),
-      };
-    }),
-  ).pipe(Layer.provide(base.layer));
+          }).pipe(Effect.andThen(() => inner.decideBatch(req))),
+      })),
+    ),
+  ).pipe(Layer.provide(fakeDecisionModel(layaEvaluator).layer));
   return { layer, calls: () => batchCalls };
 }
 
@@ -132,29 +122,38 @@ function withTimedBoards<E, R>(
   return Layer.provideMerge(
     Layer.effect(
       JobBoards,
-      Effect.gen(function* () {
-        const inner = yield* JobBoards;
-        return {
+      JobBoards.pipe(
+        Effect.map((inner) => ({
           ...inner,
           readBoard: (board, filter) =>
-            Effect.gen(function* () {
+            Effect.sync(() => {
               onRead?.(board, clock.nowMs());
               clock.advance(typeof readMs === 'number' ? readMs : readMs());
-              return yield* inner.readBoard(board, filter);
-            }),
-        };
-      }),
+            }).pipe(Effect.andThen(() => inner.readBoard(board, filter))),
+        })),
+      ),
     ),
     baseLayer,
+  );
+}
+
+function runClocked<A, E, R, LE>(
+  layer: Layer.Layer<R, LE>,
+  clock: ReturnType<typeof makeManualClock>,
+  body: Effect.Effect<A, E, R>,
+) {
+  return Effect.runPromise(
+    body.pipe(Effect.provide(layer), Effect.provideService(Clock.Clock, clock.clock)),
   );
 }
 
 function makeLeverCatalog(
   count: number,
   configure: (b: ReturnType<typeof fakeBoards>, url: string, i: number, slug: string) => void,
+  extraLines: ReadonlyArray<string> = [],
 ) {
   const boards = fakeBoards();
-  const lines: Array<string> = [];
+  const lines = [...extraLines];
   for (let i = 0; i < count; i += 1) {
     const slug = `lev${String(i).padStart(2, '0')}`;
     lines.push(`lever\t${slug}\tLever Co ${i}`);
@@ -163,35 +162,26 @@ function makeLeverCatalog(
   return { boards, catalog: catalogOf(lines.join('\n')) };
 }
 
-function swePostings(count: number, offset: number) {
-  return Array.from({ length: count }, (_, idx) => ({
+const swePostings = (count: number, offset: number) =>
+  Array.from({ length: count }, (_, idx) => ({
     id: String(offset + idx),
     title: `Software Engineer ${idx}`,
     place: 'Remote',
     html: '<p>Build TypeScript APIs in production.</p>',
   }));
-}
 
-const pullCommitError = () => Effect.die(new Error('pullBoards commits via commitAsSystem.'));
-
-function runPullJob(organizationId: string | null, jobId: string) {
-  return pullBoards.execute(
-    { companyId: '' },
-    { jobId, organizationId, attempt: 1, commit: pullCommitError },
+function seedCatalogOrgs(actors: ReadonlyArray<Actor>) {
+  return Effect.forEach(
+    actors,
+    (actor) =>
+      seedOrgBank(actor).pipe(
+        Effect.andThen(() => actAs(actor, editPreferencesServer, { titleWords: ['engineer'] })),
+      ),
+    { concurrency: 1 },
   );
 }
 
-function seedCatalogOrgs(actors: ReadonlyArray<Actor>) {
-  return Effect.gen(function* () {
-    for (const actor of actors) {
-      yield* seedOrgBank(actor);
-      yield* actAs(actor, editPreferencesServer, { titleWords: ['engineer'] });
-    }
-  });
-}
-
 const catClockStart = (hour: number) => makeManualClock(Date.UTC(2026, 11, 14, hour, 0, 0));
-
 const catSources = (catalog: ReturnType<typeof catalogOf>) => ({ ...noSources(), catalog });
 
 function runTimedLever<A, E>(
@@ -201,84 +191,75 @@ function runTimedLever<A, E>(
   body: Effect.Effect<A, E, Layer.Success<ReturnType<typeof JobsTest>>>,
   dec?: Layer.Layer<DecisionModel>,
 ) {
-  const layer = withTimedBoards(
-    JobsTest(setup.boards, undefined, catSources(setup.catalog), dec),
-    clock,
-    0,
-    (_b, ts) => times.push(ts),
-  );
-  return Effect.runPromise(
-    body.pipe(Effect.provide(layer), Effect.provideService(Clock.Clock, clock.clock)),
-  );
+  const src = catSources(setup.catalog);
+  const layer = withTimedBoards(JobsTest(setup.boards, undefined, src, dec), clock, 0, (b, ts) => {
+    if (b.provider === 'lever') {
+      times.push(ts);
+    }
+  });
+  return runClocked(layer, clock, body);
 }
 
-function makeSlowCatalogCase(opts: {
-  readonly hour: number;
-  readonly orgIds: ReadonlyArray<string>;
-  readonly counts: ReadonlyArray<number>;
-  readonly jobId: string;
-  readonly initialReadMs: number;
-  readonly wakeReadMs?: number;
-}) {
+const slowCat = catalogOf('greenhouse\tslowboard\tSlowBoard');
+const slowUrl = 'https://boards.greenhouse.io/slowboard';
+
+function makeSlowCatalogCase(
+  hour: number,
+  orgIds: ReadonlyArray<string>,
+  counts: ReadonlyArray<number>,
+  jobId: string,
+  initialReadMs: number,
+  wakeReadMs?: number,
+) {
   const boards = fakeBoards();
   let readIndex = 0;
-  const boardUrl = 'https://boards.greenhouse.io/slowboard';
-  const refreshAnswer = () => {
-    const n = opts.counts[readIndex] ?? opts.counts.at(-1) ?? 7;
-    readIndex += 1;
-    boards.answer(boardUrl, greenhouseJson('slowboard', swePostings(n, 40_000)));
-  };
-  let currentReadMs = opts.initialReadMs;
-  const clock = catClockStart(opts.hour);
+  let currentReadMs = initialReadMs;
+  const clock = catClockStart(hour);
   const decision = slowDecisionLayer(clock, 30_000);
-  const slowCat = catalogOf('greenhouse\tslowboard\tSlowBoard');
   const layer = withTimedBoards(
     JobsTest(boards, undefined, catSources(slowCat), decision.layer),
     clock,
     () => currentReadMs,
-    refreshAnswer,
+    () => {
+      const n = counts[readIndex++] ?? counts.at(-1) ?? 7;
+      boards.answer(slowUrl, greenhouseJson('slowboard', swePostings(n, 40_000)));
+    },
   );
-  const orgs = opts.orgIds.map(orgActor);
+  const orgs = orgIds.map(orgActor);
   const watchOrg = orgs.at(-1)?.organizationId ?? 'org-s1';
-  return Effect.runPromise(
+  return runClocked(
+    layer,
+    clock,
     Effect.gen(function* () {
       const db = yield* Database;
       yield* seedCatalogOrgs(orgs);
-      yield* runOnce(readCatalog, opts.jobId);
+      yield* runOnce(readCatalog, jobId);
       const midElapsed = clock.elapsedSec();
       const midJobs = (yield* readJobs(db, watchOrg)).jobs.length;
-      currentReadMs = opts.wakeReadMs ?? currentReadMs;
+      currentReadMs = wakeReadMs ?? currentReadMs;
       clock.advance(60_000);
       yield* runDueJobs<JobServicesOf<[typeof readCatalog]>>([readCatalog]);
-      const endJobs = (yield* readJobs(db, watchOrg)).jobs.length;
-      return { midElapsed, midJobs, endJobs };
-    }).pipe(Effect.provide(layer), Effect.provideService(Clock.Clock, clock.clock)),
+      return { midElapsed, midJobs, endJobs: (yield* readJobs(db, watchOrg)).jobs.length };
+    }),
   );
 }
 
-const zeroCounts: ReadonlyArray<number> = [7];
+const gapsAtLeast1s = (times: ReadonlyArray<number>) =>
+  times.slice(1).every((ts, i) => ts - (times[i] ?? 0) >= 1000);
+
+const slowOrgs = ['org-s1', 'org-s2', 'org-s3', 'org-s4'];
+const slowCounts = [15, 7, 7, 7];
 
 test('slow catalog board reads reaching shared budget enqueue continuation and finish on wake', async () => {
-  const multi = await makeSlowCatalogCase({
-    hour: 1,
-    orgIds: ['org-s1', 'org-s2', 'org-s3', 'org-s4'],
-    counts: [15, 7, 7, 7],
-    jobId: 'cat-slow-1',
-    initialReadMs: 7500,
-  });
-  expect(multi).toEqual({ midElapsed: multi.midElapsed, midJobs: 0, endJobs: 7 });
+  const multi = await makeSlowCatalogCase(1, slowOrgs, slowCounts, 'cat-slow-1', 7500);
+  expect([multi.midJobs, multi.endJobs]).toEqual([0, 7]);
   expect(multi.midElapsed).toBeLessThanOrEqual(150);
 
-  const zeroFirst = await makeSlowCatalogCase({
-    hour: 2,
-    orgIds: ['org-s-zero'],
-    counts: zeroCounts,
-    jobId: 'cat-slow-zero',
-    initialReadMs: 150_000,
-    wakeReadMs: 1000,
-  });
-  expect([zeroFirst.midJobs, zeroFirst.endJobs]).toEqual([0, 7]);
+  const zero = await makeSlowCatalogCase(2, ['org-s-zero'], [7], 'cat-slow-zero', 150_000, 1000);
+  expect([zero.midJobs, zero.endJobs]).toEqual([0, 7]);
 });
+
+const noPullCommit = () => Effect.die(new Error('pullBoards commits via commitAsSystem.'));
 
 test('50-board Lever catalog and 4-org 1s watched pulls stay inside 150s and 240s shared deadlines', async () => {
   const catSetup = makeLeverCatalog(50, (b, url, i, slug) => {
@@ -286,10 +267,11 @@ test('50-board Lever catalog and 4-org 1s watched pulls stay inside 150s and 240
   });
   const catClock = catClockStart(3);
   const catDec = slowDecisionLayer(catClock, 30_000);
+  const catTimes: Array<number> = [];
   const catElapsed = await runTimedLever(
     catSetup,
     catClock,
-    [],
+    catTimes,
     Effect.gen(function* () {
       yield* seedCatalogOrgs([orgActor('org-lever')]);
       yield* runOnce(readCatalog, 'cat-lever-50');
@@ -298,38 +280,37 @@ test('50-board Lever catalog and 4-org 1s watched pulls stay inside 150s and 240
     catDec.layer,
   );
   expect(catElapsed).toBeLessThanOrEqual(150);
-  expect(catDec.calls()).toBe(4);
+  expect(catDec.calls()).toBe(5);
+  expect(gapsAtLeast1s(catTimes)).toBe(true);
 
   const pullBoardsMock = fakeBoards();
   const pullUrl = 'https://job-boards.greenhouse.io/slowpull';
   pullBoardsMock.answer(pullUrl, greenhouseJson('slowpull', swePostings(23, 60_000)));
   const pullClock = catClockStart(4);
   const pullDec = slowDecisionLayer(pullClock, 30_000);
-  const pullOut = await Effect.runPromise(
+  const pullLayer = withTimedBoards(
+    JobsTest(pullBoardsMock, undefined, noSources(), pullDec.layer),
+    pullClock,
+    1000,
+  );
+  const pullOut = await runClocked(
+    pullLayer,
+    pullClock,
     Effect.gen(function* () {
       for (const actor of ['org-p1', 'org-p2', 'org-p3', 'org-p4'].map(orgActor)) {
         yield* seedOrgBank(actor);
         yield* actAs(actor, addCompanyServer, { id: 'c1', name: 'SlowPull', boardUrl: pullUrl });
       }
-      yield* runPullJob(null, 'pull-slow-multi');
+      yield* pullBoards.execute(
+        { companyId: '' },
+        { jobId: 'pull-slow-multi', organizationId: null, attempt: 1, commit: noPullCommit },
+      );
       return { calls: pullDec.calls(), elapsedSec: pullClock.elapsedSec() };
-    }).pipe(
-      Effect.provide(
-        withTimedBoards(
-          JobsTest(pullBoardsMock, undefined, noSources(), pullDec.layer),
-          pullClock,
-          1000,
-        ),
-      ),
-      Effect.provideService(Clock.Clock, pullClock.clock),
-    ),
+    }),
   );
   expect(pullOut.elapsedSec).toBeLessThanOrEqual(240);
   expect(pullOut.calls).toBe(7);
 });
-
-const gapsAtLeast1s = (times: ReadonlyArray<number>) =>
-  times.slice(1).every((ts, i) => ts - (times[i] ?? 0) >= 1000);
 
 const catalogSnap = (
   db: Parameters<typeof findSource>[0],
@@ -337,12 +318,47 @@ const catalogSnap = (
   nowMs: number,
 ) => Effect.all(orgIds.map((id) => findSource(db, id, 'catalog', new Date(nowMs))));
 
-test('Lever catalog enforces 1s cadence across failures, 29.25s batch budget edge, and orgs', async () => {
-  const failSetup = makeLeverCatalog(50, (b, url) => b.fail(url, 'no-answer'));
+const cursors = (rows: ReadonlyArray<{ readonly cursor: string }>) => rows.map((s) => s.cursor);
+
+async function assertEdgeProbe(
+  setup: ReturnType<typeof makeLeverCatalog>,
+  hour: number,
+  jobId: string,
+  orgIds: ReadonlyArray<string>,
+  want: readonly [Array<string>, Array<string>, Array<number>, number],
+) {
+  const clock = catClockStart(hour);
+  const dec = slowDecisionLayer(clock, 29_250);
+  const times: Array<number> = [];
+  const got = await runTimedLever(
+    setup,
+    clock,
+    times,
+    Effect.gen(function* () {
+      const db = yield* Database;
+      yield* seedCatalogOrgs(orgIds.map(orgActor));
+      yield* runOnce(readCatalog, jobId);
+      const mid = yield* catalogSnap(db, orgIds, clock.nowMs());
+      const [midSec, midCount] = [clock.elapsedSec(), times.length];
+      clock.advance(60_000);
+      let due = 1;
+      while (due > 0) {
+        due = yield* runDueJobs<JobServicesOf<[typeof readCatalog]>>([readCatalog], 1);
+      }
+      const end = yield* catalogSnap(db, orgIds, clock.nowMs());
+      return [midSec, midCount, cursors(mid), cursors(end), end.map((s) => s.progress)] as const;
+    }),
+    dec.layer,
+  );
+  expect([...got, times.length]).toEqual([120, 8, ...want]);
+  expect(gapsAtLeast1s(times)).toBe(true);
+}
+
+test('Lever catalog enforces 1s cadence across failures, 29.25s batch budget edge, and wake claims', async () => {
   const failClock = catClockStart(5);
   const failTimes: Array<number> = [];
   const failOut = await runTimedLever(
-    failSetup,
+    makeLeverCatalog(50, (b, url) => b.fail(url, 'no-answer')),
     failClock,
     failTimes,
     Effect.gen(function* () {
@@ -356,43 +372,27 @@ test('Lever catalog enforces 1s cadence across failures, 29.25s batch budget edg
   expect(gapsAtLeast1s(failTimes)).toBe(true);
   expect(failOut).toEqual({ elapsed: 49, cursor: doneCursor, problem: 'no-answer' });
 
-  const edgeSetup = makeLeverCatalog(50, (b, url, i, slug) => {
-    b.answer(url, leverJson(slug, i < 4 ? swePostings(7, 70_000 + i * 20) : []));
-  });
-  const edgeClock = catClockStart(6);
-  const edgeDec = slowDecisionLayer(edgeClock, 29_250);
-  const edgeTimes: Array<number> = [];
-  const edgeOut = await runTimedLever(
-    edgeSetup,
-    edgeClock,
-    edgeTimes,
-    Effect.gen(function* () {
-      const db = yield* Database;
-      yield* seedCatalogOrgs(['org-l1', 'org-l2'].map(orgActor));
-      yield* runOnce(readCatalog, 'cat-lever-edge');
-      const mid = yield* catalogSnap(db, ['org-l1', 'org-l2'], edgeClock.nowMs());
-      const [midElapsed, midCount] = [edgeClock.elapsedSec(), edgeTimes.length];
-      edgeClock.advance(60_000);
-      yield* runDueJobs<JobServicesOf<[typeof readCatalog]>>([readCatalog]);
-      const end = yield* catalogSnap(db, ['org-l1', 'org-l2'], edgeClock.nowMs());
-      return {
-        midElapsed,
-        midCount,
-        midCursors: mid.map((s) => s.cursor),
-        endCursors: end.map((s) => s.cursor),
-        endProgress: end.map((s) => s.progress),
-      };
-    }),
-    edgeDec.layer,
+  const setup4 = (n: number, off: number, extra: ReadonlyArray<string> = []) =>
+    makeLeverCatalog(
+      n,
+      (b, u, i, s) => b.answer(u, leverJson(s, i < 4 ? swePostings(7, off + i * 20) : [])),
+      extra,
+    );
+  await assertEdgeProbe(
+    setup4(50, 70_000),
+    6,
+    'cat-lever-edge',
+    ['org-l1', 'org-l2'],
+    [['lever:lev07', ''], [doneCursor, 'lever:lev06'], [50, 7], 57],
   );
-  expect(edgeOut).toEqual({
-    midElapsed: 120,
-    midCount: 4,
-    midCursors: ['lever:lev03', ''],
-    endCursors: [doneCursor, 'lever:lev03'],
-    endProgress: [50, 4],
-  });
-  expect(gapsAtLeast1s(edgeTimes.slice(0, 4))).toBe(true);
-  expect(gapsAtLeast1s(edgeTimes.slice(4, 50))).toBe(true);
-  expect(gapsAtLeast1s(edgeTimes.slice(50, 54))).toBe(true);
+  const mixed = setup4(48, 80_000, ['ashby\tash0\tAshby 0', 'greenhouse\tgh0\tGreenhouse 0']);
+  mixed.boards.answer('https://jobs.ashbyhq.com/ash0', ashbyJson('ash0', []));
+  mixed.boards.answer('https://boards.greenhouse.io/gh0', greenhouseJson('gh0', []));
+  await assertEdgeProbe(
+    mixed,
+    7,
+    'cat-mixed-edge',
+    ['org-m1', 'org-m2'],
+    [['lever:lev07', 'greenhouse:gh0'], [doneCursor, 'lever:lev06'], [50, 9], 55],
+  );
 });

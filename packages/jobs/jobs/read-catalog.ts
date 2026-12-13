@@ -16,7 +16,11 @@ import {
 import { createRunBudget, hasRunBudget } from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
-import { nextBoardReadMillis } from '@repo/jobs/repo/board-summaries';
+import {
+  leverWaitMillis,
+  nextBoardReadMillis,
+  trackLeverRead,
+} from '@repo/jobs/repo/board-summaries';
 import { companiesOf as watchedCompaniesOf, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { SourceRow } from '@repo/jobs/repo/schema';
 import { saveScreenedBatch } from '@repo/jobs/repo/screened';
@@ -66,8 +70,6 @@ type BoardReadResult = {
   readonly incomplete: boolean;
 };
 
-type LeverPace = { attempted: boolean };
-
 type CatalogPart = {
   readonly key: string;
   readonly write: (tx: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>;
@@ -112,8 +114,10 @@ const skippedBoard = (key: string, incomplete: boolean): BoardReadResult => ({
   incomplete,
 });
 
-const leverGapMs = (batch: ReadonlyArray<CatalogBoard>, leverPace: LeverPace) =>
-  leverPace.attempted && batch.some((item) => item.board.provider === 'lever') ? 1000 : 0;
+const leverGapMs = (db: DrizzleDatabase, batch: ReadonlyArray<CatalogBoard>, nowMs: number) =>
+  leverWaitMillis(db, nowMs) > 0 && batch.some((item) => item.board.provider === 'lever')
+    ? 1000
+    : 0;
 
 function readBoard(
   organizationId: string,
@@ -121,7 +125,6 @@ function readBoard(
   preferences: PreferenceLists,
   key: string,
   runBudget: RunBudget,
-  leverPace: LeverPace,
 ) {
   return Effect.gen(function* () {
     if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
@@ -133,16 +136,15 @@ function readBoard(
     const heads: Array<PostingHead> = [];
     const suit = suitsFor(item.company, preferences);
     const at = new Date(yield* nextBoardReadMillis(db));
-    if (item.board.provider === 'lever') {
-      leverPace.attempted = true;
-    }
-    const read = yield* boards
-      .readBoard(item.board, (head) => {
+    const read = yield* trackLeverRead(
+      db,
+      item.board.provider,
+      boards.readBoard(item.board, (head) => {
         onBoard.add(postingKeyOf(item.board, head.postingId));
         heads.push(head);
         return suit(head);
-      })
-      .pipe(Effect.result);
+      }),
+    ).pipe(Effect.result);
     if (read._tag === 'Failure') {
       return skippedBoard(item.key, false);
     }
@@ -240,9 +242,9 @@ function readBoard(
 
 /** Runs `work` on each item: Lever's boards one at a time with a second before each next request, the rest 3 at once. */
 function politely<E, R>(
+  db: DrizzleDatabase,
   items: ReadonlyArray<CatalogBoard>,
   runBudget: RunBudget,
-  leverPace: LeverPace,
   work: (item: CatalogBoard) => Effect.Effect<BoardReadResult, E, R>,
 ) {
   const lever = items.filter((item) => item.board.provider === 'lever');
@@ -253,8 +255,9 @@ function politely<E, R>(
         lever,
         (item) =>
           Effect.gen(function* () {
-            if (leverPace.attempted) {
-              if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget, 1000)) {
+            const nowMs = yield* Clock.currentTimeMillis;
+            if (leverWaitMillis(db, nowMs) > 0) {
+              if (!hasRunBudget(nowMs, runBudget, 1000)) {
                 return skippedBoard(item.key, true);
               }
               yield* Effect.sleep('1 second');
@@ -288,9 +291,9 @@ function readFor(
   preferences: PreferenceLists,
   run: string,
   runBudget: RunBudget,
-  leverPace: LeverPace,
 ) {
   return Effect.gen(function* () {
+    const db = yield* Database;
     const source = yield* sourceOf(organizationId, 'catalog');
     if (!source.enabled) {
       return;
@@ -301,7 +304,7 @@ function readFor(
       return;
     }
     const watched = new Set(
-      (yield* watchedCompaniesOf(yield* Database, organizationId)).map((company) =>
+      (yield* watchedCompaniesOf(db, organizationId)).map((company) =>
         company.boardUrl.toLowerCase(),
       ),
     );
@@ -311,19 +314,12 @@ function readFor(
     const cursor = fresh ? '' : source.cursor;
     const batch = nextBatch(boards, cursor);
     if (batch.length > 0 && !hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
-      yield* enqueueMoreCatalog(yield* Database, organizationId, run);
+      yield* enqueueMoreCatalog(db, organizationId, run);
       return;
     }
     const readJobKey = `jobs/catalog:${run}`;
-    const results = yield* politely(batch, runBudget, leverPace, (item) =>
-      readBoard(
-        organizationId,
-        item,
-        preferences,
-        `${readJobKey}:${item.key}`,
-        runBudget,
-        leverPace,
-      ),
+    const results = yield* politely(db, batch, runBudget, (item) =>
+      readBoard(organizationId, item, preferences, `${readJobKey}:${item.key}`, runBudget),
     );
     const byKey = new Map(results.map((result) => [result.key, result]));
     const readCount = results.filter((result) => result.read).length;
@@ -341,11 +337,12 @@ function readFor(
     } else {
       nextCursor = lastCompleted?.key ?? cursor;
     }
+    const afterMs = yield* Clock.currentTimeMillis;
     const shouldContinue =
       firstIncomplete !== -1 &&
       (results.some((result) => result.screened > 0 || result.added > 0) ||
         firstIncomplete > 0 ||
-        !hasRunBudget(yield* Clock.currentTimeMillis, runBudget, leverGapMs(batch, leverPace)));
+        !hasRunBudget(afterMs, runBudget, leverGapMs(db, batch, afterMs)));
     yield* commitSource(organizationId, 'catalog', `jobs/catalog:${run}:state`, (row) => ({
       ...row,
       cursor: nextCursor,
@@ -357,7 +354,7 @@ function readFor(
       problem: attemptedCount > 0 && readCount === 0 ? 'no-answer' : '',
     }));
     if (shouldContinue) {
-      yield* enqueueMoreCatalog(yield* Database, organizationId, run);
+      yield* enqueueMoreCatalog(db, organizationId, run);
     }
     if (added > 0) {
       yield* rateFound(organizationId, at, `catalog:${run}`);
@@ -373,14 +370,13 @@ function readFor(
 export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId, organizationId }) =>
   Effect.gen(function* () {
     const runBudget = createRunBudget(yield* Clock.currentTimeMillis, catalogRunBudgetMs);
-    const leverPace: LeverPace = { attempted: false };
     const allOrgs = yield* organizationsWithTitleWords(yield* Database);
     const targets =
       organizationId === null
         ? allOrgs
         : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
     for (const preferences of targets) {
-      yield* readFor(preferences.organizationId, preferences, jobId, runBudget, leverPace).pipe(
+      yield* readFor(preferences.organizationId, preferences, jobId, runBudget).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)
             ? Effect.failCause(cause)
