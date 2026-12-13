@@ -66,6 +66,8 @@ type BoardReadResult = {
   readonly incomplete: boolean;
 };
 
+type LeverPace = { attempted: boolean };
+
 type CatalogPart = {
   readonly key: string;
   readonly write: (tx: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>;
@@ -110,12 +112,16 @@ const skippedBoard = (key: string, incomplete: boolean): BoardReadResult => ({
   incomplete,
 });
 
+const leverGapMs = (batch: ReadonlyArray<CatalogBoard>, leverPace: LeverPace) =>
+  leverPace.attempted && batch.some((item) => item.board.provider === 'lever') ? 1000 : 0;
+
 function readBoard(
   organizationId: string,
   item: CatalogBoard,
   preferences: PreferenceLists,
   key: string,
   runBudget: RunBudget,
+  leverPace: LeverPace,
 ) {
   return Effect.gen(function* () {
     if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
@@ -127,6 +133,9 @@ function readBoard(
     const heads: Array<PostingHead> = [];
     const suit = suitsFor(item.company, preferences);
     const at = new Date(yield* nextBoardReadMillis(db));
+    if (item.board.provider === 'lever') {
+      leverPace.attempted = true;
+    }
     const read = yield* boards
       .readBoard(item.board, (head) => {
         onBoard.add(postingKeyOf(item.board, head.postingId));
@@ -229,10 +238,11 @@ function readBoard(
   });
 }
 
-/** Runs `work` on each item: Lever's boards one at a time with a second after each, the rest 3 at once. */
+/** Runs `work` on each item: Lever's boards one at a time with a second before each next request, the rest 3 at once. */
 function politely<E, R>(
   items: ReadonlyArray<CatalogBoard>,
   runBudget: RunBudget,
+  leverPace: LeverPace,
   work: (item: CatalogBoard) => Effect.Effect<BoardReadResult, E, R>,
 ) {
   const lever = items.filter((item) => item.board.provider === 'lever');
@@ -241,17 +251,15 @@ function politely<E, R>(
     [
       Effect.forEach(
         lever,
-        (item, index) =>
+        (item) =>
           Effect.gen(function* () {
-            const result = yield* work(item);
-            if (
-              result.read &&
-              index + 1 < lever.length &&
-              hasRunBudget(yield* Clock.currentTimeMillis, runBudget, 1000)
-            ) {
+            if (leverPace.attempted) {
+              if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget, 1000)) {
+                return skippedBoard(item.key, true);
+              }
               yield* Effect.sleep('1 second');
             }
-            return result;
+            return yield* work(item);
           }),
         { concurrency: 1 },
       ),
@@ -280,6 +288,7 @@ function readFor(
   preferences: PreferenceLists,
   run: string,
   runBudget: RunBudget,
+  leverPace: LeverPace,
 ) {
   return Effect.gen(function* () {
     const source = yield* sourceOf(organizationId, 'catalog');
@@ -305,8 +314,16 @@ function readFor(
       yield* enqueueMoreCatalog(yield* Database, organizationId, run);
       return;
     }
-    const results = yield* politely(batch, runBudget, (item) =>
-      readBoard(organizationId, item, preferences, `jobs/catalog:${run}:${item.key}`, runBudget),
+    const readJobKey = `jobs/catalog:${run}`;
+    const results = yield* politely(batch, runBudget, leverPace, (item) =>
+      readBoard(
+        organizationId,
+        item,
+        preferences,
+        `${readJobKey}:${item.key}`,
+        runBudget,
+        leverPace,
+      ),
     );
     const byKey = new Map(results.map((result) => [result.key, result]));
     const readCount = results.filter((result) => result.read).length;
@@ -328,7 +345,7 @@ function readFor(
       firstIncomplete !== -1 &&
       (results.some((result) => result.screened > 0 || result.added > 0) ||
         firstIncomplete > 0 ||
-        !hasRunBudget(yield* Clock.currentTimeMillis, runBudget));
+        !hasRunBudget(yield* Clock.currentTimeMillis, runBudget, leverGapMs(batch, leverPace)));
     yield* commitSource(organizationId, 'catalog', `jobs/catalog:${run}:state`, (row) => ({
       ...row,
       cursor: nextCursor,
@@ -356,13 +373,14 @@ function readFor(
 export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId, organizationId }) =>
   Effect.gen(function* () {
     const runBudget = createRunBudget(yield* Clock.currentTimeMillis, catalogRunBudgetMs);
+    const leverPace: LeverPace = { attempted: false };
     const allOrgs = yield* organizationsWithTitleWords(yield* Database);
     const targets =
       organizationId === null
         ? allOrgs
         : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
     for (const preferences of targets) {
-      yield* readFor(preferences.organizationId, preferences, jobId, runBudget).pipe(
+      yield* readFor(preferences.organizationId, preferences, jobId, runBudget, leverPace).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)
             ? Effect.failCause(cause)
