@@ -17,6 +17,7 @@ import {
   boardSummaryChange,
   boardSummaryToRow,
   nextBoardReadMillis,
+  pacedBoardRead,
   saveBoardSummary,
 } from '@repo/jobs/repo/board-summaries';
 import { companiesOf as watchedCompaniesOf } from '@repo/jobs/repo/jobs';
@@ -49,8 +50,15 @@ export const readBoardOpeningsRoute = defineRoute(readBoardOpenings, (request) =
     const directoryBoards = yield* DirectoryBoards;
     const dirMeta = directoryMetaByBoardId(directoryBoards).get(boardSummaryKeyOf(board));
     return yield* Effect.gen(function* () {
-      const startedAt = yield* nextBoardReadMillis(db);
-      const postings = yield* boards.readBoard(board);
+      const { startedAt, postings } = yield* pacedBoardRead(
+        db,
+        board.provider,
+        Effect.gen(function* () {
+          const readStartedAt = yield* nextBoardReadMillis(db);
+          const readPostings = yield* boards.readBoard(board);
+          return { startedAt: readStartedAt, postings: readPostings };
+        }),
+      );
       const now = Math.max(yield* Clock.currentTimeMillis, startedAt);
       const checkedAt = new Date(startedAt).toISOString();
       const activePostings = dedupeActiveOpenings(postings, now);

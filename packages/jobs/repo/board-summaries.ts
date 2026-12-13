@@ -6,7 +6,7 @@ import type { BoardSummaryRow } from '@repo/jobs/repo/schema';
 import { upsertChange } from '@repo/sync/contract/change';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { lte } from 'drizzle-orm';
-import { Clock, Effect } from 'effect';
+import { Clock, Effect, Semaphore } from 'effect';
 
 const iso = (date: Date | null) => (date ? date.toISOString() : '');
 const dateOf = (value: string) => {
@@ -67,9 +67,26 @@ export function nextBoardReadMillis(db: DrizzleDatabase): Effect.Effect<number> 
 
 const leverIntervalMs = 1000;
 const lastLeverByDb = new WeakMap<object, number>();
+const leverLocksByDb = new WeakMap<object, Semaphore.Semaphore>();
 
 function markLeverRequest(db: DrizzleDatabase, nowMs: number): void {
   lastLeverByDb.set(db, nowMs);
+}
+
+function leverLockFor(db: DrizzleDatabase): Semaphore.Semaphore {
+  let lock = leverLocksByDb.get(db);
+  if (!lock) {
+    lock = Semaphore.makeUnsafe(1);
+    leverLocksByDb.set(db, lock);
+  }
+  return lock;
+}
+
+function stampLever(db: DrizzleDatabase): Effect.Effect<void> {
+  return Clock.currentTimeMillis.pipe(
+    Effect.tap((nowMs) => Effect.sync(() => markLeverRequest(db, nowMs))),
+    Effect.asVoid,
+  );
 }
 
 /** Milliseconds remaining before the next Lever request on this database, if one ran within 1 s. */
@@ -84,17 +101,47 @@ export function leverWaitMillis(db: DrizzleDatabase, nowMs: number): number {
   return Math.max(0, leverIntervalMs - (nowMs - prev));
 }
 
-/** Sleeps 1 s if a Lever request ran on `db` within the last second. */
-export function waitForLeverSlot(db: DrizzleDatabase): Effect.Effect<void> {
-  return Clock.currentTimeMillis.pipe(
-    Effect.flatMap((nowMs) =>
-      leverWaitMillis(db, nowMs) > 0 ? Effect.sleep('1 second') : Effect.void,
-    ),
+/** Serializes Lever reads per database with a 1 s cadence while checking run budget before and after waiting. */
+export function pacedBoardReadIfBudget<A, E, R>(
+  db: DrizzleDatabase,
+  provider: string,
+  canRun: (nowMs: number, extraMs: number) => boolean,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<
+  { readonly deferred: true } | { readonly deferred: false; readonly value: A },
+  E,
+  R
+> {
+  if (provider !== 'lever') {
+    return Effect.gen(function* () {
+      if (!canRun(yield* Clock.currentTimeMillis, 0)) {
+        return { deferred: true } as const;
+      }
+      return { deferred: false, value: yield* effect } as const;
+    });
+  }
+  const stamp = stampLever(db);
+  return leverLockFor(db).withPermit(
+    Effect.gen(function* () {
+      const nowMs = yield* Clock.currentTimeMillis;
+      const extraMs = leverWaitMillis(db, nowMs) > 0 ? leverIntervalMs : 0;
+      if (!canRun(nowMs, extraMs)) {
+        return { deferred: true } as const;
+      }
+      if (extraMs > 0) {
+        yield* Effect.sleep('1 second');
+        if (!canRun(yield* Clock.currentTimeMillis, 0)) {
+          return { deferred: true } as const;
+        }
+      }
+      const value = yield* stamp.pipe(Effect.andThen(effect), Effect.ensuring(stamp));
+      return { deferred: false, value } as const;
+    }),
   );
 }
 
-/** Wraps a board read so Lever requests stamp their start and finish on the per-DB cadence. */
-export function trackLeverRead<A, E, R>(
+/** Runs a board read directly for non-Lever providers or behind the per-DB 1 s Lever gate. */
+export function pacedBoardRead<A, E, R>(
   db: DrizzleDatabase,
   provider: string,
   effect: Effect.Effect<A, E, R>,
@@ -102,11 +149,15 @@ export function trackLeverRead<A, E, R>(
   if (provider !== 'lever') {
     return effect;
   }
-  const stamp = Clock.currentTimeMillis.pipe(
-    Effect.tap((nowMs) => Effect.sync(() => markLeverRequest(db, nowMs))),
-    Effect.asVoid,
+  const stamp = stampLever(db);
+  return leverLockFor(db).withPermit(
+    Effect.gen(function* () {
+      if (leverWaitMillis(db, yield* Clock.currentTimeMillis) > 0) {
+        yield* Effect.sleep('1 second');
+      }
+      return yield* stamp.pipe(Effect.andThen(effect), Effect.ensuring(stamp));
+    }),
   );
-  return stamp.pipe(Effect.andThen(effect), Effect.ensuring(stamp));
 }
 
 /** Upserts the latest hiring summary for one board in this organization, ignoring stale writes. */

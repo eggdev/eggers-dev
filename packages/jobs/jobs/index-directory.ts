@@ -19,9 +19,8 @@ import {
   boardSummaryChange,
   boardSummaryToRow,
   nextBoardReadMillis,
+  pacedBoardRead,
   saveBoardSummary,
-  trackLeverRead,
-  waitForLeverSlot,
 } from '@repo/jobs/repo/board-summaries';
 import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
 import type { DirectoryBoard } from '@repo/jobs/service/directory-boards';
@@ -46,7 +45,6 @@ const nextBatchTarget: Job<{ readonly force?: boolean | null }, never> = {
 };
 
 function politely<A, E, R>(
-  db: DrizzleDatabase,
   items: ReadonlyArray<DirectoryBoard>,
   work: (item: DirectoryBoard) => Effect.Effect<A, E, R>,
 ) {
@@ -54,9 +52,7 @@ function politely<A, E, R>(
   const others = items.filter((item) => item.board.provider !== 'lever');
   return Effect.all(
     [
-      Effect.forEach(lever, (item) => waitForLeverSlot(db).pipe(Effect.andThen(work(item))), {
-        concurrency: 1,
-      }),
+      Effect.forEach(lever, (item) => work(item), { concurrency: 1 }),
       Effect.forEach(others, (item) => work(item), { concurrency: 3 }),
     ],
     { concurrency: 2 },
@@ -68,16 +64,21 @@ function readOneDirectoryBoard(organizationId: string, item: DirectoryBoard, com
     const db = yield* Database;
     const boards = yield* JobBoards;
     const heads: Array<PostingHead> = [];
-    const at = new Date(yield* nextBoardReadMillis(db));
-    // Indexer skips full HTML body decoding by rejecting every posting in the `keep` callback.
-    const read = yield* trackLeverRead(
+    const { at, read } = yield* pacedBoardRead(
       db,
       item.board.provider,
-      boards.readBoard(item.board, (head) => {
-        heads.push(head);
-        return false;
+      Effect.gen(function* () {
+        const readAt = new Date(yield* nextBoardReadMillis(db));
+        // Indexer skips full HTML body decoding by rejecting every posting in the `keep` callback.
+        const outcome = yield* boards
+          .readBoard(item.board, (head) => {
+            heads.push(head);
+            return false;
+          })
+          .pipe(Effect.result);
+        return { at: readAt, read: outcome };
       }),
-    ).pipe(Effect.result);
+    );
     if (read._tag === 'Failure') {
       return false;
     }
@@ -328,7 +329,7 @@ function indexOrganization(organizationId: string, force: boolean, runId: string
       .filter((item) => item.key > effectiveCursor)
       .slice(0, directoryIndexLimits.boardsPerRun);
 
-    const outcomes = yield* politely(db, batch, (item) =>
+    const outcomes = yield* politely(batch, (item) =>
       readOneDirectoryBoard(organizationId, item, `jobs/index-dir:${runId}:${item.key}`),
     );
     const okCount = outcomes.filter(Boolean).length;

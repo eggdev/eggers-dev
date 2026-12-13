@@ -15,6 +15,7 @@ import {
   sourceOf,
 } from '@repo/jobs/jobs/discovered';
 import type { Found } from '@repo/jobs/jobs/discovered';
+import { pacedBoardRead } from '@repo/jobs/repo/board-summaries';
 import { companiesOf } from '@repo/jobs/repo/jobs';
 import { findSource, allPreferences, saveSource, sourceChange } from '@repo/jobs/repo/sources';
 import { Catalog } from '@repo/jobs/service/catalog';
@@ -135,7 +136,11 @@ function foundOf(post: XPost, preferences: PreferenceLists, companyOf: (board: B
     if (!board) {
       return foundOfPost(post, preferences);
     }
-    const read = yield* (yield* JobBoards).readPosting(board).pipe(Effect.result);
+    const db = yield* Database;
+    const boards = yield* JobBoards;
+    const read = yield* pacedBoardRead(db, board.provider, boards.readPosting(board)).pipe(
+      Effect.result,
+    );
     if (read._tag === 'Failure') {
       return foundOfPost(post, preferences);
     }

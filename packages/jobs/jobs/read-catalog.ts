@@ -19,7 +19,7 @@ import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-o
 import {
   leverWaitMillis,
   nextBoardReadMillis,
-  trackLeverRead,
+  pacedBoardReadIfBudget,
 } from '@repo/jobs/repo/board-summaries';
 import { companiesOf as watchedCompaniesOf, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { SourceRow } from '@repo/jobs/repo/schema';
@@ -127,24 +127,31 @@ function readBoard(
   runBudget: RunBudget,
 ) {
   return Effect.gen(function* () {
-    if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
-      return skippedBoard(item.key, true);
-    }
     const db = yield* Database;
     const boards = yield* JobBoards;
     const onBoard = new Set<string>();
     const heads: Array<PostingHead> = [];
     const suit = suitsFor(item.company, preferences);
-    const at = new Date(yield* nextBoardReadMillis(db));
-    const read = yield* trackLeverRead(
+    const paced = yield* pacedBoardReadIfBudget(
       db,
       item.board.provider,
-      boards.readBoard(item.board, (head) => {
-        onBoard.add(postingKeyOf(item.board, head.postingId));
-        heads.push(head);
-        return suit(head);
+      (nowMs, extraMs) => hasRunBudget(nowMs, runBudget, extraMs),
+      Effect.gen(function* () {
+        const readAt = new Date(yield* nextBoardReadMillis(db));
+        const read = yield* boards
+          .readBoard(item.board, (head) => {
+            onBoard.add(postingKeyOf(item.board, head.postingId));
+            heads.push(head);
+            return suit(head);
+          })
+          .pipe(Effect.result);
+        return { at: readAt, read };
       }),
-    ).pipe(Effect.result);
+    );
+    if (paced.deferred) {
+      return skippedBoard(item.key, true);
+    }
+    const { at, read } = paced.value;
     if (read._tag === 'Failure') {
       return skippedBoard(item.key, false);
     }
@@ -240,32 +247,16 @@ function readBoard(
   });
 }
 
-/** Runs `work` on each item: Lever's boards one at a time with a second before each next request, the rest 3 at once. */
+/** Runs `work` on each item: Lever's boards one at a time via the shared cadence, the rest 3 at once. */
 function politely<E, R>(
-  db: DrizzleDatabase,
   items: ReadonlyArray<CatalogBoard>,
-  runBudget: RunBudget,
   work: (item: CatalogBoard) => Effect.Effect<BoardReadResult, E, R>,
 ) {
   const lever = items.filter((item) => item.board.provider === 'lever');
   const others = items.filter((item) => item.board.provider !== 'lever');
   return Effect.all(
     [
-      Effect.forEach(
-        lever,
-        (item) =>
-          Effect.gen(function* () {
-            const nowMs = yield* Clock.currentTimeMillis;
-            if (leverWaitMillis(db, nowMs) > 0) {
-              if (!hasRunBudget(nowMs, runBudget, 1000)) {
-                return skippedBoard(item.key, true);
-              }
-              yield* Effect.sleep('1 second');
-            }
-            return yield* work(item);
-          }),
-        { concurrency: 1 },
-      ),
+      Effect.forEach(lever, (item) => work(item), { concurrency: 1 }),
       Effect.forEach(others, (item) => work(item), { concurrency: 3 }),
     ],
     { concurrency: 2 },
@@ -318,7 +309,7 @@ function readFor(
       return;
     }
     const readJobKey = `jobs/catalog:${run}`;
-    const results = yield* politely(db, batch, runBudget, (item) =>
+    const results = yield* politely(batch, (item) =>
       readBoard(organizationId, item, preferences, `${readJobKey}:${item.key}`, runBudget),
     );
     const byKey = new Map(results.map((result) => [result.key, result]));

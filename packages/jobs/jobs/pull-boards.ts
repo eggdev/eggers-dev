@@ -10,7 +10,7 @@ import { createRunBudget, hasRunBudget } from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
 import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
-import { nextBoardReadMillis } from '@repo/jobs/repo/board-summaries';
+import { nextBoardReadMillis, pacedBoardReadIfBudget } from '@repo/jobs/repo/board-summaries';
 import {
   companiesOf,
   companyChange,
@@ -101,22 +101,40 @@ function readAndCommit(
     const db = yield* Database;
     const outbox = yield* Outbox;
     const key = `jobs/pull:${run}:${company.id}`;
-    if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
-      yield* enqueueMorePull(outbox, db, company.organizationId, company.id, run);
-      return;
-    }
     const boards = yield* JobBoards;
     const board = boardOf(company.boardUrl);
     const notBoard = new BoardUnread({
       problem: 'unreadable',
       detail: 'The link is not a job board.',
     });
-    const startedAt = new Date(yield* nextBoardReadMillis(db));
-    const read = yield* (board ? boards.readBoard(board) : Effect.fail(notBoard)).pipe(
-      Effect.result,
+    if (!board) {
+      if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
+        yield* enqueueMorePull(outbox, db, company.organizationId, company.id, run);
+        return;
+      }
+      yield* Effect.logWarning(
+        `The job board of ${company.name} could not be read: ${notBoard.detail}`,
+      );
+      yield* saveProblem(company, `${key}:0`, notBoard.problem);
+      return;
+    }
+    const paced = yield* pacedBoardReadIfBudget(
+      db,
+      board.provider,
+      (nowMs, extraMs) => hasRunBudget(nowMs, runBudget, extraMs),
+      Effect.gen(function* () {
+        const readAt = new Date(yield* nextBoardReadMillis(db));
+        const read = yield* boards.readBoard(board).pipe(Effect.result);
+        return { startedAt: readAt, read };
+      }),
     );
-    if (read._tag === 'Failure' || !board) {
-      const problem = read._tag === 'Failure' ? read.failure : notBoard;
+    if (paced.deferred) {
+      yield* enqueueMorePull(outbox, db, company.organizationId, company.id, run);
+      return;
+    }
+    const { startedAt, read } = paced.value;
+    if (read._tag === 'Failure') {
+      const problem = read.failure;
       yield* Effect.logWarning(
         `The job board of ${company.name} could not be read: ${problem.detail}`,
       );

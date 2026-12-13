@@ -4,6 +4,7 @@ import { readPostingJob } from '@repo/jobs/contract/jobs';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { boardFields } from '@repo/jobs/jobs/pull-parts';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
+import { pacedBoardRead } from '@repo/jobs/repo/board-summaries';
 import { companiesOf, findJob, findJobByPosting, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
 import { JobBoards } from '@repo/jobs/service/job-boards';
@@ -79,9 +80,10 @@ export const readPosting = defineJob(readPostingJob, (payload, { organizationId,
       problem: 'unreadable',
       detail: 'The link names no posting.',
     });
+    const boards = yield* JobBoards;
     const read = yield* (
       board && board.postingId !== ''
-        ? (yield* JobBoards).readPosting(board)
+        ? pacedBoardRead(db, board.provider, boards.readPosting(board))
         : Effect.fail(notPosting)
     ).pipe(Effect.result);
     const watched = board
