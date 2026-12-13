@@ -319,6 +319,7 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
       const db = yield* Database;
       yield* seedOrgBank(actor);
       const nowDate = new Date();
+      const legacyAt = new Date(nowDate.getTime() - 60_000);
       yield* saveJob(db, {
         ...unappliedJob,
         id: 'pre-0',
@@ -335,12 +336,12 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
         listed: true,
         readState: 'done',
         readProblem: '',
-        foundAt: nowDate,
-        updatedAt: nowDate,
+        foundAt: legacyAt,
+        updatedAt: legacyAt,
       });
       for (let i = 0; i < ratedPerDay - 1; i += 1) {
         yield* saveFit(db, {
-          ...blankFit(actor.organizationId, `pre-${i}`, nowDate),
+          ...blankFit(actor.organizationId, `pre-${i}`, legacyAt),
           state: 'rated',
           depth: 'deep',
           score: 7,
@@ -349,8 +350,8 @@ test('re-rating a migrated legacy deep fit preserves prior count at 100 and inco
           grade: 'B',
           level: 'match',
           bankVersion: 'v1',
-          deepRequestedAt: nowDate,
-          ratedAt: nowDate,
+          deepRequestedAt: legacyAt,
+          ratedAt: legacyAt,
         });
       }
       const sinceDay = new Date(nowDate.getTime() - 86_400_000);

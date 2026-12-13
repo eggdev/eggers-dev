@@ -1,4 +1,3 @@
-import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
 import { boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { readCatalogJob, sourceLimits } from '@repo/jobs/contract/sources';
@@ -14,17 +13,10 @@ import {
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
-import {
-  dedupeActiveOpenings,
-  refreshBoardIndex,
-  replaceBoardOpenings,
-} from '@repo/jobs/repo/board-openings';
-import {
-  boardSummaryChange,
-  boardSummaryToRow,
-  nextBoardReadMillis,
-  saveBoardSummary,
-} from '@repo/jobs/repo/board-summaries';
+import { createRunBudget, hasRunBudget } from '@repo/jobs/jobs/screen-budget';
+import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
+import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
+import { nextBoardReadMillis } from '@repo/jobs/repo/board-summaries';
 import { companiesOf as watchedCompaniesOf, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { SourceRow } from '@repo/jobs/repo/schema';
 import { saveScreenedBatch } from '@repo/jobs/repo/screened';
@@ -110,22 +102,24 @@ function startsDay(source: SourceRow, at: Date): boolean {
  * no longer listed. It answers how many jobs it added, or null when the
  * board could not be read.
  */
+const skippedBoard = (key: string, incomplete: boolean): BoardReadResult => ({
+  key,
+  read: false,
+  added: 0,
+  screened: 0,
+  incomplete,
+});
+
 function readBoard(
   organizationId: string,
   item: CatalogBoard,
   preferences: PreferenceLists,
   key: string,
-  runDeadline: number,
+  runBudget: RunBudget,
 ) {
   return Effect.gen(function* () {
-    if ((yield* Clock.currentTimeMillis) >= runDeadline) {
-      return {
-        key: item.key,
-        read: false,
-        added: 0,
-        screened: 0,
-        incomplete: true,
-      } satisfies BoardReadResult;
+    if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
+      return skippedBoard(item.key, true);
     }
     const db = yield* Database;
     const boards = yield* JobBoards;
@@ -141,13 +135,7 @@ function readBoard(
       })
       .pipe(Effect.result);
     if (read._tag === 'Failure') {
-      return {
-        key: item.key,
-        read: false,
-        added: 0,
-        screened: 0,
-        incomplete: false,
-      } satisfies BoardReadResult;
+      return skippedBoard(item.key, false);
     }
     const url = boardUrlOf(item.board);
     const found = read.success.map((posting) =>
@@ -155,7 +143,7 @@ function readBoard(
     );
     const screening = yield* screenFound(organizationId, found, at, {
       maxDurationMs: catalogBoardBudgetMs,
-      deadlineMs: runDeadline,
+      budget: runBudget,
       onBudgetExceeded: 'defer',
     });
     const prefix = postingKeyOf(item.board, '');
@@ -216,39 +204,18 @@ function readBoard(
     if (screening.screenedRows.length > 0 || recordSummary) {
       yield* commitAsSystem(organizationId, `${key}:done`, (tx) =>
         Effect.gen(function* () {
-          const written: Array<Change> = [];
           yield* saveScreenedBatch(tx, screening.screenedRows);
-          if (recordSummary) {
-            const activeHeads = dedupeActiveOpenings(heads, at.getTime());
-            const summary = summarizeOpenings(
-              boardSummaryKeyOf(item.board),
-              url,
-              activeHeads,
-              at.toISOString(),
-              at.getTime(),
-            );
-            const savedSummary = yield* saveBoardSummary(
-              tx,
-              boardSummaryToRow(summary, organizationId),
-            );
-            if (savedSummary) {
-              yield* replaceBoardOpenings(tx, {
-                organizationId,
-                board: item.board,
-                boardUrl: url,
-                companyName: item.company,
-                openings: activeHeads,
-                checkedAt: at,
-                now: at.getTime(),
-              });
-              written.push(boardSummaryChange(savedSummary));
-              const indexChange = yield* refreshBoardIndex(tx, organizationId, at);
-              if (indexChange) {
-                written.push(indexChange);
-              }
-            }
+          if (!recordSummary) {
+            return [];
           }
-          return written;
+          return yield* saveBoardSnapshot(tx, {
+            organizationId,
+            board: item.board,
+            boardUrl: url,
+            companyName: item.company,
+            openings: dedupeActiveOpenings(heads, at.getTime()),
+            at,
+          });
         }),
       );
     }
@@ -263,17 +230,31 @@ function readBoard(
 }
 
 /** Runs `work` on each item: Lever's boards one at a time with a second after each, the rest 3 at once. */
-function politely<A, E, R>(
+function politely<E, R>(
   items: ReadonlyArray<CatalogBoard>,
-  work: (item: CatalogBoard) => Effect.Effect<A, E, R>,
+  runBudget: RunBudget,
+  work: (item: CatalogBoard) => Effect.Effect<BoardReadResult, E, R>,
 ) {
   const lever = items.filter((item) => item.board.provider === 'lever');
   const others = items.filter((item) => item.board.provider !== 'lever');
   return Effect.all(
     [
-      Effect.forEach(lever, (item) => Effect.tap(work(item), () => Effect.sleep('1 second')), {
-        concurrency: 1,
-      }),
+      Effect.forEach(
+        lever,
+        (item, index) =>
+          Effect.gen(function* () {
+            const result = yield* work(item);
+            if (
+              result.read &&
+              index + 1 < lever.length &&
+              hasRunBudget(yield* Clock.currentTimeMillis, runBudget, 1000)
+            ) {
+              yield* Effect.sleep('1 second');
+            }
+            return result;
+          }),
+        { concurrency: 1 },
+      ),
       Effect.forEach(others, (item) => work(item), { concurrency: 3 }),
     ],
     { concurrency: 2 },
@@ -298,7 +279,7 @@ function readFor(
   organizationId: string,
   preferences: PreferenceLists,
   run: string,
-  runDeadline: number,
+  runBudget: RunBudget,
 ) {
   return Effect.gen(function* () {
     const source = yield* sourceOf(organizationId, 'catalog');
@@ -320,12 +301,12 @@ function readFor(
     );
     const cursor = fresh ? '' : source.cursor;
     const batch = nextBatch(boards, cursor);
-    if (batch.length > 0 && (yield* Clock.currentTimeMillis) >= runDeadline) {
+    if (batch.length > 0 && !hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
       yield* enqueueMoreCatalog(yield* Database, organizationId, run);
       return;
     }
-    const results = yield* politely(batch, (item) =>
-      readBoard(organizationId, item, preferences, `jobs/catalog:${run}:${item.key}`, runDeadline),
+    const results = yield* politely(batch, runBudget, (item) =>
+      readBoard(organizationId, item, preferences, `jobs/catalog:${run}:${item.key}`, runBudget),
     );
     const byKey = new Map(results.map((result) => [result.key, result]));
     const readCount = results.filter((result) => result.read).length;
@@ -343,9 +324,11 @@ function readFor(
     } else {
       nextCursor = lastCompleted?.key ?? cursor;
     }
-    const hasProgress =
+    const shouldContinue =
       firstIncomplete !== -1 &&
-      (results.some((result) => result.screened > 0 || result.added > 0) || firstIncomplete > 0);
+      (results.some((result) => result.screened > 0 || result.added > 0) ||
+        firstIncomplete > 0 ||
+        !hasRunBudget(yield* Clock.currentTimeMillis, runBudget));
     yield* commitSource(organizationId, 'catalog', `jobs/catalog:${run}:state`, (row) => ({
       ...row,
       cursor: nextCursor,
@@ -356,7 +339,7 @@ function readFor(
       // A dead board is common in a catalog; only a run that read no attempted board is a problem.
       problem: attemptedCount > 0 && readCount === 0 ? 'no-answer' : '',
     }));
-    if (hasProgress) {
+    if (shouldContinue) {
       yield* enqueueMoreCatalog(yield* Database, organizationId, run);
     }
     if (added > 0) {
@@ -372,14 +355,14 @@ function readFor(
  */
 export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId, organizationId }) =>
   Effect.gen(function* () {
-    const runDeadline = (yield* Clock.currentTimeMillis) + catalogRunBudgetMs;
+    const runBudget = createRunBudget(yield* Clock.currentTimeMillis, catalogRunBudgetMs);
     const allOrgs = yield* organizationsWithTitleWords(yield* Database);
     const targets =
       organizationId === null
         ? allOrgs
         : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
     for (const preferences of targets) {
-      yield* readFor(preferences.organizationId, preferences, jobId, runDeadline).pipe(
+      yield* readFor(preferences.organizationId, preferences, jobId, runBudget).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)
             ? Effect.failCause(cause)

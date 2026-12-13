@@ -9,16 +9,10 @@ import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { SourceId } from '@repo/jobs/contract/sources';
 import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import {
-  defaultScreenBudgetMs,
-  emptyScreening,
-  screenDiscovered,
-} from '@repo/jobs/jobs/screen-discovered';
-import type {
-  ScreenOptions,
-  ScreeningOutcome,
-  TriageCandidate,
-} from '@repo/jobs/jobs/screen-discovered';
+import { defaultScreenBudgetMs } from '@repo/jobs/jobs/screen-budget';
+import type { ScreenOptions } from '@repo/jobs/jobs/screen-budget';
+import { emptyScreening, screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
+import type { ScreeningOutcome, TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
 import { dismissedAmong } from '@repo/jobs/repo/dismissed';
 import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
 import { jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';

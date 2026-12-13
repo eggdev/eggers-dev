@@ -6,12 +6,15 @@ import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { testActor } from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
+import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { blankFit, checkModel, rateJobs, rateNewJobs, ratedPerDay } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
+import { recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
 import { findFit, ratingsSince, saveFit } from '@repo/jobs/repo/fits';
+import { saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
 import { greenhouseJson } from '@repo/jobs/testing/fixtures';
 import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
 import type { DecisionAnswer, DecisionState } from '@repo/model/service/decision-model';
@@ -186,4 +189,106 @@ test('daily deep cap counts repeated failed Saved upgrades on the exact same job
     callsAfterTwo: 2,
     callsAfterPull: 0,
   });
+});
+
+test('duplicate jobs_deep_attempts ledger rows with distinct IDs for same (jobId, requestedAt) do not inflate count', async () => {
+  const boards = fakeBoards();
+  const boardUrl = 'https://job-boards.greenhouse.io/dupledger';
+  boards.answer(
+    boardUrl,
+    greenhouseJson('dupledger', [
+      { id: '70000', title: 'Software Engineer', place: 'Remote', html: '<p>Build APIs.</p>' },
+    ]),
+  );
+  const model = fakeModel();
+  model.answer({
+    json: {
+      score: 8,
+      recommendation: 'Apply',
+      summary: 'Strong fit',
+      strengths: [],
+      qualifications: [],
+      duties: [],
+      gaps: [],
+      skills: [],
+      technologies: [],
+      promptAlerts: [],
+    },
+  });
+  const decision = fakeDecisionModel(layaEvaluator);
+  const allJobs = [pullBoards, readPosting, rateJobs, rateNewJobs, checkModel, writeResumes];
+  const runJobs = runDueJobs<JobServicesOf<typeof allJobs>>(allJobs);
+  const drain = Effect.gen(function* () {
+    for (let step = 0; step < 6; step += 1) {
+      if ((yield* runJobs) === 0) {
+        break;
+      }
+    }
+  });
+
+  const out = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      yield* seedBank;
+      const nowDate = new Date();
+      const legacyAt = new Date(nowDate.getTime() - 60_000);
+      yield* saveJob(db, {
+        ...unappliedJob,
+        id: 'pre-0',
+        organizationId: org,
+        company: 'LegacyCo',
+        title: 'Software Engineer',
+        place: 'Remote',
+        posting: 'Build TypeScript APIs.',
+        url: 'https://example.com/pre-0',
+        source: 'typed',
+        postingKey: '',
+        companyId: '',
+        stage: 'Found',
+        listed: true,
+        readState: 'done',
+        readProblem: '',
+        foundAt: legacyAt,
+        updatedAt: legacyAt,
+      });
+      for (let i = 0; i < ratedPerDay - 1; i += 1) {
+        yield* saveFit(db, {
+          ...blankFit(org, `pre-${i}`, legacyAt),
+          state: 'rated',
+          depth: 'deep',
+          score: 7,
+          recommendation: 'Apply',
+          summary: 'legacy',
+          grade: 'B',
+          level: 'match',
+          bankVersion: 'v1',
+          deepRequestedAt: legacyAt,
+          ratedAt: legacyAt,
+        });
+      }
+      const sinceDay = new Date(nowDate.getTime() - 86_400_000);
+      yield* act(rateJobServer, { id: 'pre-0' });
+      yield* drain;
+      const countBeforeDup = yield* ratingsSince(db, org, sinceDay);
+      const fit = yield* findFit(db, org, 'pre-0');
+      const dupAt = fit?.deepRequestedAt ?? fit?.requestedAt ?? nowDate;
+      yield* recordDeepAttempt(db, {
+        organizationId: org,
+        id: 'dup-attempt-different-id',
+        jobId: 'pre-0',
+        requestedAt: dupAt,
+      });
+      const countAfterDup = yield* ratingsSince(db, org, sinceDay);
+      const callsBeforePull = model.requests.length;
+      yield* act(addCompanyServer, { id: 'c1', name: 'DupLedger', boardUrl });
+      yield* act(pullNowServer, {});
+      yield* drain;
+      return {
+        countBeforeDup,
+        countAfterDup,
+        callsAfterPull: model.requests.length - callsBeforePull,
+      };
+    }).pipe(Effect.provide(JobsTest(boards, model.layer, noSources(), decision.layer))),
+  );
+  expect(out).toEqual({ countBeforeDup: 100, countAfterDup: 100, callsAfterPull: 0 });
 });

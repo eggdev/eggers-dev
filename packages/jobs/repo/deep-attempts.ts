@@ -86,6 +86,6 @@ export function countDeepAttemptsSince(db: DrizzleDatabase, organizationId: stri
       const fitAt = row.deepRequestedAt ?? (row.depth === 'deep' ? row.requestedAt : null);
       return fitAt !== null && fitAt >= since && !loggedKeys.has(`${row.id}:${fitAt.getTime()}`);
     });
-    return attempts.length + unloggedFits.length;
+    return loggedKeys.size + unloggedFits.length;
   });
 }
