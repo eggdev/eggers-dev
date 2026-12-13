@@ -22,9 +22,13 @@ import {
   postingStateOf,
   quickFitRowOf,
   targetFamiliesOf,
+  triageChunkSize,
+  triageMaxLen,
   triageQuestions,
 } from '@repo/jobs/service/triage';
+import type { JobFamily } from '@repo/jobs/service/triage';
 import { DecisionModel } from '@repo/model/service/decision-model';
+import type { DecisionResult } from '@repo/model/service/decision-model';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
 import { Effect } from 'effect';
@@ -61,6 +65,11 @@ export const emptyScreening: ScreeningOutcome = {
   screenedRows: [],
 };
 
+type CleanCandidate = {
+  readonly candidate: TriageCandidate;
+  readonly promptAlerts: ReadonlyArray<PromptAlert>;
+};
+
 type PreparedCandidate = {
   readonly candidate: TriageCandidate;
   readonly scrubbed: Pick<
@@ -83,39 +92,54 @@ function dedupeCandidates(candidates: ReadonlyArray<TriageCandidate>): Array<Tri
   return unique;
 }
 
-function prepareCandidates(params: {
-  readonly organizationId: string;
-  readonly unique: ReadonlyArray<TriageCandidate>;
-  readonly cached: ReadonlyMap<string, ScreenedRow>;
-  readonly preferences: PreferenceLists;
-  readonly profileVersion: string;
-  readonly at: Date;
-}) {
+function splitDeterministicSpam(
+  organizationId: string,
+  unique: ReadonlyArray<TriageCandidate>,
+  at: Date,
+) {
   const rejectedKeys = new Set<string>();
   const screenedRows: Array<ScreenedRow> = [];
-  const toScreen: Array<PreparedCandidate> = [];
-
-  for (const candidate of params.unique) {
+  const clean: Array<CleanCandidate> = [];
+  for (const candidate of unique) {
     const promptAlerts = reconcilePromptAlerts(
       [],
-      { company: candidate.company, title: candidate.title, posting: candidate.posting },
+      {
+        company: candidate.company,
+        title: candidate.title,
+        department: candidate.department,
+        posting: candidate.posting,
+      },
       candidate.stealthAlerts ?? [],
     );
     if (isAllInjectionPosting({ ...candidate, promptAlerts })) {
       rejectedKeys.add(candidate.postingKey);
       screenedRows.push({
-        organizationId: params.organizationId,
+        organizationId,
         postingKey: candidate.postingKey,
         contentHash: postingContentHash(candidate),
-        profileVersion: params.profileVersion,
+        profileVersion: 'deterministic',
         decision: 'reject',
         score: 1,
         confidence: 100,
-        screenedAt: params.at,
+        screenedAt: at,
       });
-      continue;
+    } else {
+      clean.push({ candidate, promptAlerts });
     }
+  }
+  return { rejectedKeys, screenedRows, clean };
+}
 
+function prepareCandidates(params: {
+  readonly clean: ReadonlyArray<CleanCandidate>;
+  readonly cached: ReadonlyMap<string, ScreenedRow>;
+  readonly preferences: PreferenceLists;
+  readonly profileVersion: string;
+  readonly rejectedKeys: Set<string>;
+}) {
+  const toScreen: Array<PreparedCandidate> = [];
+
+  for (const { candidate, promptAlerts } of params.clean) {
     const cleaned = scrubListingWithAlerts(candidate, promptAlerts);
     const scrubbed = { ...candidate, ...cleaned };
     if (hardStopsOf(scrubbed, params.preferences).length > 0) {
@@ -131,21 +155,73 @@ function prepareCandidates(params: {
       hit.contentHash === contentHash &&
       hit.profileVersion === params.profileVersion
     ) {
-      rejectedKeys.add(candidate.postingKey);
+      params.rejectedKeys.add(candidate.postingKey);
       continue;
     }
 
     toScreen.push({ candidate, scrubbed, promptAlerts, contentHash });
   }
 
-  return { rejectedKeys, screenedRows, toScreen };
+  return toScreen;
+}
+
+function recordChunkVerdicts(params: {
+  readonly organizationId: string;
+  readonly chunk: ReadonlyArray<PreparedCandidate>;
+  readonly results: ReadonlyArray<DecisionResult>;
+  readonly targetFamilies: ReadonlySet<JobFamily>;
+  readonly bank: BankRecords;
+  readonly bankVersion: string;
+  readonly profileVersion: string;
+  readonly at: Date;
+  readonly rejectedKeys: Set<string>;
+  readonly quickFits: Map<string, FitRow>;
+  readonly screenedRows: Array<ScreenedRow>;
+}) {
+  for (const [index, item] of params.chunk.entries()) {
+    const result = params.results[index];
+    if (!result) {
+      continue;
+    }
+    const verdict = evaluateTriage(
+      result,
+      params.targetFamilies,
+      item.scrubbed,
+      params.bank,
+      params.at,
+    );
+    params.screenedRows.push({
+      organizationId: params.organizationId,
+      postingKey: item.candidate.postingKey,
+      contentHash: item.contentHash,
+      profileVersion: params.profileVersion,
+      decision: verdict.keep ? 'keep' : 'reject',
+      score: verdict.score,
+      confidence: verdict.confidence,
+      screenedAt: params.at,
+    });
+    if (verdict.keep) {
+      const rawFit = quickFitRowOf(
+        params.organizationId,
+        item.candidate.jobId,
+        verdict,
+        params.bankVersion,
+        params.at,
+      );
+      params.quickFits.set(
+        item.candidate.postingKey,
+        sanitizeFitForResume(rawFit, allAvoidTermsOf(item.promptAlerts)),
+      );
+    } else {
+      params.rejectedKeys.add(item.candidate.postingKey);
+    }
+  }
 }
 
 /**
  * Screens newly discovered candidates with Laya before storing rows in `jobs_jobs`.
- * Fails open (keeping uncached clean candidates) when Laya is disconnected, errors,
- * or the owner has not set a career direction yet, while still filtering 100%-injection
- * spam when screening is active.
+ * Always drops deterministic 100%-injection spam first even when Laya is disconnected
+ * or the owner has not set a career direction yet, while failing open on clean roles.
  */
 export function screenDiscovered(
   organizationId: string,
@@ -156,9 +232,16 @@ export function screenDiscovered(
     if (candidates.length === 0) {
       return emptyScreening;
     }
+    const unique = dedupeCandidates(candidates);
+    const { rejectedKeys, screenedRows, clean } = splitDeterministicSpam(
+      organizationId,
+      unique,
+      at,
+    );
+    const quickFits = new Map<string, FitRow>();
     const decision = yield* DecisionModel;
-    if (!decision.connected) {
-      return emptyScreening;
+    if (!decision.connected || clean.length === 0) {
+      return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
     const db = yield* Database;
     const bank = yield* bankRecordsOf(db, organizationId);
@@ -166,45 +249,45 @@ export function screenDiscovered(
     const profile = yield* profileRecordOf(db, organizationId);
     const career = careerProfileOf(bank, preferences, profile);
     if (career === null) {
-      return emptyScreening;
+      return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
 
-    const unique = dedupeCandidates(candidates);
     const cached = yield* findScreenedAmong(
       db,
       organizationId,
-      unique.map((item) => item.postingKey),
+      clean.map((item) => item.candidate.postingKey),
     );
-    const { rejectedKeys, screenedRows, toScreen } = prepareCandidates({
-      organizationId,
-      unique,
+    const toScreen = prepareCandidates({
+      clean,
       cached,
       preferences,
       profileVersion: career.version,
-      at,
+      rejectedKeys,
     });
-    const quickFits = new Map<string, FitRow>();
 
     if (toScreen.length === 0) {
       return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
 
-    const batch = yield* decision
+    const firstSize = Math.max(1, triageChunkSize - 1);
+    const firstChunk = toScreen.slice(0, firstSize);
+    const firstBatch = yield* decision
       .decideBatch({
-        states: [career.state, ...toScreen.map((item) => postingStateOf(item.scrubbed))],
+        states: [career.state, ...firstChunk.map((item) => postingStateOf(item.scrubbed))],
         questions: triageQuestions,
+        maxLen: triageMaxLen,
       })
       .pipe(Effect.result);
 
-    if (batch._tag === 'Failure') {
+    if (firstBatch._tag === 'Failure') {
       yield* Effect.logWarning('Laya batch screening unavailable; failing open', {
-        problem: batch.failure.problem,
+        problem: firstBatch.failure.problem,
         candidates: toScreen.length,
       });
       return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
 
-    const [profileResult, ...candidateResults] = batch.success;
+    const [profileResult, ...firstResults] = firstBatch.success;
     const targetFamilies = profileResult ? targetFamiliesOf(profileResult) : null;
     if (targetFamilies === null) {
       yield* Effect.logWarning('Laya career profile ambiguous; failing open', {
@@ -214,37 +297,49 @@ export function screenDiscovered(
     }
 
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
-    for (const [index, item] of toScreen.entries()) {
-      const result = candidateResults[index];
-      if (!result) {
-        continue;
+    recordChunkVerdicts({
+      organizationId,
+      chunk: firstChunk,
+      results: firstResults,
+      targetFamilies,
+      bank,
+      bankVersion,
+      profileVersion: career.version,
+      at,
+      rejectedKeys,
+      quickFits,
+      screenedRows,
+    });
+
+    for (let offset = firstChunk.length; offset < toScreen.length; offset += triageChunkSize) {
+      const chunk = toScreen.slice(offset, offset + triageChunkSize);
+      const nextBatch = yield* decision
+        .decideBatch({
+          states: chunk.map((item) => postingStateOf(item.scrubbed)),
+          questions: triageQuestions,
+          maxLen: triageMaxLen,
+        })
+        .pipe(Effect.result);
+      if (nextBatch._tag === 'Failure') {
+        yield* Effect.logWarning(
+          'Laya batch chunk failed; keeping completed chunks and failing open on remaining candidates',
+          { problem: nextBatch.failure.problem, remaining: toScreen.length - offset },
+        );
+        break;
       }
-      const verdict = evaluateTriage(result, targetFamilies, item.scrubbed, bank, at);
-      screenedRows.push({
+      recordChunkVerdicts({
         organizationId,
-        postingKey: item.candidate.postingKey,
-        contentHash: item.contentHash,
+        chunk,
+        results: nextBatch.success,
+        targetFamilies,
+        bank,
+        bankVersion,
         profileVersion: career.version,
-        decision: verdict.keep ? 'keep' : 'reject',
-        score: verdict.score,
-        confidence: verdict.confidence,
-        screenedAt: at,
+        at,
+        rejectedKeys,
+        quickFits,
+        screenedRows,
       });
-      if (verdict.keep) {
-        const rawFit = quickFitRowOf(
-          organizationId,
-          item.candidate.jobId,
-          verdict,
-          bankVersion,
-          at,
-        );
-        quickFits.set(
-          item.candidate.postingKey,
-          sanitizeFitForResume(rawFit, allAvoidTermsOf(item.promptAlerts)),
-        );
-      } else {
-        rejectedKeys.add(item.candidate.postingKey);
-      }
     }
 
     return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
@@ -278,6 +373,7 @@ export function screenSinglePosting(
       .decideBatch({
         states: [career.state, postingStateOf(scrubbedPosting)],
         questions: triageQuestions,
+        maxLen: triageMaxLen,
       })
       .pipe(Effect.result);
     if (batch._tag === 'Failure') {

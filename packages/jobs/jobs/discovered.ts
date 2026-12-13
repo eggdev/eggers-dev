@@ -7,7 +7,7 @@ import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { SourceId } from '@repo/jobs/contract/sources';
-import { partsOf, sizeOfJob } from '@repo/jobs/jobs/pull-parts';
+import { partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { emptyScreening, screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
 import type { ScreeningOutcome, TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
@@ -110,7 +110,12 @@ function jobOf(organizationId: string, found: Found, at: Date): JobRow {
     promptAlerts: [
       ...reconcilePromptAlerts(
         [],
-        { title: found.title, company: found.company, posting: found.posting },
+        {
+          title: found.title,
+          company: found.company,
+          department: found.department,
+          posting: found.posting,
+        },
         found.stealthAlerts,
       ),
     ],
@@ -139,11 +144,12 @@ export function screenFound(organizationId: string, found: ReadonlyArray<Found>,
       found.map((item) => item.postingKey),
     );
     const candidates: Array<TriageCandidate> = [];
+    const seenKeys = new Set<string>();
     for (const item of found) {
-      if (dismissed.has(item.postingKey) || index.holds(item)) {
+      if (seenKeys.has(item.postingKey) || dismissed.has(item.postingKey) || index.holds(item)) {
         continue;
       }
-      index.add(item);
+      seenKeys.add(item.postingKey);
       candidates.push({
         jobId: `${item.source}:${item.postingKey}`,
         postingKey: item.postingKey,
@@ -219,7 +225,10 @@ export function commitFound(
   return Effect.gen(function* () {
     const screening = yield* screenFound(organizationId, found, at);
     const kept = found.filter((item) => !screening.rejectedKeys.has(item.postingKey));
-    const parts = partsOf(kept, sizeOfJob);
+    const parts = partsOf(
+      kept,
+      (item) => sizeOfJob(item) + sizeOfFit(screening.quickFits.get(item.postingKey)),
+    );
     const counts: Array<number> = [];
     for (const [index, part] of parts.entries()) {
       const last = index === parts.length - 1;

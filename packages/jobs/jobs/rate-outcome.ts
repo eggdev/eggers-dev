@@ -18,8 +18,8 @@ import { screenSinglePosting } from '@repo/jobs/jobs/screen-discovered';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import { storedChecks } from '@repo/jobs/repo/fits';
 import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
-import { checkedFit, fitInstructions, postingPromptOf } from '@repo/jobs/service/fit';
-import type { BankRecords, CheckedFit, bankPromptOf } from '@repo/jobs/service/fit';
+import { bankPromptOf, checkedFit, fitInstructions, postingPromptOf } from '@repo/jobs/service/fit';
+import type { BankRecords, CheckedFit } from '@repo/jobs/service/fit';
 import { decodeFitAnswer, fitAnswerSchema } from '@repo/jobs/service/fit-answer';
 import {
   fullMatchOf,
@@ -30,6 +30,8 @@ import { studioGapsOf } from '@repo/jobs/service/level';
 import { sanitizeCheckedFit, verifiedModelAlerts } from '@repo/jobs/service/prompt-guard';
 import { postingSectionsOf } from '@repo/jobs/service/qualifications';
 import { Model } from '@repo/model/service/model';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
+import type { Outbox } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
 /**
@@ -98,6 +100,8 @@ function finishedRow(
     ...done,
     depth: outcome.depth,
     confidence: outcome.confidence,
+    deepRequestedAt:
+      outcome.depth === 'deep' ? (base.deepRequestedAt ?? base.requestedAt) : base.deepRequestedAt,
   };
 }
 
@@ -114,6 +118,7 @@ export function commitFitResult(params: {
   readonly expectedListing?: ListingSnapshot;
   readonly expectedRequestedAt?: number;
   readonly allowQuickUpgrade?: boolean;
+  readonly onQuickSaved?: (tx: DrizzleDatabase) => Effect.Effect<void, unknown, Outbox>;
 }) {
   return commitFitOutcome(
     params.organizationId,
@@ -122,24 +127,33 @@ export function commitFitResult(params: {
     params.asked,
     (base, at) =>
       params.outcome.state === 'failed'
-        ? { ...base, state: 'failed', problem: params.outcome.problem }
+        ? {
+            ...base,
+            state: 'failed',
+            problem: params.outcome.problem,
+            ...(params.asked ? { deepRequestedAt: base.deepRequestedAt ?? base.requestedAt } : {}),
+          }
         : finishedRow(base, params.outcome, params.stoppedSummary, at),
     params.alerts ?? [],
     params.expectedListing,
     params.expectedRequestedAt,
     params.makeBlankFit,
-    (tx, savedJob) =>
-      params.outcome.state === 'rated' &&
-      params.outcome.depth === 'deep' &&
-      savedJob.stage === 'Saved' &&
-      savedJob.promptAlerts.length === 0
-        ? queueResume(tx, params.organizationId, params.jobId, `${params.key}:resume`, true)
-        : Effect.succeed([]),
+    (tx, savedJob) => {
+      if (params.outcome.state === 'rated' && savedJob.stage === 'Saved') {
+        if (params.outcome.depth === 'deep' && savedJob.promptAlerts.length === 0) {
+          return queueResume(tx, params.organizationId, params.jobId, `${params.key}:resume`, true);
+        }
+        if (params.outcome.depth === 'quick' && params.onQuickSaved) {
+          return params.onQuickSaved(tx).pipe(Effect.as([]));
+        }
+      }
+      return Effect.succeed([]);
+    },
     params.allowQuickUpgrade ?? false,
   );
 }
 
-export function abandonAutoFit(params: {
+function abandonAutoFit(params: {
   readonly organizationId: string;
   readonly jobId: string;
   readonly key: string;
@@ -163,23 +177,12 @@ export function abandonAutoFit(params: {
       );
 }
 
+type QuickFitParams = FitRunBase & {
+  readonly onQuickSaved?: (tx: DrizzleDatabase) => Effect.Effect<void, unknown, Outbox>;
+};
+
 /** Runs quick Laya career screening for one auto-queued job without claiming LLM capacity. */
-export function runQuickFit(params: {
-  readonly organizationId: string;
-  readonly jobId: string;
-  readonly key: string;
-  readonly rawJob: JobRow;
-  readonly scrubbedJob: JobRow;
-  readonly preAlerts: ReadonlyArray<PromptAlert>;
-  readonly expectedListing: ListingSnapshot;
-  readonly expectedRequestedAt: number | undefined;
-  readonly bank: BankRecords;
-  readonly bankVersion: string;
-  readonly preferences: PreferenceLists;
-  readonly stoppedSummary: string;
-  readonly makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow;
-  readonly at: Date;
-}) {
+export function runQuickFit(params: QuickFitParams) {
   return Effect.gen(function* () {
     let { expectedRequestedAt } = params;
     if (params.rawJob.posting.trim() === '') {
@@ -194,6 +197,7 @@ export function runQuickFit(params: {
         false,
         params.expectedListing,
         params.makeBlankFit,
+        false,
         false,
       );
       if (!claim.claimed) {
@@ -224,8 +228,7 @@ export function runQuickFit(params: {
       gapTypes: verdict.gapTypes,
     };
     yield* commitFitResult({
-      organizationId: params.organizationId,
-      jobId: params.jobId,
+      ...params,
       key: `${params.key}:end`,
       asked: false,
       outcome: {
@@ -235,18 +238,55 @@ export function runQuickFit(params: {
         confidence: verdict.confidence,
         bankVersion: params.bankVersion,
       },
-      stoppedSummary: params.stoppedSummary,
-      makeBlankFit: params.makeBlankFit,
       alerts: [],
-      expectedListing: params.expectedListing,
       expectedRequestedAt,
       allowQuickUpgrade: false,
     });
   });
 }
 
+function deepProblemOf(
+  job: JobRow,
+  modelConnected: boolean,
+  factCount: number,
+): Exclude<FitProblem, ''> | undefined {
+  if (job.posting.trim() === '') {
+    return 'no-posting';
+  }
+  if (!modelConnected) {
+    return 'not-connected';
+  }
+  if (factCount === 0) {
+    return 'empty-bank';
+  }
+  return undefined;
+}
+
+type FitRunBase = {
+  readonly organizationId: string;
+  readonly jobId: string;
+  readonly key: string;
+  readonly rawJob: JobRow;
+  readonly scrubbedJob: JobRow;
+  readonly preAlerts: ReadonlyArray<PromptAlert>;
+  readonly expectedListing: ListingSnapshot;
+  readonly expectedRequestedAt: number | undefined;
+  readonly bank: BankRecords;
+  readonly bankVersion: string;
+  readonly preferences: PreferenceLists;
+  readonly stoppedSummary: string;
+  readonly makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow;
+  readonly at: Date;
+};
+
+type DeepFitParams = FitRunBase & {
+  readonly asked: boolean;
+  readonly allowQuickUpgrade: boolean;
+  readonly wasQuick: boolean;
+};
+
 /** Runs the deep LLM analysis for one scrubbed job and checks grounded claims and prompt alerts. */
-export function askDeepFit(params: {
+function askDeepFit(params: {
   readonly bank: BankRecords;
   readonly bankVersion: string;
   readonly prompt: BankPrompt;
@@ -306,5 +346,51 @@ export function askDeepFit(params: {
             bankVersion: params.bankVersion,
           };
     return { outcome, modelAlerts };
+  });
+}
+
+/** Validates, claims, executes, and commits (or restores) one deep fit rating. */
+export function runDeepFit(params: DeepFitParams) {
+  return Effect.gen(function* () {
+    const model = yield* Model;
+    const prompt = bankPromptOf(params.bank, params.preferences);
+    const problem = deepProblemOf(params.rawJob, model.connected, prompt.factIdOf.size);
+    let { expectedRequestedAt } = params;
+    const finish = (outcome: FitOutcome, alerts: ReadonlyArray<PromptAlert> = []) =>
+      commitFitResult({
+        ...params,
+        key: `${params.key}:end`,
+        outcome,
+        alerts,
+        expectedRequestedAt,
+      });
+    if (problem) {
+      yield* params.asked
+        ? finish({ state: 'failed', problem })
+        : abandonAutoFit({ ...params, expectedRequestedAt });
+      return;
+    }
+    if (expectedRequestedAt === undefined) {
+      const claim = yield* claimAutoRating(
+        params.organizationId,
+        params.jobId,
+        params.key,
+        params.asked,
+        params.expectedListing,
+        params.makeBlankFit,
+        params.allowQuickUpgrade,
+        true,
+      );
+      if (!claim.claimed) {
+        return;
+      }
+      expectedRequestedAt = claim.requestedAt;
+    }
+    const { outcome, modelAlerts } = yield* askDeepFit({ ...params, prompt });
+    if (outcome.state === 'failed' && !params.asked && params.wasQuick) {
+      yield* abandonAutoFit({ ...params, expectedRequestedAt });
+      return;
+    }
+    yield* finish(outcome, modelAlerts);
   });
 }

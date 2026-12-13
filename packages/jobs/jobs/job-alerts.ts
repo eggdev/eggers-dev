@@ -1,3 +1,4 @@
+import type { FitDepth } from '@repo/jobs/contract/fit-checks';
 import { fitStatusId } from '@repo/jobs/contract/jobs';
 import {
   reconcilePromptAlerts,
@@ -117,6 +118,7 @@ export function claimAutoRating(
   expectedListing: ListingSnapshot,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
   allowQuickUpgrade = false,
+  deep = true,
 ) {
   return Effect.gen(function* () {
     let startedAt: number | undefined;
@@ -140,11 +142,15 @@ export function claimAutoRating(
           return [];
         }
         const { changes: jobChanges } = yield* syncJobAlerts(tx, currentJob, [], expectedListing);
+        const base = existing ?? makeBlankFit(organizationId, jobId, at);
+        const defaultDepth: FitDepth = deep ? 'deep' : 'quick';
         const saved = yield* saveFit(tx, {
-          ...(existing ?? makeBlankFit(organizationId, jobId, at)),
+          ...base,
           state: 'rating',
           problem: '',
+          depth: existing ? existing.depth : defaultDepth,
           requestedAt: at,
+          deepRequestedAt: deep ? at : (existing?.deepRequestedAt ?? null),
         });
         startedAt = saved.requestedAt.getTime();
         return [...jobChanges, fitChange(saved)];

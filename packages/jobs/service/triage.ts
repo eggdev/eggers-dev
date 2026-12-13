@@ -4,6 +4,7 @@ import { technologiesOf } from '@repo/bank/contract/technology-rollup';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
+import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import type { FitRow, FitTechnology, JobRow } from '@repo/jobs/repo/schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
@@ -13,15 +14,9 @@ import type { DecisionQuestion, DecisionResult } from '@repo/model/service/decis
 import type { Profile } from '@repo/profile/contract/profile';
 
 /**
- * Pure career-direction representation and verdict scoring for Laya rapid
- * job triage.
- *
- * Candidate profile state and posting state are NEVER combined inside a single
- * Laya `state`: encoder self-attention between them causes attention bleed.
- * Instead, one call classifies the owner's profile and each candidate posting
- * independently against `triageQuestions`, and alignment is measured from the
- * overlap of their `job_family` probability distributions plus deterministic
- * technology and level checks from the bank.
+ * Pure career-direction representation and verdict scoring for Laya rapid triage.
+ * Candidate and posting states are classified separately (never concatenated)
+ * to avoid encoder self-attention bleed across `job_family` distributions.
  */
 
 const triageSchemaVersion = 'triage-v1';
@@ -56,24 +51,30 @@ const applyAlignmentThreshold = 0.65;
 const maxProfileRoles = 8;
 const maxTargetTitles = 12;
 const maxProfileTechnologies = 20;
-const maxDescriptionChars = 1800;
+const maxDescriptionChars = 700;
+export const triageMaxLen = 384;
+export const triageChunkSize = 8;
 
 export const triageQuestions: Readonly<Record<string, DecisionQuestion>> = {
   job_family: {
     type: 'choice',
-    instructions: 'Which primary job family does `title` / `department` / `description` belong to?',
+    instructions:
+      'Classify the primary job role based mainly on `title` and day-to-day responsibilities in `description` (ignore team or department labels like Product).',
     criteria: {
       software_engineering:
-        'Software engineering, web/backend/fullstack/platform/devops/SRE/security engineering',
-      data_ml_ai: 'Data engineering, data science, machine learning, or AI research engineering',
-      product_design: 'Product management, UX/UI/product design, or user research',
+        'Software developer or engineer: frontend, backend, full stack, web, mobile, platform, infrastructure, DevOps, SRE, or application security',
+      data_ml_ai:
+        'Data engineer, data scientist, machine learning engineer, or AI research scientist',
+      product_design:
+        'Product manager, UX designer, UI designer, visual/brand designer, or user researcher',
       hardware_embedded_physical:
-        'Electrical, mechanical, manufacturing, firmware, FPGA, robotics, or physical testing engineering',
+        'Mechanical engineer, electrical engineer, manufacturing engineer, robotics/firmware/FPGA engineer, or physical hardware test engineer',
       sales_marketing_recruiting:
-        'Sales, account executive, customer success, marketing, recruiting, or talent acquisition',
+        'Account executive, sales rep, customer success manager, marketer, recruiter, or talent acquisition specialist',
       admin_support_operations:
-        'Office assistant, executive assistant, receptionist, facilities, support, IT helpdesk, or clerical operations',
-      other: 'Finance, legal, HR general, medical, or another non-matching family',
+        'Office assistant, executive assistant, receptionist, facilities coordinator, customer support rep, IT helpdesk, or clerical operations',
+      other:
+        'Finance, accounting, legal, HR general, medical/clinical, or another unrelated occupation',
     },
   },
 };
@@ -110,13 +111,10 @@ function fnv1aHex(input: string): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-function clip(text: string, max: number): string {
+const clip = (text: string, max: number): string => {
   const normalized = text.replaceAll(/\s+/gu, ' ').trim();
-  if (normalized.length <= max) {
-    return normalized;
-  }
-  return normalized.slice(0, max).trimEnd();
-}
+  return normalized.length <= max ? normalized : normalized.slice(0, max).trimEnd();
+};
 
 function uniqueNonEmpty(values: ReadonlyArray<string>): Array<string> {
   const seen = new Set<string>();
@@ -132,13 +130,10 @@ function uniqueNonEmpty(values: ReadonlyArray<string>): Array<string> {
   return out;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-function clampInt(value: number, min: number, max: number): number {
-  return Math.round(clamp(value, min, max));
-}
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+const clampInt = (value: number, min: number, max: number): number =>
+  Math.round(clamp(value, min, max));
 
 function validFamily(value: string): JobFamily | null {
   return familySet.has(value) ? (jobFamilies.find((item) => item === value) ?? null) : null;
@@ -158,7 +153,8 @@ export function careerProfileOf(
   const careerRoles = bank.roles.filter((role) => !isSideRole(role));
   const roleSource = careerRoles.length > 0 ? careerRoles : bank.roles;
   const roleTitles = uniqueNonEmpty(roleSource.map((role) => role.title)).slice(0, maxProfileRoles);
-  const headline = clip(profile?.headline ?? '', 160) || clip(profile?.pitch ?? '', 300);
+  const headline = clip(profile?.headline ?? '', 160);
+  const pitch = clip(profile?.pitch ?? '', 300);
   const techNames = technologiesOf(bank.projects, bank.roles, bank.technologies)
     .slice(0, maxProfileTechnologies)
     .map((tech) => tech.name);
@@ -167,6 +163,7 @@ export function careerProfileOf(
     targetTitles.length === 0 &&
     roleTitles.length === 0 &&
     headline === '' &&
+    pitch === '' &&
     techNames.length === 0
   ) {
     return null;
@@ -176,6 +173,7 @@ export function careerProfileOf(
     ...(targetTitles.length > 0 ? { target_titles: targetTitles.join(', ') } : {}),
     ...(roleTitles.length > 0 ? { roles: roleTitles.join(', ') } : {}),
     ...(headline === '' ? {} : { headline }),
+    ...(pitch !== '' && pitch !== headline ? { pitch } : {}),
     ...(techNames.length > 0 ? { technologies: techNames.join(', ') } : {}),
   };
 
@@ -183,8 +181,9 @@ export function careerProfileOf(
     JSON.stringify({
       schema: triageSchemaVersion,
       state,
-      titleWords: preferences.titleWords,
-      excludedWords: preferences.excludedWords,
+      headline,
+      pitch,
+      preferences: preferenceListsOf(preferences),
     }),
   );
 
@@ -256,14 +255,15 @@ function recommendationOf(
   return 'Skip';
 }
 
-function strongestFamily(
+function highestFamily(
   probabilities: Readonly<Record<string, number>>,
-  targetFamilies: ReadonlySet<JobFamily>,
+  families: Iterable<JobFamily>,
   fallbackChoice: string,
+  minProb: number,
 ): JobFamily {
   let best: JobFamily | null = null;
-  let bestProb = -1;
-  for (const family of targetFamilies) {
+  let bestProb = minProb;
+  for (const family of families) {
     const prob = probabilities[family] ?? 0;
     if (prob > bestProb) {
       bestProb = prob;
@@ -286,8 +286,12 @@ export function evaluateTriage(
   const studio = studioGapsOf(scrubbedPosting, bank.roles, at);
   const gaps = studio.gaps.map((gap) => clip(gap.text, jobsLimits.fitLine));
   const gapTypes = studio.gaps.map((gap) => gap.type);
+  const totalMass =
+    answer?.type === 'choice'
+      ? jobFamilies.reduce((sum, family) => sum + Math.max(0, answer.probabilities[family] ?? 0), 0)
+      : 0;
 
-  if (!answer || answer.type !== 'choice') {
+  if (!answer || answer.type !== 'choice' || totalMass <= 0) {
     return {
       keep: true,
       score: 5,
@@ -313,7 +317,9 @@ export function evaluateTriage(
   const alignment = clamp(rawAlignment, 0, 1);
   const confidence = clampInt(clamp(answer.answerConfidence, 0, 1) * 100, 0, 100);
   const keep = alignment >= keepAlignmentThreshold;
-  const family = strongestFamily(answer.probabilities, targetFamilies, answer.choice);
+  const family = keep
+    ? highestFamily(answer.probabilities, targetFamilies, answer.choice, -1)
+    : highestFamily(answer.probabilities, jobFamilies, answer.choice, 0);
 
   let rawScore = Math.round(4 + alignment * 5);
   if (technologies.length >= 2) {
@@ -335,10 +341,10 @@ export function evaluateTriage(
     technologies.length > 0
       ? `; ${matchedTech} of ${technologies.length} listed technologies match your bank`
       : '';
-  const summary = clip(
-    `Quick screen (${confidence}% confidence): aligns with ${familyLabels[family]}${techClause}. Run deep analysis for full qualification checks.`,
-    jobsLimits.fitSummary,
-  );
+  const summaryText = keep
+    ? `Quick screen (${confidence}% confidence): aligns with ${familyLabels[family]}${techClause}. Run deep analysis for full qualification checks.`
+    : `Quick screen (${confidence}% confidence): looks closer to ${familyLabels[family]} than your target direction${techClause}. Run deep analysis if you want full qualification checks.`;
+  const summary = clip(summaryText, jobsLimits.fitSummary);
 
   return {
     keep,
@@ -384,6 +390,7 @@ export function quickFitRowOf(
     confidence: verdict.confidence,
     bankVersion,
     requestedAt: at,
+    deepRequestedAt: null,
     ratedAt: at,
   };
 }

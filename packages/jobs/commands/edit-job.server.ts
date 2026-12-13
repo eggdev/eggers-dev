@@ -72,7 +72,12 @@ export const editJobServer = serverChange(editJob, {
       const next = cleanedEdit(input, current);
       const promptAlerts = reconcilePromptAlerts(
         current.promptAlerts,
-        { company: next.company, title: next.title, posting: next.posting },
+        {
+          company: next.company,
+          title: next.title,
+          department: current.department,
+          posting: next.posting,
+        },
         next.incomingStealth,
         next.postingChanged,
       );

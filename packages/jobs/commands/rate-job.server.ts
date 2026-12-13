@@ -27,8 +27,8 @@ export const rateJobServer = serverChange(rateJob, {
       }
       const at = new Date(now);
       const row = current
-        ? { ...current, state: 'rating', problem: '', requestedAt: at }
-        : blankFit(organizationId, input.id, at);
+        ? { ...current, state: 'rating', problem: '', requestedAt: at, deepRequestedAt: at }
+        : { ...blankFit(organizationId, input.id, at), deepRequestedAt: at };
       const outbox = yield* Outbox;
       yield* outbox.enqueue(
         db,

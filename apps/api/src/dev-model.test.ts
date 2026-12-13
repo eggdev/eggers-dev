@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import nodePath from 'node:path';
 
 import { devDecisionProvider, devModelFlags, devProvider } from '@/dev-model';
 
@@ -19,4 +21,11 @@ test('a dev run disables Laya unless DECISION_PROVIDER=laya and LAYA_BASE_URL ar
   expect(
     devDecisionProvider({ DECISION_PROVIDER: 'laya', LAYA_BASE_URL: 'http://127.0.0.1:8000' }),
   ).toBe('laya');
+});
+
+test('apps/api/wrangler.jsonc declares LAYA_BASE_URL so local wrangler dev forwards it', () => {
+  const raw = readFileSync(nodePath.join(import.meta.dirname, '../wrangler.jsonc'), 'utf-8');
+  const parsed = Bun.JSONC.parse(raw) as { vars?: Record<string, string> };
+  expect(parsed.vars?.DECISION_PROVIDER).toBe('laya');
+  expect(parsed.vars?.LAYA_BASE_URL).toBe('');
 });

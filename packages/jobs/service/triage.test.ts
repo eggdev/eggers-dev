@@ -213,3 +213,64 @@ test('targetFamiliesOf and evaluateTriage reject off-target postings and score a
   expect(row.confidence).toBe(91);
   expect(row.state).toBe('rated');
 });
+
+test('careerProfileOf invalidates version on remote, payFloor, and pitch changes even when headline is set', () => {
+  const basePrefs = { ...noPreferences, titleWords: ['software engineer'] };
+  const baseProfile = {
+    headline: 'Staff Software Engineer',
+    pitch: 'Distributed systems builder.',
+  };
+  const base = careerProfileOf(sampleBank, basePrefs, baseProfile);
+  expect(base).not.toBeNull();
+  expect(base?.state.pitch).toBe('Distributed systems builder.');
+
+  expect(careerProfileOf(sampleBank, basePrefs, baseProfile)?.version).toBe(base?.version);
+  expect(
+    careerProfileOf(sampleBank, { ...basePrefs, remote: true }, baseProfile)?.version,
+  ).not.toBe(base?.version);
+  expect(
+    careerProfileOf(sampleBank, { ...basePrefs, payFloor: 200_000 }, baseProfile)?.version,
+  ).not.toBe(base?.version);
+  expect(
+    careerProfileOf(sampleBank, basePrefs, {
+      headline: 'Staff Software Engineer',
+      pitch: 'ML infrastructure builder.',
+    })?.version,
+  ).not.toBe(base?.version);
+});
+
+test('evaluateTriage summarizes off-target family accurately and fails open on empty probabilities', () => {
+  const targets = targetFamiliesOf(
+    choiceResult('software_engineering', { software_engineering: 0.95, other: 0.05 }),
+  );
+  if (!targets) {
+    throw new Error('Expected targets.');
+  }
+
+  const execAssistant = evaluateTriage(
+    choiceResult(
+      'admin_support_operations',
+      { admin_support_operations: 0.9784, software_engineering: 0.0035 },
+      0.98,
+    ),
+    targets,
+    { title: 'Executive Assistant', posting: 'Manage executive calendar and travel logistics.' },
+    sampleBank,
+    now,
+  );
+  expect(execAssistant.keep).toBe(false);
+  expect(execAssistant.recommendation).toBe('Skip');
+  expect(execAssistant.family).toBe('admin_support_operations');
+  expect(execAssistant.summary).toContain('administrative, support, or operations');
+  expect(execAssistant.summary).not.toContain('aligns with software engineering');
+
+  const incomplete = evaluateTriage(
+    choiceResult('software_engineering', {}, 0.9),
+    targets,
+    { title: 'Software Engineer', posting: 'Build distributed services.' },
+    sampleBank,
+    now,
+  );
+  expect(incomplete.keep).toBe(true);
+  expect(incomplete.recommendation).toBe('Maybe');
+});

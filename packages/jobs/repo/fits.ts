@@ -31,7 +31,20 @@ import { deleteChange, upsertChange } from '@repo/sync/contract/change';
 import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, count, desc, eq, getTableName, gte, notExists, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  getTableName,
+  gte,
+  isNotNull,
+  isNull,
+  lte,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -266,9 +279,11 @@ export function ratingsSince(db: DrizzleDatabase, organizationId: string, since:
     .where(
       and(
         eq(jobsFits.organizationId, organizationId),
-        gte(jobsFits.requestedAt, since),
-        eq(jobsFits.depth, 'deep'),
         sql`${jobsFits.stops} = '[]'`,
+        or(
+          gte(jobsFits.deepRequestedAt, since),
+          and(eq(jobsFits.depth, 'deep'), gte(jobsFits.requestedAt, since)),
+        ),
       ),
     )
     .pipe(Effect.map((rows) => rows[0]?.count ?? 0));
@@ -277,13 +292,14 @@ export function ratingsSince(db: DrizzleDatabase, organizationId: string, since:
 /**
  * Quick-screened found jobs whose preliminary verdict is `Apply`, found at or
  * after `since`, with no hard stop, ordered like `unratedFoundJobs` for
- * automatic escalation to deep analysis.
+ * automatic escalation to deep analysis (including timed-out interrupted claims).
  */
 export function escalatableFoundJobs(
   db: DrizzleDatabase,
   organizationId: string,
   since: Date,
   limit: number,
+  staleBefore: Date = new Date(0),
 ) {
   return Effect.gen(function* () {
     const preferences = yield* findPreferences(db, organizationId);
@@ -305,10 +321,14 @@ export function escalatableFoundJobs(
           inJson(jobsJobs.source, foundSources),
           gte(jobsJobs.foundAt, since),
           sql`(${jobsJobs.posting} <> '' OR ${jobsJobs.promptAlerts} <> '[]')`,
-          eq(jobsFits.state, 'rated'),
           eq(jobsFits.depth, 'quick'),
           eq(jobsFits.recommendation, 'Apply'),
           sql`${jobsFits.stops} = '[]'`,
+          isNotNull(jobsFits.ratedAt),
+          or(
+            and(eq(jobsFits.state, 'rated'), isNull(jobsFits.deepRequestedAt)),
+            and(eq(jobsFits.state, 'rating'), lte(jobsFits.requestedAt, staleBefore)),
+          ),
         ),
       )
       .orderBy(desc(sql`coalesce(${jobsJobs.postedAt}, ${jobsJobs.foundAt})`), jobsJobs.id)
@@ -317,6 +337,25 @@ export function escalatableFoundJobs(
       .slice(0, limit)
       .map((row) => row.id);
   });
+}
+
+/** Found jobs whose fit row currently sits in `'rating'` for retry recovery. */
+export function inFlightFoundJobs(db: DrizzleDatabase, organizationId: string, since: Date) {
+  return db
+    .select({ id: jobsJobs.id, depth: jobsFits.depth, ratedAt: jobsFits.ratedAt })
+    .from(jobsJobs)
+    .innerJoin(
+      jobsFits,
+      and(eq(jobsFits.organizationId, jobsJobs.organizationId), eq(jobsFits.id, jobsJobs.id)),
+    )
+    .where(
+      and(
+        eq(jobsJobs.organizationId, organizationId),
+        inJson(jobsJobs.source, foundSources),
+        gte(jobsJobs.foundAt, since),
+        eq(jobsFits.state, 'rating'),
+      ),
+    );
 }
 
 /** Each organization that holds at least one job. The check of the model writes their status. */

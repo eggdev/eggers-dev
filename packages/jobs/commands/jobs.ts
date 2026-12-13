@@ -117,7 +117,7 @@ export const editJobLocal = localChange(editJob, (draft, input) => {
     const posting = input.posting ?? current.posting;
     const promptAlerts = reconcilePromptAlerts(
       current.promptAlerts,
-      { company, title, posting },
+      { company, title, department: current.department ?? '', posting },
       undefined,
       input.posting !== undefined && input.posting !== current.posting,
     );

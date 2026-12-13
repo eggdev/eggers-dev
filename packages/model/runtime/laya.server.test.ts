@@ -203,6 +203,111 @@ test('maps HTTP statuses, invalid payloads, missing answers and timeouts to Deci
   ).toMatchObject({ _tag: 'Failure', failure: { problem: 'no-answer' } });
 });
 
+test('clamps batchSize override, rejects empty choice probabilities, and aborts/cancels stalled response bodies', async () => {
+  const { transport: clampTransport, calls: clampCalls } = fakeTransport((_path, body) => {
+    const { states } = body as { states: Array<string> };
+    return Response.json({ results: states.map(() => sampleAnswer) });
+  });
+  await Effect.runPromise(
+    layaDecisionWith(clampTransport, { batchSize: 32 }).decideBatch({
+      states: Array.from({ length: 33 }, (_, i) => `s${i}`),
+      questions: sampleQuestions,
+    }),
+  );
+  expect(clampCalls.map((c) => (c.body as { states: Array<string> }).states.length)).toEqual([
+    16, 16, 1,
+  ]);
+
+  const { transport: lowTransport, calls: lowCalls } = fakeTransport((_path, body) => {
+    const { states } = body as { states: Array<string> };
+    return Response.json({ results: states.map(() => sampleAnswer) });
+  });
+  await Effect.runPromise(
+    layaDecisionWith(lowTransport, { batchSize: 0 }).decideBatch({
+      states: ['a', 'b'],
+      questions: sampleQuestions,
+    }),
+  );
+  expect(lowCalls.map((c) => (c.body as { states: Array<string> }).states.length)).toEqual([1, 1]);
+
+  const emptyProbs = fakeTransport(() =>
+    Response.json({
+      model: 'multilingual',
+      answers: {
+        ...sampleAnswer.answers,
+        level_match: {
+          type: 'choice',
+          choice: 'match',
+          probabilities: {},
+          confidence: 0.9,
+          answer_confidence: 0.9,
+        },
+      },
+    }),
+  );
+  expect(
+    await Effect.runPromise(
+      Effect.result(
+        layaDecisionWith(emptyProbs.transport).decide({ state: 'x', questions: sampleQuestions }),
+      ),
+    ),
+  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+
+  const unknownChoice = fakeTransport(() =>
+    Response.json({
+      model: 'multilingual',
+      answers: {
+        ...sampleAnswer.answers,
+        level_match: {
+          type: 'choice',
+          choice: 'bogus',
+          probabilities: { bogus: 0.9 },
+          confidence: 0.9,
+          answer_confidence: 0.9,
+        },
+      },
+    }),
+  );
+  expect(
+    await Effect.runPromise(
+      Effect.result(
+        layaDecisionWith(unknownChoice.transport).decide({
+          state: 'x',
+          questions: sampleQuestions,
+        }),
+      ),
+    ),
+  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+
+  let signalRef: AbortSignal | null | undefined;
+  let canceled = false;
+  const stalledBody = fakeTransport((_path, _body, signal) => {
+    signalRef = signal;
+    const stream = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise(() => {
+          /* intentionally stalled stream */
+        });
+      },
+      cancel() {
+        canceled = true;
+      },
+    });
+    return new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  const timedOut = await Effect.runPromise(
+    Effect.result(
+      layaDecisionWith(stalledBody.transport, { within: '30 millis' }).decide({
+        state: 'x',
+        questions: sampleQuestions,
+      }),
+    ),
+  );
+  expect(timedOut).toMatchObject({ _tag: 'Failure', failure: { problem: 'no-answer' } });
+  expect(signalRef?.aborted).toBe(true);
+  expect(canceled).toBe(true);
+});
+
 const runLive = (env: Record<string, string>, binding: LayaTransport | null) =>
   Effect.runPromise(
     Effect.gen(function* () {

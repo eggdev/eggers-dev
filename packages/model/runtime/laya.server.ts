@@ -19,8 +19,9 @@ import { Effect, Layer, Option, Schema } from 'effect';
 const layaModelName = 'multilingual';
 
 const defaultMaxLen = 1024;
-const defaultBatchSize = 16;
-const defaultTimeout: Duration.Input = '45 seconds';
+const defaultBatchSize = 8;
+const maxBatchSize = 16;
+const defaultTimeout: Duration.Input = '60 seconds';
 
 const failed = (problem: DecisionProblem, detail: string) =>
   new DecisionFailed({ problem, detail });
@@ -68,19 +69,32 @@ const RawBatchResponse = Schema.Struct({
 const decodeSingle = Schema.decodeUnknownOption(RawSingleResponse);
 const decodeBatch = Schema.decodeUnknownOption(RawBatchResponse);
 
-function finiteNumbers(record: Readonly<Record<string, number>>): boolean {
-  return Object.values(record).every((value) => Number.isFinite(value));
+function validProbabilities(record: Readonly<Record<string, number>>): boolean {
+  const values = Object.values(record);
+  return (
+    values.length > 0 &&
+    values.every((value) => Number.isFinite(value) && value >= 0 && value <= 1) &&
+    values.some((value) => value > 0)
+  );
+}
+
+function validChoiceLabel(
+  criteria: Readonly<Record<string, string>> | ReadonlyArray<string>,
+  choice: string,
+): boolean {
+  return Array.isArray(criteria) ? criteria.includes(choice) : Object.hasOwn(criteria, choice);
 }
 
 function normalizedAnswer(
   raw: typeof RawAnswer.Type,
-  expectedType: DecisionQuestion['type'],
+  question: DecisionQuestion,
 ): DecisionAnswer | null {
-  if (raw.type !== expectedType || !Number.isFinite(raw.confidence)) {
-    return null;
-  }
   const answerConfidence = raw.answer_confidence ?? raw.confidence;
-  if (!Number.isFinite(answerConfidence)) {
+  if (
+    raw.type !== question.type ||
+    !Number.isFinite(raw.confidence) ||
+    !Number.isFinite(answerConfidence)
+  ) {
     return null;
   }
   if (raw.type === 'noul') {
@@ -88,26 +102,25 @@ function normalizedAnswer(
       ? { type: 'noul', noul: raw.noul, confidence: raw.confidence, answerConfidence }
       : null;
   }
-  if (raw.type === 'score') {
-    return Number.isFinite(raw.score) && finiteNumbers(raw.probabilities)
-      ? {
-          type: 'score',
-          score: raw.score,
-          probabilities: raw.probabilities,
-          confidence: raw.confidence,
-          answerConfidence,
-        }
-      : null;
+  if (question.type === 'score' && raw.type === 'score') {
+    if (!Number.isFinite(raw.score) || !validProbabilities(raw.probabilities)) {
+      return null;
+    }
+    const { answer_confidence: _ac, ...rest } = raw;
+    return { ...rest, answerConfidence };
   }
-  return finiteNumbers(raw.probabilities)
-    ? {
-        type: 'choice',
-        choice: raw.choice,
-        probabilities: raw.probabilities,
-        confidence: raw.confidence,
-        answerConfidence,
-      }
-    : null;
+  if (question.type === 'choice' && raw.type === 'choice') {
+    if (
+      !validChoiceLabel(question.criteria, raw.choice) ||
+      !validProbabilities(raw.probabilities) ||
+      !Object.hasOwn(raw.probabilities, raw.choice)
+    ) {
+      return null;
+    }
+    const { answer_confidence: _ac, ...rest } = raw;
+    return { ...rest, answerConfidence };
+  }
+  return null;
 }
 
 function toDecisionResult(
@@ -117,7 +130,7 @@ function toDecisionResult(
   const answers: Record<string, DecisionAnswer> = {};
   for (const [qid, question] of Object.entries(questions)) {
     const entry = Object.hasOwn(raw.answers, qid) ? raw.answers[qid] : undefined;
-    const normalized = entry ? normalizedAnswer(entry, question.type) : null;
+    const normalized = entry ? normalizedAnswer(entry, question) : null;
     if (!normalized) {
       return null;
     }
@@ -145,38 +158,101 @@ function problemOfStatus(status: number): DecisionProblem {
   return 'no-answer';
 }
 
+type RequestScope = {
+  readonly controller: AbortController;
+  response: Response | undefined;
+  reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+};
+
+function readResponseText(
+  response: Response,
+  scope: RequestScope,
+  path: string,
+): Effect.Effect<string, DecisionFailed> {
+  return Effect.gen(function* () {
+    if (!response.body) {
+      return yield* Effect.tryPromise({
+        try: () => response.text(),
+        catch: () => failed('no-answer', `Laya response body ended early on ${path}.`),
+      });
+    }
+    const reader = response.body.getReader();
+    scope.reader = reader;
+    const decoder = new TextDecoder();
+    let text = '';
+    while (true) {
+      const chunk = yield* Effect.tryPromise({
+        try: () => reader.read(),
+        catch: () => failed('no-answer', `Laya response body ended early on ${path}.`),
+      });
+      if (chunk.done) {
+        break;
+      }
+      if (chunk.value) {
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+    }
+    scope.reader = undefined;
+    return text + decoder.decode();
+  });
+}
+
+function releaseRequestScope(scope: RequestScope) {
+  return Effect.gen(function* () {
+    scope.controller.abort();
+    const target = scope.reader ?? scope.response?.body;
+    if (target) {
+      yield* Effect.tryPromise({
+        try: () => target.cancel(),
+        catch: () => failed('no-answer', 'Laya stream teardown failed.'),
+      }).pipe(Effect.ignore);
+    }
+  });
+}
+
 function postJson(
   transport: LayaTransport,
   path: string,
   payload: unknown,
   within: Duration.Input,
 ): Effect.Effect<unknown, DecisionFailed> {
-  return Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: (signal) =>
-        transport.fetch(path, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal,
-        }),
-      catch: () => failed('no-answer', `Laya transport failed calling ${path}.`),
-    });
-    if (!response.ok) {
-      return yield* failed(
-        problemOfStatus(response.status),
-        `Laya answered ${response.status} on ${path}.`,
-      );
-    }
-    const text = yield* Effect.tryPromise({
-      try: () => response.text(),
-      catch: () => failed('no-answer', `Laya response body ended early on ${path}.`),
-    });
-    return yield* Effect.try({
-      try: (): unknown => JSON.parse(text),
-      catch: () => failed('unreadable', `Laya returned invalid JSON on ${path}.`),
-    });
-  }).pipe(
+  return Effect.acquireUseRelease(
+    Effect.sync((): RequestScope => ({
+      controller: new AbortController(),
+      response: undefined,
+      reader: undefined,
+    })),
+    (scope) =>
+      Effect.gen(function* () {
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            transport.fetch(path, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(payload),
+              signal: scope.controller.signal,
+            }),
+          catch: () => failed('no-answer', `Laya transport failed calling ${path}.`),
+        });
+        scope.response = response;
+        if (!response.ok) {
+          yield* Effect.tryPromise({
+            try: () => response.body?.cancel() ?? Promise.resolve(),
+            catch: () => failed('no-answer', `Laya answered ${response.status} on ${path}.`),
+          }).pipe(Effect.ignore);
+          return yield* failed(
+            problemOfStatus(response.status),
+            `Laya answered ${response.status} on ${path}.`,
+          );
+        }
+        const text = yield* readResponseText(response, scope, path);
+        return yield* Effect.try({
+          try: (): unknown => JSON.parse(text),
+          catch: () => failed('unreadable', `Laya returned invalid JSON on ${path}.`),
+        });
+      }),
+    (scope, exit) => (exit._tag === 'Failure' ? releaseRequestScope(scope) : Effect.void),
+  ).pipe(
     Effect.timeoutOrElse({
       duration: within,
       orElse: () => Effect.fail(failed('no-answer', `Laya did not answer ${path} in time.`)),
@@ -193,7 +269,11 @@ export function layaDecisionWith(
   options: { readonly within?: Duration.Input; readonly batchSize?: number } = {},
 ) {
   const within = options.within ?? defaultTimeout;
-  const batchSize = options.batchSize ?? defaultBatchSize;
+  const requested = options.batchSize;
+  const batchSize =
+    requested !== undefined && Number.isFinite(requested)
+      ? Math.min(maxBatchSize, Math.max(1, Math.floor(requested)))
+      : defaultBatchSize;
 
   const decide = (request: DecisionRequest): Effect.Effect<DecisionResult, DecisionFailed> =>
     postJson(

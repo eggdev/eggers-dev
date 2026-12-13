@@ -179,6 +179,7 @@ test('only Apply quick fits escalate to deep analysis and quick screens do not c
             confidence: 0,
             bankVersion: currentFit.bankVersion,
             requestedAt: now,
+            deepRequestedAt: null,
             ratedAt: now,
           });
         }

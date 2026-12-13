@@ -13,6 +13,7 @@ import {
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
+import { partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/pull-parts';
 import {
   dedupeActiveOpenings,
   refreshBoardIndex,
@@ -34,6 +35,7 @@ import { bundledDirectoryBoards } from '@repo/jobs/service/directory-boards';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import type { PostingHead } from '@repo/jobs/service/postings';
 import { Database } from '@repo/sync/service/database';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
@@ -116,50 +118,91 @@ function readBoard(
     const screening = yield* screenFound(organizationId, found, at);
     const prefix = postingKeyOf(item.board, '');
     const recordSummary = directoryBoardUrls.has(url.toLowerCase());
-    let added = 0;
-    yield* commitAsSystem(organizationId, key, (tx) =>
-      Effect.gen(function* () {
-        const written: Array<Change> = yield* addFound(tx, organizationId, found, at, screening);
-        added = countAddedJobs(written);
-        yield* saveScreenedBatch(tx, screening.screenedRows);
-        for (const job of yield* jobsWithKeyPrefix(tx, organizationId, 'catalog', prefix)) {
-          if (job.listed && !onBoard.has(job.postingKey)) {
-            written.push(jobChange(yield* saveJob(tx, { ...job, listed: false, updatedAt: at })));
-          }
-        }
-        if (recordSummary) {
-          const activeHeads = dedupeActiveOpenings(heads, at.getTime());
-          const summary = summarizeOpenings(
-            boardSummaryKeyOf(item.board),
-            url,
-            activeHeads,
-            at.toISOString(),
-            at.getTime(),
-          );
-          const savedSummary = yield* saveBoardSummary(
-            tx,
-            boardSummaryToRow(summary, organizationId),
-          );
-          if (savedSummary) {
-            yield* replaceBoardOpenings(tx, {
-              organizationId,
-              board: item.board,
-              boardUrl: url,
-              companyName: item.company,
-              openings: activeHeads,
-              checkedAt: at,
-              now: at.getTime(),
-            });
-            written.push(boardSummaryChange(savedSummary));
-            const indexChange = yield* refreshBoardIndex(tx, organizationId, at);
-            if (indexChange) {
-              written.push(indexChange);
-            }
-          }
-        }
-        return written;
-      }),
+    const kept = found.filter((entry) => !screening.rejectedKeys.has(entry.postingKey));
+    const gone = (yield* jobsWithKeyPrefix(db, organizationId, 'catalog', prefix)).filter(
+      (job) => job.listed && !onBoard.has(job.postingKey),
     );
+    type CatalogWrite = (tx: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>;
+    const writes: Array<CatalogWrite> = [
+      ...partsOf(
+        kept,
+        (entry) => sizeOfJob(entry) + sizeOfFit(screening.quickFits.get(entry.postingKey)),
+      ).map(
+        (part): CatalogWrite =>
+          (tx) =>
+            addFound(tx, organizationId, part, at, screening),
+      ),
+      ...partsOf(gone, sizeOfJob).map(
+        (part): CatalogWrite =>
+          (tx) =>
+            Effect.gen(function* () {
+              const ids = new Set(part.map((job) => job.id));
+              const changes: Array<Change> = [];
+              for (const job of yield* jobsWithKeyPrefix(tx, organizationId, 'catalog', prefix)) {
+                if (ids.has(job.id) && job.listed && !onBoard.has(job.postingKey)) {
+                  changes.push(
+                    jobChange(yield* saveJob(tx, { ...job, listed: false, updatedAt: at })),
+                  );
+                }
+              }
+              return changes;
+            }),
+      ),
+    ];
+    if (writes.length === 0) {
+      writes.push(() => Effect.succeed([]));
+    }
+    const commitPart = (write: CatalogWrite, index: number) =>
+      Effect.gen(function* () {
+        const last = index === writes.length - 1;
+        let partAdded = 0;
+        yield* commitAsSystem(organizationId, `${key}:${index}`, (tx) =>
+          Effect.gen(function* () {
+            const written = [...(yield* write(tx))];
+            partAdded = countAddedJobs(written);
+            if (!last) {
+              return written;
+            }
+            yield* saveScreenedBatch(tx, screening.screenedRows);
+            if (recordSummary) {
+              const activeHeads = dedupeActiveOpenings(heads, at.getTime());
+              const summary = summarizeOpenings(
+                boardSummaryKeyOf(item.board),
+                url,
+                activeHeads,
+                at.toISOString(),
+                at.getTime(),
+              );
+              const savedSummary = yield* saveBoardSummary(
+                tx,
+                boardSummaryToRow(summary, organizationId),
+              );
+              if (savedSummary) {
+                yield* replaceBoardOpenings(tx, {
+                  organizationId,
+                  board: item.board,
+                  boardUrl: url,
+                  companyName: item.company,
+                  openings: activeHeads,
+                  checkedAt: at,
+                  now: at.getTime(),
+                });
+                written.push(boardSummaryChange(savedSummary));
+                const indexChange = yield* refreshBoardIndex(tx, organizationId, at);
+                if (indexChange) {
+                  written.push(indexChange);
+                }
+              }
+            }
+            return written;
+          }),
+        );
+        return partAdded;
+      });
+    let added = 0;
+    for (const [index, write] of writes.entries()) {
+      added += yield* commitPart(write, index);
+    }
     return added;
   });
 }

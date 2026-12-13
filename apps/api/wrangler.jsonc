@@ -44,6 +44,8 @@
     "AI_GATEWAY_ID": "eggers-dev",
     // Rapid-triage classifier in the `Laya` container; `off` disables gating.
     "DECISION_PROVIDER": "laya",
+    // Local dev opt-in URL when running Laya over HTTP instead of the container binding.
+    "LAYA_BASE_URL": "",
   },
   // Local dev uses `LAYA_BASE_URL` when opting in rather than spawning Docker.
   "dev": { "enable_containers": false },

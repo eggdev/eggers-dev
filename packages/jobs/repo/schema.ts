@@ -264,6 +264,7 @@ export const jobsFits = sqliteTable(
     confidence: integer('confidence').notNull().default(0),
     bankVersion: text('bank_version').notNull().default(''),
     requestedAt: at('requested_at').notNull(),
+    deepRequestedAt: at('deep_requested_at'),
     ratedAt: at('rated_at'),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
