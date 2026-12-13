@@ -5,7 +5,7 @@ import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { readBoardOpeningsRoute } from '@repo/jobs/runtime/routes.server';
 import { JobBoards } from '@repo/jobs/service/job-boards';
-import { act, nextAt, org } from '@repo/jobs/testing/discovery';
+import { nextAt } from '@repo/jobs/testing/discovery';
 import { greenhouseJson, leverJson } from '@repo/jobs/testing/fixtures';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
 import { EventLog } from '@repo/sync/service/event-log';
@@ -22,12 +22,12 @@ const posting = (id: string) => ({
   html: '<p>Build TypeScript backends.</p>',
 });
 
-function makeMonoWallClock(startMs: number, freezeWall = false) {
+function makeMonoWallClock(startMs: number, freezeWall = false, freezeMono = false) {
   let monoMs = startMs;
   let wallMs = startMs;
   const timers: Array<{ at: number; wake: () => void; cancelled: boolean }> = [];
   const wallNs = () => BigInt(wallMs) * 1_000_000n;
-  const monoNs = () => BigInt(monoMs) * 1_000_000n;
+  const monoNs = () => BigInt(freezeMono ? startMs : monoMs) * 1_000_000n;
   const clock: Clock.Clock = {
     currentTimeMillisUnsafe: () => wallMs,
     currentTimeMillis: Effect.sync(() => wallMs),
@@ -263,13 +263,15 @@ test('pullBoards expires queued Lever wait when wall clock moves back -25 ms at 
 async function runHungWallCase(
   jobId: string,
   freezeWall: boolean,
+  freezeMono = false,
   shiftAtMs?: number,
   shiftMs = 0,
 ) {
   const boards = fakeBoards();
   boards.answer('https://jobs.lever.co/levhung', leverJson('levhung', [posting('h1')]));
-  boards.answer('https://jobs.lever.co/levwatch', leverJson('levwatch', [posting('w1')]));
-  const mw = makeMonoWallClock(0, freezeWall);
+  boards.answer('https://jobs.lever.co/levwatch-a', leverJson('levwatch-a', [posting('wa')]));
+  boards.answer('https://jobs.lever.co/levwatch-b', leverJson('levwatch-b', [posting('wb')]));
+  const mw = makeMonoWallClock(0, freezeWall, freezeMono);
   const spied = withOutboxSpy(
     Layer.provideMerge(
       Layer.effect(
@@ -290,12 +292,29 @@ async function runHungWallCase(
   );
   const out = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* act(addCompanyServer, {
-        id: 'cw',
-        name: 'LevWatch',
-        boardUrl: 'https://jobs.lever.co/levwatch',
-        at: nextAt(),
-      });
+      const log = yield* EventLog;
+      yield* log.commit('org-a', `watch:org-a:${jobId}`, (tx) =>
+        addCompanyServer.run(
+          {
+            id: 'ca',
+            name: 'LevWatchA',
+            boardUrl: 'https://jobs.lever.co/levwatch-a',
+            at: nextAt(),
+          },
+          { db: tx, actor: { userId: 'u1', organizationId: 'org-a' } },
+        ),
+      );
+      yield* log.commit('org-b', `watch:org-b:${jobId}`, (tx) =>
+        addCompanyServer.run(
+          {
+            id: 'cb',
+            name: 'LevWatchB',
+            boardUrl: 'https://jobs.lever.co/levwatch-b',
+            at: nextAt(),
+          },
+          { db: tx, actor: { userId: 'u2', organizationId: 'org-b' } },
+        ),
+      );
       const holdTask = yield* forkTimed(mw, openBoard('https://jobs.lever.co/levhung'));
       yield* flushMacro();
       const pullTask = yield* forkTimed(mw, runPull(jobId));
@@ -314,27 +333,31 @@ async function runHungWallCase(
       return { pullDoneAt: pullTask.doneAt(), holdDoneAt: holdTask.doneAt() };
     }).pipe(Effect.provide(spied.layer), Effect.provideService(Clock.Clock, mw.clock)),
   );
-  return { ...out, levwatchReads: boards.reads.get('lever:levwatch'), enqueued: spied.enqueued };
+  return {
+    ...out,
+    watchedReads:
+      (boards.reads.get('lever:levwatch-a') ?? 0) + (boards.reads.get('lever:levwatch-b') ?? 0),
+    enqueued: spied.enqueued,
+  };
 }
 
-test('pullBoards expires queued Lever wait under partial backward slew (-50 s) and frozen wall clocks', async () => {
-  const slewed = await runHungWallCase('pull-back-50s', false, 100_000, -50_000);
-  expect(slewed.pullDoneAt).toBe(209_000);
-  expect(slewed.holdDoneAt).toBe(250_000);
-  expect(slewed.levwatchReads).toBeUndefined();
-  expect(
-    slewed.enqueued.some(
-      (e) => e.id === `jobs/pull-more:${org}:cw:pull-back-50s` && e.at === 209_000,
-    ),
-  ).toBe(true);
-
-  const frozen = await runHungWallCase('pull-frozen', true);
-  expect(frozen.pullDoneAt).toBe(209_000);
-  expect(frozen.holdDoneAt).toBe(250_000);
-  expect(frozen.levwatchReads).toBeUndefined();
-  expect(
-    frozen.enqueued.some(
-      (e) => e.id === `jobs/pull-more:${org}:cw:pull-frozen` && e.at === 209_000,
-    ),
-  ).toBe(true);
+test('pullBoards carries elapsed budget across orgs under -50s slew, frozen wall, and frozen wall+mono clocks', async () => {
+  const cases = [
+    await runHungWallCase('pull-back-50s', false, false, 100_000, -50_000),
+    await runHungWallCase('pull-frozen-wall', true, false),
+    await runHungWallCase('pull-frozen-both', true, true),
+  ] as const;
+  const ids = ['pull-back-50s', 'pull-frozen-wall', 'pull-frozen-both'] as const;
+  for (const [i, res] of cases.entries()) {
+    const jobId = ids[i];
+    expect(res.pullDoneAt).toBe(209_000);
+    expect(res.holdDoneAt).toBe(250_000);
+    expect(res.watchedReads).toBe(0);
+    expect(
+      res.enqueued.some((e) => e.id === `jobs/pull-more:org-a:ca:${jobId}` && e.at === 209_000),
+    ).toBe(true);
+    expect(
+      res.enqueued.some((e) => e.id === `jobs/pull-more:org-b:cb:${jobId}` && e.at === 209_000),
+    ).toBe(true);
+  }
 });

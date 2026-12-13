@@ -10,6 +10,7 @@ import {
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import { isAllInjectionPosting } from '@repo/jobs/jobs/job-alerts';
 import {
+  budgetClockMillis,
   canStartBatch,
   defaultScreenBudgetMs,
   timedDecideBatch,
@@ -37,7 +38,7 @@ import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionResult } from '@repo/model/service/decision-model';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
-import { Clock, Effect } from 'effect';
+import { Effect } from 'effect';
 
 /**
  * Rapid-triage gate for external job discovery (`pullBoards`, `readCatalog`,
@@ -229,6 +230,18 @@ function recordChunkVerdicts(
  * Always drops deterministic 100%-injection spam first even when Laya is disconnected
  * or the owner has not set a career direction yet, while failing open on clean roles.
  */
+function deferRemainder(
+  deferredKeys: Set<string>,
+  items: ReadonlyArray<PreparedCandidate>,
+  mode: string,
+) {
+  if (mode === 'defer') {
+    for (const entry of items) {
+      deferredKeys.add(entry.candidate.postingKey);
+    }
+  }
+}
+
 function screenRemainingChunks(
   ctx: VerdictContext,
   decision: DecisionModel['Service'],
@@ -241,16 +254,12 @@ function screenRemainingChunks(
 ) {
   return Effect.gen(function* () {
     const mode = options?.onBudgetExceeded ?? 'defer';
+    const budget = options?.budget;
     let maxBatchMs = initialMaxBatchMs;
     for (let offset = startOffset; offset < toScreen.length; offset += triageChunkSize) {
-      if (
-        !canStartBatch(yield* Clock.currentTimeMillis, localDeadline, options?.budget, maxBatchMs)
-      ) {
-        if (mode === 'defer') {
-          for (const entry of toScreen.slice(offset)) {
-            deferredKeys.add(entry.candidate.postingKey);
-          }
-        }
+      const nowMs = yield* budgetClockMillis(budget);
+      if (!canStartBatch(nowMs, localDeadline, budget, maxBatchMs)) {
+        deferRemainder(deferredKeys, toScreen.slice(offset), mode);
         yield* Effect.logWarning('Laya screening budget reached; stopping incremental sweep', {
           screened: offset,
           deferred: deferredKeys.size,
@@ -297,9 +306,10 @@ export function screenDiscovered(
     );
     const deferredKeys = new Set<string>();
     const quickFits = new Map<string, FitRow>();
+    const outcome: ScreeningOutcome = { rejectedKeys, deferredKeys, quickFits, screenedRows };
     const decision = yield* DecisionModel;
     if (!decision.connected || clean.length === 0) {
-      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return outcome;
     }
     const db = yield* Database;
     const bank = yield* bankRecordsOf(db, organizationId);
@@ -307,7 +317,7 @@ export function screenDiscovered(
     const profile = yield* profileRecordOf(db, organizationId);
     const career = careerProfileOf(bank, preferences, profile);
     if (career === null) {
-      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return outcome;
     }
 
     const cached = yield* findScreenedAmong(
@@ -324,26 +334,20 @@ export function screenDiscovered(
     });
 
     if (toScreen.length === 0) {
-      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return outcome;
     }
-
-    const startMs = yield* Clock.currentTimeMillis;
+    const startMs = yield* budgetClockMillis(options?.budget);
     const localDeadline = startMs + (options?.maxDurationMs ?? defaultScreenBudgetMs);
     const mode = options?.onBudgetExceeded ?? 'defer';
     if (!canStartBatch(startMs, localDeadline, options?.budget, 0)) {
-      if (mode === 'defer') {
-        for (const entry of toScreen) {
-          deferredKeys.add(entry.candidate.postingKey);
-        }
-      }
+      deferRemainder(deferredKeys, toScreen, mode);
       yield* Effect.logWarning('Laya screening deadline reached before first chunk', {
         screened: 0,
         deferred: deferredKeys.size,
         mode,
       });
-      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return outcome;
     }
-
     const firstChunk = toScreen.slice(0, Math.max(1, triageChunkSize - 1));
     const { batch: firstBatch, durationMs: firstDuration } = yield* timedDecideBatch(
       decision,
@@ -352,24 +356,21 @@ export function screenDiscovered(
       triageMaxLen,
       options?.budget,
     );
-
     if (firstBatch._tag === 'Failure') {
       yield* Effect.logWarning('Laya batch screening unavailable; failing open', {
         problem: firstBatch.failure.problem,
         candidates: toScreen.length,
       });
-      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return outcome;
     }
-
     const [profileResult, ...firstResults] = firstBatch.success;
     const targetFamilies = profileResult ? targetFamiliesOf(profileResult) : null;
     if (targetFamilies === null) {
       yield* Effect.logWarning('Laya career profile ambiguous; failing open', {
         candidates: toScreen.length,
       });
-      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return outcome;
     }
-
     const ctx: VerdictContext = {
       organizationId,
       targetFamilies,
@@ -382,7 +383,6 @@ export function screenDiscovered(
       screenedRows,
     };
     recordChunkVerdicts(ctx, firstChunk, firstResults);
-
     yield* screenRemainingChunks(
       ctx,
       decision,
@@ -393,7 +393,6 @@ export function screenDiscovered(
       options,
       deferredKeys,
     );
-
-    return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+    return outcome;
   });
 }

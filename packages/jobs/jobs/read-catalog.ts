@@ -13,7 +13,12 @@ import {
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
-import { createRunBudget, hasRunBudget, runBudgetWaitMillis } from '@repo/jobs/jobs/screen-budget';
+import {
+  boardReadBudgetOf,
+  currentBudgetMs,
+  hasRunBudget,
+  startRunBudget,
+} from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
 import {
@@ -137,7 +142,7 @@ function readBoard(
     const paced = yield* pacedBoardReadIfBudget(
       db,
       item.board.provider,
-      (nowMs, extraMs) => runBudgetWaitMillis(nowMs, runBudget, extraMs),
+      boardReadBudgetOf(runBudget),
       Effect.gen(function* () {
         const readAt = new Date(yield* nextBoardReadMillis(db));
         const read = yield* boards
@@ -307,7 +312,7 @@ function readFor(
     );
     const cursor = fresh ? '' : source.cursor;
     const batch = nextBatch(boards, cursor);
-    if (batch.length > 0 && !hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
+    if (batch.length > 0 && !hasRunBudget(yield* currentBudgetMs(runBudget), runBudget)) {
       yield* enqueueMoreCatalog(db, organizationId, run);
       return;
     }
@@ -331,12 +336,13 @@ function readFor(
     } else {
       nextCursor = lastCompleted?.key ?? cursor;
     }
-    const afterMs = yield* Clock.currentTimeMillis;
+    const afterMs = yield* currentBudgetMs(runBudget);
+    const afterWallMs = yield* Clock.currentTimeMillis;
     const shouldContinue =
       firstIncomplete !== -1 &&
       (results.some((result) => result.screened > 0 || result.added > 0 || result.deferred) ||
         firstIncomplete > 0 ||
-        !hasRunBudget(afterMs, runBudget, leverGapMs(db, batch, afterMs)));
+        !hasRunBudget(afterMs, runBudget, leverGapMs(db, batch, afterWallMs)));
     yield* commitSource(organizationId, 'catalog', `jobs/catalog:${run}:state`, (row) => ({
       ...row,
       cursor: nextCursor,
@@ -363,7 +369,7 @@ function readFor(
  */
 export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId, organizationId }) =>
   Effect.gen(function* () {
-    const runBudget = createRunBudget(yield* Clock.currentTimeMillis, catalogRunBudgetMs);
+    const runBudget = yield* startRunBudget(catalogRunBudgetMs);
     const allOrgs = yield* organizationsWithTitleWords(yield* Database);
     const targets =
       organizationId === null

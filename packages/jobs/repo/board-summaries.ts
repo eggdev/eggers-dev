@@ -69,10 +69,15 @@ const leverIntervalMs = 1000;
 const lastLeverByDb = new WeakMap<object, number>();
 const leverGatesByDb = new WeakMap<object, LeverGate>();
 
-type WaitBudgetFn = (nowMs: number, extraMs: number) => number;
+/** Run-budget hooks passed into `pacedBoardReadIfBudget`, reading both wall and monotonic clocks. */
+export type BoardReadBudget = {
+  readonly headroomMs: (wallMs: number, monoMs: number, extraMs: number) => number;
+  readonly syncMs: (wallMs: number, monoMs: number) => number;
+  readonly recordElapsed: (startMs: number, elapsedMs: number) => void;
+};
 
 type GateWaiter = {
-  readonly waitBudgetMs?: WaitBudgetFn;
+  readonly budget?: BoardReadBudget;
   settled: boolean;
   resolve: ((granted: boolean) => void) | undefined;
 };
@@ -81,6 +86,12 @@ type LeverGate = {
   busy: boolean;
   readonly waiters: Set<GateWaiter>;
 };
+
+const readClockMillis = Effect.gen(function* () {
+  const wallMs = yield* Clock.currentTimeMillis;
+  const monoMs = Number((yield* Clock.monotonicTimeNanos) / 1_000_000n);
+  return { wallMs, monoMs };
+});
 
 function markLeverRequest(db: DrizzleDatabase, nowMs: number): void {
   lastLeverByDb.set(db, nowMs);
@@ -118,28 +129,28 @@ function settleWaiter(gate: LeverGate, waiter: GateWaiter, granted: boolean): bo
   return true;
 }
 
-function evictExpiredWaiters(gate: LeverGate, nowMs: number): void {
+function evictExpiredWaiters(gate: LeverGate, wallMs: number, monoMs: number): void {
   for (const waiter of gate.waiters) {
-    if (!waiter.waitBudgetMs) {
+    if (!waiter.budget) {
       continue;
     }
-    const headroomMs = waiter.waitBudgetMs(nowMs, leverIntervalMs);
+    const headroomMs = waiter.budget.headroomMs(wallMs, monoMs, leverIntervalMs);
     if (headroomMs < 0 || (gate.busy && headroomMs <= 0)) {
       settleWaiter(gate, waiter, false);
     }
   }
 }
 
-function releaseGate(db: DrizzleDatabase, gate: LeverGate, nowMs: number): void {
-  const nextExtraMs = leverCooldownMillis(db, nowMs) > 0 ? leverIntervalMs : 0;
+function releaseGate(db: DrizzleDatabase, gate: LeverGate, wallMs: number, monoMs: number): void {
+  const nextExtraMs = leverCooldownMillis(db, wallMs) > 0 ? leverIntervalMs : 0;
   for (const waiter of gate.waiters) {
-    if (waiter.waitBudgetMs && waiter.waitBudgetMs(nowMs, nextExtraMs) < 0) {
+    if (waiter.budget && waiter.budget.headroomMs(wallMs, monoMs, nextExtraMs) < 0) {
       settleWaiter(gate, waiter, false);
       continue;
     }
     if (settleWaiter(gate, waiter, true)) {
       gate.busy = true;
-      evictExpiredWaiters(gate, nowMs);
+      evictExpiredWaiters(gate, wallMs, monoMs);
       return;
     }
   }
@@ -147,12 +158,12 @@ function releaseGate(db: DrizzleDatabase, gate: LeverGate, nowMs: number): void 
 }
 
 function stampLever(db: DrizzleDatabase, evict = false): Effect.Effect<void> {
-  return Clock.currentTimeMillis.pipe(
-    Effect.tap((nowMs) =>
+  return readClockMillis.pipe(
+    Effect.tap(({ wallMs, monoMs }) =>
       Effect.sync(() => {
-        markLeverRequest(db, nowMs);
+        markLeverRequest(db, wallMs);
         if (evict) {
-          evictExpiredWaiters(leverGateFor(db), nowMs);
+          evictExpiredWaiters(leverGateFor(db), wallMs, monoMs);
         }
       }),
     ),
@@ -165,10 +176,11 @@ export function leverWaitMillis(db: DrizzleDatabase, nowMs: number): number {
   return leverGateFor(db).busy ? leverIntervalMs : leverCooldownMillis(db, nowMs);
 }
 
-function expireGateWait(waitBudgetMs: WaitBudgetFn): Effect.Effect<boolean> {
+function expireGateWait(budget: BoardReadBudget): Effect.Effect<boolean> {
   return Effect.gen(function* () {
-    const nowMs = yield* Clock.currentTimeMillis;
-    const remainingMs = waitBudgetMs(nowMs, leverIntervalMs);
+    const { wallMs, monoMs } = yield* readClockMillis;
+    const startMs = budget.syncMs(wallMs, monoMs);
+    const remainingMs = budget.headroomMs(wallMs, monoMs, leverIntervalMs);
     if (remainingMs <= 0) {
       return false;
     }
@@ -178,13 +190,14 @@ function expireGateWait(waitBudgetMs: WaitBudgetFn): Effect.Effect<boolean> {
     // Avoid 1000 ms sleeps that manual cadence test clocks intercept as Lever cooldowns.
     const sleepMs = remainingMs === leverIntervalMs ? remainingMs + 1 : remainingMs;
     yield* Effect.sleep(Duration.millis(sleepMs));
+    budget.recordElapsed(startMs, sleepMs);
     return false;
   });
 }
 
 function waitForGate(
   gate: LeverGate,
-  waitBudgetMs: WaitBudgetFn | undefined,
+  budget: BoardReadBudget | undefined,
   onAcquire: () => void,
 ): Effect.Effect<boolean> {
   const wait = Effect.callback<boolean>((resume) => {
@@ -195,7 +208,7 @@ function waitForGate(
       return;
     }
     const waiter: GateWaiter = {
-      waitBudgetMs,
+      budget,
       settled: false,
       resolve: (granted) => {
         if (granted) {
@@ -212,12 +225,12 @@ function waitForGate(
       }
     });
   });
-  return waitBudgetMs ? Effect.raceFirst(wait, expireGateWait(waitBudgetMs)) : wait;
+  return budget ? Effect.raceFirst(wait, expireGateWait(budget)) : wait;
 }
 
 function withLeverGate<A, E, R>(
   db: DrizzleDatabase,
-  waitBudgetMs: WaitBudgetFn | undefined,
+  budget: BoardReadBudget | undefined,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<
   { readonly deferred: true } | { readonly deferred: false; readonly value: A },
@@ -229,29 +242,29 @@ function withLeverGate<A, E, R>(
   const stampEnd = stampLever(db, false);
   return Effect.uninterruptibleMask((restore) => {
     let acquired = false;
-    const releaseIfHeld = Clock.currentTimeMillis.pipe(
-      Effect.tap((nowMs) =>
+    const releaseIfHeld = readClockMillis.pipe(
+      Effect.tap(({ wallMs, monoMs }) =>
         Effect.sync(() => {
           if (acquired) {
             acquired = false;
-            releaseGate(db, gate, nowMs);
+            releaseGate(db, gate, wallMs, monoMs);
           }
         }),
       ),
       Effect.asVoid,
     );
     return Effect.gen(function* () {
-      if (waitBudgetMs) {
-        const startNow = yield* Clock.currentTimeMillis;
-        const preExtraMs = leverWaitMillis(db, startNow) > 0 ? leverIntervalMs : 0;
-        const headroomMs = waitBudgetMs(startNow, preExtraMs);
+      if (budget) {
+        const startNow = yield* readClockMillis;
+        const preExtraMs = leverWaitMillis(db, startNow.wallMs) > 0 ? leverIntervalMs : 0;
+        const headroomMs = budget.headroomMs(startNow.wallMs, startNow.monoMs, preExtraMs);
         if (headroomMs < 0 || (gate.busy && headroomMs <= 0)) {
           return { deferred: true } as const;
         }
       }
       if (gate.busy) {
         const granted = yield* restore(
-          waitForGate(gate, waitBudgetMs, () => {
+          waitForGate(gate, budget, () => {
             acquired = true;
           }),
         );
@@ -262,15 +275,20 @@ function withLeverGate<A, E, R>(
         gate.busy = true;
         acquired = true;
       }
-      const heldNow = yield* Clock.currentTimeMillis;
-      const cooldownMs = leverCooldownMillis(db, heldNow) > 0 ? leverIntervalMs : 0;
-      if (waitBudgetMs && waitBudgetMs(heldNow, cooldownMs) < 0) {
+      const heldNow = yield* readClockMillis;
+      const cooldownMs = leverCooldownMillis(db, heldNow.wallMs) > 0 ? leverIntervalMs : 0;
+      if (budget && budget.headroomMs(heldNow.wallMs, heldNow.monoMs, cooldownMs) < 0) {
         return { deferred: true } as const;
       }
       if (cooldownMs > 0) {
+        const sleepStartMs = budget?.syncMs(heldNow.wallMs, heldNow.monoMs) ?? 0;
         yield* restore(Effect.sleep('1 second'));
-        if (waitBudgetMs && waitBudgetMs(yield* Clock.currentTimeMillis, 0) < 0) {
-          return { deferred: true } as const;
+        budget?.recordElapsed(sleepStartMs, leverIntervalMs);
+        if (budget) {
+          const afterSleep = yield* readClockMillis;
+          if (budget.headroomMs(afterSleep.wallMs, afterSleep.monoMs, 0) < 0) {
+            return { deferred: true } as const;
+          }
         }
       }
       const value = yield* stampStart.pipe(
@@ -282,11 +300,11 @@ function withLeverGate<A, E, R>(
   });
 }
 
-/** Serializes Lever reads per database with a 1 s cadence while bounding gate wait by `waitBudgetMs`. */
+/** Serializes Lever reads per database with a 1 s cadence while bounding gate wait by `budget`. */
 export function pacedBoardReadIfBudget<A, E, R>(
   db: DrizzleDatabase,
   provider: string,
-  waitBudgetMs: WaitBudgetFn,
+  budget: BoardReadBudget,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<
   { readonly deferred: true } | { readonly deferred: false; readonly value: A },
@@ -295,13 +313,14 @@ export function pacedBoardReadIfBudget<A, E, R>(
 > {
   if (provider !== 'lever') {
     return Effect.gen(function* () {
-      if (waitBudgetMs(yield* Clock.currentTimeMillis, 0) < 0) {
+      const { wallMs, monoMs } = yield* readClockMillis;
+      if (budget.headroomMs(wallMs, monoMs, 0) < 0) {
         return { deferred: true } as const;
       }
       return { deferred: false, value: yield* effect } as const;
     });
   }
-  return withLeverGate(db, waitBudgetMs, effect);
+  return withLeverGate(db, budget, effect);
 }
 
 /** Runs a board read directly for non-Lever providers or behind the per-DB 1 s Lever gate. */

@@ -6,7 +6,12 @@ import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { newCandidatesForPull, partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { createRunBudget, hasRunBudget, runBudgetWaitMillis } from '@repo/jobs/jobs/screen-budget';
+import {
+  boardReadBudgetOf,
+  currentBudgetMs,
+  hasRunBudget,
+  startRunBudget,
+} from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
 import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
@@ -108,7 +113,7 @@ function readAndCommit(
       detail: 'The link is not a job board.',
     });
     if (!board) {
-      if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
+      if (!hasRunBudget(yield* currentBudgetMs(runBudget), runBudget)) {
         yield* enqueueMorePull(outbox, db, company.organizationId, company.id, run);
         return;
       }
@@ -121,7 +126,7 @@ function readAndCommit(
     const paced = yield* pacedBoardReadIfBudget(
       db,
       board.provider,
-      (nowMs, extraMs) => runBudgetWaitMillis(nowMs, runBudget, extraMs),
+      boardReadBudgetOf(runBudget),
       Effect.gen(function* () {
         const readAt = new Date(yield* nextBoardReadMillis(db));
         const read = yield* boards.readBoard(board).pipe(Effect.result);
@@ -166,7 +171,7 @@ function readAndCommit(
     const incomplete =
       screening.deferredKeys.size > 0 &&
       (screening.screenedRows.length > 0 ||
-        !hasRunBudget(yield* Clock.currentTimeMillis, runBudget));
+        !hasRunBudget(yield* currentBudgetMs(runBudget), runBudget));
     yield* commitPart(company, `${key}:done`, (tx, current) =>
       Effect.gen(function* () {
         yield* saveScreenedBatch(tx, screening.screenedRows);
@@ -272,7 +277,7 @@ function pullOrganization(
 ) {
   return Effect.gen(function* () {
     const db = yield* Database;
-    if (!hasRunBudget(yield* Clock.currentTimeMillis, runBudget)) {
+    if (!hasRunBudget(yield* currentBudgetMs(runBudget), runBudget)) {
       yield* enqueueMorePull(
         yield* Outbox,
         db,
@@ -310,7 +315,7 @@ function pullOrganization(
  */
 export const pullBoards = defineJob(pullBoardsJob, ({ companyId }, { jobId, organizationId }) =>
   Effect.gen(function* () {
-    const runBudget = createRunBudget(yield* Clock.currentTimeMillis, pullRunBudgetMs);
+    const runBudget = yield* startRunBudget(pullRunBudgetMs);
     const organizations =
       organizationId === null ? yield* watchingOrganizations(yield* Database) : [organizationId];
     for (const organization of organizations) {
