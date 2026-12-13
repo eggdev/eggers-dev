@@ -17,7 +17,7 @@ import {
   boardReadBudgetOf,
   currentBudgetMs,
   hasRunBudget,
-  startRunBudget,
+  withRunBudget,
 } from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
@@ -368,23 +368,24 @@ function readFor(
  * and the next run goes on from the last commit.
  */
 export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId, organizationId }) =>
-  Effect.gen(function* () {
-    const runBudget = yield* startRunBudget(catalogRunBudgetMs);
-    const allOrgs = yield* organizationsWithTitleWords(yield* Database);
-    const targets =
-      organizationId === null
-        ? allOrgs
-        : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
-    for (const preferences of targets) {
-      yield* readFor(preferences.organizationId, preferences, jobId, runBudget).pipe(
-        Effect.catchCause((cause) =>
-          Cause.hasInterrupts(cause)
-            ? Effect.failCause(cause)
-            : Effect.logError('A read of the board catalog failed', cause),
-        ),
-      );
-    }
-  }),
+  withRunBudget(catalogRunBudgetMs, (runBudget) =>
+    Effect.gen(function* () {
+      const allOrgs = yield* organizationsWithTitleWords(yield* Database);
+      const targets =
+        organizationId === null
+          ? allOrgs
+          : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
+      for (const preferences of targets) {
+        yield* readFor(preferences.organizationId, preferences, jobId, runBudget).pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterrupts(cause)
+              ? Effect.failCause(cause)
+              : Effect.logError('A read of the board catalog failed', cause),
+          ),
+        );
+      }
+    }),
+  ),
 );
 
 /** The read of the catalog, each 10 minutes: 144 runs of 50 boards a day. */

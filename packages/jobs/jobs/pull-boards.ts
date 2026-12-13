@@ -10,7 +10,7 @@ import {
   boardReadBudgetOf,
   currentBudgetMs,
   hasRunBudget,
-  startRunBudget,
+  withRunBudget,
 } from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
@@ -314,14 +314,15 @@ function pullOrganization(
  * organization that watches a company.
  */
 export const pullBoards = defineJob(pullBoardsJob, ({ companyId }, { jobId, organizationId }) =>
-  Effect.gen(function* () {
-    const runBudget = yield* startRunBudget(pullRunBudgetMs);
-    const organizations =
-      organizationId === null ? yield* watchingOrganizations(yield* Database) : [organizationId];
-    for (const organization of organizations) {
-      yield* pullOrganization(organization, companyId, jobId, runBudget);
-    }
-  }),
+  withRunBudget(pullRunBudgetMs, (runBudget) =>
+    Effect.gen(function* () {
+      const organizations =
+        organizationId === null ? yield* watchingOrganizations(yield* Database) : [organizationId];
+      for (const organization of organizations) {
+        yield* pullOrganization(organization, companyId, jobId, runBudget);
+      }
+    }),
+  ),
 );
 
 /**

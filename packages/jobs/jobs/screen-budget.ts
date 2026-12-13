@@ -1,6 +1,6 @@
 import type { BoardReadBudget } from '@repo/jobs/repo/board-summaries';
 import type { DecisionModel, DecisionQuestion } from '@repo/model/service/decision-model';
-import { Clock, Effect } from 'effect';
+import { Clock, Deferred, Duration, Effect, Fiber } from 'effect';
 
 /**
  * Adaptive deadline and batch-headroom helpers for Laya triage loops so shared
@@ -9,6 +9,7 @@ import { Clock, Effect } from 'effect';
 
 export const defaultScreenBudgetMs = 90_000;
 const defaultBatchReserveMs = 30_000;
+const leverGapMs = 1000;
 
 export type RunBudget = {
   readonly startMs: number;
@@ -16,6 +17,7 @@ export type RunBudget = {
   readonly deadlineMs: number;
   maxBatchMs: number;
   floorMs: number;
+  readonly gateExpired: Deferred.Deferred<null>;
 };
 
 export type ScreenOptions = {
@@ -26,7 +28,13 @@ export type ScreenOptions = {
 
 const monotonicMillis = Clock.monotonicTimeNanos.pipe(Effect.map((ns) => Number(ns / 1_000_000n)));
 
-export function startRunBudget(maxDurationMs: number): Effect.Effect<RunBudget> {
+function advanceBudgetFloor(budget: RunBudget, baseMs: number, elapsedMs: number): void {
+  if (elapsedMs > 0) {
+    budget.floorMs = Math.max(budget.floorMs, baseMs + elapsedMs);
+  }
+}
+
+function createRunBudget(maxDurationMs: number): Effect.Effect<RunBudget> {
   return Effect.gen(function* () {
     const startMs = yield* Clock.currentTimeMillis;
     const startMonoMs = yield* monotonicMillis;
@@ -36,7 +44,40 @@ export function startRunBudget(maxDurationMs: number): Effect.Effect<RunBudget> 
       deadlineMs: startMs + maxDurationMs,
       maxBatchMs: 0,
       floorMs: startMs,
+      gateExpired: Deferred.makeUnsafe<null>(),
     };
+  });
+}
+
+/** Runs `body` under a scoped `RunBudget` whose watchdog survives gate handoffs even on frozen clocks. */
+export function withRunBudget<A, E, R>(
+  maxDurationMs: number,
+  body: (budget: RunBudget) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const budget = yield* createRunBudget(maxDurationMs);
+    const gateOffsetMs = maxDurationMs - defaultBatchReserveMs - leverGapMs;
+    const runOffsetMs = maxDurationMs - defaultBatchReserveMs + 1;
+    if (gateOffsetMs <= 0) {
+      return yield* body(budget);
+    }
+    let armed = false;
+    const watchdog = yield* Effect.forkChild(
+      Effect.gen(function* () {
+        yield* Effect.sleep(Duration.millis(gateOffsetMs));
+        if (!armed) {
+          return;
+        }
+        advanceBudgetFloor(budget, budget.startMs, gateOffsetMs);
+        yield* Deferred.succeed(budget.gateExpired, null);
+        // Use 1001 ms (not 1000 ms) so manual cadence test clocks never intercept it as Lever cooldown.
+        yield* Effect.sleep(Duration.millis(runOffsetMs - gateOffsetMs));
+        advanceBudgetFloor(budget, budget.startMs, runOffsetMs);
+      }),
+    );
+    yield* Effect.yieldNow;
+    armed = true;
+    return yield* body(budget).pipe(Effect.ensuring(Fiber.interrupt(watchdog)));
   });
 }
 
@@ -57,12 +98,6 @@ export function currentBudgetMs(budget: RunBudget): Effect.Effect<number> {
 
 export function budgetClockMillis(budget: RunBudget | undefined): Effect.Effect<number> {
   return budget ? currentBudgetMs(budget) : Clock.currentTimeMillis;
-}
-
-function advanceBudgetFloor(budget: RunBudget, baseMs: number, elapsedMs: number): void {
-  if (elapsedMs > 0) {
-    budget.floorMs = Math.max(budget.floorMs, baseMs + elapsedMs);
-  }
 }
 
 function recordBatchDuration(budget: RunBudget | undefined, durationMs: number) {
@@ -125,6 +160,7 @@ export function boardReadBudgetOf(budget: RunBudget): BoardReadBudget {
     recordElapsed: (startMs, elapsedMs) => {
       advanceBudgetFloor(budget, startMs, elapsedMs);
     },
+    awaitGateDeadline: Deferred.await(budget.gateExpired).pipe(Effect.asVoid),
   };
 }
 

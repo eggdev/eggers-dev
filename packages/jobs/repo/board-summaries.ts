@@ -74,6 +74,7 @@ export type BoardReadBudget = {
   readonly headroomMs: (wallMs: number, monoMs: number, extraMs: number) => number;
   readonly syncMs: (wallMs: number, monoMs: number) => number;
   readonly recordElapsed: (startMs: number, elapsedMs: number) => void;
+  readonly awaitGateDeadline: Effect.Effect<void>;
 };
 
 type GateWaiter = {
@@ -184,14 +185,17 @@ function expireGateWait(budget: BoardReadBudget): Effect.Effect<boolean> {
     if (remainingMs <= 0) {
       return false;
     }
+    const runExpired = budget.awaitGateDeadline.pipe(Effect.as(false));
     if (!Number.isFinite(remainingMs)) {
-      return yield* Effect.never;
+      return yield* runExpired;
     }
     // Avoid 1000 ms sleeps that manual cadence test clocks intercept as Lever cooldowns.
     const sleepMs = remainingMs === leverIntervalMs ? remainingMs + 1 : remainingMs;
-    yield* Effect.sleep(Duration.millis(sleepMs));
-    budget.recordElapsed(startMs, sleepMs);
-    return false;
+    const localExpired = Effect.sleep(Duration.millis(sleepMs)).pipe(
+      Effect.andThen(Effect.sync(() => budget.recordElapsed(startMs, sleepMs))),
+      Effect.as(false),
+    );
+    return yield* Effect.raceFirst(localExpired, runExpired);
   });
 }
 
