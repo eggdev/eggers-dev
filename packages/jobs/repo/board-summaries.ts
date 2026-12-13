@@ -167,23 +167,18 @@ export function leverWaitMillis(db: DrizzleDatabase, nowMs: number): number {
 
 function expireGateWait(waitBudgetMs: WaitBudgetFn): Effect.Effect<boolean> {
   return Effect.gen(function* () {
-    while (true) {
-      const nowMs = yield* Clock.currentTimeMillis;
-      const remainingMs = waitBudgetMs(nowMs, leverIntervalMs);
-      if (remainingMs <= 0) {
-        return false;
-      }
-      if (!Number.isFinite(remainingMs)) {
-        return yield* Effect.never;
-      }
-      // Avoid 1000 ms sleeps that manual cadence test clocks intercept as Lever cooldowns.
-      const sleepMs = remainingMs === leverIntervalMs ? remainingMs + 1 : remainingMs;
-      yield* Effect.sleep(Duration.millis(sleepMs));
-      const afterMs = yield* Clock.currentTimeMillis;
-      if (afterMs <= nowMs) {
-        return yield* Effect.never;
-      }
+    const nowMs = yield* Clock.currentTimeMillis;
+    const remainingMs = waitBudgetMs(nowMs, leverIntervalMs);
+    if (remainingMs <= 0) {
+      return false;
     }
+    if (!Number.isFinite(remainingMs)) {
+      return yield* Effect.never;
+    }
+    // Avoid 1000 ms sleeps that manual cadence test clocks intercept as Lever cooldowns.
+    const sleepMs = remainingMs === leverIntervalMs ? remainingMs + 1 : remainingMs;
+    yield* Effect.sleep(Duration.millis(sleepMs));
+    return false;
   });
 }
 
