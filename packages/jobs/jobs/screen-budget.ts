@@ -65,6 +65,19 @@ export function hasRunBudget(nowMs: number, budget: RunBudget, extraMs = 0): boo
   );
 }
 
+/** Milliseconds this run can wait for a gate and still fit within `budget` plus `extraMs`, or `< 0` when exhausted. */
+export function runBudgetWaitMillis(nowMs: number, budget: RunBudget, extraMs = 0): number {
+  if (!hasRunBudget(nowMs, budget, extraMs)) {
+    return -1;
+  }
+  const waitReserve = budget.maxBatchMs > 0 ? budget.maxBatchMs : defaultBatchReserveMs;
+  const latestStartMs = Math.min(
+    budget.deadlineMs - extraMs - 1,
+    budget.deadlineMs - extraMs - waitReserve,
+  );
+  return Math.max(0, latestStartMs - nowMs);
+}
+
 export function timedDecideBatch(
   decision: DecisionModel['Service'],
   states: ReadonlyArray<Readonly<Record<string, string>>>,

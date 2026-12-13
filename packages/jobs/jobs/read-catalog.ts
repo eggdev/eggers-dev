@@ -13,7 +13,7 @@ import {
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
-import { createRunBudget, hasRunBudget } from '@repo/jobs/jobs/screen-budget';
+import { createRunBudget, hasRunBudget, runBudgetWaitMillis } from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
 import {
@@ -68,6 +68,7 @@ type BoardReadResult = {
   readonly added: number;
   readonly screened: number;
   readonly incomplete: boolean;
+  readonly deferred: boolean;
 };
 
 type CatalogPart = {
@@ -106,12 +107,13 @@ function startsDay(source: SourceRow, at: Date): boolean {
  * no longer listed. It answers how many jobs it added, or null when the
  * board could not be read.
  */
-const skippedBoard = (key: string, incomplete: boolean): BoardReadResult => ({
+const skippedBoard = (key: string, deferred: boolean): BoardReadResult => ({
   key,
   read: false,
   added: 0,
   screened: 0,
-  incomplete,
+  incomplete: deferred,
+  deferred,
 });
 
 const leverGapMs = (db: DrizzleDatabase, batch: ReadonlyArray<CatalogBoard>, nowMs: number) =>
@@ -135,7 +137,7 @@ function readBoard(
     const paced = yield* pacedBoardReadIfBudget(
       db,
       item.board.provider,
-      (nowMs, extraMs) => hasRunBudget(nowMs, runBudget, extraMs),
+      (nowMs, extraMs) => runBudgetWaitMillis(nowMs, runBudget, extraMs),
       Effect.gen(function* () {
         const readAt = new Date(yield* nextBoardReadMillis(db));
         const read = yield* boards
@@ -243,6 +245,7 @@ function readBoard(
       added,
       screened: screening.screenedRows.length,
       incomplete: screening.deferredKeys.size > 0,
+      deferred: false,
     } satisfies BoardReadResult;
   });
 }
@@ -331,7 +334,7 @@ function readFor(
     const afterMs = yield* Clock.currentTimeMillis;
     const shouldContinue =
       firstIncomplete !== -1 &&
-      (results.some((result) => result.screened > 0 || result.added > 0) ||
+      (results.some((result) => result.screened > 0 || result.added > 0 || result.deferred) ||
         firstIncomplete > 0 ||
         !hasRunBudget(afterMs, runBudget, leverGapMs(db, batch, afterMs)));
     yield* commitSource(organizationId, 'catalog', `jobs/catalog:${run}:state`, (row) => ({

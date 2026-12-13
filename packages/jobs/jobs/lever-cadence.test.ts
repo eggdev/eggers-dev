@@ -1,24 +1,29 @@
 import { expect, test } from 'bun:test';
 
+import { ActorsTest } from '@repo/identity/testing/actor';
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { indexDirectoryServer } from '@repo/jobs/commands/index-directory.server';
 import { pullNowServer } from '@repo/jobs/commands/pull-now.server';
+import { pullBoardsJob } from '@repo/jobs/contract/board-openings';
 import { indexDirectoryBoards } from '@repo/jobs/jobs/index-directory';
 import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { readCatalog } from '@repo/jobs/jobs/read-catalog';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { readX } from '@repo/jobs/jobs/read-x';
+import { readBoardOpeningsRoute } from '@repo/jobs/runtime/routes.server';
 import { catalogOf } from '@repo/jobs/service/catalog';
 import { directoryBoardsOf } from '@repo/jobs/service/directory-boards';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import type { XPost } from '@repo/jobs/service/x-posts';
-import { act, nextAt, prefer, runOnce } from '@repo/jobs/testing/discovery';
+import { act, nextAt, org, prefer, runOnce } from '@repo/jobs/testing/discovery';
 import { leverJson } from '@repo/jobs/testing/fixtures';
 import { JobsTest, fakeBoards, fakeX, noSources } from '@repo/jobs/testing/jobs';
 import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
+import { Outbox } from '@repo/sync/service/jobs';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Clock, Duration, Effect, Layer } from 'effect';
+import { Clock, Duration, Effect, Fiber, Layer } from 'effect';
+import { HttpServerRequest } from 'effect/http';
 
 const liveClock = Effect.runSync(Clock.Clock);
 
@@ -39,7 +44,7 @@ function makeManualClock(startMs: number) {
           })
         : liveClock.sleep(d),
   };
-  return { clock, nowMs: () => nowMs };
+  return { clock, nowMs: () => nowMs, advance: (ms: number) => (nowMs += ms) };
 }
 
 function withObservedLeverBoards<E, R>(
@@ -88,6 +93,21 @@ const samplePosting = (id: string) => ({
 
 const gapsAtLeast1s = (times: ReadonlyArray<number>) =>
   times.slice(1).every((ts, i) => ts - (times[i] ?? 0) >= 1000);
+
+const flushMacro = () =>
+  Effect.promise(
+    () =>
+      new Promise<null>((resolve) => {
+        setTimeout(() => resolve(null), 0);
+      }),
+  );
+
+const openBoard = (url: string) =>
+  readBoardOpeningsRoute.handle(
+    HttpServerRequest.fromWeb(
+      new Request(`http://api.test/openings?url=${encodeURIComponent(url)}`),
+    ),
+  );
 
 test('indexDirectory, pullBoards, readPosting, readCatalog, and readX share a 1s per-DB Lever cadence', async () => {
   const boards = fakeBoards();
@@ -187,6 +207,94 @@ test('concurrent watched Lever pulls serialize behind the per-DB 1s cadence gate
   );
 
   expect(times).toHaveLength(2);
+  expect(gapsAtLeast1s(times)).toBe(true);
+  expect(observed.peak()).toBe(1);
+});
+
+test('pullBoards evicts queued Lever wait before 240s on manual clock behind 26 8.5s reads', async () => {
+  const boards = fakeBoards();
+  const liveUrls = Array.from(
+    { length: 26 },
+    (_, i) => `https://jobs.lever.co/lev${String(i + 1).padStart(2, '0')}`,
+  );
+  for (const url of liveUrls) {
+    boards.answer(url, leverJson(url.slice(url.lastIndexOf('/') + 1), [samplePosting('p1')]));
+  }
+  boards.answer('https://jobs.lever.co/levwatch', leverJson('levwatch', [samplePosting('w1')]));
+  const clock = makeManualClock(0);
+  const times: Array<number> = [];
+  const enqueued: Array<{ id: string; name: string; at: number }> = [];
+  const baseLayer = Layer.provideMerge(
+    Layer.merge(
+      Layer.effect(
+        JobBoards,
+        JobBoards.pipe(
+          Effect.map((inner) => ({
+            ...inner,
+            readBoard: (board, keep) =>
+              flushMacro().pipe(
+                Effect.andThen(() => {
+                  clock.advance(8500);
+                  return inner.readBoard(board, keep);
+                }),
+              ),
+          })),
+        ),
+      ),
+      Layer.effect(
+        Outbox,
+        Outbox.pipe(
+          Effect.map((inner) => ({
+            ...inner,
+            enqueue: (db, job, payload, options) => {
+              enqueued.push({ id: options.id, name: job.name, at: clock.nowMs() });
+              return inner.enqueue(db, job, payload, options);
+            },
+          })),
+        ),
+      ),
+    ),
+    Layer.merge(ActorsTest(), JobsTest(boards)),
+  );
+  const observed = withObservedLeverBoards(baseLayer, clock, times);
+  const res = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addCompanyServer, {
+        id: 'cw',
+        name: 'LevWatch',
+        boardUrl: 'https://jobs.lever.co/levwatch',
+        at: nextAt(),
+      });
+      const liveFibers = yield* Effect.all(liveUrls.map((u) => Effect.forkChild(openBoard(u))));
+      yield* flushMacro();
+      let pullAt: number | undefined;
+      yield* pullBoards
+        .execute(
+          { companyId: '' },
+          {
+            jobId: 'pull-man-26',
+            organizationId: null,
+            attempt: 1,
+            commit: () => Effect.die(new Error('pullBoards commits through commitAsSystem.')),
+          },
+        )
+        .pipe(Effect.ensuring(Effect.sync(() => (pullAt = clock.nowMs()))));
+      yield* Fiber.joinAll(liveFibers);
+      return { pullAt, endAt: clock.nowMs() };
+    }).pipe(Effect.provide(observed.layer), Effect.provideService(Clock.Clock, clock.clock)),
+  );
+  expect(res.pullAt).toBe(209_000);
+  expect(res.endAt).toBe(246_000);
+  expect(boards.reads.get('lever:levwatch')).toBeUndefined();
+  expect(
+    enqueued.some(
+      (e) =>
+        e.id === `jobs/pull-more:${org}:cw:pull-man-26` &&
+        e.name === pullBoardsJob.name &&
+        e.at === 209_000,
+    ),
+  ).toBe(true);
+  expect(times).toHaveLength(26);
   expect(gapsAtLeast1s(times)).toBe(true);
   expect(observed.peak()).toBe(1);
 });

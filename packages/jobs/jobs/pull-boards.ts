@@ -6,7 +6,7 @@ import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { newCandidatesForPull, partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { createRunBudget, hasRunBudget } from '@repo/jobs/jobs/screen-budget';
+import { createRunBudget, hasRunBudget, runBudgetWaitMillis } from '@repo/jobs/jobs/screen-budget';
 import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
 import { screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
 import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
@@ -121,7 +121,7 @@ function readAndCommit(
     const paced = yield* pacedBoardReadIfBudget(
       db,
       board.provider,
-      (nowMs, extraMs) => hasRunBudget(nowMs, runBudget, extraMs),
+      (nowMs, extraMs) => runBudgetWaitMillis(nowMs, runBudget, extraMs),
       Effect.gen(function* () {
         const readAt = new Date(yield* nextBoardReadMillis(db));
         const read = yield* boards.readBoard(board).pipe(Effect.result);
