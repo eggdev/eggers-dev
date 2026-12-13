@@ -154,6 +154,26 @@ test('postingStateOf keeps only job fields and postingContentHash detects edits'
     description: 'Build APIs in TypeScript.',
   });
   expect(state).not.toHaveProperty('department');
+  expect(
+    postingStateOf({
+      title: 'Frontend Engineer',
+      department: 'Product',
+      posting: 'Build React UI.',
+    }),
+  ).toEqual({
+    title: 'Frontend Engineer',
+    description: 'Build React UI.',
+  });
+  expect(
+    postingStateOf({
+      title: 'Intern',
+      department: 'Engineering',
+      posting: '',
+    }),
+  ).toEqual({
+    title: 'Intern',
+    department: 'Engineering',
+  });
   expect(Object.keys(triageQuestions.job_family?.criteria ?? {})).toEqual([...jobFamilies]);
 
   const hashA = postingContentHash({ title: 'Engineer', posting: 'TypeScript' });
@@ -273,4 +293,48 @@ test('evaluateTriage summarizes off-target family accurately and fails open on e
   );
   expect(incomplete.keep).toBe(true);
   expect(incomplete.recommendation).toBe('Maybe');
+
+  const sweTargets = targetFamiliesOf(
+    choiceResult('software_engineering', { software_engineering: 0.95, other: 0.05 }),
+  );
+  if (!sweTargets) {
+    throw new Error('Expected SWE target set.');
+  }
+  const splitRejectA = evaluateTriage(
+    choiceResult(
+      'software_engineering',
+      {
+        software_engineering: 0.22,
+        data_ml_ai: 0.2,
+        product_design: 0.19,
+        hardware_embedded_physical: 0.19,
+        other: 0.2,
+      },
+      0.55,
+    ),
+    sweTargets,
+    { title: 'Hybrid Program Lead', posting: 'Coordinate cross-functional roadmaps.' },
+    sampleBank,
+    now,
+  );
+  expect(splitRejectA.keep).toBe(false);
+  expect(splitRejectA.family).not.toBe('software_engineering');
+  expect(splitRejectA.family).toBe('data_ml_ai');
+  expect(splitRejectA.summary).not.toContain('looks closer to software engineering');
+  expect(splitRejectA.summary).toContain('weak alignment (22%)');
+
+  const splitRejectB = evaluateTriage(
+    choiceResult(
+      'software_engineering',
+      { software_engineering: 0.2, data_ml_ai: 0.18, other: 0.62 },
+      0.62,
+    ),
+    sweTargets,
+    { title: 'Compliance Analyst', posting: 'Manage statutory filings.' },
+    sampleBank,
+    now,
+  );
+  expect(splitRejectB.keep).toBe(false);
+  expect(splitRejectB.family).toBe('other');
+  expect(splitRejectB.summary).not.toContain('looks closer to software engineering');
 });

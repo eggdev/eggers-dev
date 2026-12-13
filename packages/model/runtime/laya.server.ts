@@ -1,9 +1,14 @@
 import { decisionProvider, layaSettings } from '@repo/model/config/model';
+import {
+  decodeBatch,
+  decodeSingle,
+  layaModelName,
+  toDecisionResult,
+} from '@repo/model/runtime/laya-schema.server';
 import { LayaBinding } from '@repo/model/service/decision-binding';
 import type { LayaTransport } from '@repo/model/service/decision-binding';
 import { DecisionModel } from '@repo/model/service/decision-model';
 import type {
-  DecisionAnswer,
   DecisionBatchRequest,
   DecisionQuestion,
   DecisionRequest,
@@ -13,10 +18,7 @@ import type {
 import { DecisionFailed } from '@repo/model/types/decision-failed';
 import type { DecisionProblem } from '@repo/model/types/decision-failed';
 import type { Duration } from 'effect';
-import { Effect, Layer, Option, Schema } from 'effect';
-
-/** Laya checkpoint used in both scraping triage and single-job screening. */
-const layaModelName = 'multilingual';
+import { Effect, Layer, Option } from 'effect';
 
 const defaultMaxLen = 1024;
 const defaultBatchSize = 8;
@@ -25,128 +27,6 @@ const defaultTimeout: Duration.Input = '60 seconds';
 
 const failed = (problem: DecisionProblem, detail: string) =>
   new DecisionFailed({ problem, detail });
-
-const RawNoulAnswer = Schema.Struct({
-  type: Schema.Literal('noul'),
-  noul: Schema.Number,
-  confidence: Schema.Number,
-  answer_confidence: Schema.optional(Schema.Number),
-});
-
-const RawScoreAnswer = Schema.Struct({
-  type: Schema.Literal('score'),
-  score: Schema.Number,
-  probabilities: Schema.Record(Schema.String, Schema.Number),
-  confidence: Schema.Number,
-  answer_confidence: Schema.optional(Schema.Number),
-});
-
-const RawChoiceAnswer = Schema.Struct({
-  type: Schema.Literal('choice'),
-  choice: Schema.String,
-  probabilities: Schema.Record(Schema.String, Schema.Number),
-  confidence: Schema.Number,
-  answer_confidence: Schema.optional(Schema.Number),
-});
-
-const RawAnswer = Schema.Union([RawNoulAnswer, RawScoreAnswer, RawChoiceAnswer]);
-
-const RawUsage = Schema.Struct({
-  input_tokens: Schema.optional(Schema.Number),
-  output_tokens: Schema.optional(Schema.Number),
-});
-
-const RawSingleResponse = Schema.Struct({
-  model: Schema.optional(Schema.String),
-  answers: Schema.Record(Schema.String, RawAnswer),
-  usage: Schema.optional(Schema.NullOr(RawUsage)),
-});
-
-const RawBatchResponse = Schema.Struct({
-  results: Schema.Array(RawSingleResponse),
-});
-
-const decodeSingle = Schema.decodeUnknownOption(RawSingleResponse);
-const decodeBatch = Schema.decodeUnknownOption(RawBatchResponse);
-
-function validProbabilities(record: Readonly<Record<string, number>>): boolean {
-  const values = Object.values(record);
-  return (
-    values.length > 0 &&
-    values.every((value) => Number.isFinite(value) && value >= 0 && value <= 1) &&
-    values.some((value) => value > 0)
-  );
-}
-
-function validChoiceLabel(
-  criteria: Readonly<Record<string, string>> | ReadonlyArray<string>,
-  choice: string,
-): boolean {
-  return Array.isArray(criteria) ? criteria.includes(choice) : Object.hasOwn(criteria, choice);
-}
-
-function normalizedAnswer(
-  raw: typeof RawAnswer.Type,
-  question: DecisionQuestion,
-): DecisionAnswer | null {
-  const answerConfidence = raw.answer_confidence ?? raw.confidence;
-  if (
-    raw.type !== question.type ||
-    !Number.isFinite(raw.confidence) ||
-    !Number.isFinite(answerConfidence)
-  ) {
-    return null;
-  }
-  if (raw.type === 'noul') {
-    return Number.isFinite(raw.noul)
-      ? { type: 'noul', noul: raw.noul, confidence: raw.confidence, answerConfidence }
-      : null;
-  }
-  if (question.type === 'score' && raw.type === 'score') {
-    if (!Number.isFinite(raw.score) || !validProbabilities(raw.probabilities)) {
-      return null;
-    }
-    const { answer_confidence: _ac, ...rest } = raw;
-    return { ...rest, answerConfidence };
-  }
-  if (question.type === 'choice' && raw.type === 'choice') {
-    if (
-      !validChoiceLabel(question.criteria, raw.choice) ||
-      !validProbabilities(raw.probabilities) ||
-      !Object.hasOwn(raw.probabilities, raw.choice)
-    ) {
-      return null;
-    }
-    const { answer_confidence: _ac, ...rest } = raw;
-    return { ...rest, answerConfidence };
-  }
-  return null;
-}
-
-function toDecisionResult(
-  raw: typeof RawSingleResponse.Type,
-  questions: Readonly<Record<string, DecisionQuestion>>,
-): DecisionResult | null {
-  const answers: Record<string, DecisionAnswer> = {};
-  for (const [qid, question] of Object.entries(questions)) {
-    const entry = Object.hasOwn(raw.answers, qid) ? raw.answers[qid] : undefined;
-    const normalized = entry ? normalizedAnswer(entry, question) : null;
-    if (!normalized) {
-      return null;
-    }
-    answers[qid] = normalized;
-  }
-  const inputTokens = raw.usage?.input_tokens ?? 0;
-  const outputTokens = raw.usage?.output_tokens ?? 0;
-  return {
-    model: raw.model ?? layaModelName,
-    answers,
-    usage: {
-      inputTokens: Number.isFinite(inputTokens) ? inputTokens : 0,
-      outputTokens: Number.isFinite(outputTokens) ? outputTokens : 0,
-    },
-  };
-}
 
 function problemOfStatus(status: number): DecisionProblem {
   if (status === 429 || status === 503) {
@@ -197,16 +77,21 @@ function readResponseText(
   });
 }
 
-function releaseRequestScope(scope: RequestScope) {
-  return Effect.gen(function* () {
-    scope.controller.abort();
-    const target = scope.reader ?? scope.response?.body;
-    if (target) {
-      yield* Effect.tryPromise({
+function cancelStream(target: { cancel: () => Promise<unknown> } | null | undefined) {
+  if (target) {
+    Effect.runFork(
+      Effect.tryPromise({
         try: () => target.cancel(),
         catch: () => failed('no-answer', 'Laya stream teardown failed.'),
-      }).pipe(Effect.ignore);
-    }
+      }).pipe(Effect.ignore),
+    );
+  }
+}
+
+function releaseRequestScope(scope: RequestScope) {
+  return Effect.sync(() => {
+    scope.controller.abort();
+    cancelStream(scope.reader ?? scope.response?.body);
   });
 }
 
@@ -236,10 +121,7 @@ function postJson(
         });
         scope.response = response;
         if (!response.ok) {
-          yield* Effect.tryPromise({
-            try: () => response.body?.cancel() ?? Promise.resolve(),
-            catch: () => failed('no-answer', `Laya answered ${response.status} on ${path}.`),
-          }).pipe(Effect.ignore);
+          cancelStream(response.body);
           return yield* failed(
             problemOfStatus(response.status),
             `Laya answered ${response.status} on ${path}.`,
@@ -313,15 +195,11 @@ export function layaDecisionWith(
         if (!parsed || parsed.results.length !== states.length) {
           return Effect.fail(failed('unreadable', 'Laya batch response count did not match.'));
         }
-        const results: Array<DecisionResult> = [];
-        for (const item of parsed.results) {
-          const decoded = toDecisionResult(item, questions);
-          if (!decoded) {
-            return Effect.fail(failed('unreadable', 'Laya batch item did not match schema.'));
-          }
-          results.push(decoded);
-        }
-        return Effect.succeed(results);
+        const results = parsed.results.map((item) => toDecisionResult(item, questions));
+        const valid = results.filter((item): item is DecisionResult => item !== null);
+        return valid.length === results.length
+          ? Effect.succeed(valid)
+          : Effect.fail(failed('unreadable', 'Laya batch item did not match schema.'));
       }),
     );
 

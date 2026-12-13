@@ -35,14 +35,43 @@ import { saveScreenedBatch } from '@repo/jobs/repo/screened';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import type { Job } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Cause, Clock, Effect } from 'effect';
 
 /** How many boards one pull reads at once. A slow board never holds up the others. */
 const boardsAtOnce = 4;
+const pullBoardBudgetMs = 90_000;
+const pullRunBudgetMs = 240_000;
 
 const now = Clock.currentTimeMillis.pipe(Effect.map((millis) => new Date(millis)));
+
+const nextPullTarget: Job<{ readonly companyId: string }, never> = {
+  name: pullBoardsJob.name,
+  encode: (payload) => payload,
+  execute: () => Effect.void,
+};
+
+function enqueueMorePull(
+  outbox: Outbox['Service'],
+  db: DrizzleDatabase,
+  organizationId: string,
+  companyId: string,
+  run: string,
+) {
+  return outbox.enqueue(
+    db,
+    nextPullTarget,
+    { companyId },
+    {
+      id: `jobs/pull-more:${organizationId}:${companyId}:${run}`,
+      organizationId,
+      delay: '1 minute',
+    },
+  );
+}
 
 /**
  * Commits one part of the pull of a company, keyed by the run, the company
@@ -73,10 +102,21 @@ function saveProblem(company: CompanyRow, key: string, problem: CompanyRow['last
 }
 
 /** Reads the board of a company, and commits what it gave in parts, or the problem of the read. */
-function readAndCommit(company: CompanyRow, key: string, preferences: PreferenceLists) {
+function readAndCommit(
+  company: CompanyRow,
+  run: string,
+  preferences: PreferenceLists,
+  runDeadline: number,
+) {
   return Effect.gen(function* () {
-    const boards = yield* JobBoards;
     const db = yield* Database;
+    const outbox = yield* Outbox;
+    const key = `jobs/pull:${run}:${company.id}`;
+    if ((yield* Clock.currentTimeMillis) >= runDeadline) {
+      yield* enqueueMorePull(outbox, db, company.organizationId, company.id, run);
+      return;
+    }
+    const boards = yield* JobBoards;
     const board = boardOf(company.boardUrl);
     const notBoard = new BoardUnread({
       problem: 'unreadable',
@@ -97,13 +137,18 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
     const readAt = startedAt;
     const activePostings = dedupeActiveOpenings(read.success, readAt.getTime());
     const candidates = yield* newCandidatesForPull(db, company, board, read.success, preferences);
-    const screening = yield* screenDiscovered(company.organizationId, candidates, readAt);
+    const screening = yield* screenDiscovered(company.organizationId, candidates, readAt, {
+      maxDurationMs: pullBoardBudgetMs,
+      deadlineMs: runDeadline,
+      onBudgetExceeded: 'defer',
+    });
     const parts = yield* partsOfRead(
       db,
       company,
       board,
       read.success,
       preferences,
+      key,
       readAt,
       screening,
     );
@@ -115,40 +160,42 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
       readAt.toISOString(),
       readAt.getTime(),
     );
-    for (const [index, write] of parts.writes.entries()) {
-      const last = index === parts.writes.length - 1;
-      yield* commitPart(company, `${key}:${index}`, (tx, current) =>
-        Effect.gen(function* () {
-          const written = yield* write(tx, current);
-          if (!last) {
-            return written;
-          }
-          yield* saveScreenedBatch(tx, screening.screenedRows);
-          const summaryRow = yield* saveBoardSummary(
-            tx,
-            boardSummaryToRow(summary, current.organizationId),
-          );
-          const next = [...written, companyChange(yield* saveCompany(tx, parts.read(current)))];
-          if (summaryRow) {
-            yield* replaceBoardOpenings(tx, {
-              organizationId: current.organizationId,
-              board,
-              boardUrl,
-              companyName: current.name,
-              openings: activePostings,
-              checkedAt: readAt,
-              now: readAt.getTime(),
-            });
-            next.push(boardSummaryChange(summaryRow));
-            const indexChange = yield* refreshBoardIndex(tx, current.organizationId, readAt);
-            if (indexChange) {
-              next.push(indexChange);
-            }
-          }
-          return next;
-        }),
-      );
+    for (const part of parts.writes) {
+      yield* commitPart(company, part.key, part.write);
     }
+    const incomplete =
+      screening.deferredKeys.size > 0 &&
+      (screening.screenedRows.length > 0 || (yield* Clock.currentTimeMillis) >= runDeadline);
+    yield* commitPart(company, `${key}:done`, (tx, current) =>
+      Effect.gen(function* () {
+        yield* saveScreenedBatch(tx, screening.screenedRows);
+        const summaryRow = yield* saveBoardSummary(
+          tx,
+          boardSummaryToRow(summary, current.organizationId),
+        );
+        const next = [companyChange(yield* saveCompany(tx, parts.read(current)))];
+        if (summaryRow) {
+          yield* replaceBoardOpenings(tx, {
+            organizationId: current.organizationId,
+            board,
+            boardUrl,
+            companyName: current.name,
+            openings: activePostings,
+            checkedAt: readAt,
+            now: readAt.getTime(),
+          });
+          next.push(boardSummaryChange(summaryRow));
+          const indexChange = yield* refreshBoardIndex(tx, current.organizationId, readAt);
+          if (indexChange) {
+            next.push(indexChange);
+          }
+        }
+        if (incomplete) {
+          yield* enqueueMorePull(outbox, tx, current.organizationId, current.id, run);
+        }
+        return next;
+      }),
+    );
   });
 }
 
@@ -158,13 +205,14 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
  * its company: the time and the problem. A pull that fails after the read,
  * such as a commit that the database refuses, keeps a problem on its company
  * too, so the other companies go on. A run that repeats after a failure
- * commits only the parts that did not commit before, by their keys.
+ * commits only the parts that did not commit before, by their content keys.
  */
 function pullCompany(
   organizationId: string,
   companyId: string,
   run: string,
   preferences: PreferenceLists,
+  runDeadline: number,
 ) {
   return Effect.gen(function* () {
     const db = yield* Database;
@@ -173,7 +221,7 @@ function pullCompany(
       return;
     }
     const key = `jobs/pull:${run}:${companyId}`;
-    yield* readAndCommit(company, key, preferences).pipe(
+    yield* readAndCommit(company, run, preferences, runDeadline).pipe(
       Effect.catchCause((cause) =>
         Cause.hasInterrupts(cause)
           ? Effect.failCause(cause)
@@ -231,17 +279,18 @@ function pullOrganization(organizationId: string, companyId: string, run: string
   return Effect.gen(function* () {
     const db = yield* Database;
     const since = yield* now;
+    const runDeadline = since.getTime() + pullRunBudgetMs;
     const stored = yield* findPreferences(db, organizationId);
     const preferences = stored ?? noPreferences;
     if (companyId !== '') {
-      yield* pullCompany(organizationId, companyId, run, preferences);
+      yield* pullCompany(organizationId, companyId, run, preferences, runDeadline);
       return yield* rateFound(organizationId, since, run);
     }
     yield* markPull(organizationId, `jobs/pull:${run}:start`, true);
     const companies = yield* companiesOf(db, organizationId);
     yield* Effect.forEach(
       companies,
-      (company) => pullCompany(organizationId, company.id, run, preferences),
+      (company) => pullCompany(organizationId, company.id, run, preferences, runDeadline),
       { concurrency: boardsAtOnce, discard: true },
     ).pipe(
       Effect.ensuring(markPull(organizationId, `jobs/pull:${run}:end`, false).pipe(Effect.ignore)),

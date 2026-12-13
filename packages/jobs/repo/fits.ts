@@ -24,6 +24,7 @@ import type { Fit, FitStatus } from '@repo/jobs/contract/jobs';
 import { holdsPhrase } from '@repo/jobs/contract/preferences';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { sourceIds } from '@repo/jobs/contract/sources';
+import { countDeepAttemptsSince } from '@repo/jobs/repo/deep-attempts';
 import { findPreferences } from '@repo/jobs/repo/jobs';
 import { jobsFitStatus, jobsFits, jobsJobs } from '@repo/jobs/repo/schema';
 import type { FitRow, FitStatusRow, JobRow } from '@repo/jobs/repo/schema';
@@ -33,7 +34,6 @@ import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
 import {
   and,
-  count,
   desc,
   eq,
   getTableName,
@@ -273,20 +273,7 @@ export function unratedFoundJobs(
  * quick Laya screens do not count toward the daily deep-analysis cap.
  */
 export function ratingsSince(db: DrizzleDatabase, organizationId: string, since: Date) {
-  return db
-    .select({ count: count() })
-    .from(jobsFits)
-    .where(
-      and(
-        eq(jobsFits.organizationId, organizationId),
-        sql`${jobsFits.stops} = '[]'`,
-        or(
-          gte(jobsFits.deepRequestedAt, since),
-          and(eq(jobsFits.depth, 'deep'), gte(jobsFits.requestedAt, since)),
-        ),
-      ),
-    )
-    .pipe(Effect.map((rows) => rows[0]?.count ?? 0));
+  return countDeepAttemptsSince(db, organizationId, since);
 }
 
 /**

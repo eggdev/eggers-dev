@@ -14,8 +14,9 @@ import {
   releaseAutoProblem,
 } from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
-import { screenSinglePosting } from '@repo/jobs/jobs/screen-discovered';
+import { screenSinglePosting } from '@repo/jobs/jobs/screen-single';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
+import { recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
 import { storedChecks } from '@repo/jobs/repo/fits';
 import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
 import { bankPromptOf, checkedFit, fitInstructions, postingPromptOf } from '@repo/jobs/service/fit';
@@ -30,6 +31,7 @@ import { studioGapsOf } from '@repo/jobs/service/level';
 import { sanitizeCheckedFit, verifiedModelAlerts } from '@repo/jobs/service/prompt-guard';
 import { postingSectionsOf } from '@repo/jobs/service/qualifications';
 import { Model } from '@repo/model/service/model';
+import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import type { Outbox } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
@@ -153,27 +155,21 @@ export function commitFitResult(params: {
   );
 }
 
-function abandonAutoFit(params: {
+function abandonAutoFit(p: {
   readonly organizationId: string;
   readonly jobId: string;
   readonly key: string;
   readonly expectedListing: ListingSnapshot;
   readonly expectedRequestedAt: number | undefined;
 }) {
-  return params.expectedRequestedAt === undefined
-    ? commitJobAlerts(
-        params.organizationId,
-        params.jobId,
-        [],
-        `${params.key}:alerts`,
-        params.expectedListing,
-      )
+  return p.expectedRequestedAt === undefined
+    ? commitJobAlerts(p.organizationId, p.jobId, [], `${p.key}:alerts`, p.expectedListing)
     : releaseAutoProblem(
-        params.organizationId,
-        params.jobId,
-        `${params.key}:end`,
-        params.expectedListing,
-        params.expectedRequestedAt,
+        p.organizationId,
+        p.jobId,
+        `${p.key}:end`,
+        p.expectedListing,
+        p.expectedRequestedAt,
       );
 }
 
@@ -385,6 +381,13 @@ export function runDeepFit(params: DeepFitParams) {
         return;
       }
       expectedRequestedAt = claim.requestedAt;
+    } else if (params.asked) {
+      yield* recordDeepAttempt(yield* Database, {
+        organizationId: params.organizationId,
+        id: `${params.key}:attempt`,
+        jobId: params.jobId,
+        requestedAt: new Date(expectedRequestedAt),
+      });
     }
     const { outcome, modelAlerts } = yield* askDeepFit({ ...params, prompt });
     if (outcome.state === 'failed' && !params.asked && params.wasQuick) {

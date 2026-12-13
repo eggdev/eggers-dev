@@ -31,13 +31,21 @@ import { DecisionModel } from '@repo/model/service/decision-model';
 import type { DecisionResult } from '@repo/model/service/decision-model';
 import { profileRecordOf } from '@repo/profile/service/profile-records';
 import { Database } from '@repo/sync/service/database';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 /**
  * Rapid-triage gate for external job discovery (`pullBoards`, `readCatalog`,
  * `readHackerNews`, `readX`). Must run OUTSIDE any SQLite commit transaction so
  * `DecisionModel` RPC calls never hold open a DB transaction lock.
  */
+
+export const defaultScreenBudgetMs = 90_000;
+
+export type ScreenOptions = {
+  readonly maxDurationMs?: number;
+  readonly deadlineMs?: number;
+  readonly onBudgetExceeded?: 'defer' | 'keep';
+};
 
 export type TriageCandidate = {
   readonly jobId: string;
@@ -55,12 +63,14 @@ export type TriageCandidate = {
 
 export type ScreeningOutcome = {
   readonly rejectedKeys: ReadonlySet<string>;
+  readonly deferredKeys: ReadonlySet<string>;
   readonly quickFits: ReadonlyMap<string, FitRow>;
   readonly screenedRows: ReadonlyArray<ScreenedRow>;
 };
 
 export const emptyScreening: ScreeningOutcome = {
   rejectedKeys: new Set<string>(),
+  deferredKeys: new Set<string>(),
   quickFits: new Map<string, FitRow>(),
   screenedRows: [],
 };
@@ -227,6 +237,7 @@ export function screenDiscovered(
   organizationId: string,
   candidates: ReadonlyArray<TriageCandidate>,
   at: Date,
+  options?: ScreenOptions,
 ) {
   return Effect.gen(function* () {
     if (candidates.length === 0) {
@@ -238,10 +249,11 @@ export function screenDiscovered(
       unique,
       at,
     );
+    const deferredKeys = new Set<string>();
     const quickFits = new Map<string, FitRow>();
     const decision = yield* DecisionModel;
     if (!decision.connected || clean.length === 0) {
-      return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
     const db = yield* Database;
     const bank = yield* bankRecordsOf(db, organizationId);
@@ -249,7 +261,7 @@ export function screenDiscovered(
     const profile = yield* profileRecordOf(db, organizationId);
     const career = careerProfileOf(bank, preferences, profile);
     if (career === null) {
-      return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
 
     const cached = yield* findScreenedAmong(
@@ -266,7 +278,32 @@ export function screenDiscovered(
     });
 
     if (toScreen.length === 0) {
-      return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+    }
+
+    const startMs = yield* Clock.currentTimeMillis;
+    const deadline = Math.min(
+      startMs + (options?.maxDurationMs ?? defaultScreenBudgetMs),
+      options?.deadlineMs ?? Number.POSITIVE_INFINITY,
+    );
+    const mode = options?.onBudgetExceeded ?? 'defer';
+    const deferRemaining = (startOffset: number) => {
+      if (mode !== 'defer') {
+        return;
+      }
+      for (const entry of toScreen.slice(startOffset)) {
+        deferredKeys.add(entry.candidate.postingKey);
+      }
+    };
+
+    if (startMs >= deadline) {
+      deferRemaining(0);
+      yield* Effect.logWarning('Laya screening deadline reached before first chunk', {
+        screened: 0,
+        deferred: deferredKeys.size,
+        mode,
+      });
+      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
 
     const firstSize = Math.max(1, triageChunkSize - 1);
@@ -284,7 +321,7 @@ export function screenDiscovered(
         problem: firstBatch.failure.problem,
         candidates: toScreen.length,
       });
-      return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
 
     const [profileResult, ...firstResults] = firstBatch.success;
@@ -293,7 +330,7 @@ export function screenDiscovered(
       yield* Effect.logWarning('Laya career profile ambiguous; failing open', {
         candidates: toScreen.length,
       });
-      return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
+      return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
     }
 
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
@@ -312,6 +349,15 @@ export function screenDiscovered(
     });
 
     for (let offset = firstChunk.length; offset < toScreen.length; offset += triageChunkSize) {
+      if ((yield* Clock.currentTimeMillis) >= deadline) {
+        deferRemaining(offset);
+        yield* Effect.logWarning('Laya screening budget reached; stopping incremental sweep', {
+          screened: offset,
+          deferred: deferredKeys.size,
+          mode,
+        });
+        break;
+      }
       const chunk = toScreen.slice(offset, offset + triageChunkSize);
       const nextBatch = yield* decision
         .decideBatch({
@@ -342,51 +388,6 @@ export function screenDiscovered(
       });
     }
 
-    return { rejectedKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
-  });
-}
-
-/**
- * Runs a single-posting Laya career triage pass for `rateNewJobs` when a Found job
- * arrived without a cached quick fit (e.g., manual link or prior fail-open run).
- * Returns `null` when Laya is unavailable or the owner has no profile direction.
- */
-export function screenSinglePosting(
-  organizationId: string,
-  bank: BankRecords,
-  preferences: PreferenceLists,
-  scrubbedPosting: Pick<JobRow, 'title' | 'department' | 'posting'>,
-  at: Date,
-) {
-  return Effect.gen(function* () {
-    const decision = yield* DecisionModel;
-    if (!decision.connected) {
-      return null;
-    }
-    const db = yield* Database;
-    const profile = yield* profileRecordOf(db, organizationId);
-    const career = careerProfileOf(bank, preferences, profile);
-    if (career === null) {
-      return null;
-    }
-    const batch = yield* decision
-      .decideBatch({
-        states: [career.state, postingStateOf(scrubbedPosting)],
-        questions: triageQuestions,
-        maxLen: triageMaxLen,
-      })
-      .pipe(Effect.result);
-    if (batch._tag === 'Failure') {
-      yield* Effect.logWarning('Laya quick rating unavailable', {
-        problem: batch.failure.problem,
-      });
-      return null;
-    }
-    const [profileResult, postingResult] = batch.success;
-    const targetFamilies = profileResult ? targetFamiliesOf(profileResult) : null;
-    if (!targetFamilies || !postingResult) {
-      return null;
-    }
-    return evaluateTriage(postingResult, targetFamilies, scrubbedPosting, bank, at);
+    return { rejectedKeys, deferredKeys, quickFits, screenedRows } satisfies ScreeningOutcome;
   });
 }

@@ -4,7 +4,7 @@ import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
-import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
 import { emptyScreening } from '@repo/jobs/jobs/screen-discovered';
 import type { ScreeningOutcome, TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
 import { dismissedAmong } from '@repo/jobs/repo/dismissed';
@@ -16,7 +16,7 @@ import {
   saveJob,
   unappliedJob,
 } from '@repo/jobs/repo/jobs';
-import type { CompanyRow, FitRow, JobRow } from '@repo/jobs/repo/schema';
+import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
 import { jobKeysOf } from '@repo/jobs/repo/sources';
 import type { Posting } from '@repo/jobs/service/postings';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -60,77 +60,6 @@ function changes(job: JobRow, fields: ReturnType<typeof boardFields>, companyId:
   );
 }
 
-/**
- * The most bytes of the changes that one commit of a pull writes. The commit
- * is one row of the event log, and a Durable Object holds at most 2 MB in a
- * row, so a large board commits in several parts.
- */
-const commitBudget = 1_000_000;
-
-/** What a change of one job or quick fit costs in the event log, besides its own fields. */
-const jobChangeOverhead = 1024;
-const fitChangeOverhead = 1024;
-
-const encoder = new TextEncoder();
-
-const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
-
-/** The bytes that a job with these fields takes in a change. */
-export function sizeOfJob(fields: {
-  readonly company?: string;
-  readonly title: string;
-  readonly place: string;
-  readonly posting: string;
-  readonly url: string;
-  readonly employment?: string;
-  readonly department?: string;
-  readonly pay?: string;
-  readonly promptAlerts?: ReadonlyArray<PromptAlert>;
-  readonly stealthAlerts?: ReadonlyArray<PromptAlert>;
-}) {
-  const payload = [
-    fields.company ?? '',
-    fields.title,
-    fields.place,
-    fields.posting,
-    fields.url,
-    fields.employment ?? '',
-    fields.department ?? '',
-    fields.pay ?? '',
-    fields.promptAlerts ?? fields.stealthAlerts ?? [],
-  ];
-  return jsonBytes(payload) + jobChangeOverhead;
-}
-
-/** The bytes that a paired quick-fit change adds to the sync event log. */
-export const sizeOfFit = (fit: FitRow | undefined): number =>
-  fit ? jsonBytes([fit.summary, fit.gaps, fit.technologies, fit.gapTypes]) + fitChangeOverhead : 0;
-
-/**
- * Splits `items` into parts whose sizes add up to at most `budget`, in order.
- * An item past the budget gets a part of its own.
- */
-export function partsOf<T>(
-  items: ReadonlyArray<T>,
-  sizeOf: (item: T) => number,
-  budget = commitBudget,
-) {
-  const parts: Array<Array<T>> = [];
-  let size = 0;
-  for (const item of items) {
-    const itemSize = sizeOf(item);
-    const last = parts.at(-1);
-    if (last && size + itemSize <= budget) {
-      last.push(item);
-      size += itemSize;
-    } else {
-      parts.push([item]);
-      size = itemSize;
-    }
-  }
-  return parts;
-}
-
 type Keyed = { readonly posting: Posting; readonly key: string };
 
 /** One part of a pull: the changes it writes in the transaction it is given. */
@@ -139,8 +68,11 @@ export type PartWrite = (
   current: CompanyRow,
 ) => Effect.Effect<ReadonlyArray<Change>, unknown>;
 
-/** A part that writes nothing, so a read with no postings and no gone jobs still keeps its counts. */
-const noPart: PartWrite = () => Effect.succeed([]);
+/** One partitioned commit step with its content-addressed transaction key. */
+type CommitPart = {
+  readonly key: string;
+  readonly write: PartWrite;
+};
 
 /**
  * Writes the postings of one part of a read:
@@ -213,7 +145,8 @@ function writePostings(
         suits({ ...posting, company: company.name }, preferences) &&
         !dismissed.has(key) &&
         !index.holds({ company: company.name, title: posting.title, postingKey: key }) &&
-        !screening.rejectedKeys.has(key)
+        !screening.rejectedKeys.has(key) &&
+        !screening.deferredKeys.has(key)
       ) {
         const promptAlerts = reconcilePromptAlerts(
           [],
@@ -346,6 +279,7 @@ export function partsOfRead(
   board: Board,
   postings: ReadonlyArray<Posting>,
   preferences: PreferenceLists,
+  commitKey: string,
   at: Date,
   screening: ScreeningOutcome = emptyScreening,
 ) {
@@ -354,32 +288,62 @@ export function partsOfRead(
       posting,
       key: postingKeyOf(board, posting.postingId),
     }));
-    const kept = keyed.filter(
-      ({ posting, key }) =>
-        suits({ ...posting, company: company.name }, preferences) &&
-        !screening.rejectedKeys.has(key),
-    ).length;
+    const heldByKey = new Map(
+      (yield* jobsByPosting(
+        db,
+        company.organizationId,
+        keyed.map((item) => item.key),
+      )).map((job) => [job.postingKey, job]),
+    );
+    const kept = keyed.filter(({ posting, key }) => {
+      if (!suits({ ...posting, company: company.name }, preferences)) {
+        return false;
+      }
+      if (heldByKey.has(key)) {
+        return true;
+      }
+      return !screening.rejectedKeys.has(key) && !screening.deferredKeys.has(key);
+    }).length;
     const onBoard = new Set(keyed.map((item) => item.key));
     const gone = (yield* jobsOfCompany(db, company.organizationId, company.id)).filter(
       (job) => job.listed && !onBoard.has(job.postingKey),
     );
-    const sizeOfKept = (item: Keyed) =>
-      sizeOfJob({
-        ...boardFields(item.posting, company.boardUrl),
-        company: company.name,
-        stealthAlerts: item.posting.stealthAlerts,
-      }) + sizeOfFit(screening.quickFits.get(item.key));
-    const writes: Array<PartWrite> = [
-      ...partsOf(keyed, sizeOfKept).map(
-        (part): PartWrite =>
-          (tx, current) =>
-            writePostings(tx, current, part, preferences, at, screening),
-      ),
-      ...partsOf(gone, sizeOfJob).map(
-        (part): PartWrite =>
-          (tx, current) =>
-            unlistGone(tx, current, onBoard, new Set(part.map((job) => job.id)), at),
-      ),
+    const sizeOfKept = (item: { readonly posting: Posting; readonly key: string }) => {
+      const existing = heldByKey.get(item.key);
+      return (
+        sizeOfJob({
+          ...boardFields(item.posting, company.boardUrl),
+          id: existing?.id ?? `pull:${item.key}`,
+          company: company.name,
+          companyId: company.id,
+          postingKey: item.key,
+          appliedVia: existing?.appliedVia ?? '',
+          notes: existing?.notes ?? '',
+          stageHistory: existing?.stageHistory ?? [],
+          promptAlerts: existing?.promptAlerts,
+          stealthAlerts: item.posting.stealthAlerts,
+        }) + sizeOfFit(screening.quickFits.get(item.key))
+      );
+    };
+    const writes: Array<CommitPart> = [
+      ...partsOf(keyed, sizeOfKept).map((part) => ({
+        key: partKeyOf(
+          commitKey,
+          'add',
+          part.map((item) => item.key),
+        ),
+        write: (tx: DrizzleDatabase, current: CompanyRow) =>
+          writePostings(tx, current, part, preferences, at, screening),
+      })),
+      ...partsOf(gone, sizeOfJob).map((part) => ({
+        key: partKeyOf(
+          commitKey,
+          'gone',
+          part.map((job) => job.id),
+        ),
+        write: (tx: DrizzleDatabase, current: CompanyRow) =>
+          unlistGone(tx, current, onBoard, new Set(part.map((job) => job.id)), at),
+      })),
     ];
     const read = (current: CompanyRow): CompanyRow => ({
       ...current,
@@ -388,6 +352,6 @@ export function partsOfRead(
       lastKeptCount: kept,
       lastProblem: '',
     });
-    return { writes: writes.length > 0 ? writes : [noPart], read };
+    return { writes, read };
   });
 }

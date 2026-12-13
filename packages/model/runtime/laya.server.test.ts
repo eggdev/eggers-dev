@@ -68,6 +68,16 @@ function fakeTransport(
   return { transport, calls };
 }
 
+const runFail = (transport: LayaTransport, within?: '20 millis') =>
+  Effect.runPromise(
+    Effect.result(
+      layaDecisionWith(transport, within ? { within } : {}).decide({
+        state: 'x',
+        questions: sampleQuestions,
+      }),
+    ),
+  );
+
 test('decide posts Laya single payload using instructions and decodes calibrated answers', async () => {
   const { transport, calls } = fakeTransport(() => Response.json(sampleAnswer));
   const decision = layaDecisionWith(transport);
@@ -160,13 +170,10 @@ test('maps HTTP statuses, invalid payloads, missing answers and timeouts to Deci
   }
 
   const invalidJson = fakeTransport(() => new Response('{not json'));
-  expect(
-    await Effect.runPromise(
-      Effect.result(
-        layaDecisionWith(invalidJson.transport).decide({ state: 'x', questions: sampleQuestions }),
-      ),
-    ),
-  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+  expect(await runFail(invalidJson.transport)).toMatchObject({
+    _tag: 'Failure',
+    failure: { problem: 'unreadable' },
+  });
 
   const missingQuestion = fakeTransport(() =>
     Response.json({
@@ -174,16 +181,10 @@ test('maps HTTP statuses, invalid payloads, missing answers and timeouts to Deci
       answers: { career_relevant: sampleAnswer.answers.career_relevant },
     }),
   );
-  expect(
-    await Effect.runPromise(
-      Effect.result(
-        layaDecisionWith(missingQuestion.transport).decide({
-          state: 'x',
-          questions: sampleQuestions,
-        }),
-      ),
-    ),
-  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+  expect(await runFail(missingQuestion.transport)).toMatchObject({
+    _tag: 'Failure',
+    failure: { problem: 'unreadable' },
+  });
 
   const slow = fakeTransport(
     (_path, _body, signal) =>
@@ -191,16 +192,10 @@ test('maps HTTP statuses, invalid payloads, missing answers and timeouts to Deci
         signal?.addEventListener('abort', () => reject(new Error('aborted')));
       }),
   );
-  expect(
-    await Effect.runPromise(
-      Effect.result(
-        layaDecisionWith(slow.transport, { within: '30 millis' }).decide({
-          state: 'x',
-          questions: sampleQuestions,
-        }),
-      ),
-    ),
-  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'no-answer' } });
+  expect(await runFail(slow.transport, '20 millis')).toMatchObject({
+    _tag: 'Failure',
+    failure: { problem: 'no-answer' },
+  });
 });
 
 test('clamps batchSize override, rejects empty choice probabilities, and aborts/cancels stalled response bodies', async () => {
@@ -245,13 +240,10 @@ test('clamps batchSize override, rejects empty choice probabilities, and aborts/
       },
     }),
   );
-  expect(
-    await Effect.runPromise(
-      Effect.result(
-        layaDecisionWith(emptyProbs.transport).decide({ state: 'x', questions: sampleQuestions }),
-      ),
-    ),
-  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+  expect(await runFail(emptyProbs.transport)).toMatchObject({
+    _tag: 'Failure',
+    failure: { problem: 'unreadable' },
+  });
 
   const unknownChoice = fakeTransport(() =>
     Response.json({
@@ -268,16 +260,30 @@ test('clamps batchSize override, rejects empty choice probabilities, and aborts/
       },
     }),
   );
-  expect(
-    await Effect.runPromise(
-      Effect.result(
-        layaDecisionWith(unknownChoice.transport).decide({
-          state: 'x',
-          questions: sampleQuestions,
-        }),
-      ),
-    ),
-  ).toMatchObject({ _tag: 'Failure', failure: { problem: 'unreadable' } });
+  expect(await runFail(unknownChoice.transport)).toMatchObject({
+    _tag: 'Failure',
+    failure: { problem: 'unreadable' },
+  });
+
+  const unknownProbKey = fakeTransport(() =>
+    Response.json({
+      model: 'multilingual',
+      answers: {
+        ...sampleAnswer.answers,
+        level_match: {
+          type: 'choice',
+          choice: 'match',
+          probabilities: { match: 0, unknown: 1 },
+          confidence: 0.9,
+          answer_confidence: 0.9,
+        },
+      },
+    }),
+  );
+  expect(await runFail(unknownProbKey.transport)).toMatchObject({
+    _tag: 'Failure',
+    failure: { problem: 'unreadable' },
+  });
 
   let signalRef: AbortSignal | null | undefined;
   let canceled = false;
@@ -291,19 +297,18 @@ test('clamps batchSize override, rejects empty choice probabilities, and aborts/
       },
       cancel() {
         canceled = true;
+        return new Promise(() => {
+          /* intentionally wedged cancel promise */
+        });
       },
     });
     return new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } });
   });
-  const timedOut = await Effect.runPromise(
-    Effect.result(
-      layaDecisionWith(stalledBody.transport, { within: '30 millis' }).decide({
-        state: 'x',
-        questions: sampleQuestions,
-      }),
-    ),
-  );
+  const startedMs = Date.now();
+  const timedOut = await runFail(stalledBody.transport, '20 millis');
+  const elapsedMs = Date.now() - startedMs;
   expect(timedOut).toMatchObject({ _tag: 'Failure', failure: { problem: 'no-answer' } });
+  expect(elapsedMs).toBeLessThan(150);
   expect(signalRef?.aborted).toBe(true);
   expect(canceled).toBe(true);
 });

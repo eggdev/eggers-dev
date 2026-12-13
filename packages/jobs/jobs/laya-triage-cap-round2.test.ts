@@ -12,7 +12,7 @@ import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { blankFit, checkModel, rateJobs, rateNewJobs, ratedPerDay } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
-import { findFit, ratingsSince, saveFit } from '@repo/jobs/repo/fits';
+import { findFit, ratingsSince, readFits, saveFit } from '@repo/jobs/repo/fits';
 import { findResume } from '@repo/jobs/repo/resumes';
 import { greenhouseJson } from '@repo/jobs/testing/fixtures';
 import { JobsTest, fakeBoards, noSources } from '@repo/jobs/testing/jobs';
@@ -282,7 +282,7 @@ test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the
   );
   expect(capOut).toEqual({ afterFirstFail: 100, afterSecondFail: 101, callsDuringZeroRoom: 0 });
 
-  // 26 unrated Found jobs + healthy classifier returning Maybe -> 25 quick screens, 0 deep calls.
+  // 26 unrated Found jobs + healthy classifier returning Maybe -> all 26 quick screens via continuation, 0 deep calls.
   const twentySix = Array.from({ length: 26 }, (_, idx) => ({
     id: String(300 + idx),
     title: `Maybe-Fit Engineer ${idx}`,
@@ -315,15 +315,23 @@ test('daily cap counts failed quick->deep calls and 26 Maybe jobs never send the
     Effect.gen(function* () {
       yield* seedBank;
       yield* act(addCompanyServer, { id: 'c1', name: 'Ottermile', boardUrl: board });
-      yield* drainJobs;
-      const sampleFit = yield* findFit(yield* Database, org, 'pull:greenhouse:ottermile:300');
-      return { sampleFit, requests: twentySixModel.requests.length };
+      for (let step = 0; step < 8; step += 1) {
+        if ((yield* runJobs) === 0) {
+          break;
+        }
+      }
+      const db = yield* Database;
+      const fits = yield* readFits(db, org);
+      return {
+        quickCount: fits.filter((fit) => fit.state === 'rated' && fit.depth === 'quick').length,
+        totalFits: fits.length,
+        requests: twentySixModel.requests.length,
+      };
     }).pipe(
       Effect.provide(
         JobsTest(twentySixBoards, twentySixModel.layer, noSources(), pullFailRatePassLayer),
       ),
     ),
   );
-  expect(twentySixOut.requests).toBe(0);
-  expect(twentySixOut.sampleFit).toMatchObject({ state: 'rated', depth: 'quick' });
+  expect(twentySixOut).toEqual({ quickCount: 26, totalFits: 26, requests: 0 });
 });

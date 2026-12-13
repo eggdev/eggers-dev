@@ -10,6 +10,14 @@ import type { FitRow, FitTechnology, JobRow } from '@repo/jobs/repo/schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import { postingTextsOf, technologyMatchOf } from '@repo/jobs/service/fit-technologies';
 import { studioGapsOf } from '@repo/jobs/service/level';
+import {
+  clamp,
+  clampInt,
+  clipText,
+  recommendationOf,
+  scoreOf,
+  triageSummaryOf,
+} from '@repo/jobs/service/triage-scoring';
 import type { DecisionQuestion, DecisionResult } from '@repo/model/service/decision-model';
 import type { Profile } from '@repo/profile/contract/profile';
 
@@ -46,8 +54,7 @@ const familyLabels: Record<JobFamily, string> = {
 };
 
 const profileFamilyThreshold = 0.2;
-const keepAlignmentThreshold = 0.35;
-const applyAlignmentThreshold = 0.65;
+const keepAlignmentThreshold = 0.25;
 const maxProfileRoles = 8;
 const maxTargetTitles = 12;
 const maxProfileTechnologies = 20;
@@ -59,20 +66,20 @@ export const triageQuestions: Readonly<Record<string, DecisionQuestion>> = {
   job_family: {
     type: 'choice',
     instructions:
-      'Classify the primary job role based mainly on `title` and day-to-day responsibilities in `description` (ignore team or department labels like Product).',
+      'Classify the primary occupation from title and core coding vs non-coding responsibilities.',
     criteria: {
       software_engineering:
-        'Software developer or engineer: frontend, backend, full stack, web, mobile, platform, infrastructure, DevOps, SRE, or application security',
+        'Software engineer or programmer writing code: frontend, web, React/TypeScript, backend, full stack, mobile, platform, cloud infrastructure, DevOps, SRE, or security engineering',
       data_ml_ai:
         'Data engineer, data scientist, machine learning engineer, or AI research scientist',
       product_design:
-        'Product manager, UX designer, UI designer, visual/brand designer, or user researcher',
+        'Non-coding product manager, UX designer, UI/visual designer, brand designer, or user researcher',
       hardware_embedded_physical:
         'Mechanical engineer, electrical engineer, manufacturing engineer, robotics/firmware/FPGA engineer, or physical hardware test engineer',
       sales_marketing_recruiting:
         'Account executive, sales rep, customer success manager, marketer, recruiter, or talent acquisition specialist',
       admin_support_operations:
-        'Office assistant, executive assistant, receptionist, facilities coordinator, customer support rep, IT helpdesk, or clerical operations',
+        'Office assistant, executive assistant, receptionist, facilities coordinator, customer support rep, IT helpdesk, or clerical office administration',
       other:
         'Finance, accounting, legal, HR general, medical/clinical, or another unrelated occupation',
     },
@@ -111,10 +118,7 @@ function fnv1aHex(input: string): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-const clip = (text: string, max: number): string => {
-  const normalized = text.replaceAll(/\s+/gu, ' ').trim();
-  return normalized.length <= max ? normalized : normalized.slice(0, max).trimEnd();
-};
+const clip = clipText;
 
 function uniqueNonEmpty(values: ReadonlyArray<string>): Array<string> {
   const seen = new Set<string>();
@@ -129,11 +133,6 @@ function uniqueNonEmpty(values: ReadonlyArray<string>): Array<string> {
   }
   return out;
 }
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.min(max, Math.max(min, value));
-const clampInt = (value: number, min: number, max: number): number =>
-  Math.round(clamp(value, min, max));
 
 function validFamily(value: string): JobFamily | null {
   return familySet.has(value) ? (jobFamilies.find((item) => item === value) ?? null) : null;
@@ -201,7 +200,7 @@ export function postingStateOf(posting: {
   const description = clip(posting.posting, maxDescriptionChars);
   return {
     title,
-    ...(department === '' ? {} : { department }),
+    ...(description === '' && department !== '' ? { department } : {}),
     ...(description === '' ? {} : { description }),
   };
 }
@@ -241,20 +240,6 @@ export function targetFamiliesOf(result: DecisionResult): ReadonlySet<JobFamily>
   return families.size > 0 ? families : null;
 }
 
-function recommendationOf(
-  score: number,
-  alignment: number,
-  level: LevelVerdict | '',
-): Recommendation {
-  if (score >= 7 && alignment >= applyAlignmentThreshold && level !== 'under') {
-    return 'Apply';
-  }
-  if (score >= 5) {
-    return 'Maybe';
-  }
-  return 'Skip';
-}
-
 function highestFamily(
   probabilities: Readonly<Record<string, number>>,
   families: Iterable<JobFamily>,
@@ -271,6 +256,17 @@ function highestFamily(
     }
   }
   return best ?? validFamily(fallbackChoice) ?? 'other';
+}
+
+function offTargetFamilyOf(
+  probabilities: Readonly<Record<string, number>>,
+  targetFamilies: ReadonlySet<JobFamily>,
+  choice: string,
+): JobFamily {
+  const nonTarget = jobFamilies.filter((item) => !targetFamilies.has(item));
+  const parsed = validFamily(choice);
+  const fallback = parsed && !targetFamilies.has(parsed) ? parsed : 'other';
+  return highestFamily(probabilities, nonTarget, fallback, 0);
 }
 
 /** Evaluates one scrubbed posting's Laya result against target families and the bank. */
@@ -290,7 +286,6 @@ export function evaluateTriage(
     answer?.type === 'choice'
       ? jobFamilies.reduce((sum, family) => sum + Math.max(0, answer.probabilities[family] ?? 0), 0)
       : 0;
-
   if (!answer || answer.type !== 'choice' || totalMass <= 0) {
     return {
       keep: true,
@@ -309,43 +304,27 @@ export function evaluateTriage(
       gapTypes,
     };
   }
-
-  let rawAlignment = 0;
-  for (const family of targetFamilies) {
-    rawAlignment += answer.probabilities[family] ?? 0;
-  }
-  const alignment = clamp(rawAlignment, 0, 1);
+  const alignment = clamp(
+    [...targetFamilies].reduce((sum, item) => sum + (answer.probabilities[item] ?? 0), 0),
+    0,
+    1,
+  );
   const confidence = clampInt(clamp(answer.answerConfidence, 0, 1) * 100, 0, 100);
   const keep = alignment >= keepAlignmentThreshold;
   const family = keep
     ? highestFamily(answer.probabilities, targetFamilies, answer.choice, -1)
-    : highestFamily(answer.probabilities, jobFamilies, answer.choice, 0);
-
-  let rawScore = Math.round(4 + alignment * 5);
-  if (technologies.length >= 2) {
-    const matched = technologies.filter((tech) => tech.count > 0).length;
-    if (matched / technologies.length >= 0.5) {
-      rawScore += 1;
-    } else if (technologies.length >= 3 && matched === 0) {
-      rawScore -= 1;
-    }
-  }
-  if (studio.level === 'under' || studio.level === 'over') {
-    rawScore -= 1;
-  }
+    : offTargetFamilyOf(answer.probabilities, targetFamilies, answer.choice);
+  const rawScore = scoreOf(alignment, technologies, studio.level);
   const score = clampInt(rawScore, 1, 9);
   const recommendation = recommendationOf(score, alignment, studio.level);
-
-  const matchedTech = technologies.filter((tech) => tech.count > 0).length;
-  const techClause =
-    technologies.length > 0
-      ? `; ${matchedTech} of ${technologies.length} listed technologies match your bank`
-      : '';
-  const summaryText = keep
-    ? `Quick screen (${confidence}% confidence): aligns with ${familyLabels[family]}${techClause}. Run deep analysis for full qualification checks.`
-    : `Quick screen (${confidence}% confidence): looks closer to ${familyLabels[family]} than your target direction${techClause}. Run deep analysis if you want full qualification checks.`;
-  const summary = clip(summaryText, jobsLimits.fitSummary);
-
+  const summary = triageSummaryOf(
+    keep,
+    confidence,
+    alignment,
+    familyLabels[family],
+    answer.probabilities[family] ?? 0,
+    technologies,
+  );
   return {
     keep,
     score,

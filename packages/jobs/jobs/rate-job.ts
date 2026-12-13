@@ -35,6 +35,7 @@ import { DecisionModel } from '@repo/model/service/decision-model';
 import { Model } from '@repo/model/service/model';
 import { Database } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import type { Job } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
 /** The most jobs that one pull rates by itself. */
@@ -229,6 +230,35 @@ const targetsOf = (jobId: string, ids: ReadonlyArray<string>, mode?: FitDepth): 
     ...(mode ? { mode } : {}),
   }));
 
+const nextRateNewTarget: Job<{ readonly since: string }, never> = {
+  name: rateNewJobsJob.name,
+  encode: (payload) => payload,
+  execute: () => Effect.void,
+};
+
+function enqueueQuickContinuation(
+  db: Parameters<typeof findFit>[0],
+  organizationId: string,
+  jobId: string,
+  since: string,
+  checkedIds: ReadonlyArray<string>,
+) {
+  return Effect.gen(function* () {
+    for (const id of checkedIds) {
+      if (yield* findFit(db, organizationId, id)) {
+        const outbox = yield* Outbox;
+        yield* outbox.enqueue(
+          db,
+          nextRateNewTarget,
+          { since },
+          { id: `jobs/rate-new-more:${organizationId}:${jobId}`, organizationId },
+        );
+        return;
+      }
+    }
+  });
+}
+
 /**
  * Rates newly found jobs: quick Laya screens run first without consuming the
  * daily LLM cap, then qualifying `'Apply'` candidates escalate to deep analysis
@@ -264,7 +294,9 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
         inFlight.filter((row) => row.ratedAt === null),
         (id) => `jobs/fit:${context.jobId}:quick:${id}`,
       );
-      const freshQuickIds = yield* unratedFoundJobs(db, organizationId, sinceDate, ratedPerPull);
+      const queried = yield* unratedFoundJobs(db, organizationId, sinceDate, ratedPerPull + 1);
+      const freshQuickIds = queried.slice(0, ratedPerPull);
+      const hasMoreQuick = queried.length > ratedPerPull;
       const quickIds = uniqueOrderedIds(
         ownQuickIds,
         freshQuickIds,
@@ -275,6 +307,9 @@ export const rateNewJobs = defineJob(rateNewJobsJob, ({ since }, context) =>
         targetsOf(context.jobId, quickIds, 'quick'),
         enqueueSavedQuickUpgrade(organizationId),
       );
+      if (hasMoreQuick) {
+        yield* enqueueQuickContinuation(db, organizationId, context.jobId, since, freshQuickIds);
+      }
       if (offline || room <= 0) {
         yield* runBatch(organizationId, targetsOf(context.jobId, ownDeepIds, 'deep'));
         return;

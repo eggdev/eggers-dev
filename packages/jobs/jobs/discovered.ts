@@ -7,10 +7,18 @@ import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { SourceId } from '@repo/jobs/contract/sources';
-import { partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/pull-parts';
+import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
-import { emptyScreening, screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
-import type { ScreeningOutcome, TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
+import {
+  defaultScreenBudgetMs,
+  emptyScreening,
+  screenDiscovered,
+} from '@repo/jobs/jobs/screen-discovered';
+import type {
+  ScreenOptions,
+  ScreeningOutcome,
+  TriageCandidate,
+} from '@repo/jobs/jobs/screen-discovered';
 import { dismissedAmong } from '@repo/jobs/repo/dismissed';
 import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
 import { jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
@@ -131,7 +139,12 @@ export function countAddedJobs(changes: ReadonlyArray<Change>): number {
  * Screens new unheld, undismissed found postings via Laya outside a commit
  * transaction, so repeated runs skip off-target roles before inserting into `jobs_jobs`.
  */
-export function screenFound(organizationId: string, found: ReadonlyArray<Found>, at: Date) {
+export function screenFound(
+  organizationId: string,
+  found: ReadonlyArray<Found>,
+  at: Date,
+  options?: ScreenOptions,
+) {
   return Effect.gen(function* () {
     if (found.length === 0) {
       return emptyScreening;
@@ -164,14 +177,14 @@ export function screenFound(organizationId: string, found: ReadonlyArray<Found>,
         ...(item.stealthAlerts?.length ? { stealthAlerts: item.stealthAlerts } : {}),
       });
     }
-    return yield* screenDiscovered(organizationId, candidates, at);
+    return yield* screenDiscovered(organizationId, candidates, at, options);
   });
 }
 
 /**
  * Adds the found postings that the organization does not hold, as jobs at
  * Found: none it holds by board key or by company and title, none the owner
- * deleted, none rejected by rapid triage, and each once. It returns the changes.
+ * deleted, none rejected or deferred by rapid triage, and each once. It returns the changes.
  */
 export function addFound(
   db: DrizzleDatabase,
@@ -195,7 +208,8 @@ export function addFound(
       if (
         dismissed.has(item.postingKey) ||
         index.holds(item) ||
-        screening.rejectedKeys.has(item.postingKey)
+        screening.rejectedKeys.has(item.postingKey) ||
+        screening.deferredKeys.has(item.postingKey)
       ) {
         continue;
       }
@@ -213,8 +227,8 @@ export function addFound(
 
 /**
  * Commits the found postings in parts under the budget of one commit, each
- * keyed by `key` and its number, so a run that repeats commits each part
- * once. It answers how many jobs it added.
+ * keyed by its sorted posting keys so retries after partial commits never
+ * skip remaining postings when chunk boundaries shift.
  */
 export function commitFound(
   organizationId: string,
@@ -223,33 +237,43 @@ export function commitFound(
   at: Date,
 ) {
   return Effect.gen(function* () {
-    const screening = yield* screenFound(organizationId, found, at);
-    const kept = found.filter((item) => !screening.rejectedKeys.has(item.postingKey));
+    const screening = yield* screenFound(organizationId, found, at, {
+      maxDurationMs: defaultScreenBudgetMs,
+      onBudgetExceeded: 'keep',
+    });
+    const kept = found.filter(
+      (item) =>
+        !screening.rejectedKeys.has(item.postingKey) &&
+        !screening.deferredKeys.has(item.postingKey),
+    );
     const parts = partsOf(
       kept,
       (item) => sizeOfJob(item) + sizeOfFit(screening.quickFits.get(item.postingKey)),
     );
-    const counts: Array<number> = [];
-    for (const [index, part] of parts.entries()) {
-      const last = index === parts.length - 1;
-      yield* commitAsSystem(organizationId, `${key}:${index}`, (tx) =>
+    let added = 0;
+    for (const part of parts) {
+      const partKey = partKeyOf(
+        key,
+        'add',
+        part.map((item) => item.postingKey),
+      );
+      let partAdded = 0;
+      yield* commitAsSystem(organizationId, partKey, (tx) =>
         Effect.gen(function* () {
           const changes = yield* addFound(tx, organizationId, part, at, screening);
-          counts.push(countAddedJobs(changes));
-          if (last) {
-            yield* saveScreenedBatch(tx, screening.screenedRows);
-          }
+          partAdded = countAddedJobs(changes);
           return changes;
         }),
       );
+      added += partAdded;
     }
-    if (parts.length === 0 && screening.screenedRows.length > 0) {
+    if (screening.screenedRows.length > 0) {
       const noChanges: Array<Change> = [];
       yield* commitAsSystem(organizationId, `${key}:screened`, (tx) =>
         saveScreenedBatch(tx, screening.screenedRows).pipe(Effect.as(noChanges)),
       );
     }
-    return counts.reduce((sum, count) => sum + count, 0);
+    return added;
   });
 }
 

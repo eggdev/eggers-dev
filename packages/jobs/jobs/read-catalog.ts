@@ -2,6 +2,7 @@ import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-
 import { boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { readCatalogJob, sourceLimits } from '@repo/jobs/contract/sources';
+import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
 import {
   addFound,
   commitSource,
@@ -13,7 +14,6 @@ import {
   sourceOf,
   suitsFor,
 } from '@repo/jobs/jobs/discovered';
-import { partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/pull-parts';
 import {
   dedupeActiveOpenings,
   refreshBoardIndex,
@@ -36,10 +36,11 @@ import { JobBoards } from '@repo/jobs/service/job-boards';
 import type { PostingHead } from '@repo/jobs/service/postings';
 import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import type { Job } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
-import { Cause, Effect } from 'effect';
+import { Cause, Clock, Effect } from 'effect';
 
 /**
  * The read of the board catalog. Each 10 minutes one run reads the next 50
@@ -56,6 +57,27 @@ import { Cause, Effect } from 'effect';
  */
 
 const day = 24 * 60 * 60 * 1000;
+const catalogBoardBudgetMs = 90_000;
+const catalogRunBudgetMs = 150_000;
+
+const nextCatalogTarget: Job<Record<string, never>, never> = {
+  name: readCatalogJob.name,
+  encode: (payload) => payload,
+  execute: () => Effect.void,
+};
+
+type BoardReadResult = {
+  readonly key: string;
+  readonly read: boolean;
+  readonly added: number;
+  readonly screened: number;
+  readonly incomplete: boolean;
+};
+
+type CatalogPart = {
+  readonly key: string;
+  readonly write: (tx: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>;
+};
 
 const directoryBoardUrls = new Set(
   bundledDirectoryBoards.map((entry) => boardUrlOf(entry.board).toLowerCase()),
@@ -93,8 +115,18 @@ function readBoard(
   item: CatalogBoard,
   preferences: PreferenceLists,
   key: string,
+  runDeadline: number,
 ) {
   return Effect.gen(function* () {
+    if ((yield* Clock.currentTimeMillis) >= runDeadline) {
+      return {
+        key: item.key,
+        read: false,
+        added: 0,
+        screened: 0,
+        incomplete: true,
+      } satisfies BoardReadResult;
+    }
     const db = yield* Database;
     const boards = yield* JobBoards;
     const onBoard = new Set<string>();
@@ -109,101 +141,124 @@ function readBoard(
       })
       .pipe(Effect.result);
     if (read._tag === 'Failure') {
-      return null;
+      return {
+        key: item.key,
+        read: false,
+        added: 0,
+        screened: 0,
+        incomplete: false,
+      } satisfies BoardReadResult;
     }
     const url = boardUrlOf(item.board);
     const found = read.success.map((posting) =>
       foundOfPosting('catalog', item.board, item.company, posting, url),
     );
-    const screening = yield* screenFound(organizationId, found, at);
+    const screening = yield* screenFound(organizationId, found, at, {
+      maxDurationMs: catalogBoardBudgetMs,
+      deadlineMs: runDeadline,
+      onBudgetExceeded: 'defer',
+    });
     const prefix = postingKeyOf(item.board, '');
     const recordSummary = directoryBoardUrls.has(url.toLowerCase());
-    const kept = found.filter((entry) => !screening.rejectedKeys.has(entry.postingKey));
+    const kept = found.filter(
+      (entry) =>
+        !screening.rejectedKeys.has(entry.postingKey) &&
+        !screening.deferredKeys.has(entry.postingKey),
+    );
     const gone = (yield* jobsWithKeyPrefix(db, organizationId, 'catalog', prefix)).filter(
       (job) => job.listed && !onBoard.has(job.postingKey),
     );
-    type CatalogWrite = (tx: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>;
-    const writes: Array<CatalogWrite> = [
+    const writes: Array<CatalogPart> = [
       ...partsOf(
         kept,
         (entry) => sizeOfJob(entry) + sizeOfFit(screening.quickFits.get(entry.postingKey)),
-      ).map(
-        (part): CatalogWrite =>
-          (tx) =>
-            addFound(tx, organizationId, part, at, screening),
-      ),
-      ...partsOf(gone, sizeOfJob).map(
-        (part): CatalogWrite =>
-          (tx) =>
-            Effect.gen(function* () {
-              const ids = new Set(part.map((job) => job.id));
-              const changes: Array<Change> = [];
-              for (const job of yield* jobsWithKeyPrefix(tx, organizationId, 'catalog', prefix)) {
-                if (ids.has(job.id) && job.listed && !onBoard.has(job.postingKey)) {
-                  changes.push(
-                    jobChange(yield* saveJob(tx, { ...job, listed: false, updatedAt: at })),
-                  );
-                }
-              }
-              return changes;
-            }),
-      ),
-    ];
-    if (writes.length === 0) {
-      writes.push(() => Effect.succeed([]));
-    }
-    const commitPart = (write: CatalogWrite, index: number) =>
-      Effect.gen(function* () {
-        const last = index === writes.length - 1;
-        let partAdded = 0;
-        yield* commitAsSystem(organizationId, `${key}:${index}`, (tx) =>
+      ).map((part) => ({
+        key: partKeyOf(
+          key,
+          'add',
+          part.map((entry) => entry.postingKey),
+        ),
+        write: (tx: DrizzleDatabase) => addFound(tx, organizationId, part, at, screening),
+      })),
+      ...partsOf(gone, sizeOfJob).map((part) => ({
+        key: partKeyOf(
+          key,
+          'gone',
+          part.map((job) => job.id),
+        ),
+        write: (tx: DrizzleDatabase) =>
           Effect.gen(function* () {
-            const written = [...(yield* write(tx))];
-            partAdded = countAddedJobs(written);
-            if (!last) {
-              return written;
-            }
-            yield* saveScreenedBatch(tx, screening.screenedRows);
-            if (recordSummary) {
-              const activeHeads = dedupeActiveOpenings(heads, at.getTime());
-              const summary = summarizeOpenings(
-                boardSummaryKeyOf(item.board),
-                url,
-                activeHeads,
-                at.toISOString(),
-                at.getTime(),
-              );
-              const savedSummary = yield* saveBoardSummary(
-                tx,
-                boardSummaryToRow(summary, organizationId),
-              );
-              if (savedSummary) {
-                yield* replaceBoardOpenings(tx, {
-                  organizationId,
-                  board: item.board,
-                  boardUrl: url,
-                  companyName: item.company,
-                  openings: activeHeads,
-                  checkedAt: at,
-                  now: at.getTime(),
-                });
-                written.push(boardSummaryChange(savedSummary));
-                const indexChange = yield* refreshBoardIndex(tx, organizationId, at);
-                if (indexChange) {
-                  written.push(indexChange);
-                }
+            const ids = new Set(part.map((job) => job.id));
+            const changes: Array<Change> = [];
+            for (const job of yield* jobsWithKeyPrefix(tx, organizationId, 'catalog', prefix)) {
+              if (ids.has(job.id) && job.listed && !onBoard.has(job.postingKey)) {
+                changes.push(
+                  jobChange(yield* saveJob(tx, { ...job, listed: false, updatedAt: at })),
+                );
               }
             }
-            return written;
+            return changes;
           }),
-        );
-        return partAdded;
-      });
+      })),
+    ];
     let added = 0;
-    for (const [index, write] of writes.entries()) {
-      added += yield* commitPart(write, index);
+    for (const part of writes) {
+      let partAdded = 0;
+      yield* commitAsSystem(organizationId, part.key, (tx) =>
+        Effect.gen(function* () {
+          const written = yield* part.write(tx);
+          partAdded = countAddedJobs(written);
+          return written;
+        }),
+      );
+      added += partAdded;
     }
-    return added;
+    if (screening.screenedRows.length > 0 || recordSummary) {
+      yield* commitAsSystem(organizationId, `${key}:done`, (tx) =>
+        Effect.gen(function* () {
+          const written: Array<Change> = [];
+          yield* saveScreenedBatch(tx, screening.screenedRows);
+          if (recordSummary) {
+            const activeHeads = dedupeActiveOpenings(heads, at.getTime());
+            const summary = summarizeOpenings(
+              boardSummaryKeyOf(item.board),
+              url,
+              activeHeads,
+              at.toISOString(),
+              at.getTime(),
+            );
+            const savedSummary = yield* saveBoardSummary(
+              tx,
+              boardSummaryToRow(summary, organizationId),
+            );
+            if (savedSummary) {
+              yield* replaceBoardOpenings(tx, {
+                organizationId,
+                board: item.board,
+                boardUrl: url,
+                companyName: item.company,
+                openings: activeHeads,
+                checkedAt: at,
+                now: at.getTime(),
+              });
+              written.push(boardSummaryChange(savedSummary));
+              const indexChange = yield* refreshBoardIndex(tx, organizationId, at);
+              if (indexChange) {
+                written.push(indexChange);
+              }
+            }
+          }
+          return written;
+        }),
+      );
+    }
+    return {
+      key: item.key,
+      read: true,
+      added,
+      screened: screening.screenedRows.length,
+      incomplete: screening.deferredKeys.size > 0,
+    } satisfies BoardReadResult;
   });
 }
 
@@ -245,25 +300,50 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
     const boards = (yield* Catalog).filter(
       (item) => !watched.has(boardUrlOf(item.board).toLowerCase()),
     );
+    const runDeadline = at.getTime() + catalogRunBudgetMs;
     const cursor = fresh ? '' : source.cursor;
     const batch = nextBatch(boards, cursor);
     const results = yield* politely(batch, (item) =>
-      readBoard(organizationId, item, preferences, `jobs/catalog:${run}:${item.key}`),
+      readBoard(organizationId, item, preferences, `jobs/catalog:${run}:${item.key}`, runDeadline),
     );
-    const read = results.filter((count) => count !== null);
-    const added = read.reduce((sum, count) => sum + count, 0);
-    const last = batch.at(-1);
-    const done = !last || boards.every((item) => item.key <= last.key);
+    const byKey = new Map(results.map((result) => [result.key, result]));
+    const readCount = results.filter((result) => result.read).length;
+    const attemptedCount = results.filter((result) => result.read || !result.incomplete).length;
+    const added = results.reduce((sum, result) => sum + result.added, 0);
+    const firstIncomplete = batch.findIndex((item) => byKey.get(item.key)?.incomplete === true);
+    const completedPrefix = firstIncomplete === -1 ? batch.length : firstIncomplete;
+    const lastCompleted = completedPrefix > 0 ? batch[completedPrefix - 1] : undefined;
+    let nextCursor = cursor;
+    if (firstIncomplete === -1) {
+      nextCursor =
+        !lastCompleted || boards.every((item) => item.key <= lastCompleted.key)
+          ? doneCursor
+          : lastCompleted.key;
+    } else {
+      nextCursor = lastCompleted?.key ?? cursor;
+    }
+    const hasProgress =
+      firstIncomplete !== -1 &&
+      (results.some((result) => result.screened > 0 || result.added > 0) || firstIncomplete > 0);
     yield* commitSource(organizationId, 'catalog', `jobs/catalog:${run}:state`, (row) => ({
       ...row,
-      cursor: done ? doneCursor : (last?.key ?? ''),
+      cursor: nextCursor,
       cycleStartedAt: fresh ? at : row.cycleStartedAt,
-      progress: (fresh ? 0 : row.progress) + batch.length,
+      progress: (fresh ? 0 : row.progress) + completedPrefix,
       total: boards.length,
       lastReadAt: at,
-      // A dead board is common in a catalog; only a run that read no board at all is a problem.
-      problem: batch.length > 0 && read.length === 0 ? 'no-answer' : '',
+      // A dead board is common in a catalog; only a run that read no attempted board is a problem.
+      problem: attemptedCount > 0 && readCount === 0 ? 'no-answer' : '',
     }));
+    if (hasProgress) {
+      const outbox = yield* Outbox;
+      yield* outbox.enqueue(
+        yield* Database,
+        nextCatalogTarget,
+        {},
+        { id: `jobs/catalog-more:${organizationId}:${run}`, organizationId, delay: '1 minute' },
+      );
+    }
     if (added > 0) {
       yield* rateFound(organizationId, at, `catalog:${run}`);
     }
