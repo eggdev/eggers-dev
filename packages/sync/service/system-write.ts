@@ -1,4 +1,4 @@
-import { findTransactionChanges } from '@repo/sync/repo/events';
+import { findRecordCommit, findTransactionChanges } from '@repo/sync/repo/events';
 import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
@@ -23,5 +23,12 @@ export function commitAsSystem<E, R>(
 export function findSystemCommit(organizationId: string, key: string) {
   return Database.pipe(
     Effect.flatMap((db) => findTransactionChanges(db, organizationId, `system:${key}`)),
+  );
+}
+
+/** Reads the latest live record data and transaction ID that wrote it, surviving log trims. */
+export function findRecordWriter(organizationId: string, model: string, recordId: string) {
+  return Database.pipe(
+    Effect.flatMap((db) => findRecordCommit(db, organizationId, model, recordId)),
   );
 }

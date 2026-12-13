@@ -18,7 +18,11 @@ import {
 import { findJob, jobChange, saveJob } from '@repo/jobs/repo/jobs';
 import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
-import { commitAsSystem, findSystemCommit } from '@repo/sync/service/system-write';
+import {
+  commitAsSystem,
+  findRecordWriter,
+  findSystemCommit,
+} from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
 
@@ -170,24 +174,44 @@ export function claimAutoRating(
   });
 }
 
-/** Max lag between `saveFit` and `outbox.enqueue` inside a pre-upgrade `rateJobServer` transaction. */
-const legacyManualLagMs = 5000;
+function isSystemRatingFit(
+  writer:
+    | {
+        readonly transactionId: string | undefined;
+        readonly data: Readonly<Record<string, unknown>> | null;
+      }
+    | undefined,
+  currentFit: FitRow,
+): boolean {
+  if (!writer?.transactionId?.startsWith('system:')) {
+    return false;
+  }
+  const raw = writer.data?.requestedAt;
+  return typeof raw === 'string' && Date.parse(raw) === currentFit.requestedAt.getTime();
+}
 
-function legacyManualOwnership(
+function resolveLegacyManualFit(
+  organizationId: string,
+  jobId: string,
   currentFit: FitRow | undefined,
   jobCreatedAt: Date | undefined,
-): { readonly active: boolean; readonly expectedRequestedAt: number | undefined } | undefined {
-  if (!currentFit || jobCreatedAt === undefined) {
-    return undefined;
-  }
-  const lag = jobCreatedAt.getTime() - currentFit.requestedAt.getTime();
-  if (currentFit.state === 'rating' && lag >= 0 && lag <= legacyManualLagMs) {
+) {
+  return Effect.gen(function* () {
+    if (!currentFit || jobCreatedAt === undefined) {
+      return;
+    }
+    if (jobCreatedAt.getTime() < currentFit.requestedAt.getTime()) {
+      return { active: false, expectedRequestedAt: undefined };
+    }
+    if (currentFit.state !== 'rating') {
+      return;
+    }
+    const writer = yield* findRecordWriter(organizationId, fitRecord.name, jobId);
+    if (isSystemRatingFit(writer, currentFit)) {
+      return;
+    }
     return { active: true, expectedRequestedAt: currentFit.requestedAt.getTime() };
-  }
-  if (lag < 0) {
-    return { active: false, expectedRequestedAt: undefined };
-  }
-  return undefined;
+  });
 }
 
 /** Resolves request ownership using committed start/end history without adopting foreign rows. */
@@ -221,7 +245,7 @@ export function resolveRequestedFit(
       return { active: ownsCurrent, expectedRequestedAt: ownStartedAt };
     }
     if (asked) {
-      const legacy = legacyManualOwnership(currentFit, jobCreatedAt);
+      const legacy = yield* resolveLegacyManualFit(organizationId, jobId, currentFit, jobCreatedAt);
       if (legacy) {
         return legacy;
       }
