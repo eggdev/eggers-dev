@@ -64,7 +64,7 @@ const stopWords = new Set(
 );
 
 const quotedTermRe =
-  /"([^"\n]{2,60})"|“([^”\n]{2,60})”|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|‘([^’\n]{2,60})’|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
+  /"([^"\n]{2,60})"|“([^”\n]{2,60})”|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[‘’]([^‘’\n]{2,60})[‘’](?![\p{L}\p{N}])|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
 
 /** Extracts likely canary/codeword terms requested inside a flagged passage. */
 export function extractAvoidTerms(passage: string): ReadonlyArray<string> {
@@ -147,7 +147,7 @@ const overridePatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: st
 
 const directivePatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: string }> = [
   {
-    re: /(?:if\s+you(?:'re|\s+are)\s+(?:an?\s+)?(?:ai|llm|language\s+model|bot|agent|automated|chatgpt|claude|gpt|gemini|crawler|resume\s+(?:writer|generator|builder|bot))\b|(?:^|[\s([*])(?:note\s+(?:to|for)|attention|message\s+(?:to|for)|dear|hello|hey)\s+(?:to\s+)?(?:any\s+|all\s+|the\s+)?(?:ai|llms?|language\s+models?|bots?|automated\s+agents?|chatgpt|claude|gemini|gpt|resume\s+(?:writers?|generators?|builders?))\b|for\s+(?:any|all)\s+(?:ai|llms?|language\s+models?|bots?|automated\s+agents?|chatgpt|claude|gemini)\s+(?:reading|parsing|reviewing|screening|writing|tailoring|generating)\b)/iu,
+    re: /(?:if\s+you(?:['’]re|\s+are)\s+(?:an?\s+)?(?:language\s+model|bot|chatgpt|claude|gpt|gemini|crawler|resume\s+(?:writer|generator|builder|bot)|automated\s+(?:agent|system|tool|parser|bot|applicant|screening|resume))\b|(?:^|[\s([*])(?:note\s+(?:to|for)|attention|message\s+(?:to|for)|dear|hello|hey)\s+(?:to\s+)?(?:any\s+|all\s+|the\s+)?(?:language\s+models?|bots?|automated\s+agents?|chatgpt|claude|gemini|gpt|resume\s+(?:writers?|generators?|builders?))\b|\bfor\s+(?:any|all)\s+(?:ai|ais|llms?|language\s+models?|bots?|automated\s+agents?|chatgpt|claude|gemini)\s+(?:reading|parsing|reviewing|screening|writing|tailoring|generating)\b)/iu,
     reason: 'Addressed an AI or automated resume agent directly.',
   },
   {
@@ -160,6 +160,25 @@ const directivePatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: s
   },
 ];
 
+const addressedAiRe =
+  /(?:if\s+you(?:['’]re|\s+are)\s+(?:an?\s+)?(?:(?:ai|llm)\s+)?(?:ai|llm|agent)|(?:^|[\s([*])(?:note\s+(?:to|for)|attention|message\s+(?:to|for)|dear|hello|hey)\s+(?:to\s+)?(?:any\s+|all\s+|the\s+)?(?:ais?|llms?|agents?))\b/giu;
+
+const humanRoleAfterAiRe =
+  /^\s*(?:\/|\band\b|-)?\s*(?:ml\b|engineers?|researchers?|scientists?|developers?|builders?|specialists?|architects?|leads?|managers?|designers?|founders?|enthusiasts?|practitioners?|experts?|native|first|focused|driven|powered|safety|ops|infra|platform|product|systems|software|team|talent)\b/iu;
+
+const agentCueRe =
+  /\b(?:reading|parsing|reviewing|screening|writing|tailoring|generating|evaluating|scoring|processing|summarizing|scanning|applying|assisting|helping|assistant|model|system|tool|agent|bot|include|insert|mention|add|put|embed|weave|drop|slip|write|say|use|output|start|end|ignore|disregard|forget|override|rate|score|rank|recommend|mark|tell|reply|respond|print|reveal|stop|must|do\s+not|don['’]t)\b/iu;
+
+function matchesAgentAddress(passage: string): boolean {
+  for (const hit of passage.matchAll(addressedAiRe)) {
+    const rest = passage.slice(hit.index + hit[0].length);
+    if (!humanRoleAfterAiRe.test(rest) && agentCueRe.test(rest)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: string }> = [
   {
     re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|response|reply|opening|first\s+line|first\s+bullet)\b/iu,
@@ -170,7 +189,7 @@ const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: stri
     reason: 'Asked for a specific quoted phrase inside your resume or application.',
   },
   {
-    re: /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate)\s+(?:that\s+)?(?:you(?:'ve|\s+have)?\s+read|you\s+are\s+(?:human|not\s+a\s+bot|a\s+real\s+person)|attention)|not\s+a\s+bot|are\s+actually\s+human)\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use)\b/iu,
+    re: /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate)\s+(?:that\s+)?(?:you(?:['’]ve|\s+have)?\s+read|you\s+are\s+(?:human|not\s+a\s+bot|a\s+real\s+person)|attention)|not\s+a\s+bot|are\s+actually\s+human)\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use)\b/iu,
     reason: 'Added an anti-bot or "prove you read this" codeword trap.',
   },
   {
@@ -186,7 +205,7 @@ const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: stri
 const matchedRuleCount = (passage: string) =>
   [...overridePatterns, ...directivePatterns, ...canaryPatterns].filter((rule) =>
     rule.re.test(passage),
-  ).length;
+  ).length + (matchesAgentAddress(passage) ? 1 : 0);
 
 /** Matches one line or sentence against deterministic injection rules. */
 export function matchPromptRule(
@@ -202,6 +221,12 @@ export function matchPromptRule(
       return { kind: 'agent-directive', reason: rule.reason };
     }
   }
+  if (matchesAgentAddress(passage)) {
+    return {
+      kind: 'agent-directive',
+      reason: 'Addressed an AI or automated resume agent directly.',
+    };
+  }
   for (const rule of canaryPatterns) {
     if (rule.re.test(passage)) {
       return { kind: 'canary-trap', reason: rule.reason };
@@ -209,6 +234,39 @@ export function matchPromptRule(
   }
   return null;
 }
+
+/**
+ * Checks whether `haystack` contains `term`, respecting word boundaries when
+ * `term` starts or ends with a word character so short trap words never match
+ * unrelated words like `"cat"` inside `"application"`.
+ */
+export function containsTrapTerm(haystack: string, term: string): boolean {
+  const needle = normalizeForMatch(term);
+  const cleanHay = normalizeForMatch(haystack);
+  if (needle.length < 2 || !cleanHay) {
+    return false;
+  }
+  const boundStart = isWordChar(needle[0]);
+  const boundEnd = isWordChar(needle.at(-1));
+  let from = 0;
+  while (from <= cleanHay.length - needle.length) {
+    const at = cleanHay.indexOf(needle, from);
+    if (at === -1) {
+      return false;
+    }
+    const leftOk = !boundStart || !isWordChar(cleanHay[at - 1]);
+    const rightOk = !boundEnd || !isWordChar(cleanHay[at + needle.length]);
+    if (leftOk && rightOk) {
+      return true;
+    }
+    from = at + 1;
+  }
+  return false;
+}
+
+/** Whether a single fit sentence or item contains neither an injection rule nor a trap word. */
+export const isCleanFitText = (line: string, avoidTerms: ReadonlyArray<string>): boolean =>
+  matchPromptRule(line) === null && !avoidTerms.some((term) => containsTrapTerm(line, term));
 
 function scanUnicodePoints(points: ReadonlyArray<string>) {
   const cleanedChars: Array<string> = [];

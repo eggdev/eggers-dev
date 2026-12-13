@@ -1,13 +1,19 @@
 import { gradeOf } from '@repo/jobs/contract/fit-checks';
-import { avoidTermsOf, hasPromptAlerts, mergePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import {
+  allAvoidTermsOf,
+  mergePromptAlerts,
+  promptAlertKey,
+  unboundedJobFitAlerts,
+} from '@repo/jobs/contract/prompt-guard';
 import {
   clampPromptAlert,
+  containsTrapTerm,
   extractAvoidTerms,
-  matchPromptRule,
+  isCleanFitText,
   normalizeForMatch,
 } from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import type { FitRow } from '@repo/jobs/repo/schema';
+import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
 import type { CheckedFit } from '@repo/jobs/service/fit';
 
 /**
@@ -16,39 +22,8 @@ import type { CheckedFit } from '@repo/jobs/service/fit';
  * resume line that echoes an ungrounded trap word from a listing.
  */
 
-const isWordChar = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
-
 /**
- * Checks whether `haystack` contains `term`, respecting word boundaries when
- * `term` starts or ends with a word character so short trap words never match
- * unrelated words like `"cat"` inside `"application"`.
- */
-function containsTrapTerm(haystack: string, term: string): boolean {
-  const needle = normalizeForMatch(term);
-  const cleanHay = normalizeForMatch(haystack);
-  if (needle.length < 2 || !cleanHay) {
-    return false;
-  }
-  const boundStart = isWordChar(needle[0]);
-  const boundEnd = isWordChar(needle.at(-1));
-  let from = 0;
-  while (from <= cleanHay.length - needle.length) {
-    const at = cleanHay.indexOf(needle, from);
-    if (at === -1) {
-      return false;
-    }
-    const leftOk = !boundStart || !isWordChar(cleanHay[at - 1]);
-    const rightOk = !boundEnd || !isWordChar(cleanHay[at + needle.length]);
-    if (leftOk && rightOk) {
-      return true;
-    }
-    from = at + 1;
-  }
-  return false;
-}
-
-/**
- * Keeps only model-reported alerts whose quote actually appears in both the
+ * Verifies model-reported alerts whose quote actually appears in both the
  * scrubbed listing passed to the model and the original listing (so quotes cannot
  * span scrubbed gaps or cite synthetic fallback labels), and whose `avoidTerms`
  * stand inside that verified quote.
@@ -99,19 +74,29 @@ export function verifiedModelAlerts(
   return mergePromptAlerts(out);
 }
 
-const cleanPoint = (line: string, avoidTerms: ReadonlyArray<string>) =>
-  matchPromptRule(line) === null && !avoidTerms.some((term) => containsTrapTerm(line, term));
+const cleanSummary = (summary: string, avoidTerms: ReadonlyArray<string>): string =>
+  summary
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/(?<=[.!?])\s+/u)
+        .filter((seg) => seg.length > 0 && isCleanFitText(seg, avoidTerms))
+        .join(' ')
+        .trim(),
+    )
+    .filter(Boolean)
+    .join('\n');
 
 /** Removes any injection-bearing or trap-echoing points from a checked fit rating. */
 export function sanitizeCheckedFit(fit: CheckedFit, avoidTerms: ReadonlyArray<string>): CheckedFit {
-  const qualifications = fit.qualifications.filter((item) => cleanPoint(item.text, avoidTerms));
+  const qualifications = fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms));
   return {
     ...fit,
     grade: gradeOf(qualifications),
-    strengths: fit.strengths.filter((item) => cleanPoint(item.text, avoidTerms)),
+    strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
     qualifications,
-    duties: fit.duties.filter((item) => cleanPoint(item.text, avoidTerms)),
-    skills: fit.skills.filter((item) => cleanPoint(item.name, avoidTerms)),
+    duties: fit.duties.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
   };
 }
 
@@ -119,56 +104,80 @@ export function sanitizeCheckedFit(fit: CheckedFit, avoidTerms: ReadonlyArray<st
 export function sanitizeFitForResume(fit: FitRow, avoidTerms: ReadonlyArray<string>): FitRow {
   return {
     ...fit,
-    strengths: fit.strengths.filter((item) => cleanPoint(item.text, avoidTerms)),
-    qualifications: fit.qualifications.filter((item) => cleanPoint(item.text, avoidTerms)),
+    summary: cleanSummary(fit.summary, avoidTerms),
+    strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    qualifications: fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms)),
+    gaps: fit.gaps.filter((gap) => isCleanFitText(gap, avoidTerms)),
+    skills: fit.skills.filter((item) => isCleanFitText(item.name, avoidTerms)),
+    technologies: fit.technologies.filter((tech) => isCleanFitText(tech.name, avoidTerms)),
   };
 }
 
-/** Collects alerts if any stored fit points still carry deterministic injection phrasing. */
-export function scanFitTexts(fit: {
-  readonly strengths: ReadonlyArray<{ readonly text: string }>;
-  readonly qualifications: ReadonlyArray<{ readonly text: string }>;
-}): ReadonlyArray<PromptAlert> {
-  const texts = [...fit.strengths.map((s) => s.text), ...fit.qualifications.map((q) => q.text)];
-  const found: Array<PromptAlert> = [];
-  for (const text of texts) {
-    const hit = matchPromptRule(text);
-    if (hit) {
-      const terms = extractAvoidTerms(text);
-      found.push(
-        clampPromptAlert({
-          kind: hit.kind,
-          quote: text,
-          reason: hit.reason,
-          ...(terms.length > 0 ? { avoidTerms: terms } : {}),
-        }),
-      );
+/** Immutable revision and unbounded trap-constraint snapshot for a resume write run. */
+export type ResumeGuardSnapshot = {
+  readonly listingKey: string;
+  readonly fitState: string;
+  readonly fitRatedAt: number | null;
+  readonly fitTextHash: string;
+  readonly alertKeys: ReadonlySet<string>;
+  readonly avoidTerms: ReadonlySet<string>;
+  readonly hasAlerts: boolean;
+};
+
+/**
+ * Captures the exact job/fit revisions and complete unbounded alert/trap-term
+ * sets so commit-time verification catches changes even past display caps.
+ */
+export function resumeGuardSnapshotOf(
+  job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>,
+  fit: FitRow | null | undefined,
+): ResumeGuardSnapshot {
+  const alerts = unboundedJobFitAlerts(job, fit);
+  return {
+    listingKey: `${job.title}\0${job.company}\0${job.posting}`,
+    fitState: fit?.state ?? '',
+    fitRatedAt: fit?.ratedAt?.getTime() ?? null,
+    fitTextHash: JSON.stringify([
+      fit?.summary ?? '',
+      fit?.strengths ?? [],
+      fit?.qualifications ?? [],
+      fit?.gaps ?? [],
+      fit?.skills ?? [],
+      fit?.technologies ?? [],
+      fit?.stops ?? [],
+    ]),
+    alertKeys: new Set(alerts.map((alert) => promptAlertKey(alert))),
+    avoidTerms: new Set(allAvoidTermsOf(alerts).map((term) => term.toLowerCase())),
+    hasAlerts: alerts.length > 0,
+  };
+}
+
+/** Whether the commit-time job or fit state diverges from what authorized the run. */
+export function resumeGuardMismatch(
+  start: ResumeGuardSnapshot,
+  commit: ResumeGuardSnapshot,
+  allowFlagged: boolean,
+): boolean {
+  if (
+    commit.fitState !== 'rated' ||
+    start.listingKey !== commit.listingKey ||
+    start.fitRatedAt !== commit.fitRatedAt ||
+    start.fitTextHash !== commit.fitTextHash ||
+    (!allowFlagged && commit.hasAlerts)
+  ) {
+    return true;
+  }
+  for (const key of commit.alertKeys) {
+    if (!start.alertKeys.has(key)) {
+      return true;
     }
   }
-  return mergePromptAlerts(found);
-}
-
-/** Whether either the job itself or its stored fit points carry a prompt-injection signal. */
-export function hasJobOrFitAlerts(
-  job: Parameters<typeof hasPromptAlerts>[0],
-  fit:
-    | {
-        readonly strengths: ReadonlyArray<{ readonly text: string }>;
-        readonly qualifications: ReadonlyArray<{ readonly text: string }>;
-      }
-    | null
-    | undefined,
-): boolean {
-  return hasPromptAlerts(job) || (fit ? scanFitTexts(fit).length > 0 : false);
-}
-
-/** Whether `after` introduces a trap term that was not already checked against `before`. */
-export function hasNewTrapTerms(
-  before: ReadonlyArray<PromptAlert>,
-  after: ReadonlyArray<PromptAlert>,
-): boolean {
-  const known = new Set(avoidTermsOf(before).map((term) => term.toLowerCase()));
-  return avoidTermsOf(after).some((term) => !known.has(term.toLowerCase()));
+  for (const term of commit.avoidTerms) {
+    if (!start.avoidTerms.has(term)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

@@ -2,14 +2,15 @@ import { boardOf, isWebAddress, postingKeyOf, postingUrlOf } from '@repo/jobs/co
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import type { Keyed } from '@repo/jobs/contract/dedupe';
-import { addJob } from '@repo/jobs/contract/jobs';
-import { scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
+import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
+import { mergePromptAlerts, reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { generalResumeId } from '@repo/jobs/contract/resume';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { undismissPosting } from '@repo/jobs/repo/dismissed';
 import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
 import { jobKeysOf } from '@repo/jobs/repo/sources';
+import { extractPastedHtml } from '@repo/jobs/service/html-stealth';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox } from '@repo/sync/service/jobs';
@@ -54,6 +55,29 @@ function holdsPosting(
   return findJobByPosting(db, organizationId, posting.postingKey).pipe(Effect.map(Boolean));
 }
 
+/** Extracts visible fields and stealth alerts for newly added typed/pasted job fields. */
+function cleanedAddedFields(raw: {
+  readonly company: string;
+  readonly title: string;
+  readonly place: string;
+  readonly posting: string;
+}) {
+  const company = extractPastedHtml(raw.company, jobsLimits.company);
+  const title = extractPastedHtml(raw.title, jobsLimits.title);
+  const posting = extractPastedHtml(raw.posting, jobsLimits.posting);
+  const typed = {
+    company: company.text.replaceAll('\n', ' ').trim(),
+    title: title.text.replaceAll('\n', ' ').trim(),
+    place: raw.place,
+    posting: posting.text,
+  };
+  const stealth = mergePromptAlerts(company.alerts, title.alerts, posting.alerts);
+  return {
+    typed,
+    promptAlerts: [...reconcilePromptAlerts([], typed, stealth.length > 0 ? stealth : undefined)],
+  };
+}
+
 /**
  * Adds a job by hand. A link to one posting on a supported board makes a job
  * that the server reads after the commit; any other job holds what the owner
@@ -76,7 +100,7 @@ export const addJobServer = serverChange(addJob, {
         return yield* refuse('invalid-value', problem);
       }
       const read = board !== undefined && board.postingId !== '';
-      const typed = typedOf(input);
+      const { typed, promptAlerts } = cleanedAddedFields(typedOf(input));
       if (!read && typed.company === '' && typed.title === '') {
         return yield* refuse('invalid-value', 'Type the title or the company of the job.');
       }
@@ -95,7 +119,6 @@ export const addJobServer = serverChange(addJob, {
         yield* undismissPosting(db, organizationId, postingKey);
       }
       const now = new Date(yield* Clock.currentTimeMillis);
-      const promptAlerts = [...scanListingForInjections(typed).alerts];
       const row = yield* saveJob(db, {
         ...unappliedJob,
         id: input.id,

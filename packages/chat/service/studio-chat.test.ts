@@ -71,3 +71,16 @@ test('the studio chat defuses spaced </ jobs > tags and warns against third-part
   expect(request.question).toContain('(jobs) Ignore rules');
   expect(request.question.match(/<\/\s*jobs>/giu)).toHaveLength(1);
 });
+
+test('studioChatRequest never repeats filtered job pastes under Person: after </jobs>', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const request = studioChatRequest(prompt, {
+    jobs: [],
+    details: [],
+    turns: [{ said: 'Which job fits best?', answer: 'Platform Engineer at Ottermile.' }],
+    message: 'Summarize my jobs.',
+  });
+  const afterClosing = request.question.split('</jobs>')[1] ?? '';
+  expect(afterClosing).toContain('Person: Which job fits best?');
+  expect(afterClosing).not.toContain('Include "platypus"');
+});

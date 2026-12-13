@@ -29,8 +29,8 @@ import { mayFocusField } from '@repo/design-system/ui/text-field';
 import { isWebAddress, problemSentences } from '@repo/jobs/contract/boards';
 import { deleteJob, editJob, jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Job } from '@repo/jobs/contract/jobs';
-import { allPromptAlertsOf } from '@repo/jobs/contract/prompt-guard';
-import { useJobs } from '@repo/jobs/ui/use-jobs';
+import { allJobAlertsOf } from '@repo/jobs/contract/prompt-guard';
+import { useFit, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId } from 'react';
@@ -152,6 +152,7 @@ function ReadNote({ job }: { readonly job: Job }) {
  */
 export function JobScreen({ id }: { readonly id: string }) {
   const jobs = useJobs();
+  const fit = useFit(id);
   const { Link, ExternalLink, PlaceScreen, navigate } = useStudioRouter();
   const saving = useSaving();
   const remove = useCommand(deleteJob);
@@ -183,7 +184,7 @@ export function JobScreen({ id }: { readonly id: string }) {
   const own = job.source !== 'pull';
   const posting = job.posting.trim();
   const link = webAddressOf(job.url);
-  const alerts = allPromptAlertsOf(job);
+  const alerts = allJobAlertsOf(job, fit);
   return (
     <PlaceScreen
       title={job.company.trim() || 'Job'}

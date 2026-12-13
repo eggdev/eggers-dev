@@ -22,7 +22,7 @@ import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
 import { followUpDue } from '@repo/jobs/contract/application-summary';
-import { hasPromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { useRef, useState } from 'react';
@@ -173,7 +173,7 @@ export function JobsScreen({
   const companies = useCompanies();
   const { Link, PlaceScreen } = useStudioRouter();
   const filter = filterOf(stageId);
-  const counts = countsOf(jobs);
+  const counts = countsOf(jobs, fits);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -191,10 +191,12 @@ export function JobsScreen({
     field.current?.focus();
   };
   const words = searchWords(applied);
-  const shown = shownJobs(jobs, filter, words);
+  const shown = shownJobs(jobs, filter, words, fits);
   const failed = companies.filter((company) => company.lastProblem !== '').length;
   const due = jobs.filter((job) => followUpDue(job, now)).length;
-  const flaggedOpen = jobs.filter((job) => job.stage !== 'Closed' && hasPromptAlerts(job)).length;
+  const flaggedOpen = jobs.filter(
+    (job) => job.stage !== 'Closed' && hasJobAlerts(job, fits.get(job.id)),
+  ).length;
   const visibleFilters = jobFilters.filter(
     (item) => !item.flagged || (counts[item.id] ?? 0) > 0 || filter.id === item.id,
   );

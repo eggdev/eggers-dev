@@ -9,13 +9,14 @@ import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { fitProblemOf } from '@repo/jobs/contract/problems';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import {
+  allAvoidTermsOf,
   allPromptAlertsOf,
-  avoidTermsOf,
   mergePromptAlerts,
   scrubListingWithAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import { commitJobAlerts, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import {
   findFit,
@@ -159,6 +160,7 @@ function writeFit(
   key: string,
   outcome: Outcome,
   alerts: ReadonlyArray<PromptAlert> = [],
+  expectedListing?: ListingSnapshot,
 ) {
   return commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
@@ -166,7 +168,12 @@ function writeFit(
       if (!currentJob) {
         return [];
       }
-      const { job: savedJob, changes: jobChanges } = yield* syncJobAlerts(tx, currentJob, alerts);
+      const { job: savedJob, changes: jobChanges } = yield* syncJobAlerts(
+        tx,
+        currentJob,
+        alerts,
+        expectedListing,
+      );
       const at = yield* now;
       const base =
         (yield* findFit(tx, organizationId, jobId)) ?? blankFit(organizationId, jobId, at);
@@ -217,6 +224,11 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
     const preAlerts = allPromptAlertsOf(job);
+    const expectedListing: ListingSnapshot = {
+      title: job.title,
+      company: job.company,
+      posting: job.posting,
+    };
     const scrubbed = scrubListingWithAlerts(job, preAlerts);
     const scrubbedJob = {
       ...job,
@@ -231,29 +243,44 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
         jobId,
         `${key}:end`,
         { state: 'stopped', stops, bankVersion },
-        preAlerts,
+        [],
+        expectedListing,
       );
       return;
     }
     const prompt = bankPromptOf(bank, preferences);
     let problem: Exclude<FitProblem, ''> | undefined;
-    if (!model.connected) {
-      problem = 'not-connected';
-    } else if (prompt.factIdOf.size === 0) {
-      problem = 'empty-bank';
-    } else if (job.posting.trim() === '') {
+    if (job.posting.trim() === '') {
       problem = 'no-posting';
     } else if (scrubbedJob.posting.trim() === '') {
       problem = 'refused';
+    } else if (!model.connected) {
+      problem = 'not-connected';
+    } else if (prompt.factIdOf.size === 0) {
+      problem = 'empty-bank';
     }
     if (problem) {
-      yield* asked
-        ? writeFit(organizationId, jobId, `${key}:end`, { state: 'failed', problem }, preAlerts)
-        : commitJobAlerts(organizationId, jobId, preAlerts, `${key}:alerts`);
+      yield* asked || problem === 'refused'
+        ? writeFit(
+            organizationId,
+            jobId,
+            `${key}:end`,
+            { state: 'failed', problem },
+            [],
+            expectedListing,
+          )
+        : commitJobAlerts(organizationId, jobId, [], `${key}:alerts`, expectedListing);
       return;
     }
     if (!asked) {
-      yield* writeFit(organizationId, jobId, `${key}:start`, { state: 'rating' }, preAlerts);
+      yield* writeFit(
+        organizationId,
+        jobId,
+        `${key}:start`,
+        { state: 'rating' },
+        [],
+        expectedListing,
+      );
     }
     const texts = postingTextsOf(scrubbedJob);
     const technologies = technologyMatchOf(findTechnologies(texts), bank);
@@ -292,11 +319,11 @@ function rateOne(organizationId: string, jobId: string, asked: boolean, key: str
                 fullMatchOf(technologies, answer.success.output.technologies ?? [], texts, bank),
                 { sections, texts, level: studio.level, gaps: studio.gaps },
               ),
-              avoidTermsOf(combinedAlerts),
+              allAvoidTermsOf(combinedAlerts),
             ),
             bankVersion,
           };
-    yield* writeFit(organizationId, jobId, `${key}:end`, outcome, combinedAlerts);
+    yield* writeFit(organizationId, jobId, `${key}:end`, outcome, modelAlerts, expectedListing);
   });
 }
 

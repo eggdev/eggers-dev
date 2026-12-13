@@ -21,6 +21,7 @@ import { companyNotesOf } from '@repo/jobs/contract/company-rules';
 import { rateJob } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { useFit, useJobs, useModelConnected } from '@repo/jobs/ui/use-jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { usePendingCommand, useRecords } from '@repo/sync/ui/sync-provider';
@@ -295,17 +296,23 @@ function fitStateOf(inputs: FitInputs, bankLink: ReactNode): ReactNode {
       />
     );
   }
+  const refused = fit?.state === 'failed' && fit.problem === 'refused' && hasJobAlerts(job, fit);
   const blocked = blockedState(inputs, bankLink);
-  if (blocked !== null) {
+  if (blocked !== null && !refused) {
     return blocked;
   }
   if (fit?.state === 'failed') {
+    let body = fit.problem === '' ? undefined : fitProblemText(fit.problem, inputs.budgetUsedUp);
+    if (refused) {
+      body =
+        'This posting left no usable duties after stripping prompt-injection instructions, so the studio refused to rate it.';
+    }
     return (
       <FitBox
         title="The studio could not rate this job."
-        body={fit.problem === '' ? undefined : fitProblemText(fit.problem, inputs.budgetUsedUp)}
+        body={body}
         tone="danger"
-        action={<RateButton job={job} label="Rate again" />}
+        action={blocked === null ? <RateButton job={job} label="Rate again" /> : undefined}
       />
     );
   }

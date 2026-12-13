@@ -12,6 +12,8 @@ export type ChatMessage = {
   readonly id: number;
   readonly from: 'you' | 'app';
   readonly text: string;
+  /** True when the message entered a third-party job listing (never replayed as owner words). */
+  readonly isJobEntry?: boolean;
   /** What the reply did or found, one line each, such as each fact that it added. */
   readonly points?: ReadonlyArray<string>;
   /** `waiting` while the reply is on its way. `failed` when it says why none came. */

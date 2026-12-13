@@ -6,7 +6,7 @@ import { useBudgetUsedUp } from '@features/studio/components/studio-source';
 import { useBank, useBankVersion, useCredentials, useTechnologies } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
-import { hasPromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { resumeRecord, writeResume } from '@repo/jobs/contract/resume';
 import type { Resume } from '@repo/jobs/contract/resume';
 import { useFit, useJobs, useModelConnected, useResume } from '@repo/jobs/ui/use-jobs';
@@ -83,7 +83,7 @@ export function ResumeScreen({ id }: { readonly id: string }) {
   const write = usePendingCommand(writeResume);
   const rated = fit?.state === 'rated';
   const job = jobs.find((item) => item.id === id);
-  const flagged = job ? hasPromptAlerts(job) : false;
+  const flagged = job ? hasJobAlerts(job, fit) : false;
   let buttonLabel = 'Write resume';
   if (flagged) {
     buttonLabel = resume ? 'Write resume around it again' : 'Write resume around it';

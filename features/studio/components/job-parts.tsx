@@ -18,7 +18,7 @@ import type { Stage } from '@repo/jobs/contract/applications';
 import { problemSentences } from '@repo/jobs/contract/boards';
 import { setStage } from '@repo/jobs/contract/jobs';
 import type { Fit, Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
-import { hasPromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { sourceLabels } from '@repo/jobs/contract/sources';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { View } from 'react-native';
@@ -213,7 +213,7 @@ export function JobListRow({
   const when = ageLabel(job, now);
   const label = sourceLabelOf(job);
   const marks = marksOf(job, now);
-  const flagged = hasPromptAlerts(job);
+  const flagged = hasJobAlerts(job, fit);
   return (
     <Link href={studioPaths.job(job.id)}>
       <ListLink

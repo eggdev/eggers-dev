@@ -7,7 +7,7 @@ import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
 import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
-import { allPromptAlertsOf } from '@repo/jobs/contract/prompt-guard';
+import { allJobAlertsOf, scanListingForInjections } from '@repo/jobs/contract/prompt-guard';
 import { resumeRecord } from '@repo/jobs/contract/resume';
 import { useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useRecords, useStampedCommand } from '@repo/sync/ui/sync-provider';
@@ -105,7 +105,13 @@ export function turnsOf(messages: ReadonlyArray<ChatMessage>): StudioMessage['tu
   const turns: Array<{ said: string; answer: string }> = [];
   for (const [index, message] of messages.entries()) {
     const reply = messages[index + 1];
-    if (message.from === 'you' && reply?.from === 'app' && reply.state === undefined) {
+    if (
+      message.from === 'you' &&
+      !message.isJobEntry &&
+      scanListingForInjections({ posting: message.text }).allAlerts.length === 0 &&
+      reply?.from === 'app' &&
+      reply.state === undefined
+    ) {
       turns.push({
         said: message.text.slice(0, studioChatLimits.message),
         answer: [reply.text, ...(reply.points ?? [])].join('\n').slice(0, studioChatLimits.message),
@@ -297,10 +303,14 @@ export function useHomeChat(): Studio {
           ]
         : []),
     ];
-    setMessages((list) => [
-      ...list.slice(0, -1),
-      { id: list.length - 1, from: 'app', text: answer.reply, points },
-    ]);
+    setMessages((list) => {
+      const prev = list.at(-2);
+      const tagged =
+        answer.job && prev?.from === 'you'
+          ? [...list.slice(0, -2), { ...prev, isJobEntry: true }]
+          : list.slice(0, -1);
+      return [...tagged, { id: list.length - 1, from: 'app', text: answer.reply, points }];
+    });
   };
 
   const say = (said: string) => {
@@ -317,7 +327,8 @@ export function useHomeChat(): Studio {
     }
     setDraft('');
     const earlier = messages;
-    post({ from: 'you', text });
+    const isJobEntry = flow.kind === 'job' || linkOf(text, jobs) !== null;
+    post({ from: 'you', text, ...(isJobEntry ? { isJobEntry: true } : {}) });
     if (flow.kind !== 'talk' && stopWords.has(text.toLowerCase())) {
       setFlow(talk);
       reply({ text: 'Stopped. Nothing was saved.' });
@@ -375,7 +386,7 @@ export function useHomeChat(): Studio {
     if (job.stage === 'Closed') {
       return [];
     }
-    const count = allPromptAlertsOf(job).length;
+    const count = allJobAlertsOf(job, fits.get(job.id)).length;
     return count > 0 ? [{ id: job.id, title: job.title, company: job.company, count }] : [];
   });
 

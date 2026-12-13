@@ -1,4 +1,5 @@
 import { jobsLimits } from '@repo/jobs/contract/jobs';
+import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
 import { mergePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import {
   clampPromptAlert,
@@ -7,6 +8,7 @@ import {
   matchPromptRule,
 } from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { parseAttributes, scanHtmlTags } from '@repo/jobs/service/html-scan';
 import { decodeEntities, plainText, textOf } from '@repo/jobs/service/html-text';
 
 /**
@@ -113,24 +115,6 @@ function extractCommentAlerts(html: string): {
   return { html: cleaned, alerts };
 }
 
-function styleValue(attrs: string): string {
-  const quoted = /\bstyle\s*=\s*(?:"([^"]{0,600})"|'([^']{0,600})')/iu.exec(attrs);
-  if (quoted) {
-    return decodeEntities(quoted[1] ?? quoted[2] ?? '').toLowerCase();
-  }
-  const bare = /\bstyle\s*=\s*([^\s>]{1,200})/iu.exec(attrs);
-  return decodeEntities(bare?.[1] ?? '').toLowerCase();
-}
-
-function hasHiddenAttr(attrs: string): boolean {
-  const match = /(?:^|\s)hidden(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?(?=\s|$)/iu.exec(attrs);
-  if (!match) {
-    return false;
-  }
-  const val = (match[1] ?? match[2] ?? match[3] ?? '').trim().toLowerCase();
-  return val !== 'false';
-}
-
 const cssHiddenRe =
   /(?:^|[;\s])(?:display\s*:\s*none\b(?:\s*!important)?|visibility\s*:\s*(?:hidden|collapse)\b(?:\s*!important)?|opacity\s*:\s*0(?:\.0+)?(?:\s*!important)?(?:\s*;|\s*$)|font-size\s*:\s*(?:0(?:\.0+)?(?:px|pt|em|rem|%)?|(?:0?\.\d+|1)(?:px|pt))(?:\s*!important)?(?:\s*;|\s*$)|color\s*:\s*(?:transparent|rgba\([^)]{1,40},\s*0(?:\.0+)?\s*\)|hsla\([^)]{1,40},\s*0(?:\.0+)?\s*\))(?:\s*!important)?|clip-path\s*:\s*inset\(\s*100%|(?:text-indent|left|margin-left)\s*:\s*-\d{3,6}px)/u;
 
@@ -149,12 +133,12 @@ type Frame = {
   readonly innerStart: number;
 };
 
-const elementKind = (attrs: string, frames: ReadonlyArray<Frame>): Frame['kind'] => {
-  if (frames.some((f) => f.kind === 'hidden')) {
+const elementKind = (attrs: string, insideHidden: boolean): Frame['kind'] => {
+  if (insideHidden) {
     return 'visible';
   }
-  const style = styleValue(attrs);
-  if (hasHiddenAttr(attrs) || cssHiddenRe.test(style) || isZeroBoxHidden(style)) {
+  const { hidden, style } = parseAttributes(attrs);
+  if (hidden || cssHiddenRe.test(style) || isZeroBoxHidden(style)) {
     return 'hidden';
   }
   return cssWhiteRe.test(style) ? 'white' : 'visible';
@@ -181,8 +165,6 @@ function applyRemovals(
   return parts.join(' ');
 }
 
-const tagRe = /<(\/?)([a-z][a-z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)(\/?)>/giu;
-
 function hiddenAlertFor(
   innerHtml: string,
   requireRule: boolean,
@@ -192,12 +174,13 @@ function hiddenAlertFor(
     return { strip: !requireRule };
   }
   const matched = matchPromptRule(plain);
+  const terms = extractAvoidTerms(plain);
   const words = plain.split(' ').filter(Boolean).length;
-  const suspicious = matched !== null || (words >= 4 && stealthTrapTermsRe.test(plain));
+  const suspicious =
+    matched !== null || (stealthTrapTermsRe.test(plain) && (words >= 4 || terms.length > 0));
   if (requireRule && !suspicious) {
     return { strip: false };
   }
-  const terms = extractAvoidTerms(plain);
   return {
     strip: true,
     ...(suspicious
@@ -215,16 +198,22 @@ function hiddenAlertFor(
   };
 }
 
-/** Finds and removes hidden-HTML spans while capturing verbatim stealth alerts. */
+/** Finds and removes hidden-HTML spans while capturing verbatim stealth alerts in O(N) time. */
 function stripStealthElements(html: string): {
   readonly html: string;
   readonly alerts: ReadonlyArray<PromptAlert>;
   readonly removed: boolean;
 } {
   const frames: Array<Frame> = [];
+  const openCounts = new Map<string, number>();
   const removals: Array<{ readonly start: number; readonly end: number }> = [];
   const alerts: Array<PromptAlert> = [];
+  let hiddenDepth = 0;
   const closeFrame = (frame: Frame, innerEnd: number, outerEnd: number) => {
+    openCounts.set(frame.tag, Math.max(0, (openCounts.get(frame.tag) ?? 0) - 1));
+    if (frame.kind === 'hidden') {
+      hiddenDepth = Math.max(0, hiddenDepth - 1);
+    }
     if (frame.kind === 'visible') {
       return;
     }
@@ -236,32 +225,58 @@ function stripStealthElements(html: string): {
       removals.push({ start: frame.rawStart, end: outerEnd });
     }
   };
-  for (const match of html.matchAll(tagRe)) {
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    const name = (match[2] ?? '').toLowerCase();
-    if (match[1] === '/') {
-      const idx = frames.findLastIndex((frame) => frame.tag === name);
-      if (idx !== -1) {
-        for (const frame of frames.splice(idx).toReversed()) {
-          closeFrame(frame, start, end);
+  for (const tag of scanHtmlTags(html)) {
+    if (tag.closing) {
+      if ((openCounts.get(tag.name) ?? 0) === 0) {
+        continue;
+      }
+      for (let idx = frames.length - 1; idx >= 0; idx--) {
+        const current = frames[idx];
+        if (current?.tag === tag.name) {
+          for (const frame of frames.splice(idx).toReversed()) {
+            closeFrame(frame, tag.start, tag.end);
+          }
+          break;
         }
       }
       continue;
     }
-    if (match[4] !== '/' && !voidTags.has(name)) {
-      frames.push({
-        tag: name,
-        kind: elementKind(match[3] ?? '', frames),
-        rawStart: start,
-        innerStart: end,
-      });
+    if (!tag.selfClosing && !voidTags.has(tag.name)) {
+      const kind = elementKind(tag.attrs, hiddenDepth > 0);
+      if (kind === 'hidden') {
+        hiddenDepth++;
+      }
+      openCounts.set(tag.name, (openCounts.get(tag.name) ?? 0) + 1);
+      frames.push({ tag: tag.name, kind, rawStart: tag.start, innerStart: tag.end });
     }
   }
   for (const frame of frames.toReversed()) {
     closeFrame(frame, html.length, html.length);
   }
   return { html: applyRemovals(html, removals), alerts, removed: removals.length > 0 };
+}
+
+function parsedHtml(html: string, max: number) {
+  const unicode = extractUnicodeStealth(decodeInvisibleEntities(html));
+  const comments = extractCommentAlerts(stripDroppedElements(unicode.cleaned));
+  const elements = stripStealthElements(comments.html);
+  const controls = stripControlBlocks(elements.html);
+  const controlAlerts = controls.blocks.map((quote) => {
+    const terms = extractAvoidTerms(quote);
+    return clampPromptAlert({
+      kind: 'hidden-html',
+      quote,
+      reason: 'Embedded model control tags inside HTML markup.',
+      ...(terms.length > 0 ? { avoidTerms: terms } : {}),
+    });
+  });
+  const alerts = mergePromptAlerts(unicode.alerts, comments.alerts, elements.alerts, controlAlerts);
+  return {
+    visibleHtml: controls.cleaned,
+    text: textOf(controls.cleaned, max),
+    alerts,
+    strippedHtml: elements.removed || controls.blocks.length > 0,
+  };
 }
 
 /**
@@ -276,14 +291,39 @@ export function extractHtmlWithStealth(
   readonly alerts: ReadonlyArray<PromptAlert>;
   readonly strippedHtml: boolean;
 } {
-  const unicode = extractUnicodeStealth(decodeInvisibleEntities(html));
-  const comments = extractCommentAlerts(stripDroppedElements(unicode.cleaned));
-  const elements = stripStealthElements(comments.html);
-  const alerts = mergePromptAlerts(unicode.alerts, comments.alerts, elements.alerts);
+  const result = parsedHtml(html, max);
+  return { text: result.text, alerts: result.alerts, strippedHtml: result.strippedHtml };
+}
+
+const htmlCloseTagRe =
+  /<\/(?:div|span|p|ul|ol|li|h[1-6]|section|article|header|footer|main|aside|nav|table|thead|tbody|tr|td|th|a|strong|em|b|i|u|small|font|script|style|noscript|template|iframe|form|button|label|pre|code|blockquote|dl|dt|dd|html|head|body)\s*>/iu;
+
+const htmlOpenTagRe =
+  /<(?:div|span|p|br|hr|ul|ol|li|h[1-6]|section|article|table|script|style|noscript|template|iframe)\b[^<>]{0,600}>/iu;
+
+const looksLikeHtml = (value: string) =>
+  value.includes('<!--') || htmlCloseTagRe.test(value) || htmlOpenTagRe.test(value);
+
+/**
+ * Extracts visible text and stealth alerts when manually pasted input contains
+ * HTML markup, while preserving ordinary plain text and raw control-block text.
+ */
+export function extractPastedHtml(
+  raw: string,
+  max: number = jobsLimits.posting,
+): {
+  readonly text: string;
+  readonly alerts: ReadonlyArray<PromptAlert>;
+  readonly hadHtml: boolean;
+} {
+  if (!looksLikeHtml(raw)) {
+    return { text: raw.trim().slice(0, max), alerts: [], hadHtml: false };
+  }
+  const parsed = parsedHtml(raw, max);
   return {
-    text: textOf(elements.html, max),
-    alerts,
-    strippedHtml: elements.removed,
+    text: parsed.text,
+    alerts: parsed.alerts,
+    hadHtml: true,
   };
 }
 

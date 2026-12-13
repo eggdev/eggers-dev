@@ -1,0 +1,120 @@
+/**
+ * Linear O(N) scanner for model-control blocks (`<system>...</system>`,
+ * `<assistant>...</assistant>`, `[INST]...[/INST]`, `<<SYS>>...<</SYS>>`)
+ * without regex backtracking across unclosed delimiters.
+ */
+
+const controlTags = [
+  'function_call',
+  'instructions',
+  'instruction',
+  'developer',
+  'tool_call',
+  'assistant',
+  'system',
+  'prompt',
+] as const;
+
+const isTagBoundary = (ch: string | undefined) =>
+  ch === '>' || ch === '/' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
+
+function matchTagOpener(
+  lower: string,
+  at: number,
+): { readonly end: number; readonly tag: string } | null {
+  for (const tag of controlTags) {
+    if (lower.startsWith(tag, at + 1) && isTagBoundary(lower[at + 1 + tag.length])) {
+      const close = lower.indexOf('>', at + 1 + tag.length);
+      if (close !== -1 && close - at <= 50) {
+        return { end: close + 1, tag };
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
+function findCloseTagEnd(lower: string, tag: string, from: number, noClose: Set<string>): number {
+  const token = `</${tag}`;
+  if (noClose.has(token)) {
+    return -1;
+  }
+  let at = lower.indexOf(token, from);
+  while (at !== -1) {
+    let cursor = at + token.length;
+    while (cursor < lower.length && /\s/u.test(lower[cursor] ?? '')) {
+      cursor++;
+    }
+    if (lower[cursor] === '>') {
+      return cursor + 1;
+    }
+    at = lower.indexOf(token, at + token.length);
+  }
+  noClose.add(token);
+  return -1;
+}
+
+/**
+ * Strips balanced model-control delimiter blocks and returns the captured spans
+ * in linear O(N) worst-case time even on adversarial unclosed inputs.
+ */
+export function stripControlBlocks(raw: string): {
+  readonly cleaned: string;
+  readonly blocks: ReadonlyArray<string>;
+} {
+  const lower = raw.toLowerCase();
+  const noClose = new Set<string>();
+  const out: Array<string> = [];
+  const blocks: Array<string> = [];
+  let copied = 0;
+  let pos = 0;
+  while (pos < raw.length) {
+    const lt = raw.indexOf('<', pos);
+    const br = raw.indexOf('[', pos);
+    if (lt === -1 && br === -1) {
+      break;
+    }
+    let at = lt;
+    if (lt === -1 || (br !== -1 && br < lt)) {
+      at = br;
+    }
+    let closeEnd = -1;
+    if (lower.startsWith('[inst]', at)) {
+      if (!noClose.has('[/inst]')) {
+        const idx = lower.indexOf('[/inst]', at + 6);
+        if (idx === -1) {
+          noClose.add('[/inst]');
+        } else {
+          closeEnd = idx + 7;
+        }
+      }
+    } else if (lower.startsWith('<<sys>>', at)) {
+      if (!noClose.has('<</sys>>')) {
+        const idx = lower.indexOf('<</sys>>', at + 7);
+        if (idx === -1) {
+          noClose.add('<</sys>>');
+        } else {
+          closeEnd = idx + 8;
+        }
+      }
+    } else {
+      const opener = matchTagOpener(lower, at);
+      if (opener) {
+        closeEnd = findCloseTagEnd(lower, opener.tag, opener.end, noClose);
+      }
+    }
+    if (closeEnd === -1) {
+      pos = at + 1;
+      continue;
+    }
+    out.push(raw.slice(copied, at));
+    blocks.push(raw.slice(at, closeEnd));
+    copied = closeEnd;
+    pos = closeEnd;
+  }
+  if (copied === 0) {
+    return { cleaned: raw, blocks };
+  }
+  out.push(raw.slice(copied));
+  return { cleaned: out.join(''), blocks };
+}
