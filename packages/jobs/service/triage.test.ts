@@ -337,4 +337,27 @@ test('evaluateTriage summarizes off-target family accurately and fails open on e
   expect(splitRejectB.keep).toBe(false);
   expect(splitRejectB.family).toBe('other');
   expect(splitRejectB.summary).not.toContain('looks closer to software engineering');
+
+  const tiedReject = evaluateTriage(
+    choiceResult(
+      'data_ml_ai',
+      {
+        software_engineering: 0.2,
+        data_ml_ai: 0.2,
+        product_design: 0.15,
+        hardware_embedded_physical: 0.15,
+        sales_marketing_recruiting: 0.15,
+        admin_support_operations: 0.15,
+      },
+      0.5,
+    ),
+    sweTargets,
+    { title: 'Technical Program Manager', posting: 'Coordinate cross-team launches.' },
+    sampleBank,
+    now,
+  );
+  expect(tiedReject.keep).toBe(false);
+  expect(tiedReject.family).toBe('data_ml_ai');
+  expect(tiedReject.summary).toContain('weak alignment (20%)');
+  expect(tiedReject.summary).not.toContain('looks closer');
 });

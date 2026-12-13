@@ -6,7 +6,7 @@ import {
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
+import { preserveLegacyDeepAttempt, recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
 import {
   deleteFitRow,
   findFit,
@@ -146,6 +146,7 @@ export function claimAutoRating(
         const base = existing ?? makeBlankFit(organizationId, jobId, at);
         const defaultDepth: FitDepth = deep ? 'deep' : 'quick';
         if (deep) {
+          yield* preserveLegacyDeepAttempt(tx, existing);
           yield* recordDeepAttempt(tx, {
             organizationId,
             id: `${key}:start`,

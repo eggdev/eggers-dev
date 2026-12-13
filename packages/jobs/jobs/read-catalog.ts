@@ -280,8 +280,26 @@ function politely<A, E, R>(
   ).pipe(Effect.map(([a, b]) => [...a, ...b]));
 }
 
+function enqueueMoreCatalog(db: DrizzleDatabase, organizationId: string, run: string) {
+  return Outbox.pipe(
+    Effect.flatMap((outbox) =>
+      outbox.enqueue(
+        db,
+        nextCatalogTarget,
+        {},
+        { id: `jobs/catalog-more:${organizationId}:${run}`, organizationId, delay: '1 minute' },
+      ),
+    ),
+  );
+}
+
 /** Reads the next batch of the catalog for one organization, and keeps how far the day's read got. */
-function readFor(organizationId: string, preferences: PreferenceLists, run: string) {
+function readFor(
+  organizationId: string,
+  preferences: PreferenceLists,
+  run: string,
+  runDeadline: number,
+) {
   return Effect.gen(function* () {
     const source = yield* sourceOf(organizationId, 'catalog');
     if (!source.enabled) {
@@ -300,9 +318,12 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
     const boards = (yield* Catalog).filter(
       (item) => !watched.has(boardUrlOf(item.board).toLowerCase()),
     );
-    const runDeadline = at.getTime() + catalogRunBudgetMs;
     const cursor = fresh ? '' : source.cursor;
     const batch = nextBatch(boards, cursor);
+    if (batch.length > 0 && (yield* Clock.currentTimeMillis) >= runDeadline) {
+      yield* enqueueMoreCatalog(yield* Database, organizationId, run);
+      return;
+    }
     const results = yield* politely(batch, (item) =>
       readBoard(organizationId, item, preferences, `jobs/catalog:${run}:${item.key}`, runDeadline),
     );
@@ -336,13 +357,7 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
       problem: attemptedCount > 0 && readCount === 0 ? 'no-answer' : '',
     }));
     if (hasProgress) {
-      const outbox = yield* Outbox;
-      yield* outbox.enqueue(
-        yield* Database,
-        nextCatalogTarget,
-        {},
-        { id: `jobs/catalog-more:${organizationId}:${run}`, organizationId, delay: '1 minute' },
-      );
+      yield* enqueueMoreCatalog(yield* Database, organizationId, run);
     }
     if (added > 0) {
       yield* rateFound(organizationId, at, `catalog:${run}`);
@@ -355,10 +370,16 @@ function readFor(organizationId: string, preferences: PreferenceLists, run: stri
  * preferences hold a title word. A failure of one organization is logged,
  * and the next run goes on from the last commit.
  */
-export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId }) =>
+export const readCatalog = defineJob(readCatalogJob, (_payload, { jobId, organizationId }) =>
   Effect.gen(function* () {
-    for (const preferences of yield* organizationsWithTitleWords(yield* Database)) {
-      yield* readFor(preferences.organizationId, preferences, jobId).pipe(
+    const runDeadline = (yield* Clock.currentTimeMillis) + catalogRunBudgetMs;
+    const allOrgs = yield* organizationsWithTitleWords(yield* Database);
+    const targets =
+      organizationId === null
+        ? allOrgs
+        : allOrgs.filter((preferences) => preferences.organizationId === organizationId);
+    for (const preferences of targets) {
+      yield* readFor(preferences.organizationId, preferences, jobId, runDeadline).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)
             ? Effect.failCause(cause)

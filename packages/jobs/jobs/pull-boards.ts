@@ -60,16 +60,13 @@ function enqueueMorePull(
   organizationId: string,
   companyId: string,
   run: string,
+  id = `jobs/pull-more:${organizationId}:${companyId}:${run}`,
 ) {
   return outbox.enqueue(
     db,
     nextPullTarget,
     { companyId },
-    {
-      id: `jobs/pull-more:${organizationId}:${companyId}:${run}`,
-      organizationId,
-      delay: '1 minute',
-    },
+    { id, organizationId, delay: '1 minute' },
   );
 }
 
@@ -275,11 +272,26 @@ function rateFound(organizationId: string, since: Date, run: string) {
  * is read, and as done even when a write fails, so the screen never waits on
  * a pull that stopped. Then it asks for the rating of the jobs it found.
  */
-function pullOrganization(organizationId: string, companyId: string, run: string) {
+function pullOrganization(
+  organizationId: string,
+  companyId: string,
+  run: string,
+  runDeadline: number,
+) {
   return Effect.gen(function* () {
     const db = yield* Database;
+    if ((yield* Clock.currentTimeMillis) >= runDeadline) {
+      yield* enqueueMorePull(
+        yield* Outbox,
+        db,
+        organizationId,
+        companyId,
+        run,
+        `jobs/pull-more:${organizationId}:${companyId || 'all'}:${run}`,
+      );
+      return;
+    }
     const since = yield* now;
-    const runDeadline = since.getTime() + pullRunBudgetMs;
     const stored = yield* findPreferences(db, organizationId);
     const preferences = stored ?? noPreferences;
     if (companyId !== '') {
@@ -306,10 +318,11 @@ function pullOrganization(organizationId: string, companyId: string, run: string
  */
 export const pullBoards = defineJob(pullBoardsJob, ({ companyId }, { jobId, organizationId }) =>
   Effect.gen(function* () {
+    const runDeadline = (yield* Clock.currentTimeMillis) + pullRunBudgetMs;
     const organizations =
       organizationId === null ? yield* watchingOrganizations(yield* Database) : [organizationId];
     for (const organization of organizations) {
-      yield* pullOrganization(organization, companyId, jobId);
+      yield* pullOrganization(organization, companyId, jobId, runDeadline);
     }
   }),
 );

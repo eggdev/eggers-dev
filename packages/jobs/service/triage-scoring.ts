@@ -64,7 +64,7 @@ export function triageSummaryOf(
   let suffix = `has weak alignment (${Math.round(alignment * 100)}%) with your target direction (mixed with ${familyLabel})${techClause}. Run deep analysis if you want full qualification checks.`;
   if (keep) {
     suffix = `aligns with ${familyLabel}${techClause}. Run deep analysis for full qualification checks.`;
-  } else if (altProb >= alignment) {
+  } else if (altProb > alignment) {
     suffix = `looks closer to ${familyLabel} than your target direction${techClause}. Run deep analysis if you want full qualification checks.`;
   }
   return clipText(`Quick screen (${confidence}% confidence): ${suffix}`, jobsLimits.fitSummary);

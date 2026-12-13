@@ -1,3 +1,4 @@
+import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import type { FitRow, StageStep } from '@repo/jobs/repo/schema';
 
@@ -58,6 +59,16 @@ export function sizeOfJob(fields: {
   readonly promptAlerts?: ReadonlyArray<PromptAlert>;
   readonly stealthAlerts?: ReadonlyArray<PromptAlert>;
 }) {
+  const alerts = reconcilePromptAlerts(
+    fields.promptAlerts,
+    {
+      company: fields.company,
+      title: fields.title,
+      department: fields.department,
+      posting: fields.posting,
+    },
+    fields.stealthAlerts,
+  );
   const payload = [
     fields.id ?? '',
     fields.company ?? '',
@@ -73,7 +84,7 @@ export function sizeOfJob(fields: {
     fields.appliedVia ?? '',
     fields.notes ?? '',
     fields.stageHistory ?? [],
-    fields.promptAlerts ?? fields.stealthAlerts ?? [],
+    alerts,
   ];
   return jsonBytes(payload) + jobChangeOverhead;
 }

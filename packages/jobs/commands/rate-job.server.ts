@@ -1,6 +1,7 @@
 import { rateJob } from '@repo/jobs/contract/jobs';
 import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
 import { blankFit, rateJobs } from '@repo/jobs/jobs/rate-job';
+import { preserveLegacyDeepAttempt } from '@repo/jobs/repo/deep-attempts';
 import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
@@ -36,6 +37,7 @@ export const rateJobServer = serverChange(rateJob, {
         { jobId: input.id, asked: true, requestedAt: at.toISOString(), mode: 'deep' },
         { id: `jobs/rate:${organizationId}:${input.id}:${input.at}`, organizationId },
       );
+      yield* preserveLegacyDeepAttempt(db, current);
       return [fitChange(yield* saveFit(db, row))];
     }),
 });

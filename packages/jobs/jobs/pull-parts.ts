@@ -295,6 +295,13 @@ export function partsOfRead(
         keyed.map((item) => item.key),
       )).map((job) => [job.postingKey, job]),
     );
+    const writable = keyed.filter(
+      ({ posting, key }) =>
+        heldByKey.has(key) ||
+        (suits({ ...posting, company: company.name }, preferences) &&
+          !screening.rejectedKeys.has(key) &&
+          !screening.deferredKeys.has(key)),
+    );
     const kept = keyed.filter(({ posting, key }) => {
       if (!suits({ ...posting, company: company.name }, preferences)) {
         return false;
@@ -321,12 +328,12 @@ export function partsOfRead(
           notes: existing?.notes ?? '',
           stageHistory: existing?.stageHistory ?? [],
           promptAlerts: existing?.promptAlerts,
-          stealthAlerts: item.posting.stealthAlerts,
+          stealthAlerts: item.posting.stealthAlerts ?? [],
         }) + sizeOfFit(screening.quickFits.get(item.key))
       );
     };
     const writes: Array<CommitPart> = [
-      ...partsOf(keyed, sizeOfKept).map((part) => ({
+      ...partsOf(writable, sizeOfKept).map((part) => ({
         key: partKeyOf(
           commitKey,
           'add',
