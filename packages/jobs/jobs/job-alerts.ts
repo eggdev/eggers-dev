@@ -1,3 +1,4 @@
+import type { FitDepth } from '@repo/jobs/contract/fit-checks';
 import { fitStatusId } from '@repo/jobs/contract/jobs';
 import {
   reconcilePromptAlerts,
@@ -5,6 +6,7 @@ import {
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { preserveLegacyDeepAttempt, recordDeepAttempt } from '@repo/jobs/repo/deep-attempts';
 import {
   deleteFitRow,
   findFit,
@@ -116,6 +118,8 @@ export function claimAutoRating(
   asked: boolean,
   expectedListing: ListingSnapshot,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
+  allowQuickUpgrade = false,
+  deep = true,
 ) {
   return Effect.gen(function* () {
     let startedAt: number | undefined;
@@ -127,19 +131,36 @@ export function claimAutoRating(
         }
         const at = new Date(yield* Clock.currentTimeMillis);
         const existing = yield* findFit(tx, organizationId, jobId);
+        const alreadyRated =
+          !asked &&
+          existing?.state === 'rated' &&
+          !(allowQuickUpgrade && existing.depth === 'quick');
         if (
           (existing?.state === 'rating' &&
             at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter) ||
-          (!asked && existing?.state === 'rated')
+          alreadyRated
         ) {
           return [];
         }
         const { changes: jobChanges } = yield* syncJobAlerts(tx, currentJob, [], expectedListing);
+        const base = existing ?? makeBlankFit(organizationId, jobId, at);
+        const defaultDepth: FitDepth = deep ? 'deep' : 'quick';
+        if (deep) {
+          yield* preserveLegacyDeepAttempt(tx, existing);
+          yield* recordDeepAttempt(tx, {
+            organizationId,
+            id: `${key}:start`,
+            jobId,
+            requestedAt: at,
+          });
+        }
         const saved = yield* saveFit(tx, {
-          ...(existing ?? makeBlankFit(organizationId, jobId, at)),
+          ...base,
           state: 'rating',
           problem: '',
+          depth: existing ? existing.depth : defaultDepth,
           requestedAt: at,
+          deepRequestedAt: deep ? at : (existing?.deepRequestedAt ?? null),
         });
         startedAt = saved.requestedAt.getTime();
         return [...jobChanges, fitChange(saved)];
@@ -186,6 +207,7 @@ export function commitFitOutcome<E, R>(
   expectedRequestedAt: number | undefined,
   makeBlankFit: (organizationId: string, id: string, at: Date) => FitRow,
   afterSave: (tx: DrizzleDatabase, job: JobRow) => Effect.Effect<ReadonlyArray<Change>, E, R>,
+  allowQuickUpgrade = false,
 ) {
   return commitAsSystem(organizationId, key, (tx) =>
     Effect.gen(function* () {
@@ -198,6 +220,8 @@ export function commitFitOutcome<E, R>(
       }
       const existing = yield* findFit(tx, organizationId, jobId);
       const at = new Date(yield* Clock.currentTimeMillis);
+      const alreadyRated =
+        !asked && existing?.state === 'rated' && !(allowQuickUpgrade && existing.depth === 'quick');
       if (expectedRequestedAt !== undefined) {
         if (
           existing?.state !== 'rating' ||
@@ -208,7 +232,7 @@ export function commitFitOutcome<E, R>(
       } else if (
         (existing?.state === 'rating' &&
           at.getTime() - existing.requestedAt.getTime() < ratingStoppedAfter) ||
-        (!asked && existing?.state === 'rated')
+        alreadyRated
       ) {
         return [];
       }

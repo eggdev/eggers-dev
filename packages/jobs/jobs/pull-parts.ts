@@ -4,7 +4,11 @@ import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import { suits } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
+import { emptyScreening } from '@repo/jobs/jobs/screen-discovered';
+import type { ScreeningOutcome, TriageCandidate } from '@repo/jobs/jobs/screen-discovered';
 import { dismissedAmong } from '@repo/jobs/repo/dismissed';
+import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
 import {
   jobChange,
   jobsByPosting,
@@ -56,56 +60,6 @@ function changes(job: JobRow, fields: ReturnType<typeof boardFields>, companyId:
   );
 }
 
-/**
- * The most bytes of the changes that one commit of a pull writes. The commit
- * is one row of the event log, and a Durable Object holds at most 2 MB in a
- * row, so a large board commits in several parts.
- */
-const commitBudget = 1_000_000;
-
-/** What a change of one job costs in the event log, besides its own fields. */
-const changeOverhead = 512;
-
-const encoder = new TextEncoder();
-
-/** The bytes that a job with these fields takes in a change. */
-export function sizeOfJob(fields: {
-  readonly title: string;
-  readonly place: string;
-  readonly posting: string;
-  readonly url: string;
-}) {
-  return (
-    encoder.encode(fields.title + fields.place + fields.posting + fields.url).length +
-    changeOverhead
-  );
-}
-
-/**
- * Splits `items` into parts whose sizes add up to at most `budget`, in order.
- * An item past the budget gets a part of its own.
- */
-export function partsOf<T>(
-  items: ReadonlyArray<T>,
-  sizeOf: (item: T) => number,
-  budget = commitBudget,
-) {
-  const parts: Array<Array<T>> = [];
-  let size = 0;
-  for (const item of items) {
-    const itemSize = sizeOf(item);
-    const last = parts.at(-1);
-    if (last && size + itemSize <= budget) {
-      last.push(item);
-      size += itemSize;
-    } else {
-      parts.push([item]);
-      size = itemSize;
-    }
-  }
-  return parts;
-}
-
 type Keyed = { readonly posting: Posting; readonly key: string };
 
 /** One part of a pull: the changes it writes in the transaction it is given. */
@@ -114,8 +68,11 @@ export type PartWrite = (
   current: CompanyRow,
 ) => Effect.Effect<ReadonlyArray<Change>, unknown>;
 
-/** A part that writes nothing, so a read with no postings and no gone jobs still keeps its counts. */
-const noPart: PartWrite = () => Effect.succeed([]);
+/** One partitioned commit step with its content-addressed transaction key. */
+type CommitPart = {
+  readonly key: string;
+  readonly write: PartWrite;
+};
 
 /**
  * Writes the postings of one part of a read:
@@ -133,6 +90,7 @@ function writePostings(
   keyed: ReadonlyArray<Keyed>,
   preferences: PreferenceLists,
   at: Date,
+  screening: ScreeningOutcome = emptyScreening,
 ) {
   return Effect.gen(function* () {
     const { organizationId } = company;
@@ -155,7 +113,12 @@ function writePostings(
         const source = follows ? 'pull' : job.source;
         const promptAlerts = reconcilePromptAlerts(
           job.promptAlerts,
-          { company: name, title: fields.title, posting: fields.posting },
+          {
+            company: name,
+            title: fields.title,
+            department: fields.department,
+            posting: fields.posting,
+          },
           posting.stealthAlerts ?? [],
           job.posting !== fields.posting,
         );
@@ -181,11 +144,18 @@ function writePostings(
       } else if (
         suits({ ...posting, company: company.name }, preferences) &&
         !dismissed.has(key) &&
-        !index.holds({ company: company.name, title: posting.title, postingKey: key })
+        !index.holds({ company: company.name, title: posting.title, postingKey: key }) &&
+        !screening.rejectedKeys.has(key) &&
+        !screening.deferredKeys.has(key)
       ) {
         const promptAlerts = reconcilePromptAlerts(
           [],
-          { company: company.name, title: fields.title, posting: fields.posting },
+          {
+            company: company.name,
+            title: fields.title,
+            department: fields.department,
+            posting: fields.posting,
+          },
           posting.stealthAlerts ?? [],
         );
         const row: JobRow = {
@@ -206,6 +176,10 @@ function writePostings(
           updatedAt: at,
         };
         written.push(jobChange(yield* saveJob(db, row)));
+        const quickFit = screening.quickFits.get(key);
+        if (quickFit && !(yield* findFit(db, organizationId, row.id))) {
+          written.push(fitChange(yield* saveFit(db, quickFit)));
+        }
       }
     }
     return written;
@@ -236,6 +210,64 @@ function unlistGone(
 }
 
 /**
+ * Finds newly discovered board postings that pass preference filters, are not
+ * already held or dismissed, and should be rapid-triaged before committing.
+ */
+export function newCandidatesForPull(
+  db: DrizzleDatabase,
+  company: CompanyRow,
+  board: Board,
+  postings: ReadonlyArray<Posting>,
+  preferences: PreferenceLists,
+) {
+  return Effect.gen(function* () {
+    const keyed = postings.map((posting) => ({
+      posting,
+      key: postingKeyOf(board, posting.postingId),
+    }));
+    const keys = keyed.map((item) => item.key);
+    const candidates: Array<TriageCandidate> = [];
+    if (keys.length === 0) {
+      return candidates;
+    }
+    const { organizationId } = company;
+    const held = new Set(
+      (yield* jobsByPosting(db, organizationId, keys)).map((job) => job.postingKey),
+    );
+    const dismissed = yield* dismissedAmong(db, organizationId, keys);
+    const index = jobIndexOf(yield* jobKeysOf(db, organizationId));
+    const seenKeys = new Set<string>();
+    for (const { posting, key } of keyed) {
+      const candidateKey = { company: company.name, title: posting.title, postingKey: key };
+      if (
+        seenKeys.has(key) ||
+        held.has(key) ||
+        !suits({ ...posting, company: company.name }, preferences) ||
+        dismissed.has(key) ||
+        index.holds(candidateKey)
+      ) {
+        continue;
+      }
+      seenKeys.add(key);
+      candidates.push({
+        jobId: `pull:${key}`,
+        postingKey: key,
+        company: company.name,
+        title: posting.title,
+        place: posting.place,
+        posting: posting.posting,
+        department: posting.department,
+        workplace: posting.workplace,
+        employment: posting.employment,
+        pay: posting.pay,
+        ...(posting.stealthAlerts?.length ? { stealthAlerts: posting.stealthAlerts } : {}),
+      });
+    }
+    return candidates;
+  });
+}
+
+/**
  * The parts of what one read of a board gave, each one commit under the
  * budget: the postings, then the jobs whose posting left the board. `read`
  * gives the company with the time of the read and its counts, which the
@@ -247,31 +279,78 @@ export function partsOfRead(
   board: Board,
   postings: ReadonlyArray<Posting>,
   preferences: PreferenceLists,
+  commitKey: string,
   at: Date,
+  screening: ScreeningOutcome = emptyScreening,
 ) {
   return Effect.gen(function* () {
     const keyed = postings.map((posting) => ({
       posting,
       key: postingKeyOf(board, posting.postingId),
     }));
-    const kept = postings.filter((posting) =>
-      suits({ ...posting, company: company.name }, preferences),
-    ).length;
+    const heldByKey = new Map(
+      (yield* jobsByPosting(
+        db,
+        company.organizationId,
+        keyed.map((item) => item.key),
+      )).map((job) => [job.postingKey, job]),
+    );
+    const writable = keyed.filter(
+      ({ posting, key }) =>
+        heldByKey.has(key) ||
+        (suits({ ...posting, company: company.name }, preferences) &&
+          !screening.rejectedKeys.has(key) &&
+          !screening.deferredKeys.has(key)),
+    );
+    const kept = keyed.filter(({ posting, key }) => {
+      if (!suits({ ...posting, company: company.name }, preferences)) {
+        return false;
+      }
+      if (heldByKey.has(key)) {
+        return true;
+      }
+      return !screening.rejectedKeys.has(key) && !screening.deferredKeys.has(key);
+    }).length;
     const onBoard = new Set(keyed.map((item) => item.key));
     const gone = (yield* jobsOfCompany(db, company.organizationId, company.id)).filter(
       (job) => job.listed && !onBoard.has(job.postingKey),
     );
-    const writes: Array<PartWrite> = [
-      ...partsOf(keyed, (item) => sizeOfJob(boardFields(item.posting, company.boardUrl))).map(
-        (part): PartWrite =>
-          (tx, current) =>
-            writePostings(tx, current, part, preferences, at),
-      ),
-      ...partsOf(gone, sizeOfJob).map(
-        (part): PartWrite =>
-          (tx, current) =>
-            unlistGone(tx, current, onBoard, new Set(part.map((job) => job.id)), at),
-      ),
+    const sizeOfKept = (item: { readonly posting: Posting; readonly key: string }) => {
+      const existing = heldByKey.get(item.key);
+      return (
+        sizeOfJob({
+          ...boardFields(item.posting, company.boardUrl),
+          id: existing?.id ?? `pull:${item.key}`,
+          company: company.name,
+          companyId: company.id,
+          postingKey: item.key,
+          appliedVia: existing?.appliedVia ?? '',
+          notes: existing?.notes ?? '',
+          stageHistory: existing?.stageHistory ?? [],
+          promptAlerts: existing?.promptAlerts,
+          stealthAlerts: item.posting.stealthAlerts ?? [],
+        }) + sizeOfFit(screening.quickFits.get(item.key))
+      );
+    };
+    const writes: Array<CommitPart> = [
+      ...partsOf(writable, sizeOfKept).map((part) => ({
+        key: partKeyOf(
+          commitKey,
+          'add',
+          part.map((item) => item.key),
+        ),
+        write: (tx: DrizzleDatabase, current: CompanyRow) =>
+          writePostings(tx, current, part, preferences, at, screening),
+      })),
+      ...partsOf(gone, sizeOfJob).map((part) => ({
+        key: partKeyOf(
+          commitKey,
+          'gone',
+          part.map((job) => job.id),
+        ),
+        write: (tx: DrizzleDatabase, current: CompanyRow) =>
+          unlistGone(tx, current, onBoard, new Set(part.map((job) => job.id)), at),
+      })),
     ];
     const read = (current: CompanyRow): CompanyRow => ({
       ...current,
@@ -280,6 +359,6 @@ export function partsOfRead(
       lastKeptCount: kept,
       lastProblem: '',
     });
-    return { writes: writes.length > 0 ? writes : [noPart], read };
+    return { writes, read };
   });
 }

@@ -9,6 +9,7 @@ import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { undismissPosting } from '@repo/jobs/repo/dismissed';
 import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
+import { unscreenPosting } from '@repo/jobs/repo/screened';
 import { jobKeysOf } from '@repo/jobs/repo/sources';
 import { extractPastedHtml } from '@repo/jobs/service/html-stealth';
 import { serverChange } from '@repo/sync/commands/server-change.server';
@@ -120,6 +121,7 @@ export const addJobServer = serverChange(addJob, {
           return yield* refuse('invalid-value', 'This job is in your list already.');
         }
         yield* undismissPosting(db, organizationId, postingKey);
+        yield* unscreenPosting(db, organizationId, postingKey);
       }
       const now = new Date(yield* Clock.currentTimeMillis);
       const row = yield* saveJob(db, {

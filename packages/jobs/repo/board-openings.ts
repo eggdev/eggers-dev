@@ -6,13 +6,22 @@ import {
   boardIndexRecord,
 } from '@repo/jobs/contract/board-index';
 import type { BoardIndex } from '@repo/jobs/contract/board-index';
-import { boardSummaryKeyOf, boardSummaryLimits } from '@repo/jobs/contract/board-summaries';
+import {
+  boardSummaryKeyOf,
+  boardSummaryLimits,
+  summarizeOpenings,
+} from '@repo/jobs/contract/board-summaries';
 import { postingUrlOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import { isSoftwareRole } from '@repo/jobs/contract/software-roles';
 import { jobsBoardIndex, jobsBoardOpenings } from '@repo/jobs/repo/board-openings-schema';
 import type { BoardIndexRow, BoardOpeningRow } from '@repo/jobs/repo/board-openings-schema';
+import {
+  boardSummaryChange,
+  boardSummaryToRow,
+  saveBoardSummary,
+} from '@repo/jobs/repo/board-summaries';
 import { jobsBoardSummaries } from '@repo/jobs/repo/schema';
 import { upsertChange } from '@repo/sync/contract/change';
 import { inChunks, rowsPerInsert } from '@repo/sync/service/database';
@@ -284,5 +293,50 @@ export function refreshBoardIndex(db: DrizzleDatabase, organizationId: string, a
       updatedAt,
     });
     return boardIndexChange(savedIndex);
+  });
+}
+
+/** Saves a board's summary, indexed openings, and aggregate directory counts together. */
+export function saveBoardSnapshot(
+  db: DrizzleDatabase,
+  params: {
+    readonly organizationId: string;
+    readonly board: Board;
+    readonly boardUrl: string;
+    readonly companyName: string;
+    readonly openings: ReadonlyArray<IndexableOpening>;
+    readonly at: Date;
+  },
+) {
+  return Effect.gen(function* () {
+    const summary = summarizeOpenings(
+      boardSummaryKeyOf(params.board),
+      params.boardUrl,
+      params.openings,
+      params.at.toISOString(),
+      params.at.getTime(),
+    );
+    const savedSummary = yield* saveBoardSummary(
+      db,
+      boardSummaryToRow(summary, params.organizationId),
+    );
+    if (!savedSummary) {
+      return [];
+    }
+    yield* replaceBoardOpenings(db, {
+      organizationId: params.organizationId,
+      board: params.board,
+      boardUrl: params.boardUrl,
+      companyName: params.companyName,
+      openings: params.openings,
+      checkedAt: params.at,
+      now: params.at.getTime(),
+    });
+    const written = [boardSummaryChange(savedSummary)];
+    const indexChange = yield* refreshBoardIndex(db, params.organizationId, params.at);
+    if (indexChange) {
+      written.push(indexChange);
+    }
+    return written;
   });
 }

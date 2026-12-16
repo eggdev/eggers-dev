@@ -1,9 +1,12 @@
 import { withStage } from '@repo/jobs/contract/applications';
 import { setStage } from '@repo/jobs/contract/jobs';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
+import { findFit } from '@repo/jobs/repo/fits';
 import { findJob, jobChange, jobToRecord, jobToRow, saveJob } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';
+import { Outbox } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
 
 /**
@@ -21,8 +24,15 @@ export const setStageServer = serverChange(setStage, {
         return yield* refuse('not-found', 'This job is not in your list.');
       }
       const now = new Date(yield* Clock.currentTimeMillis);
+      const currentFit = yield* findFit(db, actor.organizationId, input.id);
+      const needsDeepUpgrade =
+        input.stage === 'Saved' &&
+        current.stage !== 'Saved' &&
+        currentFit?.state === 'rated' &&
+        currentFit.depth === 'quick' &&
+        (currentFit.stops ?? []).length === 0;
       const resume =
-        input.stage === 'Saved' && current.stage !== 'Saved'
+        input.stage === 'Saved' && current.stage !== 'Saved' && !needsDeepUpgrade
           ? yield* queueResume(
               db,
               actor.organizationId,
@@ -31,6 +41,18 @@ export const setStageServer = serverChange(setStage, {
               true,
             )
           : [];
+      if (needsDeepUpgrade) {
+        const outbox = yield* Outbox;
+        yield* outbox.enqueue(
+          db,
+          rateJobs,
+          { jobId: input.id, asked: false, mode: 'deep' },
+          {
+            id: `jobs/rate:saved:${actor.organizationId}:${input.id}:${input.at}`,
+            organizationId: actor.organizationId,
+          },
+        );
+      }
       const staged = jobToRow(
         withStage(jobToRecord(current), input.stage, input.at),
         actor.organizationId,

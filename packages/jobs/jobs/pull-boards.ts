@@ -1,23 +1,21 @@
 import { pullBoardsJob } from '@repo/jobs/contract/board-openings';
-import { boardSummaryKeyOf, summarizeOpenings } from '@repo/jobs/contract/board-summaries';
 import { boardOf, boardUrlOf } from '@repo/jobs/contract/boards';
 import { pullId } from '@repo/jobs/contract/jobs';
 import { noPreferences } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { partsOfRead } from '@repo/jobs/jobs/pull-parts';
+import { newCandidatesForPull, partsOfRead } from '@repo/jobs/jobs/pull-parts';
 import type { PartWrite } from '@repo/jobs/jobs/pull-parts';
 import { rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import {
-  dedupeActiveOpenings,
-  refreshBoardIndex,
-  replaceBoardOpenings,
-} from '@repo/jobs/repo/board-openings';
-import {
-  boardSummaryChange,
-  boardSummaryToRow,
-  nextBoardReadMillis,
-  saveBoardSummary,
-} from '@repo/jobs/repo/board-summaries';
+  boardReadBudgetOf,
+  currentBudgetMs,
+  hasRunBudget,
+  withRunBudget,
+} from '@repo/jobs/jobs/screen-budget';
+import type { RunBudget } from '@repo/jobs/jobs/screen-budget';
+import { screenDiscovered } from '@repo/jobs/jobs/screen-discovered';
+import { dedupeActiveOpenings, saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
+import { nextBoardReadMillis, pacedBoardReadIfBudget } from '@repo/jobs/repo/board-summaries';
 import {
   companiesOf,
   companyChange,
@@ -30,17 +28,44 @@ import {
   watchingOrganizations,
 } from '@repo/jobs/repo/jobs';
 import type { CompanyRow } from '@repo/jobs/repo/schema';
+import { saveScreenedBatch } from '@repo/jobs/repo/screened';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
+import type { Job } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
 import { Cause, Clock, Effect } from 'effect';
 
 /** How many boards one pull reads at once. A slow board never holds up the others. */
 const boardsAtOnce = 4;
+const pullBoardBudgetMs = 90_000;
+const pullRunBudgetMs = 240_000;
 
 const now = Clock.currentTimeMillis.pipe(Effect.map((millis) => new Date(millis)));
+
+const nextPullTarget: Job<{ readonly companyId: string }, never> = {
+  name: pullBoardsJob.name,
+  encode: (payload) => payload,
+  execute: () => Effect.void,
+};
+
+function enqueueMorePull(
+  outbox: Outbox['Service'],
+  db: DrizzleDatabase,
+  organizationId: string,
+  companyId: string,
+  run: string,
+  id = `jobs/pull-more:${organizationId}:${companyId}:${run}`,
+) {
+  return outbox.enqueue(
+    db,
+    nextPullTarget,
+    { companyId },
+    { id, organizationId, delay: '1 minute' },
+  );
+}
 
 /**
  * Commits one part of the pull of a company, keyed by the run, the company
@@ -71,21 +96,50 @@ function saveProblem(company: CompanyRow, key: string, problem: CompanyRow['last
 }
 
 /** Reads the board of a company, and commits what it gave in parts, or the problem of the read. */
-function readAndCommit(company: CompanyRow, key: string, preferences: PreferenceLists) {
+function readAndCommit(
+  company: CompanyRow,
+  run: string,
+  preferences: PreferenceLists,
+  runBudget: RunBudget,
+) {
   return Effect.gen(function* () {
-    const boards = yield* JobBoards;
     const db = yield* Database;
+    const outbox = yield* Outbox;
+    const key = `jobs/pull:${run}:${company.id}`;
+    const boards = yield* JobBoards;
     const board = boardOf(company.boardUrl);
     const notBoard = new BoardUnread({
       problem: 'unreadable',
       detail: 'The link is not a job board.',
     });
-    const startedAt = new Date(yield* nextBoardReadMillis(db));
-    const read = yield* (board ? boards.readBoard(board) : Effect.fail(notBoard)).pipe(
-      Effect.result,
+    if (!board) {
+      if (!hasRunBudget(yield* currentBudgetMs(runBudget), runBudget)) {
+        yield* enqueueMorePull(outbox, db, company.organizationId, company.id, run);
+        return;
+      }
+      yield* Effect.logWarning(
+        `The job board of ${company.name} could not be read: ${notBoard.detail}`,
+      );
+      yield* saveProblem(company, `${key}:0`, notBoard.problem);
+      return;
+    }
+    const paced = yield* pacedBoardReadIfBudget(
+      db,
+      board.provider,
+      boardReadBudgetOf(runBudget),
+      Effect.gen(function* () {
+        const readAt = new Date(yield* nextBoardReadMillis(db));
+        const read = yield* boards.readBoard(board).pipe(Effect.result);
+        return { startedAt: readAt, read };
+      }),
     );
-    if (read._tag === 'Failure' || !board) {
-      const problem = read._tag === 'Failure' ? read.failure : notBoard;
+    if (paced.deferred) {
+      yield* enqueueMorePull(outbox, db, company.organizationId, company.id, run);
+      return;
+    }
+    const { startedAt, read } = paced.value;
+    if (read._tag === 'Failure') {
+      const problem = read.failure;
       yield* Effect.logWarning(
         `The job board of ${company.name} could not be read: ${problem.detail}`,
       );
@@ -94,48 +148,48 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
     }
     const readAt = startedAt;
     const activePostings = dedupeActiveOpenings(read.success, readAt.getTime());
-    const parts = yield* partsOfRead(db, company, board, read.success, preferences, readAt);
-    const boardUrl = boardUrlOf(board);
-    const summary = summarizeOpenings(
-      boardSummaryKeyOf(board),
-      boardUrl,
-      activePostings,
-      readAt.toISOString(),
-      readAt.getTime(),
+    const candidates = yield* newCandidatesForPull(db, company, board, read.success, preferences);
+    const screening = yield* screenDiscovered(company.organizationId, candidates, readAt, {
+      maxDurationMs: pullBoardBudgetMs,
+      budget: runBudget,
+      onBudgetExceeded: 'defer',
+    });
+    const parts = yield* partsOfRead(
+      db,
+      company,
+      board,
+      read.success,
+      preferences,
+      key,
+      readAt,
+      screening,
     );
-    for (const [index, write] of parts.writes.entries()) {
-      const last = index === parts.writes.length - 1;
-      yield* commitPart(company, `${key}:${index}`, (tx, current) =>
-        Effect.gen(function* () {
-          const written = yield* write(tx, current);
-          if (!last) {
-            return written;
-          }
-          const summaryRow = yield* saveBoardSummary(
-            tx,
-            boardSummaryToRow(summary, current.organizationId),
-          );
-          const next = [...written, companyChange(yield* saveCompany(tx, parts.read(current)))];
-          if (summaryRow) {
-            yield* replaceBoardOpenings(tx, {
-              organizationId: current.organizationId,
-              board,
-              boardUrl,
-              companyName: current.name,
-              openings: activePostings,
-              checkedAt: readAt,
-              now: readAt.getTime(),
-            });
-            next.push(boardSummaryChange(summaryRow));
-            const indexChange = yield* refreshBoardIndex(tx, current.organizationId, readAt);
-            if (indexChange) {
-              next.push(indexChange);
-            }
-          }
-          return next;
-        }),
-      );
+    const boardUrl = boardUrlOf(board);
+    for (const part of parts.writes) {
+      yield* commitPart(company, part.key, part.write);
     }
+    const incomplete =
+      screening.deferredKeys.size > 0 &&
+      (screening.screenedRows.length > 0 ||
+        !hasRunBudget(yield* currentBudgetMs(runBudget), runBudget));
+    yield* commitPart(company, `${key}:done`, (tx, current) =>
+      Effect.gen(function* () {
+        yield* saveScreenedBatch(tx, screening.screenedRows);
+        const snapshot = yield* saveBoardSnapshot(tx, {
+          organizationId: current.organizationId,
+          board,
+          boardUrl,
+          companyName: current.name,
+          openings: activePostings,
+          at: readAt,
+        });
+        const next = [companyChange(yield* saveCompany(tx, parts.read(current))), ...snapshot];
+        if (incomplete) {
+          yield* enqueueMorePull(outbox, tx, current.organizationId, current.id, run);
+        }
+        return next;
+      }),
+    );
   });
 }
 
@@ -145,13 +199,14 @@ function readAndCommit(company: CompanyRow, key: string, preferences: Preference
  * its company: the time and the problem. A pull that fails after the read,
  * such as a commit that the database refuses, keeps a problem on its company
  * too, so the other companies go on. A run that repeats after a failure
- * commits only the parts that did not commit before, by their keys.
+ * commits only the parts that did not commit before, by their content keys.
  */
 function pullCompany(
   organizationId: string,
   companyId: string,
   run: string,
   preferences: PreferenceLists,
+  runBudget: RunBudget,
 ) {
   return Effect.gen(function* () {
     const db = yield* Database;
@@ -160,7 +215,7 @@ function pullCompany(
       return;
     }
     const key = `jobs/pull:${run}:${companyId}`;
-    yield* readAndCommit(company, key, preferences).pipe(
+    yield* readAndCommit(company, run, preferences, runBudget).pipe(
       Effect.catchCause((cause) =>
         Cause.hasInterrupts(cause)
           ? Effect.failCause(cause)
@@ -214,21 +269,37 @@ function rateFound(organizationId: string, since: Date, run: string) {
  * is read, and as done even when a write fails, so the screen never waits on
  * a pull that stopped. Then it asks for the rating of the jobs it found.
  */
-function pullOrganization(organizationId: string, companyId: string, run: string) {
+function pullOrganization(
+  organizationId: string,
+  companyId: string,
+  run: string,
+  runBudget: RunBudget,
+) {
   return Effect.gen(function* () {
     const db = yield* Database;
+    if (!hasRunBudget(yield* currentBudgetMs(runBudget), runBudget)) {
+      yield* enqueueMorePull(
+        yield* Outbox,
+        db,
+        organizationId,
+        companyId,
+        run,
+        `jobs/pull-more:${organizationId}:${companyId || 'all'}:${run}`,
+      );
+      return;
+    }
     const since = yield* now;
     const stored = yield* findPreferences(db, organizationId);
     const preferences = stored ?? noPreferences;
     if (companyId !== '') {
-      yield* pullCompany(organizationId, companyId, run, preferences);
+      yield* pullCompany(organizationId, companyId, run, preferences, runBudget);
       return yield* rateFound(organizationId, since, run);
     }
     yield* markPull(organizationId, `jobs/pull:${run}:start`, true);
     const companies = yield* companiesOf(db, organizationId);
     yield* Effect.forEach(
       companies,
-      (company) => pullCompany(organizationId, company.id, run, preferences),
+      (company) => pullCompany(organizationId, company.id, run, preferences, runBudget),
       { concurrency: boardsAtOnce, discard: true },
     ).pipe(
       Effect.ensuring(markPull(organizationId, `jobs/pull:${run}:end`, false).pipe(Effect.ignore)),
@@ -243,13 +314,15 @@ function pullOrganization(organizationId: string, companyId: string, run: string
  * organization that watches a company.
  */
 export const pullBoards = defineJob(pullBoardsJob, ({ companyId }, { jobId, organizationId }) =>
-  Effect.gen(function* () {
-    const organizations =
-      organizationId === null ? yield* watchingOrganizations(yield* Database) : [organizationId];
-    for (const organization of organizations) {
-      yield* pullOrganization(organization, companyId, jobId);
-    }
-  }),
+  withRunBudget(pullRunBudgetMs, (runBudget) =>
+    Effect.gen(function* () {
+      const organizations =
+        organizationId === null ? yield* watchingOrganizations(yield* Database) : [organizationId];
+      for (const organization of organizations) {
+        yield* pullOrganization(organization, companyId, jobId, runBudget);
+      }
+    }),
+  ),
 );
 
 /**

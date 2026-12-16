@@ -68,8 +68,14 @@ function apiConfig(vars: Record<string, string>): string {
     // The settings are variables here, and a name may not be both.
     secrets: undefined,
     ai: undefined,
+    containers: undefined,
     main: nodePath.join(apiFolder, 'src/worker.ts'),
-    vars: { ...(typeof own === 'object' ? own : {}), MODEL_PROVIDER: 'off', ...vars },
+    vars: {
+      ...(typeof own === 'object' ? own : {}),
+      MODEL_PROVIDER: 'off',
+      DECISION_PROVIDER: 'off',
+      ...vars,
+    },
   });
 }
 
@@ -245,4 +251,93 @@ export function fakeClaude() {
     },
   });
   return { url: server.url.origin, pieces, stop: () => server.stop(true) };
+}
+
+function firstChoiceCriterion(criteria: unknown): string {
+  if (Array.isArray(criteria)) {
+    return String(criteria[0] ?? '');
+  }
+  if (typeof criteria === 'object' && criteria !== null) {
+    return Object.keys(criteria)[0] ?? '';
+  }
+  return '';
+}
+
+function layaAnswerFor(question: unknown): Record<string, unknown> {
+  if (typeof question !== 'object' || question === null) {
+    return { type: 'noul', noul: 0.9, confidence: 0.9, answer_confidence: 0.9 };
+  }
+  const type = Reflect.get(question, 'type');
+  const criteria = Reflect.get(question, 'criteria');
+  if (type === 'choice') {
+    const first = firstChoiceCriterion(criteria);
+    return {
+      type: 'choice',
+      choice: first,
+      probabilities: { [first]: 0.9 },
+      confidence: 0.9,
+      answer_confidence: 0.9,
+    };
+  }
+  if (type === 'score') {
+    const length = Array.isArray(criteria) ? criteria.length : 5;
+    const top = Math.max(0, length - 1);
+    return {
+      type: 'score',
+      score: top * 0.85,
+      probabilities: { [String(top)]: 0.85 },
+      confidence: 0.85,
+      answer_confidence: 0.85,
+    };
+  }
+  return { type: 'noul', noul: 0.9, confidence: 0.9, answer_confidence: 0.9 };
+}
+
+/**
+ * Stand-in Laya HTTP server on `127.0.0.1` for workerd integration tests: answers
+ * `/v1/systemone` and `/v1/systemone/batch` without spawning a container.
+ */
+export function fakeLaya() {
+  const requests: Array<{ path: string; body: unknown }> = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (
+        request.method !== 'POST' ||
+        (pathname !== '/v1/systemone' && pathname !== '/v1/systemone/batch')
+      ) {
+        return new Response('not found', { status: 404 });
+      }
+      const body: unknown = await request.json();
+      requests.push({ path: pathname, body });
+      const rawQuestions: unknown =
+        typeof body === 'object' && body !== null ? Reflect.get(body, 'questions') : undefined;
+      const answers =
+        typeof rawQuestions === 'object' && rawQuestions !== null
+          ? Object.fromEntries(
+              Object.entries(rawQuestions).map(([key, q]) => [key, layaAnswerFor(q)]),
+            )
+          : {};
+      if (pathname === '/v1/systemone/batch') {
+        const states: unknown =
+          typeof body === 'object' && body !== null ? Reflect.get(body, 'states') : undefined;
+        const count = Array.isArray(states) ? states.length : 0;
+        return Response.json({
+          results: Array.from({ length: count }, () => ({
+            model: 'multilingual',
+            answers,
+            usage: { input_tokens: 40, output_tokens: 0 },
+          })),
+        });
+      }
+      return Response.json({
+        model: 'multilingual',
+        answers,
+        usage: { input_tokens: 40, output_tokens: 0 },
+      });
+    },
+  });
+  return { url: server.url.origin, requests, stop: () => server.stop(true) };
 }

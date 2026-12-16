@@ -6,7 +6,7 @@ import { Effect, Fiber, Layer, Schedule, Stream } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 
-import { fakeClaude, startRuntime } from '@/test/workerd';
+import { fakeClaude, fakeLaya, startRuntime } from '@/test/workerd';
 import type { Runtime } from '@/test/workerd';
 
 /**
@@ -17,6 +17,7 @@ import type { Runtime } from '@/test/workerd';
 
 let runtime: Runtime;
 const claude = fakeClaude();
+const laya = fakeLaya();
 /** How long the first request after the start took: the object is built and migrates. */
 let coldStartMs = 0;
 
@@ -164,6 +165,8 @@ beforeAll(async () => {
     MODEL_PROVIDER: 'anthropic',
     ANTHROPIC_API_KEY: 'test-key',
     ANTHROPIC_BASE_URL: claude.url,
+    DECISION_PROVIDER: 'laya',
+    LAYA_BASE_URL: laya.url,
   });
   const started = performance.now();
   const health = await fetch(`${runtime.origin}/health`);
@@ -181,7 +184,7 @@ afterAll(async () => {
     await Promise.all([first?.stop(), second?.stop()]);
   } finally {
     await runtime?.stop();
-    await claude.stop();
+    await Promise.all([claude.stop(), laya.stop()]);
   }
 });
 

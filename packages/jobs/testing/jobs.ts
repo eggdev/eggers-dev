@@ -19,7 +19,9 @@ import { onePostingOf, postingsOf } from '@repo/jobs/service/postings';
 import { XPosts } from '@repo/jobs/service/x-posts';
 import type { XPost } from '@repo/jobs/service/x-posts';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
+import type { DecisionModel } from '@repo/model/service/decision-model';
 import type { Model } from '@repo/model/service/model';
+import { DecisionModelNotConnected } from '@repo/model/testing/decision';
 import { ModelNotConnected } from '@repo/model/testing/model';
 import { profileContract } from '@repo/profile/contract/profile';
 import { profileTables } from '@repo/profile/testing/profile';
@@ -267,6 +269,7 @@ export const JobsTest = (
   boards = fakeBoards(),
   model: Layer.Layer<Model> = ModelNotConnected,
   sources = noSources(),
+  decision: Layer.Layer<DecisionModel> = DecisionModelNotConnected,
 ) =>
   Layer.provideMerge(
     Layer.mergeAll(
@@ -275,6 +278,7 @@ export const JobsTest = (
       OwnerTest(),
       ...(sources.directory ? [] : [Layer.succeed(DirectoryBoards)([])]),
       model,
+      decision,
     ),
     Layer.provideMerge(
       Layer.mergeAll(SyncGroupsFromAccess, OutboxLive),

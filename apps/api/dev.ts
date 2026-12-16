@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { devModelFlags, devProvider } from '@/dev-model';
+import { devDecisionProvider, devModelFlags, devProvider } from '@/dev-model';
 
 /**
  * The `dev` command of the API: the Worker and its Durable Object on the
@@ -32,6 +32,7 @@ export function devEnv(
     NODE_ENV: 'development',
     API_IDENTITY: 'dev',
     MODEL_PROVIDER: devProvider(env),
+    DECISION_PROVIDER: devDecisionProvider(env),
     WRANGLER_SEND_METRICS: 'false',
   };
 }

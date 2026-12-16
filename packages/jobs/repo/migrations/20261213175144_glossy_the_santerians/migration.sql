@@ -1,0 +1,1 @@
+ALTER TABLE `jobs_fits` ADD `deep_requested_at` integer;

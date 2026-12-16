@@ -42,7 +42,23 @@
     "MODEL_PROVIDER": "workers-ai",
     // The AI Gateway of each Workers AI call. A blank value skips it.
     "AI_GATEWAY_ID": "eggers-dev",
+    // Rapid-triage classifier in the `Laya` container; `off` disables gating.
+    "DECISION_PROVIDER": "laya",
+    // Local dev opt-in URL when running Laya over HTTP instead of the container binding.
+    "LAYA_BASE_URL": "",
   },
+  // Local dev uses `LAYA_BASE_URL` when opting in rather than spawning Docker.
+  "dev": { "enable_containers": false },
+  "containers": [
+    {
+      "class_name": "Laya",
+      "image": "./laya/Dockerfile",
+      "image_build_context": "./laya",
+      "max_instances": 1,
+      "instance_type": "standard-1",
+      "rollout_active_grace_period": 30,
+    },
+  ],
   // Workers AI, the default model, with no key.
   "ai": { "binding": "AI" },
   // Each value lives in 1Password, and the owner sets each one once with
@@ -71,7 +87,10 @@
   },
   // One object, named `owner`, serves every request. See apps/api/src/space.ts.
   "durable_objects": {
-    "bindings": [{ "name": "SPACE", "class_name": "Space" }],
+    "bindings": [
+      { "name": "SPACE", "class_name": "Space" },
+      { "name": "LAYA", "class_name": "Laya" },
+    ],
   },
   "migrations": [
     // The class of the earlier Container. worker.ts keeps an empty `Api`: a
@@ -79,6 +98,7 @@
     // docs/contributing/setup/deploy.md#only-if-you-deployed-the-container-build.
     { "tag": "v1", "new_sqlite_classes": ["Api"] },
     { "tag": "v2", "new_sqlite_classes": ["Space"] },
+    { "tag": "v3", "new_sqlite_classes": ["Laya"] },
   ],
   "observability": { "enabled": true },
 }

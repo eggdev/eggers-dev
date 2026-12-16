@@ -19,6 +19,7 @@ import {
   boardSummaryChange,
   boardSummaryToRow,
   nextBoardReadMillis,
+  pacedBoardRead,
   saveBoardSummary,
 } from '@repo/jobs/repo/board-summaries';
 import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
@@ -51,9 +52,7 @@ function politely<A, E, R>(
   const others = items.filter((item) => item.board.provider !== 'lever');
   return Effect.all(
     [
-      Effect.forEach(lever, (item) => Effect.tap(work(item), () => Effect.sleep('1 second')), {
-        concurrency: 1,
-      }),
+      Effect.forEach(lever, (item) => work(item), { concurrency: 1 }),
       Effect.forEach(others, (item) => work(item), { concurrency: 3 }),
     ],
     { concurrency: 2 },
@@ -65,14 +64,21 @@ function readOneDirectoryBoard(organizationId: string, item: DirectoryBoard, com
     const db = yield* Database;
     const boards = yield* JobBoards;
     const heads: Array<PostingHead> = [];
-    const at = new Date(yield* nextBoardReadMillis(db));
-    // Indexer skips full HTML body decoding by rejecting every posting in the `keep` callback.
-    const read = yield* boards
-      .readBoard(item.board, (head) => {
-        heads.push(head);
-        return false;
-      })
-      .pipe(Effect.result);
+    const { at, read } = yield* pacedBoardRead(
+      db,
+      item.board.provider,
+      Effect.gen(function* () {
+        const readAt = new Date(yield* nextBoardReadMillis(db));
+        // Indexer skips full HTML body decoding by rejecting every posting in the `keep` callback.
+        const outcome = yield* boards
+          .readBoard(item.board, (head) => {
+            heads.push(head);
+            return false;
+          })
+          .pipe(Effect.result);
+        return { at: readAt, read: outcome };
+      }),
+    );
     if (read._tag === 'Failure') {
       return false;
     }

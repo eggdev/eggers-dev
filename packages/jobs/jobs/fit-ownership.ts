@@ -1,3 +1,4 @@
+import type { FitDepth } from '@repo/jobs/contract/fit-checks';
 import { rateJobJob } from '@repo/jobs/contract/fit-jobs';
 import { fitRecord } from '@repo/jobs/contract/jobs';
 import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
@@ -5,6 +6,7 @@ import { findFit } from '@repo/jobs/repo/fits';
 import type { FitRow } from '@repo/jobs/repo/schema';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { hasNewerOutboxJob } from '@repo/sync/service/jobs';
+import type { Outbox } from '@repo/sync/service/jobs';
 import { findRecordWriter, findSystemCommit } from '@repo/sync/service/system-write';
 import type { Change } from '@repo/sync/types/protocol';
 import { Clock, Effect } from 'effect';
@@ -14,6 +16,12 @@ export type RateRequest = {
   readonly requestedAt?: string | undefined;
   readonly createdAt?: Date | undefined;
   readonly outboxJobId?: string | undefined;
+  readonly mode?: FitDepth | undefined;
+  readonly onQuickSaved?: (
+    tx: DrizzleDatabase,
+    jobId: string,
+    key: string,
+  ) => Effect.Effect<void, unknown, Outbox>;
 };
 
 type RecordWriter = {
@@ -171,7 +179,54 @@ export function resolveRequestedFit(
     const now = yield* Clock.currentTimeMillis;
     const activeElsewhere =
       currentFit?.state === 'rating' && now - currentFit.requestedAt.getTime() < ratingStoppedAfter;
-    const alreadyRated = !asked && currentFit?.state === 'rated';
+    const allowQuickUpgrade = request?.mode === 'deep';
+    const alreadyRated =
+      !asked &&
+      currentFit?.state === 'rated' &&
+      !(allowQuickUpgrade && currentFit.depth === 'quick');
     return { active: !activeElsewhere && !alreadyRated, expectedRequestedAt: undefined };
   });
+}
+
+/** Filters in-flight rows down to those whose start commit belongs to `keyOf` and have no end commit. */
+export function ownedInFlight(
+  organizationId: string,
+  rows: ReadonlyArray<{ readonly id: string; readonly ratedAt: Date | null }>,
+  keyOf: (id: string) => string,
+) {
+  return Effect.gen(function* () {
+    const owned: Array<string> = [];
+    for (const row of rows) {
+      const key = keyOf(row.id);
+      const started = yield* findSystemCommit(organizationId, `${key}:start`);
+      if (!started.committed) {
+        continue;
+      }
+      const ended = yield* findSystemCommit(organizationId, `${key}:end`);
+      if (!ended.committed) {
+        owned.push(row.id);
+      }
+    }
+    return owned;
+  });
+}
+
+/** Merges `primary` and `secondary` IDs without duplicates up to `cap`. */
+export function uniqueOrderedIds(
+  primary: ReadonlyArray<string>,
+  secondary: ReadonlyArray<string>,
+  cap: number,
+): Array<string> {
+  const seen = new Set(primary);
+  const out = [...primary];
+  for (const id of secondary) {
+    if (out.length >= cap) {
+      break;
+    }
+    if (!seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
 }

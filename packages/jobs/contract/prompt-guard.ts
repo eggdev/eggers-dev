@@ -208,6 +208,7 @@ export type ListingScan = {
   readonly allAlerts: ReadonlyArray<PromptAlert>;
   readonly scrubbedTitle: string;
   readonly scrubbedCompany: string;
+  readonly scrubbedDepartment: string;
   readonly scrubbedPosting: string;
   readonly avoidTerms: ReadonlyArray<string>;
 };
@@ -218,42 +219,49 @@ const safeField = (
   placeholder: string,
 ) => (result.hadTrap ? result.scrubbed || placeholder : raw.trim());
 
-/**
- * Scans a listing's title, company and posting for deterministic prompt-injection
- * signals and scrubs offending sentences so rating and manual rewrites work cleanly.
- */
+/** Scans a listing's title, company, department and posting for deterministic prompt-injection signals. */
 export function scanListingForInjections(fields: {
   readonly title?: string | null;
   readonly company?: string | null;
+  readonly department?: string | null;
   readonly posting?: string | null;
 }): ListingScan {
   const title = scanAndScrubText(fields.title ?? '');
   const company = scanAndScrubText(fields.company ?? '');
+  const department = scanAndScrubText(fields.department ?? '');
   const posting = scanAndScrubText(fields.posting ?? '');
-  const allAlerts = collectAlerts(false, [title.alerts, company.alerts, posting.alerts]);
+  const allAlerts = collectAlerts(false, [
+    title.alerts,
+    company.alerts,
+    department.alerts,
+    posting.alerts,
+  ]);
   return {
     alerts: mergePromptAlerts(allAlerts),
     allAlerts,
     scrubbedTitle: safeField(title, fields.title ?? '', 'Untitled role'),
     scrubbedCompany: safeField(company, fields.company ?? '', 'Unnamed company'),
+    scrubbedDepartment: department.hadTrap ? department.scrubbed : (fields.department ?? '').trim(),
     scrubbedPosting: posting.scrubbed,
     avoidTerms: allAvoidTermsOf(allAlerts),
   };
 }
 
-/**
- * Reconciles stored alerts after an ingestion, posting read, or manual edit so
- * fixed postings drop stale text/model alerts while keeping live stealth findings.
- */
+/** Reconciles stored alerts after ingestion or edits while preserving live stealth findings. */
 export function reconcilePromptAlerts(
   existing: ReadonlyArray<PromptAlert> | null | undefined,
-  fields: { readonly title?: string; readonly company?: string; readonly posting?: string },
+  fields: {
+    readonly title?: string | null;
+    readonly company?: string | null;
+    readonly department?: string | null;
+    readonly posting?: string | null;
+  },
   incomingStealth?: ReadonlyArray<PromptAlert>,
   postingReplaced = false,
 ): ReadonlyArray<PromptAlert> {
   const deterministic = scanListingForInjections(fields).alerts;
   const hay = normalizeForMatch(
-    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.posting ?? ''}`,
+    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.department ?? ''}\n${fields.posting ?? ''}`,
   );
   const retainedStealth: Array<PromptAlert> = [];
   const retainedModel: Array<PromptAlert> = [];
@@ -273,33 +281,33 @@ export function reconcilePromptAlerts(
 }
 
 type JobAlertFields = {
-  readonly title?: string;
-  readonly company?: string;
-  readonly posting?: string;
+  readonly title?: string | null;
+  readonly company?: string | null;
+  readonly department?: string | null;
+  readonly posting?: string | null;
   readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
 };
 
 /** Combined alerts from stored stealth/model detections plus a live deterministic scan. */
-export function allPromptAlertsOf(job: JobAlertFields): ReadonlyArray<PromptAlert> {
-  return mergePromptAlerts(job.promptAlerts, scanListingForInjections(job).alerts);
-}
+export const allPromptAlertsOf = (job: JobAlertFields): ReadonlyArray<PromptAlert> =>
+  mergePromptAlerts(job.promptAlerts, scanListingForInjections(job).alerts);
 
-/** Scans stored fit points (`summary`, `strengths`, `qualifications`, `duties`, `gaps`, `skills`, `technologies`, `stops`) for injection text. */
-export function scanFitAlerts(
-  fit:
-    | {
-        readonly summary?: string | null;
-        readonly strengths?: ReadonlyArray<{ readonly text: string }> | null;
-        readonly qualifications?: ReadonlyArray<{ readonly text: string }> | null;
-        readonly duties?: ReadonlyArray<{ readonly text: string }> | null;
-        readonly gaps?: ReadonlyArray<string> | null;
-        readonly skills?: ReadonlyArray<{ readonly name: string }> | null;
-        readonly technologies?: ReadonlyArray<{ readonly name: string }> | null;
-        readonly stops?: ReadonlyArray<{ readonly text: string }> | null;
-      }
-    | null
-    | undefined,
-): ReadonlyArray<PromptAlert> {
+type FitAlertFields =
+  | {
+      readonly summary?: string | null;
+      readonly strengths?: ReadonlyArray<{ readonly text: string }> | null;
+      readonly qualifications?: ReadonlyArray<{ readonly text: string }> | null;
+      readonly duties?: ReadonlyArray<{ readonly text: string }> | null;
+      readonly gaps?: ReadonlyArray<string> | null;
+      readonly skills?: ReadonlyArray<{ readonly name: string }> | null;
+      readonly technologies?: ReadonlyArray<{ readonly name: string }> | null;
+      readonly stops?: ReadonlyArray<{ readonly text: string }> | null;
+    }
+  | null
+  | undefined;
+
+/** Scans stored fit points for injection text. */
+export function scanFitAlerts(fit: FitAlertFields): ReadonlyArray<PromptAlert> {
   if (!fit) {
     return [];
   }
@@ -320,52 +328,49 @@ export function scanFitAlerts(
 }
 
 /** Full unbounded alert list across job fields, stored alerts, and fit points. */
-export function unboundedJobFitAlerts(
+export const unboundedJobFitAlerts = (
   job: JobAlertFields,
-  fit?: Parameters<typeof scanFitAlerts>[0],
-): ReadonlyArray<PromptAlert> {
-  return collectAlerts(false, [
+  fit?: FitAlertFields,
+): ReadonlyArray<PromptAlert> =>
+  collectAlerts(false, [
     job.promptAlerts,
     scanListingForInjections(job).allAlerts,
     scanFitAlerts(fit),
   ]);
-}
 
 /** Capped UI/contract alert list combining a job and its stored fit rating. */
-export function allJobAlertsOf(
-  job: Parameters<typeof unboundedJobFitAlerts>[0],
-  fit?: Parameters<typeof scanFitAlerts>[0],
-): ReadonlyArray<PromptAlert> {
-  return mergePromptAlerts(unboundedJobFitAlerts(job, fit));
-}
+export const allJobAlertsOf = (
+  job: JobAlertFields,
+  fit?: FitAlertFields,
+): ReadonlyArray<PromptAlert> => mergePromptAlerts(unboundedJobFitAlerts(job, fit));
 
 /** Whether a job carries any stored or freshly detected prompt-injection alert. */
-export function hasPromptAlerts(job: JobAlertFields): boolean {
-  return (
-    collectAlerts(false, [job.promptAlerts, scanListingForInjections(job).allAlerts]).length > 0
-  );
-}
+export const hasPromptAlerts = (job: JobAlertFields): boolean =>
+  collectAlerts(false, [job.promptAlerts, scanListingForInjections(job).allAlerts]).length > 0;
 
 /** Whether a job OR its stored fit rating carries any prompt-injection alert. */
-export function hasJobAlerts(
-  job: Parameters<typeof unboundedJobFitAlerts>[0],
-  fit?: Parameters<typeof scanFitAlerts>[0],
-): boolean {
-  return unboundedJobFitAlerts(job, fit).length > 0;
-}
+export const hasJobAlerts = (job: JobAlertFields, fit?: FitAlertFields): boolean =>
+  unboundedJobFitAlerts(job, fit).length > 0;
 
 /** Scrubs both deterministic injection spans and any verified model-flagged quotes. */
 export function scrubListingWithAlerts(
-  fields: { readonly title: string; readonly company: string; readonly posting: string },
+  fields: {
+    readonly title: string;
+    readonly company: string;
+    readonly department?: string | null;
+    readonly posting: string;
+  },
   alerts: ReadonlyArray<PromptAlert>,
 ) {
   const quotes = alerts.map((a) => normalizeForMatch(a.quote)).filter((q) => q.length >= 12);
   const title = scanAndScrubText(fields.title, quotes);
   const company = scanAndScrubText(fields.company, quotes);
+  const department = scanAndScrubText(fields.department ?? '', quotes);
   const posting = scanAndScrubText(fields.posting, quotes);
   return {
     title: safeField(title, fields.title, 'Untitled role'),
     company: safeField(company, fields.company, 'Unnamed company'),
+    department: department.hadTrap ? department.scrubbed : (fields.department ?? '').trim(),
     posting: posting.scrubbed,
   };
 }

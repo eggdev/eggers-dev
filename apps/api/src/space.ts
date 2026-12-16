@@ -1,10 +1,15 @@
+import { getContainer } from '@cloudflare/containers';
+import type { Container } from '@cloudflare/containers';
 import { GithubSourceLive } from '@repo/bank/service/github-source';
 import { HackerNewsLive } from '@repo/jobs/service/hacker-news';
 import { JobBoardsLive } from '@repo/jobs/service/job-boards';
 import { XPostsLive } from '@repo/jobs/service/x-posts';
+import { DecisionModelLive } from '@repo/model/runtime/laya.server';
 import { ModelLive } from '@repo/model/runtime/model.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
+import { LayaBinding } from '@repo/model/service/decision-binding';
+import type { LayaTransport } from '@repo/model/service/decision-binding';
 import { ModelSpend } from '@repo/model/service/spend';
 import { DatabaseDurableObject } from '@repo/sync/runtime/database.server';
 import { hibernationSockets } from '@repo/sync/runtime/hibernation.server';
@@ -26,6 +31,7 @@ import type { Space } from '@/worker';
 export type Env = {
   readonly SPACE: DurableObjectNamespace<Space>;
   readonly AI?: WorkersAi;
+  readonly LAYA?: DurableObjectNamespace<Container<Env>>;
   readonly [setting: string]: unknown;
 };
 
@@ -48,6 +54,20 @@ function settingsOf(env: Env): Record<string, string> {
   return Object.fromEntries(
     Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
   );
+}
+
+function layaTransport(binding: Env['LAYA']): LayaTransport | null {
+  if (!binding) {
+    return null;
+  }
+  const container = getContainer(binding);
+  return {
+    fetch: (path, init) => {
+      const headers = new Headers(init.headers);
+      headers.delete('cf-container-target-port');
+      return container.fetch(new Request(`http://laya${path}`, { ...init, headers }));
+    },
+  };
 }
 
 /**
@@ -105,6 +125,8 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
         Layer.provideMerge(ModelLive, Layer.succeed(ModelSpend)(storageSpend(ctx.storage))),
       ),
       Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),
+      Layer.provide(DecisionModelLive),
+      Layer.provide(Layer.succeed(LayaBinding)(layaTransport(env.LAYA))),
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: settingsOf(env) }))),
     ),
     { disableLogger: true },

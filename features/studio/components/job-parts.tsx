@@ -150,14 +150,20 @@ function fitLabel(fit: Fit | undefined): string {
   if (!shownFit(fit)) {
     return '';
   }
-  return stopped(fit) ? 'Skip · hard stop' : `${fit.score}/10 · ${fit.recommendation}`;
+  if (stopped(fit)) {
+    return 'Skip · hard stop';
+  }
+  const base = `${fit.score}/10 · ${fit.recommendation}`;
+  return fit.depth === 'quick' ? `Quick · ${base}` : base;
 }
 
 /** What a screen reader hears for the fit of a row. */
 function fitWords(fit: Fit): string {
-  return stopped(fit)
-    ? 'Fit: skip, a hard stop rules this job out'
-    : `Fit ${fit.score} of 10, ${fit.recommendation}`;
+  if (stopped(fit)) {
+    return 'Fit: skip, a hard stop rules this job out';
+  }
+  const prefix = fit.depth === 'quick' ? 'Quick fit' : 'Fit';
+  return `${prefix} ${fit.score} of 10, ${fit.recommendation}`;
 }
 
 /** The quiet marks at the end of a row: a deadline ahead, a posting gone, a read that failed. */

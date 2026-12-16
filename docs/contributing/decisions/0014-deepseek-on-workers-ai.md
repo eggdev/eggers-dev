@@ -1,6 +1,6 @@
 # 0014: No model key by default, and DeepSeek V4.1 Flash answers on Workers AI
 
-- **Status:** accepted
+- **Status:** amended by [0015](./0015-laya-container-triage.md)
 - **Date:** 2026-12-03
 
 ## Context

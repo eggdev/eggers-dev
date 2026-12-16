@@ -5,8 +5,10 @@ import type { Actors } from '@repo/identity/service/actors';
 import type { ServiceTokens } from '@repo/identity/service/service-tokens';
 import { ActorsTest, OwnerTest, ServiceTokensTest } from '@repo/identity/testing/actor';
 import { JobBoardsTest } from '@repo/jobs/testing/jobs';
+import type { DecisionModel } from '@repo/model/service/decision-model';
 import type { Model } from '@repo/model/service/model';
 import { ModelSpend, memorySpend } from '@repo/model/service/spend';
+import { DecisionModelNotConnected } from '@repo/model/testing/decision';
 import { ModelNotConnected } from '@repo/model/testing/model';
 import { WakeLocal } from '@repo/sync/runtime/wake.server';
 import { Database } from '@repo/sync/service/database';
@@ -31,6 +33,7 @@ export function testServerWith(
   model: Layer.Layer<Model> = ModelNotConnected,
   serviceTokens: Layer.Layer<ServiceTokens> = ServiceTokensTest(),
   github: Layer.Layer<GithubSource> = GithubSourceTest(),
+  decision: Layer.Layer<DecisionModel> = DecisionModelNotConnected,
 ) {
   return api(DatabaseTest()).pipe(
     Layer.provide(actors),
@@ -38,6 +41,7 @@ export function testServerWith(
     Layer.provide(boards),
     Layer.provide(github),
     Layer.provide(model),
+    Layer.provide(decision),
     Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
     Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),
@@ -67,6 +71,7 @@ export const apiProcess = () =>
     Layer.provide(JobBoardsTest()),
     Layer.provide(GithubSourceTest()),
     Layer.provide(ModelNotConnected),
+    Layer.provide(DecisionModelNotConnected),
     Layer.provide(Layer.succeed(ModelSpend)(memorySpend())),
     Layer.provide(OwnerTest()),
     Layer.provideMerge(BunHttpServer.layerTest),

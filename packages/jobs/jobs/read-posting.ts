@@ -1,14 +1,59 @@
 import { boardOf, boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
+import type { Board } from '@repo/jobs/contract/boards';
 import { readPostingJob } from '@repo/jobs/contract/jobs';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { boardFields } from '@repo/jobs/jobs/pull-parts';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
+import { pacedBoardRead } from '@repo/jobs/repo/board-summaries';
 import { companiesOf, findJob, findJobByPosting, jobChange, saveJob } from '@repo/jobs/repo/jobs';
+import type { CompanyRow, JobRow } from '@repo/jobs/repo/schema';
 import { JobBoards } from '@repo/jobs/service/job-boards';
+import type { Posting } from '@repo/jobs/service/postings';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
 import { Outbox, defineJob } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
+
+function resolvedPostingRow(params: {
+  readonly current: JobRow;
+  readonly posting: Posting;
+  readonly watched: CompanyRow | undefined;
+  readonly board: Board;
+  readonly holder: JobRow | undefined;
+  readonly readUrl: string | null | undefined;
+  readonly updatedAt: Date;
+}): JobRow {
+  const { current, posting, watched, board, holder, readUrl, updatedAt } = params;
+  const key = postingKeyOf(board, posting.postingId);
+  const fields = boardFields(posting, current.url);
+  const company = current.company || watched?.name || board.name;
+  const title = current.title || posting.title;
+  const department = fields.department || current.department;
+  const postingText = current.posting || posting.posting;
+  const hasPosting = current.posting === '';
+  const promptAlerts = reconcilePromptAlerts(
+    current.promptAlerts,
+    { company, title, department, posting: postingText },
+    hasPosting ? (posting.stealthAlerts ?? []) : undefined,
+    hasPosting,
+  );
+  return {
+    ...current,
+    ...fields,
+    company,
+    title,
+    place: current.place || posting.place,
+    posting: postingText,
+    url: readUrl ? current.url : fields.url,
+    // Another job may hold the posting already; then this one stays a job of its own.
+    postingKey: holder && holder.id !== current.id ? '' : key,
+    companyId: watched?.id ?? '',
+    readState: 'done',
+    readProblem: '',
+    promptAlerts: [...promptAlerts],
+    updatedAt,
+  };
+}
 
 /**
  * Reads the one posting of a job that the owner added from a link, and
@@ -35,9 +80,10 @@ export const readPosting = defineJob(readPostingJob, (payload, { organizationId,
       problem: 'unreadable',
       detail: 'The link names no posting.',
     });
+    const boards = yield* JobBoards;
     const read = yield* (
       board && board.postingId !== ''
-        ? (yield* JobBoards).readPosting(board)
+        ? pacedBoardRead(db, board.provider, boards.readPosting(board))
         : Effect.fail(notPosting)
     ).pipe(Effect.result);
     const watched = board
@@ -64,32 +110,15 @@ export const readPosting = defineJob(readPostingJob, (payload, { organizationId,
         const posting = read.success;
         const key = postingKeyOf(board, posting.postingId);
         const holder = yield* findJobByPosting(tx, organizationId, key);
-        const fields = boardFields(posting, current.url);
-        const company = current.company || watched?.name || board.name;
-        const title = current.title || posting.title;
-        const postingText = current.posting || posting.posting;
-        const promptAlerts = reconcilePromptAlerts(
-          current.promptAlerts,
-          { company, title, posting: postingText },
-          current.posting === '' ? (posting.stealthAlerts ?? []) : undefined,
-          current.posting === '',
-        );
-        const row = {
-          ...current,
-          ...fields,
-          company,
-          title,
-          place: current.place || posting.place,
-          posting: postingText,
-          url: readUrl ? current.url : fields.url,
-          // Another job may hold the posting already; then this one stays a job of its own.
-          postingKey: holder && holder.id !== current.id ? '' : key,
-          companyId: watched?.id ?? '',
-          readState: 'done',
-          readProblem: '',
-          promptAlerts: [...promptAlerts],
+        const row = resolvedPostingRow({
+          current,
+          posting,
+          watched,
+          board,
+          holder,
+          readUrl,
           updatedAt,
-        };
+        });
         if (row.posting.trim() !== '') {
           // A job read from its link is rated by itself, when the model and the bank allow it.
           yield* outbox.enqueue(

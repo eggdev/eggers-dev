@@ -1,3 +1,4 @@
+import { Container } from '@cloudflare/containers';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 import { forwarded, isPublicPath } from '@/forward';
@@ -42,6 +43,17 @@ export class Space extends DurableObject<Env> {
  * docs/contributing/setup/deploy.md#only-if-you-deployed-the-container-build.
  */
 export class Api extends DurableObject<Env> {}
+
+/**
+ * Rapid-triage classifier container running Laya (`multilingual` mmBERT-base)
+ * on CPU with internet disabled. Sleeps after 2 minutes of inactivity so idle
+ * hours bill zero container vCPU/memory.
+ */
+export class Laya extends Container<Env> {
+  override defaultPort = 8000;
+  override sleepAfter = '2m';
+  override enableInternet = false;
+}
 
 /**
  * Where Cloudflare creates the object: eastern North America, near the owner.

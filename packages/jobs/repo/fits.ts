@@ -1,5 +1,6 @@
 import {
   evidenceStatuses,
+  fitDepths,
   fitGrades,
   gapTypes,
   levelVerdicts,
@@ -23,6 +24,7 @@ import type { Fit, FitStatus } from '@repo/jobs/contract/jobs';
 import { holdsPhrase } from '@repo/jobs/contract/preferences';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { sourceIds } from '@repo/jobs/contract/sources';
+import { countDeepAttemptsSince } from '@repo/jobs/repo/deep-attempts';
 import { findPreferences } from '@repo/jobs/repo/jobs';
 import { jobsFitStatus, jobsFits, jobsJobs } from '@repo/jobs/repo/schema';
 import type { FitRow, FitStatusRow, JobRow } from '@repo/jobs/repo/schema';
@@ -30,7 +32,19 @@ import { deleteChange, upsertChange } from '@repo/sync/contract/change';
 import { inJson } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { storedRow } from '@repo/sync/service/stored-row';
-import { and, count, desc, eq, getTableName, gte, notExists, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  getTableName,
+  gte,
+  isNotNull,
+  isNull,
+  lte,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { Effect } from 'effect';
 
 /*
@@ -116,6 +130,8 @@ function fitToRecord(row: FitRow): Fit {
     })),
     level: oneOf(['', ...levelVerdicts] as const, row.level),
     gapTypes: row.gapTypes.map((type) => oneOf(gapTypes, type)),
+    depth: oneOf(fitDepths, row.depth),
+    confidence: row.confidence,
     bankVersion: row.bankVersion,
     requestedAt: row.requestedAt.toISOString(),
     ratedAt: iso(row.ratedAt),
@@ -252,23 +268,81 @@ export function unratedFoundJobs(
 }
 
 /**
- * How many ratings of an organization were asked for at or after `since`:
- * the fits whose `requested_at` is that late. A fit that a hard stop ended
- * called no model, so it does not count. The automatic ratings read it to
- * stay under their daily cap.
+ * How many deep ratings of an organization were asked for at or after `since`:
+ * the deep fits whose `requested_at` is that late. Hard-stop rejections and
+ * quick Laya screens do not count toward the daily deep-analysis cap.
  */
 export function ratingsSince(db: DrizzleDatabase, organizationId: string, since: Date) {
+  return countDeepAttemptsSince(db, organizationId, since);
+}
+
+/**
+ * Quick-screened found jobs whose preliminary verdict is `Apply`, found at or
+ * after `since`, with no hard stop, ordered like `unratedFoundJobs` for
+ * automatic escalation to deep analysis (including timed-out interrupted claims).
+ */
+export function escalatableFoundJobs(
+  db: DrizzleDatabase,
+  organizationId: string,
+  since: Date,
+  limit: number,
+  staleBefore: Date = new Date(0),
+) {
+  return Effect.gen(function* () {
+    const preferences = yield* findPreferences(db, organizationId);
+    const rows = yield* db
+      .select({
+        id: jobsJobs.id,
+        title: jobsJobs.title,
+        postedAt: jobsJobs.postedAt,
+        foundAt: jobsJobs.foundAt,
+      })
+      .from(jobsJobs)
+      .innerJoin(
+        jobsFits,
+        and(eq(jobsFits.organizationId, jobsJobs.organizationId), eq(jobsFits.id, jobsJobs.id)),
+      )
+      .where(
+        and(
+          eq(jobsJobs.organizationId, organizationId),
+          inJson(jobsJobs.source, foundSources),
+          gte(jobsJobs.foundAt, since),
+          sql`(${jobsJobs.posting} <> '' OR ${jobsJobs.promptAlerts} <> '[]')`,
+          eq(jobsFits.depth, 'quick'),
+          eq(jobsFits.recommendation, 'Apply'),
+          sql`${jobsFits.stops} = '[]'`,
+          isNotNull(jobsFits.ratedAt),
+          or(
+            and(eq(jobsFits.state, 'rated'), isNull(jobsFits.deepRequestedAt)),
+            and(eq(jobsFits.state, 'rating'), lte(jobsFits.requestedAt, staleBefore)),
+          ),
+        ),
+      )
+      .orderBy(desc(sql`coalesce(${jobsJobs.postedAt}, ${jobsJobs.foundAt})`), jobsJobs.id)
+      .limit(queueWindow);
+    return ratingOrder(rows, preferences?.titleWords ?? [])
+      .slice(0, limit)
+      .map((row) => row.id);
+  });
+}
+
+/** Found jobs whose fit row currently sits in `'rating'` for retry recovery. */
+export function inFlightFoundJobs(db: DrizzleDatabase, organizationId: string, since: Date) {
   return db
-    .select({ count: count() })
-    .from(jobsFits)
+    .select({ id: jobsJobs.id, depth: jobsFits.depth, ratedAt: jobsFits.ratedAt })
+    .from(jobsJobs)
+    .innerJoin(
+      jobsFits,
+      and(eq(jobsFits.organizationId, jobsJobs.organizationId), eq(jobsFits.id, jobsJobs.id)),
+    )
     .where(
       and(
-        eq(jobsFits.organizationId, organizationId),
-        gte(jobsFits.requestedAt, since),
-        sql`${jobsFits.stops} = '[]'`,
+        eq(jobsJobs.organizationId, organizationId),
+        inJson(jobsJobs.source, foundSources),
+        gte(jobsJobs.foundAt, since),
+        eq(jobsFits.state, 'rating'),
       ),
-    )
-    .pipe(Effect.map((rows) => rows[0]?.count ?? 0));
+    );
 }
 
 /** Each organization that holds at least one job. The check of the model writes their status. */

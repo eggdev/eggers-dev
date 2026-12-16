@@ -95,7 +95,11 @@ export function skillShareLabel(skills: ReadonlyArray<FitSkill>): string {
 /** The pills of the checks of a rating: strong and fresh, the grade, the skills and the level. */
 export function CheckPills({ fit, strong }: { readonly fit: Fit; readonly strong: boolean }) {
   const skills = skillShareLabel(fit.skills ?? []);
+  const quickConfidence = fit.confidence ?? 0;
+  const quickLabel = quickConfidence > 0 ? `Quick screen · ${quickConfidence}%` : 'Quick screen';
+  const quickPill = fit.depth === 'quick' ? [quickLabel] : [];
   const pills = [
+    ...quickPill,
     ...(fit.grade ? [`Grade ${fit.grade}`] : []),
     ...(skills ? [skills] : []),
     ...(fit.level ? [levelWords[fit.level]] : []),

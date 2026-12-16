@@ -143,14 +143,14 @@ and `contract/fit-checks.ts`.
 | `JobPreferences` | `titleWords`, `excludedWords`, `places`, `remote`, `leftOut`; the hard stops `authorizedIn`, `needsSponsorship`, `payFloor`, `payCurrency`, `workplaces`; with the ID `preferences`                                                                                                                           |
 | `Job`            | `company`, `title`, `place`, `posting`, `url`, `source`, `foundBy`, `postingKey`, `companyId`, `stage`, `listed`, `readState`, `foundAt`; the posting's `postedAt`, `closesAt`, `workplace`, `employment`, `department`, `pay`; the application's `history`, `appliedAt`, `appliedVia`, `followUpAt`, `notes` |
 | `JobPull`        | `running`, `startedAt`, `finishedAt`, with the ID `pull`                                                                                                                                                                                                                                                      |
-| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`; the checks `stops`, `grade`, `qualifications`, `duties`, `skills`, `level`, `gapTypes`; `bankVersion`, `requestedAt`, `ratedAt`                                                                                |
+| `Fit`            | `state`, `problem`, `score`, `recommendation`, `summary`, `strengths`, `gaps`, `technologies`; the checks `stops`, `grade`, `qualifications`, `duties`, `skills`, `level`, `gapTypes`, `depth`, `confidence`; `bankVersion`, `requestedAt`, `ratedAt`                                                         |
 | `FitStatus`      | `connected`, `checkedAt`, with the ID `fit`                                                                                                                                                                                                                                                                   |
 | `JobContact`     | `jobId`, `name`, `kind`, `email`, `profileUrl`, `notes`, `lastContactedAt`                                                                                                                                                                                                                                    |
 | `JobSource`      | `enabled`, `available`, `lastReadAt`, `problem`, `progress`, `total`, `day`, `readsToday`, with the ID `catalog`, `hn` or `x`                                                                                                                                                                                 |
 
 The tables are `jobs_companies`, `jobs_preferences`, `jobs_jobs`,
 `jobs_pulls`, `jobs_fits`, `jobs_fit_status`, `jobs_resumes`,
-`jobs_contacts` and `jobs_sources`. The `source` column of a job is `pull`,
+`jobs_contacts`, `jobs_sources`, `jobs_screened` and the board opening tables. The `source` column of a job is `pull`,
 `link`, `typed`, `catalog`, `hn` or `x`; the record keeps the last three in
 `foundBy`, and gives an installed build a source it knows: a catalog job
 reads as `pull`, a job of Hacker News or X as `link`. One more table, `jobs_dismissed`, keeps the posting of each
@@ -260,20 +260,30 @@ Only the server writes a `Fit` record. The model call is in
 
 ### When a rating runs
 
-- The owner presses "Rate this job", or "Rate again". `jobs/rate-job` marks
+- The owner presses "Rate this job", "Run deep analysis", or "Rate again". `jobs/rate-job` marks
   the rating as running and asks for the job `jobs/rate`. The model call runs
   in that job, after the commit.
+- External discovery pipelines (`jobs/pull-boards`, `read-catalog`, `read-hn`,
+  `read-x`) run scrubbed Laya rapid triage (`jobs/screen-discovered.ts`)
+  outside database transactions before inserting `Found` rows: off-target roles
+  stay out of `jobs_jobs` and cache in `jobs_screened`, while kept postings
+  receive immediate `depth: 'quick'` fits (shown as `Quick · X/10 · Rec` in
+  the list) without consuming the daily deep LLM cap. `jobs_board_summaries`
+  and `jobs_board_openings` remain unfiltered.
 - A job the owner types with a posting, and a job read from its link, ask
   for a rating by themselves.
 - A pull, or a read of a source that found jobs, asks for `jobs/rate-new`.
-  It rates the jobs found since, the freshest day first, then the best title
-  match, at most 25, two at a time. A job with a rating is left alone. Since a pull
-  runs each hour, it also stops at 100 ratings in 24 hours, counted by the
-  `requested_at` of the fits, so the model's cost and the gateway's limit of
-  120 requests in 10 minutes stay in reach. A job past the cap has no rating
-  until the owner asks for one.
-- A rating the server starts by itself does nothing when the model is not
-  connected or the bank holds no fact. The hard stops run before either check.
+  With Laya connected, unrated `Found` jobs run a quick pass first without
+  touching `ratedPerDay`, then qualifying `'Apply'` quick fits escalate to
+  DeepSeek (`depth: 'deep'`) at most 25 a run and 100 in 24 hours (`ratingsSince`
+  counts deep fits only). Moving a quick-fit job to `Saved` triggers a deep
+  upgrade before auto-writing a resume (never on flagged listings).
+- Automated Laya gating fails open if disconnected or unconfigured; manual
+  `jobs/add-job` unscreens its posting key (`unscreenPosting`) and is never
+  dropped. A hard stop runs before any quick or deep model call.
+- A deep rating the server starts by itself does nothing when the model is not
+  connected or the bank holds no fact; if a deep auto-escalation fails after a
+  quick fit, the prior quick fit is restored rather than marked `failed`.
 - A rating that runs already is not started twice. A rating that runs again
   keeps the last result until the new one is ready.
 

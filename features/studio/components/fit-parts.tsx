@@ -29,13 +29,9 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 /*
- * The fit rating on the job screen: the score, the recommendation and the
- * summary with the checks (strong and fresh, the grade, the skill evidence
- * and the level), the qualifications, the skill evidence, the strengths
- * with the bank's own facts, the typed gaps, the companies' application
- * rules, a job a hard stop ruled out, and each state of a rating that is
- * not done. The layout is the one of the app shell
- * proposal, on real records.
+ * The fit rating panel on the job screen: score, recommendation, summary, checks,
+ * qualifications, strengths with cited facts, typed gaps, application rules,
+ * hard-stop disqualifications, and rating error/empty states.
  */
 
 /** Why a rating did not run or did not finish, in plain words. */
@@ -350,7 +346,19 @@ export function FitPanel({ job }: { readonly job: Job }) {
     </Link>
   );
   const canRate = blockedState(inputs, bankLink) === null;
+  const quick = rated && fit.state === 'rated' && fit.depth === 'quick';
   const stale = rated && fit.state === 'rated' && fit.bankVersion !== bankVersion;
+  const summaryAction =
+    canRate && (quick || stale) ? (
+      <View className="gap-2">
+        <Text variant="caption" tone="muted" className="text-pretty">
+          {quick
+            ? 'Quick career triage — run deep analysis for qualifications, strengths, and gaps.'
+            : 'Your knowledge bank changed after this rating.'}
+        </Text>
+        <RateButton job={job} label={quick ? 'Run deep analysis' : 'Rate again'} primary />
+      </View>
+    ) : undefined;
   const notes = companyNotesOf(job, jobs, now);
   return (
     <>
@@ -370,20 +378,7 @@ export function FitPanel({ job }: { readonly job: Job }) {
       ) : null}
       {rated && !stopped(fit) ? (
         <>
-          <FitSummary
-            fit={fit}
-            strong={isStrongFresh(job, fit, now)}
-            action={
-              stale && canRate ? (
-                <View className="gap-2">
-                  <Text variant="caption" tone="muted" className="text-pretty">
-                    Your knowledge bank changed after this rating.
-                  </Text>
-                  <RateButton job={job} label="Rate again" primary />
-                </View>
-              ) : undefined
-            }
-          />
+          <FitSummary fit={fit} strong={isStrongFresh(job, fit, now)} action={summaryAction} />
           <Qualifications fit={fit} />
           <SkillEvidence fit={fit} />
           <Technologies fit={fit} />
