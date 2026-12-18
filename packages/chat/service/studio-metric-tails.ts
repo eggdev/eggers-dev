@@ -141,7 +141,7 @@ function hasChatQualOrUnitConflict(
 }
 
 export const chatFrontedBridgeSepRe =
-  /^(?:and|also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
+  /^(?:and|or|&|also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const chatRangeToRelRe = /\b(?:down\s+to|up\s+to|to)\b/iu;
 const chatRangeFromRelRe = /\bfrom\b/iu;
 const chatRangeWordExpr =

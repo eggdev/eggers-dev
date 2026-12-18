@@ -164,11 +164,11 @@ const chatNonAuxFiniteRe =
   /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
 const chatEndsWithAuxRe =
   /\b(?:have|has|had|am|is|are|was|were|be|been|do|does|did|will|would|can|could|may|might|shall|should|must)$/iu;
-const chatIntraAdvOnlyRe =
-  /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
-const hasCompletedChatFiniteVerb = (clause: string): boolean =>
-  chatFiniteVerbRe.test(clause) &&
-  (chatNonAuxFiniteRe.test(clause) || !chatEndsWithAuxRe.test(clause.trim()));
+const chatPronounActionRe = /\b(?:i|we|they|he|she)\s+[a-z'’-]{3,}(?:ed|ing)\b/iu;
+const hasCompletedChatClauseVerb = (clause: string): boolean =>
+  chatPronounActionRe.test(clause) ||
+  (chatFiniteVerbRe.test(clause) &&
+    (chatNonAuxFiniteRe.test(clause) || !chatEndsWithAuxRe.test(clause.trim())));
 
 const canKeepChatFrontedGroup = (
   state: ChatScopeState,
@@ -178,9 +178,11 @@ const canKeepChatFrontedGroup = (
 ): boolean =>
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
-  (part.stems.size === 0 || (chatIntraAdvOnlyRe.test(nextSep) && part.stems.size <= 3)) &&
+  (part.stems.size === 0 ||
+    ((chatFrontedBridgeSepRe.test(nextSep) || chatFrontedSepRe.test(nextSep)) &&
+      part.stems.size <= 3)) &&
   !chatActionVerbRe.test(part.clause) &&
-  !hasCompletedChatFiniteVerb(part.clause) &&
+  !hasCompletedChatClauseVerb(part.clause) &&
   (chatFrontedSepRe.test(part.sep) ||
     (state.frontedSepSeen && chatFrontedBridgeSepRe.test(part.sep)));
 

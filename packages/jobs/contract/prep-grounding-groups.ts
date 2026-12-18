@@ -162,11 +162,11 @@ const nonAuxFiniteRe =
   /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
 const endsWithAuxRe =
   /\b(?:have|has|had|am|is|are|was|were|be|been|do|does|did|will|would|can|could|may|might|shall|should|must)$/iu;
-const intraAdvOnlyRe =
-  /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
-const hasCompletedFiniteVerb = (clause: string): boolean =>
-  finiteClauseVerbRe.test(clause) &&
-  (nonAuxFiniteRe.test(clause) || !endsWithAuxRe.test(clause.trim()));
+const pronounActionRe = /\b(?:i|we|they|he|she)\s+[a-z'’-]{3,}(?:ed|ing)\b/iu;
+const hasCompletedClauseVerb = (clause: string): boolean =>
+  pronounActionRe.test(clause) ||
+  (finiteClauseVerbRe.test(clause) &&
+    (nonAuxFiniteRe.test(clause) || !endsWithAuxRe.test(clause.trim())));
 
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
@@ -176,9 +176,10 @@ const canKeepFrontedGroup = (
 ): boolean =>
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
-  (part.stems.size === 0 || (intraAdvOnlyRe.test(nextSep) && part.stems.size <= 3)) &&
+  (part.stems.size === 0 ||
+    ((frontedBridgeSepRe.test(nextSep) || frontedSepRe.test(nextSep)) && part.stems.size <= 3)) &&
   !metricActionVerbRe.test(part.clause) &&
-  !hasCompletedFiniteVerb(part.clause) &&
+  !hasCompletedClauseVerb(part.clause) &&
   (frontedSepRe.test(part.sep) || (state.frontedSepSeen && frontedBridgeSepRe.test(part.sep)));
 
 /** Updates sentence scope state for clauses with no numeric occurrences. */
