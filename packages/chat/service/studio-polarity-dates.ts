@@ -86,3 +86,34 @@ export const isChatDateTimeCont = (seg: string, hasMetricUnit: boolean): boolean
     (chatClockMarkerRe.test(stripChatTzDots(seg)) && chatClockOnlyContRe.test(clean))
   );
 };
+
+export type ChatDelimHit = { readonly ch: string; readonly start: number; readonly end: number };
+
+/** Finds the next matching `openCh` at parenthesis depth 0 within 128 chars, allowing single-level `(...)`. */
+export function nextChatDelimAtDepth0(
+  hits: ReadonlyArray<ChatDelimHit>,
+  fromIdx: number,
+  openCh: string,
+): number {
+  const cur = hits[fromIdx];
+  if (!cur) {
+    return -1;
+  }
+  let depth = 0;
+  for (let k = fromIdx + 1; k < hits.length; k += 1) {
+    const h = hits[k];
+    if (!h || h.start - cur.end > 128) {
+      return -1;
+    }
+    if (h.ch === '(' && depth === 0) {
+      depth = 1;
+    } else if (h.ch === ')' && depth === 1) {
+      depth = 0;
+    } else if (depth === 0 && h.ch === openCh) {
+      return k;
+    } else if (depth === 0 || h.ch !== ',') {
+      return -1;
+    }
+  }
+  return -1;
+}

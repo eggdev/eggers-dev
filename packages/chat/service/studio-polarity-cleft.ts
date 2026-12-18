@@ -1,8 +1,10 @@
 import {
   isChatBareDateLead,
   isChatDateTimeCont,
+  nextChatDelimAtDepth0,
   stripChatDateTimePunct,
 } from '@repo/chat/service/studio-polarity-dates';
+import type { ChatDelimHit } from '@repo/chat/service/studio-polarity-dates';
 
 /**
  * Linear-time cleft/relative-clause negation checker with lazy break-chunk caching
@@ -176,7 +178,6 @@ export function createCleftChecker(
   };
 }
 
-type ChatDelimHit = { readonly ch: string; readonly start: number; readonly end: number };
 const chatParenDelimRe = /,|—|–|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
 const chatAsYetParenRe = /^as\s+(?:of\s+)?yet$/iu;
 const leftChatParenNegRe =
@@ -300,20 +301,17 @@ function collectChatDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  const maxEnd = Math.min(hits.length - 1, i + 5);
-  while (endIdx < maxEnd) {
+  for (let segs = 0; segs < 5; segs += 1) {
+    const nextIdx = nextChatDelimAtDepth0(hits, endIdx, openCh);
     const cur = hits[endIdx];
-    const next = hits[endIdx + 1];
-    if (!cur || !next || next.ch !== openCh || next.start - cur.end > 128) {
+    const next = hits[nextIdx];
+    if (nextIdx < 0 || !cur || !next) {
       break;
     }
     const seg = text.slice(cur.end, next.start).trim();
-    if (
-      endIdx > i
-        ? isChatDateTimeCont(seg, chatMetricUnitParenRe.test(seg))
-        : isChatBareDateLead(seg, chatMetricUnitParenRe.test(seg))
-    ) {
-      endIdx += 1;
+    const hm = chatMetricUnitParenRe.test(seg);
+    if ((segs > 0 ? isChatDateTimeCont : isChatBareDateLead)(seg, hm)) {
+      endIdx = nextIdx;
       continue;
     }
     const kind = chatParenSegKind(seg, leftHasNeg);
@@ -324,7 +322,7 @@ function collectChatDelimChain(
       kept.push(seg);
       hasAsYet = true;
     }
-    endIdx += 1;
+    endIdx = nextIdx;
   }
   return { endIdx, kept, hasAsYet };
 }

@@ -15,7 +15,7 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
  */
 
 const metricClauseSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={3,}|&&+|<-+>?|(?:(?<![<>+*/^&|~!:=-])(?:[<>+*/^&|~!:=-]=|==|!==))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫≪~≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:[?;,\n–—]|\|(?!=)|!(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={3,}|&&+|<-+>?|(?:(?<![<>+*/%^&|~!?=:-])(?:(?:<<|>>|\*\*|\/\/|&&|\|\||\?\?|[<>+*/%^&|~!?:-])=|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫≪~≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:[;,\n–—]|[|?!](?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
@@ -25,8 +25,10 @@ const dirCoordDelimRe =
 const dirCoordBreakRe =
   /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 
-const neutralActionLeadRe =
-  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:track|monitor|measure|benchmark|observe|audit|verify|inspect|review|analy[sz]e|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|collect|capture|record|report|log|profile|check|support|manage|handle|operate|stabilize|balance|display|surface|chart|graph|document|triage|diagnose|debug|test|compare)\b/iu;
+const actionVerbLeadRe =
+  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:(?!(?:size|prize|enterprise|expertise|premise|franchise|compromise|merchandise|precise|concise|otherwise|likewise|clockwise|sunrise)\b)(?:[a-z]{2,}i[sz]e|[a-z]{2,}ify)|track|monitor|measure|benchmark|observe|audit|verify|inspect|review|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|guard|collect|capture|record|report|log|profile|check|support|manage|handle|operate|balance|display|show|surface|render|plot|chart|graph|draw|view|print|emit|export|publish|alert|flag|poll|sample|probe|trace|scan|query|fetch|read|list|count|index|store|save|cache|sync|diff|parse|format|encode|decode|hash|sign|encrypt|decrypt|document|explain|describe|note|mention|highlight|debug|diagnose|triage|study|explore|examine|research|survey|map|model|predict|forecast|project|score|rank|sort|group|filter|tag|label|mark|replay|recheck|retest|rerun|confirm|test|compare|contrast|correlate|calculate|calibrate|investigate|estimate|simulate|annotate|isolate|instrument|update)\b/iu;
+const metricLabelSepRe = /^[:—–=([-]$/u;
+const metricLabelValRe = /^\s*(?:[<>≤≥≈~+-]?[$€£¥]?\d)/u;
 const nonActionLeadRe =
   /^\s*(?:the|a|an|this|that|these|those|my|our|your|his|her|its|their|average|avg|mean|median|min|minimum|max|maximum|peak|tail|p\d+|total|overall|net|gross|raw|baseline|current|prior|previous|initial|final|typical|normal|daily|weekly|monthly|annual|quarterly)\b/iu;
 const subjPronLeadRe = /^\s*(?:i|we|you|they|he|she)\s+/iu;
@@ -98,7 +100,7 @@ function recordNoCueSeg(
   tokenize: TokFn,
   out: Array<DirClause>,
   neutralKeys: Set<string> | undefined,
-  coordCont: boolean,
+  isMetricLabel: boolean,
 ): Dir | undefined {
   if (lastDir !== undefined && !dirCoordBreakRe.test(seg)) {
     const toks = tokenize(seg);
@@ -109,7 +111,7 @@ function recordNoCueSeg(
         targets,
         inherited: true,
         firstTok: toks[0],
-        isNonAction: nonActionLeadRe.test(seg),
+        isNonAction: isMetricLabel || nonActionLeadRe.test(seg),
       });
     }
     return lastDir;
@@ -117,13 +119,10 @@ function recordNoCueSeg(
   if (seg.trim() === '') {
     return lastDir;
   }
-  if (neutralKeys) {
+  if (neutralKeys && !isMetricLabel) {
     const hasSubjPron = subjPronLeadRe.test(seg);
     const normSeg = hasSubjPron ? seg.replace(subjPronLeadRe, '') : seg;
-    if (
-      !nonActionLeadRe.test(normSeg) &&
-      (!coordCont || hasSubjPron || neutralActionLeadRe.test(normSeg))
-    ) {
+    if (!nonActionLeadRe.test(normSeg) && (hasSubjPron || actionVerbLeadRe.test(normSeg))) {
       const toks = tokenize(normSeg);
       const targets = new Set(toks);
       if (toks[0] && targets.size > 0) {
@@ -152,7 +151,10 @@ function dirClausesOf(
       }
       const cues = cuesInSegment(seg);
       if (cues.length === 0) {
-        lastDir = recordNoCueSeg(seg, lastDir, tokenize, out, neutralKeys, coordCont);
+        const nextSep = (parts[p + 1] ?? '').trim();
+        const isMetricLabel =
+          metricLabelSepRe.test(nextSep) && metricLabelValRe.test(parts[p + 2] ?? '');
+        lastDir = recordNoCueSeg(seg, lastDir, tokenize, out, neutralKeys, isMetricLabel);
         continue;
       }
       const hasInc = cues.some((cue) => cue.dir === 'increase');

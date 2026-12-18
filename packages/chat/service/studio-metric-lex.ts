@@ -14,9 +14,11 @@ const twoCharStopWords = wordSet(
   'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb ll mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up ve vs we wk yr',
 );
 const metricRelRe =
-  /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
-const canonicalRels = kvMap(
-  'down_to=to below=under less_than=under above=over more_than=over up_to=at-most at_most=at-most at_least=at-least',
+  /(?:\b(down\s+to|up\s+to|more\s+than|less\s+than|no\s+more\s+than|no\s+less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)|(?<![<>+*/%^&|~!?=:-])(<=|>=|!=|==|[<>≤≥≦≧≠=~≈∼≃≅]))\s*$/iu;
+const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
+  'down_to:to below:under less_than:under <:under above:over more_than:over >:over up_to:at-most at_most:at-most no_more_than:at-most <=:at-most ≤:at-most ≦:at-most at_least:at-least no_less_than:at-least >=:at-least ≥:at-least ≧:at-least !=:not-equal ≠:not-equal ==:equal =:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx'
+    .split(' ')
+    .map((pair) => pair.replaceAll('_', ' ').split(':')),
 );
 const canonicalRel = (raw: string): string => {
   const norm = raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
@@ -343,10 +345,11 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
         nounPairs,
       );
     }
+    const relHit = metricRelRe.exec(cur.head);
     return {
       digits,
       plus: cur.sign === '+',
-      rel: canonicalRel(cur.head.match(metricRelRe)?.[1] ?? ''),
+      rel: canonicalRel(relHit?.[1] ?? relHit?.[2] ?? ''),
       ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
       aliasPairs,
       nounPairs,

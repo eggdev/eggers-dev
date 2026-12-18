@@ -1,15 +1,15 @@
 import {
   isBareDateLead,
   isDateTimeCont,
+  nextDelimAtDepth0,
   stripDateTimePunct,
 } from '@repo/jobs/contract/prep-grounding-dates';
+import type { DelimHit } from '@repo/jobs/contract/prep-grounding-dates';
 
 /**
  * Linear-time parenthetical temporal/discourse interruption flattening,
  * adverbial-`yet` splitting, and anaphoric reversal helpers for prep polarity.
  */
-
-type DelimHit = { readonly ch: string; readonly start: number; readonly end: number };
 
 const parenDelimRe = /,|—|–|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
 const asYetParenRe = /^as\s+(?:of\s+)?yet$/iu;
@@ -131,17 +131,17 @@ function collectDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  const maxEnd = Math.min(hits.length - 1, i + 5);
-  while (endIdx < maxEnd) {
+  for (let segs = 0; segs < 5; segs += 1) {
+    const nextIdx = nextDelimAtDepth0(hits, endIdx, openCh);
     const cur = hits[endIdx];
-    const next = hits[endIdx + 1];
-    if (!cur || !next || next.ch !== openCh || next.start - cur.end > 128) {
+    const next = hits[nextIdx];
+    if (nextIdx < 0 || !cur || !next) {
       break;
     }
     const seg = text.slice(cur.end, next.start).trim();
     const hm = metricUnitParenRe.test(seg);
-    if ((endIdx > i ? isDateTimeCont : isBareDateLead)(seg, hm)) {
-      endIdx += 1;
+    if ((segs > 0 ? isDateTimeCont : isBareDateLead)(seg, hm)) {
+      endIdx = nextIdx;
       continue;
     }
     const kind = parenSegKind(seg, leftHasNeg);
@@ -152,7 +152,7 @@ function collectDelimChain(
       kept.push(seg);
       hasAsYet = true;
     }
-    endIdx += 1;
+    endIdx = nextIdx;
   }
   return { endIdx, kept, hasAsYet };
 }

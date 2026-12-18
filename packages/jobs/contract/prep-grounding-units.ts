@@ -43,7 +43,7 @@ const bareCoordSepRe = /^(?:[&+/]|and|or|nor)$/iu;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
-const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[\n?]|!(?!=))+/u;
+const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|\n|\?(?!\??=)|!(?!=))+/u;
 const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
@@ -342,8 +342,8 @@ function scanCandStems(
   return { failed: false, shared, unbacked };
 }
 
-const relMatches = (candRel: string, srcRel: string): boolean =>
-  candRel === '' || candRel === srcRel || (candRel === 'at' && srcRel === 'to');
+const relMatches = (c: string, s: string): boolean =>
+  (c === '' && s !== 'not-equal') || c === s || (c === 'at' && s === 'to');
 
 function matchesSourceOccurrence(
   cand: NumberOccurrence,

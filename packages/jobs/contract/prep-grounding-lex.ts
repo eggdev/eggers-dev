@@ -124,9 +124,11 @@ export function sharedStemStats(candidate: string, sources: ReadonlyArray<string
 }
 
 const metricRelRe =
-  /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
-const canonicalRels = kvMap(
-  'down_to=to below=under less_than=under above=over more_than=over up_to=at-most at_most=at-most at_least=at-least',
+  /(?:\b(down\s+to|up\s+to|more\s+than|less\s+than|no\s+more\s+than|no\s+less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)|(?<![<>+*/%^&|~!?=:-])(<=|>=|!=|==|[<>≤≥≦≧≠=~≈∼≃≅]))\s*$/iu;
+const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
+  'down_to:to below:under less_than:under <:under above:over more_than:over >:over up_to:at-most at_most:at-most no_more_than:at-most <=:at-most ≤:at-most ≦:at-most at_least:at-least no_less_than:at-least >=:at-least ≥:at-least ≧:at-least !=:not-equal ≠:not-equal ==:equal =:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx'
+    .split(' ')
+    .map((pair) => pair.replaceAll('_', ' ').split(':')),
 );
 const canonicalRel = (raw: string): string => {
   const norm = raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
@@ -371,7 +373,7 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
     return {
       digits,
       plus: cur.sign === '+',
-      rel: canonicalRel(cur.head.match(metricRelRe)?.[1] ?? ''),
+      rel: canonicalRel(metricRelRe.exec(cur.head)?.slice(1).find(Boolean) ?? ''),
       ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
       aliasPairs,
       nounPairs,
@@ -384,15 +386,14 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
     lastNonQual?.tailStems ?? emptyStems,
     trailingAfterLastQual(clauseText, meta.at(-1)),
   );
-  if (sharedClauseTail.size === 0) {
-    return occs;
-  }
-  return occs.map((occ) =>
-    occ.qualifier === undefined
-      ? { ...occ, tailStems: mergeTail(occ.tailStems, sharedClauseTail) }
-      : occ,
-  );
+  return sharedClauseTail.size === 0
+    ? occs
+    : occs.map((occ) =>
+        occ.qualifier === undefined
+          ? { ...occ, tailStems: mergeTail(occ.tailStems, sharedClauseTail) }
+          : occ,
+      );
 }
 
 export const numberClauseSplitRe =
-  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={3,}|&&+|<-+>?|(?:(?<![<>+*/^&|~!:=-])(?:[<>+*/^&|~!:=-]=|==|!==))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫≪~≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[?;–—()[\]\n]|\|(?!=)|!(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
+  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={3,}|&&+|<-+>?|(?:(?<![<>+*/%^&|~!?=:-])(?:(?:<<|>>|\*\*|\/\/|&&|\|\||\?\?|[<>+*/%^&|~!?:-])=|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫≪~≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|[|?!](?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
