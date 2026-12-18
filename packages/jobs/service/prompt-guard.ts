@@ -261,7 +261,7 @@ export function avoidTermProblem(
 const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
 const trapActionLeadRe =
   /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
-const proofCloseRe = /[,;:–—()[\]/+|]|(?<=\s)-(?=\s)/u;
+const proofCloseRe = /[,;:–—()[\]/+|•·\n]|-{2,}|[-=]>|(?<=\s)-|-(?=\s)/u;
 const proofTailIntroRe =
   /\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|with\s+(?:the\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label))\b/iu;
 const payloadAfterAndRe =
@@ -287,7 +287,7 @@ function findPayloadAndResume(afterProof: string): number {
 function nextProofResumeIndex(afterProof: string): number {
   const delimHit = proofCloseRe.exec(afterProof);
   const hits = [
-    delimHit ? delimHit.index + 1 : -1,
+    delimHit ? delimHit.index + delimHit[0].length : -1,
     proofTailIntroRe.exec(afterProof)?.index ?? -1,
     trapActionLeadRe.exec(afterProof)?.index ?? -1,
     findPayloadAndResume(afterProof),

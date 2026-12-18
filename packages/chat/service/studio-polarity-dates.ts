@@ -1,0 +1,46 @@
+/**
+ * Pure date/time punctuation sanitization and continuation helpers for
+ * parenthetical interruption flattening in Studio chat polarity.
+ */
+
+const chatTzExpr = '(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt|z)';
+const chatMonthDayExpr =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\s+\\d{1,2}(?:st|nd|rd|th)?';
+const chatClockMarkerRe =
+  /:\d{2}|\d\s*(?:[ap]\.?m\.?|\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt)\b)/iu;
+const chatBareDateLeadRe = new RegExp(
+  `^${chatMonthDayExpr}(?:\\s+(?:at\\s+)?\\d{1,6}(?:\\s+${chatTzExpr})?)?$`,
+  'iu',
+);
+const chatYearDateContRe = new RegExp(
+  `^(?:(?:19|20)\\d{2}|${chatMonthDayExpr})(?:\\s+(?:at\\s+)?\\d{1,6}(?:\\s+${chatTzExpr})?)?$`,
+  'iu',
+);
+const chatClockOnlyContRe = new RegExp(`^(?:at\\s+)?\\d{1,6}(?:\\s+${chatTzExpr})?$`, 'iu');
+const chatAbbrDotRe =
+  /\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun)\.(?=\s|$|[,)\]])/giu;
+const chatClockTimeRe = /(?<![0-9:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![0-9:])/gu;
+const chatAmPmRe = /(\d)\s*(?:[ap]\.m\.(?=\s|$|[,)\]])|[ap]m\b)/giu;
+
+/** Strips dots from abbreviated months/weekdays, colons from clock times, and digit-bound AM/PM. */
+export const stripChatDateTimePunct = (s: string): string =>
+  s
+    .replaceAll(chatAbbrDotRe, '$1')
+    .replaceAll(chatClockTimeRe, '$1$2')
+    .replaceAll(chatAmPmRe, '$1');
+
+/** Whether `seg` is a bare calendar date (optionally with time/zone) opening a chat parenthetical. */
+export const isChatBareDateLead = (seg: string, hasMetricUnit: boolean): boolean =>
+  !hasMetricUnit && chatBareDateLeadRe.test(stripChatDateTimePunct(seg));
+
+/** Whether `seg` continues a chat parenthetical date/time chain after a valid lead segment. */
+export const isChatDateTimeCont = (seg: string, hasMetricUnit: boolean): boolean => {
+  if (hasMetricUnit) {
+    return false;
+  }
+  const clean = stripChatDateTimePunct(seg);
+  return (
+    chatYearDateContRe.test(clean) ||
+    (chatClockMarkerRe.test(seg) && chatClockOnlyContRe.test(clean))
+  );
+};

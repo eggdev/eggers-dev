@@ -43,11 +43,12 @@ export function stemChatWord(word: string): string {
 
 const chatAnaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
 const chatOptGap2 = "(?:[a-z'’-]+\\s+){0,2}";
+const chatOptGap4 = "(?:[a-z'’-]+\\s+){0,4}";
 const chatDirectRejectExpr =
   'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';
 const chatPhrasalPreExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap2}on|opt(?:s|ed|ing)?\\s+${chatOptGap2}out\\s+of|steer(?:s|ed|ing)?\\s+${chatOptGap2}clear\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off|burn(?:ed|t)\\s+out\\s+(?:on|from|by)|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+out)`;
 const chatPhrasalPostExpr = `(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing))\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out|pass(?:es|ed|ing)?\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?(?:up|over)|turn(?:s|ed|ing)?\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?aside|(?:leav(?:e|es|ing)|left)\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out`;
-const chatPhrasalAnyExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap2}(?:on|up|over)|turn(?:s|ed|ing)?\\s+${chatOptGap2}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+${chatOptGap2}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${chatOptGap2}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${chatOptGap2}aside|(?:leav(?:e|es|ing)|left)\\s+${chatOptGap2}out|steer(?:s|ed|ing)?\\s+${chatOptGap2}clear\\s+of|opt(?:s|ed|ing)?\\s+${chatOptGap2}out\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off)`;
+const chatPhrasalAnyExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap4}(?:on|up|over)|turn(?:s|ed|ing)?\\s+${chatOptGap4}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+${chatOptGap4}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${chatOptGap4}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${chatOptGap4}aside|(?:leav(?:e|es|ing)|left)\\s+${chatOptGap4}out|steer(?:s|ed|ing)?\\s+${chatOptGap4}clear\\s+of|opt(?:s|ed|ing)?\\s+${chatOptGap4}out\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap4}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap4}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off)`;
 
 const chatCessativeVerbExpr =
   '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
@@ -76,11 +77,11 @@ const andOrRe = /\b(?:and|or)\b/iu;
 
 function createSegmentNegChecker(seg: string): (start: number, end: number) => boolean {
   const firstNeg = negationCueRe.exec(seg);
-  const firstNegIdx = firstNeg?.index ?? Number.POSITIVE_INFINITY;
-  const firstNegEnd = firstNeg ? firstNeg.index + firstNeg[0].length : Number.POSITIVE_INFINITY;
-  const checkLead = (s: number) =>
-    s >= firstNegEnd || (s > firstNegIdx && negationCueRe.test(seg.slice(firstNegIdx, s)));
+  const firstNegWordEnd = firstNeg
+    ? firstNeg.index + (firstNeg[0].match(/^\S+/u)?.[0].length ?? 0)
+    : Number.POSITIVE_INFINITY;
   const trailStarts = [...seg.matchAll(trailingCopulaNegGlobalRe)].map((m) => m.index);
+  const checkLead = (s: number) => s >= firstNegWordEnd;
   const canCleft =
     copulaRe.test(seg) &&
     relOrPronRe.test(seg) &&
@@ -122,7 +123,7 @@ function createSegmentNegChecker(seg: string): (start: number, end: number) => b
 }
 
 const reversalNonTopicWords = wordSet(
-  'am now today yet anymore longer recently currently instead rather actually really totally completely entirely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing days nowadays lately presently forward ll re ve ruled ruling written stopped quit ceased out off down over away aside past prefer preferred preferring targeting seeking needing considering joining applying picking choosing pursuing pursue pursued want wanted wanting like liked liking love loved loving enjoy enjoyed enjoying interest interested care cared caring consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit fitted fitting match matched matching suit suited suiting appeal appealed appealing work worked working do did does done going used seem seems feel feels',
+  'am now today yet anymore longer recently currently instead rather actually really totally completely entirely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing days nowadays lately presently forward ll re ve done finished through tired sick fed burned burnt steer clear opt stay walk step back move moved moving swear swore sworn give gave given turn turned turning pass passed passing cross crossed crossing strike struck scratch scratched cast set put leave left rule ruled ruling filter filtered screen screened weed weeded count counted phase phased close closed write wrote writing written stop stopped quit ceased against averse reluctant hesitant unwilling uninterested disinterested lack lacks lacked lacking except excepting hardly barely scarcely rarely seldom without zero little nope out off down over away aside past prefer preferred preferring targeting seeking needing considering joining applying picking choosing pursuing pursue pursued want wanted wanting like liked liking love loved loving enjoy enjoyed enjoying interest interested care cared caring consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit fitted fitting match matched matching suit suited suiting appeal appealed appealing work worked working do did does going used seem seems feel feels',
 );
 
 const reversalAdverbRe = /^(?!early$|family$|daily$|weekly$|monthly$|yearly$)[a-z]{3,}ly$/u;
@@ -136,9 +137,8 @@ const isPolarityTopicToken = (t: string): boolean =>
   !yearTokenRe.test(t);
 
 function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
-  const stripped = seg.replace(negationCueGlobalRe, ' ');
   const stems: Array<string> = [];
-  for (const match of stripped.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+  for (const match of seg.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
     if (!isPolarityTopicToken(token)) {
       continue;

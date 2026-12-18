@@ -1,3 +1,9 @@
+import {
+  isChatBareDateLead,
+  isChatDateTimeCont,
+  stripChatDateTimePunct,
+} from '@repo/chat/service/studio-polarity-dates';
+
 /**
  * Linear-time cleft/relative-clause negation checker with lazy break-chunk caching
  * for Studio chat polarity grounding.
@@ -174,7 +180,7 @@ type ChatDelimHit = { readonly ch: string; readonly start: number; readonly end:
 const chatParenDelimRe = /,|—|–|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
 const chatAsYetParenRe = /^as\s+(?:of\s+)?yet$/iu;
 const leftChatParenNegRe =
-  /(?:\b(?:no(?:\s+longer)?|not(?:\s+yet)?|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|avoid(?:s|ed|ing)?|skip(?:s|ped)?|reject(?:s|ed)?|refuse(?:s|d)?|oppose(?:s|d)?|dislike(?:s|d)?|hate(?:s|d)?)|n['’]t)\s*$/iu;
+  /(?:\b(?:no(?:\s+longer)?|not|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|avoid(?:s|ed|ing)?|skip(?:s|ped)?|reject(?:s|ed)?|refuse(?:s|d)?|oppose(?:s|d)?|dislike(?:s|d)?|hate(?:s|d)?)|n['’]t)(?:\s+(?:yet|ever|even|still|really|actually|quite|fully|truly|once|longer|been|be|being|[a-z'’-]{3,}ly)){0,2}\s*$/iu;
 const leftChatParenAuxRe =
   /(?:\b(?:am|is|are|was|were|be|been|being|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d|ll))\s*$/iu;
 const rightChatParenCtxRe =
@@ -187,40 +193,32 @@ const chatParenNegBlockedRe =
   /\b(?:not|never|neither|nor|none|nothing|hardly|barely|scarcely|rarely|seldom|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|avoid\w*|skip\w*|refuse\w*|reject\w*|oppose\w*|dislike\w*|hate\w*|without(?!\s+(?:a\s+)?(?:doubt|question|exception|hesitation|fail|reserve)\b)|no(?!\s+matter\b))\b/iu;
 const chatMetricUnitParenRe =
   /\d\s*(?:%|ms\b|bps?\b|sec\b|secs?\b|seconds?\b|mins?\b|minutes?\b|hrs?\b|hours?\b|regions?\b)/iu;
-const chatFourDigitYearRe = /^(?:19|20)\d{2}$/u;
-const chatMonthDayParenRe =
-  /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?$/iu;
+const chatCloseDelimMap: Readonly<Record<string, string>> = { '(': ')', '[': ']' };
 
 type ChatParenSegKind = '' | 'drop' | 'asYet';
 
 function chatParenSegKind(trimmed: string, leftHasNeg: boolean): ChatParenSegKind {
+  const clean = stripChatDateTimePunct(trimmed);
   if (
-    trimmed === '' ||
-    trimmed.length > 64 ||
-    /[.!?;:\n%]/u.test(trimmed) ||
+    clean === '' ||
+    clean.length > 64 ||
+    /[.!?;:\n%]/u.test(clean) ||
     chatMetricUnitParenRe.test(trimmed)
   ) {
     return '';
   }
-  if (chatAsYetParenRe.test(trimmed)) {
+  if (chatAsYetParenRe.test(clean)) {
     return 'asYet';
   }
-  return trimmed.split(/\s+/u).length <= 7 &&
-    chatParenInsertLeadRe.test(trimmed) &&
-    !chatParenHardBlockedRe.test(trimmed) &&
-    (leftHasNeg || !chatParenNegBlockedRe.test(trimmed))
+  return clean.split(/\s+/u).length <= 10 &&
+    chatParenInsertLeadRe.test(clean) &&
+    !chatParenHardBlockedRe.test(clean) &&
+    (leftHasNeg || !chatParenNegBlockedRe.test(clean))
     ? 'drop'
     : '';
 }
 
 type ChatParenSpan = { readonly endIdx: number; readonly replacement: string };
-
-function chatClosingDelimFor(openCh: string): string {
-  if (openCh === '(') {
-    return ')';
-  }
-  return openCh === '[' ? ']' : openCh;
-}
 
 function evalChatEnclosedInner(inner: string, leftHasNeg: boolean) {
   const kept: Array<string> = [];
@@ -231,12 +229,12 @@ function evalChatEnclosedInner(inner: string, leftHasNeg: boolean) {
     if (seg === '') {
       return { ok: false, kept, hasAsYet };
     }
-    if (validLead && (chatFourDigitYearRe.test(seg) || chatMonthDayParenRe.test(seg))) {
+    if (validLead && isChatDateTimeCont(seg, chatMetricUnitParenRe.test(seg))) {
       continue;
     }
     const kind = chatParenSegKind(seg, leftHasNeg);
     if (kind === '') {
-      if (p === 0 && chatMonthDayParenRe.test(seg)) {
+      if (p === 0 && isChatBareDateLead(seg, chatMetricUnitParenRe.test(seg))) {
         validLead = true;
         continue;
       }
@@ -297,7 +295,7 @@ function collectChatDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  const maxEnd = Math.min(hits.length - 1, i + 3);
+  const maxEnd = Math.min(hits.length - 1, i + 4);
   while (endIdx < maxEnd) {
     const cur = hits[endIdx];
     const next = hits[endIdx + 1];
@@ -305,7 +303,7 @@ function collectChatDelimChain(
       break;
     }
     const seg = text.slice(cur.end, next.start).trim();
-    if (endIdx > i && (chatFourDigitYearRe.test(seg) || chatMonthDayParenRe.test(seg))) {
+    if (endIdx > i && isChatDateTimeCont(seg, chatMetricUnitParenRe.test(seg))) {
       endIdx += 1;
       continue;
     }
@@ -339,18 +337,17 @@ function findChatParenSpan(
       text,
       hits,
       i,
-      chatClosingDelimFor(open.ch),
+      chatCloseDelimMap[open.ch] ?? open.ch,
       leftHasNeg,
       leftCtx,
     );
   }
   const { endIdx, kept, hasAsYet } = collectChatDelimChain(text, hits, i, open.ch, leftHasNeg);
   const close = endIdx > i ? hits[endIdx] : undefined;
-  if (!close) {
-    return null;
-  }
-  const right = text.slice(close.end, close.end + 40);
-  if (!hasAsYet && !leftCtx && !rightChatParenCtxRe.test(right)) {
+  if (
+    !close ||
+    (!hasAsYet && !leftCtx && !rightChatParenCtxRe.test(text.slice(close.end, close.end + 40)))
+  ) {
     return null;
   }
   return { endIdx, replacement: kept.length > 0 ? ` ${kept.join(' ')} ` : ' ' };
@@ -358,10 +355,11 @@ function findChatParenSpan(
 
 /** Flattens parenthetical temporal/discourse interruptions so chat clause splits keep aux+negation intact. */
 export function flattenChatParentheticalHedges(text: string): string {
-  const hits: Array<ChatDelimHit> = [];
-  for (const m of text.matchAll(chatParenDelimRe)) {
-    hits.push({ ch: m[0], start: m.index, end: m.index + m[0].length });
-  }
+  const hits: Array<ChatDelimHit> = [...text.matchAll(chatParenDelimRe)].map((m) => ({
+    ch: m[0],
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
   if (hits.length < 2) {
     return text;
   }

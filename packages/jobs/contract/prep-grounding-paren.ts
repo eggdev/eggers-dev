@@ -1,3 +1,9 @@
+import {
+  isBareDateLead,
+  isDateTimeCont,
+  stripDateTimePunct,
+} from '@repo/jobs/contract/prep-grounding-dates';
+
 /**
  * Linear-time parenthetical temporal/discourse interruption flattening,
  * adverbial-`yet` splitting, and anaphoric reversal helpers for prep polarity.
@@ -8,7 +14,7 @@ type DelimHit = { readonly ch: string; readonly start: number; readonly end: num
 const parenDelimRe = /,|—|–|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
 const asYetParenRe = /^as\s+(?:of\s+)?yet$/iu;
 const leftParenNegRe =
-  /(?:\b(?:no(?:\s+longer)?|not(?:\s+yet)?|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|avoid(?:s|ed|ing)?|skip(?:s|ped)?|reject(?:s|ed)?|refuse(?:s|d)?|oppose(?:s|d)?|dislike(?:s|d)?|hate(?:s|d)?)|n['’]t)\s*$/iu;
+  /(?:\b(?:no(?:\s+longer)?|not|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|avoid(?:s|ed|ing)?|skip(?:s|ped)?|reject(?:s|ed)?|refuse(?:s|d)?|oppose(?:s|d)?|dislike(?:s|d)?|hate(?:s|d)?)|n['’]t)(?:\s+(?:yet|ever|even|still|really|actually|quite|fully|truly|once|longer|been|be|being|[a-z'’-]{3,}ly)){0,2}\s*$/iu;
 const leftParenAuxRe =
   /(?:\b(?:am|is|are|was|were|be|been|being|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d|ll))\s*$/iu;
 const rightParenCtxRe =
@@ -21,40 +27,32 @@ const parenNegBlockedRe =
   /\b(?:not|never|neither|nor|none|nothing|hardly|barely|scarcely|rarely|seldom|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|avoid\w*|skip\w*|refuse\w*|reject\w*|oppose\w*|dislike\w*|hate\w*|without(?!\s+(?:a\s+)?(?:doubt|question|exception|hesitation|fail|reserve)\b)|no(?!\s+matter\b))\b/iu;
 const metricUnitParenRe =
   /\d\s*(?:%|ms\b|bps?\b|sec\b|secs?\b|seconds?\b|mins?\b|minutes?\b|hrs?\b|hours?\b|regions?\b)/iu;
-const fourDigitYearRe = /^(?:19|20)\d{2}$/u;
-const monthDayParenRe =
-  /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?$/iu;
+const closeDelimMap: Readonly<Record<string, string>> = { '(': ')', '[': ']' };
 
 type ParenSegKind = '' | 'drop' | 'asYet';
 
 function parenSegKind(trimmed: string, leftHasNeg: boolean): ParenSegKind {
+  const clean = stripDateTimePunct(trimmed);
   if (
-    trimmed === '' ||
-    trimmed.length > 64 ||
-    /[.!?;:\n%]/u.test(trimmed) ||
+    clean === '' ||
+    clean.length > 64 ||
+    /[.!?;:\n%]/u.test(clean) ||
     metricUnitParenRe.test(trimmed)
   ) {
     return '';
   }
-  if (asYetParenRe.test(trimmed)) {
+  if (asYetParenRe.test(clean)) {
     return 'asYet';
   }
-  return trimmed.split(/\s+/u).length <= 7 &&
-    parenInsertLeadRe.test(trimmed) &&
-    !parenHardBlockedRe.test(trimmed) &&
-    (leftHasNeg || !parenNegBlockedRe.test(trimmed))
+  return clean.split(/\s+/u).length <= 10 &&
+    parenInsertLeadRe.test(clean) &&
+    !parenHardBlockedRe.test(clean) &&
+    (leftHasNeg || !parenNegBlockedRe.test(clean))
     ? 'drop'
     : '';
 }
 
 type ParenSpan = { readonly endIdx: number; readonly replacement: string };
-
-function closingDelimFor(openCh: string): string {
-  if (openCh === '(') {
-    return ')';
-  }
-  return openCh === '[' ? ']' : openCh;
-}
 
 function evalEnclosedInner(inner: string, leftHasNeg: boolean) {
   const kept: Array<string> = [];
@@ -65,12 +63,12 @@ function evalEnclosedInner(inner: string, leftHasNeg: boolean) {
     if (seg === '') {
       return { ok: false, kept, hasAsYet };
     }
-    if (validLead && (fourDigitYearRe.test(seg) || monthDayParenRe.test(seg))) {
+    if (validLead && isDateTimeCont(seg, metricUnitParenRe.test(seg))) {
       continue;
     }
     const kind = parenSegKind(seg, leftHasNeg);
     if (kind === '') {
-      if (p === 0 && monthDayParenRe.test(seg)) {
+      if (p === 0 && isBareDateLead(seg, metricUnitParenRe.test(seg))) {
         validLead = true;
         continue;
       }
@@ -131,7 +129,7 @@ function collectDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  const maxEnd = Math.min(hits.length - 1, i + 3);
+  const maxEnd = Math.min(hits.length - 1, i + 4);
   while (endIdx < maxEnd) {
     const cur = hits[endIdx];
     const next = hits[endIdx + 1];
@@ -139,7 +137,7 @@ function collectDelimChain(
       break;
     }
     const seg = text.slice(cur.end, next.start).trim();
-    if (endIdx > i && (fourDigitYearRe.test(seg) || monthDayParenRe.test(seg))) {
+    if (endIdx > i && isDateTimeCont(seg, metricUnitParenRe.test(seg))) {
       endIdx += 1;
       continue;
     }
@@ -165,15 +163,21 @@ function findParenSpan(text: string, hits: ReadonlyArray<DelimHit>, i: number): 
   const leftHasNeg = leftParenNegRe.test(left);
   const leftCtx = leftHasNeg || leftParenAuxRe.test(left);
   if (open.ch !== ',') {
-    return findEnclosedParenSpan(text, hits, i, closingDelimFor(open.ch), leftHasNeg, leftCtx);
+    return findEnclosedParenSpan(
+      text,
+      hits,
+      i,
+      closeDelimMap[open.ch] ?? open.ch,
+      leftHasNeg,
+      leftCtx,
+    );
   }
   const { endIdx, kept, hasAsYet } = collectDelimChain(text, hits, i, open.ch, leftHasNeg);
   const close = endIdx > i ? hits[endIdx] : undefined;
-  if (!close) {
-    return null;
-  }
-  const right = text.slice(close.end, close.end + 40);
-  if (!hasAsYet && !leftCtx && !rightParenCtxRe.test(right)) {
+  if (
+    !close ||
+    (!hasAsYet && !leftCtx && !rightParenCtxRe.test(text.slice(close.end, close.end + 40)))
+  ) {
     return null;
   }
   return { endIdx, replacement: kept.length > 0 ? ` ${kept.join(' ')} ` : ' ' };
@@ -181,10 +185,11 @@ function findParenSpan(text: string, hits: ReadonlyArray<DelimHit>, i: number): 
 
 /** Flattens parenthetical temporal/discourse interruptions so clause splits keep aux+negation intact. */
 export function flattenParentheticalHedges(text: string): string {
-  const hits: Array<DelimHit> = [];
-  for (const m of text.matchAll(parenDelimRe)) {
-    hits.push({ ch: m[0], start: m.index, end: m.index + m[0].length });
-  }
+  const hits: Array<DelimHit> = [...text.matchAll(parenDelimRe)].map((m) => ({
+    ch: m[0],
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
   if (hits.length < 2) {
     return text;
   }
@@ -276,7 +281,7 @@ export function splitDelimKeepingAdverbialYet(text: string, delimGlobalRe: RegEx
 
 const prepWordSet = (words: string) => new Set(words.split(' '));
 const prepNonTopicWords = prepWordSet(
-  'a abandoned across actually all almost always an and another any anymore anywhere are as aside at away be because been before being between both but by can ceased ceasing clear completely could counted counting crossed crossing currently days did dismissed dismissing ditched do does done down during each either else enjoy enjoyed enjoying entirely even ever every except excluded excluding few filter filtered filtering fit fitted fitting for forgone forwent forward from further gave generally given had has have he her here him his honestly however i if in instead interest interested into is it its just join joined joining last less like liked liking ll long longer look looking love loved loving mainly many match matched matching may me might more most much moved moving must my myself naturally near need needed needing neither never next no none nor not nothing now nowadays obviously of off on once only onto or other otherwise our ours ourselves out over own particularly passed passing past phased phasing pick picked picking prefer preferred preferring presently pretty prioritize prioritized prioritizing pursue pursued pursuing quit quitting quite rather really recently re right ruled ruling said screened screening seek seeking seeks seems seen self several she should simply since so some someone something sometimes soon still stopped stopping such suit suited suiting sure sworn swore target targeted targeting than that the their them then there these they thing things this those though through throughout to today together too totally truly turned turning until up upon us used usually ve very via want wanted wanting was we weeded weeding well were what whatever when whenever where whereas wherever whether which while whilst who whom whose why will with within without work worked working would written writing wrote yet you your yours',
+  'a abandoned across actually all almost always an and another any anymore anywhere are as aside at away avoid avoided avoiding be because been before being between both boycott boycotted boycotting burned burnt but by can cast ceased ceasing clear close closed completely could count counted counting cross crossed crossing currently days deprioritize deprioritized deprioritizing did disinterested dismiss dismissed dismissing ditch ditched do does done down during each either else enjoy enjoyed enjoying entirely eschew eschewed eschewing even ever every except exclude excluded excluding fed few filter filtered filtering finished fit fitted fitting for forgo forgone forwent forward from further gave generally given give had has hate hated hating have he her here him his honestly however i if in instead interest interested into is it its just join joined joining last leave left less like liked liking little ll long longer look looking love loved loving mainly many match matched matching may me might more most much move moved moving must my myself naturally near need needed needing neither never next nix nixed no none nor not nothing now nowadays obviously of off on once only onto oppose opposed opposing opt or other otherwise our ours ourselves out over own particularly pass passed passing past phase phased phasing pick picked picking prefer preferred preferring presently pretty prioritize prioritized prioritizing pursue pursued pursuing put quit quitting quite rather really recently re refuse refused refusing reject rejected rejecting right rule ruled ruling said scratch scratched screen screened screening seek seeking seeks seems seen self several she should shun shunned shunning sick simply since skip skipped skipping so some someone something sometimes soon spurn spurned stay step still stopped stopping strike struck such suit suited suiting sure swear sworn swore target targeted targeting than that the their them then there these they thing things this those though through throughout tired to today together too totally truly turn turned turning uninterested until up upon us used usually ve very veto vetoed via walk want wanted wanting was we weed weeded weeding well were what whatever when whenever where whereas wherever whether which while whilst who whom whose why will with within without work worked working would write written writing wrote yet you your yours zero',
 );
 const prepAdvRe = /^(?!early$|family$|daily$|weekly$|monthly$|yearly$)[a-z]{3,}ly$/u;
 const prepPluralEntityRe =
@@ -317,7 +322,6 @@ const prepAnyNegCueRe = new RegExp(
   String.raw`\b(?:no|not|never|neither|nor|without|zero|none|${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
   'iu',
 );
-const prepAnyNegCueGlobalRe = new RegExp(prepAnyNegCueRe.source, 'giu');
 const prepReversalSignalRe = new RegExp(
   String.raw`\b(?:${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|anymore|no\s+longer|for\s+(?:me|us)|anything\s+to\s+do\s+with)\b`,
   'iu',
@@ -333,8 +337,7 @@ export const isPrepTopicToken = (token: string): boolean =>
   !prepNonTopicWords.has(token) && !prepAdvRe.test(token) && !/^(?:19|20)\d{2}$/u.test(token);
 
 const hasPrepTopicToken = (seg: string): boolean => {
-  const stripped = seg.replaceAll(prepAnyNegCueGlobalRe, ' ').toLowerCase();
-  for (const match of stripped.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+  for (const match of seg.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     if (isPrepTopicToken(match[0])) {
       return true;
     }
