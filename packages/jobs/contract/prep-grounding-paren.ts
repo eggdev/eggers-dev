@@ -97,7 +97,7 @@ function findEnclosedParenSpan(
   }
   for (let k = i + 1; k < hits.length; k += 1) {
     const h = hits[k];
-    if (!h || h.start - open.end > 64) {
+    if (!h || h.start - open.end > 96) {
       return null;
     }
     if (h.ch === closeCh) {
@@ -313,7 +313,7 @@ const prepAnaphoricNegRe = new RegExp(
 const prepIntransitiveNegRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
 const optGap8Paren =
-  "(?:(?!(?:out|off|down|aside|over|up|away|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although|rule|rules|ruled|ruling|avoid\\w*|skip\\w*|reject\\w*|refus\\w*|filter\\w*|screen\\w*|weed\\w*|count\\w*|phas\\w*|clos\\w*|pass\\w*|turn\\w*|cross\\w*|writ\\w*|wrote|stri\\w*|struck|scratch\\w*|cast\\w*|set\\w*|put\\w*|leav\\w*|left|steer\\w*|opt\\w*)\\b)[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}?";
+  "(?:(?!(?:out|off|down|aside|over|up|away|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|reject(?:s|ed|ing)?|refus(?:e|es|ed|ing)|rul(?:e|es|ed|ing)|filter(?:s|ed|ing)?|screen(?:s|ed|ing)?|weed(?:s|ed|ing)?|count(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing)|pass(?:es|ed|ing)?|turn(?:s|ed|ing)?|cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|strik(?:e|es|ing)|struck|scratch(?:es|ed|ing)?|cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?|leav(?:e|es|ing)|left|steer(?:s|ed|ing)?|opt(?:s|ed|ing)?)(?=\\s))[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}?";
 const prepNegatedNegRe = new RegExp(
   String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${optGap2}(?:${directRejectVerbExpr}|${cessativePrefVerbExpr}|${phrasalRejectPreObjExpr}|${phrasalRejectPostObjExpr}|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${optGap8Paren}out|(?:pass(?:es|ed|ing)?\s+${optGap2}(?:up|over)|turn(?:s|ed|ing)?\s+${optGap2}down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${optGap2}off)))\b|\bnot\s+(?:just|only|merely|simply)\b`,
   'iu',

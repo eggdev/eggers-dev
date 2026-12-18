@@ -263,7 +263,7 @@ function findChatEnclosedParenSpan(
   }
   for (let k = i + 1; k < hits.length; k += 1) {
     const h = hits[k];
-    if (!h || h.start - open.end > 64) {
+    if (!h || h.start - open.end > 96) {
       return null;
     }
     if (h.ch === closeCh) {

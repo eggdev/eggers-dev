@@ -19,8 +19,8 @@ const npBreakWordRe =
 const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
-const chatSepAtom = String.raw`[,:/|•·‣⁃⁌⁍‧∙⋅∘・･¦‖∣∥»›«‹\u2012-\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|->?|=>`;
-const chatSepRun = String.raw`(?:(?:${chatSepAtom})+|>{2,}|<{2,})`;
+const chatSepAtom = String.raw`[,:/|•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎\u2012-\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]|(?![°©®™¦\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u2900-\u297F])\p{Sm}|->?|=>`;
+const chatSepRun = String.raw`(?:(?:${chatSepAtom})+|>{1,}|<{2,})`;
 const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
 export const chatFrontedSepRe = new RegExp(String.raw`^[)\]]*${chatSepRun}[([]*$`, 'u');
 export const chatFrontedOpenSepRe = new RegExp(
@@ -33,7 +33,7 @@ export const chatEmptyDelimSepRe = new RegExp(
   'u',
 );
 export const chatContSepRe = new RegExp(
-  String.raw`^(?:(?:[()[\]]|${chatSepAtom})+|>{2,}|<{2,})$`,
+  String.raw`^(?:(?:[()[\]]|${chatSepAtom})+|>{1,}|<{2,})$`,
   'u',
 );
 const chatParenSepRe = /^[()[\]]+$/u;

@@ -6,24 +6,30 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
  */
 
 const metricClauseSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘・･¦‖∣∥»›«‹\u2012\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|(?:[.!?;,\n–—|]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|[>≫](?!\s*(?:=|[-+−~≈$€£¥]?\s*\d))|(?:[.!?;,\n–—|]|(?![°©®™¦\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u2900-\u297F])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
   /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
 const dirCoordDelimRe =
-  /^(?:,|&|\+|and|or|plus|as\s+well\s+as|along\s+with|together\s+with|alongside)$/iu;
+  /^(?:,|&|\+|and|or|plus|as\s+well\s+as|along\s+with|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|alongside|besides|also|additionally|furthermore|moreover)$/iu;
 const dirCoordBreakRe =
-  /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must|build(?:s|ing)?|built|ship(?:s|ped|ping)?|writ(?:e|es|ing|ten)|wrote|design(?:s|ed|ing)?|deploy(?:s|ed|ing)?|run(?:s|ning)?|ran|lead(?:s|ing)?|led|manag(?:e|es|ed|ing)|maintain(?:s|ed|ing)?|support(?:s|ed|ing)?|creat(?:e|es|ed|ing)|fix(?:es|ed|ing)?|add(?:s|ed|ing)?|remov(?:e|es|ed|ing)|keep(?:s|ing)?|kept|ensur(?:e|es|ed|ing)|deliver(?:s|ed|ing)?|own(?:s|ed|ing)?|handl(?:e|es|ed|ing)|serv(?:e|es|ed|ing)|enabl(?:e|es|ed|ing)|scal(?:e|es|ed|ing)|migrat(?:e|es|ed|ing)|achiev(?:e|es|ed|ing)|sav(?:e|es|ed|ing)|improv(?:e|es|ed|ing)|optimi[sz](?:e|es|ed|ing)|prevent(?:s|ed|ing)?|caus(?:e|es|ed|ing)|avoid(?:s|ed|ing)?)\b/iu;
+  /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+|monitor(?:s|ed|ing)?(?!\s+(?:latency|times?|rates?|size|counts?|costs?|overhead|errors?|failures?|throughput|duration)\b)|keep(?:s|ing)?|kept|maintain(?:s|ed|ing)?|ensur(?:e|es|ed|ing)|preserv(?:e|es|ed|ing)|protect(?:s|ed|ing)?|verif(?:y|ies|ied|ying)|validat(?:e|es|ed|ing)|automat(?:e|es|ed|ing)|orchestrat(?:e|es|ed|ing)|manag(?:e|es|ed|ing)|deliver(?:s|ed|ing)?|enabl(?:e|es|ed|ing)|migrat(?:e|es|ed|ing)|achiev(?:e|es|ed|ing)|improv(?:e|es|ed|ing)|optimi[sz](?:e|es|ed|ing)|prevent(?:s|ed|ing)?|avoid(?:s|ed|ing)?|creat(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|writ(?:e|es|ing|ten)|wrote|built|ran|led|shipped|deployed|designed|fixed|scaled|tested)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 
 type Dir = 'increase' | 'decrease';
-type DirClause = { readonly dir: Dir; readonly targets: ReadonlySet<string> };
+type DirClause = {
+  readonly dir: Dir;
+  readonly targets: ReadonlySet<string>;
+  readonly inherited?: boolean;
+};
 type DirCue = { readonly dir: Dir; readonly start: number; readonly end: number };
 type DirIndex = {
   hasAny: boolean;
   readonly unique: Array<ReadonlySet<string>>;
   readonly keys: Set<string>;
   readonly byToken: Map<string, Array<number>>;
+  readonly overlapCache: Map<string, number>;
+  readonly freqCache: Map<string, number>;
 };
 
 const rareThreshold = 64;
@@ -86,7 +92,7 @@ function dirClausesOf(
         if (lastDir !== undefined && !dirCoordBreakRe.test(seg)) {
           const targets = new Set(tokenize(seg));
           if (targets.size > 0) {
-            out.push({ dir: lastDir, targets });
+            out.push({ dir: lastDir, targets, inherited: true });
           }
         } else if (seg.trim() !== '') {
           lastDir = undefined;
@@ -197,58 +203,100 @@ function buildUnmatchedByRarest(
   return out;
 }
 
-function bestFreqOverlap(freq: ReadonlyArray<string>, idx: DirIndex, initial: number): number {
-  if (freq.length === 1) {
-    return 1;
+function countTailHits(
+  set: ReadonlySet<string>,
+  ordered: ReadonlyArray<string>,
+  from: number,
+): number {
+  let hits = 0;
+  for (let k = from; k < ordered.length; k += 1) {
+    const tok = ordered[k];
+    if (tok !== undefined && set.has(tok)) {
+      hits += 1;
+    }
   }
-  let best = initial;
-  const counts = new Map<number, number>();
+  return hits;
+}
+
+function bestFreqOverlap(freq: ReadonlyArray<string>, idx: DirIndex): number {
+  if (freq.length <= 1) {
+    return freq.length;
+  }
+  const freqKey = freq.join('\0');
+  const cached = idx.freqCache.get(freqKey);
+  if (cached !== undefined) {
+    return cached;
+  }
   const ordered = freq.toSorted(
     (a, b) => (idx.byToken.get(a)?.length ?? 0) - (idx.byToken.get(b)?.length ?? 0),
   );
-  for (const tok of ordered) {
+  let best = 1;
+  for (let j = 0; j < ordered.length && ordered.length - j > best; j += 1) {
+    const maxHere = ordered.length - j;
+    const tok = ordered[j];
+    if (tok === undefined) {
+      continue;
+    }
     for (const id of idx.byToken.get(tok) ?? []) {
-      const next = (counts.get(id) ?? 0) + 1;
-      counts.set(id, next);
-      if (next > best) {
-        best = next;
-        if (best === freq.length) {
-          return best;
+      const set = idx.unique[id];
+      if (!set) {
+        continue;
+      }
+      const hits = 1 + countTailHits(set, ordered, j + 1);
+      if (hits > best) {
+        best = hits;
+        if (best >= maxHere) {
+          break;
         }
       }
     }
   }
+  idx.freqCache.set(freqKey, best);
   return best;
 }
 
-function bestOverlapOf(proj: ReadonlyArray<string>, projKey: string, idx: DirIndex): number {
+function bestOverlapOf(proj: ReadonlyArray<string>, idx: DirIndex): number {
   if (!idx.hasAny) {
     return 0;
   }
-  if (idx.keys.has(projKey)) {
-    return proj.length;
+  const present = proj.filter((tok) => idx.byToken.has(tok));
+  if (present.length === 0) {
+    return 0;
+  }
+  const presentKey = present.join('\0');
+  const cached = idx.overlapCache.get(presentKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+  if (idx.keys.has(presentKey)) {
+    idx.overlapCache.set(presentKey, present.length);
+    return present.length;
   }
   const rare: Array<string> = [];
   const freq: Array<string> = [];
-  for (const tok of proj) {
+  for (const tok of present) {
     const len = idx.byToken.get(tok)?.length ?? 0;
-    if (len > 0) {
-      (len <= rareThreshold ? rare : freq).push(tok);
-    }
+    (len <= rareThreshold ? rare : freq).push(tok);
   }
   let best = 0;
-  const counts = new Map<number, number>();
-  for (const tok of rare) {
-    for (const id of idx.byToken.get(tok) ?? []) {
-      const next = (counts.get(id) ?? 0) + 1;
-      const extra =
-        next === 1 && freq.length > 0 ? freq.filter((f) => idx.unique[id]?.has(f)).length : 0;
-      const total = next + extra;
-      counts.set(id, total);
-      best = Math.max(best, total);
+  if (rare.length > 0) {
+    const counts = new Map<number, number>();
+    for (const tok of rare) {
+      for (const id of idx.byToken.get(tok) ?? []) {
+        const next = (counts.get(id) ?? 0) + 1;
+        const extra =
+          next === 1 && freq.length > 0 ? freq.filter((f) => idx.unique[id]?.has(f)).length : 0;
+        const total = next + extra;
+        counts.set(id, total);
+        best = Math.max(best, total);
+      }
     }
   }
-  return best < freq.length ? bestFreqOverlap(freq, idx, best) : best;
+  if (best < freq.length) {
+    best = Math.max(best, bestFreqOverlap(freq, idx));
+  }
+  idx.overlapCache.set(presentKey, best);
+  return best;
 }
 
 const makeIndex = (): DirIndex => ({
@@ -256,7 +304,63 @@ const makeIndex = (): DirIndex => ({
   unique: [],
   keys: new Set(),
   byToken: new Map(),
+  overlapCache: new Map(),
+  freqCache: new Map(),
 });
+
+function isSmuggledFrom(
+  proj: ReadonlyArray<string>,
+  same: DirIndex,
+  opp: DirIndex,
+  oppDir: Dir,
+  unmatchedCache: Map<Dir, Map<string, Array<ReadonlySet<string>>>>,
+): boolean {
+  let oppUnmatched = unmatchedCache.get(oppDir);
+  if (!oppUnmatched) {
+    oppUnmatched = buildUnmatchedByRarest(opp, same);
+    unmatchedCache.set(oppDir, oppUnmatched);
+  }
+  const projSet = new Set(proj);
+  return proj.some((t) =>
+    (oppUnmatched.get(t) ?? []).some((u) => u.size <= proj.length && isSetSubsetOf(u, projSet)),
+  );
+}
+
+function isCandConflict(
+  cand: DirClause,
+  inc: DirIndex,
+  dec: DirIndex,
+  unmatchedCache: Map<Dir, Map<string, Array<ReadonlySet<string>>>>,
+  checked: Set<string>,
+): boolean {
+  const same = cand.dir === 'increase' ? inc : dec;
+  const opp = cand.dir === 'increase' ? dec : inc;
+  if (cand.targets.size === 0) {
+    return !cand.inherited && !same.hasAny;
+  }
+  const proj = [...cand.targets].filter((t) => inc.byToken.has(t) || dec.byToken.has(t)).toSorted();
+  if (proj.length === 0) {
+    return !cand.inherited;
+  }
+  const memoKey = `${cand.dir}\0${cand.inherited ? '1' : '0'}\0${proj.join('\0')}`;
+  if (checked.has(memoKey)) {
+    return false;
+  }
+  const bestSame = bestOverlapOf(proj, same);
+  if (!cand.inherited && bestSame === 0) {
+    return true;
+  }
+  if (opp.hasAny) {
+    const bestOpp = bestOverlapOf(proj, opp);
+    const oppWins = cand.inherited ? bestOpp > bestSame : bestOpp >= bestSame;
+    const oppDir: Dir = cand.dir === 'increase' ? 'decrease' : 'increase';
+    if (oppWins || isSmuggledFrom(proj, same, opp, oppDir, unmatchedCache)) {
+      return true;
+    }
+  }
+  checked.add(memoKey);
+  return false;
+}
 
 /** Whether `candidate` binds a direction to an unsupported, swapped, or smuggled target. */
 export function hasDirectionConflict(
@@ -275,47 +379,5 @@ export function hasDirectionConflict(
   }
   const unmatchedCache = new Map<Dir, Map<string, Array<ReadonlySet<string>>>>();
   const checked = new Set<string>();
-  for (const cand of candClauses) {
-    const same = cand.dir === 'increase' ? inc : dec;
-    const opp = cand.dir === 'increase' ? dec : inc;
-    if (cand.targets.size === 0) {
-      if (!same.hasAny) {
-        return true;
-      }
-      continue;
-    }
-    const proj = [...cand.targets].filter((t) => inc.byToken.has(t) || dec.byToken.has(t));
-    if (proj.length === 0) {
-      return true;
-    }
-    const projKey = proj.toSorted().join('\0');
-    const memoKey = `${cand.dir}\0${projKey}`;
-    if (checked.has(memoKey)) {
-      continue;
-    }
-    const bestSame = bestOverlapOf(proj, projKey, same);
-    if (bestSame === 0) {
-      return true;
-    }
-    if (opp.hasAny) {
-      if (bestOverlapOf(proj, projKey, opp) >= bestSame) {
-        return true;
-      }
-      const oppDir: Dir = cand.dir === 'increase' ? 'decrease' : 'increase';
-      let oppUnmatched = unmatchedCache.get(oppDir);
-      if (!oppUnmatched) {
-        oppUnmatched = buildUnmatchedByRarest(opp, same);
-        unmatchedCache.set(oppDir, oppUnmatched);
-      }
-      const projSet = new Set(proj);
-      const smuggled = proj.some((t) =>
-        (oppUnmatched.get(t) ?? []).some((u) => u.size <= proj.length && isSetSubsetOf(u, projSet)),
-      );
-      if (smuggled) {
-        return true;
-      }
-    }
-    checked.add(memoKey);
-  }
-  return false;
+  return candClauses.some((cand) => isCandConflict(cand, inc, dec, unmatchedCache, checked));
 }
