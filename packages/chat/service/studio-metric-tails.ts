@@ -24,10 +24,11 @@ export type MutableGroupedChatOccurrence = Omit<GroupedChatOccurrence, 'tailStem
 };
 
 export type ChatScopeState = {
-  carry: ChatStemSet;
+  carry: Set<string>;
+  carrySealed: boolean;
   carryIsPrep: boolean;
-  yearCarry: ChatStemSet;
-  activeScope: ChatStemSet;
+  yearCarry: Set<string>;
+  activeScope: Set<string>;
   scopePending: boolean;
   sentenceSubjects: ChatStemSet;
   prevHadOccs: boolean;
@@ -38,6 +39,8 @@ export type ChatScopeState = {
   chainUntil: number;
   chainVal: boolean;
 };
+
+export const chatFrontedSepRe = /^[)\]]*(?:[,:–—|]|-{1,2})$/u;
 
 export const chatFrontedPrepClauseRe =
   /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
@@ -63,9 +66,9 @@ export function chatQualKindOf(tok: string): '' | 'period' | 'region' {
 }
 
 export function chatScopeForNonQualPart(
-  activeScope: ChatStemSet,
+  activeScope: Set<string>,
   partStems: ChatStemSet,
-): ChatStemSet {
+): Set<string> {
   if (activeScope.size === 0) {
     return activeScope;
   }
@@ -151,7 +154,7 @@ function hasChatQualOrUnitConflict(
 const chatRangeNounExpr =
   '(?:(?:a|an|the)\\s+)?(?:cut|drop|reduction|decrease|decline|fall|dip|improvement|change|move|shift|swing|jump|gain|boost|rise|increase|spike|delta|savings?)';
 const chatRangePartExpr =
-  'reduced|lowered|dropped|decreased|slashed|brought|moved|coming|going|falling|dropping|shrinking|rising|growing|climbing|jumping|improving';
+  "(?:[a-z'’-]+ly\\s+)?(?:cut|reduced|lowered|dropped|decreased|slashed|trimmed|pared|halved|shrunk|narrowed|compressed|brought|moved|shifted|changed|improved|optimized|accelerated|boosted|raised|increased|grown|expanded|doubled|tripled|lifted|pushed|pulled|driven|taken|coming|going|falling|dropping|shrinking|rising|growing|climbing|jumping|improving|starting|ending|reaching|hitting)(?:\\s+(?:down|up|back))?";
 const chatRangeToLeadRe = new RegExp(
   `^\\s*(?:(?:${chatRangeNounExpr}|${chatRangePartExpr})\\s+)?(?:down\\s+to|up\\s+to|to)\\b`,
   'iu',
@@ -160,8 +163,8 @@ const chatRangeFromLeadRe = new RegExp(
   `^\\s*(?:(?:${chatRangeNounExpr}|down|up|${chatRangePartExpr})\\s+)?from\\b`,
   'iu',
 );
-const chatCoordScopeSepRe =
-  /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|plus|alongside)$/iu;
+export const chatCoordScopeSepRe =
+  /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|also|additionally|furthermore|moreover|besides)$/iu;
 const chatScopePrepBeforeNumRe =
   /\b(?:across|in|at|on|for|over|under|with|within|through|throughout|via|using|per|among|between|during)\s*$/iu;
 const chatPrefixBeforeNum = (clause: string): string =>
@@ -247,7 +250,7 @@ function chatCommaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!/^[,:]$/u.test(next.sep)) {
+    if (!chatFrontedSepRe.test(next.sep)) {
       break;
     }
     const hasActionOrFinite =
@@ -282,19 +285,16 @@ function chatTrailingModifierStems(
   if ((part.occs.length > 0 && !qualOnly) || chatActionVerbRe.test(part.clause)) {
     return new Set();
   }
-  const parenSep = /[([]/u.test(part.sep) && !feedsNextMetric;
-  const smallBareTail =
-    part.stems.size > 0 && part.stems.size <= 4 && !chatFiniteVerbRe.test(part.clause);
-  const commaOrDashSep =
-    chatTrailSepRe.test(part.sep) &&
-    (chatContPrepLeadRe.test(part.clause) || qualOnly || smallBareTail) &&
-    !feedsNextMetric;
-  const coordTailSep =
-    chatCoordScopeSepRe.test(part.sep) &&
-    (prevHasTail || chatContPrepLeadRe.test(part.clause)) &&
-    smallBareTail &&
-    !feedsNextMetric;
-  if (!parenSep && !commaOrDashSep && !coordTailSep) {
+  const noFinite = !chatFiniteVerbRe.test(part.clause);
+  const hasContLead = chatContPrepLeadRe.test(part.clause);
+  const smallBareTail = part.stems.size > 0 && part.stems.size <= 4 && noFinite;
+  const inlineParen = noFinite && /^[([\]]+$/u.test(part.sep);
+  const nonFeedTail =
+    !feedsNextMetric &&
+    (/[([]/u.test(part.sep) ||
+      (chatTrailSepRe.test(part.sep) && (hasContLead || qualOnly || smallBareTail)) ||
+      (chatCoordScopeSepRe.test(part.sep) && (prevHasTail || hasContLead) && smallBareTail));
+  if (!inlineParen && !nonFeedTail) {
     return new Set();
   }
   if (!qualOnly) {
@@ -347,6 +347,11 @@ export function applyChatTrailingTail(
   }
   if (!prevHasTail || qualsChanged) {
     state.chainUntil = -1;
+  }
+  if (attached && state.scopePending) {
+    for (const s of extra) {
+      state.activeScope.add(s);
+    }
   }
   return { qualOnly, absorbed: attached };
 }

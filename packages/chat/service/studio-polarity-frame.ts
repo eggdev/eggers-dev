@@ -180,15 +180,18 @@ const nonAttrPluralNounRe =
   /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|workplaces|shops|places|outfits|groups|brands|vendors|studios|agencies|labs|ventures|corporations|consultancies|projects|systems|products|services|markets|industries|clients|customers|founders|managers|engineers|developers|candidates|recruiters|weekends)\b/iu;
 
 const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
-const ownerExpObjExpr =
-  "(?:me|us|(?:my|our)\\s+(?!(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|clients|customers|founders|managers|engineers|developers|candidates|recruiters|friends|colleagues|coworkers|peers)\\b)[a-z'’-]+)";
+const ownerPossNonEntity =
+  "(?:my|our)\\s+(?!(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|clients|customers|founders|managers|engineers|developers|candidates|recruiters|friends|colleagues|coworkers|peers)\\b)[a-z'’-]+";
+const ownerExpUnit = `(?:me|us|${ownerPossNonEntity})`;
+const ownerExpObjExpr = `${ownerExpUnit}(?:\\s+(?:and|or)\\s+${ownerExpUnit})?`;
+const ownerFreeRelSubj = `(?:(?:i|we)(?:['’](?:m|re|ve|d|ll))?|${ownerPossNonEntity})`;
 const freeRelBlocked =
   'companies|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|public|established|agencies|consulting|weekends?|benefits?|perks?|salaries|hours|days|offices?|schedules?|cultures?|environments?|offers?|friends|colleagues|coworkers|peers|clients|customers|founders|managers|engineers|developers|candidates|recruiters';
 const freeRelWord = `(?:(?!(?:${freeRelBlocked})\\b)[a-z'’-]+)`;
 const freeRelIntro =
   '(?:what|how|(?:something|anything|everything|nothing|(?:the\\s+)?(?:ones?|things?|kind|type|sort|level|quality)|a\\s+thing)(?:\\s+(?:that|which))?)';
-const impersonalMidWord = `(?:(?!(?:i|we|${freeRelBlocked})\\b)[a-z'’-]+\\s+)`;
-const ownerFreeRelExpr = `${freeRelIntro}\\s+(?:i|we)(?:['’](?:m|re|ve|d|ll))?(?:\\s+${freeRelWord}){1,7}|what\\s+(?:${impersonalMidWord}){0,3}(?:work(?:s|ed)?|matter(?:s|ed)?|fit(?:s|ted)?|suit(?:s|ed)?|mak(?:e|es|ing)\\s+sense|made\\s+sense)(?:\\s+(?:${impersonalMidWord}){0,2}(?:for|to)\\s+${ownerExpObjExpr})?`;
+const impersonalMidWord = `(?:(?!(?:i|we|my|our|${freeRelBlocked})\\b)[a-z'’-]+\\s+)`;
+const ownerFreeRelExpr = `${freeRelIntro}\\s+${ownerFreeRelSubj}(?:\\s+${freeRelWord}){1,7}|what\\s+(?:${impersonalMidWord}){0,3}(?:work(?:s|ed)?|matter(?:s|ed)?|fit(?:s|ted)?|suit(?:s|ed)?|mak(?:e|es|ing)\\s+sense|made\\s+sense)(?:\\s+(?:${impersonalMidWord}){0,2}(?:for|to)\\s+${ownerExpObjExpr})?`;
 const expTargetExpr = `(?:${ownerExpObjExpr}|${ownerFreeRelExpr})`;
 const ownerExpPrepRe = new RegExp(
   String.raw`\b(?:(?:for|to|from|with|suit(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|meet(?:s|ing)?|met|satisf(?:y|ies|ied|ying)|align(?:s|ed|ing)?\s+with|work(?:s|ed|ing)?\s+for|appeal(?:s|ed|ing)?\s+to|matter(?:s|ed)?\s+to)\s+${expTargetExpr}|${ownerFreeRelExpr})\b`,

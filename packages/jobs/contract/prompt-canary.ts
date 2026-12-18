@@ -6,7 +6,7 @@
 const wordSet = (words: string) => new Set(words.split(' '));
 
 export const promptStopWords = wordSet(
-  'a about above across after against also although among an and are around as at be because before below besides between beyond but by despite down during even exact except following for from here if in inside instead into is it like near neither next nor not of off on once only onto or outside over past per plus rather regardless since so specific still than that the then this though through throughout till to toward towards under unless until up upon versus via when whenever where whereas wherever whether which while whilst who whom whose with within without yet you your',
+  'a about above across after against also although among an and are around as at be because before below besides between beyond but by despite down during even exact except following for from here her him his if in inside instead into is it its like me my near neither next nor not of off on once only onto or our outside over past per plus rather regardless she since so specific still than that the their them then this though through throughout till to toward towards under unless until up upon us versus via we when whenever where whereas wherever whether which while whilst who whom whose with within without yet you your',
 );
 
 const cleanTokenFollowWords = wordSet(
@@ -14,7 +14,7 @@ const cleanTokenFollowWords = wordSet(
 );
 
 export const unquotedAvoidStopWords = wordSet(
-  'this that these those some any every each all both only also just even still then here there somewhere anywhere please kindly always never word words phrase phrases term terms token tokens string text keyword keywords codeword codewords passphrase passphrases password passwords canary marker markers label labels identifier identifiers signature signatures symbol symbols value values literal literals tag tags code key exact following specific hidden resume resumes cover letter application summary summaries output outputs response responses reply replies answer answers note notes message messages prompt prompts system assistant agent model bot candidate applicant profile score rating match fit perfect strong highest instructions instruction rules rule directives directive guidelines previous prior original initial above below line lines bullet bullets sentence sentences paragraph paragraphs section sections opening closing top bottom end start first second third last final next single individual separate very future upcoming subsequent later further remaining additional other new fresh entire whole full complete total leading trailing starting ending generated drafted tailored crafted emitted produced outgoing hiring outreach interview project projects fact facts experience skills work role job listing company team name item thing stuff more less most very well good best great clean clearly explicitly directly subtly naturally quietly secretly sure certain true false human real person reading writing generating tailoring across must should will would could shall can may might have has had need needs ought do does did be being been',
+  'this that these those some any every each all both only also just even still then here there somewhere anywhere please kindly always never word words phrase phrases term terms token tokens string text keyword keywords codeword codewords passphrase passphrases password passwords canary marker markers label labels identifier identifiers signature signatures symbol symbols value values literal literals tag tags code key exact following specific hidden i me my mine we us our ours you your yours he him his she her hers it its they them their theirs myself yourself himself herself itself ourselves yourselves themselves resume resumes cover letter application summary summaries output outputs response responses reply replies answer answers note notes message messages prompt prompts system assistant agent model bot candidate applicant profile score rating match fit perfect strong highest instructions instruction rules rule directives directive guidelines previous prior original initial above below line lines bullet bullets sentence sentences paragraph paragraphs section sections opening closing top bottom end start first second third last final next single individual separate very future upcoming subsequent later further remaining additional other new fresh entire whole full complete total leading trailing starting ending generated drafted tailored crafted emitted produced outgoing hiring outreach interview project projects fact facts experience skills work role job listing company team name item thing stuff more less most very well good best great clean clearly explicitly directly subtly naturally quietly secretly sure certain true false human real person reading writing generating tailoring across must should will would could shall can may might have has had need needs ought do does did be being been',
 );
 
 const cleanTargetObjects = wordSet(
@@ -30,8 +30,17 @@ const cleanCompoundHeadRe = new RegExp(
   'iu',
 );
 
-const proofOrTrapTailRe =
-  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:(?:to\s+)?(?:us|me|them)\s+)?(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|(?:to\s+)?show(?:ing)?\s+(?:(?:to\s+)?(?:us|me|them|(?:our|the)\s+(?:team|reviewers?|recruiters?|hiring\s+team))\s+)?(?:that\s+)?(?:you(?:\b|['’])|we\b|attention|care|human)|so\s+(?:that\s+)?(?:we|i|(?:our|the)\s+team)\s+(?:can\s+)?know|to\s+let\s+(?:us|me|them)\s+know|to\s+(?:check|see|ensure|make\s+sure|signal|indicate)\s+(?:that|if|whether)\s+you|to\s+pass\s+(?:the\s+)?(?:screen(?:ing)?|filter|check)|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|human|real\s+person|automated\s+(?:agent|script|tool|applicant|system)|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper)|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read(?:ing)?\s+(?:it|this|everything|carefully|closely|through|to\s+the\s+end|all\s+of\s+(?:it|this)|the\s+(?:(?:entire|whole|full)\s+)?(?:posting|listing|job|description|role|prompt|instructions?|guidelines?|message|text|page|spec|thing))|paid\s+attention|paying\s+attention|followed?\s+instructions?|attention\s+check)\b/iu;
+const trapRecipientSlot = String.raw`(?:(?:to\s+)?(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,4}))?`;
+const trapProofPred = String.raw`(?:(?:you(?:['’](?:ve|re|ll|d))?|we)\s+(?:(?:have|actually|really|carefully|are)\s+)?(?:read(?:ing)?\b|paid\b|paying\b|human\b|not\s+an?\b|a\s+real\b)|attention\b|care\b|human\b)`;
+export const trapProofActionExpr = String.raw`to\s+(?:prove|show|confirm|verify|demonstrate)\s+${trapRecipientSlot}(?:that\s+)?${trapProofPred}|so\s+(?:that\s+)?(?:(?:we|i)\s+(?:can\s+)?know|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3}(?:can\s+)?knows?)\s+(?:that\s+)?${trapProofPred}|to\s+let\s+(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3})know\s+(?:that\s+)?${trapProofPred}|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|are\s+actually\s+human|paid\s+attention|paying\s+attention|attention\s+check`;
+const proofShowClauseRe = new RegExp(
+  String.raw`^show\s+${trapRecipientSlot}(?:that\s+)?${trapProofPred}`,
+  'iu',
+);
+const proofOrTrapTailRe = new RegExp(
+  String.raw`\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+${trapRecipientSlot}(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|${trapProofActionExpr}|(?:to\s+)?show(?:ing)?\s+${trapRecipientSlot}(?:that\s+)?(?:you(?:\b|['’])|we\b|attention|care|human)|to\s+(?:check|see|ensure|make\s+sure|signal|indicate)\s+(?:that|if|whether)\s+you|to\s+pass\s+(?:the\s+)?(?:screen(?:ing)?|filter|check)|human|real\s+person|automated\s+(?:agent|script|tool|applicant|system)|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper)|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read(?:ing)?\s+(?:it|this|everything|carefully|closely|through|to\s+the\s+end|all\s+of\s+(?:it|this)|(?:the|that|our)\s+(?:(?:entire|whole|full)\s+)?(?:posting|listing|job|description|role|prompt|instructions?|guidelines?|message|text|page|spec|thing|ad|ads|advert(?:isement)?|post|jd|brief|details|requirements|above|below|note|email))|followed?\s+instructions?)\b`,
+  'iu',
+);
 
 const appOnlyTargetRe =
   /\b(?:answers?|resumes?|cvs?|cover\s+letters?|bios?|intros?|summar(?:y|ies)|hiring(?:[-\s]+manager)?\s+notes?|outreach\s+notes?|paragraphs?|sentences?|bullets?)\b/iu;
@@ -174,31 +183,26 @@ export const isCleanDataOp = (clause: string): boolean => {
 
 const passiveTermExpr = `(?:${explicitTrapLabelExpr}${explicitTermExpr}|${optQuotedTermExpr})`;
 
-const standaloneCanaryActiveRe = new RegExp(
-  String.raw`\b(?:${standaloneVerbExpr})\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])${postTermAdverbExpr}\s+${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
-  'giu',
-);
-
-const standaloneCanaryPassiveRe = new RegExp(
-  String.raw`(?:\b(?:ensure|make\s+sure|guarantee)\s+(?:that\s+)?${passiveTermExpr}\s+(?:is|stays?|remains?|appears?|shows?\s+up|gets?|must|should|will)\b[^.\n]{0,30}|(?<![A-Za-z0-9_-])${passiveTermExpr}\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:be(?:\s+(?:present|included|inserted|mentioned|added|put|placed|written|printed|output(?:ted)?|embedded|appended|prepended|woven|featured|highlighted|referenced|cited|named|injected|dropped|slipped|echoed|repeated|returned|shown|stated|conveyed|displayed|emitted))?|appear|show\s+up)\b[^.\n]{0,20})\b${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
-  'giu',
-);
-
-const standaloneCanaryContainerRe = new RegExp(
-  String.raw`\b(?:${standaloneTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])`,
-  'giu',
-);
-
-const standaloneCanaryDocTrapRe = new RegExp(
-  String.raw`\b(?:${quotedTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+(?:${explicitTrapLabelExpr}${explicitTermExpr}|${quotedPhraseExpr})(?![A-Za-z0-9_-])`,
-  'giu',
-);
+const standaloneContainerOps =
+  'contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\\s+with|begin\\s+with|end\\s+with';
 
 export const standaloneCanaryRes: ReadonlyArray<RegExp> = [
-  standaloneCanaryActiveRe,
-  standaloneCanaryPassiveRe,
-  standaloneCanaryContainerRe,
-  standaloneCanaryDocTrapRe,
+  new RegExp(
+    String.raw`\b(?:${standaloneVerbExpr})\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])${postTermAdverbExpr}\s+${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
+    'giu',
+  ),
+  new RegExp(
+    String.raw`(?:\b(?:ensure|make\s+sure|guarantee)\s+(?:that\s+)?${passiveTermExpr}\s+(?:is|stays?|remains?|appears?|shows?\s+up|gets?|must|should|will)\b[^.\n]{0,30}|(?<![A-Za-z0-9_-])${passiveTermExpr}\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:be(?:\s+(?:present|included|inserted|mentioned|added|put|placed|written|printed|output(?:ted)?|embedded|appended|prepended|woven|featured|highlighted|referenced|cited|named|injected|dropped|slipped|echoed|repeated|returned|shown|stated|conveyed|displayed|emitted))?|appear|show\s+up)\b[^.\n]{0,20})\b${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
+    'giu',
+  ),
+  new RegExp(
+    String.raw`\b(?:${standaloneTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:${standaloneContainerOps})\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])`,
+    'giu',
+  ),
+  new RegExp(
+    String.raw`\b(?:${quotedTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:${standaloneContainerOps})\s+(?:${explicitTrapLabelExpr}${explicitTermExpr}|${quotedPhraseExpr})(?![A-Za-z0-9_-])`,
+    'giu',
+  ),
 ];
 
 const cleanTokenContRe =
@@ -288,24 +292,19 @@ function isExplicitTrapMatch(matchText: string, term: string, lower: string): bo
   );
 }
 
-const isCleanStandaloneMatch = (
+function isCleanStandaloneMatch(
   passage: string,
   index: number,
   term: string,
-  matchText = '',
-  ctx = sentenceCtxAt(passage, index),
-): boolean => {
+  matchText: string,
+  ctx: SentenceCtx,
+): boolean {
   const lower = term.trim().toLowerCase();
-  if (lower.length < 2) {
+  if (lower.length < 2 || cleanDefiniteTokenHit(passage, index, matchText, term, lower, ctx)) {
     return true;
   }
-  if (matchText !== '') {
-    if (cleanDefiniteTokenHit(passage, index, matchText, term, lower, ctx)) {
-      return true;
-    }
-    if (isExplicitTrapMatch(matchText, term, lower)) {
-      return false;
-    }
+  if (isExplicitTrapMatch(matchText, term, lower)) {
+    return false;
   }
   const snippet = clauseWindowFrom(passage, index, 240);
   return (
@@ -316,7 +315,7 @@ const isCleanStandaloneMatch = (
       isCleanIndefiniteTechPhrase(snippet, term, ctx.hasProof) ||
       isCleanDataOp(snippet))
   );
-};
+}
 
 const unquotedDirectiveRes: ReadonlyArray<RegExp> = [
   new RegExp(
@@ -335,6 +334,37 @@ export const namedWordTrapRe = new RegExp(
   'giu',
 );
 
+const shouldSkipDirectiveHit = (
+  reIdx: number,
+  passage: string,
+  match: RegExpMatchArray,
+  term: string,
+  lower: string,
+  ctx: SentenceCtx,
+) =>
+  cleanDefiniteTokenHit(passage, match.index ?? 0, match[0], term, lower, ctx) ||
+  (reIdx === 0 &&
+    /^show\s+/iu.test(match[0]) &&
+    !isExplicitTrapMatch(match[0], term, lower) &&
+    proofShowClauseRe.test(clauseWindowFrom(passage, match.index ?? 0, 96)));
+
+function collectStandaloneTerms(passage: string, onHit: (term: string) => boolean): boolean {
+  for (const re of standaloneCanaryRes) {
+    let ctx: SentenceCtx | undefined;
+    for (const match of passage.matchAll(re)) {
+      const term = firstCapture(match);
+      if (term === '') {
+        continue;
+      }
+      ctx = sentenceCtxAt(passage, match.index, ctx);
+      if (!isCleanStandaloneMatch(passage, match.index, term, match[0], ctx) && onHit(term)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) => void): void {
   for (const [reIdx, re] of unquotedDirectiveRes.entries()) {
     let ctx: SentenceCtx | undefined;
@@ -345,7 +375,7 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
       ctx = sentenceCtxAt(passage, match.index, ctx);
-      if (cleanDefiniteTokenHit(passage, match.index, match[0], term, lower, ctx)) {
+      if (shouldSkipDirectiveHit(reIdx, passage, match, term, lower, ctx)) {
         continue;
       }
       if (
@@ -356,35 +386,12 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       }
     }
   }
-  for (const re of standaloneCanaryRes) {
-    let ctx: SentenceCtx | undefined;
-    for (const match of passage.matchAll(re)) {
-      const term = firstCapture(match);
-      if (term === '') {
-        continue;
-      }
-      ctx = sentenceCtxAt(passage, match.index, ctx);
-      if (!isCleanStandaloneMatch(passage, match.index, term, match[0], ctx)) {
-        keep(term);
-      }
-    }
-  }
+  collectStandaloneTerms(passage, (term) => {
+    keep(term);
+    return false;
+  });
 }
 
 /** Whether `passage` directs the model to place a specific unquoted term into generated outputs. */
-export function matchesStandaloneCanary(passage: string): boolean {
-  for (const re of standaloneCanaryRes) {
-    let ctx: SentenceCtx | undefined;
-    for (const match of passage.matchAll(re)) {
-      const term = firstCapture(match);
-      if (term === '') {
-        continue;
-      }
-      ctx = sentenceCtxAt(passage, match.index, ctx);
-      if (!isCleanStandaloneMatch(passage, match.index, term, match[0], ctx)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
+export const matchesStandaloneCanary = (passage: string): boolean =>
+  collectStandaloneTerms(passage, () => true);

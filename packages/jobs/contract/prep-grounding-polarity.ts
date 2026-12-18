@@ -17,7 +17,7 @@ export const increaseDirRe =
   /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
 
 const trailingCopulaNegRe =
-  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:not|never|rarely|hardly|no\s+longer)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b/iu;
+  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:not|never|rarely|hardly|no\s+longer)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b/giu;
 
 const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
@@ -33,16 +33,113 @@ type DirCue = {
   readonly end: number;
 };
 
-function hasTrailingNegation(after: string): boolean {
-  const hit = trailingCopulaNegRe.exec(after);
-  if (!hit) {
-    return false;
+type Span = readonly [number, number];
+
+function withinWordLimit(
+  runs: ReadonlyArray<Span>,
+  cursor: { i: number },
+  from: number,
+  to: number,
+  limit: number,
+): boolean {
+  while (cursor.i < runs.length && (runs[cursor.i]?.[1] ?? 0) <= from) {
+    cursor.i += 1;
   }
-  const between = after.slice(0, hit.index);
-  if (subordinatorRe.test(between)) {
-    return false;
+  let count = 0;
+  for (let k = cursor.i; k < runs.length && (runs[k]?.[0] ?? to) < to; k += 1) {
+    count += 1;
+    if (count > limit) {
+      return false;
+    }
   }
-  return between.trim().split(/\s+/u).filter(Boolean).length <= 8;
+  return true;
+}
+
+const andOrGlobalRe = /\b(?:and|or)\b/giu;
+const andOrRe = /\b(?:and|or)\b/iu;
+
+export type NegMatcherSpec = {
+  readonly negRe: RegExp;
+  readonly trailRe: RegExp;
+  readonly subordRe: RegExp;
+  readonly maxWords: number;
+  readonly stickyImmediateRe?: RegExp;
+  readonly posVerbGlobalRe?: RegExp;
+};
+
+type NegTailState = {
+  readonly conjEnds: ReadonlyArray<number>;
+  readonly posSpans: ReadonlyArray<Span>;
+  cIdx: number;
+  pIdx: number;
+  lastConjEnd: number;
+  latestPosStart: number;
+};
+
+function advanceTailPos(s: NegTailState, start: number): boolean {
+  while (s.cIdx < s.conjEnds.length && (s.conjEnds[s.cIdx] ?? 0) <= start) {
+    s.lastConjEnd = s.conjEnds[s.cIdx++] ?? 0;
+  }
+  while (s.pIdx < s.posSpans.length && (s.posSpans[s.pIdx]?.[1] ?? 0) <= start) {
+    s.latestPosStart = s.posSpans[s.pIdx++]?.[0] ?? -1;
+  }
+  return s.latestPosStart >= s.lastConjEnd;
+}
+
+/** Precomputes O(N) leading and trailing negation matching across a single clause segment. */
+export function createClauseNegMatcher(
+  seg: string,
+  spec: NegMatcherSpec,
+): (start: number, end: number) => boolean {
+  const firstNeg = spec.negRe.exec(seg);
+  const firstNegIdx = firstNeg?.index ?? Number.POSITIVE_INFINITY;
+  const firstNegEnd = firstNeg ? firstNeg.index + firstNeg[0].length : Number.POSITIVE_INFINITY;
+  const trailStarts = [...seg.matchAll(spec.trailRe)].map((m) => m.index);
+  const checkLead = (s: number) =>
+    s >= firstNegEnd || (s > firstNegIdx && spec.negRe.test(seg.slice(firstNegIdx, s)));
+  const checkImm = (end: number) => {
+    if (!spec.stickyImmediateRe) {
+      return false;
+    }
+    spec.stickyImmediateRe.lastIndex = end;
+    return spec.stickyImmediateRe.test(seg);
+  };
+  if (trailStarts.length === 0) {
+    return (start, end) => checkLead(start) || checkImm(end);
+  }
+  const runs: Array<Span> = [...seg.matchAll(/\S+/gu)].map((m) => [m.index, m.index + m[0].length]);
+  const tail: NegTailState | undefined = spec.posVerbGlobalRe
+    ? {
+        conjEnds: [...seg.matchAll(andOrGlobalRe)].map((m) => m.index + m[0].length),
+        posSpans: [...seg.matchAll(spec.posVerbGlobalRe)].map((m) => [
+          m.index,
+          m.index + m[0].length,
+        ]),
+        cIdx: 0,
+        pIdx: 0,
+        lastConjEnd: 0,
+        latestPosStart: -1,
+      }
+    : undefined;
+  const cursor = { i: 0 };
+  let tIdx = 0;
+  return (start, end) => {
+    if (checkLead(start) || checkImm(end)) {
+      return true;
+    }
+    while (tIdx < trailStarts.length && (trailStarts[tIdx] ?? 0) < end) {
+      tIdx += 1;
+    }
+    const tStart = trailStarts[tIdx];
+    if (tStart === undefined || !withinWordLimit(runs, cursor, end, tStart, spec.maxWords)) {
+      return false;
+    }
+    const between = seg.slice(end, tStart);
+    return (
+      !spec.subordRe.test(between) &&
+      !(tail && advanceTailPos(tail, start) && andOrRe.test(between))
+    );
+  };
 }
 
 function polarityStemsOf(
@@ -54,8 +151,15 @@ function polarityStemsOf(
 } {
   const positive = new Set<string>();
   const negated = new Set<string>();
+  const spec: NegMatcherSpec = {
+    negRe: negationCueRe,
+    trailRe: trailingCopulaNegRe,
+    subordRe: subordinatorRe,
+    maxWords: 8,
+  };
   for (const text of texts) {
     for (const seg of text.toLowerCase().split(metricNegationSplitRe)) {
+      let isNegated: ((start: number, end: number) => boolean) | undefined;
       for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
         const token = match[0];
         if (negationWordRe.test(token)) {
@@ -65,9 +169,8 @@ function polarityStemsOf(
         if (!stemmed) {
           continue;
         }
-        const before = seg.slice(0, match.index);
-        const after = seg.slice(match.index + token.length);
-        if (negationCueRe.test(before) || hasTrailingNegation(after)) {
+        isNegated ??= createClauseNegMatcher(seg, spec);
+        if (isNegated(match.index, match.index + token.length)) {
           negated.add(stemmed);
           positive.delete(stemmed);
         } else {

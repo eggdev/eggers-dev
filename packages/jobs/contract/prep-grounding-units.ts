@@ -1,7 +1,7 @@
 import {
   applyEmptyScopePart,
   assignGroupId,
-  computeNextNonEmpty,
+  computeFrontedFollow,
   hasIncompatibleClaimGroup,
   updateOccScope,
 } from '@repo/jobs/contract/prep-grounding-groups';
@@ -16,6 +16,7 @@ import {
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   applyTrailingTail,
+  frontedSepRe,
   isMetricContinuation,
   metricActionVerbRe,
   propagateContinuationTail,
@@ -39,7 +40,7 @@ const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
-const frontedSepRe = /^[,:([]+$/u;
+const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const intraClauseAdvSepRe =
   /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
@@ -57,7 +58,7 @@ function findFrontedClause(
     if (!part) {
       continue;
     }
-    const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : frontedSepRe;
+    const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : delimFrontedSepRe;
     if (!(sepRe.test(part.sep) || (entered && intraClauseAdvSepRe.test(part.sep)))) {
       return undefined;
     }
@@ -148,7 +149,7 @@ function resolveOccStems(params: {
     carry.size > 0 &&
     bareCoordSepRe.test(part.sep) &&
     !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
-  const joinPrep = carryIsPrep && /^[,:]$/u.test(part.sep) && carry.size > 0;
+  const joinPrep = carryIsPrep && frontedSepRe.test(part.sep) && carry.size > 0;
   let resolved: StemSet = occ.subjectStems;
   if (resolved.size > 0 && occIdx === 0 && (joinCoord || joinPrep)) {
     resolved = new Set([...carry, ...resolved]);
@@ -168,7 +169,7 @@ function resolveOccStems(params: {
     next.delete(occ.qualifier);
     return next;
   }
-  if (yearCarry.size > 0 && /^[,:]$/u.test(part.sep) && ![...resolved].some(isQualifierStem)) {
+  if (yearCarry.size > 0 && frontedSepRe.test(part.sep) && ![...resolved].some(isQualifierStem)) {
     resolved = new Set([...resolved, ...yearCarry]);
   }
   const merged = mergeNonQualifiers(
@@ -191,12 +192,18 @@ function pushResolvedOcc(
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
       state.sentenceSubjects = new Set([...resolved, occ.qualifier]);
-      state.yearCarry = qualOnly ? new Set([...state.yearCarry, occ.qualifier]) : state.yearCarry;
+      if (qualOnly) {
+        state.yearCarry.add(occ.qualifier);
+      }
     } else if (resolved.size > 0) {
       state.sentenceSubjects = resolved;
       state.carry = new Set();
+      state.carrySealed = false;
       state.carryIsPrep = false;
     }
+  }
+  if (resolved === state.carry) {
+    state.carrySealed = true;
   }
   const nextTail =
     state.activeScope.size > 0 && occ.qualifier === undefined
@@ -221,6 +228,7 @@ function sentenceNumberOccurrencesOf(
     }));
   const state: SentenceScopeState = {
     carry: new Set(),
+    carrySealed: false,
     carryIsPrep: false,
     yearCarry: new Set(),
     activeScope: new Set(),
@@ -234,16 +242,16 @@ function sentenceNumberOccurrencesOf(
     chainUntil: -1,
     chainVal: false,
   };
-  const nextNonEmptyOf = computeNextNonEmpty(parsed);
+  const frontedFollow = computeFrontedFollow(parsed);
   const out: Array<MutableGroupedOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
     const { qualOnly, absorbed } = applyTrailingTail(parsed, i, state, out);
-    const nextNonEmpty = nextNonEmptyOf[i];
+    const nextFronted = frontedFollow[i] ?? false;
     if (part.occs.length === 0) {
-      applyEmptyScopePart(state, part, i, nextNonEmpty, absorbed);
+      applyEmptyScopePart(state, part, i, nextFronted, absorbed);
       continue;
     }
-    const frontedOcc = updateOccScope(state, part, i, nextNonEmpty, absorbed, qualOnly);
+    const frontedOcc = updateOccScope(state, part, i, nextFronted, absorbed, qualOnly);
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     const cont =
       !absorbed &&
@@ -281,6 +289,7 @@ function sentenceNumberOccurrencesOf(
     }
     if (!qualOnly) {
       state.carry = new Set();
+      state.carrySealed = false;
       state.carryIsPrep = false;
       state.yearCarry = new Set();
     }
@@ -360,12 +369,9 @@ function matchesSourceOccurrence(
   }
   const core = scanCandStems(cand.subjectStems, srcAll, allSrc, strictSubjects);
   const tail = core.failed ? core : scanCandStems(cand.tailStems, srcAll, allSrc, false);
-  if (tail.failed) {
-    return false;
-  }
-  const hasShared = core.shared || tail.shared;
-  const hasUnbacked = core.unbacked || tail.unbacked;
-  return hasShared && (!hasUnbacked || [...srcAll].every((s) => candAll.has(s)));
+  const shared = core.shared || tail.shared;
+  const unbacked = core.unbacked || tail.unbacked;
+  return !tail.failed && shared && (!unbacked || [...srcAll].every((s) => candAll.has(s)));
 }
 
 /** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */

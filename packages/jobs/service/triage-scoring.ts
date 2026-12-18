@@ -3,6 +3,8 @@ import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { createClauseNegMatcher } from '@repo/jobs/contract/prep-grounding-polarity';
+import type { NegMatcherSpec } from '@repo/jobs/contract/prep-grounding-polarity';
 import type { FitTechnology } from '@repo/jobs/repo/schema';
 
 const applyAlignmentThreshold = 0.65;
@@ -73,30 +75,24 @@ const paceCoordConjRe = /^(?:and|or|nor)\b/iu;
 const paceNegationRe =
   /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
 const optAdv = String.raw`(?:[a-z'’-]+ly\s+|(?:still|also|just|yet|almost|often|always|be|been)\s+)?`;
-const trailingNegationRe = new RegExp(
-  String.raw`(?:(?:is|are|was|were|will|would|may|might|can|could|should|has|have|had|does|do|did)\s+${optAdv}${optAdv}(?:not|never|rarely|hardly|no\s+longer)\b|(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b|^\s*(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b)`,
-  'iu',
+const stickyImmediateNegRe =
+  /\s*(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b/iuy;
+const trailingCopulaPaceGlobalRe = new RegExp(
+  String.raw`\b(?:(?:is|are|was|were|will|would|may|might|can|could|should|has|have|had|does|do|did)\s+${optAdv}${optAdv}(?:not|never|rarely|hardly|no\s+longer)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b`,
+  'giu',
 );
 const paceSubordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
-const pacePositiveVerbRe =
-  /\b(?:offer\w*|expect\w*|requir\w*|provid\w*|guarante\w*|support\w*|prefer\w*|want\w*|have|has|build\w*|run\w*|enjoy\w*|valu\w*)\b/iu;
-
-function hasTrailingPaceNegation(before: string, after: string): boolean {
-  const hit = trailingNegationRe.exec(after);
-  if (!hit) {
-    return false;
-  }
-  const between = after.slice(0, hit.index);
-  if (paceSubordinatorRe.test(between)) {
-    return false;
-  }
-  if (between.trim().split(/\s+/u).filter(Boolean).length > 4) {
-    return false;
-  }
-  const tailBefore = before.split(/\b(?:and|or)\b/iu).at(-1) ?? before;
-  return !(pacePositiveVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between));
-}
+const pacePositiveVerbGlobalRe =
+  /\b(?:offer\w*|expect\w*|requir\w*|provid\w*|guarante\w*|support\w*|prefer\w*|want\w*|have|has|build\w*|run\w*|enjoy\w*|valu\w*)\b/giu;
+const paceNegSpec: NegMatcherSpec = {
+  negRe: paceNegationRe,
+  trailRe: trailingCopulaPaceGlobalRe,
+  subordRe: paceSubordinatorRe,
+  maxWords: 4,
+  stickyImmediateRe: stickyImmediateNegRe,
+  posVerbGlobalRe: pacePositiveVerbGlobalRe,
+};
 
 const paceInlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(\S[\s\S]*)$/iu;
 const paceListNegRe =
@@ -213,10 +209,10 @@ function classifyMatches(
   let positive = false;
   let negated = false;
   for (const seg of splitPaceClauses(text)) {
+    let isNeg: ((start: number, end: number) => boolean) | undefined;
     for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
-      const before = seg.slice(0, match.index);
-      const after = seg.slice(match.index + match[0].length);
-      if (paceNegationRe.test(before) || hasTrailingPaceNegation(before, after)) {
+      isNeg ??= createClauseNegMatcher(seg, paceNegSpec);
+      if (isNeg(match.index, match.index + match[0].length)) {
         negated = true;
       } else {
         positive = true;

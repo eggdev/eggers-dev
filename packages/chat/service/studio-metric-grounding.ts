@@ -1,7 +1,7 @@
 import {
   applyChatEmptyScopePart,
   assignChatGroupId,
-  computeNextNonEmptyChat,
+  computeChatFrontedFollow,
   hasIncompatibleChatClaimGroup,
   updateChatOccScope,
 } from '@repo/chat/service/studio-metric-groups';
@@ -16,6 +16,7 @@ import {
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   applyChatTrailingTail,
+  chatFrontedSepRe,
   isChatMetricContinuation,
   propagateChatContinuationTail,
   unionChatStems,
@@ -96,7 +97,13 @@ function resolveChatOccStems(params: {
   const { occ, occIdx, occs, sep, clauseStems, nextStems, carry, carryIsPrep, yearCarry } = params;
   const { sentenceSubjects, prevSentenceSubjects } = params;
   let resolved: StemSet = occ.subjectStems;
-  if (resolved.size > 0 && occIdx === 0 && carryIsPrep && /^[,:]$/u.test(sep) && carry.size > 0) {
+  if (
+    resolved.size > 0 &&
+    occIdx === 0 &&
+    carryIsPrep &&
+    chatFrontedSepRe.test(sep) &&
+    carry.size > 0
+  ) {
     resolved = new Set([...carry, ...resolved]);
   } else if (resolved.size === 0) {
     const intra = occs.slice(occIdx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
@@ -115,7 +122,7 @@ function resolveChatOccStems(params: {
     next.delete(occ.qualifier);
     return next;
   }
-  if (yearCarry.size > 0 && /^[,:]$/u.test(sep) && ![...resolved].some(isQualifierStem)) {
+  if (yearCarry.size > 0 && chatFrontedSepRe.test(sep) && ![...resolved].some(isQualifierStem)) {
     resolved = new Set([...resolved, ...yearCarry]);
   }
   const merged = mergeChatNonQualifiers(
@@ -138,12 +145,18 @@ function pushResolvedChatOcc(
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
       state.sentenceSubjects = new Set([...resolved, occ.qualifier]);
-      state.yearCarry = qualOnly ? new Set([...state.yearCarry, occ.qualifier]) : state.yearCarry;
+      if (qualOnly) {
+        state.yearCarry.add(occ.qualifier);
+      }
     } else if (resolved.size > 0) {
       state.sentenceSubjects = resolved;
       state.carry = new Set();
+      state.carrySealed = false;
       state.carryIsPrep = false;
     }
+  }
+  if (resolved === state.carry) {
+    state.carrySealed = true;
   }
   const nextTail =
     state.activeScope.size > 0 && occ.qualifier === undefined
@@ -168,6 +181,7 @@ function chatSentenceOccurrencesOf(
     }));
   const state: ChatScopeState = {
     carry: new Set(),
+    carrySealed: false,
     carryIsPrep: false,
     yearCarry: new Set(),
     activeScope: new Set(),
@@ -181,19 +195,21 @@ function chatSentenceOccurrencesOf(
     chainUntil: -1,
     chainVal: false,
   };
-  const nextNonEmptyOf = computeNextNonEmptyChat(parsed);
+  const frontedFollow = computeChatFrontedFollow(parsed);
   const out: Array<MutableGroupedChatOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
     const { qualOnly, absorbed } = applyChatTrailingTail(parsed, i, state, out);
-    const nextNonEmpty = nextNonEmptyOf[i];
+    const nextFronted = frontedFollow[i] ?? false;
     if (part.occs.length === 0) {
-      applyChatEmptyScopePart(state, part, i, nextNonEmpty, absorbed);
+      applyChatEmptyScopePart(state, part, i, nextFronted, absorbed);
       continue;
     }
-    const frontedOcc = updateChatOccScope(state, part, i, nextNonEmpty, absorbed, qualOnly);
+    const frontedOcc = updateChatOccScope(state, part, i, nextFronted, absorbed, qualOnly);
     const nextPart = parsed[i + 1];
     const nextStems =
-      qualOnly && nextPart && /^[,:]$/u.test(nextPart.sep) ? nextPart.stems : new Set<string>();
+      qualOnly && nextPart && chatFrontedSepRe.test(nextPart.sep)
+        ? nextPart.stems
+        : new Set<string>();
     const cont =
       !absorbed &&
       !qualOnly &&
@@ -239,6 +255,7 @@ function chatSentenceOccurrencesOf(
     }
     if (!qualOnly) {
       state.carry = new Set();
+      state.carrySealed = false;
       state.carryIsPrep = false;
       state.yearCarry = new Set();
     }

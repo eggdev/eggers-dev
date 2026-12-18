@@ -46,68 +46,146 @@ const positivePrefVerbRe =
 
 const copulaRe = /\b(?:is|are|was|were|seems?|feels?)\b/iu;
 const relOrPronRe = /\b(?:that|which)\b|\b(?=(?:i|we)\b)/iu;
+const relOrPronSpanRe = /\b(?:(that|which)|(?:i|we))\b/giu;
 const cleftBreakInLeftRe =
   /\b(?:and|but|however|because|since|when|where|if|unless|until|before|after|so|while|whilst|though|although)\b/iu;
+const cleftBreakGlobalRe = /[.!?;,\n–—]+|\b(?:but|however|though|although|whereas)\b/giu;
 const cleftOwnerRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
 const cleftDoubleNegRe = /\b(?:don['’]t|do\s+not)\s+mind\b|\b(?:can['’]t|cannot)\s+wait\b/iu;
 const cleftImpersonalNegRe =
   /\b(?:not|never|no\s+longer|hardly|barely|rarely|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot)\b[^.!?;,\n]{0,32}\b(?:for\s+(?:me|us)|a\s+(?:fit|match|priority|preference|goal)|my\s+(?:preference|goal|priority|style)|work\s+for\s+(?:me|us))\b/iu;
+const trailingCopulaNegGlobalRe = new RegExp(trailingCopulaNegRe.source, 'giu');
+const positivePrefVerbGlobalRe = new RegExp(positivePrefVerbRe.source, 'giu');
+const andOrGlobalRe = /\b(?:and|or)\b/giu;
+const andOrRe = /\b(?:and|or)\b/iu;
 
-function hasCleftRelativeNegation(before: string, after: string): boolean {
-  const relMatch = relOrPronRe.exec(after);
-  if (!relMatch) {
-    return false;
+type Span = readonly [number, number];
+type TailPos = {
+  readonly conjEnds: ReadonlyArray<number>;
+  readonly posSpans: ReadonlyArray<Span>;
+  cIdx: number;
+  pIdx: number;
+  lastConjEnd: number;
+  latestPosStart: number;
+};
+
+function countRunsAtMost(runs: ReadonlyArray<Span>, cur: { i: number }, from: number, to: number) {
+  while (cur.i < runs.length && (runs[cur.i]?.[1] ?? 0) <= from) {
+    cur.i += 1;
   }
-  const leftOfRel = after.slice(0, relMatch.index);
-  const copulaMatch = copulaRe.exec(leftOfRel);
-  if (!copulaMatch) {
-    return false;
+  let count = 0;
+  for (let k = cur.i; k < runs.length && (runs[k]?.[0] ?? to) < to; k += 1) {
+    count += 1;
+    if (count > 8) {
+      return false;
+    }
   }
-  if (positivePrefVerbRe.test(leftOfRel.slice(0, copulaMatch.index))) {
-    return false;
-  }
-  if (leftOfRel.trim().split(/\s+/u).filter(Boolean).length > 8) {
-    return false;
-  }
-  const tailBefore = before.split(/\b(?:and|or)\b/iu).at(-1) ?? before;
-  if (positivePrefVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(leftOfRel)) {
-    return false;
-  }
-  if (cleftBreakInLeftRe.test(leftOfRel.slice(copulaMatch.index))) {
-    return false;
-  }
-  const rightOfRel = after.slice(relMatch.index + relMatch[0].length);
-  const relClause =
-    rightOfRel.split(/[.!?;,\n–—]+|\b(?:but|however|though|although|whereas)\b/iu, 1)[0] ??
-    rightOfRel;
-  if (cleftDoubleNegRe.test(relClause)) {
-    return false;
-  }
-  return (
-    (cleftOwnerRefRe.test(relClause) && negationCueRe.test(relClause)) ||
-    cleftImpersonalNegRe.test(relClause)
-  );
+  return true;
 }
 
-function hasTrailingNegation(before: string, after: string): boolean {
-  if (hasCleftRelativeNegation(before, after)) {
-    return true;
+function hasPosVerbInTailBefore(s: TailPos, start: number): boolean {
+  while (s.cIdx < s.conjEnds.length && (s.conjEnds[s.cIdx] ?? 0) <= start) {
+    s.lastConjEnd = s.conjEnds[s.cIdx++] ?? 0;
   }
-  const hit = trailingCopulaNegRe.exec(after);
-  if (!hit) {
-    return false;
+  while (s.pIdx < s.posSpans.length && (s.posSpans[s.pIdx]?.[1] ?? 0) <= start) {
+    s.latestPosStart = s.posSpans[s.pIdx++]?.[0] ?? -1;
   }
-  const between = after.slice(0, hit.index);
-  if (subordinatorRe.test(between) || between.trim().split(/\s+/u).filter(Boolean).length > 8) {
-    return false;
-  }
-  const tailBefore = before.split(/\b(?:and|or)\b/iu).at(-1) ?? before;
-  return !(positivePrefVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between));
+  return s.latestPosStart >= s.lastConjEnd;
 }
 
-const isNegatedInSegment = (seg: string, start: number, end: number): boolean =>
-  negationCueRe.test(seg.slice(0, start)) ||
-  hasTrailingNegation(seg.slice(0, start), seg.slice(end));
+function createCleftChecker(seg: string, tail: TailPos, runs: ReadonlyArray<Span>) {
+  const relHits = [...seg.matchAll(relOrPronSpanRe)].map((m) => ({
+    start: m.index,
+    end: m[1] === undefined ? m.index : m.index + m[0].length,
+  }));
+  const breaks = [...seg.matchAll(cleftBreakGlobalRe)].map((m) => m.index);
+  const cache = Array.from<boolean | undefined>({ length: relHits.length });
+  const rwCursor = { i: 0 };
+  let rIdx = 0;
+  let bIdx = 0;
+  const relClauseNeg = (idx: number): boolean => {
+    if (cache[idx] !== undefined) {
+      return cache[idx];
+    }
+    const relEnd = relHits[idx]?.end ?? seg.length;
+    while (bIdx < breaks.length && (breaks[bIdx] ?? 0) < relEnd) {
+      bIdx += 1;
+    }
+    const relClause = seg.slice(relEnd, breaks[bIdx] ?? seg.length);
+    const neg =
+      !cleftDoubleNegRe.test(relClause) &&
+      ((cleftOwnerRefRe.test(relClause) && negationCueRe.test(relClause)) ||
+        cleftImpersonalNegRe.test(relClause));
+    cache[idx] = neg;
+    return neg;
+  };
+  return (start: number, end: number): boolean => {
+    while (rIdx < relHits.length && (relHits[rIdx]?.start ?? 0) < end) {
+      rIdx += 1;
+    }
+    const hit = relHits[rIdx];
+    if (!hit || !countRunsAtMost(runs, rwCursor, end, hit.start)) {
+      return false;
+    }
+    const leftOfRel = seg.slice(end, hit.start);
+    const copulaHit = copulaRe.exec(leftOfRel);
+    return (
+      copulaHit !== null &&
+      !positivePrefVerbRe.test(leftOfRel.slice(0, copulaHit.index)) &&
+      !(hasPosVerbInTailBefore(tail, start) && andOrRe.test(leftOfRel)) &&
+      !cleftBreakInLeftRe.test(leftOfRel.slice(copulaHit.index)) &&
+      relClauseNeg(rIdx)
+    );
+  };
+}
+
+const spanHits = (seg: string, re: RegExp): Array<Span> =>
+  [...seg.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+
+function createSegmentNegChecker(seg: string): (start: number, end: number) => boolean {
+  const firstNeg = negationCueRe.exec(seg);
+  const firstNegIdx = firstNeg?.index ?? Number.POSITIVE_INFINITY;
+  const firstNegEnd = firstNeg ? firstNeg.index + firstNeg[0].length : Number.POSITIVE_INFINITY;
+  const checkLead = (s: number) =>
+    s >= firstNegEnd || (s > firstNegIdx && negationCueRe.test(seg.slice(firstNegIdx, s)));
+  const trailStarts = [...seg.matchAll(trailingCopulaNegGlobalRe)].map((m) => m.index);
+  const canCleft =
+    copulaRe.test(seg) &&
+    relOrPronRe.test(seg) &&
+    (firstNeg !== null || cleftImpersonalNegRe.test(seg));
+  if (trailStarts.length === 0 && !canCleft) {
+    return checkLead;
+  }
+  const runs = spanHits(seg, /\S+/gu);
+  const tail: TailPos = {
+    conjEnds: [...seg.matchAll(andOrGlobalRe)].map((m) => m.index + m[0].length),
+    posSpans: spanHits(seg, positivePrefVerbGlobalRe),
+    cIdx: 0,
+    pIdx: 0,
+    lastConjEnd: 0,
+    latestPosStart: -1,
+  };
+  const checkCleft = canCleft ? createCleftChecker(seg, tail, runs) : undefined;
+  const twCursor = { i: 0 };
+  let tIdx = 0;
+  return (start, end) => {
+    if (checkLead(start) || checkCleft?.(start, end)) {
+      return true;
+    }
+    while (tIdx < trailStarts.length && (trailStarts[tIdx] ?? 0) < end) {
+      tIdx += 1;
+    }
+    const tStart = trailStarts[tIdx];
+    if (tStart === undefined || !countRunsAtMost(runs, twCursor, end, tStart)) {
+      return false;
+    }
+    const between = seg.slice(end, tStart);
+    return (
+      !subordinatorRe.test(between) &&
+      !(hasPosVerbInTailBefore(tail, start) && andOrRe.test(between))
+    );
+  };
+}
 
 const negationCueGlobalRe = new RegExp(negationCueRe.source, 'giu');
 
@@ -181,13 +259,15 @@ function recordClauseTokens(
 ): Array<string> {
   const clausePos: Array<string> = [];
   const norm = normalizeChatRelativePeriods(seg);
+  let isNegated: ((start: number, end: number) => boolean) | undefined;
   for (const match of norm.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
     if (chatStopwords.has(token) || negationWordRe.test(token)) {
       continue;
     }
     const stemmed = stemChatWord(token);
-    if (isNegatedInSegment(norm, match.index, match.index + token.length)) {
+    isNegated ??= createSegmentNegChecker(norm);
+    if (isNegated(match.index, match.index + token.length)) {
       negated.add(stemmed);
       positive.delete(stemmed);
     } else {
@@ -253,8 +333,9 @@ type MatchTrackState = {
 function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState): void {
   const hits = [...seg.matchAll(new RegExp(pattern.source, 'giu'))];
   if (hits.length > 0) {
+    const isNegated = createSegmentNegChecker(seg);
     for (const match of hits) {
-      state.active = !isNegatedInSegment(seg, match.index, match.index + match[0].length);
+      state.active = !isNegated(match.index, match.index + match[0].length);
     }
     state.lastClausePositive = state.active;
     state.lastClausePlural = state.active && isPluralTargetClause(seg);

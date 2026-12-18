@@ -1,12 +1,13 @@
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   chatActionVerbRe,
+  chatCoordScopeSepRe,
   chatFiniteVerbRe,
   chatFrontedPrepClauseRe,
+  chatFrontedSepRe,
   chatQualKindOf,
   chatScopeForNonQualPart,
   chatUnitTagsOf,
-  unionChatStems,
 } from '@repo/chat/service/studio-metric-tails';
 import type {
   ChatParsedPart,
@@ -123,54 +124,73 @@ function canAssignChat(
 }
 
 const chatEmptyDelimSepRe = /^[([)\]]*(?:[,–—:/|]|-{1,2})$|^[([)\]]+$/u;
+const chatContrastSepRe =
+  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
+
+const isChatInlineModifierPart = (part: ChatParsedPart): boolean =>
+  /^[([\]]/u.test(part.sep) &&
+  !chatActionVerbRe.test(part.clause) &&
+  !chatFiniteVerbRe.test(part.clause);
 
 const isChatFrontedScopeClause = (
   part: ChatParsedPart,
   idx: number,
-  nextNonEmpty: ChatParsedPart | undefined,
+  nextFronted: boolean,
+  scopePending: boolean,
 ): boolean =>
   part.occs.length === 0 &&
   part.stems.size > 0 &&
   !chatActionVerbRe.test(part.clause) &&
   !chatFiniteVerbRe.test(part.clause) &&
-  (chatFrontedPrepClauseRe.test(part.clause) || (idx === 0 && part.stems.size <= 3)) &&
-  nextNonEmpty !== undefined &&
-  /^[,:]$/u.test(nextNonEmpty.sep);
+  (chatFrontedPrepClauseRe.test(part.clause) ||
+    ((idx === 0 || scopePending) && part.stems.size <= 3)) &&
+  nextFronted;
+
+const addChatStems = (target: Set<string>, src: ChatStemSet): void => {
+  for (const s of src) {
+    target.add(s);
+  }
+};
+
+const isSkippedEmptyChatDelim = (state: ChatScopeState, part: ChatParsedPart, absorbed: boolean) =>
+  !absorbed &&
+  state.prevHadOccs &&
+  part.stems.size === 0 &&
+  part.clause.trim() === '' &&
+  (chatEmptyDelimSepRe.test(part.sep) || chatCoordScopeSepRe.test(part.sep));
 
 /** Updates chat sentence scope state for clauses with no numeric occurrences. */
 export function applyChatEmptyScopePart(
   state: ChatScopeState,
   part: ChatParsedPart,
   idx: number,
-  nextNonEmpty: ChatParsedPart | undefined,
+  nextFronted: boolean,
   absorbed: boolean,
 ): void {
-  if (
-    !absorbed &&
-    state.prevHadOccs &&
-    part.stems.size === 0 &&
-    part.clause.trim() === '' &&
-    chatEmptyDelimSepRe.test(part.sep)
-  ) {
+  if (isSkippedEmptyChatDelim(state, part, absorbed)) {
     return;
   }
   state.prevHadOccs = absorbed;
   if (absorbed) {
     return;
   }
+  const isFronted = isChatFrontedScopeClause(part, idx, nextFronted, state.scopePending);
+  const chainedFronted = isFronted && state.scopePending && chatFrontedSepRe.test(part.sep);
   state.prevClauseStart = -1;
   state.curGroupId = -1;
-  state.frontedGroupId = -1;
+  state.frontedGroupId = chainedFronted ? state.frontedGroupId : -1;
   state.chainUntil = -1;
-  state.carry = new Set([...state.carry, ...part.stems]);
+  if (part.stems.size > 0) {
+    state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
+    state.carrySealed = false;
+    addChatStems(state.carry, part.stems);
+    state.sentenceSubjects = state.carry;
+  }
   state.carryIsPrep ||=
     chatFrontedPrepClauseRe.test(part.clause) && !chatActionVerbRe.test(part.clause);
-  state.sentenceSubjects = part.stems.size > 0 ? state.carry : state.sentenceSubjects;
-  if (isChatFrontedScopeClause(part, idx, nextNonEmpty)) {
-    state.activeScope =
-      state.scopePending && /^[,:]$/u.test(part.sep)
-        ? unionChatStems(state.activeScope, part.stems)
-        : part.stems;
+  if (isFronted) {
+    state.activeScope = chainedFronted ? state.activeScope : new Set();
+    addChatStems(state.activeScope, part.stems);
     state.scopePending = true;
   } else if (part.stems.size > 0) {
     state.activeScope = new Set();
@@ -178,17 +198,23 @@ export function applyChatEmptyScopePart(
   }
 }
 
-/** Precomputes the next non-empty clause after each index in `O(N)`. */
-export function computeNextNonEmptyChat(
+/** Precomputes whether a chat clause is followed by a fronted-scope delimiter in `O(N)`. */
+export function computeChatFrontedFollow(
   parsed: ReadonlyArray<ChatParsedPart>,
-): ReadonlyArray<ChatParsedPart | undefined> {
-  const out = Array.from<ChatParsedPart | undefined>({ length: parsed.length });
-  let next: ChatParsedPart | undefined;
+): ReadonlyArray<boolean> {
+  const out = Array.from<boolean>({ length: parsed.length }).fill(false);
+  let nextNonEmpty: ChatParsedPart | undefined;
+  let nextIdx = -1;
   for (let i = parsed.length - 1; i >= 0; i -= 1) {
-    out[i] = next;
+    if (nextNonEmpty !== undefined) {
+      out[i] =
+        chatFrontedSepRe.test(nextNonEmpty.sep) ||
+        (isChatInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
+    }
     const part = parsed[i];
     if (part && (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '')) {
-      next = part;
+      nextNonEmpty = part;
+      nextIdx = i;
     }
   }
   return out;
@@ -198,7 +224,7 @@ export function computeNextNonEmptyChat(
 const isFrontedChatOccScope = (
   part: ChatParsedPart,
   idx: number,
-  nextNonEmpty: ChatParsedPart | undefined,
+  nextFronted: boolean,
   state: ChatScopeState,
 ): boolean =>
   part.occs.some((o) => o.qualifier === undefined) &&
@@ -207,11 +233,10 @@ const isFrontedChatOccScope = (
   (chatFrontedPrepClauseRe.test(part.clause) ||
     (idx === 0 && part.stems.size <= 3) ||
     state.carryIsPrep) &&
-  nextNonEmpty !== undefined &&
-  /^[)\]]*[,:]$/u.test(nextNonEmpty.sep);
+  nextFronted;
 
 /** Extracts scope stems from a fronted chat metric clause without leaking its unit-noun stems. */
-function frontedChatOccScopeStems(part: ChatParsedPart, carry: ChatStemSet): ChatStemSet {
+function frontedChatOccScopeStems(part: ChatParsedPart, carry: ChatStemSet): Set<string> {
   const unitStems = new Set(
     part.occs.flatMap((occ) => [...chatNounTagsOf(occ), ...chatUnitTagsOf(occ)]),
   );
@@ -239,7 +264,7 @@ export function assignChatGroupId(
     !qualOnly &&
     !cont &&
     state.frontedGroupId >= 0 &&
-    /^[)\]]*[,:]$/u.test(partSep)
+    chatFrontedSepRe.test(partSep)
   ) {
     state.curGroupId = state.frontedGroupId;
     state.frontedGroupId = -1;
@@ -263,19 +288,26 @@ export function updateChatOccScope(
   state: ChatScopeState,
   part: ChatParsedPart,
   idx: number,
-  nextNonEmpty: ChatParsedPart | undefined,
+  nextFronted: boolean,
   absorbed: boolean,
   qualOnly: boolean,
 ): boolean {
-  const frontedOcc =
-    !absorbed && !qualOnly && isFrontedChatOccScope(part, idx, nextNonEmpty, state);
+  const frontedOcc = !absorbed && !qualOnly && isFrontedChatOccScope(part, idx, nextFronted, state);
   if (frontedOcc) {
     const scope = frontedChatOccScopeStems(part, state.carry);
-    state.activeScope = state.scopePending ? unionChatStems(state.activeScope, scope) : scope;
+    if (state.scopePending) {
+      for (const s of scope) {
+        state.activeScope.add(s);
+      }
+    } else {
+      state.activeScope = scope;
+    }
     state.scopePending = true;
   } else if (!qualOnly) {
     state.scopePending = false;
-    state.activeScope = chatScopeForNonQualPart(state.activeScope, part.stems);
+    state.activeScope = chatContrastSepRe.test(part.sep)
+      ? new Set()
+      : chatScopeForNonQualPart(state.activeScope, part.stems);
   }
   return frontedOcc;
 }

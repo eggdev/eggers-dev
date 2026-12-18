@@ -33,10 +33,11 @@ export type MutableGroupedOccurrence = Omit<GroupedOccurrence, 'tailStems'> & {
 };
 
 export type SentenceScopeState = {
-  carry: StemSet;
+  carry: Set<string>;
+  carrySealed: boolean;
   carryIsPrep: boolean;
-  yearCarry: StemSet;
-  activeScope: StemSet;
+  yearCarry: Set<string>;
+  activeScope: Set<string>;
   scopePending: boolean;
   sentenceSubjects: StemSet;
   prevHadOccs: boolean;
@@ -47,6 +48,8 @@ export type SentenceScopeState = {
   chainUntil: number;
   chainVal: boolean;
 };
+
+export const frontedSepRe = /^[)\]]*(?:[,:–—|]|-{1,2})$/u;
 
 export function unionStems(a: StemSet, b: StemSet): StemSet {
   if (b.size === 0) {
@@ -62,7 +65,7 @@ export function qualKindOf(tok: string): '' | 'period' | 'region' {
   return isQualifierStem(tok) || /\d/u.test(tok) ? 'period' : 'region';
 }
 
-export const scopeForNonQualPart = (activeScope: StemSet, partStems: StemSet): StemSet => {
+export const scopeForNonQualPart = (activeScope: Set<string>, partStems: StemSet): Set<string> => {
   if (activeScope.size === 0) {
     return activeScope;
   }
@@ -146,7 +149,7 @@ function hasQualOrUnitConflict(
 const rangeNounExpr =
   '(?:(?:a|an|the)\\s+)?(?:cut|drop|reduction|decrease|decline|fall|dip|improvement|change|move|shift|swing|jump|gain|boost|rise|increase|spike|delta|savings?)';
 const rangePartExpr =
-  'reduced|lowered|dropped|decreased|slashed|brought|moved|coming|going|falling|dropping|shrinking|rising|growing|climbing|jumping|improving';
+  "(?:[a-z'’-]+ly\\s+)?(?:cut|reduced|lowered|dropped|decreased|slashed|trimmed|pared|halved|shrunk|narrowed|compressed|brought|moved|shifted|changed|improved|optimized|accelerated|boosted|raised|increased|grown|expanded|doubled|tripled|lifted|pushed|pulled|driven|taken|coming|going|falling|dropping|shrinking|rising|growing|climbing|jumping|improving|starting|ending|reaching|hitting)(?:\\s+(?:down|up|back))?";
 const rangeToLeadRe = new RegExp(
   `^\\s*(?:(?:${rangeNounExpr}|${rangePartExpr})\\s+)?(?:down\\s+to|up\\s+to|to)\\b`,
   'iu',
@@ -155,8 +158,8 @@ const rangeFromLeadRe = new RegExp(
   `^\\s*(?:(?:${rangeNounExpr}|down|up|${rangePartExpr})\\s+)?from\\b`,
   'iu',
 );
-const coordScopeSepRe =
-  /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|plus|alongside)$/iu;
+export const coordScopeSepRe =
+  /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|also|additionally|furthermore|moreover|besides)$/iu;
 const scopePrepBeforeNumRe =
   /\b(?:across|in|at|on|for|over|under|with|within|through|throughout|via|using|per|among|between|during)\s*$/iu;
 const prefixBeforeNum = (clause: string): string =>
@@ -242,7 +245,7 @@ function commaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!/^[,:]$/u.test(next.sep)) {
+    if (!frontedSepRe.test(next.sep)) {
       break;
     }
     const hasActionOrFinite =
@@ -271,19 +274,16 @@ function trailingModifierStems(
   if ((part.occs.length > 0 && !qualOnly) || metricActionVerbRe.test(part.clause)) {
     return new Set();
   }
-  const parenSep = /[([]/u.test(part.sep) && !feedsNextMetric;
-  const smallBareTail =
-    part.stems.size > 0 && part.stems.size <= 4 && !finiteClauseVerbRe.test(part.clause);
-  const commaOrDashSep =
-    trailSepRe.test(part.sep) &&
-    (contPrepLeadRe.test(part.clause) || qualOnly || smallBareTail) &&
-    !feedsNextMetric;
-  const coordTailSep =
-    coordScopeSepRe.test(part.sep) &&
-    (prevHasTail || contPrepLeadRe.test(part.clause)) &&
-    smallBareTail &&
-    !feedsNextMetric;
-  if (!parenSep && !commaOrDashSep && !coordTailSep) {
+  const noFinite = !finiteClauseVerbRe.test(part.clause);
+  const hasContLead = contPrepLeadRe.test(part.clause);
+  const smallBareTail = part.stems.size > 0 && part.stems.size <= 4 && noFinite;
+  const inlineParen = noFinite && /^[([\]]+$/u.test(part.sep);
+  const nonFeedTail =
+    !feedsNextMetric &&
+    (/[([]/u.test(part.sep) ||
+      (trailSepRe.test(part.sep) && (hasContLead || qualOnly || smallBareTail)) ||
+      (coordScopeSepRe.test(part.sep) && (prevHasTail || hasContLead) && smallBareTail));
+  if (!inlineParen && !nonFeedTail) {
     return new Set();
   }
   if (!qualOnly) {
@@ -338,6 +338,11 @@ export function applyTrailingTail(
   }
   if (!prevHasTail || qualsChanged) {
     state.chainUntil = -1;
+  }
+  if (attached && state.scopePending) {
+    for (const s of extra) {
+      state.activeScope.add(s);
+    }
   }
   return { qualOnly, absorbed: attached };
 }

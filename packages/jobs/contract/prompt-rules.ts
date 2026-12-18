@@ -11,6 +11,7 @@ import {
   targetDetExpr,
   targetModSlots,
   targetSurfaceNouns,
+  trapProofActionExpr,
 } from '@repo/jobs/contract/prompt-canary';
 
 /**
@@ -235,7 +236,10 @@ const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
     'Required a specific quoted phrase in your generated response or note.',
   ],
   [
-    /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate)\s+(?:(?:to\s+)?(?:us|me|them)\s+)?(?:that\s+)?(?:you(?:['’]ve|\s+have)?\s+read|you(?:\s+are|['’]re)\s+(?:human|not\s+a\s+(?:ro)?bot|a\s+real\s+person)|attention)|not\s+a\s+(?:ro)?bot|are\s+actually\s+human)\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use)\b/iu,
+    new RegExp(
+      String.raw`\b(?:${trapProofActionExpr})\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use|output|print|return)\b|\b(?:include|mention|add|insert|write|say|start|begin|put|use|output|print|return)\b[^.\n]{0,60}(?:${explicitTrapCueRe.source})[^.\n]{0,60}\b(?:${trapProofActionExpr})\b`,
+      'iu',
+    ),
     'Added an anti-bot or "prove you read this" codeword trap.',
   ],
   [

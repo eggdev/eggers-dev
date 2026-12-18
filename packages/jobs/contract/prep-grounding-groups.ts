@@ -1,11 +1,12 @@
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
+  coordScopeSepRe,
   finiteClauseVerbRe,
   frontedPrepClauseRe,
+  frontedSepRe,
   metricActionVerbRe,
   qualKindOf,
   scopeForNonQualPart,
-  unionStems,
   unitTagsOf,
 } from '@repo/jobs/contract/prep-grounding-tails';
 import type {
@@ -121,54 +122,73 @@ function canAssign(
 }
 
 const emptyDelimSepRe = /^[([)\]]*(?:[,–—:/|]|-{1,2})$|^[([)\]]+$/u;
+const contrastSepRe =
+  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
+
+const isInlineModifierPart = (part: ParsedClause): boolean =>
+  /^[([\]]/u.test(part.sep) &&
+  !metricActionVerbRe.test(part.clause) &&
+  !finiteClauseVerbRe.test(part.clause);
 
 const isFrontedScopeClause = (
   part: ParsedClause,
   idx: number,
-  nextNonEmpty: ParsedClause | undefined,
+  nextFronted: boolean,
+  scopePending: boolean,
 ): boolean =>
   part.occs.length === 0 &&
   part.stems.size > 0 &&
   !metricActionVerbRe.test(part.clause) &&
   !finiteClauseVerbRe.test(part.clause) &&
-  (frontedPrepClauseRe.test(part.clause) || (idx === 0 && part.stems.size <= 3)) &&
-  nextNonEmpty !== undefined &&
-  /^[,:]$/u.test(nextNonEmpty.sep);
+  (frontedPrepClauseRe.test(part.clause) ||
+    ((idx === 0 || scopePending) && part.stems.size <= 3)) &&
+  nextFronted;
+
+const addStems = (target: Set<string>, src: StemSet): void => {
+  for (const s of src) {
+    target.add(s);
+  }
+};
+
+const isSkippedEmptyDelim = (state: SentenceScopeState, part: ParsedClause, absorbed: boolean) =>
+  !absorbed &&
+  state.prevHadOccs &&
+  part.stems.size === 0 &&
+  part.clause.trim() === '' &&
+  (emptyDelimSepRe.test(part.sep) || coordScopeSepRe.test(part.sep));
 
 /** Updates sentence scope state for clauses with no numeric occurrences. */
 export function applyEmptyScopePart(
   state: SentenceScopeState,
   part: ParsedClause,
   idx: number,
-  nextNonEmpty: ParsedClause | undefined,
+  nextFronted: boolean,
   absorbed: boolean,
 ): void {
-  if (
-    !absorbed &&
-    state.prevHadOccs &&
-    part.stems.size === 0 &&
-    part.clause.trim() === '' &&
-    emptyDelimSepRe.test(part.sep)
-  ) {
+  if (isSkippedEmptyDelim(state, part, absorbed)) {
     return;
   }
   state.prevHadOccs = absorbed;
   if (absorbed) {
     return;
   }
+  const isFronted = isFrontedScopeClause(part, idx, nextFronted, state.scopePending);
+  const chainedFronted = isFronted && state.scopePending && frontedSepRe.test(part.sep);
   state.prevClauseStart = -1;
   state.curGroupId = -1;
-  state.frontedGroupId = -1;
+  state.frontedGroupId = chainedFronted ? state.frontedGroupId : -1;
   state.chainUntil = -1;
-  state.carry = new Set([...state.carry, ...part.stems]);
+  if (part.stems.size > 0) {
+    state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
+    state.carrySealed = false;
+    addStems(state.carry, part.stems);
+    state.sentenceSubjects = state.carry;
+  }
   state.carryIsPrep ||=
     frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
-  state.sentenceSubjects = part.stems.size > 0 ? state.carry : state.sentenceSubjects;
-  if (isFrontedScopeClause(part, idx, nextNonEmpty)) {
-    state.activeScope =
-      state.scopePending && /^[,:]$/u.test(part.sep)
-        ? unionStems(state.activeScope, part.stems)
-        : part.stems;
+  if (isFronted) {
+    state.activeScope = chainedFronted ? state.activeScope : new Set();
+    addStems(state.activeScope, part.stems);
     state.scopePending = true;
   } else if (part.stems.size > 0) {
     state.activeScope = new Set();
@@ -176,17 +196,21 @@ export function applyEmptyScopePart(
   }
 }
 
-/** Precomputes the next non-empty clause after each index in `O(N)`. */
-export function computeNextNonEmpty(
-  parsed: ReadonlyArray<ParsedClause>,
-): ReadonlyArray<ParsedClause | undefined> {
-  const out = Array.from<ParsedClause | undefined>({ length: parsed.length });
-  let next: ParsedClause | undefined;
+/** Precomputes whether a clause is followed by a fronted-scope delimiter in `O(N)`. */
+export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): ReadonlyArray<boolean> {
+  const out = Array.from<boolean>({ length: parsed.length }).fill(false);
+  let nextNonEmpty: ParsedClause | undefined;
+  let nextIdx = -1;
   for (let i = parsed.length - 1; i >= 0; i -= 1) {
-    out[i] = next;
+    if (nextNonEmpty !== undefined) {
+      out[i] =
+        frontedSepRe.test(nextNonEmpty.sep) ||
+        (isInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
+    }
     const part = parsed[i];
     if (part && (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '')) {
-      next = part;
+      nextNonEmpty = part;
+      nextIdx = i;
     }
   }
   return out;
@@ -195,7 +219,7 @@ export function computeNextNonEmpty(
 const isFrontedOccScope = (
   part: ParsedClause,
   idx: number,
-  nextNonEmpty: ParsedClause | undefined,
+  nextFronted: boolean,
   state: SentenceScopeState,
 ): boolean =>
   part.occs.some((o) => o.qualifier === undefined) &&
@@ -204,10 +228,9 @@ const isFrontedOccScope = (
   (frontedPrepClauseRe.test(part.clause) ||
     (idx === 0 && part.stems.size <= 3) ||
     state.carryIsPrep) &&
-  nextNonEmpty !== undefined &&
-  /^[)\]]*[,:]$/u.test(nextNonEmpty.sep);
+  nextFronted;
 
-function frontedOccScopeStems(part: ParsedClause, carry: StemSet): StemSet {
+function frontedOccScopeStems(part: ParsedClause, carry: StemSet): Set<string> {
   const unitStems = new Set(part.occs.flatMap((occ) => [...nounTagsOf(occ), ...unitTagsOf(occ)]));
   const out = new Set<string>(carry);
   for (const s of part.stems) {
@@ -223,18 +246,26 @@ export function updateOccScope(
   state: SentenceScopeState,
   part: ParsedClause,
   idx: number,
-  nextNonEmpty: ParsedClause | undefined,
+  nextFronted: boolean,
   absorbed: boolean,
   qualOnly: boolean,
 ): boolean {
-  const frontedOcc = !absorbed && !qualOnly && isFrontedOccScope(part, idx, nextNonEmpty, state);
+  const frontedOcc = !absorbed && !qualOnly && isFrontedOccScope(part, idx, nextFronted, state);
   if (frontedOcc) {
     const scope = frontedOccScopeStems(part, state.carry);
-    state.activeScope = state.scopePending ? unionStems(state.activeScope, scope) : scope;
+    if (state.scopePending) {
+      for (const s of scope) {
+        state.activeScope.add(s);
+      }
+    } else {
+      state.activeScope = scope;
+    }
     state.scopePending = true;
   } else if (!qualOnly) {
     state.scopePending = false;
-    state.activeScope = scopeForNonQualPart(state.activeScope, part.stems);
+    state.activeScope = contrastSepRe.test(part.sep)
+      ? new Set()
+      : scopeForNonQualPart(state.activeScope, part.stems);
   }
   return frontedOcc;
 }
@@ -249,13 +280,7 @@ export function assignGroupId(
   frontedOcc: boolean,
   groupSeq: { next: number },
 ): number {
-  if (
-    !absorbed &&
-    !qualOnly &&
-    !cont &&
-    state.frontedGroupId >= 0 &&
-    /^[)\]]*[,:]$/u.test(partSep)
-  ) {
+  if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && frontedSepRe.test(partSep)) {
     state.curGroupId = state.frontedGroupId;
     state.frontedGroupId = -1;
     return state.curGroupId;
