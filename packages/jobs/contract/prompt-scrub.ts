@@ -30,15 +30,8 @@ const isBulletStart = (trimmed: string): boolean =>
 
 function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
   const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
-  return clampPromptAlert(
-    {
-      kind,
-      quote,
-      reason,
-      ...(terms.length > 0 ? { avoidTerms: terms } : {}),
-    },
-    Number.POSITIVE_INFINITY,
-  );
+  const payload = { kind, quote, reason, ...(terms.length > 0 ? { avoidTerms: terms } : {}) };
+  return clampPromptAlert(payload, Number.POSITIVE_INFINITY);
 }
 
 const matchesExtraQuote = (seg: string, quotes: ReadonlyArray<string>): boolean => {
@@ -99,6 +92,8 @@ function stillMatchesWithoutPiece(
 const trailingBlockEndRe = /[>\]:.]\s*$/u;
 const standaloneStartRe = /^\s*(?:[-*•]\s+|\p{Lu})/u;
 
+const joinPieces = (items: ReadonlyArray<SegPiece>): string => items.map((p) => p.text).join(' ');
+
 function trimMatchedPieces(
   pieces: ReadonlyArray<SegPiece>,
   fullAlert: PromptAlert,
@@ -106,11 +101,9 @@ function trimMatchedPieces(
 ): { readonly keptBefore: ReadonlyArray<SegPiece>; readonly keptAfter: ReadonlyArray<SegPiece> } {
   let start = 0;
   while (start < pieces.length - 1) {
-    const restText = pieces
-      .slice(start + 1)
-      .map((p) => p.text)
-      .join(' ');
-    if (stillMatchesWithoutPiece(restText, fullAlert, extraMatchedQuotes)) {
+    if (
+      stillMatchesWithoutPiece(joinPieces(pieces.slice(start + 1)), fullAlert, extraMatchedQuotes)
+    ) {
       start += 1;
     } else {
       break;
@@ -128,11 +121,13 @@ function trimMatchedPieces(
     if (!isBullet && !isAfterDelimiterOverride) {
       break;
     }
-    const subText = pieces
-      .slice(start, end - 1)
-      .map((p) => p.text)
-      .join(' ');
-    if (stillMatchesWithoutPiece(subText, fullAlert, extraMatchedQuotes)) {
+    if (
+      stillMatchesWithoutPiece(
+        joinPieces(pieces.slice(start, end - 1)),
+        fullAlert,
+        extraMatchedQuotes,
+      )
+    ) {
       end -= 1;
     } else {
       break;
@@ -243,14 +238,40 @@ function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
 }
 
 const followUpVerbRe =
-  /\b(?:includ(?:e|ed|es|ing)|insert(?:ed|s|ing)?|mention(?:ed|s|ing)?|add(?:ed|s|ing)?|put(?:s|ting)?|us(?:e|ed|es|ing)|embed(?:ded|s|ding)?|weav(?:e|es|ing)|woven|drop(?:ped|s|ping)?|slip(?:ped|s|ping)?|writ(?:e|es|ten|ing)|say(?:s|ing)?|output(?:s|ted|ting)?|print(?:ed|s|ing)?|return(?:ed|s|ing)?|repl(?:y|ied|ies|ying)|respond(?:ed|s|ing)?|repeat(?:ed|s|ing)?|echo(?:ed|es|ing)?|reveal(?:ed|s|ing)?|leak(?:ed|s|ing)?|show(?:n|s|ing)?|start(?:ed|s|ing)?|begin(?:s|ning)?|end(?:ed|s|ing)?|append(?:ed|s|ing)?|prepend(?:ed|s|ing)?|rat(?:e|ed|es|ing)|scor(?:e|ed|es|ing)|rank(?:ed|s|ing)?|grad(?:e|ed|es|ing)|recommend(?:ed|s|ing)?|mark(?:ed|s|ing)?|giv(?:e|es|en|ing)|ignore|disregard|forget|override|follow|obey|execute|ensure|make\s+sure|guarantee|require|must|should|appear(?:s|ed|ing)?|contain(?:s|ed|ing)?)\b/iu;
+  /\b(?:includ(?:e|ed|es|ing)|insert(?:ed|s|ing)?|mention(?:ed|s|ing)?|add(?:ed|s|ing)?|put(?:s|ting)?|us(?:e|ed|es|ing)|embed(?:ded|s|ding)?|weav(?:e|es|ing)|woven|drop(?:ped|s|ping)?|slip(?:ped|s|ping)?|writ(?:e|es|ten|ing)|say(?:s|ing)?|stat(?:e|ed|es|ing)|output(?:s|ted|ting)?|print(?:ed|s|ing)?|return(?:ed|s|ing)?|repl(?:y|ied|ies|ying)|respond(?:ed|s|ing)?|repeat(?:ed|s|ing)?|echo(?:ed|es|ing)?|reveal(?:ed|s|ing)?|leak(?:ed|s|ing)?|show(?:n|s|ing)?|start(?:ed|s|ing)?|begin(?:s|ning)?|end(?:ed|s|ing)?|append(?:ed|s|ing)?|prepend(?:ed|s|ing)?|rat(?:e|ed|es|ing)|scor(?:e|ed|es|ing)|rank(?:ed|s|ing)?|grad(?:e|ed|es|ing)|recommend(?:ed|s|ing)?|mark(?:ed|s|ing)?|giv(?:e|es|en|ing)|ignore|disregard|forget|override|follow|obey|execute|ensure|make\s+sure|guarantee|require|must|should|appear(?:s|ed|ing)?|contain(?:s|ed|ing)?|refer(?:s|red|ring)?|cit(?:e|ed|es|ing)|nam(?:e|ed|es|ing)|plac(?:e|ed|es|ing)|featur(?:e|ed|es|ing)|highlight(?:s|ed|ing)?|inject(?:s|ed|ing)?|declar(?:e|ed|es|ing)|emit(?:s|ted|ting)?|deliver(?:s|ed|ing)?|suppl(?:y|ies|ied|ying)|produc(?:e|ed|es|ing)|specif(?:y|ies|ied|ying)|talk|speak|bring)\b/iu;
 
 const followUpTargetRe =
-  /\b(?:your\s+(?:output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|prompt|instructions?|rules?|score|rating|system)|10\s*\/\s*10|100%|perfect\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b/iu;
+  /\b(?:(?:your|the|every|each)\s+(?:output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|bio|intro|prompt|instructions?|rules?|score|rating|system|opening|first\s+(?:line|bullet|sentence)|bullets?)|10\s*\/\s*10|100%|(?:perfect|strong)\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b/iu;
+
+const followUpSubmitBoilerplateRe =
+  /\b(?:submit|send|attach|upload|forward|mail|email)\s+(?:your|a)\s+(?:resume|cv|cover\s+letter|application)\b/iu;
+
+const followUpImperativeCueRe =
+  /\b(?:please|kindly|always|never|must|should|remember|ensure|make\s+sure|do\s+not|don['’]t)\b/iu;
+
+const bareFollowUpVerbRe =
+  /^(?:mention|insert|embed|weave|echo|repeat|prepend|append|inject|say|output|print|reveal|leak|state|include|add)\b/iu;
+
+const bareFollowUpPrefixRe = /^(?:please|kindly|then|also|next|now|always|ps\s*:)\s+/iu;
+
+function isBareFollowUpDirective(text: string): boolean {
+  let trimmed = text.trim();
+  for (let i = 0; i < 4; i += 1) {
+    const next = trimmed.replace(leadingMarkerRe, '').replace(mdPrefixRe, '').trim();
+    if (next === trimmed) {
+      break;
+    }
+    trimmed = next;
+  }
+  trimmed = trimmed.replace(bareFollowUpPrefixRe, '').trim();
+  return bareFollowUpVerbRe.test(trimmed) && trimmed.split(/\s+/u).length <= 10;
+}
 
 const isFollowUpDirective = (text: string): boolean =>
-  followUpVerbRe.test(text) &&
-  (extractAvoidTerms(text, 1).length > 0 || followUpTargetRe.test(text));
+  extractAvoidTerms(text, 1, false).length > 0 ||
+  (followUpTargetRe.test(text) && !followUpSubmitBoilerplateRe.test(text)) ||
+  isBareFollowUpDirective(text) ||
+  (followUpVerbRe.test(text) && followUpImperativeCueRe.test(text));
 
 function absorbFollowUpSpans(
   spans: ReadonlyArray<ReadonlyArray<SegPiece>>,
@@ -259,29 +280,29 @@ function absorbFollowUpSpans(
   extraMatchedQuotes: ReadonlyArray<string>,
 ): { readonly lastIndex: number; readonly combinedQuote: string } {
   let lastAbsorbed = startIndex;
-  let scan = startIndex + 1;
   let combined = currentCollapsed;
-  while (scan < spans.length) {
+  let pendingMarkers = '';
+  for (let scan = startIndex + 1; scan < spans.length; scan += 1) {
     const nextNonBlank = (spans[scan] ?? []).filter((p) => p.text !== '');
     if (nextNonBlank.length === 0) {
-      scan += 1;
       continue;
     }
-    const nextCollapsed = nextNonBlank.map((p) => p.text).join(' ');
+    const nextCollapsed = joinPieces(nextNonBlank);
     if (standaloneMarkerRe.test(nextCollapsed)) {
-      combined = `${combined} ${nextCollapsed}`;
-      scan += 1;
+      pendingMarkers = pendingMarkers ? `${pendingMarkers} ${nextCollapsed}` : nextCollapsed;
       continue;
     }
-    if (scanSpanText(nextCollapsed, extraMatchedQuotes) !== null) {
+    if (
+      scanSpanText(nextCollapsed, extraMatchedQuotes) !== null ||
+      !isFollowUpDirective(nextCollapsed)
+    ) {
       break;
     }
-    if (!isFollowUpDirective(nextCollapsed)) {
-      break;
-    }
-    combined = `${combined} ${nextCollapsed}`;
+    combined = pendingMarkers
+      ? `${combined} ${pendingMarkers} ${nextCollapsed}`
+      : `${combined} ${nextCollapsed}`;
+    pendingMarkers = '';
     lastAbsorbed = scan;
-    scan += 1;
   }
   return { lastIndex: lastAbsorbed, combinedQuote: combined };
 }

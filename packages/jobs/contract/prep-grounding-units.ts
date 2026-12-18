@@ -59,38 +59,33 @@ const clauseBoundaryWords = new Set(
 );
 
 /** Every numeric token in `text`, stripped of thousands separators. */
-export function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) =>
-    match[0].replaceAll(',', ''),
-  );
-}
+export const numbersIn = (text: string): ReadonlyArray<string> =>
+  [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((m) => m[0].replaceAll(',', ''));
 
 /** Whether `text` names a technology outside confirmed bank technologies and allowed missing list. */
-export function namesUnconfirmed(
+export const namesUnconfirmed = (
   text: string,
   confirmed: ReadonlySet<string>,
   missing: ReadonlyArray<string>,
-): boolean {
-  return [...findTechnologies([text]), ...checkedNames(missing, [text])].some(
-    (match) => !confirmed.has(match.key),
+): boolean =>
+  [...findTechnologies([text]), ...checkedNames(missing, [text])].some(
+    (m) => !confirmed.has(m.key),
   );
-}
+
+const stemRules: ReadonlyArray<readonly [number, string, string]> = [
+  [6, 'ing', ''],
+  [6, 'ers', ''],
+  [6, 'er', ''],
+  [5, 'ed', ''],
+  [5, 'ies', 'y'],
+  [5, 'es', ''],
+  [4, 's', ''],
+];
 
 function stem(word: string): string {
-  let base = word.toLowerCase();
-  if (base.length >= 6 && (base.endsWith('ing') || base.endsWith('ers'))) {
-    base = base.slice(0, -3);
-  } else if (base.length >= 6 && base.endsWith('er')) {
-    base = base.slice(0, -2);
-  } else if (base.length >= 5 && base.endsWith('ed')) {
-    base = base.slice(0, -2);
-  } else if (base.length >= 5 && base.endsWith('ies')) {
-    base = `${base.slice(0, -3)}y`;
-  } else if (base.length >= 5 && base.endsWith('es')) {
-    base = base.slice(0, -2);
-  } else if (base.length >= 4 && base.endsWith('s')) {
-    base = base.slice(0, -1);
-  }
+  const low = word.toLowerCase();
+  const hit = stemRules.find(([min, suf]) => low.length >= min && low.endsWith(suf));
+  const base = hit ? `${low.slice(0, -hit[1].length)}${hit[2]}` : low;
   return base.length >= 5 && base.endsWith('e') ? base.slice(0, -1) : base;
 }
 
@@ -120,12 +115,7 @@ export function sharedStemStats(
 ): { readonly shared: number; readonly total: number; readonly sourceCount: number } {
   const candidateStems = topicStemsOf(candidate);
   const sourceSet = new Set(sources.flatMap(topicStemsOf));
-  let shared = 0;
-  for (const token of candidateStems) {
-    if (sourceSet.has(token)) {
-      shared += 1;
-    }
-  }
+  const shared = candidateStems.filter((token) => sourceSet.has(token)).length;
   return { shared, total: candidateStems.length, sourceCount: sourceSet.size };
 }
 
@@ -137,8 +127,15 @@ type NumberOccurrence = {
   readonly subjectStems: ReadonlySet<string>;
 };
 
+const bareCoordSepRe = /^(?:[&+/]|and|or|nor)$/iu;
+const metricActionVerbRe =
+  /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|shrink(?:s|ing)?|shrank|shrunk|minim(?:ize|ized|es|ing)|eliminat(?:e|ed|es|ing)|slash(?:ed|es|ing)?|halv(?:e|ed|es|ing)|fell|fall(?:s|en|ing)?|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|grow(?:s|n|ing)?|grew|boost(?:ed|s|ing)?|expand(?:ed|s|ing)?|maxim(?:ize|ized|es|ing)|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|optim(?:ize|ized|es|ing)|scal(?:e|ed|es|ing)|handl(?:e|ed|es|ing)|process(?:ed|es|ing)?|ran|run(?:s|ning)?|serv(?:e|ed|es|ing)|reach(?:ed|es|ing)?|deliv(?:er|ered|ering)|maintain(?:ed|s|ing)?|manag(?:e|ed|es|ing)|led|drove|driv(?:e|en|es|ing)|creat(?:e|ed|es|ing)|add(?:ed|s|ing)?|remov(?:e|ed|es|ing)|fix(?:ed|es|ing)?|mov(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?|kept|keep(?:s|ing)?|caus(?:e|ed|es|ing)|prevent(?:ed|s|ing)?|avoid(?:ed|s|ing)?)\b/iu;
+
+const prefixBeforeFirstNum = (clause: string): string =>
+  clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
+
 const numberClauseSplitRe =
-  /(?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n])+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b/iu;
+  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n])+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
 
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
@@ -154,16 +151,12 @@ const rightTailVerbs = new Set(
   ),
 );
 
-function clauseSubjectStemsOf(clauseText: string): ReadonlySet<string> {
-  const stems = new Set<string>();
-  for (const token of topicStemsOf(clauseText)) {
-    if (/^\d+(?:\.\d+)?$/u.test(token) || unitSubjectExclusions.has(token)) {
-      continue;
-    }
-    stems.add(token);
-  }
-  return stems;
-}
+const clauseSubjectStemsOf = (clauseText: string): ReadonlySet<string> =>
+  new Set(
+    topicStemsOf(clauseText).filter(
+      (token) => !/^\d+(?:\.\d+)?$/u.test(token) && !unitSubjectExclusions.has(token),
+    ),
+  );
 
 function collectTailUnits(
   tail: string,
@@ -211,11 +204,7 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
     ...clauseText.matchAll(/(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|[a-zA-Z]+)?(?![\p{L}\p{N}])/gu),
   ];
   const occurrences: Array<NumberOccurrence> = [];
-  for (let idx = 0; idx < matches.length; idx += 1) {
-    const match = matches[idx];
-    if (!match) {
-      continue;
-    }
+  for (const [idx, match] of matches.entries()) {
     const digits = match[1].replaceAll(',', '');
     const attached = (match[2] ?? '').toLowerCase();
     const attachedUnit = unitAliases[attached];
@@ -246,6 +235,8 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
 }
 
 type ParsedClause = {
+  readonly clause: string;
+  readonly sep: string;
   readonly occs: ReadonlyArray<NumberOccurrence>;
   readonly stems: ReadonlySet<string>;
 };
@@ -254,11 +245,7 @@ const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 
 function nextClauseStems(parsed: ReadonlyArray<ParsedClause>, start: number): ReadonlySet<string> {
   const stems = new Set<string>();
-  for (let i = start; i < parsed.length; i += 1) {
-    const part = parsed[i];
-    if (!part) {
-      break;
-    }
+  for (const part of parsed.slice(start)) {
     if (part.occs.length > 0) {
       return stems.size > 0 ? stems : part.stems;
     }
@@ -278,36 +265,39 @@ function resolveInheritedSubjects(
   nextIdx: number,
   prev: ReadonlySet<string>,
 ): ReadonlySet<string> {
-  if (carry.size > 0) {
-    return carry;
-  }
-  if (subj.size > 0) {
-    return subj;
-  }
-  const intra = occs.slice(idx + 1).find((item) => item.subjectStems.size > 0)?.subjectStems;
-  if (intra) {
-    return intra;
-  }
-  const next = nextClauseStems(parsed, nextIdx);
-  return next.size > 0 ? next : prev;
+  const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
+  return (
+    [carry, subj, intra, nextClauseStems(parsed, nextIdx)].find((s) => s && s.size > 0) ?? prev
+  );
 }
+
+const directSubjects = (
+  occ: NumberOccurrence,
+  mergeCarry: boolean,
+  carry: ReadonlySet<string>,
+): ReadonlySet<string> =>
+  mergeCarry ? new Set([...carry, ...occ.subjectStems]) : occ.subjectStems;
 
 function sentenceNumberOccurrencesOf(
   sentence: string,
   prevSentenceSubjects: ReadonlySet<string>,
 ): { readonly occs: ReadonlyArray<NumberOccurrence>; readonly trailingStems: ReadonlySet<string> } {
-  const parsed: ReadonlyArray<ParsedClause> = sentence.split(numberClauseSplitRe).map((clause) => ({
-    occs: clauseNumberOccurrencesOf(clause),
-    stems: clauseSubjectStemsOf(clause),
-  }));
+  const rawParts = sentence.split(numberClauseSplitRe);
+  const parsed: Array<ParsedClause> = [];
+  for (let p = 0; p < rawParts.length; p += 2) {
+    const c = rawParts[p] ?? '';
+    const sep = p > 0 ? (rawParts[p - 1] ?? '').trim() : '';
+    parsed.push({
+      clause: c,
+      sep,
+      occs: clauseNumberOccurrencesOf(c),
+      stems: clauseSubjectStemsOf(c),
+    });
+  }
   let carry = new Set<string>();
   let sentenceSubjects: ReadonlySet<string> = new Set();
   const out: Array<NumberOccurrence> = [];
-  for (let i = 0; i < parsed.length; i += 1) {
-    const part = parsed[i];
-    if (!part) {
-      continue;
-    }
+  for (const [i, part] of parsed.entries()) {
     if (part.occs.length === 0) {
       for (const stemWord of part.stems) {
         carry.add(stemWord);
@@ -317,14 +307,14 @@ function sentenceNumberOccurrencesOf(
       }
       continue;
     }
-    for (let occIdx = 0; occIdx < part.occs.length; occIdx += 1) {
-      const occ = part.occs[occIdx];
-      if (!occ) {
-        continue;
-      }
+    const joinCarry =
+      carry.size > 0 &&
+      bareCoordSepRe.test(part.sep) &&
+      !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
+    for (const [occIdx, occ] of part.occs.entries()) {
       const resolved =
         occ.subjectStems.size > 0
-          ? occ.subjectStems
+          ? directSubjects(occ, occIdx === 0 && joinCarry, carry)
           : resolveInheritedSubjects(
               carry,
               sentenceSubjects,
@@ -359,30 +349,37 @@ function matchesSourceOccurrence(
   cand: NumberOccurrence,
   src: NumberOccurrence,
   allSourceSubjects: ReadonlySet<string>,
+  strictSubjects: boolean,
 ): boolean {
-  if (cand.digits !== src.digits) {
-    return false;
-  }
-  if (cand.rel !== '' && cand.rel !== src.rel) {
+  if (cand.digits !== src.digits || (cand.rel !== '' && cand.rel !== src.rel)) {
     return false;
   }
   const srcUnits = new Set([...src.aliasPairs, ...src.nounPairs]);
-  if (cand.aliasPairs.some((pair) => !srcUnits.has(pair))) {
+  if (
+    cand.aliasPairs.some((pair) => !srcUnits.has(pair)) ||
+    (cand.nounPairs.length > 0 && !cand.nounPairs.some((pair) => srcUnits.has(pair)))
+  ) {
     return false;
   }
-  if (cand.nounPairs.length > 0 && !cand.nounPairs.some((pair) => srcUnits.has(pair))) {
-    return false;
-  }
-  if (cand.subjectStems.size > 0 && src.subjectStems.size > 0) {
+  if (cand.subjectStems.size > 0) {
+    if (src.subjectStems.size === 0) {
+      return !strictSubjects && ![...cand.subjectStems].some((item) => allSourceSubjects.has(item));
+    }
     let hasShared = false;
+    let hasUnbacked = false;
     for (const item of cand.subjectStems) {
       if (src.subjectStems.has(item)) {
         hasShared = true;
-      } else if (allSourceSubjects.has(item)) {
+      } else if (strictSubjects || allSourceSubjects.has(item)) {
         return false;
+      } else {
+        hasUnbacked = true;
       }
     }
-    if (!hasShared) {
+    if (
+      !hasShared ||
+      (hasUnbacked && ![...src.subjectStems].every((s) => cand.subjectStems.has(s)))
+    ) {
       return false;
     }
   }
@@ -390,10 +387,14 @@ function matchesSourceOccurrence(
 }
 
 /** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */
-export function hasNumberUnitMismatch(text: string, sources: ReadonlyArray<string>): boolean {
+export function hasNumberUnitMismatch(
+  text: string,
+  sources: ReadonlyArray<string>,
+  strictSubjects = false,
+): boolean {
   const sourceOccs = sources.flatMap(numberOccurrencesOf);
-  const allSourceSubjects = new Set(sourceOccs.flatMap((occ) => [...occ.subjectStems]));
+  const allSrc = new Set(sources.flatMap((src) => [...clauseSubjectStemsOf(src)]));
   return numberOccurrencesOf(text).some(
-    (cand) => !sourceOccs.some((src) => matchesSourceOccurrence(cand, src, allSourceSubjects)),
+    (cand) => !sourceOccs.some((src) => matchesSourceOccurrence(cand, src, allSrc, strictSubjects)),
   );
 }

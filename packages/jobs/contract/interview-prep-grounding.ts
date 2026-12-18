@@ -142,7 +142,7 @@ export function isGroundedPrepText(params: {
   const factNumbers = new Set(citedTexts.flatMap(numbersIn));
   if (
     !numbersIn(params.text).every((number) => factNumbers.has(number)) ||
-    hasNumberUnitMismatch(params.text, citedTexts)
+    hasNumberUnitMismatch(params.text, citedTexts, true)
   ) {
     return false;
   }

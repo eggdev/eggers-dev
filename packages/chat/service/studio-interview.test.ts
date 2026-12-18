@@ -271,18 +271,23 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'I avoid early-stage, growth-stage, public companies family members have interviewed with.',
     'I am not interested in early-stage, growth-stage, public companies like Apple.',
     'I avoid early-stage, growth-stage, public companies friends or I have interviewed with.',
+    'I have no real interest in early-stage, growth-stage, public companies like Apple.',
+    'I have no interest whatsoever in early-stage, growth-stage, public companies.',
+    'Public companies are something I have no real interest in.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,
       {
         reply: 'Noted.',
-        add: [],
-        correct: [],
+        add: [{ project: 'P1', text: 'I prefer public companies.' }],
+        correct: [{ fact: 'F1', text: 'I prefer public companies.' }],
         job: { title: '', company: '' },
         updates: { targetStages: ['early', 'growth', 'public'] },
       },
       { mode: 'interview', jobs: [], details: [], turns: [], message: msg },
     );
+    expect(commaListAvoid.add).toEqual([]);
+    expect(commaListAvoid.correct).toEqual([]);
     expect(commaListAvoid.updates).toBeUndefined();
   }
 

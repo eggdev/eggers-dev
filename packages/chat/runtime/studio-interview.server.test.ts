@@ -288,18 +288,26 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     ...both(
       'I avoid early-stage, growth-stage, public companies friends or I have interviewed with.',
     ),
+    ...both('I have no real interest in early-stage, growth-stage, public companies like Apple.'),
+    ...both('I have no interest whatsoever in early-stage, growth-stage, public companies.'),
+    ...both('Public companies are something I have no real interest in.'),
   ];
   const model = fakeModel();
   model.answer(
-    ...guardCases.map(() => ({
-      json: {
-        reply: 'Understood.',
-        add: [{ project: 'P1', text: 'I prefer remote work' }],
-        correct: [{ fact: 'F1', text: 'I prefer remote work' }],
-        job: { title: '', company: '' },
-        updates: { howIWork: 'I prefer remote work', targetStages: ['early', 'growth', 'public'] },
-      },
-    })),
+    ...guardCases.map((item) => {
+      const claim = /remote/iu.test(item.message)
+        ? 'I prefer remote work'
+        : 'I prefer public companies.';
+      return {
+        json: {
+          reply: 'Understood.',
+          add: [{ project: 'P1', text: claim }],
+          correct: [{ fact: 'F1', text: claim }],
+          job: { title: '', company: '' },
+          updates: { howIWork: claim, targetStages: ['early', 'growth', 'public'] },
+        },
+      };
+    }),
   );
 
   const result = await run(

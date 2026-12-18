@@ -8,7 +8,7 @@ import {
   scrubListingWithAlerts,
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
-import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
+import { containsTrapTerm, promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
 import { redactTrapTerms } from '@repo/jobs/contract/prompt-scrub';
 import { listingSnapshotOf, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
@@ -99,7 +99,28 @@ function draftInterviewPrepOutcome(params: {
     }
     const db = yield* Database;
     const now = yield* Clock.currentTimeMillis;
-    const avoidTerms = allAvoidTermsOf(alerts);
+    const alertTerms = allAvoidTermsOf(alerts);
+    const projectTerms =
+      alerts.length > 0
+        ? params.bank.projects
+            .map((project) => project.name.trim())
+            .filter(
+              (name) =>
+                name.length >= 3 && alerts.some((alert) => containsTrapTerm(alert.quote, name)),
+            )
+        : [];
+    const seenTerms = new Set(alertTerms.map((term) => term.toLowerCase()));
+    const avoidTerms = [
+      ...alertTerms,
+      ...projectTerms.filter((name) => {
+        const key = name.toLowerCase();
+        if (seenTerms.has(key)) {
+          return false;
+        }
+        seenTerms.add(key);
+        return true;
+      }),
+    ];
     const cleanJob: JobRow =
       alerts.length > 0
         ? { ...params.job, ...scrubListingWithAlerts(params.job, alerts) }

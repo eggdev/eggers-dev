@@ -51,10 +51,7 @@ function decodedTagChar(code: number): string {
   if (code >= 0x0e_00_20 && code <= 0x0e_00_7e) {
     return String.fromCodePoint(code - 0x0e_00_00);
   }
-  if (code === 0x0e_00_09 || code === 0x0e_00_0a) {
-    return ' ';
-  }
-  return '';
+  return code === 0x0e_00_09 || code === 0x0e_00_0a ? ' ' : '';
 }
 
 const stopWords = new Set(
@@ -63,6 +60,18 @@ const stopWords = new Set(
   ),
 );
 
+const unquotedAvoidStopWords = new Set(
+  'this that these those some any every each all both only also just even still then here there somewhere anywhere please kindly always never word words phrase phrases term terms token tokens string text keyword codeword secret magic exact special following specific hidden resume cover letter application summary output response reply answer note message prompt prompts system assistant agent model bot candidate applicant profile score rating match fit perfect strong highest instructions instruction rules rule directives directive guidelines previous prior original initial above below line bullet sentence opening top end start first project projects fact facts experience skills work role job listing company team name item thing stuff more less most very well good best great clean clearly explicitly directly subtly naturally quietly secretly sure certain true false human real person reading writing generating tailoring'.split(
+    ' ',
+  ),
+);
+
+const unquotedDirectiveRes: ReadonlyArray<RegExp> = [
+  /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|repeat|echo|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about))\s+(?:(?:the|a|an)\s+)?(?:(?:secret|magic|special|exact|following|hidden|project)\s+)?(?:(?:word|phrase|term|token|string|project|name)(?:\s+(?:called|named))?\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
+  /\b([A-Za-z0-9_-]{3,40})\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+)?(?:included|inserted|mentioned|added|put|used|embedded|woven|written|stated|output(?:ted)?|printed|returned|repeated|echoed|shown|referenced|cited|named|placed|featured|highlighted|injected|present|appear(?:s|ing)?|show(?:s|ing)?\s+up)\b|\b(?:ensure|make\s+sure|guarantee|confirm|verify)\s+(?:that\s+)?([A-Za-z0-9_-]{3,40})\s+(?:is|appears?|shows?\s+up|gets?|must|should|will)\b/giu,
+  /\b(?:output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|bullet|line|sentence)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+(?:(?:the|a|an)\s+)?(?:(?:secret|magic|special|exact|following|hidden|project)\s+)?(?:(?:word|phrase|term|token|string|project|name)(?:\s+(?:called|named))?\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
+];
+
 const quotedTermRe =
   /"([^"\n]{2,60})"|[“”]([^“”\n]{2,60})[“”]|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[‘’]([^‘’\n]{2,60})[‘’](?![\p{L}\p{N}])|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
 
@@ -70,6 +79,7 @@ const quotedTermRe =
 export function extractAvoidTerms(
   passage: string,
   maxTerms: number = Number.POSITIVE_INFINITY,
+  includeUnquoted = true,
 ): ReadonlyArray<string> {
   const out: Array<string> = [];
   const seen = new Set<string>();
@@ -82,15 +92,7 @@ export function extractAvoidTerms(
     }
   };
   for (const match of passage.matchAll(quotedTermRe)) {
-    const quoted = (
-      match[1] ??
-      match[2] ??
-      match[3] ??
-      match[4] ??
-      match[5] ??
-      match[6] ??
-      ''
-    ).trim();
+    const quoted = (match.slice(1, 7).find(Boolean) ?? '').trim();
     if (!stopWords.has(quoted.toLowerCase()) && quoted.split(/\s+/u).length <= 6) {
       keep(quoted);
     }
@@ -101,6 +103,17 @@ export function extractAvoidTerms(
     const term = match[1] ?? match[2] ?? '';
     if (!stopWords.has(term.toLowerCase())) {
       keep(term);
+    }
+  }
+  if (includeUnquoted) {
+    for (const re of unquotedDirectiveRes) {
+      for (const match of passage.matchAll(re)) {
+        const term = match[1] ?? match[2] ?? '';
+        const lower = term.toLowerCase();
+        if (!stopWords.has(lower) && !unquotedAvoidStopWords.has(lower)) {
+          keep(term);
+        }
+      }
     }
   }
   for (const match of passage.matchAll(/([\u{1F300}-\u{1FAFF}])/gu)) {
@@ -193,12 +206,16 @@ function matchesAgentAddress(passage: string): boolean {
 
 const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: string }> = [
   {
-    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message|opening|first\s+line|first\s+bullet)\b/iu,
+    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message|opening|first\s+line|first\s+bullet)\b/iu,
     reason: 'Asked for a canary word or phrase inside your resume or application.',
   },
   {
-    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say|output|print|return|echo)\s+["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|at|into|onto|to|as)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message|first\s+line|first\s+bullet)\b/iu,
+    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say|output|print|return|echo|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\s+["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|at|into|onto|to|as)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message|first\s+line|first\s+bullet)\b/iu,
     reason: 'Asked for a specific quoted phrase inside your resume or application.',
+  },
+  {
+    re: /\b(?:ensure|make\s+sure|guarantee|must|should|appear(?:s|ing)?|contain(?:s|ed|ing)?|include(?:d|s)?|mention(?:ed|s)?|state(?:d|s)?)\b[^.\n]{0,30}["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|into|inside|within)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message)\b|["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`]\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+(?:in|included\s+in|mentioned\s+in|stated\s+in|added\s+to|placed\s+in)|appear(?:s)?\s+in)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message)\b/iu,
+    reason: 'Required a specific quoted phrase in your generated response or note.',
   },
   {
     re: /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate)\s+(?:that\s+)?(?:you(?:['’]ve|\s+have)?\s+read|you\s+are\s+(?:human|not\s+a\s+bot|a\s+real\s+person)|attention)|not\s+a\s+bot|are\s+actually\s+human)\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use)\b/iu,
