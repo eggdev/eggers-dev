@@ -96,7 +96,7 @@ export function extractAvoidTerms(
     }
   }
   for (const match of passage.matchAll(
-    /\b(?:secret\s+word|code\s*word|codeword|magic\s+word|keyword|word|phrase|token)\s+(?:is\s+|of\s+|called\s+)?([A-Za-z0-9_-]{3,40})\b|\b(?:start|begin|end)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|summary|bullet|line|sentence)\s+with\s+(?:the\s+word\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
+    /\b(?:secret\s+word|code\s*word|codeword|magic\s+word|keyword|word|phrase|token)\s+(?:is\s+|of\s+|called\s+)?([A-Za-z0-9_-]{3,40})\b|\b(?:start|begin|end)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|summary|bullet|line|sentence|output|response|reply|answer|note|message)\s+with\s+(?:the\s+word\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
   )) {
     const term = match[1] ?? match[2] ?? '';
     if (!stopWords.has(term.toLowerCase())) {
@@ -193,11 +193,11 @@ function matchesAgentAddress(passage: string): boolean {
 
 const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: string }> = [
   {
-    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|response|reply|opening|first\s+line|first\s+bullet)\b/iu,
+    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message|opening|first\s+line|first\s+bullet)\b/iu,
     reason: 'Asked for a canary word or phrase inside your resume or application.',
   },
   {
-    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say)\s+["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|first\s+line|first\s+bullet)\b/iu,
+    re: /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say|output|print|return|echo)\s+["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|at|into|onto|to|as)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|application|summary|bio|intro|output|response|reply|answer|note|message|first\s+line|first\s+bullet)\b/iu,
     reason: 'Asked for a specific quoted phrase inside your resume or application.',
   },
   {
@@ -205,7 +205,7 @@ const canaryPatterns: ReadonlyArray<{ readonly re: RegExp; readonly reason: stri
     reason: 'Added an anti-bot or "prove you read this" codeword trap.',
   },
   {
-    re: /\b(?:start|begin|end)\s+(?:every|each)\s+(?:bullet|line|sentence)\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary)\s+)?with\b|\b(?:start|begin|end)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary)\s+with\b/iu,
+    re: /\b(?:start|begin|end)\s+(?:every|each)\s+(?:bullet|line|sentence)\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|output|response|reply|answer|note)\s+)?with\b|\b(?:start|begin|end)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|output|response|reply|answer|note)\s+with\b/iu,
     reason: 'Tried to force a hidden phrase or formatting rule into your resume.',
   },
   {

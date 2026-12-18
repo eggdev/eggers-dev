@@ -307,6 +307,8 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     'Growing team; we do not offer a 40-hour workweek.',
     'Small startup; a 4-day workweek is not offered.',
     'Growing team; a 40-hour workweek is not available.',
+    'Growing team; a 40-hour workweek will not be offered.',
+    'Small startup; a 4-day workweek is currently not offered.',
   ]) {
     const res = evaluateTriage(
       sweChoice,
@@ -315,6 +317,25 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       emptyBank,
       at,
       prefs,
+    );
+    expect(res.score).toBe(8);
+    expect(res.gaps).toEqual([]);
+  }
+
+  const stagePrefs = { ...noPreferences, targetStages: ['seed', 'early'] as const };
+  for (const phrase of [
+    'We are not a public company.',
+    'Not a publicly traded Fortune 500 enterprise.',
+    'Not a seed, Series A, or public company.',
+    'Early-stage startup is not what we are.',
+  ]) {
+    const res = evaluateTriage(
+      sweChoice,
+      targets,
+      { title: 'Backend Engineer', posting: phrase },
+      emptyBank,
+      at,
+      stagePrefs,
     );
     expect(res.score).toBe(8);
     expect(res.gaps).toEqual([]);

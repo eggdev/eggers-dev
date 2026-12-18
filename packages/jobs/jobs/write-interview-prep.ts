@@ -9,6 +9,7 @@ import {
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
+import { redactTrapTerms } from '@repo/jobs/contract/prompt-scrub';
 import { listingSnapshotOf, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
@@ -110,10 +111,12 @@ function draftInterviewPrepOutcome(params: {
       contactsOfJob(db, params.organizationId, params.job.id),
     ]);
     const bankPrompt = bankPrepPromptOf(params.bank, params.profile);
+    const context =
+      avoidTerms.length > 0 ? redactTrapTerms(bankPrompt.context, avoidTerms) : bankPrompt.context;
     const answer = yield* model
       .ask({
         instructions: interviewPrepInstructions,
-        context: bankPrompt.context,
+        context,
         question: interviewPrepQuestionOf({
           job: cleanJob,
           fit: cleanFit,

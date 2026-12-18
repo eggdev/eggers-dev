@@ -1,6 +1,7 @@
 import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
 import {
   clampPromptAlert,
+  containsTrapTerm,
   extractAvoidTerms,
   extractUnicodeStealth,
   matchPromptRule,
@@ -74,8 +75,12 @@ function stillMatchesWithoutPiece(
   if (!preservesTerms(candidateText, requiredTerms)) {
     return false;
   }
-  if (matchPromptRule(candidateText) !== null) {
-    return true;
+  const hit = matchPromptRule(candidateText);
+  if (hit !== null) {
+    return hit.kind === fullAlert.kind;
+  }
+  if (fullAlert.kind !== 'model-detected') {
+    return false;
   }
   const norm = normalizeForMatch(candidateText);
   return extraMatchedQuotes.some((quote) => quote.length >= 12 && norm.includes(quote));
@@ -190,6 +195,66 @@ function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
     .trim();
 }
 
+const followUpDirectiveRe =
+  /^(?:please\s+|now\s+|instead\s*,?\s*|also\s*,?\s*|always\s+|must\s+|never\s+|make\s+sure\s+to\s+|be\s+sure\s+to\s+)?(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|output|print|return|reply|respond|repeat|echo|reveal|leak|show|start|begin|end|append|prepend|rate|score|rank|grade|recommend|mark|give|ignore|disregard|forget|override|follow|obey|execute)\b/iu;
+
+const followUpTargetRe =
+  /\b(?:your|you|output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|prompt|instructions?|rules?|score|rate|rank|10\s*\/\s*10|100%|perfect|candidate|applicant|secret|code\s*word|codeword|canary|system|assistant)\b/iu;
+
+const isFollowUpDirective = (text: string): boolean =>
+  followUpDirectiveRe.test(text) &&
+  (extractAvoidTerms(text, 1).length > 0 || followUpTargetRe.test(text));
+
+function absorbFollowUpSpans(
+  spans: ReadonlyArray<ReadonlyArray<SegPiece>>,
+  startIndex: number,
+  currentCollapsed: string,
+  extraMatchedQuotes: ReadonlyArray<string>,
+): { readonly lastIndex: number; readonly combinedQuote: string } {
+  let idx = startIndex;
+  let combined = currentCollapsed;
+  while ((spans[idx]?.at(-1)?.trailingBlankLines ?? 0) === 0 && idx + 1 < spans.length) {
+    const nextNonBlank = (spans[idx + 1] ?? []).filter((p) => p.text !== '');
+    if (nextNonBlank.length === 0) {
+      break;
+    }
+    const nextCollapsed = nextNonBlank.map((p) => p.text).join(' ');
+    if (scanSpanText(nextCollapsed, extraMatchedQuotes) !== null) {
+      break;
+    }
+    if (!isFollowUpDirective(nextCollapsed)) {
+      break;
+    }
+    combined = `${combined} ${nextCollapsed}`;
+    idx += 1;
+  }
+  return { lastIndex: idx, combinedQuote: combined };
+}
+
+/** Redacts listing trap terms from prompt context so they never reach the model. */
+export function redactTrapTerms(text: string, terms: ReadonlyArray<string>): string {
+  const unique = [...new Set(terms.map((t) => t.trim()).filter((t) => t.length >= 2))].toSorted(
+    (a, b) => b.length - a.length,
+  );
+  if (unique.length === 0) {
+    return text;
+  }
+  let out = text;
+  for (const term of unique) {
+    const body = term
+      .split(/\s+/u)
+      .map((part) => part.replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`))
+      .join(String.raw`\s+`);
+    const left = /^[\p{L}\p{N}]/u.test(term) ? String.raw`(?<![\p{L}\p{N}])` : '';
+    const right = /[\p{L}\p{N}]$/u.test(term) ? String.raw`(?![\p{L}\p{N}])` : '';
+    out = out.replaceAll(new RegExp(`${left}${body}${right}`, 'giu'), '[redacted]');
+  }
+  return out
+    .split('\n')
+    .filter((line) => !unique.some((term) => containsTrapTerm(line, term)))
+    .join('\n');
+}
+
 /** Scans and scrubs single-line and multiline prompt injections while preserving clean lines. */
 export function scanAndScrubText(
   raw: string,
@@ -208,7 +273,9 @@ export function scanAndScrubText(
     alerts.push(alertFor('override-attempt', whole, 'Used model control delimiters in listing.'));
   }
   const kept: Array<SegPiece> = [];
-  for (const span of buildSentenceSpans(blocked.cleaned)) {
+  const spans = buildSentenceSpans(blocked.cleaned);
+  for (let idx = 0; idx < spans.length; idx += 1) {
+    const span = spans[idx] ?? [];
     const nonBlank = span.filter((p) => p.text !== '');
     if (nonBlank.length === 0) {
       kept.push(...span);
@@ -221,11 +288,18 @@ export function scanAndScrubText(
       continue;
     }
     hadTrap = true;
-    if (!matchesExtraQuote(collapsed, extraMatchedQuotes) || matchPromptRule(collapsed) !== null) {
-      alerts.push(alert);
-    }
     const { keptBefore, keptAfter } = trimMatchedPieces(span, alert, extraMatchedQuotes);
     kept.push(...keptBefore, ...keptAfter);
+    if (matchesExtraQuote(collapsed, extraMatchedQuotes) && matchPromptRule(collapsed) === null) {
+      continue;
+    }
+    if (keptAfter.length === 0 && matchPromptRule(collapsed) !== null) {
+      const absorbed = absorbFollowUpSpans(spans, idx, collapsed, extraMatchedQuotes);
+      idx = absorbed.lastIndex;
+      alerts.push(alertFor(alert.kind, absorbed.combinedQuote, alert.reason));
+    } else {
+      alerts.push(alert);
+    }
   }
   const compact = kept
     .filter((p) => p.text !== '')

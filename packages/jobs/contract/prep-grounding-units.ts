@@ -232,7 +232,8 @@ export function sharedStemStats(
 }
 
 type NumberOccurrence = {
-  readonly relPair: string;
+  readonly digits: string;
+  readonly rel: string;
   readonly aliasPairs: ReadonlyArray<string>;
   readonly nounPairs: ReadonlyArray<string>;
 };
@@ -247,13 +248,13 @@ function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
     const attachedUnit = unitAliases[attached];
     const head = text.slice(0, match.index).trimEnd();
     const relMatch = head.match(metricRelRe);
-    const relPair = relMatch?.[1] ? `${digits}@${canonicalRel(relMatch[1])}` : '';
+    const rel = relMatch?.[1] ? canonicalRel(relMatch[1]) : '';
     const aliasPairs: Array<string> = [];
     const nounPairs: Array<string> = [];
     if (attachedUnit) {
       aliasPairs.push(`${digits}|${attachedUnit}`);
       if (!unitScaleAliases.has(attachedUnit)) {
-        occurrences.push({ relPair, aliasPairs, nounPairs });
+        occurrences.push({ digits, rel, aliasPairs, nounPairs });
         continue;
       }
     } else if (attached !== '') {
@@ -282,20 +283,32 @@ function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
         break;
       }
     }
-    occurrences.push({ relPair, aliasPairs, nounPairs });
+    occurrences.push({ digits, rel, aliasPairs, nounPairs });
   }
   return occurrences;
 }
 
-/** Whether `text` pairs any number with a unit, counted noun, or relation preposition absent from `sources`. */
+function matchesSourceOccurrence(cand: NumberOccurrence, src: NumberOccurrence): boolean {
+  if (cand.digits !== src.digits) {
+    return false;
+  }
+  if (cand.rel !== '' && cand.rel !== src.rel) {
+    return false;
+  }
+  const srcUnits = new Set([...src.aliasPairs, ...src.nounPairs]);
+  if (cand.aliasPairs.some((pair) => !srcUnits.has(pair))) {
+    return false;
+  }
+  if (cand.nounPairs.length > 0 && !cand.nounPairs.some((pair) => srcUnits.has(pair))) {
+    return false;
+  }
+  return true;
+}
+
+/** Whether `text` pairs any number with a unit, counted noun, or relation preposition not matched jointly in `sources`. */
 export function hasNumberUnitMismatch(text: string, sources: ReadonlyArray<string>): boolean {
   const sourceOccs = sources.flatMap(numberOccurrencesOf);
-  const knownUnits = new Set(sourceOccs.flatMap((occ) => [...occ.aliasPairs, ...occ.nounPairs]));
-  const knownRels = new Set(sourceOccs.map((occ) => occ.relPair).filter(Boolean));
   return numberOccurrencesOf(text).some(
-    (occ) =>
-      (occ.relPair !== '' && !knownRels.has(occ.relPair)) ||
-      occ.aliasPairs.some((pair) => !knownUnits.has(pair)) ||
-      (occ.nounPairs.length > 0 && !occ.nounPairs.some((pair) => knownUnits.has(pair))),
+    (cand) => !sourceOccs.some((src) => matchesSourceOccurrence(cand, src)),
   );
 }

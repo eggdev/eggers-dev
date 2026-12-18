@@ -8,6 +8,12 @@ import type {
   ChatCompanyStage,
   StudioProfileUpdates,
 } from '@repo/chat/contract/studio-chat';
+import {
+  chatStopwords,
+  hasActivePositiveMatch,
+  polarityStemsOf,
+  stemChatWord,
+} from '@repo/chat/service/studio-polarity';
 import { Schema } from 'effect';
 
 /**
@@ -79,93 +85,15 @@ export function filterOwnerSaid(said: ReadonlyArray<string>): ReadonlyArray<stri
   });
 }
 
-const stopwords = new Set(
-  'a an and are as at be been but by can could did do does for from had has have he her his how in into is it its like looking may me might my of on or our per prefer she should that the their them these they this those to want was we were will with would you your'.split(
-    ' ',
-  ),
-);
-
-const clauseSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/iu;
-const negationCueRe =
-  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
-const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
-
-function stem(word: string): string {
-  const lower = word.toLowerCase();
-  if (lower.length >= 6 && lower.endsWith('ing')) {
-    return lower.slice(0, -3);
-  }
-  if (lower.length >= 5 && lower.endsWith('ed')) {
-    return lower.slice(0, -2);
-  }
-  if (lower.length >= 5 && lower.endsWith('ies')) {
-    return `${lower.slice(0, -3)}y`;
-  }
-  if (lower.length >= 5 && lower.endsWith('es')) {
-    return lower.slice(0, -2);
-  }
-  if (lower.length >= 4 && lower.endsWith('s')) {
-    return lower.slice(0, -1);
-  }
-  return lower;
-}
-
-function polarityStemsOf(texts: ReadonlyArray<string>): {
-  readonly positive: ReadonlySet<string>;
-  readonly negated: ReadonlySet<string>;
-} {
-  const positive = new Set<string>();
-  const negated = new Set<string>();
-  for (const text of texts) {
-    for (const seg of text.toLowerCase().split(clauseSplitRe)) {
-      for (const match of seg.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
-        const token = match[0];
-        if (stopwords.has(token) || negationWordRe.test(token)) {
-          continue;
-        }
-        const stemmed = stem(token);
-        if (negationCueRe.test(seg.slice(0, match.index))) {
-          negated.add(stemmed);
-          positive.delete(stemmed);
-        } else {
-          positive.add(stemmed);
-          negated.delete(stemmed);
-        }
-      }
-    }
-  }
-  return { positive, negated };
-}
-
-function hasActivePositiveMatch(
-  texts: ReadonlyArray<string>,
-  pattern: RegExp,
-  alsoPositive?: (text: string) => boolean,
-): boolean {
-  let active = false;
-  for (const text of texts) {
-    for (const seg of text.split(clauseSplitRe)) {
-      for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
-        active = !negationCueRe.test(seg.slice(0, match.index));
-      }
-    }
-    if (alsoPositive?.(text)) {
-      active = true;
-    }
-  }
-  return active;
-}
-
 export function contentStemsOf(text: string): ReadonlyArray<string> {
   const out: Array<string> = [];
   const seen = new Set<string>();
   for (const match of text.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
-    if (stopwords.has(token)) {
+    if (chatStopwords.has(token)) {
       continue;
     }
-    const stemmed = stem(token);
+    const stemmed = stemChatWord(token);
     if (!seen.has(stemmed)) {
       seen.add(stemmed);
       out.push(stemmed);

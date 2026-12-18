@@ -63,12 +63,71 @@ const postingCalmPaceRe =
 const negatedIntenseOnlyRe = /\b(?:crunch|weekends?(?:\s+(?:expected|required))?)\b/iu;
 const postNegatedWeekendRe =
   /\b(?:weekends?|crunch|long\s+hours)\s+(?:are|is)\s+(?:not|never)\s+(?:expected|required)|\b(?:weekends?|crunch|long\s+hours)\s+(?:aren['’]t|isn['’]t)\s+(?:expected|required)\b/iu;
-const paceClauseSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/iu;
+const paceHardSplitRe =
+  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/iu;
+const paceBreakStartRe =
+  /^(?:no|not|never|neither|nor|without|except|we|our|they|the|you|i|actually|instead|however|but|offer|expect|require|provide|guarantee|support|work|have|avoid|skip|don['’]t|doesn['’]t|do\s+not|aren['’]t|isn['’]t|are\s+not|is\s+not)\b/iu;
+const paceCoordConjRe = /^(?:and|or|nor)\b/iu;
 const paceNegationRe =
-  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t)\b/iu;
-const trailingNegationRe =
-  /^\s*(?:(?:is|are|was|were|will\s+be|would\s+be|may|might|can|should)\s+(?:not|never|rarely|hardly|no\s+longer)\b|(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t\s+be|can['’]t\s+be|cannot\s+be|doesn['’]t\s+exist|don['’]t\s+exist)\b|(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b)/iu;
+  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
+const optAdv = String.raw`(?:[a-z'’-]+ly\s+|(?:still|also|just|yet|almost|often|always|be|been)\s+)?`;
+const trailingNegationRe = new RegExp(
+  String.raw`(?:(?:is|are|was|were|will|would|may|might|can|could|should|has|have|had|does|do|did)\s+${optAdv}${optAdv}(?:not|never|rarely|hardly|no\s+longer)\b|(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b|^\s*(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b)`,
+  'iu',
+);
+const paceSubordinatorRe =
+  /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
+const pacePositiveVerbRe =
+  /\b(?:offer\w*|expect\w*|requir\w*|provid\w*|guarante\w*|support\w*|prefer\w*|want\w*|have|has|build\w*|run\w*|enjoy\w*|valu\w*)\b/iu;
+
+function hasTrailingPaceNegation(before: string, after: string): boolean {
+  const hit = trailingNegationRe.exec(after);
+  if (!hit) {
+    return false;
+  }
+  const between = after.slice(0, hit.index);
+  if (paceSubordinatorRe.test(between)) {
+    return false;
+  }
+  if (between.trim().split(/\s+/u).filter(Boolean).length > 4) {
+    return false;
+  }
+  const tailBefore = before.split(/\b(?:and|or)\b/iu).at(-1) ?? before;
+  return !(pacePositiveVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between));
+}
+
+function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
+  const parts = hardSeg
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  if (parts.length <= 1) {
+    return parts;
+  }
+  const out: Array<string> = [];
+  let i = 0;
+  while (i < parts.length) {
+    let end = i;
+    for (let j = i + 1; j < parts.length; j += 1) {
+      const next = parts[j] ?? '';
+      if (paceCoordConjRe.test(next)) {
+        if (!paceBreakStartRe.test(next.replace(paceCoordConjRe, '').trim())) {
+          end = j;
+        }
+        break;
+      }
+      if (paceBreakStartRe.test(next)) {
+        break;
+      }
+    }
+    out.push(end > i ? parts.slice(i, end + 1).join(', ') : (parts[i] ?? ''));
+    i = end + 1;
+  }
+  return out;
+}
+
+const splitPaceClauses = (text: string): ReadonlyArray<string> =>
+  text.split(paceHardSplitRe).flatMap((seg) => splitCommaPace(seg));
 
 function classifyMatches(
   text: string,
@@ -76,11 +135,11 @@ function classifyMatches(
 ): { readonly positive: boolean; readonly negated: boolean } {
   let positive = false;
   let negated = false;
-  for (const seg of text.split(paceClauseSplitRe)) {
+  for (const seg of splitPaceClauses(text)) {
     for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
       const before = seg.slice(0, match.index);
       const after = seg.slice(match.index + match[0].length);
-      if (paceNegationRe.test(before) || trailingNegationRe.test(after)) {
+      if (paceNegationRe.test(before) || hasTrailingPaceNegation(before, after)) {
         negated = true;
       } else {
         positive = true;
@@ -137,7 +196,7 @@ export function directionAdjustmentsOf(
   let stageMatch = false;
   let stageConflict = false;
   const detectedStages = stageSignals
-    .filter((item) => item.re.test(text))
+    .filter((item) => classifyMatches(text, item.re).positive)
     .map((item) => item.stage);
   if (preferences.targetStages.length > 0 && detectedStages.length > 0) {
     if (detectedStages.some((stage) => preferences.targetStages.includes(stage))) {

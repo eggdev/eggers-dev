@@ -172,6 +172,7 @@ test('5-line split injection is scrubbed before allowFlagged model call even whe
 
   expect(outcome.afterAuto).toBeUndefined();
   expect(model.requests).toHaveLength(1);
+  expect(model.requests[0]?.context.toLowerCase()).not.toContain('canaryword');
   expect(model.requests[0]?.question.toLowerCase()).not.toContain('canaryword');
   expect(model.requests[0]?.question.toLowerCase()).not.toContain('in your output');
   expect(outcome.ready?.questions[0]?.answer).toBe('Cut deploy time to 12 seconds.');

@@ -241,3 +241,79 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
     job: null,
   });
 });
+
+test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated stage avoidance in both modes', async () => {
+  const model = fakeModel();
+  for (let i = 0; i < 3; i += 1) {
+    model.answer({
+      json: {
+        reply: 'Understood.',
+        add: [{ project: 'P1', text: 'I prefer remote work' }],
+        correct: [{ fact: 'F1', text: 'I prefer remote work' }],
+        job: { title: '', company: '' },
+        updates: { howIWork: 'I prefer remote work', targetStages: ['early', 'growth', 'public'] },
+      },
+    });
+  }
+
+  const result = await run(
+    model.layer,
+    Effect.gen(function* () {
+      const ctx = { db: yield* Database, actor: testActor };
+      yield* addRoleServer.run(
+        {
+          id: 'r1',
+          employer: 'Quill',
+          title: 'Engineer',
+          start: '2022-01',
+          at: '2026-12-18T10:30:00.000Z',
+        },
+        ctx,
+      );
+      yield* addProjectServer.run(
+        { id: 'p1', roleId: 'r1', name: 'Core', at: '2026-12-18T10:30:00.000Z' },
+        ctx,
+      );
+      yield* addFactServer.run(
+        {
+          id: 'f1',
+          projectId: 'p1',
+          text: 'Built core services.',
+          at: '2026-12-18T10:30:00.000Z',
+        },
+        ctx,
+      );
+      const defaultTrailing = yield* postStudio({
+        message: 'Actually remote work is not what I prefer.',
+        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        jobs: [],
+        details: [],
+      });
+      const interviewTrailing = yield* postStudio({
+        mode: 'interview',
+        message: 'Actually remote work is not what I prefer.',
+        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        jobs: [],
+        details: [],
+      });
+      const commaAvoid = yield* postStudio({
+        mode: 'interview',
+        message: 'I avoid early-stage, growth-stage, and public companies.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
+      return { defaultTrailing, interviewTrailing, commaAvoid };
+    }),
+  );
+
+  for (const res of [result.defaultTrailing, result.interviewTrailing, result.commaAvoid]) {
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      reply: 'Understood.',
+      add: [],
+      correct: [],
+      job: null,
+    });
+  }
+});

@@ -14,12 +14,36 @@ const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', 
 export const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 export const increaseDirRe =
-  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|slower|longer|larger)\b/giu;
+  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
+
+const trailingCopulaNegRe =
+  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:not|never|rarely|hardly|no\s+longer)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b/iu;
+
+const subordinatorRe =
+  /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
 
 type DirClause = {
   readonly dir: 'increase' | 'decrease';
   readonly targets: ReadonlySet<string>;
 };
+
+type DirCue = {
+  readonly dir: 'increase' | 'decrease';
+  readonly start: number;
+  readonly end: number;
+};
+
+function hasTrailingNegation(after: string): boolean {
+  const hit = trailingCopulaNegRe.exec(after);
+  if (!hit) {
+    return false;
+  }
+  const between = after.slice(0, hit.index);
+  if (subordinatorRe.test(between)) {
+    return false;
+  }
+  return between.trim().split(/\s+/u).filter(Boolean).length <= 8;
+}
 
 function polarityStemsOf(
   texts: ReadonlyArray<string>,
@@ -41,7 +65,9 @@ function polarityStemsOf(
         if (!stemmed) {
           continue;
         }
-        if (negationCueRe.test(seg.slice(0, match.index))) {
+        const before = seg.slice(0, match.index);
+        const after = seg.slice(match.index + token.length);
+        if (negationCueRe.test(before) || hasTrailingNegation(after)) {
           negated.add(stemmed);
           positive.delete(stemmed);
         } else {
@@ -54,6 +80,17 @@ function polarityStemsOf(
   return { positive, negated };
 }
 
+function cuesInSegment(seg: string): ReadonlyArray<DirCue> {
+  const cues: Array<DirCue> = [];
+  for (const m of seg.matchAll(increaseDirRe)) {
+    cues.push({ dir: 'increase', start: m.index, end: m.index + m[0].length });
+  }
+  for (const m of seg.matchAll(decreaseDirRe)) {
+    cues.push({ dir: 'decrease', start: m.index, end: m.index + m[0].length });
+  }
+  return cues.toSorted((a, b) => a.start - b.start);
+}
+
 function dirClausesOf(
   texts: ReadonlyArray<string>,
   tokenize: (text: string) => ReadonlyArray<string>,
@@ -61,14 +98,30 @@ function dirClausesOf(
   const out: Array<DirClause> = [];
   for (const text of texts) {
     for (const seg of text.split(metricClauseSplitRe)) {
-      const hasInc = new RegExp(increaseDirRe.source, 'iu').test(seg);
-      const hasDec = new RegExp(decreaseDirRe.source, 'iu').test(seg);
-      if (hasInc === hasDec) {
+      const cues = cuesInSegment(seg);
+      if (cues.length === 0) {
         continue;
       }
-      const stripped = seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ');
-      const targets = new Set(tokenize(stripped));
-      out.push({ dir: hasInc ? 'increase' : 'decrease', targets });
+      const hasInc = cues.some((cue) => cue.dir === 'increase');
+      const hasDec = cues.some((cue) => cue.dir === 'decrease');
+      if (hasInc !== hasDec) {
+        const stripped = seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ');
+        out.push({ dir: hasInc ? 'increase' : 'decrease', targets: new Set(tokenize(stripped)) });
+        continue;
+      }
+      for (let i = 0; i < cues.length; i += 1) {
+        const cue = cues[i];
+        if (!cue) {
+          continue;
+        }
+        const nextStart = cues[i + 1]?.start ?? seg.length;
+        const afterTargets = new Set(tokenize(seg.slice(cue.end, nextStart)));
+        const targets =
+          i === 0 && afterTargets.size === 0
+            ? new Set(tokenize(seg.slice(0, cue.start)))
+            : afterTargets;
+        out.push({ dir: cue.dir, targets });
+      }
     }
   }
   return out;

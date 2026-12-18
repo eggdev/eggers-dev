@@ -212,5 +212,64 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(reversed.add).toEqual([]);
     expect(reversed.correct).toEqual([]);
     expect(reversed.updates).toBeUndefined();
+
+    const trailingReversed = checkedAnswer(
+      prompt,
+      {
+        reply: 'Noted.',
+        add: [{ project: 'P1', text: 'I prefer remote work' }],
+        correct: [{ fact: 'F1', text: 'I prefer remote work' }],
+        job: { title: '', company: '' },
+        updates: { howIWork: 'I prefer remote work' },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [{ said: 'I prefer remote work.', answer: 'Okay.' }],
+        message: 'Actually remote work is not what I prefer.',
+      },
+    );
+    expect(trailingReversed.add).toEqual([]);
+    expect(trailingReversed.correct).toEqual([]);
+    expect(trailingReversed.updates).toBeUndefined();
   }
+
+  const commaListAvoid = checkedAnswer(
+    prompt,
+    {
+      reply: 'Noted.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: { targetStages: ['early', 'growth', 'public'] },
+    },
+    {
+      mode: 'interview',
+      jobs: [],
+      details: [],
+      turns: [],
+      message: 'I avoid early-stage, growth-stage, and public companies.',
+    },
+  );
+  expect(commaListAvoid.updates).toBeUndefined();
+
+  const splitNoList = checkedAnswer(
+    prompt,
+    {
+      reply: 'Noted.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: { howIWork: 'remote work' },
+    },
+    {
+      mode: 'interview',
+      jobs: [],
+      details: [],
+      turns: [],
+      message: 'No travel, remote work.',
+    },
+  );
+  expect(splitNoList.updates).toEqual({ howIWork: 'remote work' });
 });
