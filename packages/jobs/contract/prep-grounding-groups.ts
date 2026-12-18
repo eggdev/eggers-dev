@@ -168,12 +168,23 @@ const hasCompletedClauseVerb = (clause: string): boolean =>
   (finiteClauseVerbRe.test(clause) &&
     (nonAuxFiniteRe.test(clause) || !endsWithAuxRe.test(clause.trim())));
 
-const subjectNpSpanRe =
-  /(?:^|\b(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+)(?:(?!(?:i|we|you|they|he|she|is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell|cut|cuts)\b)[a-z0-9'’-]+\s+){1,6}(?:team|teams|squad|squads|group|groups|org|orgs|organization|organizations|unit|units|division|divisions|dept|department|departments|crew|pod|pods|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)\b/giu;
-const detBareNounPhraseRe =
-  /^\s*(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+(?:(?!(?:is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell)\b)[a-z0-9'’-]+(?:\s+|$)){1,3}$/iu;
-const stripSubjectNpForVerbCheck = (clause: string): string =>
-  detBareNounPhraseRe.test(clause) ? '' : clause.replaceAll(subjectNpSpanRe, ' ');
+const excludedNpWord =
+  '(?:i|we|you|they|he|she|is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell|cut|cuts)';
+const npLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
+const subjectNpWholeRe = new RegExp(
+  String.raw`^(?:(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+)?(?:(?!${excludedNpWord}\b)[a-z0-9'’-]+\s+){1,6}(?:team|teams|squad|squads|group|groups|org|orgs|organization|organizations|unit|units|division|divisions|dept|department|departments|crew|pod|pods|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)$`,
+  'iu',
+);
+const npSingleModRe = new RegExp(String.raw`^(?!${excludedNpWord}\b)[a-z0-9'’-]+$`, 'iu');
+
+function isSubjectNpClause(clause: string, inFrontedList: boolean): boolean {
+  const trimmed = clause.trim();
+  const body = trimmed.replace(npLeadDetRe, '');
+  return (
+    ((body !== trimmed || inFrontedList) && npSingleModRe.test(body)) ||
+    subjectNpWholeRe.test(trimmed)
+  );
+}
 
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
@@ -185,7 +196,7 @@ const canKeepFrontedGroup = (
   (state.frontedGroupId >= 0 || state.scopePending) &&
   (part.stems.size === 0 || frontedBridgeSepRe.test(nextSep) || frontedSepRe.test(nextSep)) &&
   (state.activeScope.size === 0 || scopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
-  !metricActionVerbRe.test(stripSubjectNpForVerbCheck(part.clause)) &&
+  (isSubjectNpClause(part.clause, state.frontedSepSeen) || !metricActionVerbRe.test(part.clause)) &&
   !hasCompletedClauseVerb(part.clause) &&
   (frontedSepRe.test(part.sep) || (state.frontedSepSeen && frontedBridgeSepRe.test(part.sep)));
 
@@ -299,9 +310,7 @@ export function updateOccScope(
   if (frontedOcc) {
     const scope = frontedOccScopeStems(part, state.carry);
     if (state.scopePending) {
-      for (const s of scope) {
-        state.activeScope.add(s);
-      }
+      addStems(state.activeScope, scope);
     } else {
       state.activeScope = scope;
     }

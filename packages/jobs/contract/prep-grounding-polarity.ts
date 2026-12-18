@@ -19,19 +19,17 @@ const advYetBreakBeforeRe = /(?:[,;–—]\s*|\band\s+)$/iu;
 const advYetNegWordRe =
   /\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
 const advYetBeforeEndRe =
-  /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less)){0,2}\s*$/iu;
+  /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as(?:\s+of)?|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less|as(?:\s+of)?)){0,2}\s*$/iu;
 
 export function isAdverbialYet(text: string, index: number): boolean {
-  const before = text.slice(0, index);
-  if (advYetBreakBeforeRe.test(before)) {
+  const windowBefore = text.slice(Math.max(0, index - 80), index);
+  if (advYetBreakBeforeRe.test(windowBefore)) {
     return false;
   }
-  const after = text.slice(index + 3);
-  if (advYetAfterRe.test(after)) {
+  const windowAfter = text.slice(index + 3, index + 43);
+  if (advYetAfterRe.test(windowAfter)) {
     return true;
   }
-  const windowStart = Math.max(0, index - 80);
-  const windowBefore = text.slice(windowStart, index);
   let lastDelim = -1;
   for (const hit of windowBefore.matchAll(advYetClauseDelimRe)) {
     lastDelim = hit.index;
@@ -41,7 +39,8 @@ export function isAdverbialYet(text: string, index: number): boolean {
     return false;
   }
   return (
-    advYetBeforeEndRe.test(prior) || (advYetPrepAfterRe.test(after) && advYetNegWordRe.test(prior))
+    advYetBeforeEndRe.test(prior) ||
+    (advYetPrepAfterRe.test(windowAfter) && advYetNegWordRe.test(prior))
   );
 }
 
@@ -98,7 +97,7 @@ export const increaseDirRe =
   /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
 
 const trailingCopulaNegRe =
-  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
+  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:[a-z'’-]+\s+){0,3}(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
 
 const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;

@@ -179,19 +179,17 @@ const chatAdvYetBreakBeforeRe = /(?:[,;–—]\s*|\band\s+)$/iu;
 const chatAdvYetNegWordRe =
   /\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
 const chatAdvYetBeforeEndRe =
-  /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less)){0,2}\s*$/iu;
+  /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as(?:\s+of)?|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less|as(?:\s+of)?)){0,2}\s*$/iu;
 
 function isChatAdverbialYet(text: string, index: number): boolean {
-  const before = text.slice(0, index);
-  if (chatAdvYetBreakBeforeRe.test(before)) {
+  const windowBefore = text.slice(Math.max(0, index - 80), index);
+  if (chatAdvYetBreakBeforeRe.test(windowBefore)) {
     return false;
   }
-  const after = text.slice(index + 3);
-  if (chatAdvYetAfterRe.test(after)) {
+  const windowAfter = text.slice(index + 3, index + 43);
+  if (chatAdvYetAfterRe.test(windowAfter)) {
     return true;
   }
-  const windowStart = Math.max(0, index - 80);
-  const windowBefore = text.slice(windowStart, index);
   let lastDelim = -1;
   for (const hit of windowBefore.matchAll(chatAdvYetDelimRe)) {
     lastDelim = hit.index;
@@ -202,7 +200,7 @@ function isChatAdverbialYet(text: string, index: number): boolean {
   }
   return (
     chatAdvYetBeforeEndRe.test(prior) ||
-    (chatAdvYetPrepAfterRe.test(after) && chatAdvYetNegWordRe.test(prior))
+    (chatAdvYetPrepAfterRe.test(windowAfter) && chatAdvYetNegWordRe.test(prior))
   );
 }
 

@@ -76,6 +76,8 @@ const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 
 const trapActionLeadRe =
   /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
 
+const proofCloseRe = /[,;–—]/u;
+
 function canaryPayloadZone(quote: string): string {
   const proofHit = trapProofStartRe.exec(quote);
   if (!proofHit) {
@@ -83,17 +85,15 @@ function canaryPayloadZone(quote: string): string {
   }
   const before = quote.slice(0, proofHit.index);
   const afterProof = quote.slice(proofHit.index + proofHit[0].length);
-  const commaIdx = afterProof.indexOf(',');
-  if (trapActionLeadRe.test(before)) {
-    return before.trimEnd().endsWith(',') && commaIdx !== -1
-      ? `${before} ${afterProof.slice(commaIdx + 1)}`
-      : before;
-  }
-  if (commaIdx !== -1) {
-    return `${before} ${afterProof.slice(commaIdx + 1)}`;
+  const closeHit = proofCloseRe.exec(afterProof);
+  if (closeHit) {
+    return `${before} ${afterProof.slice(closeHit.index + 1)}`;
   }
   const actionHit = trapActionLeadRe.exec(afterProof);
-  return actionHit ? `${before} ${afterProof.slice(actionHit.index)}` : quote;
+  if (actionHit) {
+    return `${before} ${afterProof.slice(actionHit.index)}`;
+  }
+  return trapActionLeadRe.test(before) ? before : quote;
 }
 
 function matchesAlertProject(alert: PromptAlert, name: string): boolean {

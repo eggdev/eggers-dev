@@ -305,21 +305,6 @@ const emptyChatStems: ReadonlySet<string> = new Set();
 const mergeChatTail = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> =>
   b.size === 0 ? a : new Set([...a, ...b]);
 
-const chatTrailingAfterLastQual = (
-  clauseText: string,
-  lastMeta: MatchMeta | undefined,
-): ReadonlySet<string> => {
-  if (!lastMeta?.qualifier) {
-    return emptyChatStems;
-  }
-  const start = rightTailEnd(
-    clauseText,
-    lastMeta.match.index + lastMeta.match[0].length,
-    clauseText.length,
-  );
-  return extractChatScopeTailStems(clauseText, start, clauseText.length);
-};
-
 export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> {
   const matches = [
     ...clauseText.matchAll(
@@ -370,10 +355,19 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
     };
   });
   const lastNonQual = occs.findLast((o) => o.qualifier === undefined);
-  const sharedClauseTail = mergeChatTail(
-    lastNonQual?.tailStems ?? emptyChatStems,
-    chatTrailingAfterLastQual(clauseText, meta.at(-1)),
-  );
+  const lastMeta = meta.at(-1);
+  const trailing = lastMeta?.qualifier
+    ? extractChatScopeTailStems(
+        clauseText,
+        rightTailEnd(
+          clauseText,
+          lastMeta.match.index + lastMeta.match[0].length,
+          clauseText.length,
+        ),
+        clauseText.length,
+      )
+    : emptyChatStems;
+  const sharedClauseTail = mergeChatTail(lastNonQual?.tailStems ?? emptyChatStems, trailing);
   if (sharedClauseTail.size === 0) {
     return occs;
   }
@@ -384,11 +378,21 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
   );
 }
 
-const chatSubjectNpSpanRe =
-  /(?:^|\b(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+)(?:(?!(?:i|we|you|they|he|she|is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell|cut|cuts)\b)[a-z0-9'’-]+\s+){1,6}(?:team|teams|squad|squads|group|groups|org|orgs|organization|organizations|unit|units|division|divisions|dept|department|departments|crew|pod|pods|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)\b/giu;
-const chatDetBareNpRe =
-  /^\s*(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+(?:(?!(?:is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell)\b)[a-z0-9'’-]+(?:\s+|$)){1,3}$/iu;
+const excludedChatNpWord =
+  '(?:i|we|you|they|he|she|is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell|cut|cuts)';
+const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
+const chatSubjectNpWholeRe = new RegExp(
+  String.raw`^(?:(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+)?(?:(?!${excludedChatNpWord}\b)[a-z0-9'’-]+\s+){1,6}(?:team|teams|squad|squads|group|groups|org|orgs|organization|organizations|unit|units|division|divisions|dept|department|departments|crew|pod|pods|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)$`,
+  'iu',
+);
+const chatNpSingleModRe = new RegExp(String.raw`^(?!${excludedChatNpWord}\b)[a-z0-9'’-]+$`, 'iu');
 
 /** Strips subject NPs so noun modifiers like `my build team` are not misread as action verbs. */
-export const stripChatSubjectNpForVerbCheck = (clause: string): string =>
-  chatDetBareNpRe.test(clause) ? '' : clause.replaceAll(chatSubjectNpSpanRe, ' ');
+export function stripChatSubjectNpForVerbCheck(clause: string, inFrontedList = false): string {
+  const trimmed = clause.trim();
+  const body = trimmed.replace(chatNpLeadDetRe, '');
+  return ((body !== trimmed || inFrontedList) && chatNpSingleModRe.test(body)) ||
+    chatSubjectNpWholeRe.test(trimmed)
+    ? ''
+    : clause;
+}
