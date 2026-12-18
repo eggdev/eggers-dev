@@ -4,6 +4,7 @@ import {
   isPrepPluralAnaphor,
   isPrepPluralTargetClause,
   isPrepTopicToken,
+  maskPrepCancelledNeg,
   splitKeepingAdverbialYet,
 } from '@repo/jobs/contract/prep-grounding-paren';
 
@@ -13,12 +14,12 @@ import {
  */
 
 const metricClauseSplitRe =
-  /[.!?;,\n–—|]+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣»›«‹\u2012\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F]+|(?:[.!?;,\n–—|]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F])\p{So}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const metricNegationSplitRe =
   /[.!?;,\n–—]+|\b(?:but|however|yet)\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/giu;
 const prepPronounStopRe =
   /^(?:i|we|you|they|he|she|me|us|my|our|your|their|it|its|them|this|that|these|those|and|or|but|the|an|to|of|in|on|at|for|by|with|from|as)$/iu;
-const optGap8 = "(?:[a-z'’-]+\\s+){0,8}";
+const optGap8 = "(?:[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}";
 const negationCueRe = new RegExp(
   String.raw`\b(?:no|not|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|skip(?:s|ped|ping)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up)\s+(?:targeting|seeking|considering|joining|applying\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${optGap8}away\s+from|mov(?:e|es|ed|ing)\s+(?:on\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\s+up\s+on|sw(?:ear(?:s|ing)?|ore|orn)\s+off|pass(?:es|ed|ing)?\s+${optGap8}(?:on|up|over)|turn(?:s|ed|ing)?\s+${optGap8}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${optGap8}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${optGap8}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${optGap8}aside|(?:leav(?:e|es|ing)|left)\s+${optGap8}out|steer(?:s|ed|ing)?\s+${optGap8}clear\s+of|opt(?:s|ed|ing)?\s+${optGap8}out\s+of|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
   'iu',
@@ -158,6 +159,28 @@ export function createClauseNegMatcher(
   };
 }
 
+const nonSpecificModRe =
+  /^(?:all|any|every|each|some|no|none|zero|such|single|entire|whole|other|another|few|several|various|certain|remaining|additional|further|more|extra|actual|real|possible|potential|available|existing|new|current|future|upcoming|next|open|active|individual|separate|specific|particular|given|those|these|that|this|the|my|our|their|your|its)$/iu;
+const universalQuantBeforeRe = /\b(?:all|any|every|each)\b/iu;
+const restrictivePostModRe =
+  /^\s*(?:that|which|who|where|with(?!\s+no\s+exceptions?\b)|without(?!\s+exceptions?\b)|offering|requiring|using|having|above|over|under|below)\b/iu;
+const prevWordRe = /([\p{L}\p{N}]+)\s*$/u;
+
+const isPrepQualifiedGenericHead = (seg: string, start: number, end: number): boolean => {
+  const prevWord =
+    prevWordRe.exec(seg.slice(Math.max(0, start - 40), start))?.[1]?.toLowerCase() ?? '';
+  const hasPre =
+    prevWord !== '' &&
+    isPrepTopicToken(prevWord) &&
+    !genericEntityHeadRe.test(prevWord) &&
+    !negationWordRe.test(prevWord) &&
+    !nonSpecificModRe.test(prevWord);
+  const hasPost =
+    !universalQuantBeforeRe.test(seg.slice(Math.max(0, start - 20), start)) &&
+    restrictivePostModRe.test(seg.slice(end, end + 36));
+  return hasPre || hasPost;
+};
+
 function recordPrepClauseTokens(
   seg: string,
   spec: NegMatcherSpec,
@@ -165,8 +188,7 @@ function recordPrepClauseTokens(
   positive: Set<string>,
   negated: Set<string>,
 ): { readonly clausePos: Array<string>; readonly hasNegTopic: boolean } {
-  const posEntries: Array<{ readonly token: string; readonly stemmed: string }> = [];
-  const negEntries: Array<{ readonly token: string; readonly stemmed: string }> = [];
+  const clausePos: Array<string> = [];
   let hasNegTopic = false;
   let isNegated: ((start: number, end: number) => boolean) | undefined;
   for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
@@ -178,34 +200,24 @@ function recordPrepClauseTokens(
     if (!stemmed) {
       continue;
     }
-    isNegated ??= createClauseNegMatcher(seg, spec);
-    if (isNegated(match.index, match.index + token.length)) {
-      negEntries.push({ token, stemmed });
+    const end = match.index + token.length;
+    const keep =
+      genericEntityHeadRe.test(token) && isPrepQualifiedGenericHead(seg, match.index, end);
+    isNegated ??= createClauseNegMatcher(maskPrepCancelledNeg(seg), spec);
+    if (isNegated(match.index, end)) {
+      negated.add(stemmed);
+      if (!keep) {
+        positive.delete(stemmed);
+      }
       hasNegTopic ||= isPrepTopicToken(token);
     } else {
-      posEntries.push({ token, stemmed });
-    }
-  }
-  const posHasSpecific = posEntries.some(
-    (e) => isPrepTopicToken(e.token) && !genericEntityHeadRe.test(e.token),
-  );
-  const negHasSpecific = negEntries.some(
-    (e) => isPrepTopicToken(e.token) && !genericEntityHeadRe.test(e.token),
-  );
-  const clausePos: Array<string> = [];
-  for (const { token, stemmed } of negEntries) {
-    negated.add(stemmed);
-    if (!(negHasSpecific && genericEntityHeadRe.test(token))) {
-      positive.delete(stemmed);
-    }
-  }
-  for (const { token, stemmed } of posEntries) {
-    positive.add(stemmed);
-    if (!(posHasSpecific && genericEntityHeadRe.test(token))) {
-      negated.delete(stemmed);
-    }
-    if (isPrepTopicToken(token)) {
-      clausePos.push(stemmed);
+      positive.add(stemmed);
+      if (!keep) {
+        negated.delete(stemmed);
+      }
+      if (isPrepTopicToken(token)) {
+        clausePos.push(stemmed);
+      }
     }
   }
   return { clausePos, hasNegTopic };
@@ -324,14 +336,39 @@ function dirClausesOf(
   return out;
 }
 
-const sharesTarget = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
+const sharedCount = (a: ReadonlySet<string>, b: ReadonlySet<string>): number => {
+  let count = 0;
   for (const item of a) {
-    if (b.has(item)) {
-      return true;
+    count += b.has(item) ? 1 : 0;
+  }
+  return count;
+};
+
+const isSubsetOf = (sub: ReadonlySet<string>, sup: ReadonlySet<string>): boolean =>
+  sub.size > 0 && [...sub].every((item) => sup.has(item));
+
+function isConflictingDirClause(cand: DirClause, sourceClauses: ReadonlyArray<DirClause>): boolean {
+  if (cand.targets.size === 0) {
+    return !sourceClauses.some((src) => src.dir === cand.dir);
+  }
+  let bestSame = 0;
+  let bestOpp = 0;
+  for (const src of sourceClauses) {
+    const overlap = sharedCount(cand.targets, src.targets);
+    if (src.dir === cand.dir) {
+      bestSame = Math.max(bestSame, overlap);
+    } else {
+      bestOpp = Math.max(bestOpp, overlap);
     }
   }
-  return false;
-};
+  const smugglesOpp = sourceClauses.some(
+    (src) =>
+      src.dir !== cand.dir &&
+      isSubsetOf(src.targets, cand.targets) &&
+      !sourceClauses.some((same) => same.dir === cand.dir && isSubsetOf(src.targets, same.targets)),
+  );
+  return bestSame === 0 || bestOpp >= bestSame || smugglesOpp;
+}
 
 /** Whether `candidate` binds a direction to the wrong target metric or flips negation polarity. */
 export function hasPolarityOrDirectionConflict(
@@ -341,19 +378,7 @@ export function hasPolarityOrDirectionConflict(
 ): boolean {
   const sourceClauses = dirClausesOf(sources, tokenize);
   for (const cand of dirClausesOf([candidate], tokenize)) {
-    const opposite = cand.dir === 'increase' ? 'decrease' : 'increase';
-    if (
-      cand.targets.size > 0 &&
-      sourceClauses.some((src) => src.dir === opposite && sharesTarget(cand.targets, src.targets))
-    ) {
-      return true;
-    }
-    const hasSame = sourceClauses.some(
-      (src) =>
-        src.dir === cand.dir &&
-        (cand.targets.size === 0 || sharesTarget(cand.targets, src.targets)),
-    );
-    if (!hasSame) {
+    if (isConflictingDirClause(cand, sourceClauses)) {
       return true;
     }
   }

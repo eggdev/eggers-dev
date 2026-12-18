@@ -4,6 +4,11 @@ import {
   subjectStemsOf,
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
+import {
+  chatContSepRe,
+  chatFrontedSepRe,
+  chatTrailSepRe,
+} from '@repo/chat/service/studio-metric-verbs';
 
 /**
  * Trailing qualifier attachment and sentence-fronted scope carryover helpers
@@ -44,8 +49,6 @@ export type ChatScopeState = {
   chainUntil: number;
   chainVal: boolean;
 };
-
-export const chatFrontedSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$/u;
 
 export const chatFrontedPrepClauseRe =
   /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
@@ -89,7 +92,6 @@ export function chatScopeForNonQualPart(
   return activeScope;
 }
 
-const chatTrailSepRe = /^[)\]]*(?:[,–—:/|]|-{1,2})$|^[)\]]+$/u;
 const chatContNumLeadRe =
   /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
 
@@ -226,7 +228,7 @@ export function isChatMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    (!/^[,()[\]–—:/|-]+$/u.test(part.sep) && !chatCoordScopeSepRe.test(part.sep)) ||
+    (!chatContSepRe.test(part.sep) && !chatCoordScopeSepRe.test(part.sep)) ||
     chatFiniteVerbRe.test(part.clause)
   ) {
     return false;

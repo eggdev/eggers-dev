@@ -19,15 +19,24 @@ const npBreakWordRe =
 const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
+const chatSepAtom = String.raw`[,:/|•·‣»›«‹\u2012-\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F])\p{So}|->?|=>`;
 const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-export const chatFrontedOpenSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$|^[)\]]+[([]*$/u;
+export const chatFrontedSepRe = new RegExp(String.raw`^[)\]]*(?:${chatSepAtom})+[([]*$`, 'u');
+export const chatFrontedOpenSepRe = new RegExp(
+  String.raw`^[)\]]*(?:${chatSepAtom})+[([]*$|^[)\]]+[([]*$`,
+  'u',
+);
+export const chatTrailSepRe = new RegExp(String.raw`^[)\]]*(?:${chatSepAtom})+$|^[)\]]+$`, 'u');
+export const chatEmptyDelimSepRe = new RegExp(
+  String.raw`^[([)\]]*(?:${chatSepAtom})+[([]*$|^[([)\]]+$`,
+  'u',
+);
+export const chatContSepRe = new RegExp(String.raw`^(?:[()[\]]|${chatSepAtom})+$`, 'u');
 const chatParenSepRe = /^[()[\]]+$/u;
 
 /** Whether `sep` opens or continues a fronted-scope subject chain in chat text. */
 export const isChatFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
   chatFrontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || chatParenSepRe.test(sep)));
-
-const chatFrontedSepReCheck = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$/u;
 
 /** Whether `part` is followed by a fronted-scope delimiter, enclosed scope close, or inline modifier. */
 export const isChatFrontedFollow = (
@@ -37,7 +46,7 @@ export const isChatFrontedFollow = (
   inlineNext: boolean,
 ): boolean =>
   sawDelim ||
-  chatFrontedSepReCheck.test(nextSep) ||
+  chatFrontedSepRe.test(nextSep) ||
   ((part?.occs.length ?? 0) === 0 && /^[([]/u.test(part?.sep ?? '') && /^[)\]]+$/u.test(nextSep)) ||
   inlineNext;
 

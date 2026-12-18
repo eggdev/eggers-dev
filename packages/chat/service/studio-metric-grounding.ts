@@ -16,7 +16,6 @@ import {
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   applyChatTrailingTail,
-  chatFrontedSepRe,
   isChatMetricContinuation,
   propagateChatContinuationTail,
   unionChatStems,
@@ -27,6 +26,7 @@ import type {
   GroupedChatOccurrence,
   MutableGroupedChatOccurrence,
 } from '@repo/chat/service/studio-metric-tails';
+import { chatFrontedSepRe } from '@repo/chat/service/studio-metric-verbs';
 import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-polarity-frame';
 
 /**
@@ -35,7 +35,7 @@ import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-pol
  */
 
 const clauseSplitRe =
-  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]|\n]|--)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
+  /([•·‣»›«‹\u2012\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F]+|(?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]|\n]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F])\p{So}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';

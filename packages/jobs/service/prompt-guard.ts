@@ -261,7 +261,8 @@ export function avoidTermProblem(
 const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
 const trapActionLeadRe =
   /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
-const proofCloseRe = /[,;:–—―‒()[\]/+|•·‣◦▪▫→⇒➔➜➝➞⟶⟹↦▸▹►▻»›\n]|-{2,}|[-=]>|(?<=\s)-|-(?=\s)/u;
+const proofCloseRe =
+  /(?:(?![.'’%_&-])\p{P}|\p{S}|\n)|(?<!\p{L})['’]|\.(?=\s|$)|-{2,}|[-=]>|(?<=\s)-|-(?=\s)/u;
 const proofTailIntroRe =
   /\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|with\s+(?:the\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label))\b/iu;
 const payloadAfterAndRe =

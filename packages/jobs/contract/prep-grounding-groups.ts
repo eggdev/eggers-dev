@@ -4,7 +4,6 @@ import {
   finiteClauseVerbRe,
   frontedBridgeSepRe,
   frontedPrepClauseRe,
-  frontedSepRe,
   metricActionVerbRe,
   qualKindOf,
   scopeForNonQualPart,
@@ -17,7 +16,9 @@ import type {
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
 import {
+  emptyDelimSepRe,
   frontedOpenSepRe,
+  frontedSepRe,
   hasClauseActionVerb,
   hasCompletedClauseVerb,
   isEnclosedFrontedClose,
@@ -131,7 +132,6 @@ function canAssign(
   );
 }
 
-const emptyDelimSepRe = /^[([)\]]*(?:[,–—:/|]|-{1,2})$|^[([)\]]+$/u;
 const contrastSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
 

@@ -3,13 +3,16 @@
  * parenthetical interruption flattening in prep grounding.
  */
 
-const tzExpr = '(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt|z)';
+const tzExpr =
+  '(?:(?:utc|gmt)(?:[+-]\\d{1,2}(?:\\d{2})?)?|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt|z)';
 const monthDayExpr =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\s+\\d{1,2}(?:st|nd|rd|th)?';
 const namedTimeExpr = '(?:noon|midnight|midday|eod|cob|end\\s+of\\s+day|close\\s+of\\s+business)';
-const timeAtomExpr = `(?:\\d{1,6}|${namedTimeExpr})`;
+const clockSuffixExpr =
+  "(?:o['’]clock(?:\\s+(?:noon|midnight|midday|in\\s+the\\s+(?:morning|afternoon|evening)))?|noon|midnight|midday)";
+const timeAtomExpr = `(?:\\d{1,6}(?:\\s+${clockSuffixExpr})?|${namedTimeExpr})(?:\\s+sharp)?`;
 const clockMarkerRe = new RegExp(
-  `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt)\\b)|\\b${namedTimeExpr}\\b`,
+  `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt)\\b)|\\b${namedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
 );
 const bareDateLeadRe = new RegExp(
@@ -25,11 +28,16 @@ const abbrDotRe =
   /\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun)\.(?=\s|$|[,)\]])/giu;
 const clockTimeRe =
   /(?<![0-9:])(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[+-]\d{2}:?\d{2}|z)?(?![0-9:])/giu;
-const amPmRe = /(\d)\s*(?:[ap]\.m\.(?=\s|$|[,)\]])|[ap]m\b)/giu;
+const tzColonRe = /\b(utc|gmt)([+-]\d{1,2}):(\d{2})\b/giu;
+const amPmRe = /(\d|o['’]clock)\s*(?:[ap]\.m\.(?=\s|$|[,)\]])|[ap]m\b)/giu;
 
 /** Strips dots from abbreviated months/weekdays, colons from clock times, and digit-bound AM/PM. */
 export const stripDateTimePunct = (s: string): string =>
-  s.replaceAll(abbrDotRe, '$1').replaceAll(clockTimeRe, '$1$2').replaceAll(amPmRe, '$1');
+  s
+    .replaceAll(abbrDotRe, '$1')
+    .replaceAll(tzColonRe, '$1$2$3')
+    .replaceAll(clockTimeRe, '$1$2')
+    .replaceAll(amPmRe, '$1');
 
 /** Whether `seg` is a bare calendar date (optionally with time/zone) opening a parenthetical. */
 export const isBareDateLead = (seg: string, hasMetricUnit: boolean): boolean =>

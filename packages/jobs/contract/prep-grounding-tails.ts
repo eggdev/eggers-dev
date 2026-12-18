@@ -4,6 +4,7 @@ import {
   isShortOrPeriodQualifier,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
+import { contDelimSepRe, frontedSepRe, trailSepRe } from '@repo/jobs/contract/prep-grounding-verbs';
 
 /**
  * Trailing qualifier attachment and sentence-fronted scope carryover helpers
@@ -54,8 +55,6 @@ export type SentenceScopeState = {
   chainVal: boolean;
 };
 
-export const frontedSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$/u;
-
 export function unionStems(a: StemSet, b: StemSet): StemSet {
   if (b.size === 0) {
     return a;
@@ -84,7 +83,6 @@ export const scopeForNonQualPart = (activeScope: Set<string>, partStems: StemSet
   return activeScope;
 };
 
-const trailSepRe = /^[)\]]*(?:[,–—:/|]|-{1,2})$|^[)\]]+$/u;
 const contNumLeadRe =
   /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
 
@@ -226,7 +224,7 @@ export function isMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    (!/^[,()[\]–—:/|-]+$/u.test(part.sep) && !coordScopeSepRe.test(part.sep)) ||
+    (!contDelimSepRe.test(part.sep) && !coordScopeSepRe.test(part.sep)) ||
     finiteClauseVerbRe.test(part.clause)
   ) {
     return false;

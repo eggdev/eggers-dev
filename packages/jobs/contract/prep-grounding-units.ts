@@ -17,7 +17,6 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
 import {
   applyTrailingTail,
-  frontedSepRe,
   intraAdvSepRe,
   isMetricContinuation,
   metricActionVerbRe,
@@ -31,6 +30,7 @@ import type {
   SentenceScopeState,
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
+import { frontedSepRe } from '@repo/jobs/contract/prep-grounding-verbs';
 
 const splitNumRe = new RegExp(numberClauseSplitRe.source, 'giu');
 

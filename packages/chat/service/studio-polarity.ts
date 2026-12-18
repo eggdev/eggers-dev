@@ -18,6 +18,11 @@ import {
   stripOwnerExperiencer,
 } from '@repo/chat/service/studio-polarity-frame';
 import type { FrameClauseChecks } from '@repo/chat/service/studio-polarity-frame';
+import {
+  collectMatchHeadStems,
+  genericEntityHeadRe,
+  isQualifiedGenericHead,
+} from '@repo/chat/service/studio-polarity-heads';
 
 /**
  * Clause-level polarity analysis and coordinated-list splitting for guided
@@ -43,7 +48,7 @@ export function stemChatWord(word: string): string {
 
 const chatAnaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
 const chatOptGap2 = "(?:[a-z'’-]+\\s+){0,2}";
-const chatOptGap8 = "(?:[a-z'’-]+\\s+){0,8}";
+const chatOptGap8 = "(?:[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}";
 const chatDirectRejectExpr =
   'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';
 const chatPhrasalPreExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap2}on|opt(?:s|ed|ing)?\\s+${chatOptGap2}out\\s+of|steer(?:s|ed|ing)?\\s+${chatOptGap2}clear\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off|burn(?:ed|t)\\s+out\\s+(?:on|from|by)|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+out)`;
@@ -75,31 +80,40 @@ const positivePrefVerbGlobalRe = new RegExp(positivePrefVerbRe.source, 'giu');
 const andOrGlobalRe = /\b(?:and|or)\b/giu;
 const andOrRe = /\b(?:and|or)\b/iu;
 
+const negatedNegVerbRe = new RegExp(
+  String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${chatOptGap2}(?:${chatDirectRejectExpr}|${chatCessativeVerbExpr}|${chatPhrasalAnyExpr}|${chatPhrasalPostExpr}))\b`,
+  'iu',
+);
+const negatedNegVerbGlobalRe = new RegExp(negatedNegVerbRe.source, 'giu');
+
 function createSegmentNegChecker(seg: string): (start: number, end: number) => boolean {
-  const firstNeg = negationCueRe.exec(seg);
+  const scan = negatedNegVerbRe.test(seg)
+    ? seg.replaceAll(negatedNegVerbGlobalRe, (m) => ' '.repeat(m.length))
+    : seg;
+  const firstNeg = negationCueRe.exec(scan);
   const firstNegWordEnd = firstNeg
     ? firstNeg.index + (firstNeg[0].match(/^\S+/u)?.[0].length ?? 0)
     : Number.POSITIVE_INFINITY;
-  const trailStarts = [...seg.matchAll(trailingCopulaNegGlobalRe)].map((m) => m.index);
+  const trailStarts = [...scan.matchAll(trailingCopulaNegGlobalRe)].map((m) => m.index);
   const checkLead = (s: number) => s >= firstNegWordEnd;
   const canCleft =
-    copulaRe.test(seg) &&
-    relOrPronRe.test(seg) &&
-    (firstNeg !== null || cleftImpersonalNegRe.test(seg));
+    copulaRe.test(scan) &&
+    relOrPronRe.test(scan) &&
+    (firstNeg !== null || cleftImpersonalNegRe.test(scan));
   if (trailStarts.length === 0 && !canCleft) {
     return checkLead;
   }
-  const runs = spanHits(seg, /\S+/gu);
+  const runs = spanHits(scan, /\S+/gu);
   const tail: TailPos = {
-    conjEnds: [...seg.matchAll(andOrGlobalRe)].map((m) => m.index + m[0].length),
-    posSpans: spanHits(seg, positivePrefVerbGlobalRe),
+    conjEnds: [...scan.matchAll(andOrGlobalRe)].map((m) => m.index + m[0].length),
+    posSpans: spanHits(scan, positivePrefVerbGlobalRe),
     cIdx: 0,
     pIdx: 0,
     lastConjEnd: 0,
     latestPosStart: -1,
   };
   const checkCleft = canCleft
-    ? createCleftChecker(seg, tail, runs, negationCueRe, negationCueGlobalRe)
+    ? createCleftChecker(scan, tail, runs, negationCueRe, negationCueGlobalRe)
     : undefined;
   const twCursor = { i: 0 };
   let tIdx = 0;
@@ -114,7 +128,7 @@ function createSegmentNegChecker(seg: string): (start: number, end: number) => b
     if (tStart === undefined || !countRunsAtMost(runs, twCursor, end, tStart)) {
       return false;
     }
-    const between = seg.slice(end, tStart);
+    const between = scan.slice(end, tStart);
     return (
       !subordinatorRe.test(between) &&
       !(hasPosVerbInTailBefore(tail, start) && andOrRe.test(between))
@@ -123,7 +137,7 @@ function createSegmentNegChecker(seg: string): (start: number, end: number) => b
 }
 
 const reversalNonTopicWords = wordSet(
-  'am now today yet anymore longer recently currently instead rather actually really totally completely entirely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing days nowadays lately presently forward ll re ve done finished through tired sick fed burned burnt steer clear opt stay walk step back move moved moving swear swore sworn give gave given turn turned turning pass passed passing cross crossed crossing strike struck scratch scratched cast set put leave left rule ruled ruling filter filtered screen screened weed weeded count counted phase phased close closed write wrote writing written stop stopped quit ceased against averse reluctant hesitant unwilling uninterested disinterested lack lacks lacked lacking except excepting hardly barely scarcely rarely seldom without zero little nope out off down over away aside past prefer preferred preferring targeting seeking needing considering joining applying picking choosing pursuing pursue pursued want wanted wanting like liked liking love loved loving enjoy enjoyed enjoying interest interested care cared caring consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit fitted fitting match matched matching suit suited suiting appeal appealed appealing work worked working do did does going used seem seems feel feels',
+  'am now today yet anymore longer recently currently instead rather actually really totally completely entirely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every such each other another few several single what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing days nowadays lately presently forward ll re ve done finished through tired sick fed burned burnt steer clear opt stay walk step back move moved moving swear swore sworn give gave given turn turned turning pass passed passing cross crossed crossing strike struck scratch scratched cast set put leave left rule ruled ruling filter filtered screen screened weed weeded count counted phase phased close closed write wrote writing written stop stopped quit ceased against averse reluctant hesitant unwilling uninterested disinterested lack lacks lacked lacking except excepting hardly barely scarcely rarely seldom without zero little nope out off down over away aside past prefer preferred preferring targeting seeking needing considering joining applying picking choosing pursuing pursue pursued want wanted wanting like liked liking love loved loving enjoy enjoyed enjoying interest interested care cared caring consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit fitted fitting match matched matching suit suited suiting appeal appealed appealing work worked working do did does going used seem seems feel feels',
 );
 
 const reversalAdverbRe = /^(?!early$|family$|daily$|weekly$|monthly$|yearly$)[a-z]{3,}ly$/u;
@@ -165,11 +179,6 @@ const anaphoricNegObjectRe = new RegExp(
   'iu',
 );
 
-const negatedNegVerbRe = new RegExp(
-  String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${chatOptGap2}(?:${chatDirectRejectExpr}|${chatCessativeVerbExpr}|${chatPhrasalAnyExpr}|${chatPhrasalPostExpr}))\b`,
-  'iu',
-);
-
 const reversalSignalRe = new RegExp(
   String.raw`\b(?:${chatDirectRejectExpr}|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|${chatPhrasalAnyExpr}|anymore|no\s+longer|anything\s+to\s+do\s+with|prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|interest(?:s|ed|ing)?|care(?:s|d)?|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|target(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|pursue(?:s|d|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|suit(?:s|ed|ing)?|appeal(?:s|ed|ing)?|for\s+(?:me|us)|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|haven['’]t|hasn['’]t|hadn['’]t|do|did|does)\b`,
   'iu',
@@ -188,27 +197,24 @@ const frameChecksOf = (seg: string): FrameClauseChecks => {
   };
 };
 
-const isAnaphoricReversal = (seg: string): boolean =>
+const hasUnnegatedCue = (seg: string): boolean =>
   negationCueRe.test(seg) &&
   !negatedNegVerbRe.test(seg) &&
   !cleftDoubleNegRe.test(seg) &&
-  !nonReversalNegRe.test(seg) &&
+  !nonReversalNegRe.test(seg);
+
+const isAnaphoricReversal = (seg: string): boolean =>
+  hasUnnegatedCue(seg) &&
   (anaphoricNegObjectRe.test(seg) ||
     intransitiveNotInterestedRe.test(seg) ||
     (!/\d/u.test(seg.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
       reversalSignalRe.test(seg) &&
       clauseTopicStemsOf(seg).length === 0));
 
-const genericEntityHeadRe =
-  /^(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|environments?|agenc(?:y|ies)|consultanc(?:y|ies)|projects?|systems?|products?|services?|clients?|customers?|markets?|industr(?:y|ies))$/iu;
+const isNegToken = (tok: string): boolean => negationWordRe.test(tok);
 
-function recordClauseTokens(
-  seg: string,
-  positive: Set<string>,
-  negated: Set<string>,
-): Array<string> {
-  const posEntries: Array<{ readonly token: string; readonly stemmed: string }> = [];
-  const negEntries: Array<{ readonly token: string; readonly stemmed: string }> = [];
+function recordClauseTokens(seg: string, positive: Set<string>, negated: Set<string>) {
+  const clausePos: Array<string> = [];
   const norm = normalizeChatRelativePeriods(seg);
   let isNegated: ((start: number, end: number) => boolean) | undefined;
   for (const match of norm.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
@@ -217,32 +223,19 @@ function recordClauseTokens(
       continue;
     }
     const stemmed = stemChatWord(token);
+    const end = match.index + token.length;
+    const keep =
+      genericEntityHeadRe.test(token) &&
+      isQualifiedGenericHead(norm, match.index, end, isPolarityTopicToken, isNegToken);
     isNegated ??= createSegmentNegChecker(norm);
-    if (isNegated(match.index, match.index + token.length)) {
-      negEntries.push({ token, stemmed });
-    } else {
-      posEntries.push({ token, stemmed });
+    const neg = isNegated(match.index, end);
+    const dst = neg ? negated : positive;
+    const opp = neg ? positive : negated;
+    dst.add(stemmed);
+    if (!keep) {
+      opp.delete(stemmed);
     }
-  }
-  const posHasSpecific = posEntries.some(
-    (e) => isPolarityTopicToken(e.token) && !genericEntityHeadRe.test(e.token),
-  );
-  const negHasSpecific = negEntries.some(
-    (e) => isPolarityTopicToken(e.token) && !genericEntityHeadRe.test(e.token),
-  );
-  const clausePos: Array<string> = [];
-  for (const { token, stemmed } of negEntries) {
-    negated.add(stemmed);
-    if (!(negHasSpecific && genericEntityHeadRe.test(token))) {
-      positive.delete(stemmed);
-    }
-  }
-  for (const { token, stemmed } of posEntries) {
-    positive.add(stemmed);
-    if (!(posHasSpecific && genericEntityHeadRe.test(token))) {
-      negated.delete(stemmed);
-    }
-    if (isPolarityTopicToken(token)) {
+    if (!neg && isPolarityTopicToken(token)) {
       clausePos.push(stemmed);
     }
   }
@@ -296,6 +289,38 @@ type MatchTrackState = {
   lastClausePositive: boolean;
   lastClausePlural: boolean;
   lastPluralActive: boolean;
+  activeHeadStems: Set<string>;
+};
+
+function hasNegatedUnqualifiedHead(seg: string, activeHeads: ReadonlySet<string>): boolean {
+  if (activeHeads.size === 0 || !hasUnnegatedCue(seg)) {
+    return false;
+  }
+  const norm = normalizeChatRelativePeriods(seg.toLowerCase());
+  const isNegated = createSegmentNegChecker(norm);
+  for (const match of norm.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+    const token = match[0];
+    const end = match.index + token.length;
+    if (
+      genericEntityHeadRe.test(token) &&
+      activeHeads.has(stemChatWord(token)) &&
+      isNegated(match.index, end) &&
+      !isQualifiedGenericHead(norm, match.index, end, isPolarityTopicToken, isNegToken)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const clearMatchState = (state: MatchTrackState, clearPlural: boolean): void => {
+  state.active = false;
+  state.activeHeadStems.clear();
+  state.lastClausePositive = false;
+  state.lastClausePlural = false;
+  if (clearPlural) {
+    state.lastPluralActive = false;
+  }
 };
 
 function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState): void {
@@ -303,7 +328,11 @@ function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState):
   if (hits.length > 0) {
     const isNegated = createSegmentNegChecker(seg);
     for (const match of hits) {
-      state.active = !isNegated(match.index, match.index + match[0].length);
+      const end = match.index + match[0].length;
+      state.active = !isNegated(match.index, end);
+      state.activeHeadStems = state.active
+        ? new Set(collectMatchHeadStems(seg, match[0], end, stemChatWord))
+        : new Set();
     }
     state.lastClausePositive = state.active;
     state.lastClausePlural = state.active && isPluralTargetClause(seg);
@@ -316,16 +345,17 @@ function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState):
   }
   const hasPluralTarget = state.lastPluralActive && pluralAnaphorRe.test(seg);
   if ((state.lastClausePositive || hasPluralTarget) && isAnaphoricReversal(seg)) {
-    state.active = false;
     if (!state.lastClausePlural && hasPluralTarget) {
+      state.active = false;
+      state.activeHeadStems.clear();
       state.lastPluralActive = false;
       return;
     }
-    state.lastClausePositive = false;
-    if (state.lastClausePlural) {
-      state.lastPluralActive = false;
-    }
-    state.lastClausePlural = false;
+    clearMatchState(state, state.lastClausePlural);
+    return;
+  }
+  if (state.active && hasNegatedUnqualifiedHead(seg, state.activeHeadStems)) {
+    clearMatchState(state, true);
     return;
   }
   if (clauseTopicStemsOf(seg).length > 0 && !isFrameClause(seg, frameChecksOf(seg))) {
@@ -348,6 +378,7 @@ export function hasActivePositiveMatch(
     lastClausePositive: false,
     lastClausePlural: false,
     lastPluralActive: false,
+    activeHeadStems: new Set(),
   };
   for (const text of texts) {
     for (const seg of splitClauses(text)) {

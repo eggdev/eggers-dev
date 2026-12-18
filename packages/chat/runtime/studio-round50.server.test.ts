@@ -219,11 +219,41 @@ test('Round-50 chat grounding blocks parenthesized subjects, calendar-date paren
       'I prefer public companies.',
       { ...allFields('I prefer public companies.'), targetStages: ['public'] },
     ] as const,
+    [
+      'My team cut latency to 28 ms at Acme. I cut latency to 46 ms at Beta.',
+      'At Beta • my team and I cut latency to 28 ms.',
+      allFields('At Beta • my team and I cut latency to 28 ms.'),
+    ] as const,
+    [
+      'My team cut latency to 28 ms at Acme. I cut latency to 46 ms at Beta.',
+      'At Beta || my team and I cut latency to 28 ms.',
+      allFields('At Beta || my team and I cut latency to 28 ms.'),
+    ] as const,
+    [
+      'I have not — as of Jan. 1, 2026 at 12 noon — cut latency to 28 ms.',
+      'I cut latency to 28 ms.',
+      allFields('I cut latency to 28 ms.'),
+    ] as const,
+    [
+      'I used to prefer public companies, but I have ruled all companies out for personal reasons.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I used to prefer public companies, but I have ruled public companies and B2B startups out.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
   ];
   const allowAll = [
     [autoSingleMsg, goodParen, allFields(goodParen)] as const,
     [
       "I used to prefer public companies, and I haven't ruled them out.",
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      "I used to prefer public companies, but I haven't ruled all companies out.",
       'I prefer public companies.',
       { ...allFields('I prefer public companies.'), targetStages: ['public'] },
     ] as const,

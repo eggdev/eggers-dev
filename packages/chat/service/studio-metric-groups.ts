@@ -5,7 +5,6 @@ import {
   chatFiniteVerbRe,
   chatFrontedBridgeSepRe,
   chatFrontedPrepClauseRe,
-  chatFrontedSepRe,
   chatQualKindOf,
   chatScopeForNonQualPart,
   chatUnitTagsOf,
@@ -17,7 +16,9 @@ import type {
   GroupedChatOccurrence,
 } from '@repo/chat/service/studio-metric-tails';
 import {
+  chatEmptyDelimSepRe,
   chatFrontedOpenSepRe,
+  chatFrontedSepRe,
   hasChatClauseActionVerb,
   hasCompletedChatClauseVerb,
   isBareChatFrontedScope,
@@ -130,7 +131,6 @@ function canAssignChat(
   );
 }
 
-const chatEmptyDelimSepRe = /^[([)\]]*(?:[,–—:/|]|-{1,2})$|^[([)\]]+$/u;
 const chatContrastSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
 

@@ -3,14 +3,17 @@
  * parenthetical interruption flattening in Studio chat polarity.
  */
 
-const chatTzExpr = '(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt|z)';
+const chatTzExpr =
+  '(?:(?:utc|gmt)(?:[+-]\\d{1,2}(?:\\d{2})?)?|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt|z)';
 const chatMonthDayExpr =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\s+\\d{1,2}(?:st|nd|rd|th)?';
 const chatNamedTimeExpr =
   '(?:noon|midnight|midday|eod|cob|end\\s+of\\s+day|close\\s+of\\s+business)';
-const chatTimeAtomExpr = `(?:\\d{1,6}|${chatNamedTimeExpr})`;
+const chatClockSuffixExpr =
+  "(?:o['’]clock(?:\\s+(?:noon|midnight|midday|in\\s+the\\s+(?:morning|afternoon|evening)))?|noon|midnight|midday)";
+const chatTimeAtomExpr = `(?:\\d{1,6}(?:\\s+${chatClockSuffixExpr})?|${chatNamedTimeExpr})(?:\\s+sharp)?`;
 const chatClockMarkerRe = new RegExp(
-  `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt)\\b)|\\b${chatNamedTimeExpr}\\b`,
+  `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt)\\b)|\\b${chatNamedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
 );
 const chatBareDateLeadRe = new RegExp(
@@ -29,12 +32,14 @@ const chatAbbrDotRe =
   /\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun)\.(?=\s|$|[,)\]])/giu;
 const chatClockTimeRe =
   /(?<![0-9:])(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[+-]\d{2}:?\d{2}|z)?(?![0-9:])/giu;
-const chatAmPmRe = /(\d)\s*(?:[ap]\.m\.(?=\s|$|[,)\]])|[ap]m\b)/giu;
+const chatTzColonRe = /\b(utc|gmt)([+-]\d{1,2}):(\d{2})\b/giu;
+const chatAmPmRe = /(\d|o['’]clock)\s*(?:[ap]\.m\.(?=\s|$|[,)\]])|[ap]m\b)/giu;
 
 /** Strips dots from abbreviated months/weekdays, colons from clock times, and digit-bound AM/PM. */
 export const stripChatDateTimePunct = (s: string): string =>
   s
     .replaceAll(chatAbbrDotRe, '$1')
+    .replaceAll(chatTzColonRe, '$1$2$3')
     .replaceAll(chatClockTimeRe, '$1$2')
     .replaceAll(chatAmPmRe, '$1');
 
