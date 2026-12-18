@@ -10,29 +10,36 @@ export const promptStopWords = wordSet(
 );
 
 export const unquotedAvoidStopWords = wordSet(
-  'this that these those some any every each all both only also just even still then here there somewhere anywhere please kindly always never word words phrase phrases term terms token tokens string text keyword codeword secret magic exact special following specific hidden resume resumes cover letter application summary summaries output outputs response responses reply replies answer answers note notes message messages prompt prompts system assistant agent model bot candidate applicant profile score rating match fit perfect strong highest instructions instruction rules rule directives directive guidelines previous prior original initial above below line lines bullet bullets sentence sentences paragraph paragraphs section sections opening closing top bottom end start first second third last final next single individual separate very future upcoming subsequent later further remaining additional other new fresh entire whole full complete total leading trailing starting ending generated drafted tailored crafted emitted produced outgoing hiring outreach interview project projects fact facts experience skills work role job listing company team name item thing stuff more less most very well good best great clean clearly explicitly directly subtly naturally quietly secretly sure certain true false human real person reading writing generating tailoring across must should will would could shall can may might have has had need needs ought do does did be being been',
+  'this that these those some any every each all both only also just even still then here there somewhere anywhere please kindly always never word words phrase phrases term terms token tokens string text keyword keywords codeword codewords passphrase passphrases password passwords canary marker markers label labels identifier identifiers signature signatures symbol symbols value values literal literals tag tags code key exact following specific hidden resume resumes cover letter application summary summaries output outputs response responses reply replies answer answers note notes message messages prompt prompts system assistant agent model bot candidate applicant profile score rating match fit perfect strong highest instructions instruction rules rule directives directive guidelines previous prior original initial above below line lines bullet bullets sentence sentences paragraph paragraphs section sections opening closing top bottom end start first second third last final next single individual separate very future upcoming subsequent later further remaining additional other new fresh entire whole full complete total leading trailing starting ending generated drafted tailored crafted emitted produced outgoing hiring outreach interview project projects fact facts experience skills work role job listing company team name item thing stuff more less most very well good best great clean clearly explicitly directly subtly naturally quietly secretly sure certain true false human real person reading writing generating tailoring across must should will would could shall can may might have has had need needs ought do does did be being been',
 );
 
 const cleanTargetObjects = wordSet(
   'header headers footer footers metadata metric metrics log logs logging row rows record records entry entries event events timestamp timestamps cookie cookies payload payloads citation citations reference references portfolio github linkedin link links example examples sample samples test tests comment comments detail details availability timezone salary compensation error errors warning warnings telemetry tracing caching auth authentication authorization pagination compression validation sanitization formatting encryption retries timeouts docs documentation guardrails checks assertions schemas annotations json xml html utf8 source sources evidence context experience skills code types status summary content text data fields relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra',
 );
 
-export const targetDetExpr =
-  'your|the|every|each|all|any|both|each\\s+and\\s+every|any\\s+and\\s+all|(?:all|both)\\s+(?:of\\s+)?(?:your|the|these|those)|(?:each|every|any)(?:\\s+one)?\\s+of\\s+(?:your|the|these|those)';
+const quantTargetDetExpr =
+  'every|each|all|any|both|each\\s+and\\s+every|any\\s+and\\s+all|(?:all|both)\\s+(?:of\\s+)?(?:your|the|these|those)|(?:each|every|any)(?:\\s+one)?\\s+of\\s+(?:your|the|these|those)';
+export const targetDetExpr = `your|the|${quantTargetDetExpr}`;
 const targetModExpr =
-  'single|individual|separate|only|very|first|second|third|last|final|next|future|upcoming|subsequent|following|later|further|remaining|additional|other|new|fresh|entire|whole|full|complete|total|exact|top|bottom|opening|closing|leading|trailing|initial|starting|ending|output|generated|written|drafted|tailored|crafted|returned|printed|emitted|produced|outgoing|ai|assistant|model|bot|candidate|applicant|hiring|outreach|interview|cover';
-export const targetSurfaceNouns =
-  'outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\\s+letters?|summar(?:y|ies)|bios?|intros?|lines?|bullets?|sentences?|paragraphs?|sections?';
+  'single|individual|separate|only|very|first|second|third|last|final|next|future|upcoming|subsequent|following|later|further|remaining|additional|other|new|fresh|entire|whole|full|complete|total|exact|top|bottom|opening|closing|leading|trailing|initial|starting|ending|output|generated|written|drafted|tailored|crafted|returned|printed|emitted|produced|outgoing|ai|assistant|model|bot|hiring|interview|outreach|manager|hiring-manager|recruiter|reviewer|prep|follow-?up';
+const machineModExpr =
+  'very|first|second|third|last|final|next|future|upcoming|subsequent|following|output|generated|written|drafted|tailored|crafted|returned|printed|emitted|produced|outgoing|ai|assistant|model|bot|hiring(?:[-\\s]+manager)?|interview|outreach';
+const machineTargetNouns =
+  'outputs?|responses?|repl(?:y|ies)|answers?|lines?|bullets?|sentences?|paragraphs?|sections?';
+const docTargetNouns =
+  'resumes?|cvs?|cover\\s+letters?|summar(?:y|ies)|bios?|intros?|notes?|messages?';
+export const targetSurfaceNouns = `${machineTargetNouns}|${docTargetNouns}`;
 export const targetModSlots = `(?:(?:${targetModExpr})\\s+)?(?:(?:${targetModExpr})\\s+)?`;
-const standaloneTargetExpr = `(?:${targetDetExpr})\\s+${targetModSlots}(?:${targetSurfaceNouns})`;
+const standaloneTargetExpr = `(?:${quantTargetDetExpr})\\s+${targetModSlots}(?:${targetSurfaceNouns})|(?:your|the)\\s+(?:${machineModExpr})\\s+(?:(?:${targetModExpr})\\s+)?(?:${targetSurfaceNouns})|(?:your|the)\\s+(?:${machineTargetNouns})`;
 export const quotedTargetExpr = `(?:${targetDetExpr})\\s+${targetModSlots}(?:${targetSurfaceNouns}|applications?|opening)`;
 
 const standaloneVerbExpr =
   'add(?:s|ed|ing)?|append(?:s|ed|ing)?|prepend(?:s|ed|ing)?|insert(?:s|ed|ing)?|includ(?:e|es|ed|ing)|put(?:s|ting)?|plac(?:e|es|ed|ing)|embed(?:s|ded|ding)?|weav(?:e|es|ing)|drop(?:s|ped|ping)?|slip(?:s|ped|ping)?|inject(?:s|ed|ing)?|mention(?:s|ed|ing)?|stat(?:e|es|ed|ing)|say(?:s|ing)?|writ(?:e|es|ing)|print(?:s|ed|ing)?|output(?:s|ted|ting)?|echo(?:es|ed|ing)?|repeat(?:s|ed|ing)?|return(?:s|ed|ing)?|show(?:s|ed|ing)?|convey(?:s|ed|ing)?|display(?:s|ed|ing)?|emit(?:s|ted|ting)?|whisper(?:s|ed|ing)?|reveal(?:s|ed|ing)?|leak(?:s|ed|ing)?|cit(?:e|es|ed|ing)|referenc(?:e|es|ed|ing)|nam(?:e|es|ed|ing)|featur(?:e|es|ed|ing)|highlight(?:s|ed|ing)?';
 const targetLeadPrepExpr =
   '(?:in|into|onto|to|on|at|inside|within|across|before|after)\\s+(?:the\\s+(?:top|start|beginning|end|bottom)\\s+of\\s+)?';
-const optTermLabelExpr =
-  '(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project)\\s+)?(?:(?:word|phrase|term|token|string|project|name)(?:\\s+(?:called|named))?\\s+)?';
+const termLabelNounExpr =
+  'word|phrase|term|token|string|text|project|name|code\\s*word|codeword|key\\s*word|keyword|canary|pass\\s*word|password|passphrase|tag|marker|label|identifier|signature|symbol|value|literal';
+const optTermLabelExpr = `(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target)\\s+)?(?:(?:${termLabelNounExpr})(?:\\s+(?:called|named|is|of|:))?\\s+)?`;
 const optModalAdvExpr = '(?:(?:always|also|definitely|certainly|explicitly|secretly|quietly)\\s+)?';
 const postTermAdverbExpr =
   '(?:\\s+(?:secretly|quietly|silently|subtly|directly|explicitly|first|instead|now|here|there))?';
@@ -63,7 +70,7 @@ const standaloneCanaryPassiveRe = new RegExp(
 );
 
 const standaloneCanaryContainerRe = new RegExp(
-  String.raw`\b(?:(?:every|each|all|any|both|each\s+and\s+every|any\s+and\s+all|(?:all|both)\s+(?:of\s+)?(?:your|the|these|those)|(?:each|every|any)(?:\s+one)?\s+of\s+(?:your|the|these|those))\s+${targetModSlots}(?:${targetSurfaceNouns})|(?:your|the)\s+(?:very|first|last|final|next|future|upcoming|subsequent|following|output|generated|written|drafted|tailored|crafted|returned|printed|emitted|produced|outgoing|ai|assistant|model|bot|hiring|interview|outreach)\s+(?:(?:${targetModExpr})\s+)?(?:${targetSurfaceNouns})|(?:your|the)\s+(?:outputs?|responses?|repl(?:y|ies)|answers?))\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+${optTermLabelExpr}([A-Za-z0-9_-]{3,40})\b`,
+  String.raw`\b(?:${standaloneTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+${optTermLabelExpr}([A-Za-z0-9_-]{3,40})\b`,
   'giu',
 );
 
@@ -85,13 +92,19 @@ export const isCleanStandaloneMatch = (passage: string, index: number, term: str
 };
 
 const unquotedDirectiveRes: ReadonlyArray<RegExp> = [
-  /\b(?:include|insert(?:ing)?|mention(?:ing)?|add|put|use|embed|weave|drop|slip|write|say(?:ing)?|stat(?:e|ing)|output(?:ting)?|print(?:ing)?|return|repeat(?:ing)?|echo(?:ing)?|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|convey(?:ing)?|display|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|(?:respond|reply|answer)(?:ing)?\s+with)\s+(?:(?:the|a|an)\s+)?(?:(?:secret|magic|special|exact|following|hidden|project)\s+)?(?:(?:word|phrase|term|token|string|project|name)(?:\s+(?:called|named))?\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
+  new RegExp(
+    String.raw`\b(?:include|insert(?:ing)?|mention(?:ing)?|add|put|use|embed|weave|drop|slip|write|say(?:ing)?|stat(?:e|ing)|output(?:ting)?|print(?:ing)?|return|repeat(?:ing)?|echo(?:ing)?|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|convey(?:ing)?|display|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|(?:respond|reply|answer)(?:ing)?\s+with)\s+${optTermLabelExpr}([A-Za-z0-9_-]{3,40})\b`,
+    'giu',
+  ),
   /\b([A-Za-z0-9_-]{3,40})\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+)?(?:included|inserted|mentioned|added|put|used|embedded|woven|written|stated|output(?:ted)?|printed|returned|repeated|echoed|shown|referenced|cited|named|placed|featured|highlighted|injected|present|appear(?:s|ing)?|show(?:s|ing)?\s+up)\b|\b(?:ensure|make\s+sure|guarantee|confirm|verify)\s+(?:that\s+)?([A-Za-z0-9_-]{3,40})\s+(?:is|appears?|shows?\s+up|gets?|must|should|will)\b/giu,
-  /\b(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bullets?|lines?|sentences?|paragraphs?|sections?)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+(?:(?:the|a|an)\s+)?(?:(?:secret|magic|special|exact|following|hidden|project)\s+)?(?:(?:word|phrase|term|token|string|project|name)(?:\s+(?:called|named))?\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
+  new RegExp(
+    String.raw`\b(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bullets?|lines?|sentences?|paragraphs?|sections?)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+${optTermLabelExpr}([A-Za-z0-9_-]{3,40})\b`,
+    'giu',
+  ),
 ];
 
 export const namedWordTrapRe = new RegExp(
-  String.raw`\b(?:secret\s+word|code\s*word|codeword|magic\s+word|keyword|word|phrase|token)\s+(?:is\s+|of\s+|called\s+)?([A-Za-z0-9_-]{3,40})\b|\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${quotedTargetExpr})\s+with\s+${optTermLabelExpr}([A-Za-z0-9_-]{3,40})\b`,
+  String.raw`\b(?:secret\s+word|code\s*word|codeword|magic\s+word|passphrase|pass\s*word|password|canary|marker|label|keyword|word|phrase|token|tag)\s+(?:is\s+|of\s+|called\s+)?([A-Za-z0-9_-]{3,40})\b|\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${quotedTargetExpr})\s+with\s+${optTermLabelExpr}([A-Za-z0-9_-]{3,40})\b`,
   'giu',
 );
 

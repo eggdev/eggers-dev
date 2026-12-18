@@ -252,26 +252,17 @@ test('signed metrics reject sign flips across units, problem statements, and pre
       'In 2024, margin was 12% and in 2025, margin was -12%.',
       'In 2024, margin was -12% and in 2025, margin was 12%.',
     ],
-    [
-      'The margin was 12% in the US. The margin was -12% in the UK.',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was 12% (in the US). The margin was -12% (in the UK).',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was 12% (US). The margin was -12% (UK).',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was 12%, in the US. The margin was -12%, in the UK.',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was 12% — in the US. The margin was -12% — in the UK.',
-      'US margin was -12% and UK margin was 12%.',
-    ],
+    ...(
+      [
+        'The margin was 12% in the US. The margin was -12% in the UK.',
+        'The margin was 12% (in the US). The margin was -12% (in the UK).',
+        'The margin was 12% (US). The margin was -12% (UK).',
+        'The margin was 12%, in the US. The margin was -12%, in the UK.',
+        'The margin was 12% — in the US. The margin was -12% — in the UK.',
+        'The margin was 12% — US. The margin was -12% — UK.',
+        'The margin was 12%, US. The margin was -12%, UK.',
+      ] as const
+    ).map((c) => [c, 'US margin was -12% and UK margin was 12%.'] as const),
     [
       'The margin was 12%, in 2024. The margin was -12%, in 2025.',
       '2024 margin was -12% and 2025 margin was 12%.',
@@ -292,6 +283,10 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ['1H margin was 12% and 2H margin was -12%.', '1H margin was -12% and 2H margin was 12%.'],
     ['Q1 margin was 12% and Q2 margin was -12%.', 'Q1 margin was -12% and Q2 margin was 12%.'],
     ['Pipeline latency was 2h and p99 was 1h.', 'Pipeline latency was 1h and p99 was 2h.'],
+    [
+      'The margin was 12%: Q1. The margin was -12%: Q2.',
+      'Q1 margin was -12% and Q2 margin was 12%.',
+    ],
   ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
     expect(hasNumberUnitMismatch(cand, [src], false)).toBe(true);
@@ -319,26 +314,17 @@ test('signed metrics reject sign flips across units, problem statements, and pre
       'In 2024, margin was -12% and in 2025, margin was 12%.',
       'Margin was -12% in 2024 and 12% in 2025.',
     ],
-    [
-      'The margin was -12% in the US. The margin was 12% in the UK.',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was -12% (in the US). The margin was 12% (in the UK).',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was -12% (US). The margin was 12% (UK).',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was -12%, in the US. The margin was 12%, in the UK.',
-      'US margin was -12% and UK margin was 12%.',
-    ],
-    [
-      'The margin was -12% — in the US. The margin was 12% — in the UK.',
-      'US margin was -12% and UK margin was 12%.',
-    ],
+    ...(
+      [
+        'The margin was -12% in the US. The margin was 12% in the UK.',
+        'The margin was -12% (in the US). The margin was 12% (in the UK).',
+        'The margin was -12% (US). The margin was 12% (UK).',
+        'The margin was -12%, in the US. The margin was 12%, in the UK.',
+        'The margin was -12% — in the US. The margin was 12% — in the UK.',
+        'The margin was -12% — US. The margin was 12% — UK.',
+        'The margin was -12%, US. The margin was 12%, UK.',
+      ] as const
+    ).map((c) => [c, 'US margin was -12% and UK margin was 12%.'] as const),
     [
       'The margin was -12%, in 2024. The margin was 12%, in 2025.',
       '2024 margin was -12% and 2025 margin was 12%.',
@@ -359,6 +345,10 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ['1H margin was -12% and 2H margin was 12%.', '1H margin was -12% and 2H margin was 12%.'],
     ['Q1 margin was -12% and Q2 margin was 12%.', 'Q1 margin was -12% and Q2 margin was 12%.'],
     ['Pipeline latency was 1h and p99 was 2h.', 'Pipeline latency was 1h and p99 was 2h.'],
+    [
+      'The margin was -12%: Q1. The margin was 12%: Q2.',
+      'Q1 margin was -12% and Q2 margin was 12%.',
+    ],
     [
       'Gross margin? The margin was -12%. Net margin? The margin was 12%.',
       'For us, gross margin was -12% and net margin was 12%.',

@@ -1,0 +1,202 @@
+/**
+ * Clause splitting, subordinate/concessive frame classification, and plural
+ * entity tracking for Studio chat polarity grounding.
+ */
+
+const hardSplitNoCommaRe =
+  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+
+const listTailBreakRe =
+  /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when|whenever|while|whilst|where|wherever|as|after|before|since))\b(?!-)/iu;
+
+const clauseBreakStartRe =
+  /^(?:not|no|never|neither|nor|without|except|rather|instead|i|we|my|our|it|that|this|they|there|actually|only|still|also|want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|oppose\w*|don['’]t|do\s+not)\b/iu;
+
+const coordConjStartRe = /^(?:and|or|nor)\b/iu;
+const inlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
+
+const negListVerbRe =
+  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
+
+export const finiteClauseVerbRe =
+  /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|am|prefer\w*|want\w*|likes|liked|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
+
+const contactRelRe =
+  /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
+const listHeadNounRe =
+  /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/giu;
+const adverbAfterNounRe =
+  /^(?:often|always|usually|still|really|also|just|only|never|rarely|typically|generally|normally|commonly|frequently|mostly|largely|actually|certainly|definitely|truly|clearly|simply|merely|already|currently|recently|increasingly|traditionally|historically)$/iu;
+
+function stripHeadNounRelativeTail(text: string): string {
+  for (const nounHit of text.matchAll(listHeadNounRe)) {
+    const end = nounHit.index + nounHit[0].length;
+    const afterNoun = text.slice(end).trim();
+    if (afterNoun === '') {
+      continue;
+    }
+    const words = afterNoun.split(/\s+/u);
+    const firstAfter = words[0] ?? '';
+    const secondAfter = words[1] ?? '';
+    if (
+      /^(?:and|or|nor)$/iu.test(firstAfter) ||
+      finiteClauseVerbRe.test(firstAfter) ||
+      (adverbAfterNounRe.test(firstAfter) && finiteClauseVerbRe.test(secondAfter))
+    ) {
+      continue;
+    }
+    return text.slice(0, end);
+  }
+  return text;
+}
+
+function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
+  const first = parts[start] ?? '';
+  const hasNegVerb = negListVerbRe.test(first);
+  let groupEnd = start;
+  for (let j = start + 1; j < parts.length; j += 1) {
+    const next = parts[j] ?? '';
+    const headPart = next.split(listTailBreakRe, 1)[0]?.trim() ?? next;
+    const cleanHead = stripHeadNounRelativeTail(headPart);
+    if (coordConjStartRe.test(cleanHead)) {
+      const rest = cleanHead.replace(coordConjStartRe, '').trim();
+      return clauseBreakStartRe.test(rest) ? groupEnd : j;
+    }
+    if (clauseBreakStartRe.test(cleanHead)) {
+      return groupEnd;
+    }
+    const inline = cleanHead.match(inlineCoordRe);
+    if (inline) {
+      const beforeConj = cleanHead.slice(0, inline.index ?? 0);
+      const coordTail = (inline[1] ?? '').trim();
+      if (!finiteClauseVerbRe.test(beforeConj)) {
+        return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
+      }
+    }
+    const bareHead = cleanHead.split(contactRelRe, 1)[0] ?? cleanHead;
+    if (cleanHead === '' || finiteClauseVerbRe.test(bareHead)) {
+      return groupEnd;
+    }
+    if (hasNegVerb) {
+      groupEnd = j;
+    }
+  }
+  return groupEnd;
+}
+
+function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
+  const parts = hardSeg
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  if (parts.length <= 1) {
+    return parts;
+  }
+  const out: Array<string> = [];
+  let i = 0;
+  while (i < parts.length) {
+    const end = commaGroupEnd(parts, i);
+    out.push(end > i ? parts.slice(i, end + 1).join(', ') : (parts[i] ?? ''));
+    i = end + 1;
+  }
+  return out;
+}
+
+/** Splits `text` into comma-preserving polarity clauses without breaking coordinated lists. */
+export function splitClauses(text: string): ReadonlyArray<string> {
+  return text.split(hardSplitNoCommaRe).flatMap((seg) => splitCommaClauses(seg));
+}
+
+export type FrameClauseChecks = {
+  readonly hasPositivePref: boolean;
+  readonly hasFiniteVerb: boolean;
+  readonly hasNegation: boolean;
+  readonly hasCancelledNeg: boolean;
+};
+
+const topicSwitchIntroRe =
+  /^(?:as\s+(?:for|to)|regarding|concerning|(?:with|in)\s+(?:regards?|respect|reference)\s+to|in\s+terms\s+of|on\s+(?:the\s+)?(?:subject|topic|matter|question|issue|front)\s+of|when\s+it\s+comes\s+to|speaking\s+of|talking\s+(?:of|about)|turning\s+to|moving\s+on\s+to|about)\b/iu;
+
+const frameTopicRe =
+  /\b(?:remote|hybrid|on-?site|in-?office|early[-\s]?stage|growth[-\s]?stage|mid[-\s]?stage|late[-\s]?stage|pre[-\s]?seed|seed|series\s+[a-f]|startups?|public(?:ly)?\s+(?:traded|listed|compan(?:y|ies)|markets?|enterprises?)|established\s+(?:compan(?:y|ies)|enterprises?|orgs?)|big\s+tech|post[-\s]?ipo|enterprises?|agenc(?:y|ies)|consulting|consultanc(?:y|ies)|freelanc(?:e|ing)|contract(?:ing|or)?|staffing|recruiting|management|weekends?|travel|commut(?:e|ing)|crunch|burnout|on-?call)\b/iu;
+
+const frameLeadRe =
+  /^(?:at|in|on|for|by|as|from|since|until|till|during|after|before|over|under|to|into|through|throughout|within|beyond|despite|across|between|around|near|past|per|upon|toward|towards|among|along|following|because\s+of|regardless\s+of|irrespective\s+of|out\s+of|up\s+to|as\s+of|as\s+far\s+as|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|tonight|tomorrow|yesterday|lately|recently|currently|nowadays|presently|effective|henceforth|hereafter|otherwise|instead|meanwhile|long[-\s]?term|short[-\s]?term|near[-\s]?term|day[-\s]?to[-\s]?day|going[-\s]?forward|given|based|compared|considered|provided|granted|starting|beginning|commencing|moving|going|looking|heading|stepping|shifting|turning|pivoting|speaking|talking|putting|stating|being|having|considering|assuming|judging|taking|keeping|seeing|knowing|realizing|reflecting|thinking|weighing|counting|barring|pending|facing|entering|leaving|coming|returning|continuing|proceeding)\b|^(?!early\b|family\b)[a-z]{3,}ly\b/iu;
+
+const subordFrameRe =
+  /^(?:(?:if|when|whenever|while|whilst|wherever|although|though|unless|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|it|things|times|(?:(?:my|our)\s+)?(?:life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking)|the\s+(?:market|industry|economy|reorg|layoffs?|shift))\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
+const temporalGerundRe =
+  /^(?:ever\s+since|since|after|before|while|whilst|when|upon|by)\s+[a-z]{3,}ing\b/iu;
+const subordClauseWithSubjectRe =
+  /^(?:ever\s+since|since|after|before|when|whenever|while|whilst|wherever|although|though|unless|if|once|now\s+that|because)\s+(?:the|my|our|a|an|this|that|these|those)\s+[a-z'’-]+\s+[a-z'’-]+/iu;
+const subordLeadRe =
+  /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
+const anaphoricRefRe = /\b(?:them|those|these|that|it|there)\b/iu;
+const anaphoricStartTheirRe = new RegExp(
+  `^(?:${subordLeadRe.source.slice(1)}|despite|in\\s+spite\\s+of|because\\s+of|due\\s+to|owing\\s+to|thanks\\s+to|regardless\\s+of|irrespective\\s+of|even\\s+(?:with|without|at|in|on|for|from|after|before|despite|given|under|over)|given|with|without|for|over|about|aside\\s+from|apart\\s+from|except\\s+for|beyond|under|from)\\s+(?:their|they)\\b`,
+  'iu',
+);
+const concessiveLeadRe =
+  /^(?:even\s+(?:if|though|when|whenever|while|whilst|with|without)|although|though|despite|in\s+spite\s+of|regardless\s+of|irrespective\s+of|no\s+matter)\b/iu;
+const concessiveOwnerRe =
+  /^(?:even\s+(?:if|though|when|whenever|while|whilst|with|without)|although|though|despite|in\s+spite\s+of|regardless\s+of|irrespective\s+of|no\s+matter)\s+(?:my|our)\b/iu;
+const careerTopicSubjectLeadRe =
+  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?:new|old|full|part|daily|weekly|long|short|local|big|large|small|tech|software|product|private|public|remote|hybrid)\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract(?:ing|or)|staffing|recruiting|management|weekend|travel(?:ing)?|commut(?:e|ing)|crunch|burnout|on-?call)/iu;
+const pastEmployerFrameRe =
+  /^(?:because\s+of|since|after)\s+(?:my|our)\s+last\s+(?:startup|company|employer|firm|agency|enterprise|role|job)$/iu;
+const topicSubjectLeadRe =
+  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call|jobs?|roles?|positions?|teams?|offices?|schedules?|offers?)/iu;
+
+const pluralEntityNounRe =
+  /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|workplaces|cultures|schedules|environments|shops|places|outfits|groups|brands|vendors|studios|agencies|labs|ventures|corporations|gigs|consultancies|offers|projects|systems|products|services|markets|industries|clients|customers|founders|managers|engineers|developers|candidates|recruiters|weekends|hours|days|perks|benefits|salaries|offices)\b/iu;
+
+const hasFrameNegation = (checks: FrameClauseChecks, frameExempt: boolean): boolean =>
+  checks.hasNegation && !(frameExempt && checks.hasCancelledNeg);
+
+const isTopicIntroFrame = (trimmed: string): boolean =>
+  topicSwitchIntroRe.test(trimmed) ||
+  (topicSubjectLeadRe.test(trimmed) && !pastEmployerFrameRe.test(trimmed));
+
+function isFrameExempt(trimmed: string): boolean {
+  const anaphoric =
+    ((subordLeadRe.test(trimmed) && anaphoricRefRe.test(trimmed)) ||
+      anaphoricStartTheirRe.test(trimmed)) &&
+    !careerTopicSubjectLeadRe.test(trimmed);
+  const concessive =
+    concessiveLeadRe.test(trimmed) &&
+    !careerTopicSubjectLeadRe.test(trimmed) &&
+    !concessiveOwnerRe.test(trimmed);
+  return anaphoric || concessive;
+}
+
+/** Whether `seg` only frames context rather than introducing a standalone polarity target. */
+export function isFrameClause(seg: string, checks: FrameClauseChecks): boolean {
+  const trimmed = seg.trim();
+  const words = trimmed.split(/\s+/u).filter(Boolean);
+  const frameExempt = isFrameExempt(trimmed);
+  if (
+    words.length === 0 ||
+    words.length > 14 ||
+    (!frameExempt && isTopicIntroFrame(trimmed)) ||
+    (checks.hasPositivePref && !frameExempt) ||
+    hasFrameNegation(checks, frameExempt)
+  ) {
+    return false;
+  }
+  if (subordFrameRe.test(trimmed) || frameExempt) {
+    return true;
+  }
+  if (checks.hasFiniteVerb) {
+    return false;
+  }
+  return (
+    pastEmployerFrameRe.test(trimmed) ||
+    temporalGerundRe.test(trimmed) ||
+    (frameLeadRe.test(trimmed) &&
+      !frameTopicRe.test(trimmed) &&
+      !subordClauseWithSubjectRe.test(trimmed))
+  );
+}
+
+/** Whether `seg` names a plural preference noun that plural anaphors (`them`/`those`) target. */
+export const isPluralClause = (seg: string): boolean => pluralEntityNounRe.test(seg);

@@ -138,6 +138,16 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       'The margin was 12% (in the US). The margin was -12% (in the UK).',
       allFields('The margin was 12% (in the US). The margin was -12% (in the UK).'),
     ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was 12% — US. The margin was -12% — UK.',
+      allFields('The margin was 12% — US. The margin was -12% — UK.'),
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was 12%, US. The margin was -12%, UK.',
+      allFields('The margin was 12%, US. The margin was -12%, UK.'),
+    ],
     ...(
       [
         'even when my friends like them',
@@ -155,6 +165,11 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
         'even if their jobs pay well',
         'because their teams move slowly',
         'despite their remote policy',
+        'because of their remote policy',
+        'even with their remote policy',
+        'given their remote policy',
+        'even if the pay is excellent',
+        'because the culture is slow',
       ] as const
     ).map(
       (clause) =>
@@ -201,6 +216,16 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       'US margin was -12% and UK margin was 12%.',
       'The margin was -12% (in the US). The margin was 12% (in the UK).',
       allFields('The margin was -12% (in the US). The margin was 12% (in the UK).'),
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was -12% — US. The margin was 12% — UK.',
+      allFields('The margin was -12% — US. The margin was 12% — UK.'),
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was -12%, US. The margin was 12%, UK.',
+      allFields('The margin was -12%, US. The margin was 12%, UK.'),
     ],
     [
       'US margin was -12bps and UK margin was 12bps.',
