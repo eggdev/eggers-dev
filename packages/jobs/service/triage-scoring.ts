@@ -64,9 +64,11 @@ const negatedIntenseOnlyRe = /\b(?:crunch|weekends?(?:\s+(?:expected|required))?
 const postNegatedWeekendRe =
   /\b(?:weekends?|crunch|long\s+hours)\s+(?:are|is)\s+(?:not|never)\s+(?:expected|required)|\b(?:weekends?|crunch|long\s+hours)\s+(?:aren['’]t|isn['’]t)\s+(?:expected|required)\b/iu;
 const paceClauseSplitRe =
-  /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet)\b/iu;
+  /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/iu;
 const paceNegationRe =
   /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t)\b/iu;
+const trailingNegationRe =
+  /^\s*(?:(?:is|are|was|were|will\s+be|would\s+be|may|might|can|should)\s+(?:not|never|rarely|hardly|no\s+longer)\b|(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t\s+be|can['’]t\s+be|cannot\s+be|doesn['’]t\s+exist|don['’]t\s+exist)\b|(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b)/iu;
 
 function classifyMatches(
   text: string,
@@ -76,7 +78,9 @@ function classifyMatches(
   let negated = false;
   for (const seg of text.split(paceClauseSplitRe)) {
     for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
-      if (paceNegationRe.test(seg.slice(0, match.index))) {
+      const before = seg.slice(0, match.index);
+      const after = seg.slice(match.index + match[0].length);
+      if (paceNegationRe.test(before) || trailingNegationRe.test(after)) {
         negated = true;
       } else {
         positive = true;

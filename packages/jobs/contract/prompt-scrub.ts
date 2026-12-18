@@ -9,13 +9,15 @@ import {
 import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-rules';
 
 /**
- * Single-line, sentence, and sliding-window multiline prompt-injection
- * scanner and scrubber used across listing ingestion and UI paste guards.
+ * Complete-sentence, line, and multiline prompt-injection scanner and scrubber
+ * across third-party job fields and chat paste guards.
  */
 
-const sentenceEndRe = /(?<=[.!?])\s+/u;
+const sentenceEndRe = /(?<=[.!?]["'”’)\]]*)\s+/u;
+const sentenceCloseRe = /[.!?]["'”’)\]]*$/u;
+const bulletStartRe = /^\s*[-*•]\s+/u;
 
-export function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
+function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
   const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
   return clampPromptAlert(
     {
@@ -36,77 +38,156 @@ const matchesExtraQuote = (seg: string, quotes: ReadonlyArray<string>): boolean 
   );
 };
 
-function scanUnit(
-  text: string,
-  extraMatchedQuotes: ReadonlyArray<string>,
-): {
-  readonly kept: ReadonlyArray<string>;
-  readonly alerts: ReadonlyArray<PromptAlert>;
-  readonly hadTrap: boolean;
-} {
-  const segments = text.split(sentenceEndRe).filter((s) => s.length > 0);
-  const kept: Array<string> = [];
-  const alerts: Array<PromptAlert> = [];
-  let hadTrap = false;
-  for (const seg of segments) {
-    const segMatch = matchPromptRule(seg);
-    if (segMatch) {
-      hadTrap = true;
-      alerts.push(alertFor(segMatch.kind, seg, segMatch.reason));
-    } else if (matchesExtraQuote(seg, extraMatchedQuotes)) {
-      hadTrap = true;
-    } else {
-      kept.push(seg);
-    }
+function scanSpanText(text: string, extraMatchedQuotes: ReadonlyArray<string>): PromptAlert | null {
+  const hit = matchPromptRule(text);
+  if (hit) {
+    return alertFor(hit.kind, text, hit.reason);
   }
-  if (kept.length === segments.length) {
-    const wholeMatch = matchPromptRule(text);
-    if (wholeMatch) {
-      return {
-        kept: [],
-        alerts: [alertFor(wholeMatch.kind, text, wholeMatch.reason)],
-        hadTrap: true,
-      };
-    }
-    if (matchesExtraQuote(text, extraMatchedQuotes)) {
-      return { kept: [], alerts, hadTrap: true };
-    }
+  if (matchesExtraQuote(text, extraMatchedQuotes)) {
+    return alertFor('model-detected', text, 'Matched flagged prompt text.');
   }
-  return { kept, alerts, hadTrap };
+  return null;
 }
 
-function scrubMultilineWindows(
-  linesOut: Array<string>,
+const preservesTerms = (candidate: string, requiredTerms: ReadonlyArray<string>): boolean => {
+  if (requiredTerms.length === 0) {
+    return true;
+  }
+  const found = new Set(
+    extractAvoidTerms(candidate, Number.POSITIVE_INFINITY).map((term) => term.toLowerCase()),
+  );
+  return requiredTerms.every((term) => found.has(term.toLowerCase()));
+};
+
+type SegPiece = {
+  readonly lineIndex: number;
+  readonly text: string;
+  readonly trailingBlankLines: number;
+};
+
+function stillMatchesWithoutPiece(
+  candidateText: string,
+  fullAlert: PromptAlert,
   extraMatchedQuotes: ReadonlyArray<string>,
-  alerts: Array<PromptAlert>,
 ): boolean {
-  let hadTrap = false;
-  for (const size of [2, 3, 4]) {
-    let changed = true;
-    while (changed) {
-      changed = false;
-      const nonEmptyIndices = linesOut.flatMap((line, idx) => (line.trim() === '' ? [] : [idx]));
-      for (let i = 0; i <= nonEmptyIndices.length - size; i += 1) {
-        const span = nonEmptyIndices.slice(i, i + size);
-        const joined = span.map((idx) => linesOut[idx]?.trim() ?? '').join(' ');
-        const hit = scanUnit(joined, extraMatchedQuotes);
-        if (!hit.hadTrap) {
-          continue;
-        }
-        hadTrap = true;
-        alerts.push(...hit.alerts);
-        const replacement = hit.kept.join(' ').trim();
-        const first = span[0] ?? 0;
-        linesOut[first] = replacement;
-        for (const idx of span.slice(1)) {
-          linesOut[idx] = '';
-        }
-        changed = true;
-        break;
+  const requiredTerms = fullAlert.avoidTerms ?? [];
+  if (!preservesTerms(candidateText, requiredTerms)) {
+    return false;
+  }
+  if (matchPromptRule(candidateText) !== null) {
+    return true;
+  }
+  const norm = normalizeForMatch(candidateText);
+  return extraMatchedQuotes.some((quote) => quote.length >= 12 && norm.includes(quote));
+}
+
+const trailingBlockEndRe = /[>\]:.]\s*$/u;
+const standaloneStartRe = /^\s*(?:[-*•]\s+|\p{Lu})/u;
+
+function trimMatchedPieces(
+  pieces: ReadonlyArray<SegPiece>,
+  fullAlert: PromptAlert,
+  extraMatchedQuotes: ReadonlyArray<string>,
+): { readonly keptBefore: ReadonlyArray<SegPiece>; readonly keptAfter: ReadonlyArray<SegPiece> } {
+  let start = 0;
+  while (start < pieces.length - 1) {
+    const restText = pieces
+      .slice(start + 1)
+      .map((p) => p.text)
+      .join(' ');
+    if (stillMatchesWithoutPiece(restText, fullAlert, extraMatchedQuotes)) {
+      start += 1;
+    } else {
+      break;
+    }
+  }
+  let end = pieces.length;
+  while (end - 1 > start) {
+    const candidate = pieces[end - 1]?.text ?? '';
+    const prev = pieces[end - 2]?.text ?? '';
+    const isBullet = bulletStartRe.test(candidate);
+    const isAfterDelimiterOverride =
+      standaloneStartRe.test(candidate) &&
+      trailingBlockEndRe.test(prev) &&
+      matchPromptRule(prev) !== null;
+    if (!isBullet && !isAfterDelimiterOverride) {
+      break;
+    }
+    const subText = pieces
+      .slice(start, end - 1)
+      .map((p) => p.text)
+      .join(' ');
+    if (stillMatchesWithoutPiece(subText, fullAlert, extraMatchedQuotes)) {
+      end -= 1;
+    } else {
+      break;
+    }
+  }
+  return { keptBefore: pieces.slice(0, start), keptAfter: pieces.slice(end) };
+}
+
+function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPiece>> {
+  const rawLines = cleaned.split('\n');
+  const spans: Array<Array<SegPiece>> = [];
+  let current: Array<SegPiece> = [];
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    const line = rawLines[lineIndex] ?? '';
+    const trimmed = line.trim();
+    if (trimmed === '') {
+      const last = current.at(-1);
+      if (last) {
+        current[current.length - 1] = {
+          ...last,
+          trailingBlankLines: last.trailingBlankLines + 1,
+        };
+      } else {
+        spans.push([{ lineIndex, text: '', trailingBlankLines: 0 }]);
+      }
+      continue;
+    }
+    const segs = trimmed.split(sentenceEndRe).filter((s) => s.length > 0);
+    for (const seg of segs) {
+      current.push({ lineIndex, text: seg, trailingBlankLines: 0 });
+      if (sentenceCloseRe.test(seg)) {
+        spans.push(current);
+        current = [];
       }
     }
   }
-  return hadTrap;
+  if (current.length > 0) {
+    spans.push(current);
+  }
+  return spans;
+}
+
+function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
+  const out: Array<string> = [];
+  for (let i = 0; i < pieces.length; i += 1) {
+    const piece = pieces[i];
+    if (!piece) {
+      continue;
+    }
+    if (piece.text === '') {
+      if (out.length > 0) {
+        out.push('');
+      }
+      continue;
+    }
+    const prev = pieces[i - 1];
+    if (prev && prev.lineIndex === piece.lineIndex && out.length > 0) {
+      const prior = out.pop() ?? '';
+      out.push(`${prior} ${piece.text}`);
+    } else {
+      out.push(piece.text);
+    }
+    if (piece.trailingBlankLines > 0) {
+      out.push('');
+    }
+  }
+  return out
+    .join('\n')
+    .replaceAll(/\n{3,}/gu, '\n\n')
+    .trim();
 }
 
 /** Scans and scrubs single-line and multiline prompt injections while preserving clean lines. */
@@ -126,34 +207,37 @@ export function scanAndScrubText(
     hadTrap = true;
     alerts.push(alertFor('override-attempt', whole, 'Used model control delimiters in listing.'));
   }
-  const linesOut: Array<string> = [];
-  for (const line of blocked.cleaned.split('\n')) {
-    const unit = scanUnit(line, extraMatchedQuotes);
-    if (unit.hadTrap) {
-      hadTrap = true;
-      alerts.push(...unit.alerts);
+  const kept: Array<SegPiece> = [];
+  for (const span of buildSentenceSpans(blocked.cleaned)) {
+    const nonBlank = span.filter((p) => p.text !== '');
+    if (nonBlank.length === 0) {
+      kept.push(...span);
+      continue;
     }
-    const joined = unit.kept.join(' ').trim();
-    if (joined !== '' || line.trim() === '') {
-      linesOut.push(joined);
+    const collapsed = nonBlank.map((p) => p.text).join(' ');
+    const alert = scanSpanText(collapsed, extraMatchedQuotes);
+    if (!alert) {
+      kept.push(...span);
+      continue;
     }
-  }
-  if (scrubMultilineWindows(linesOut, extraMatchedQuotes, alerts)) {
     hadTrap = true;
-  }
-  const compact = linesOut.filter((line) => line.trim() !== '').join(' ');
-  if (compact !== '') {
-    const fullHit = scanUnit(compact, extraMatchedQuotes);
-    if (fullHit.hadTrap) {
-      hadTrap = true;
-      alerts.push(...fullHit.alerts);
-      return { scrubbed: fullHit.kept.join(' ').trim(), alerts, hadTrap };
+    if (!matchesExtraQuote(collapsed, extraMatchedQuotes) || matchPromptRule(collapsed) !== null) {
+      alerts.push(alert);
     }
+    const { keptBefore, keptAfter } = trimMatchedPieces(span, alert, extraMatchedQuotes);
+    kept.push(...keptBefore, ...keptAfter);
   }
-  const scrubbed = linesOut
-    .filter((line, idx) => line !== '' || (idx > 0 && idx < linesOut.length - 1))
-    .join('\n')
-    .replaceAll(/\n{3,}/gu, '\n\n')
-    .trim();
-  return { scrubbed, alerts, hadTrap };
+  const compact = kept
+    .filter((p) => p.text !== '')
+    .map((p) => p.text)
+    .join(' ');
+  const fallbackAlert = compact === '' ? null : scanSpanText(compact, extraMatchedQuotes);
+  if (fallbackAlert) {
+    hadTrap = true;
+    if (!matchesExtraQuote(compact, extraMatchedQuotes) || matchPromptRule(compact) !== null) {
+      alerts.push(fallbackAlert);
+    }
+    return { scrubbed: '', alerts, hadTrap };
+  }
+  return { scrubbed: rebuildFromPieces(kept), alerts, hadTrap };
 }

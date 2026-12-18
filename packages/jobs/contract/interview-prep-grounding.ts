@@ -1,12 +1,13 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { matchKeyOf } from '@repo/bank/contract/technologies';
+import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
 import {
   hasNumberUnitMismatch,
-  hasPolarityOrDirectionConflict,
   inflationTerms,
   namesUnconfirmed,
   numbersIn,
   sharedStemStats,
+  topicStemsOf,
 } from '@repo/jobs/contract/prep-grounding-units';
 import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
 import { claimProblem } from '@repo/jobs/contract/resume-claims';
@@ -149,7 +150,7 @@ export function isGroundedPrepText(params: {
   if (
     claimProblem(params.text, citedSources) !== null ||
     hasUnbackedInflation(params.text, citedSources) ||
-    hasPolarityOrDirectionConflict(params.text, citedTexts)
+    hasPolarityOrDirectionConflict(params.text, citedTexts, topicStemsOf)
   ) {
     return false;
   }
@@ -182,7 +183,7 @@ export function isGroundedProblemStatement(params: {
   if (claimProblem(problem, postingSources) !== null) {
     return false;
   }
-  if (hasPolarityOrDirectionConflict(problem, postingSources)) {
+  if (hasPolarityOrDirectionConflict(problem, postingSources, topicStemsOf)) {
     return false;
   }
   const pr = sharedStemStats(problem, postingSources);

@@ -85,7 +85,8 @@ const stopwords = new Set(
   ),
 );
 
-const clauseSplitRe = /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet)\b/iu;
+const clauseSplitRe =
+  /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/iu;
 const negationCueRe =
   /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
@@ -126,8 +127,10 @@ function polarityStemsOf(texts: ReadonlyArray<string>): {
         const stemmed = stem(token);
         if (negationCueRe.test(seg.slice(0, match.index))) {
           negated.add(stemmed);
+          positive.delete(stemmed);
         } else {
           positive.add(stemmed);
+          negated.delete(stemmed);
         }
       }
     }
@@ -135,15 +138,23 @@ function polarityStemsOf(texts: ReadonlyArray<string>): {
   return { positive, negated };
 }
 
-function hasUnnegatedMatch(text: string, pattern: RegExp): boolean {
-  for (const seg of text.split(clauseSplitRe)) {
-    for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
-      if (!negationCueRe.test(seg.slice(0, match.index))) {
-        return true;
+function hasActivePositiveMatch(
+  texts: ReadonlyArray<string>,
+  pattern: RegExp,
+  alsoPositive?: (text: string) => boolean,
+): boolean {
+  let active = false;
+  for (const text of texts) {
+    for (const seg of text.split(clauseSplitRe)) {
+      for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
+        active = !negationCueRe.test(seg.slice(0, match.index));
       }
     }
+    if (alsoPositive?.(text)) {
+      active = true;
+    }
   }
-  return false;
+  return active;
 }
 
 export function contentStemsOf(text: string): ReadonlyArray<string> {
@@ -239,43 +250,49 @@ const stageCueMatchers: Readonly<Record<ChatCompanyStage, RegExp>> = {
     /\b(?:public(?:ly)?\s+(?:traded|listed|compan(?:y|ies)|markets?|enterprises?)|established\s+(?:compan(?:y|ies)|enterprises?|orgs?)|big\s+tech|post[-\s]?ipo|large\s+compan(?:y|ies))\b/iu,
 };
 
-function priorityMentioned(priority: ChatCareerPriority, ownerText: string): boolean {
+function priorityMentioned(
+  priority: ChatCareerPriority,
+  ownerSaid: ReadonlyArray<string>,
+): boolean {
   switch (priority) {
     case 'work': {
-      const stripped = ownerText.replaceAll(
-        /\b(?:how\s+i\s+work|work[-\s]?(?:life|pace)|work\s+(?:at|for|on|with)|remote\s+work)\b/giu,
-        ' ',
+      const stripped = ownerSaid.map((line) =>
+        line.replaceAll(
+          /\b(?:how\s+i\s+work|work[-\s]?(?:life|pace)|work\s+(?:at|for|on|with)|remote\s+work)\b/giu,
+          ' ',
+        ),
       );
-      return hasUnnegatedMatch(
+      return hasActivePositiveMatch(
         stripped,
         /\b(?:the\s+work|interesting\s+work|meaningful\s+work|priorit\w*(?:\s+\w+){0,4}\s+work|work\s+(?:over|first|above|and|matters)|mission|craft|technical\s+problems|work\s+problems)\b/iu,
       );
     }
     case 'money': {
-      return hasUnnegatedMatch(
-        ownerText,
+      return hasActivePositiveMatch(
+        ownerSaid,
         /\b(?:money|comp(?:ensation)?|pay|salary|salaries|equity|cash|tc|total\s+comp|finances?)\b/iu,
       );
     }
     case 'growth': {
-      const stripped = ownerText.replaceAll(
-        /\b(?:(?:machine|deep|reinforcement|supervised|unsupervised|transfer)\s+learning|learning\s+(?:rates?|models?|pipelines?|systems?|algorithms?|infra(?:structure)?)|growth(?:[-\s]?stage|\s+(?:compan(?:y|ies)|startups?|teams?|roles?|phase|round|engineering|marketing|product|metrics?|rate|hacker)))\b/giu,
-        ' ',
+      const stripped = ownerSaid.map((line) =>
+        line.replaceAll(
+          /\b(?:(?:machine|deep|reinforcement|supervised|unsupervised|transfer)\s+learning|learning\s+(?:rates?|models?|pipelines?|systems?|algorithms?|infra(?:structure)?)|growth(?:[-\s]?stage|\s+(?:compan(?:y|ies)|startups?|teams?|roles?|phase|round|engineering|marketing|product|metrics?|rate|hacker)))\b/giu,
+          ' ',
+        ),
       );
-      return hasUnnegatedMatch(
+      return hasActivePositiveMatch(
         stripped,
         /\b(?:(?:career|personal|skill|professional)\s+growth|room\s+(?:for|to)\s+(?:grow|growth|learn)|(?:prioriti[sz]\w*|focus(?:ing)?|care|valu(?:e|ing)|want(?:ing)?|need(?:ing)?)\s+(?:\w+\s+){0,3}(?:growth|learning)|(?:growth|learning)\s+(?:opportunit\w*|over|first|above|matters?|and\s+(?:mentorship|work|balance|impact))|advancement|mentorship|promotion|level(?:ing)?\s+up)\b/iu,
       );
     }
     case 'balance': {
-      return (
-        hasUnnegatedMatch(
-          ownerText,
-          /\b(?:balance|work[-\s]?life|wlb|hours|sustainable|family|flexib(?:le|ility)|40\s*h)\b/iu,
-        ) ||
-        /\b(?:no|avoid(?:ing)?|without|prevent(?:ing)?)\s+(?:\w+\s+){0,2}(?:burnout|crunch)\b/iu.test(
-          ownerText,
-        )
+      return hasActivePositiveMatch(
+        ownerSaid,
+        /\b(?:balance|work[-\s]?life|wlb|hours|sustainable|family|flexib(?:le|ility)|40\s*h)\b/iu,
+        (text) =>
+          /\b(?:no|avoid(?:ing)?|without|prevent(?:ing)?)\s+(?:\w+\s+){0,2}(?:burnout|crunch)\b/iu.test(
+            text,
+          ),
       );
     }
   }
@@ -311,7 +328,6 @@ export function sanitizeStudioUpdates(
   if (!raw || ownerSaid.length === 0) {
     return undefined;
   }
-  const ownerText = ownerSaid.join('\n');
   const howIWork = cleanSingle(raw.howIWork, studioUpdateLimits.howIWork, ownerSaid, backed);
   const targetProblems = cleanSingle(
     raw.targetProblems,
@@ -329,12 +345,12 @@ export function sanitizeStudioUpdates(
   const targetStages: ReadonlyArray<ChatCompanyStage> | undefined = cleanEnumList(
     raw.targetStages,
     chatCompanyStages,
-    (stage) => hasUnnegatedMatch(ownerText, stageCueMatchers[stage]),
+    (stage) => hasActivePositiveMatch(ownerSaid, stageCueMatchers[stage]),
   );
   const priorities: ReadonlyArray<ChatCareerPriority> | undefined = cleanEnumList(
     raw.priorities,
     chatCareerPriorities,
-    (priority) => priorityMentioned(priority, ownerText),
+    (priority) => priorityMentioned(priority, ownerSaid),
   );
   const result: StudioProfileUpdates = {
     ...(howIWork ? { howIWork } : {}),

@@ -305,6 +305,8 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
   for (const phrase of [
     'Small startup; not a 4-day workweek.',
     'Growing team; we do not offer a 40-hour workweek.',
+    'Small startup; a 4-day workweek is not offered.',
+    'Growing team; a 40-hour workweek is not available.',
   ]) {
     const res = evaluateTriage(
       sweChoice,

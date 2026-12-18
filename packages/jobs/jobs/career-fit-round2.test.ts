@@ -319,7 +319,7 @@ test('checkedFit and persisted deep rateJob reject direction-contradictory roleP
       gaps: [],
     },
     prompt,
-    'We need engineers to reduce query latency.',
+    'Increase throughput and reduce query latency.',
   );
   expect(direct.roleProblem).toBe('');
 
@@ -330,12 +330,26 @@ test('checkedFit and persisted deep rateJob reject direction-contradictory roleP
       recommendation: 'Maybe',
       summary: 'Relevant backend skills.',
       roleProblem: 'Increase query latency',
-      strengths: [],
+      strengths: [{ text: 'Reduced query tail latency.', facts: ['F1'] }],
       gaps: [],
     },
   });
   const stored = await Effect.runPromise(
     Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r-dir',
+        employer: 'Quill Systems',
+        title: 'Backend Engineer',
+        start: '2022-01',
+        at: nextAt(),
+      });
+      yield* act(addProjectServer, { id: 'p-dir', roleId: 'r-dir', name: 'API', at: nextAt() });
+      yield* act(addFactServer, {
+        id: 'f-dir',
+        projectId: 'p-dir',
+        text: 'Reduced query tail latency.',
+        at: nextAt(),
+      });
       yield* act(addJobServer, {
         id: 'j-dir',
         url: '',
@@ -343,7 +357,7 @@ test('checkedFit and persisted deep rateJob reject direction-contradictory roleP
         company: 'Harbor',
         title: 'Backend Engineer',
         place: 'Remote',
-        posting: 'We need engineers to reduce query latency.',
+        posting: 'Increase throughput and reduce query latency.',
         at: nextAt(),
       });
       yield* act(rateJobServer, { id: 'j-dir', depth: 'deep', at: nextAt() });
@@ -351,5 +365,7 @@ test('checkedFit and persisted deep rateJob reject direction-contradictory roleP
       return yield* findFit(yield* Database, org, 'j-dir');
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
+  expect(model.requests).toHaveLength(1);
+  expect(stored?.state).toBe('rated');
   expect(stored?.roleProblem).toBe('');
 });

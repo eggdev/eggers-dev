@@ -188,8 +188,8 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
     {
       json: {
         reply: 'Got it.',
-        add: [],
-        correct: [],
+        add: [{ project: 'P1', text: 'I prefer remote work' }],
+        correct: [{ fact: 'F1', text: 'I prefer remote work' }],
         job: { title: '', company: '' },
         updates: { howIWork: 'I prefer remote work', targetStages: ['public'] },
       },
@@ -217,8 +217,8 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
       });
       const negatedPref = yield* postStudio({
         mode: 'interview',
-        message: 'I do not prefer remote work and avoid public companies.',
-        turns: [],
+        message: 'I do not prefer remote work and avoid early-stage startups and public companies.',
+        turns: [{ said: 'I prefer remote work and public companies.', answer: 'Got it.' }],
         jobs: [],
         details: [],
       });

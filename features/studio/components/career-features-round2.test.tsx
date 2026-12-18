@@ -332,7 +332,7 @@ test('InterviewPrepPanel hides edited answers, hiring-manager note, and Copy not
 
     await live.change(() => {
       live.pool.run(editFact, { id: 'f1', text: 'Built unrelated admin dashboard.' });
-      live.pool.run(editFact, { id: 'f2', text: 'Increased queue lag to 25 ms.' });
+      live.pool.run(editFact, { id: 'f2', text: 'Increased queue lag to 25 ms and cut costs.' });
     });
 
     const updatedHtml = live.container.innerHTML;

@@ -5,78 +5,34 @@ import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies
  * helpers shared by interview prep and role-problem grounding checks.
  */
 
-const functionWords = new Set([
-  'about',
-  'across',
-  'after',
-  'all',
-  'also',
-  'and',
-  'are',
-  'because',
-  'been',
-  'before',
-  'being',
-  'between',
-  'both',
-  'but',
-  'can',
-  'could',
-  'did',
-  'during',
-  'each',
-  'for',
-  'from',
-  'had',
-  'has',
-  'have',
-  'how',
-  'into',
-  'its',
-  'onto',
-  'our',
-  'since',
-  'some',
-  'such',
-  'than',
-  'that',
-  'the',
-  'their',
-  'them',
-  'then',
-  'there',
-  'these',
-  'they',
-  'this',
-  'those',
-  'through',
-  'use',
-  'used',
-  'using',
-  'very',
-  'via',
-  'was',
-  'were',
-  'what',
-  'when',
-  'where',
-  'which',
-  'while',
-  'will',
-  'with',
-  'would',
-  'you',
-  'your',
-]);
+const functionWords = new Set(
+  'about across after all also and are because been before being between both but can could did during each for from had has have how into its onto our since some such than that the their them then there they through use used using very via was were what when where which while will with would you your'.split(
+    ' ',
+  ),
+);
 
-const clauseSplitRe = /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet)\b/iu;
-const negationCueRe =
-  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
-const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
-const decreaseDirRe =
-  /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/iu;
-const increaseDirRe =
-  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|slower|longer|larger)\b/iu;
+const metricRelRe =
+  /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
+
+function canonicalRel(raw: string): string {
+  const norm = raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
+  if (norm === 'down to' || norm === 'to') {
+    return 'to';
+  }
+  if (norm === 'below' || norm === 'less than' || norm === 'under') {
+    return 'under';
+  }
+  if (norm === 'above' || norm === 'more than' || norm === 'over') {
+    return 'over';
+  }
+  if (norm === 'up to' || norm === 'at most') {
+    return 'at-most';
+  }
+  if (norm === 'at least') {
+    return 'at-least';
+  }
+  return norm;
+}
 
 export const inflationTerms: ReadonlyArray<RegExp> = [
   /\bfounded\b/iu,
@@ -240,7 +196,8 @@ function stem(word: string): string {
   return base.length >= 5 && base.endsWith('e') ? base.slice(0, -1) : base;
 }
 
-function topicStemsOf(text: string): ReadonlyArray<string> {
+/** Normalized topic stems of `text`, dropping short function words and keeping digits. */
+export function topicStemsOf(text: string): ReadonlyArray<string> {
   const out: Array<string> = [];
   const seen = new Set<string>();
   for (const match of text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
@@ -256,62 +213,6 @@ function topicStemsOf(text: string): ReadonlyArray<string> {
     }
   }
   return out;
-}
-
-function polarityStemsOf(texts: ReadonlyArray<string>): {
-  readonly positive: ReadonlySet<string>;
-  readonly negated: ReadonlySet<string>;
-} {
-  const positive = new Set<string>();
-  const negated = new Set<string>();
-  for (const text of texts) {
-    for (const seg of text.toLowerCase().split(clauseSplitRe)) {
-      for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
-        const token = match[0];
-        const hasDigit = /\d/u.test(token);
-        if (
-          (!hasDigit && (token.length < 3 || functionWords.has(token))) ||
-          negationWordRe.test(token)
-        ) {
-          continue;
-        }
-        const stemmed = hasDigit ? token : stem(token);
-        if (negationCueRe.test(seg.slice(0, match.index))) {
-          negated.add(stemmed);
-        } else {
-          positive.add(stemmed);
-        }
-      }
-    }
-  }
-  return { positive, negated };
-}
-
-/** Whether `candidate` introduces a directional shift or negation polarity absent from `sources`. */
-export function hasPolarityOrDirectionConflict(
-  candidate: string,
-  sources: ReadonlyArray<string>,
-): boolean {
-  const joined = sources.join('\n');
-  if (
-    (decreaseDirRe.test(candidate) && !decreaseDirRe.test(joined)) ||
-    (increaseDirRe.test(candidate) && !increaseDirRe.test(joined))
-  ) {
-    return true;
-  }
-  const candPol = polarityStemsOf([candidate]);
-  const srcPol = polarityStemsOf(sources);
-  for (const token of candPol.positive) {
-    if (srcPol.negated.has(token) && !srcPol.positive.has(token)) {
-      return true;
-    }
-  }
-  for (const token of candPol.negated) {
-    if (srcPol.positive.has(token) && !srcPol.negated.has(token)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /** Counts shared and total topic stems between `candidate` and `sources`. */
@@ -331,6 +232,7 @@ export function sharedStemStats(
 }
 
 type NumberOccurrence = {
+  readonly relPair: string;
   readonly aliasPairs: ReadonlyArray<string>;
   readonly nounPairs: ReadonlyArray<string>;
 };
@@ -343,12 +245,15 @@ function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
     const digits = match[1].replaceAll(',', '');
     const attached = (match[2] ?? '').toLowerCase();
     const attachedUnit = unitAliases[attached];
+    const head = text.slice(0, match.index).trimEnd();
+    const relMatch = head.match(metricRelRe);
+    const relPair = relMatch?.[1] ? `${digits}@${canonicalRel(relMatch[1])}` : '';
     const aliasPairs: Array<string> = [];
     const nounPairs: Array<string> = [];
     if (attachedUnit) {
       aliasPairs.push(`${digits}|${attachedUnit}`);
       if (!unitScaleAliases.has(attachedUnit)) {
-        occurrences.push({ aliasPairs, nounPairs });
+        occurrences.push({ relPair, aliasPairs, nounPairs });
         continue;
       }
     } else if (attached !== '') {
@@ -377,19 +282,20 @@ function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
         break;
       }
     }
-    occurrences.push({ aliasPairs, nounPairs });
+    occurrences.push({ relPair, aliasPairs, nounPairs });
   }
   return occurrences;
 }
 
-/** Whether `text` pairs any number with a unit or counted noun absent from `sources`. */
+/** Whether `text` pairs any number with a unit, counted noun, or relation preposition absent from `sources`. */
 export function hasNumberUnitMismatch(text: string, sources: ReadonlyArray<string>): boolean {
-  const known = new Set(
-    sources.flatMap(numberOccurrencesOf).flatMap((occ) => [...occ.aliasPairs, ...occ.nounPairs]),
-  );
+  const sourceOccs = sources.flatMap(numberOccurrencesOf);
+  const knownUnits = new Set(sourceOccs.flatMap((occ) => [...occ.aliasPairs, ...occ.nounPairs]));
+  const knownRels = new Set(sourceOccs.map((occ) => occ.relPair).filter(Boolean));
   return numberOccurrencesOf(text).some(
     (occ) =>
-      occ.aliasPairs.some((pair) => !known.has(pair)) ||
-      (occ.nounPairs.length > 0 && !occ.nounPairs.some((pair) => known.has(pair))),
+      (occ.relPair !== '' && !knownRels.has(occ.relPair)) ||
+      occ.aliasPairs.some((pair) => !knownUnits.has(pair)) ||
+      (occ.nounPairs.length > 0 && !occ.nounPairs.some((pair) => knownUnits.has(pair))),
   );
 }

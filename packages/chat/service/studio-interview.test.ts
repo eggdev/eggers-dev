@@ -189,4 +189,28 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     },
   );
   expect(helloRewrite.correct).toEqual([]);
+
+  for (const mode of ['default', 'interview'] as const) {
+    const reversed = checkedAnswer(
+      prompt,
+      {
+        reply: 'Noted.',
+        add: [{ project: 'P1', text: 'I prefer remote work' }],
+        correct: [{ fact: 'F1', text: 'I prefer remote work' }],
+        job: { title: '', company: '' },
+        updates: { howIWork: 'I prefer remote work', targetStages: ['public'] },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [{ said: 'I prefer remote work and public companies.', answer: 'Okay.' }],
+        message:
+          'Actually I do not prefer remote work and avoid early-stage startups and public companies.',
+      },
+    );
+    expect(reversed.add).toEqual([]);
+    expect(reversed.correct).toEqual([]);
+    expect(reversed.updates).toBeUndefined();
+  }
 });

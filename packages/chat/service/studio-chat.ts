@@ -260,7 +260,7 @@ export function checkedAnswer(
   answer: ModelAnswer,
   message: StudioMessage,
 ): StudioAnswer {
-  const rawSaid = [message.message, ...message.turns.map((turn) => turn.said)];
+  const rawSaid = [...message.turns.map((turn) => turn.said), message.message];
   const ownerSaid = filterOwnerSaid(rawSaid);
   const untrustedTexts = [
     ...message.jobs.flatMap((job) => [job.title, job.company]),

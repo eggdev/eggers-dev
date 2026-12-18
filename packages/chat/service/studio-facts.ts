@@ -71,7 +71,7 @@ export function checkedAdditions(
       return [];
     }
     const touchesOwner = contentStemsOf(text).some((stem) => ctx.saidStems.has(stem));
-    if (!touchesOwner || !groundedInOwner(text, [...ctx.ownerSaid, project.name], backed)) {
+    if (!touchesOwner || !groundedInOwner(text, [project.name, ...ctx.ownerSaid], backed)) {
       return [];
     }
     ctx.seen.add(key);
@@ -91,7 +91,7 @@ export function checkedCorrections(
     const found = ctx.factOf.get(item.fact.replaceAll(/[[\]]/gu, '').trim());
     const text = factTextOf(item.text);
     const before = found?.fact.text.trim() ?? '';
-    const sources = [...ctx.ownerSaid, before];
+    const sources = [before, ...ctx.ownerSaid];
     if (
       !found ||
       !text ||
