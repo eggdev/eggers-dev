@@ -15,7 +15,7 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
  */
 
 const metricClauseSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|(?<!\s)\s+(?:[<>+*/^&|~!:-]?=+|<-+>?|&&+|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫~](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:[.?;,\n–—]|\|(?!=)|!(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={3,}|&&+|<-+>?|(?:(?<![<>+*/^&|~!:=-])(?:[<>+*/^&|~!:=-]=|==|!==))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫≪~≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:[?;,\n–—]|\|(?!=)|!(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
@@ -26,7 +26,10 @@ const dirCoordBreakRe =
   /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 
 const neutralActionLeadRe =
-  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:track|monitor|measure|benchmark|observe|audit|verify|inspect|review|analy[sz]e|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|collect|capture|record|report|log|profile|check|support|manage|handle|operate|stabilize|balance|display|surface|chart|graph|document|triage|diagnose|debug)\b/iu;
+  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:track|monitor|measure|benchmark|observe|audit|verify|inspect|review|analy[sz]e|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|collect|capture|record|report|log|profile|check|support|manage|handle|operate|stabilize|balance|display|surface|chart|graph|document|triage|diagnose|debug|test|compare)\b/iu;
+const nonActionLeadRe =
+  /^\s*(?:the|a|an|this|that|these|those|my|our|your|his|her|its|their|average|avg|mean|median|min|minimum|max|maximum|peak|tail|p\d+|total|overall|net|gross|raw|baseline|current|prior|previous|initial|final|typical|normal|daily|weekly|monthly|annual|quarterly)\b/iu;
+const subjPronLeadRe = /^\s*(?:i|we|you|they|he|she)\s+/iu;
 
 type TokFn = (text: string) => ReadonlyArray<string>;
 type DirCue = { readonly dir: Dir; readonly start: number; readonly end: number };
@@ -35,7 +38,7 @@ type DirClause = {
   readonly targets: ReadonlySet<string>;
   readonly inherited?: boolean;
   readonly firstTok?: string;
-  readonly isNeutralAction?: boolean;
+  readonly isNonAction?: boolean;
 };
 
 const nKeyOf = (first: string | undefined, s: ReadonlySet<string>): string =>
@@ -43,12 +46,13 @@ const nKeyOf = (first: string | undefined, s: ReadonlySet<string>): string =>
 const isNeutralExempt = (
   firstTok: string | undefined,
   targets: ReadonlySet<string>,
-  isNeutralAction: boolean | undefined,
+  isNonAction: boolean | undefined,
   proj: ReadonlyArray<string>,
   inc: DirIndex,
   dec: DirIndex,
 ): boolean =>
-  Boolean(isNeutralAction && firstTok) &&
+  Boolean(firstTok) &&
+  !isNonAction &&
   proj.length < targets.size &&
   !inc.byToken.has(firstTok ?? '') &&
   !dec.byToken.has(firstTok ?? '');
@@ -93,7 +97,8 @@ function recordNoCueSeg(
   lastDir: Dir | undefined,
   tokenize: TokFn,
   out: Array<DirClause>,
-  neutralKeys?: Set<string>,
+  neutralKeys: Set<string> | undefined,
+  coordCont: boolean,
 ): Dir | undefined {
   if (lastDir !== undefined && !dirCoordBreakRe.test(seg)) {
     const toks = tokenize(seg);
@@ -104,7 +109,7 @@ function recordNoCueSeg(
         targets,
         inherited: true,
         firstTok: toks[0],
-        isNeutralAction: neutralActionLeadRe.test(seg),
+        isNonAction: nonActionLeadRe.test(seg),
       });
     }
     return lastDir;
@@ -112,11 +117,18 @@ function recordNoCueSeg(
   if (seg.trim() === '') {
     return lastDir;
   }
-  if (neutralKeys && neutralActionLeadRe.test(seg)) {
-    const toks = tokenize(seg);
-    const targets = new Set(toks);
-    if (toks[0] && targets.size > 0) {
-      neutralKeys.add(nKeyOf(toks[0], targets));
+  if (neutralKeys) {
+    const hasSubjPron = subjPronLeadRe.test(seg);
+    const normSeg = hasSubjPron ? seg.replace(subjPronLeadRe, '') : seg;
+    if (
+      !nonActionLeadRe.test(normSeg) &&
+      (!coordCont || hasSubjPron || neutralActionLeadRe.test(normSeg))
+    ) {
+      const toks = tokenize(normSeg);
+      const targets = new Set(toks);
+      if (toks[0] && targets.size > 0) {
+        neutralKeys.add(nKeyOf(toks[0], targets));
+      }
     }
   }
   return undefined;
@@ -134,12 +146,13 @@ function dirClausesOf(
     for (let p = 0; p < parts.length; p += 2) {
       const seg = parts[p] ?? '';
       const sep = p > 0 ? (parts[p - 1] ?? '').trim() : '';
-      if (sep !== '' && !dirCoordDelimRe.test(sep)) {
+      const coordCont = sep !== '' && dirCoordDelimRe.test(sep);
+      if (sep !== '' && !coordCont) {
         lastDir = undefined;
       }
       const cues = cuesInSegment(seg);
       if (cues.length === 0) {
-        lastDir = recordNoCueSeg(seg, lastDir, tokenize, out, neutralKeys);
+        lastDir = recordNoCueSeg(seg, lastDir, tokenize, out, neutralKeys, coordCont);
         continue;
       }
       const hasInc = cues.some((cue) => cue.dir === 'increase');
@@ -201,7 +214,7 @@ function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
   for (const src of inheritedSrcs) {
     const proj = projOf(src.targets, inc, dec);
     if (proj.length > 0 && hasOppConflict(src.dir, true, proj, inc, dec, preCache)) {
-      if (isNeutralExempt(src.firstTok, src.targets, src.isNeutralAction, proj, inc, dec)) {
+      if (isNeutralExempt(src.firstTok, src.targets, src.isNonAction, proj, inc, dec)) {
         neutralKeys.add(nKeyOf(src.firstTok, src.targets));
       }
     } else {
@@ -238,7 +251,7 @@ function isCandConflict(
   }
   if (
     cand.inherited &&
-    isNeutralExempt(cand.firstTok, cand.targets, cand.isNeutralAction, proj, inc, dec) &&
+    isNeutralExempt(cand.firstTok, cand.targets, cand.isNonAction, proj, inc, dec) &&
     neutralKeys.has(nKeyOf(cand.firstTok, cand.targets))
   ) {
     return false;

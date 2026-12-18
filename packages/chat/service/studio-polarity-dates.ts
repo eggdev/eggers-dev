@@ -28,8 +28,10 @@ const chatClockMarkerRe = new RegExp(
   `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|bst|ist|jst|kst|aest|aedt|acst|awst|nzst|nzdt|sgt|hkt|ast|adt|akst|akdt|hst|wat|cat|eat|wet|west|eet|eest|et|ct|mt|pt)\\b)|\\b${chatNamedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
 );
+const chatDatePrepLeadExpr =
+  '(?:(?:as\\s+of|since|after|before|by|until|till|from|on|around|about)\\s+)?';
 const chatBareDateLeadRe = new RegExp(
-  `^${chatMonthDayExpr}(?:\\s+(?:(?:at|by)\\s+)?${chatPreTimeModExpr}${chatTimeAtomExpr}${chatTimeZoneTailExpr})?$`,
+  `^${chatDatePrepLeadExpr}${chatMonthDayExpr}(?:\\s+(?:(?:at|by)\\s+)?${chatPreTimeModExpr}${chatTimeAtomExpr}${chatTimeZoneTailExpr})?$`,
   'iu',
 );
 const chatYearDateContRe = new RegExp(

@@ -265,7 +265,7 @@ function findChatEnclosedParenSpan(
   let depth = 0;
   for (let k = i + 1; k < hits.length; k += 1) {
     const h = hits[k];
-    if (!h || h.start - open.end > 128) {
+    if (!h || h.start - open.end > 160) {
       return null;
     }
     if (h.ch === closeCh && depth === 0) {
@@ -300,15 +300,19 @@ function collectChatDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  const maxEnd = Math.min(hits.length - 1, i + 4);
+  const maxEnd = Math.min(hits.length - 1, i + 5);
   while (endIdx < maxEnd) {
     const cur = hits[endIdx];
     const next = hits[endIdx + 1];
-    if (!cur || !next || next.ch !== openCh || next.start - cur.end > 64) {
+    if (!cur || !next || next.ch !== openCh || next.start - cur.end > 128) {
       break;
     }
     const seg = text.slice(cur.end, next.start).trim();
-    if (endIdx > i && isChatDateTimeCont(seg, chatMetricUnitParenRe.test(seg))) {
+    if (
+      endIdx > i
+        ? isChatDateTimeCont(seg, chatMetricUnitParenRe.test(seg))
+        : isChatBareDateLead(seg, chatMetricUnitParenRe.test(seg))
+    ) {
       endIdx += 1;
       continue;
     }
