@@ -62,6 +62,12 @@ export const isShortQualifierToken = (raw: string, low: string): boolean =>
 export const isQualifierStem = (tok: string): boolean =>
   /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok);
 
+/** Whether a normalized subject stem acts as a short country/period/year qualifier (`us`, `uk`, `q1`, `2024`). */
+export const isShortOrPeriodQualifier = (tok: string): boolean =>
+  isQualifierStem(tok) ||
+  (tok.length === 2 && /^[\p{L}]{2}$/u.test(tok)) ||
+  (/^\p{L}/u.test(tok) && /\d/u.test(tok));
+
 /** Whether a numeric match (`year` or uppercase `1H`/`2H`/`1Q`–`4Q`) acts as a qualifier rather than a metric. */
 export const isQualifierNumMatch = (match: RegExpExecArray, sign: string): boolean =>
   sign === '' &&
@@ -106,9 +112,11 @@ const unitScaleAliases = new Set(['k', 'm', 'b']);
 const unitConnectors = wordSet(
   'the a an of more less plus or and approx approximately about around',
 );
-const clauseBoundaryWords = wordSet(
-  'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
+const scopePrepWords = wordSet('in on at for across during within under over from');
+const hardBoundaryWords = wordSet(
+  'by with to via using through after before without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
 );
+const clauseBoundaryWords = new Set([...scopePrepWords, ...hardBoundaryWords]);
 const unarySignRe =
   /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
 const rangeLeftRe =
@@ -146,6 +154,7 @@ export type NumberOccurrence = {
   readonly aliasPairs: ReadonlyArray<string>;
   readonly nounPairs: ReadonlyArray<string>;
   readonly subjectStems: ReadonlySet<string>;
+  readonly tailStems: ReadonlySet<string>;
 };
 
 const unitSubjectExclusions = new Set([
@@ -209,6 +218,27 @@ function rightTailEnd(clauseText: string, afterNumIdx: number, nextMatchIdx: num
   return nextMatchIdx;
 }
 
+function extractScopeTailStems(
+  clauseText: string,
+  coreEnd: number,
+  nextMatchIdx: number,
+): ReadonlySet<string> {
+  if (coreEnd >= nextMatchIdx) {
+    return new Set();
+  }
+  const rest = clauseText.slice(coreEnd, nextMatchIdx);
+  const words = [...rest.matchAll(/[a-zA-Z]{2,}/gu)];
+  const first = words[0];
+  if (!first || !scopePrepWords.has(first[0].toLowerCase())) {
+    return new Set();
+  }
+  const stop = words.find((w) => {
+    const lower = w[0].toLowerCase();
+    return hardBoundaryWords.has(lower) || rightTailVerbs.has(lower);
+  });
+  return clauseSubjectStemsOf(stop ? rest.slice(0, stop.index) : rest);
+}
+
 const isDateJoiner = (between: string): boolean => /^\s*[-/]\s*$/u.test(between);
 
 type MatchMeta = {
@@ -222,20 +252,21 @@ function buildMatchStems(
   clauseText: string,
   meta: ReadonlyArray<MatchMeta>,
   idx: number,
-): Set<string> {
+): { readonly subjectStems: ReadonlySet<string>; readonly tailStems: ReadonlySet<string> } {
   const cur = meta[idx];
   if (!cur) {
-    return new Set();
+    return { subjectStems: new Set(), tailStems: new Set() };
   }
   const prev = meta[idx - 1];
   const next = meta[idx + 1];
   const winStart = prev ? prev.match.index + prev.match[0].length : 0;
   const after = cur.match.index + cur.match[0].length;
-  const winEnd = rightTailEnd(clauseText, after, next ? next.match.index : clauseText.length);
+  const nextIdx = next ? next.match.index : clauseText.length;
+  const winEnd = rightTailEnd(clauseText, after, nextIdx);
   const stems = new Set(clauseSubjectStemsOf(clauseText.slice(winStart, winEnd)));
   if (cur.qualifier !== undefined) {
     stems.delete(cur.qualifier);
-    return stems;
+    return { subjectStems: stems, tailStems: new Set() };
   }
   if (
     prev?.qualifier !== undefined &&
@@ -246,7 +277,11 @@ function buildMatchStems(
   if (next?.qualifier !== undefined && !isDateJoiner(clauseText.slice(after, next.match.index))) {
     stems.add(next.qualifier);
   }
-  return stems;
+  const allowScopeTail = next === undefined || next.qualifier !== undefined;
+  return {
+    subjectStems: stems,
+    tailStems: allowScopeTail ? extractScopeTailStems(clauseText, winEnd, nextIdx) : new Set(),
+  };
 }
 
 export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccurrence> {
@@ -268,7 +303,7 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
     const digits = `${cur.sign === '-' ? '-' : ''}${(cur.match[1] ?? '').replaceAll(',', '')}`;
     const attached = (cur.match[2] ?? '').toLowerCase();
     const attachedUnit = cur.qualifier ? undefined : unitAliases[attached];
-    const subjectStems = buildMatchStems(clauseText, meta, idx);
+    const { subjectStems, tailStems } = buildMatchStems(clauseText, meta, idx);
     const aliasPairs: Array<string> = [];
     const nounPairs: Array<string> = [];
     if (attachedUnit) {
@@ -295,6 +330,7 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
       aliasPairs,
       nounPairs,
       subjectStems,
+      tailStems,
     };
   });
 }

@@ -29,8 +29,13 @@ const unitScaleAliases = new Set(['k', 'm', 'b']);
 const unitConnectors = wordSet(
   'the a an of more less plus or and approx approximately about around',
 );
-const clauseBoundaryWords = wordSet(
-  'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
+const scopePrepWords = wordSet('in on at for across during within under over from');
+const hardBoundaryWords = wordSet(
+  'by with to via using through after before without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
+);
+const clauseBoundaryWords = new Set([...scopePrepWords, ...hardBoundaryWords]);
+const rightTailVerbs = wordSet(
+  'cutting reducing lowering dropping decreasing shrinking minimizing eliminating slashing halving increasing raising growing boosting expanding maximizing doubling tripling achieving saving improving optimizing delivering maintaining causing preventing avoiding removing fixing',
 );
 const subjectExclusions = new Set([
   ...Object.keys(unitAliases),
@@ -54,6 +59,11 @@ const isShortQualifierToken = (raw: string, low: string): boolean =>
 
 export const isQualifierStem = (tok: string): boolean =>
   /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok);
+
+export const isShortOrPeriodQualifier = (tok: string): boolean =>
+  isQualifierStem(tok) ||
+  (tok.length === 2 && /^[\p{L}]{2}$/u.test(tok)) ||
+  (/^\p{L}/u.test(tok) && /\d/u.test(tok));
 
 const isQualifierNumMatch = (match: RegExpExecArray, sign: string): boolean =>
   sign === '' &&
@@ -144,6 +154,7 @@ export type ChatOccurrence = {
   readonly aliasPairs: ReadonlyArray<string>;
   readonly nounPairs: ReadonlyArray<string>;
   readonly subjectStems: ReadonlySet<string>;
+  readonly tailStems: ReadonlySet<string>;
 };
 
 function tailUnitsOf(
@@ -178,11 +189,33 @@ function tailUnitsOf(
 
 function rightTailEnd(clauseText: string, afterIdx: number, nextIdx: number): number {
   for (const m of clauseText.slice(afterIdx, nextIdx).matchAll(/[a-zA-Z]{2,}/gu)) {
-    if (clauseBoundaryWords.has(m[0].toLowerCase())) {
+    const lower = m[0].toLowerCase();
+    if (clauseBoundaryWords.has(lower) || rightTailVerbs.has(lower)) {
       return afterIdx + m.index;
     }
   }
   return nextIdx;
+}
+
+function extractChatScopeTailStems(
+  clauseText: string,
+  coreEnd: number,
+  nextIdx: number,
+): ReadonlySet<string> {
+  if (coreEnd >= nextIdx) {
+    return new Set();
+  }
+  const rest = clauseText.slice(coreEnd, nextIdx);
+  const words = [...rest.matchAll(/[a-zA-Z]{2,}/gu)];
+  const first = words[0];
+  if (!first || !scopePrepWords.has(first[0].toLowerCase())) {
+    return new Set();
+  }
+  const stop = words.find((w) => {
+    const lower = w[0].toLowerCase();
+    return hardBoundaryWords.has(lower) || rightTailVerbs.has(lower);
+  });
+  return subjectStemsOf(stop ? rest.slice(0, stop.index) : rest);
 }
 
 const isDateJoiner = (between: string): boolean => /^\s*[-/]\s*$/u.test(between);
@@ -198,20 +231,21 @@ function buildChatMatchStems(
   clauseText: string,
   meta: ReadonlyArray<MatchMeta>,
   idx: number,
-): Set<string> {
+): { readonly subjectStems: ReadonlySet<string>; readonly tailStems: ReadonlySet<string> } {
   const cur = meta[idx];
   if (!cur) {
-    return new Set();
+    return { subjectStems: new Set(), tailStems: new Set() };
   }
   const prev = meta[idx - 1];
   const next = meta[idx + 1];
   const winStart = prev ? prev.match.index + prev.match[0].length : 0;
   const after = cur.match.index + cur.match[0].length;
-  const winEnd = rightTailEnd(clauseText, after, next ? next.match.index : clauseText.length);
+  const nextIdx = next ? next.match.index : clauseText.length;
+  const winEnd = rightTailEnd(clauseText, after, nextIdx);
   const stems = new Set(subjectStemsOf(clauseText.slice(winStart, winEnd)));
   if (cur.qualifier !== undefined) {
     stems.delete(cur.qualifier);
-    return stems;
+    return { subjectStems: stems, tailStems: new Set() };
   }
   if (
     prev?.qualifier !== undefined &&
@@ -222,7 +256,11 @@ function buildChatMatchStems(
   if (next?.qualifier !== undefined && !isDateJoiner(clauseText.slice(after, next.match.index))) {
     stems.add(next.qualifier);
   }
-  return stems;
+  const allowScopeTail = next === undefined || next.qualifier !== undefined;
+  return {
+    subjectStems: stems,
+    tailStems: allowScopeTail ? extractChatScopeTailStems(clauseText, winEnd, nextIdx) : new Set(),
+  };
 }
 
 export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> {
@@ -244,7 +282,7 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
     const digits = `${cur.sign === '-' ? '-' : ''}${(cur.match[1] ?? '').replaceAll(',', '')}`;
     const attached = (cur.match[2] ?? '').toLowerCase();
     const attachedUnit = cur.qualifier ? undefined : unitAliases[attached];
-    const subjectStems = buildChatMatchStems(clauseText, meta, idx);
+    const { subjectStems, tailStems } = buildChatMatchStems(clauseText, meta, idx);
     const aliasPairs: Array<string> = [];
     const nounPairs: Array<string> = [];
     if (attachedUnit) {
@@ -271,6 +309,7 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       aliasPairs,
       nounPairs,
       subjectStems,
+      tailStems,
     };
   });
 }

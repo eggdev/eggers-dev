@@ -260,8 +260,12 @@ const subordClauseWithSubjectRe =
 const subordLeadRe =
   /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
 const anaphoricRefRe = /\b(?:them|those|these|that|it|there)\b/iu;
-const anaphoricStartTheirRe =
-  /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|while|whilst|whereas|if|when|whenever)\s+their\b/iu;
+const anaphoricStartTheirRe = new RegExp(
+  `^(?:${subordLeadRe.source.slice(1)}|despite|regardless\\s+of|irrespective\\s+of)\\s+(?:their|they)\\b`,
+  'iu',
+);
+const careerTopicSubjectLeadRe =
+  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?:new|old|full|part|daily|weekly|long|short|local|big|large|small|tech|software|product|private|public|remote|hybrid)\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract(?:ing|or)|staffing|recruiting|management|weekend|travel(?:ing)?|commut(?:e|ing)|crunch|burnout|on-?call)/iu;
 const pastEmployerFrameRe =
   /^(?:because\s+of|since|after)\s+(?:my|our)\s+last\s+(?:startup|company|employer|firm|agency|enterprise|role|job)$/iu;
 const topicSubjectLeadRe =
@@ -271,18 +275,16 @@ const intransitiveNotInterestedRe =
 const hasFrameNegation = (trimmed: string, anaphoric: boolean): boolean =>
   negationCueRe.test(trimmed) &&
   !(anaphoric && (negatedNegVerbRe.test(trimmed) || cleftDoubleNegRe.test(trimmed)));
-
 const isTopicIntroFrame = (trimmed: string): boolean =>
   topicSwitchIntroRe.test(trimmed) ||
   (topicSubjectLeadRe.test(trimmed) && !pastEmployerFrameRe.test(trimmed));
-
 function isFrameClause(seg: string): boolean {
   const trimmed = seg.trim();
   const words = trimmed.split(/\s+/u).filter(Boolean);
   const anaphoric =
-    subordLeadRe.test(trimmed) &&
-    (anaphoricRefRe.test(trimmed) || anaphoricStartTheirRe.test(trimmed)) &&
-    !frameTopicRe.test(trimmed);
+    ((subordLeadRe.test(trimmed) && anaphoricRefRe.test(trimmed)) ||
+      anaphoricStartTheirRe.test(trimmed)) &&
+    !careerTopicSubjectLeadRe.test(trimmed);
   if (
     words.length === 0 ||
     words.length > 14 ||

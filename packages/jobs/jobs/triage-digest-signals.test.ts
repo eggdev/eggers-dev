@@ -24,7 +24,7 @@ import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
 import { Database } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 const org = testActor.organizationId;
 let stamp = 0;
@@ -43,10 +43,11 @@ const jobs = [pullBoards, readCatalog, rateJobs, rateNewJobs, checkModel];
 const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
 test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, and promotes ATS & HN near-misses cleanly', async () => {
-  const at = new Date(Date.UTC(2026, 11, 17, 12, 0, 0));
   const digest = await Effect.runPromise(
     Effect.gen(function* () {
       const db = yield* Database;
+      const nowMs = yield* Clock.currentTimeMillis;
+      const at = new Date(nowMs);
       yield* saveScreenedAndRefreshDigest(
         db,
         org,
@@ -119,7 +120,7 @@ test('triage digest tracks clean vs spam counts, excludes injections/bad URLs, a
           company: 'Signal Labs',
           title: 'Backend Engineer',
           url: 'https://news.ycombinator.com/item?id=1001',
-          screenedAt: new Date(Date.UTC(2026, 11, 17, 12, 0, 5)),
+          screenedAt: new Date(nowMs + 5000),
         }),
       ]);
       yield* act(addJobServer, {

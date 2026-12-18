@@ -2,6 +2,7 @@ import {
   clauseNumberOccurrencesOf,
   clauseSubjectStemsOf,
   isQualifierStem,
+  isShortOrPeriodQualifier,
   stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
@@ -107,11 +108,12 @@ function expandQualified(res: StemSet, carry: StemSet, sent: StemSet, prev: Stem
   return res;
 }
 
-function mergeNonQualifiers(resolved: StemSet, base: StemSet): StemSet {
-  if (resolved.size === 0 || ![...resolved].every(isQualifierStem)) {
+function mergeNonQualifiers(resolved: StemSet, base: StemSet, fallback?: StemSet): StemSet {
+  if (resolved.size === 0 || ![...resolved].every(isShortOrPeriodQualifier)) {
     return resolved;
   }
-  const nouns = [...base].filter((s) => !isQualifierStem(s));
+  const srcBase = [...base].some((s) => !isShortOrPeriodQualifier(s)) ? base : (fallback ?? base);
+  const nouns = [...srcBase].filter((s) => !isShortOrPeriodQualifier(s));
   return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
 }
 
@@ -156,8 +158,70 @@ function resolveOccStems(params: {
   if (yearCarry.size > 0 && /^[,:]$/u.test(part.sep) && ![...resolved].some(isQualifierStem)) {
     resolved = new Set([...resolved, ...yearCarry]);
   }
-  const merged = mergeNonQualifiers(resolved, carry.size > 0 ? carry : sentenceSubjects);
+  const merged = mergeNonQualifiers(
+    resolved,
+    carry.size > 0 ? carry : sentenceSubjects,
+    prevSentenceSubjects,
+  );
   return expandQualified(merged, carry, sentenceSubjects, prevSentenceSubjects);
+}
+
+function unionStems(a: StemSet, b: StemSet): StemSet {
+  if (b.size === 0) {
+    return a;
+  }
+  return a.size === 0 ? b : new Set([...a, ...b]);
+}
+
+function trailingModifierStems(
+  part: ParsedClause,
+  nextNonEmpty: ParsedClause | undefined,
+  qualOnly: boolean,
+): StemSet {
+  if ((part.occs.length > 0 && !qualOnly) || metricActionVerbRe.test(part.clause)) {
+    return new Set();
+  }
+  const parenSep = /[([]/u.test(part.sep);
+  const commaOrDashSep =
+    /^(?:,|–|—|-|--)$/u.test(part.sep) &&
+    (frontedPrepClauseRe.test(part.clause) || qualOnly) &&
+    (!nextNonEmpty || !/^[,:]$/u.test(nextNonEmpty.sep));
+  if (!parenSep && !commaOrDashSep) {
+    return new Set();
+  }
+  if (!qualOnly) {
+    return part.stems;
+  }
+  return new Set([
+    ...part.stems,
+    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
+  ]);
+}
+
+function applyTrailingTail(
+  parsed: ReadonlyArray<ParsedClause>,
+  idx: number,
+  prevHadOccs: boolean,
+  out: Array<NumberOccurrence>,
+): { readonly qualOnly: boolean; readonly absorbed: boolean } {
+  const part = parsed[idx];
+  const qualOnly =
+    part !== undefined &&
+    part.occs.length > 0 &&
+    part.occs.every((occ) => occ.qualifier !== undefined);
+  if (!part || !prevHadOccs || out.length === 0) {
+    return { qualOnly, absorbed: false };
+  }
+  const nextNonEmpty = parsed
+    .slice(idx + 1)
+    .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
+  const extra = trailingModifierStems(part, nextNonEmpty, qualOnly);
+  const last = extra.size > 0 ? out.at(-1) : undefined;
+  if (!last) {
+    return { qualOnly, absorbed: false };
+  }
+  out[out.length - 1] = { ...last, tailStems: unionStems(last.tailStems, extra) };
+  return { qualOnly, absorbed: true };
 }
 
 function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
@@ -174,16 +238,20 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
   let carryIsPrep = false;
   let yearCarry = new Set<string>();
   let sentenceSubjects: StemSet = new Set();
+  let prevHadOccs = false;
   const out: Array<NumberOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
+    const { qualOnly, absorbed } = applyTrailingTail(parsed, i, prevHadOccs, out);
     if (part.occs.length === 0) {
-      carry = new Set([...carry, ...part.stems]);
-      carryIsPrep ||=
-        frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
-      sentenceSubjects = part.stems.size > 0 ? carry : sentenceSubjects;
+      prevHadOccs = false;
+      if (!absorbed) {
+        carry = new Set([...carry, ...part.stems]);
+        carryIsPrep ||=
+          frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
+        sentenceSubjects = part.stems.size > 0 ? carry : sentenceSubjects;
+      }
       continue;
     }
-    const qualOnly = part.occs.every((o) => o.qualifier !== undefined);
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveOccStems({
@@ -198,18 +266,19 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
         sentenceSubjects,
         prevSentenceSubjects,
       });
-      if (occ.qualifier !== undefined) {
-        sentenceSubjects = new Set([...resolved, occ.qualifier]);
-        if (qualOnly) {
-          yearCarry.add(occ.qualifier);
+      if (!absorbed) {
+        if (occ.qualifier !== undefined) {
+          sentenceSubjects = new Set([...resolved, occ.qualifier]);
+          yearCarry = qualOnly ? new Set([...yearCarry, occ.qualifier]) : yearCarry;
+        } else if (resolved.size > 0) {
+          sentenceSubjects = resolved;
+          carry = new Set();
+          carryIsPrep = false;
         }
-      } else if (resolved.size > 0) {
-        sentenceSubjects = resolved;
-        carry = new Set();
-        carryIsPrep = false;
       }
       out.push(resolved === occ.subjectStems ? occ : { ...occ, subjectStems: resolved });
     }
+    prevHadOccs = !absorbed;
     if (!qualOnly) {
       carry = new Set();
       carryIsPrep = false;
@@ -229,6 +298,32 @@ function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
       prev = result.nextPrev;
       return result.occs;
     });
+}
+
+type StemScan = {
+  readonly failed: boolean;
+  readonly shared: boolean;
+  readonly unbacked: boolean;
+};
+
+function scanCandStems(
+  stems: StemSet,
+  srcAll: StemSet,
+  allSrc: StemSet,
+  strict: boolean,
+): StemScan {
+  let shared = false;
+  let unbacked = false;
+  for (const item of stems) {
+    if (srcAll.has(item)) {
+      shared = true;
+    } else if (strict || allSrc.has(item)) {
+      return { failed: true, shared: false, unbacked: false };
+    } else {
+      unbacked = true;
+    }
+  }
+  return { failed: false, shared, unbacked };
 }
 
 function matchesSourceOccurrence(
@@ -251,26 +346,24 @@ function matchesSourceOccurrence(
   ) {
     return false;
   }
-  if (cand.subjectStems.size === 0) {
-    return src.subjectStems.size === 0;
+  const candAll = unionStems(cand.subjectStems, cand.tailStems);
+  const srcAll = unionStems(src.subjectStems, src.tailStems);
+  if (candAll.size === 0) {
+    return srcAll.size === 0;
   }
-  if (src.subjectStems.size === 0) {
-    return !strictSubjects && ![...cand.subjectStems].some((item) => allSrc.has(item));
+  if (srcAll.size === 0) {
+    return (
+      !strictSubjects && cand.tailStems.size === 0 && ![...candAll].some((item) => allSrc.has(item))
+    );
   }
-  let hasShared = false;
-  let hasUnbacked = false;
-  for (const item of cand.subjectStems) {
-    if (src.subjectStems.has(item)) {
-      hasShared = true;
-    } else if (strictSubjects || allSrc.has(item)) {
-      return false;
-    } else {
-      hasUnbacked = true;
-    }
+  const core = scanCandStems(cand.subjectStems, srcAll, allSrc, strictSubjects);
+  const tail = core.failed ? core : scanCandStems(cand.tailStems, srcAll, allSrc, false);
+  if (tail.failed) {
+    return false;
   }
-  return (
-    hasShared && (!hasUnbacked || [...src.subjectStems].every((s) => cand.subjectStems.has(s)))
-  );
+  const hasShared = core.shared || tail.shared;
+  const hasUnbacked = core.unbacked || tail.unbacked;
+  return hasShared && (!hasUnbacked || [...srcAll].every((s) => candAll.has(s)));
 }
 
 /** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */
@@ -282,7 +375,7 @@ export function hasNumberUnitMismatch(
   const sourceOccs = sources.flatMap(numberOccurrencesOf);
   const allSrc = new Set([
     ...sources.flatMap((src) => [...clauseSubjectStemsOf(src)]),
-    ...sourceOccs.flatMap((src) => [...src.subjectStems]),
+    ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
   return numberOccurrencesOf(text).some(
     (cand) => !sourceOccs.some((src) => matchesSourceOccurrence(cand, src, allSrc, strictSubjects)),

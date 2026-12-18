@@ -252,6 +252,43 @@ test('signed metrics reject sign flips across units, problem statements, and pre
       'In 2024, margin was 12% and in 2025, margin was -12%.',
       'In 2024, margin was -12% and in 2025, margin was 12%.',
     ],
+    [
+      'The margin was 12% in the US. The margin was -12% in the UK.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was 12% (in the US). The margin was -12% (in the UK).',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was 12% (US). The margin was -12% (UK).',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was 12%, in the US. The margin was -12%, in the UK.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was 12% — in the US. The margin was -12% — in the UK.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was 12%, in 2024. The margin was -12%, in 2025.',
+      '2024 margin was -12% and 2025 margin was 12%.',
+    ],
+    ['The margin was 12% in the US.', 'The margin was -12% in the US. In the UK, it was 12%.'],
+    [
+      'The margin was 12bps in the US. The margin was -12bps in the UK.',
+      'US margin was -12bps and UK margin was 12bps.',
+    ],
+    [
+      'The margin was 12% in Q1. The margin was -12% in Q2.',
+      'Q1 margin was -12% and Q2 margin was 12%.',
+    ],
+    [
+      'US margin was 12% and UK margin was -12%.',
+      'The margin was -12% in the US and 12% in the UK.',
+    ],
     ['1H margin was 12% and 2H margin was -12%.', '1H margin was -12% and 2H margin was 12%.'],
     ['Q1 margin was 12% and Q2 margin was -12%.', 'Q1 margin was -12% and Q2 margin was 12%.'],
     ['Pipeline latency was 2h and p99 was 1h.', 'Pipeline latency was 1h and p99 was 2h.'],
@@ -282,6 +319,43 @@ test('signed metrics reject sign flips across units, problem statements, and pre
       'In 2024, margin was -12% and in 2025, margin was 12%.',
       'Margin was -12% in 2024 and 12% in 2025.',
     ],
+    [
+      'The margin was -12% in the US. The margin was 12% in the UK.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was -12% (in the US). The margin was 12% (in the UK).',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was -12% (US). The margin was 12% (UK).',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was -12%, in the US. The margin was 12%, in the UK.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was -12% — in the US. The margin was 12% — in the UK.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'The margin was -12%, in 2024. The margin was 12%, in 2025.',
+      '2024 margin was -12% and 2025 margin was 12%.',
+    ],
+    ['The margin was 12% in the UK.', 'The margin was -12% in the US. In the UK, it was 12%.'],
+    [
+      'The margin was -12bps in the US. The margin was 12bps in the UK.',
+      'US margin was -12bps and UK margin was 12bps.',
+    ],
+    [
+      'The margin was -12% in Q1. The margin was 12% in Q2.',
+      'Q1 margin was -12% and Q2 margin was 12%.',
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was -12% in the US and 12% in the UK.',
+    ],
     ['1H margin was -12% and 2H margin was 12%.', '1H margin was -12% and 2H margin was 12%.'],
     ['Q1 margin was -12% and Q2 margin was 12%.', 'Q1 margin was -12% and Q2 margin was 12%.'],
     ['Pipeline latency was 1h and p99 was 2h.', 'Pipeline latency was 1h and p99 was 2h.'],
@@ -294,4 +368,11 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(true);
     expect(checkPrep(cand, src)).toBe(true);
   }
+  expect(
+    hasNumberUnitMismatch(
+      'Cut tail p99 latency to 28 ms across 4 regions (at Acme Cloud).',
+      ['Cut tail p99 latency from 120 ms to 28 ms across 4 regions.'],
+      false,
+    ),
+  ).toBe(false);
 });

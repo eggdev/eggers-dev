@@ -118,6 +118,26 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       '2024 margin? The margin was 12bps. 2025 margin? The margin was -12bps.',
       allFields('2024 margin? The margin was 12bps. 2025 margin? The margin was -12bps.'),
     ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was 12% in the US. The margin was -12% in the UK.',
+      allFields('The margin was 12% in the US. The margin was -12% in the UK.'),
+    ],
+    [
+      'US margin was -12bps and UK margin was 12bps.',
+      'The margin was 12bps in the US. The margin was -12bps in the UK.',
+      allFields('The margin was 12bps in the US. The margin was -12bps in the UK.'),
+    ],
+    [
+      'Q1 margin was -12% and Q2 margin was 12%.',
+      'The margin was 12% in Q1. The margin was -12% in Q2.',
+      allFields('The margin was 12% in Q1. The margin was -12% in Q2.'),
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was 12% (in the US). The margin was -12% (in the UK).',
+      allFields('The margin was 12% (in the US). The margin was -12% (in the UK).'),
+    ],
     ...(
       [
         'even when my friends like them',
@@ -125,10 +145,16 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
         'even while my friends like them',
         'even after my friends like them',
         'even when my friends work there',
+        'even when my friends work there on weekends',
+        'even when my friends commute there',
+        'even when my friends travel there',
+        'even if they offer remote work',
         'even as my friends work there',
         'even when my team works there',
         'even when my friends hold roles there',
         'even if their jobs pay well',
+        'because their teams move slowly',
+        'despite their remote policy',
       ] as const
     ).map(
       (clause) =>
@@ -155,6 +181,36 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       'I prefer public companies. While my new job pays well, I avoid it.',
       'I prefer public companies.',
       { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies. Since daily commuting takes forever, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies. Even when tech startups recruit them, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was -12% in the US. The margin was 12% in the UK.',
+      allFields('The margin was -12% in the US. The margin was 12% in the UK.'),
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'The margin was -12% (in the US). The margin was 12% (in the UK).',
+      allFields('The margin was -12% (in the US). The margin was 12% (in the UK).'),
+    ],
+    [
+      'US margin was -12bps and UK margin was 12bps.',
+      'The margin was -12bps in the US. The margin was 12bps in the UK.',
+      allFields('The margin was -12bps in the US. The margin was 12bps in the UK.'),
+    ],
+    [
+      'Q1 margin was -12% and Q2 margin was 12%.',
+      'The margin was -12% in Q1. The margin was 12% in Q2.',
+      allFields('The margin was -12% in Q1. The margin was 12% in Q2.'),
     ],
     [
       'Gross margin was -12% and net margin was 12%.',
