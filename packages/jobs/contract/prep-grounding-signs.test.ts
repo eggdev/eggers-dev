@@ -161,8 +161,25 @@ test('signed metrics reject sign flips across units, problem statements, and pre
       'It was 12% for gross margin. It was -12% for net margin.',
       'Gross margin was -12% and net margin was 12%.',
     ],
+    [
+      'Gross margin? The margin was 12%. Net margin? The margin was -12%.',
+      'Gross margin was -12% and net margin was 12%.',
+    ],
+    [
+      'Gross margin? The margin was 12bps. Net margin? The margin was -12bps.',
+      'Gross margin was -12bps and net margin was 12bps.',
+    ],
   ];
   for (const [cand, src] of mismatchUnits) {
+    expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
+    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
+    expect(checkPrep(cand, src)).toBe(false);
+  }
+  for (const [cand, src] of [
+    ['It was 12%.', 'Gross margin was -12% and net margin was 12%.'],
+    ['It was 12bps.', 'Gross margin was -12bps and net margin was 12bps.'],
+  ] as const) {
+    expect(hasNumberUnitMismatch(cand, [src], false)).toBe(true);
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
     expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
     expect(checkPrep(cand, src)).toBe(false);
@@ -189,7 +206,15 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ],
     [
       'Gross margin? Well, it was -12%. Net margin? Well, it was 12%.',
-      'Well, gross margin was -12% and net margin was 12%.',
+      'Gross margin was -12% and net margin was 12%.',
+    ],
+    [
+      'Gross margin? The margin was -12%. Net margin? The margin was 12%.',
+      'Gross margin was -12% and net margin was 12%.',
+    ],
+    [
+      'Gross margin? The margin was -12bps. Net margin? The margin was 12bps.',
+      'Gross margin was -12bps and net margin was 12bps.',
     ],
     [
       'It was -12% for gross margin. It was 12% for net margin.',

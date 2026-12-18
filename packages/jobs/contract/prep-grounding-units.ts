@@ -7,7 +7,7 @@ import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies
 
 const wordSet = (words: string) => new Set(words.split(' '));
 const functionWords = wordSet(
-  'about across after all also and are because been before being between both but can could did during each for from had has have how into its onto our since some such than that the their them then there they through use used using very via was were what when where which while will with would you your',
+  'about across actually after all also and are as basically because been before being between both but can could did during each for frankly from had has have honestly how into its okay onto our since some such sure than that the their them then there they through use used using very via was were well what when where which while will with would yes you your',
 );
 const metricRelRe =
   /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
@@ -43,19 +43,16 @@ const unarySignRe =
   /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
 const rangeLeftRe =
   /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
+const isRangeSep = (raw: string, head: string, seg: string) =>
+  (raw === '-' || raw === '+') &&
+  /\s/u.test(seg.slice(seg.indexOf(raw) + 1)) &&
+  rangeLeftRe.test(head);
 const signOf = (text: string, at: number): readonly ['' | '-' | '+', string] => {
   const before = text.slice(0, at);
   const hit = unarySignRe.exec(before);
-  if (!hit) {
-    return ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()];
-  }
-  const raw = hit[1] ?? hit[2] ?? hit[3] ?? '';
-  const head = before.slice(0, hit.index).trimEnd();
-  if (
-    (raw === '-' || raw === '+') &&
-    /\s/u.test(hit[0].slice(hit[0].indexOf(raw) + 1)) &&
-    rangeLeftRe.test(head)
-  ) {
+  const raw = hit ? (hit[1] ?? hit[2] ?? hit[3] ?? '') : '';
+  const head = hit ? before.slice(0, hit.index).trimEnd() : '';
+  if (!hit || isRangeSep(raw, head, hit[0])) {
     return ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()];
   }
   return [raw === '+' ? '+' : '-', head];
@@ -78,9 +75,9 @@ export const namesUnconfirmed = (
     (m) => !confirmed.has(m.key),
   );
 const stemRules: ReadonlyArray<readonly [number, string, string]> =
-  '6:ing: 6:ers: 6:er: 5:ed: 5:ies:y 5:es: 4:s:'.split(' ').map((entry) => {
-    const [minStr, suf, rep = ''] = entry.split(':');
-    return [Number(minStr), suf ?? '', rep] as const;
+  '6:ing: 6:ers: 6:er: 5:ed: 5:ies:y 5:es: 4:s:'.split(' ').map((e) => {
+    const [m, s, r = ''] = e.split(':');
+    return [Number(m), s ?? '', r] as const;
   });
 function stem(word: string): string {
   const low = word.toLowerCase();
@@ -276,6 +273,14 @@ function delimModeFor(part: ParsedClause, parsed: ReadonlyArray<ParsedClause>, i
     : (findFrontedClause(parsed, idx + 1, isInitial || isStart)?.stems ?? new Set());
   return { preferPrev, nextStems };
 }
+function expandQualified(res: StemSet, carry: StemSet, sent: StemSet, prev: StemSet): StemSet {
+  const isStrictSub = (sub: StemSet, sup: StemSet) =>
+    sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
+  if (isStrictSub(res, carry)) {
+    return carry;
+  }
+  return carry.size === 0 && sent.size === 0 && isStrictSub(res, prev) ? prev : res;
+}
 function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
   const rawParts = sentence.split(numberClauseSplitRe);
   const parsed: Array<ParsedClause> = rawParts
@@ -291,12 +296,8 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
   const out: Array<NumberOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
     if (part.occs.length === 0) {
-      for (const s of part.stems) {
-        carry.add(s);
-      }
-      if (part.stems.size > 0) {
-        sentenceSubjects = carry;
-      }
+      carry = new Set([...carry, ...part.stems]);
+      sentenceSubjects = part.stems.size > 0 ? carry : sentenceSubjects;
       continue;
     }
     const joinCarry =
@@ -318,6 +319,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
           : [intra, nextStems, clauseFallback, carry, sentenceSubjects, prevSentenceSubjects];
         resolved = order.find((s) => s && s.size > 0) ?? prevSentenceSubjects;
       }
+      resolved = expandQualified(resolved, carry, sentenceSubjects, prevSentenceSubjects);
       if (resolved.size > 0) {
         sentenceSubjects = resolved;
         carry = new Set();
@@ -331,14 +333,14 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
 }
 
 function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
-  const out: Array<NumberOccurrence> = [];
   let prev: StemSet = new Set();
-  for (const sentence of stripListBullets(text).split(sentenceSplitRe)) {
-    const result = sentenceNumberOccurrencesOf(sentence, prev);
-    out.push(...result.occs);
-    prev = result.nextPrev;
-  }
-  return out;
+  return stripListBullets(text)
+    .split(sentenceSplitRe)
+    .flatMap((sentence) => {
+      const result = sentenceNumberOccurrencesOf(sentence, prev);
+      prev = result.nextPrev;
+      return result.occs;
+    });
 }
 
 function matchesSourceOccurrence(
@@ -362,7 +364,7 @@ function matchesSourceOccurrence(
     return false;
   }
   if (cand.subjectStems.size === 0) {
-    return !strictSubjects || src.subjectStems.size === 0;
+    return src.subjectStems.size === 0;
   }
   if (src.subjectStems.size === 0) {
     return !strictSubjects && ![...cand.subjectStems].some((item) => allSrc.has(item));

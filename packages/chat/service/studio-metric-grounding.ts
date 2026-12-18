@@ -205,6 +205,9 @@ function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> 
   return out;
 }
 
+const isStrictSubsetOf = (sub: ReadonlySet<string>, sup: ReadonlySet<string>): boolean =>
+  sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
+
 function numberOccurrencesOf(text: string): ReadonlyArray<ChatOccurrence> {
   const out: Array<ChatOccurrence> = [];
   let prevSentenceSubjects: ReadonlySet<string> = new Set();
@@ -225,7 +228,7 @@ function numberOccurrencesOf(text: string): ReadonlyArray<ChatOccurrence> {
       const clauseFallback = occs.length === 1 ? subjectStemsOf(clause) : undefined;
       for (const [idx, occ] of occs.entries()) {
         const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
-        const resolved =
+        let resolved =
           [
             occ.subjectStems,
             carry,
@@ -234,6 +237,15 @@ function numberOccurrencesOf(text: string): ReadonlyArray<ChatOccurrence> {
             sentenceSubjects,
             prevSentenceSubjects,
           ].find((s) => s && s.size > 0) ?? prevSentenceSubjects;
+        if (isStrictSubsetOf(resolved, carry)) {
+          resolved = carry;
+        } else if (
+          carry.size === 0 &&
+          sentenceSubjects.size === 0 &&
+          isStrictSubsetOf(resolved, prevSentenceSubjects)
+        ) {
+          resolved = prevSentenceSubjects;
+        }
         if (resolved.size > 0) {
           sentenceSubjects = resolved;
           carry = new Set();

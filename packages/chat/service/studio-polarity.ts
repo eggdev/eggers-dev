@@ -3,10 +3,9 @@
  * studio interview grounding across turns and preference reversals.
  */
 
-export const chatStopwords = new Set(
-  'a an and are as at be been but by can could did do does for from had has have he her his how in into is it its like looking may me might my of on or our per prefer she should that the their them these they this those to want was we were will with would you your'.split(
-    ' ',
-  ),
+const wordSet = (words: string) => new Set(words.split(' '));
+export const chatStopwords = wordSet(
+  'a actually an and are as at basically be been but by can could did do does for frankly from had has have he her his honestly how in into is it its like looking may me might my of ok okay on or our per prefer she should sure that the their them these they this those to want was we were well will with would yes you your',
 );
 
 const chatStemRules: ReadonlyArray<readonly [number, string, string]> =
@@ -22,10 +21,10 @@ export function stemChatWord(word: string): string {
 }
 
 const hardSplitNoCommaRe =
-  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
 
 const listTailBreakRe =
-  /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when))\b(?!-)/iu;
+  /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when|whenever|while|whilst|where|wherever|as|after|before|since))\b(?!-)/iu;
 
 const clauseBreakStartRe =
   /^(?:not|no|never|neither|nor|without|except|rather|instead|i|we|my|our|it|that|this|they|there|actually|only|still|also|want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|oppose\w*|don['’]t|do\s+not)\b/iu;
@@ -192,34 +191,21 @@ function hasTrailingNegation(before: string, after: string): boolean {
     return false;
   }
   const between = after.slice(0, hit.index);
-  if (subordinatorRe.test(between)) {
-    return false;
-  }
-  const words = between.trim().split(/\s+/u).filter(Boolean);
-  if (words.length > 8) {
+  if (subordinatorRe.test(between) || between.trim().split(/\s+/u).filter(Boolean).length > 8) {
     return false;
   }
   const tailBefore = before.split(/\b(?:and|or)\b/iu).at(-1) ?? before;
-  if (positivePrefVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between)) {
-    return false;
-  }
-  return true;
+  return !(positivePrefVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between));
 }
 
-function isNegatedInSegment(seg: string, start: number, end: number): boolean {
-  const before = seg.slice(0, start);
-  if (negationCueRe.test(before)) {
-    return true;
-  }
-  return hasTrailingNegation(before, seg.slice(end));
-}
+const isNegatedInSegment = (seg: string, start: number, end: number): boolean =>
+  negationCueRe.test(seg.slice(0, start)) ||
+  hasTrailingNegation(seg.slice(0, start), seg.slice(end));
 
 const negationCueGlobalRe = new RegExp(negationCueRe.source, 'giu');
 
-const reversalNonTopicWords = new Set(
-  'am now today anymore longer recently currently instead rather actually really totally completely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing days nowadays lately presently forward prefer preferred preferring want wanted wanting like liked love loved enjoy enjoyed interest interested care cared consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit match suit appeal work worked do did does done going used seem seems feel feels'.split(
-    ' ',
-  ),
+const reversalNonTopicWords = wordSet(
+  'am now today anymore longer recently currently instead rather actually really totally completely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing days nowadays lately presently forward prefer preferred preferring want wanted wanting like liked love loved enjoy enjoyed interest interested care cared consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit match suit appeal work worked do did does done going used seem seems feel feels',
 );
 
 const reversalAdverbRe = /^(?!early$|family$|daily$|weekly$|monthly$|yearly$)[a-z]{3,}ly$/u;
@@ -266,46 +252,54 @@ const frameLeadRe =
   /^(?:at|in|on|for|by|as|from|since|until|till|during|after|before|over|under|to|into|through|throughout|within|beyond|despite|across|between|around|near|past|per|upon|toward|towards|among|along|following|because\s+of|regardless\s+of|irrespective\s+of|out\s+of|up\s+to|as\s+of|as\s+far\s+as|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|tonight|tomorrow|yesterday|lately|recently|currently|nowadays|presently|effective|henceforth|hereafter|otherwise|instead|meanwhile|long[-\s]?term|short[-\s]?term|near[-\s]?term|day[-\s]?to[-\s]?day|going[-\s]?forward|given|based|compared|considered|provided|granted|starting|beginning|commencing|moving|going|looking|heading|stepping|shifting|turning|pivoting|speaking|talking|putting|stating|being|having|considering|assuming|judging|taking|keeping|seeing|knowing|realizing|reflecting|thinking|weighing|counting|barring|pending|facing|entering|leaving|coming|returning|continuing|proceeding)\b|^(?!early\b|family\b)[a-z]{3,}ly\b/iu;
 
 const subordFrameRe =
-  /^(?:(?:if|when|whenever|while|whilst|wherever|although|though|unless|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|my|our|it|things|times|life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking|the\s+(?:market|industry|economy|reorg|layoffs?|shift))\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
-const temporalFrameLeadRe =
-  /^(?:ever\s+since|since|after|before|during|until|till|when|while|whilst|although|though|unless|because\s+of|despite|following|given|regardless\s+of|irrespective\s+of)\b/iu;
+  /^(?:(?:if|when|whenever|while|whilst|wherever|although|though|unless|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|it|things|times|(?:(?:my|our)\s+)?(?:life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking)|the\s+(?:market|industry|economy|reorg|layoffs?|shift))\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
+const temporalGerundRe =
+  /^(?:ever\s+since|since|after|before|while|whilst|when|upon|by)\s+[a-z]{3,}ing\b/iu;
+const subordClauseWithSubjectRe =
+  /^(?:ever\s+since|since|after|before|when|whenever|while|whilst|wherever|although|though|unless|if|once|now\s+that|because)\s+(?:the|my|our|a|an|this|that|these|those)\s+[a-z'’-]+\s+[a-z'’-]+/iu;
 const subordLeadRe =
-  /^(?:even\s+(?:though|if)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
+  /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
 const anaphoricRefRe = /\b(?:them|those|these|that|it|there)\b/iu;
 const pastEmployerFrameRe =
   /^(?:because\s+of|since|after)\s+(?:my|our)\s+last\s+(?:startup|company|employer|firm|agency|enterprise|role|job)$/iu;
 const topicSubjectLeadRe =
-  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call)/iu;
+  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call|jobs?|roles?|positions?|teams?|offices?|schedules?|offers?|work\b)/iu;
 const intransitiveNotInterestedRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
+const hasFrameNegation = (trimmed: string, anaphoric: boolean): boolean =>
+  negationCueRe.test(trimmed) &&
+  !(anaphoric && (negatedNegVerbRe.test(trimmed) || cleftDoubleNegRe.test(trimmed)));
+
+const isTopicIntroFrame = (trimmed: string): boolean =>
+  topicSwitchIntroRe.test(trimmed) ||
+  (topicSubjectLeadRe.test(trimmed) && !pastEmployerFrameRe.test(trimmed));
+
 function isFrameClause(seg: string): boolean {
   const trimmed = seg.trim();
   const words = trimmed.split(/\s+/u).filter(Boolean);
-  const isTopicSubj = topicSubjectLeadRe.test(trimmed) && !pastEmployerFrameRe.test(trimmed);
-  const isAnaphoricSubord =
+  const anaphoric =
     subordLeadRe.test(trimmed) && anaphoricRefRe.test(trimmed) && !frameTopicRe.test(trimmed);
-  const hasUnboundPosPref = positivePrefVerbRe.test(trimmed) && !isAnaphoricSubord;
-  const hasRealNeg =
-    negationCueRe.test(trimmed) &&
-    !(isAnaphoricSubord && (negatedNegVerbRe.test(trimmed) || cleftDoubleNegRe.test(trimmed)));
   if (
     words.length === 0 ||
     words.length > 14 ||
-    topicSwitchIntroRe.test(trimmed) ||
-    isTopicSubj ||
-    hasUnboundPosPref ||
-    hasRealNeg
+    isTopicIntroFrame(trimmed) ||
+    (positivePrefVerbRe.test(trimmed) && !anaphoric) ||
+    hasFrameNegation(trimmed, anaphoric)
   ) {
     return false;
   }
-  if (subordFrameRe.test(trimmed) || isAnaphoricSubord) {
+  if (subordFrameRe.test(trimmed) || anaphoric) {
     return true;
   }
   if (finiteClauseVerbRe.test(trimmed)) {
     return false;
   }
   return (
-    temporalFrameLeadRe.test(trimmed) || (frameLeadRe.test(trimmed) && !frameTopicRe.test(trimmed))
+    pastEmployerFrameRe.test(trimmed) ||
+    temporalGerundRe.test(trimmed) ||
+    (frameLeadRe.test(trimmed) &&
+      !frameTopicRe.test(trimmed) &&
+      !subordClauseWithSubjectRe.test(trimmed))
   );
 }
 
