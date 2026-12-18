@@ -5,6 +5,7 @@ import {
   groundedInOwner,
   hasProperOrMarkedLeak,
 } from '@repo/chat/service/studio-interview';
+import { chatNumbersIn, hasChatMetricMismatch } from '@repo/chat/service/studio-metric-grounding';
 
 /**
  * Grounding checks for studio chat fact additions and corrections so model
@@ -17,20 +18,13 @@ const factTextOf = (text: string) => {
   return one !== '' && one.length <= bankLimits.fact ? one : undefined;
 };
 
-const unaryMinusRe =
-  /(?:^|[^\p{L}\p{N})%−–—-])(?:[-−][$€£¥]?|−\s+[$€£¥]?|[$€£¥][-−]|(?:negative|minus)\s+[$€£¥]?)$/iu;
-
-function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) => {
-    const num = match[0].replaceAll(',', '');
-    return unaryMinusRe.test(text.slice(0, match.index)) ? `-${num}` : num;
-  });
-}
-
 /** Whether each number of a fact stands in one of the texts that may back it. */
 export const backed = (fact: string, sources: ReadonlyArray<string>) => {
-  const known = new Set(sources.flatMap(numbersIn));
-  return numbersIn(fact).every((number) => known.has(number));
+  const known = new Set(sources.flatMap(chatNumbersIn));
+  return (
+    chatNumbersIn(fact).every((number) => known.has(number)) &&
+    !hasChatMetricMismatch(fact, sources)
+  );
 };
 
 function hasUntrustedStem(

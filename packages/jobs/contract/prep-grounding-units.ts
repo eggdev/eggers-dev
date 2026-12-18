@@ -6,17 +6,13 @@ import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies
  */
 
 const wordSet = (words: string) => new Set(words.split(' '));
-
 const functionWords = wordSet(
   'about across after all also and are because been before being between both but can could did during each for from had has have how into its onto our since some such than that the their them then there they through use used using very via was were what when where which while will with would you your',
 );
-
 const metricRelRe =
   /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
-
 const kvMap = (raw: string): Readonly<Record<string, string>> =>
   Object.fromEntries(raw.split(' ').map((pair) => pair.replaceAll('_', ' ').split('=')));
-
 const canonicalRels = kvMap(
   'down_to=to below=under less_than=under above=over more_than=over up_to=at-most at_most=at-most at_least=at-least',
 );
@@ -44,22 +40,35 @@ const clauseBoundaryWords = wordSet(
   'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
 );
 const unarySignRe =
-  /(?:^|[^\p{L}\p{N})%−–—-])(?:([-−+])[$€£¥]?|(−)\s+[$€£¥]?|[$€£¥]([-−+])|(negative|minus)\s+[$€£¥]?)$/iu;
-
+  /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
+const rangeLeftRe =
+  /\d(?:[.,]\d+)?(?:%|\s?(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x))?$/iu;
 const signOf = (text: string, at: number): readonly ['' | '-' | '+', string] => {
   const before = text.slice(0, at);
   const hit = unarySignRe.exec(before);
   if (!hit) {
     return ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()];
   }
-  const raw = hit[1] ?? hit[2] ?? hit[3] ?? hit[4] ?? '';
-  return [raw === '+' ? '+' : '-', before.slice(0, hit.index).trimEnd()];
+  const raw = hit[1] ?? hit[2] ?? hit[3] ?? '';
+  const head = before.slice(0, hit.index).trimEnd();
+  if (
+    (raw === '-' || raw === '+') &&
+    /\s/u.test(hit[0].slice(hit[0].indexOf(raw) + 1)) &&
+    rangeLeftRe.test(head)
+  ) {
+    return ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()];
+  }
+  return [raw === '+' ? '+' : '-', head];
 };
+const stripListBullets = (text: string): string =>
+  text.replaceAll(/\r?\n[ \t]*[-+*][ \t]+/gu, '\n');
 /** Every numeric token in `text`, stripped of thousands separators and preserving unary minus. */
-export const numbersIn = (text: string): ReadonlyArray<string> =>
-  [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map(
-    (m) => `${signOf(text, m.index)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
+export const numbersIn = (text: string): ReadonlyArray<string> => {
+  const clean = stripListBullets(text);
+  return [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map(
+    (m) => `${signOf(clean, m.index)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
   );
+};
 /** Whether `text` names a technology outside confirmed bank technologies and allowed missing list. */
 export const namesUnconfirmed = (
   text: string,
@@ -113,7 +122,7 @@ const metricActionVerbRe =
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 const numberClauseSplitRe =
-  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&+|]\s+|\s+\/\s+|(?:^|(?<=\s))-(?![\d$€£¥])\s*|\s*-(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
+  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&|]\s+|\s+\+\s+(?![\d$€£¥])|\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
@@ -189,12 +198,8 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
     const rel = canonicalRel(head.match(metricRelRe)?.[1] ?? '');
     const prev = matches[idx - 1];
     const winStart = prev ? prev.index + prev[0].length : 0;
-    const afterNumIdx = match.index + match[0].length;
-    const winEnd = rightTailEnd(
-      clauseText,
-      afterNumIdx,
-      matches[idx + 1]?.index ?? clauseText.length,
-    );
+    const after = match.index + match[0].length;
+    const winEnd = rightTailEnd(clauseText, after, matches[idx + 1]?.index ?? clauseText.length);
     const subjectStems = clauseSubjectStemsOf(clauseText.slice(winStart, winEnd));
     const aliasPairs: Array<string> = [];
     const nounPairs: Array<string> = [];
@@ -207,7 +212,7 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
     } else if (attached !== '') {
       continue;
     }
-    collectTailUnits(clauseText.slice(afterNumIdx), digits, aliasPairs, nounPairs);
+    collectTailUnits(clauseText.slice(after), digits, aliasPairs, nounPairs);
     occurrences.push({ digits, plus, rel, aliasPairs, nounPairs, subjectStems });
   }
   return occurrences;
@@ -228,7 +233,6 @@ const intraClauseAdvSepRe =
   /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
-
 function findFrontedClause(
   parsed: ReadonlyArray<ParsedClause>,
   start: number,
@@ -247,7 +251,6 @@ function findFrontedClause(
   }
   return undefined;
 }
-
 function isInitialDelim(sep: string, parsed: ReadonlyArray<ParsedClause>, idx: number): boolean {
   if (!/[([–—-]/u.test(sep)) {
     return false;
@@ -261,7 +264,6 @@ function isInitialDelim(sep: string, parsed: ReadonlyArray<ParsedClause>, idx: n
     metricActionVerbRe.test(findFrontedClause(parsed, idx + 1, true)?.clause ?? '')
   );
 }
-
 function delimModeFor(part: ParsedClause, parsed: ReadonlyArray<ParsedClause>, idx: number) {
   const next = parsed[idx + 1];
   const isInitial = isInitialDelim(part.sep, parsed, idx);
@@ -275,7 +277,6 @@ function delimModeFor(part: ParsedClause, parsed: ReadonlyArray<ParsedClause>, i
     : (findFrontedClause(parsed, idx + 1, isInitial || isStart)?.stems ?? new Set());
   return { preferPrev, nextStems };
 }
-
 function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
   const rawParts = sentence.split(numberClauseSplitRe);
   const parsed: Array<ParsedClause> = rawParts
@@ -332,7 +333,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
 function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
   const out: Array<NumberOccurrence> = [];
   let prev: StemSet = new Set();
-  for (const sentence of text.split(sentenceSplitRe)) {
+  for (const sentence of stripListBullets(text).split(sentenceSplitRe)) {
     const result = sentenceNumberOccurrencesOf(sentence, prev);
     out.push(...result.occs);
     prev = result.nextPrev;

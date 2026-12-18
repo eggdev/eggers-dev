@@ -51,6 +51,24 @@ const checkPrep = (cand: string, src: string) =>
 test('signed metrics reject sign flips across units, problem statements, and prep checks while sparing hyphens', () => {
   expect(numbersIn('Gross margin was -12% and −$5M.')).toEqual(['-12', '-5']);
   expect(numbersIn('Gross margin was − 12% and negative 3%.')).toEqual(['-12', '-3']);
+  expect(numbersIn('Gross margin was - 12% and fell from 20 to - 12%.')).toEqual([
+    '-12',
+    '20',
+    '-12',
+  ]);
+  for (const range of [
+    '$180k - $230k',
+    '€80K - €100K',
+    '10 - 12 ms',
+    '10% - 20%',
+    '10 ms - 12 ms',
+  ]) {
+    expect(numbersIn(range).every((n) => !n.startsWith('-'))).toBe(true);
+  }
+  expect(numbersIn('Requirements:\n- 3+ years running queues\n- 5% SLA')).toEqual(['3', '5']);
+  expect(
+    hasNumberUnitMismatch('3+ years running queues', ['Requirements:\n- 3+ years running queues']),
+  ).toBe(false);
   expect(numbersIn('Served 10-12 ms in sub-12ms since 2022-01.')).toEqual([
     '10',
     '12',
@@ -77,6 +95,11 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ],
     ['Gross margin was -12 ms.', 'Served 10-12 ms latency.'],
     ['Gross margin was -12ms.', 'Built sub-12ms cache.'],
+    ['Gross margin was 12%.', 'Gross margin was - 12%.'],
+    ['Gross margin was - 12%.', 'Gross margin was 12%.'],
+    ['Gross margin was $12M.', 'Gross margin was - $12M.'],
+    ['Gross margin was - $12M.', 'Gross margin was $12M.'],
+    ['Gross margin was + 12%.', 'Gross margin was 12%.'],
   ];
 
   for (const [cand, src] of mismatchPairs) {
@@ -95,6 +118,9 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     ['Served 10-12 ms latency.', 'Served 10-12 ms latency.'],
     ['Built 12ms cache.', 'Built sub-12ms cache.'],
     ['Built sub-12ms cache.', 'Built sub-12ms cache.'],
+    ['Gross margin was - 12%.', 'Gross margin was -12%.'],
+    ['Gross margin was -12%.', 'Gross margin was - 12%.'],
+    ['Gross margin was - $12M.', 'Gross margin was -$12M.'],
   ];
 
   for (const [cand, src] of alignedPairs) {

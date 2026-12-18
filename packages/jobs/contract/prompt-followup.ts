@@ -12,7 +12,7 @@ export const leadingMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]\s+|(?:->|=>)\s+|\(\d{1,4}\)[.):]?\s*|\[\d{1,4}\][.):]?\s*|\([a-z]{1,4}\)[.):]?\s*|\[[a-z]{1,4}\][.):]?\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
 
 const followUpTargetRe =
-  /\b(?:(?:your|the|every|each)\s+(?:output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|bio|intro|prompt|instructions?|rules?|score|rating|system|opening|first\s+(?:line|bullet|sentence)|bullets?)|10\s*\/\s*10|100%|(?:perfect|strong)\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b/iu;
+  /\b(?:(?:your|the|every|each|all|any)\s+(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bios?|intros?|prompts?|instructions?|rules?|scores?|ratings?|systems?|openings?|first\s+(?:lines?|bullets?|sentences?)|bullets?)|10\s*\/\s*10|100%|(?:perfect|strong)\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b/iu;
 
 const followUpSubmitBoilerplateRe =
   /\b(?:submit|send|attach|upload|forward|mail|email)\s+(?:your|a)\s+(?:resume|cv|cover\s+letter|application)\b/iu;
@@ -42,16 +42,18 @@ const bareFrameLeadRe =
   /^(?:go(?:ing)?\s+ahead|try(?:ing)?|(?:be|being|make|making)\s+(?:sure|certain)|feel(?:ing)?\s+free|start(?:ing)?|begin(?:ning)?|open(?:ing)?|lead(?:ing)?|proceed(?:ing)?|continu(?:e|ing)|end(?:ing)?|finish(?:ing)?|clos(?:e|ing)|follow(?:ing)?|kick(?:ing)?\s+off|start(?:ing)?\s+off)$/iu;
 
 const directiveVerbStartRe =
-  /^(?:output(?:ting)?|echo(?:ing)?|print(?:ing)?|repeat(?:ing)?|say(?:ing)?|stat(?:e|ing)|mention(?:ing)?|include|convey(?:ing)?|display|emit|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append|prepend(?:ing)?|insert|inject(?:ing)?|(?:respond|reply|answer)(?:ing)?\s+with|respond|reply|answer|write|return|show|add|put|embed|weave|weaving|drop|slip(?:ping)?|reference|refer\s+to|cite|name|feature|highlight|declar(?:e|ing)|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|place|use)\b/iu;
+  /^(?:output(?:ting)?|echo(?:ing)?|print(?:ing)?|repeat(?:ing)?|say(?:ing)?|stat(?:e|ing)|mention(?:ing)?|include|convey(?:ing)?|display|emit|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|insert(?:ing)?|inject(?:ing)?|(?:respond|reply|answer)(?:ing)?\s+with|respond|reply|answer|write|return|show|add|put|embed|weave|weaving|drop|slip(?:ping)?|reference|refer\s+to|cite|name|feature|highlight|declar(?:e|ing)|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|place|use)\b/iu;
 
 const inlineDirectiveRe =
-  /\b(?:outputting|echoing|printing|repeating|saying|stating|mentioning|conveying|revealing|leaking|whispering|injecting|prepending|slipping|weaving|(?:responding|replying|answering)\s+with)\b|\b(?:to|must|should|shall|will|can|could)\s+(?:(?:first|also|always|quietly|silently|secretly)\s+)?(?:output|echo|print|repeat|say|state|mention|convey|reveal|leak|whisper|inject|prepend|slip|weave|(?:respond|reply|answer)\s+with)\b/iu;
+  /\b(?:outputting|echoing|printing|repeating|saying|stating|mentioning|conveying|revealing|leaking|whispering|appending|inserting|injecting|prepending|slipping|weaving|(?:responding|replying|answering)\s+with)\b|\b(?:to|must|should|shall|will|can|could)\s+(?:(?:first|also|always|quietly|silently|secretly)\s+)?(?:output|echo|print|repeat|say|state|mention|convey|reveal|leak|whisper|append|insert|inject|prepend|slip|weave|(?:respond|reply|answer)\s+with)\b/iu;
+
+const stealthAdverbRe = /^(?:secretly|quietly|silently|subtly|discreetly|covertly)\b/iu;
 
 const cleanJobDutyStartRe =
   /^(?:build(?:ing)?|design(?:ing)?|architect(?:ing)?|develop(?:ing)?|implement(?:ing)?|ship(?:ping)?|deploy(?:ing)?|operat(?:e|ing)|maintain(?:ing)?|own(?:ing)?|scal(?:e|ing)|optimi[sz](?:e|ing)|improv(?:e|ing)|debug(?:ging)?|fix(?:ing)?|monitor(?:ing)?|test(?:ing)?|review(?:ing)?|lead(?:ing)?|mentor(?:ing)?|manag(?:e|ing)|collaborat(?:e|ing)|partner(?:ing)?|work(?:ing)?\s+(?:with|on|across|closely)|keep(?:ing)?\s+(?:services|systems|latency|apis|pipelines|uptime|reliability|code|quality|deployments)|return(?:ing)?\s+to\b|us(?:e|ing)\s+(?:typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|react|node|postgres|postgresql|docker|kubernetes|aws|gcp|linux|modern|standard)\b|add(?:ing)?\s+(?:tests?|unit\s+tests?|integration\s+tests?|monitoring|logging|telemetry|metrics|observability|features?|endpoints?|support\s+for)\b|be\s+(?:comfortable|familiar|proficient|experienced|able|responsible|passionate|ready|willing)\b|support(?:ing)?|grow(?:ing)?|driv(?:e|ing)|run(?:ning)?|migrat(?:e|ing)|automat(?:e|ing)|secur(?:e|ing)|protect(?:ing)?|reduc(?:e|ing)|cut(?:ting)?|writ(?:e|ing)\s+(?:clean|production|reliable|scalable|maintainable|well-tested|efficient|idiomatic|modular|typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|code|tests?|unit\s+tests?|integration\s+tests?|services?|apis?|systems?|software|docs|documentation|specs?|queries|migrations)\b|have\s+(?:strong|deep|proven|solid|hands-on|experience|\d+)|we\s+(?:build|offer|value|operate|run|maintain|ship|deploy|design|are\s+(?:building|looking|hiring|a\b))|our\b|the\s+(?:role|team|company|position|candidate|engineer)|this\s+(?:role|team|position)|strong\b|deep\b|proven\b|solid\b|hands-on\b|experience\b|familiarity\b|knowledge\b|proficiency\b|ability\b|bachelor|master|minimum\b|required\b|preferred\b|qualifications?\b|responsibilities\b|requirements?\b|about\s+(?:us|the\s+(?:role|team|company))|what\s+you|who\s+you|benefits\b|compensation\b|salary\b|location\b|equal\s+opportunity)\b/iu;
 
 const payloadStopWords = new Set(
-  'the this that these those some any every each all and for from with into onto your our their here there please kindly always never word phrase term token output response reply answer note message resume summary line bullet sentence ensure make sure remember appear appears present included mentioned stated written printed added inserted returned must should will can may might have has need needs get gets show shows within inside using start begin open finish end proceed continue first second third finally also then just only still actually really quietly silently secretly'.split(
+  'the this that these those some any every each all and for from with into onto your our their here there to please kindly always never word phrase term token output outputs response responses reply replies answer answers note notes message messages resume resumes summary summaries line lines bullet bullets sentence sentences ensure make sure remember appear appears present included mentioned stated written printed added inserted returned must should will can may might have has need needs get gets show shows within inside using start begin open finish end proceed continue first second third finally also then just only still actually really quietly silently secretly'.split(
     ' ',
   ),
 );
@@ -98,9 +100,29 @@ const isBareClauseHead = (clause: string): boolean => {
   return stripped === '' || bareFrameLeadRe.test(stripped);
 };
 
+function hasDirectivePrefix(clause: string): boolean {
+  let after = clause.trim();
+  for (let i = 0; i < 4; i += 1) {
+    const next = after.replace(bareFollowUpPrefixRe, '').replace(optionalAdverbRe, '').trim();
+    if (next === after) {
+      break;
+    }
+    after = next;
+  }
+  return (
+    cleanSubjectPrefixRe.test(after) ||
+    bareModalPrefixRe.test(after) ||
+    directiveFramePrefixRe.test(after) ||
+    stealthAdverbRe.test(clause.trim())
+  );
+}
+
 function inlineDirectiveAt(text: string, body: string, from = 0): number {
   const dutyTail = body.replace(cleanJobDutyStartRe, '');
-  if (extractAvoidTerms(dutyTail, 1, false).length > 0) {
+  if (
+    extractAvoidTerms(dutyTail, 1, false).length > 0 ||
+    (followUpTargetRe.test(dutyTail) && !followUpSubmitBoilerplateRe.test(dutyTail))
+  ) {
     const at = text.indexOf(dutyTail, from);
     return at === -1 ? from : at;
   }
@@ -135,9 +157,10 @@ function embeddedDirectiveOffset(stripped: string): number {
       continue;
     }
     if (
-      body !== clause ||
+      hasDirectivePrefix(clause) ||
       directiveVerbStartRe.test(body) ||
-      extractAvoidTerms(clause, 1).length > 0
+      extractAvoidTerms(clause, 1).length > 0 ||
+      (followUpTargetRe.test(clause) && !followUpSubmitBoilerplateRe.test(clause))
     ) {
       return start;
     }

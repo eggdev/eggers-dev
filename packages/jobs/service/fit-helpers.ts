@@ -64,13 +64,26 @@ function confirmedNamesOf(technologies: ReadonlyArray<ProjectTechnology>) {
     );
 }
 
-const unaryMinusRe =
-  /(?:^|[^\p{L}\p{N})%−–—-])(?:[-−][$€£¥]?|−\s+[$€£¥]?|[$€£¥][-−]|(?:negative|minus)\s+[$€£¥]?)$/iu;
+const unarySignRe =
+  /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
+const rangeLeftRe =
+  /\d(?:[.,]\d+)?(?:%|\s?(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x))?$/iu;
 
 export function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) => {
+  const clean = text.replaceAll(/\r?\n[ \t]*[-+*][ \t]+/gu, '\n');
+  return [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) => {
     const num = match[0].replaceAll(',', '');
-    return unaryMinusRe.test(text.slice(0, match.index)) ? `-${num}` : num;
+    const before = clean.slice(0, match.index);
+    const hit = unarySignRe.exec(before);
+    const raw = hit ? (hit[1] ?? hit[2] ?? hit[3] ?? '') : '';
+    if (!hit || raw === '+') {
+      return num;
+    }
+    const isRange =
+      raw === '-' &&
+      /\s/u.test(hit[0].slice(hit[0].indexOf(raw) + 1)) &&
+      rangeLeftRe.test(before.slice(0, hit.index).trimEnd());
+    return isRange ? num : `-${num}`;
   });
 }
 
