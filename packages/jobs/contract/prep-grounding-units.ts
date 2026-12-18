@@ -229,9 +229,15 @@ type ParsedClause = {
 
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 
+const frontedSepRe = /^[,:()[\]]+$/u;
+const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
+
 function nextClauseStems(parsed: ReadonlyArray<ParsedClause>, start: number): ReadonlySet<string> {
   const stems = new Set<string>();
   for (const part of parsed.slice(start)) {
+    if (!frontedSepRe.test(part.sep)) {
+      return stems;
+    }
     if (part.occs.length > 0) {
       return stems.size > 0 ? stems : part.stems;
     }
@@ -250,19 +256,14 @@ function resolveInheritedSubjects(
   parsed: ReadonlyArray<ParsedClause>,
   nextIdx: number,
   prev: ReadonlySet<string>,
+  preferPrev: boolean,
 ): ReadonlySet<string> {
   const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
-  return (
-    [carry, subj, intra, nextClauseStems(parsed, nextIdx)].find((s) => s && s.size > 0) ?? prev
-  );
+  const order = preferPrev
+    ? [carry, subj, intra, prev, nextClauseStems(parsed, nextIdx)]
+    : [carry, subj, intra, nextClauseStems(parsed, nextIdx), prev];
+  return order.find((s) => s && s.size > 0) ?? prev;
 }
-
-const directSubjects = (
-  occ: NumberOccurrence,
-  mergeCarry: boolean,
-  carry: ReadonlySet<string>,
-): ReadonlySet<string> =>
-  mergeCarry ? new Set([...carry, ...occ.subjectStems]) : occ.subjectStems;
 
 type SentResult = {
   readonly occs: ReadonlyArray<NumberOccurrence>;
@@ -275,18 +276,14 @@ function sentenceNumberOccurrencesOf(
   prevSentenceSubjects: ReadonlySet<string>,
 ): SentResult {
   const rawParts = sentence.split(numberClauseSplitRe);
-  const parsed: Array<ParsedClause> = Array.from(
-    { length: Math.ceil(rawParts.length / 2) },
-    (_, p) => {
-      const clause = rawParts[p * 2] ?? '';
-      return {
-        clause,
-        sep: p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : '',
-        occs: clauseNumberOccurrencesOf(clause),
-        stems: clauseSubjectStemsOf(clause),
-      };
-    },
-  );
+  const parsed: Array<ParsedClause> = rawParts
+    .filter((_, idx) => idx % 2 === 0)
+    .map((clause, p) => ({
+      clause,
+      sep: p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : '',
+      occs: clauseNumberOccurrencesOf(clause),
+      stems: clauseSubjectStemsOf(clause),
+    }));
   let carry = new Set<string>();
   let sentenceSubjects: ReadonlySet<string> = new Set();
   const out: Array<NumberOccurrence> = [];
@@ -304,19 +301,23 @@ function sentenceNumberOccurrencesOf(
       carry.size > 0 &&
       bareCoordSepRe.test(part.sep) &&
       !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
+    const preferPrev = metricActionVerbRe.test(part.clause) || clausePronounRe.test(part.clause);
     for (const [occIdx, occ] of part.occs.entries()) {
-      const resolved =
-        occ.subjectStems.size > 0
-          ? directSubjects(occ, occIdx === 0 && joinCarry, carry)
-          : resolveInheritedSubjects(
-              carry,
-              sentenceSubjects,
-              part.occs,
-              occIdx,
-              parsed,
-              i + 1,
-              prevSentenceSubjects,
-            );
+      let resolved = occ.subjectStems;
+      if (resolved.size > 0 && occIdx === 0 && joinCarry) {
+        resolved = new Set([...carry, ...resolved]);
+      } else if (resolved.size === 0) {
+        resolved = resolveInheritedSubjects(
+          carry,
+          sentenceSubjects,
+          part.occs,
+          occIdx,
+          parsed,
+          i + 1,
+          prevSentenceSubjects,
+          preferPrev,
+        );
+      }
       if (resolved.size > 0) {
         sentenceSubjects = resolved;
       }

@@ -222,6 +222,44 @@ function isNegatedInSegment(seg: string, start: number, end: number): boolean {
   return hasTrailingNegation(before, seg.slice(end));
 }
 
+const negationCueGlobalRe = new RegExp(negationCueRe.source, 'giu');
+
+const reversalNonTopicWords = new Set(
+  'am now today anymore longer recently currently instead rather actually really totally completely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing prefer preferred preferring want wanted wanting like liked love loved enjoy enjoyed interest interested care cared consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit match suit appeal work worked do did does done going used seem seems feel feels'.split(
+    ' ',
+  ),
+);
+
+function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
+  const stripped = seg.replace(negationCueGlobalRe, ' ');
+  const stems: Array<string> = [];
+  for (const match of stripped.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+    const token = match[0];
+    if (
+      chatStopwords.has(token) ||
+      negationWordRe.test(token) ||
+      reversalNonTopicWords.has(token)
+    ) {
+      continue;
+    }
+    stems.push(stemChatWord(token));
+  }
+  return stems;
+}
+
+const nonReversalNegRe = /\bnot\s+(?:just|only|merely|simply)\b/iu;
+
+const reversalSignalRe =
+  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|stay(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+(?:[a-z'’-]+\s+)?out|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|anymore|no\s+longer|prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|interest(?:s|ed|ing)?|care(?:s|d)?|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|target(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|suit(?:s|ed|ing)?|appeal(?:s|ed|ing)?|for\s+(?:me|us)|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|do|did|does)\b/iu;
+
+const isAnaphoricReversal = (seg: string): boolean =>
+  negationCueRe.test(seg) &&
+  !cleftDoubleNegRe.test(seg) &&
+  !nonReversalNegRe.test(seg) &&
+  !/\d/u.test(seg) &&
+  reversalSignalRe.test(seg) &&
+  clauseTopicStemsOf(seg).length === 0;
+
 /** Tracks final positive vs negated stem polarity across chronologically ordered owner turns. */
 export function polarityStemsOf(texts: ReadonlyArray<string>): {
   readonly positive: ReadonlySet<string>;
@@ -229,8 +267,18 @@ export function polarityStemsOf(texts: ReadonlyArray<string>): {
 } {
   const positive = new Set<string>();
   const negated = new Set<string>();
+  let lastPositiveStems: Array<string> = [];
   for (const text of texts) {
     for (const seg of splitClauses(text.toLowerCase())) {
+      if (isAnaphoricReversal(seg) && lastPositiveStems.length > 0) {
+        for (const stemmed of lastPositiveStems) {
+          negated.add(stemmed);
+          positive.delete(stemmed);
+        }
+        lastPositiveStems = [];
+        continue;
+      }
+      const clausePos: Array<string> = [];
       for (const match of seg.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
         const token = match[0];
         if (chatStopwords.has(token) || negationWordRe.test(token)) {
@@ -243,7 +291,13 @@ export function polarityStemsOf(texts: ReadonlyArray<string>): {
         } else {
           positive.add(stemmed);
           negated.delete(stemmed);
+          clausePos.push(stemmed);
         }
+      }
+      if (clausePos.length > 0) {
+        lastPositiveStems = clausePos;
+      } else if (clauseTopicStemsOf(seg).length > 0) {
+        lastPositiveStems = [];
       }
     }
   }
@@ -257,14 +311,25 @@ export function hasActivePositiveMatch(
   alsoPositive?: (text: string) => boolean,
 ): boolean {
   let active = false;
+  let lastClausePositive = false;
   for (const text of texts) {
     for (const seg of splitClauses(text)) {
-      for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
-        active = !isNegatedInSegment(seg, match.index, match.index + match[0].length);
+      const hits = [...seg.matchAll(new RegExp(pattern.source, 'giu'))];
+      if (hits.length > 0) {
+        for (const match of hits) {
+          active = !isNegatedInSegment(seg, match.index, match.index + match[0].length);
+        }
+        lastClausePositive = active;
+      } else if (lastClausePositive && isAnaphoricReversal(seg)) {
+        active = false;
+        lastClausePositive = false;
+      } else if (clauseTopicStemsOf(seg).length > 0) {
+        lastClausePositive = false;
       }
     }
     if (alsoPositive?.(text)) {
       active = true;
+      lastClausePositive = true;
     }
   }
   return active;

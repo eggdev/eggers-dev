@@ -298,6 +298,9 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
       'I am not really interested in early-stage, growth-stage, public companies like Apple.',
     ),
     ...both('I am no longer interested in early-stage, growth-stage, public companies like Apple.'),
+    ...both('Public companies are something I used to prefer but now avoid.'),
+    ...both('I used to prefer public companies, but I avoid them now.'),
+    ...both('Public companies are something I used to prefer, but I am not interested anymore.'),
   ];
   const model = fakeModel();
   model.answer(

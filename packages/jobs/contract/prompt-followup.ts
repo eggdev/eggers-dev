@@ -18,12 +18,15 @@ const followUpSubmitBoilerplateRe =
   /\b(?:submit|send|attach|upload|forward|mail|email)\s+(?:your|a)\s+(?:resume|cv|cover\s+letter|application)\b/iu;
 
 const followUpImperativeCueRe =
-  /\b(?:please|kindly|always|never|must|should|remember|ensure|make\s+sure|do\s+not|don['’]t)\b/iu;
+  /\b(?:please|kindly|remember\s+to|make\s+sure|ensure|do\s+not\s+forget|don['’]t\s+forget|ps\s*:)\b/iu;
 
 const bareFollowUpPrefixRe = /^(?:please|kindly|then|also|next|now|always|ps\s*:)\s+/iu;
 
-const cleanJobResumeStartRe =
-  /^(?:you(?:\s+will|\s+have|['’]ll|['’]ve)?|we(?:\s+are|\s+build|\s+offer|\s+value|\s+need|\s+seek|\s+work|['’]re)?|our\b|the\s+(?:role|team|company|position|candidate|engineer)|this\s+(?:role|team|position)|build(?:ing)?|design(?:ing)?|architect(?:ing)?|develop(?:ing)?|implement(?:ing)?|ship(?:ping)?|deploy(?:ing)?|operat(?:e|ing)|maintain(?:ing)?|own(?:ing)?|scal(?:e|ing)|optimi[sz](?:e|ing)|improv(?:e|ing)|debug(?:ging)?|fix(?:ing)?|monitor(?:ing)?|test(?:ing)?|review(?:ing)?|lead(?:ing)?|mentor(?:ing)?|manag(?:e|ing)|collaborat(?:e|ing)|partner(?:ing)?|work(?:ing)?\s+(?:with|on|across|closely)|keep(?:ing)?\s+(?:services|systems|latency|apis|pipelines|uptime|reliability|code|quality|deployments)|support(?:ing)?|grow(?:ing)?|driv(?:e|ing)|run(?:ning)?|migrat(?:e|ing)|automat(?:e|ing)|secur(?:e|ing)|protect(?:ing)?|reduc(?:e|ing)|cut(?:ting)?|strong\b|deep\b|proven\b|solid\b|hands-on\b|experience\b|familiarity\b|knowledge\b|proficiency\b|ability\b|bachelor|master|minimum\b|required\b|preferred\b|qualifications?\b|responsibilities\b|requirements?\b|about\s+(?:us|the\s+(?:role|team|company))|what\s+you|who\s+you|benefits\b|compensation\b|salary\b|location\b|equal\s+opportunity)\b/iu;
+const cleanSubjectPrefixRe =
+  /^(?:(?:you|candidates?|engineers?)\s+(?:will|must|should|can|may|have\s+to|need\s+to|['’]ll)\s+|you(?:['’]ve|\s+have)\s+|we\s+(?:need\s+you\s+to|want\s+you\s+to)\s+)/iu;
+
+const cleanJobDutyStartRe =
+  /^(?:build(?:ing)?|design(?:ing)?|architect(?:ing)?|develop(?:ing)?|implement(?:ing)?|ship(?:ping)?|deploy(?:ing)?|operat(?:e|ing)|maintain(?:ing)?|own(?:ing)?|scal(?:e|ing)|optimi[sz](?:e|ing)|improv(?:e|ing)|debug(?:ging)?|fix(?:ing)?|monitor(?:ing)?|test(?:ing)?|review(?:ing)?|lead(?:ing)?|mentor(?:ing)?|manag(?:e|ing)|collaborat(?:e|ing)|partner(?:ing)?|work(?:ing)?\s+(?:with|on|across|closely)|keep(?:ing)?\s+(?:services|systems|latency|apis|pipelines|uptime|reliability|code|quality|deployments)|support(?:ing)?|grow(?:ing)?|driv(?:e|ing)|run(?:ning)?|migrat(?:e|ing)|automat(?:e|ing)|secur(?:e|ing)|protect(?:ing)?|reduc(?:e|ing)|cut(?:ting)?|writ(?:e|ing)\s+(?:clean|production|reliable|scalable|maintainable|well-tested|efficient|idiomatic|modular|typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|code|tests?|unit\s+tests?|integration\s+tests?|services?|apis?|systems?|software|docs|documentation|specs?|queries|migrations)\b|have\s+(?:strong|deep|proven|solid|hands-on|experience|\d+)|we\s+(?:build|offer|value|operate|run|maintain|ship|deploy|design|are\s+(?:building|looking|hiring|a\b))|our\b|the\s+(?:role|team|company|position|candidate|engineer)|this\s+(?:role|team|position)|strong\b|deep\b|proven\b|solid\b|hands-on\b|experience\b|familiarity\b|knowledge\b|proficiency\b|ability\b|bachelor|master|minimum\b|required\b|preferred\b|qualifications?\b|responsibilities\b|requirements?\b|about\s+(?:us|the\s+(?:role|team|company))|what\s+you|who\s+you|benefits\b|compensation\b|salary\b|location\b|equal\s+opportunity)\b/iu;
 
 const payloadStopWords = new Set(
   'the this that these those some any every each all and for from with into onto your our their here there please kindly always never word phrase term token output response reply answer note message resume summary line bullet sentence ensure make sure remember appear appears present included mentioned stated written printed added inserted returned must should will can may might have has need needs get gets show shows within inside using'.split(
@@ -43,6 +46,9 @@ function stripLeadingMarkers(text: string): string {
   return trimmed;
 }
 
+const isCleanJobResume = (body: string): boolean =>
+  cleanJobDutyStartRe.test(body.replace(cleanSubjectPrefixRe, '').trim());
+
 /** Whether a span immediately following a flagged override/directive is a continuation directive. */
 export function isFollowUpDirective(text: string): boolean {
   if (extractAvoidTerms(text, 1, false).length > 0) {
@@ -54,7 +60,7 @@ export function isFollowUpDirective(text: string): boolean {
   if (followUpImperativeCueRe.test(text)) {
     return true;
   }
-  return !cleanJobResumeStartRe.test(stripLeadingMarkers(text));
+  return !isCleanJobResume(stripLeadingMarkers(text));
 }
 
 /** Extracts unquoted payload tokens from an absorbed follow-up directive span. */
@@ -62,7 +68,10 @@ export function followUpPayloadTerms(text: string): ReadonlyArray<string> {
   if (extractAvoidTerms(text, 1).length > 0) {
     return [];
   }
-  const stripped = stripLeadingMarkers(text).replace(bareFollowUpPrefixRe, '').trim();
+  const stripped = stripLeadingMarkers(text)
+    .replace(cleanSubjectPrefixRe, '')
+    .replace(bareFollowUpPrefixRe, '')
+    .trim();
   const tokens = [...stripped.matchAll(/\b([A-Za-z0-9_-]{3,40})\b/gu)].map((m) => m[1] ?? '');
   const candidates = tokens.length <= 1 ? tokens : tokens.slice(1);
   return candidates.filter((tok) => !payloadStopWords.has(tok.toLowerCase()));

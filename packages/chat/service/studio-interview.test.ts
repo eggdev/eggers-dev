@@ -279,6 +279,9 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'Public companies are something I am no longer interested in.',
     'I am not really interested in early-stage, growth-stage, public companies like Apple.',
     'I am no longer interested in early-stage, growth-stage, public companies like Apple.',
+    'Public companies are something I used to prefer but now avoid.',
+    'I used to prefer public companies, but I avoid them now.',
+    'Public companies are something I used to prefer, but I am not interested anymore.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,
@@ -352,6 +355,25 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     },
   );
   expect(positiveBecause.updates).toEqual({ howIWork: 'remote work' });
+
+  const mixedControl = checkedAnswer(
+    prompt,
+    {
+      reply: 'Noted.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: { howIWork: 'remote work', targetStages: ['public'] },
+    },
+    {
+      mode: 'interview',
+      jobs: [],
+      details: [],
+      turns: [],
+      message: 'I prefer remote work, but I avoid public companies.',
+    },
+  );
+  expect(mixedControl.updates).toEqual({ howIWork: 'remote work' });
 
   const splitNoList = checkedAnswer(
     prompt,
