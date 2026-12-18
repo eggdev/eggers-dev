@@ -91,6 +91,8 @@ const teamMixedMsg =
   'My team has also cut tail p99 latency to 28 ms at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions at Beta Cloud.';
 const teamSingleMsg =
   'At Beta Cloud, my team and I have also cut tail p99 latency from 150 ms to 46 ms across 6 regions. At Acme Cloud, I cut latency to 28 ms across 4 regions.';
+const asWellSingleMsg =
+  'At Beta Cloud, my team as well as I have also cut tail p99 latency from 150 ms to 46 ms across 6 regions. At Acme Cloud, I cut latency to 28 ms across 4 regions.';
 
 test('Round-44 coordinated-subject employer scopes reject mixed claims and keep single-employer team controls', async () => {
   const badClaims = [
@@ -99,15 +101,26 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     'Across 6 regions — my team and I cut tail p99 latency to 28 ms.',
     'Across 6 regions — my team, SRE, and I have also cut tail p99 latency to 28 ms.',
     'At Beta Cloud — my team or I have also cut tail p99 latency to 28 ms.',
+    'At Beta Cloud — my team as well as I cut tail p99 latency to 28 ms.',
+    'At Beta Cloud — my team along with I cut tail p99 latency to 28 ms.',
+    'At Beta Cloud — my team together with I cut tail p99 latency to 28 ms.',
+    'At Beta Cloud — my team plus I have also cut tail p99 latency to 28 ms.',
+    'Across 6 regions — my team as well as I cut tail p99 latency to 28 ms.',
   ];
   for (const claim of badClaims) {
     expect(hasChatMetricMismatch(claim, [teamMixedMsg])).toBe(true);
   }
   const goodClaim = 'At Beta Cloud — my team and I have also cut tail p99 latency to 46 ms.';
+  const asWellGoodClaim =
+    'At Beta Cloud — my team as well as I have also cut tail p99 latency to 46 ms.';
   expect(hasChatMetricMismatch(goodClaim, [teamSingleMsg])).toBe(false);
+  expect(hasChatMetricMismatch(asWellGoodClaim, [asWellSingleMsg])).toBe(false);
 
   const rejectAll = badClaims.map((c) => [teamMixedMsg, c, allFields(c)] as const);
-  const allowAll = [[teamSingleMsg, goodClaim, allFields(goodClaim)] as const];
+  const allowAll = [
+    [teamSingleMsg, goodClaim, allFields(goodClaim)] as const,
+    [asWellSingleMsg, asWellGoodClaim, allFields(asWellGoodClaim)] as const,
+  ];
 
   for (const [msg, claim, updates] of rejectAll) {
     for (const mode of ['default', 'interview'] as const) {

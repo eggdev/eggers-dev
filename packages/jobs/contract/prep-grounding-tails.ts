@@ -145,7 +145,7 @@ function hasQualOrUnitConflict(
 }
 
 export const frontedBridgeSepRe =
-  /^(?:and|or|&|also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
+  /^(?:and|or|nor|&|\+|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|besides|also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 export const intraAdvSepRe =
   /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const rangeToRelRe = /\b(?:down\s+to|up\s+to|to)\b/iu;

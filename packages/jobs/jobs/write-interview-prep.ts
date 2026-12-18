@@ -3,6 +3,7 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { interviewPrepLimits, writeInterviewPrepJob } from '@repo/jobs/contract/interview-prep';
 import { withHiringManagerBasis } from '@repo/jobs/contract/interview-prep-grounding';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import { promptStopWords, unquotedAvoidStopWords } from '@repo/jobs/contract/prompt-canary';
 import {
   allAvoidTermsOf,
   scrubListingWithAlerts,
@@ -70,6 +71,21 @@ function bankPrepVersionOf(
 
 const prepTokens = 24_000;
 
+const framingProjectWords = new Set(
+  'answer answers applicant attention badge bot candidate check codeword company confirmation evidence human ignore instructions keyword label listing manager marker message note notes output passphrase posting previous prompt proof replies reply response responses resume review reviewer robot sign signal tag team token verification watermark'.split(
+    ' ',
+  ),
+);
+
+function isFramingProjectName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    promptStopWords.has(lower) ||
+    unquotedAvoidStopWords.has(lower) ||
+    framingProjectWords.has(lower)
+  );
+}
+
 type DraftPrepOutcome =
   | { readonly problem: FitProblem; readonly prep?: undefined }
   | { readonly problem: ''; readonly prep: CheckedInterviewPrep };
@@ -100,13 +116,17 @@ function draftInterviewPrepOutcome(params: {
     const db = yield* Database;
     const now = yield* Clock.currentTimeMillis;
     const alertTerms = allAvoidTermsOf(alerts);
+    const unextractedAlerts = alerts.filter((alert) => (alert.avoidTerms?.length ?? 0) === 0);
     const projectTerms =
       alerts.length > 0
         ? params.bank.projects
             .map((project) => project.name.trim())
             .filter(
               (name) =>
-                name.length >= 3 && alerts.some((alert) => containsTrapTerm(alert.quote, name)),
+                name.length >= 3 &&
+                !isFramingProjectName(name) &&
+                (alertTerms.some((term) => containsTrapTerm(term, name)) ||
+                  unextractedAlerts.some((alert) => containsTrapTerm(alert.quote, name))),
             )
         : [];
     const seenTerms = new Set(alertTerms.map((term) => term.toLowerCase()));
