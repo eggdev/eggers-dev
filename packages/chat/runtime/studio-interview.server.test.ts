@@ -301,6 +301,10 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     ...both('Public companies are something I used to prefer but now avoid.'),
     ...both('I used to prefer public companies, but I avoid them now.'),
     ...both('Public companies are something I used to prefer, but I am not interested anymore.'),
+    ...both('I used to prefer public companies, but I now actively avoid them.'),
+    ...both('I used to prefer public companies, but I avoid them these days.'),
+    ...both('Public companies are something I used to prefer but now actively avoid.'),
+    ...both('I used to prefer public companies, but I rule them out these days.'),
   ];
   const model = fakeModel();
   model.answer(

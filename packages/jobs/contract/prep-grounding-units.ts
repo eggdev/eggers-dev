@@ -233,19 +233,19 @@ const frontedSepRe = /^[,:()[\]]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 
 function nextClauseStems(parsed: ReadonlyArray<ParsedClause>, start: number): ReadonlySet<string> {
-  const stems = new Set<string>();
   for (const part of parsed.slice(start)) {
     if (!frontedSepRe.test(part.sep)) {
-      return stems;
+      return new Set();
     }
-    if (part.occs.length > 0) {
-      return stems.size > 0 ? stems : part.stems;
-    }
-    for (const s of part.stems) {
-      stems.add(s);
+    if (
+      part.stems.size > 0 ||
+      metricActionVerbRe.test(part.clause) ||
+      clausePronounRe.test(part.clause)
+    ) {
+      return part.stems;
     }
   }
-  return stems;
+  return new Set();
 }
 
 function resolveInheritedSubjects(
@@ -260,7 +260,7 @@ function resolveInheritedSubjects(
 ): ReadonlySet<string> {
   const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
   const order = preferPrev
-    ? [carry, subj, intra, prev, nextClauseStems(parsed, nextIdx)]
+    ? [carry, subj, intra, prev]
     : [carry, subj, intra, nextClauseStems(parsed, nextIdx), prev];
   return order.find((s) => s && s.size > 0) ?? prev;
 }

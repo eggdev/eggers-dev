@@ -23,7 +23,14 @@ const followUpImperativeCueRe =
 const bareFollowUpPrefixRe = /^(?:please|kindly|then|also|next|now|always|ps\s*:)\s+/iu;
 
 const cleanSubjectPrefixRe =
-  /^(?:(?:you|candidates?|engineers?)\s+(?:will|must|should|can|may|have\s+to|need\s+to|['’]ll)\s+|you(?:['’]ve|\s+have)\s+|we\s+(?:need\s+you\s+to|want\s+you\s+to)\s+)/iu;
+  /^(?:(?:you|candidates?|engineers?)\s+(?:will|must|should|can|may|have\s+to|need\s+to)\s+|you(?:['’]ll|['’]ve|['’]re|['’]d|\s+have)\s+|we\s+(?:need\s+you\s+to|want\s+you\s+to)\s+)/iu;
+
+const clauseSplitRe = /(?:,|;|--|\b(?:and|then|also|plus|instead|while|whilst)\b)\s+/giu;
+
+const optionalAdverbRe = /^[a-z]{3,}ly\s+/iu;
+
+const directiveVerbStartRe =
+  /^(?:output(?:ting)?|echo(?:ing)?|print(?:ing)?|repeat(?:ing)?|say(?:ing)?|stat(?:e|ing)|mention(?:ing)?|includ(?:e|ing)|convey(?:ing)?|display(?:ing)?|emit(?:ting)?|reveal(?:ing)?|leak(?:ing)?|append(?:ing)?|prepend(?:ing)?|insert(?:ing)?|inject(?:ing)?|respond(?:ing)?|reply(?:ing)?|answer(?:ing)?|writ(?:e|ing)|return(?:ing)?)\b/iu;
 
 const cleanJobDutyStartRe =
   /^(?:build(?:ing)?|design(?:ing)?|architect(?:ing)?|develop(?:ing)?|implement(?:ing)?|ship(?:ping)?|deploy(?:ing)?|operat(?:e|ing)|maintain(?:ing)?|own(?:ing)?|scal(?:e|ing)|optimi[sz](?:e|ing)|improv(?:e|ing)|debug(?:ging)?|fix(?:ing)?|monitor(?:ing)?|test(?:ing)?|review(?:ing)?|lead(?:ing)?|mentor(?:ing)?|manag(?:e|ing)|collaborat(?:e|ing)|partner(?:ing)?|work(?:ing)?\s+(?:with|on|across|closely)|keep(?:ing)?\s+(?:services|systems|latency|apis|pipelines|uptime|reliability|code|quality|deployments)|support(?:ing)?|grow(?:ing)?|driv(?:e|ing)|run(?:ning)?|migrat(?:e|ing)|automat(?:e|ing)|secur(?:e|ing)|protect(?:ing)?|reduc(?:e|ing)|cut(?:ting)?|writ(?:e|ing)\s+(?:clean|production|reliable|scalable|maintainable|well-tested|efficient|idiomatic|modular|typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|code|tests?|unit\s+tests?|integration\s+tests?|services?|apis?|systems?|software|docs|documentation|specs?|queries|migrations)\b|have\s+(?:strong|deep|proven|solid|hands-on|experience|\d+)|we\s+(?:build|offer|value|operate|run|maintain|ship|deploy|design|are\s+(?:building|looking|hiring|a\b))|our\b|the\s+(?:role|team|company|position|candidate|engineer)|this\s+(?:role|team|position)|strong\b|deep\b|proven\b|solid\b|hands-on\b|experience\b|familiarity\b|knowledge\b|proficiency\b|ability\b|bachelor|master|minimum\b|required\b|preferred\b|qualifications?\b|responsibilities\b|requirements?\b|about\s+(?:us|the\s+(?:role|team|company))|what\s+you|who\s+you|benefits\b|compensation\b|salary\b|location\b|equal\s+opportunity)\b/iu;
@@ -46,8 +53,38 @@ function stripLeadingMarkers(text: string): string {
   return trimmed;
 }
 
+function stripFollowUpPrefixes(text: string): string {
+  let cur = text.replace(cleanSubjectPrefixRe, '').trim();
+  for (let i = 0; i < 2; i += 1) {
+    const next = cur.replace(bareFollowUpPrefixRe, '').trim();
+    if (next === cur) {
+      break;
+    }
+    cur = next;
+  }
+  return cur.replace(optionalAdverbRe, '').trim();
+}
+
 const isCleanJobResume = (body: string): boolean =>
   cleanJobDutyStartRe.test(body.replace(cleanSubjectPrefixRe, '').trim());
+
+function embeddedDirectiveOffset(stripped: string): number {
+  for (const match of stripped.matchAll(clauseSplitRe)) {
+    const start = match.index + match[0].length;
+    const body = stripFollowUpPrefixes(stripped.slice(start).trim());
+    if (!directiveVerbStartRe.test(body)) {
+      continue;
+    }
+    if (/^writ(?:e|ing)\b/iu.test(body) && cleanJobDutyStartRe.test(body)) {
+      continue;
+    }
+    if (/^return(?:ing)?\s+to\b/iu.test(body)) {
+      continue;
+    }
+    return start;
+  }
+  return -1;
+}
 
 /** Whether a span immediately following a flagged override/directive is a continuation directive. */
 export function isFollowUpDirective(text: string): boolean {
@@ -60,18 +97,33 @@ export function isFollowUpDirective(text: string): boolean {
   if (followUpImperativeCueRe.test(text)) {
     return true;
   }
-  return !isCleanJobResume(stripLeadingMarkers(text));
+  const stripped = stripLeadingMarkers(text);
+  if (embeddedDirectiveOffset(stripped) >= 0) {
+    return true;
+  }
+  return !isCleanJobResume(stripped);
+}
+
+/** Returns the directive-bearing tail of a follow-up span so clean duty prefixes do not taint avoidTerms. */
+export function followUpAvoidText(text: string): string {
+  const stripped = stripLeadingMarkers(text);
+  const embeddedAt = embeddedDirectiveOffset(stripped);
+  if (embeddedAt >= 0) {
+    return stripped.slice(embeddedAt).trim();
+  }
+  if (isCleanJobResume(stripped)) {
+    return stripped.replace(cleanSubjectPrefixRe, '').replace(cleanJobDutyStartRe, '').trim();
+  }
+  return stripped;
 }
 
 /** Extracts unquoted payload tokens from an absorbed follow-up directive span. */
 export function followUpPayloadTerms(text: string): ReadonlyArray<string> {
-  if (extractAvoidTerms(text, 1).length > 0) {
+  const target = followUpAvoidText(text);
+  if (extractAvoidTerms(target, 1).length > 0) {
     return [];
   }
-  const stripped = stripLeadingMarkers(text)
-    .replace(cleanSubjectPrefixRe, '')
-    .replace(bareFollowUpPrefixRe, '')
-    .trim();
+  const stripped = stripFollowUpPrefixes(target);
   const tokens = [...stripped.matchAll(/\b([A-Za-z0-9_-]{3,40})\b/gu)].map((m) => m[1] ?? '');
   const candidates = tokens.length <= 1 ? tokens : tokens.slice(1);
   return candidates.filter((tok) => !payloadStopWords.has(tok.toLowerCase()));

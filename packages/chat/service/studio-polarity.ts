@@ -225,10 +225,12 @@ function isNegatedInSegment(seg: string, start: number, end: number): boolean {
 const negationCueGlobalRe = new RegExp(negationCueRe.source, 'giu');
 
 const reversalNonTopicWords = new Set(
-  'am now today anymore longer recently currently instead rather actually really totally completely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing prefer preferred preferring want wanted wanting like liked love loved enjoy enjoyed interest interested care cared consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit match suit appeal work worked do did does done going used seem seems feel feels'.split(
+  'am now today anymore longer recently currently instead rather actually really totally completely definitely honestly simply genuinely absolutely utterly just only still ever either neither both all any some none every what which who whom whose where when why too much many more less very quite well here there one ones thing things something anything nothing days nowadays lately presently forward prefer preferred preferring want wanted wanting like liked love loved enjoy enjoyed interest interested care cared consider considered join joined apply applied pick picked choose chose target targeted seek sought need needed fit match suit appeal work worked do did does done going used seem seems feel feels'.split(
     ' ',
   ),
 );
+
+const reversalAdverbRe = /^(?!early$|family$|daily$|weekly$|monthly$|yearly$)[a-z]{3,}ly$/u;
 
 function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
   const stripped = seg.replace(negationCueGlobalRe, ' ');
@@ -238,7 +240,8 @@ function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
     if (
       chatStopwords.has(token) ||
       negationWordRe.test(token) ||
-      reversalNonTopicWords.has(token)
+      reversalNonTopicWords.has(token) ||
+      reversalAdverbRe.test(token)
     ) {
       continue;
     }
@@ -249,6 +252,12 @@ function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
 
 const nonReversalNegRe = /\bnot\s+(?:just|only|merely|simply)\b/iu;
 
+const anaphoricNegObjectRe =
+  /\b(?:(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|pass(?:es|ed|ing)?\s+on|opt(?:s|ed|ing)?\s+out\s+of|rule(?:s|d|ing)?\s+out|steer(?:s|ed|ing)?\s+clear\s+of|stay(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?away\s+from|don['’]t\s+(?:[a-z'’-]+\s+)?(?:want|prefer|like|target|seek|consider|join|apply)|do\s+not\s+(?:[a-z'’-]+\s+)?(?:want|prefer|like|target|seek|consider|join|apply)|no\s+longer\s+(?:[a-z'’-]+\s+)?(?:want|prefer|like|target|seek|consider|join)|against|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|(?:uninterested|disinterested|not\s+(?:[a-z'’-]+\s+)?interested)\s+in)\s+(?:them|those|these|that|it)(?!\s+to\b)|(?:rule(?:s|d|ing)?|filter(?:s|ed|ing)?)\s+(?:them|those|these|that|it)\s+out)\b/iu;
+
+const negatedNegVerbRe =
+  /\b(?:not|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|never)\s+(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|pass(?:es|ed|ing)?\s+on|opt(?:s|ed|ing)?\s+out\s+of|rule(?:s|d|ing)?\s+out|steer(?:s|ed|ing)?\s+clear\s+of|stay(?:s|ed|ing)?\s+away\s+from)\b/iu;
+
 const reversalSignalRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|stay(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+(?:[a-z'’-]+\s+)?out|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|anymore|no\s+longer|prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|interest(?:s|ed|ing)?|care(?:s|d)?|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|target(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|suit(?:s|ed|ing)?|appeal(?:s|ed|ing)?|for\s+(?:me|us)|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|do|did|does)\b/iu;
 
@@ -257,8 +266,8 @@ const isAnaphoricReversal = (seg: string): boolean =>
   !cleftDoubleNegRe.test(seg) &&
   !nonReversalNegRe.test(seg) &&
   !/\d/u.test(seg) &&
-  reversalSignalRe.test(seg) &&
-  clauseTopicStemsOf(seg).length === 0;
+  ((anaphoricNegObjectRe.test(seg) && !negatedNegVerbRe.test(seg)) ||
+    (reversalSignalRe.test(seg) && clauseTopicStemsOf(seg).length === 0));
 
 /** Tracks final positive vs negated stem polarity across chronologically ordered owner turns. */
 export function polarityStemsOf(texts: ReadonlyArray<string>): {

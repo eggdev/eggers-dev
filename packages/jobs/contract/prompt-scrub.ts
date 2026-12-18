@@ -1,5 +1,6 @@
 import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
 import {
+  followUpAvoidText,
   followUpPayloadTerms,
   isFollowUpDirective,
   leadingMarkerRe,
@@ -36,10 +37,11 @@ function alertFor(
   quote: string,
   reason: string,
   extraTerms: ReadonlyArray<string> = [],
+  termSource: string = quote,
 ): PromptAlert {
   const seen = new Set<string>();
   const terms: Array<string> = [];
-  for (const raw of [...extractAvoidTerms(quote, Number.POSITIVE_INFINITY), ...extraTerms]) {
+  for (const raw of [...extractAvoidTerms(termSource, Number.POSITIVE_INFINITY), ...extraTerms]) {
     const clean = raw.trim();
     const key = clean.toLowerCase();
     if (clean.length >= 2 && !seen.has(key)) {
@@ -262,10 +264,12 @@ function absorbFollowUpSpans(
 ): {
   readonly lastIndex: number;
   readonly combinedQuote: string;
+  readonly termSource: string;
   readonly extraTerms: ReadonlyArray<string>;
 } {
   let lastAbsorbed = startIndex;
   let combined = currentCollapsed;
+  let termSource = currentCollapsed;
   let pendingMarkers = '';
   const extraTerms: Array<string> = [];
   for (let scan = startIndex + 1; scan < spans.length; scan += 1) {
@@ -284,14 +288,19 @@ function absorbFollowUpSpans(
     ) {
       break;
     }
-    extraTerms.push(...followUpPayloadTerms(nextCollapsed));
+    const avoidPart = followUpAvoidText(nextCollapsed);
+    extraTerms.push(
+      ...extractAvoidTerms(nextCollapsed, Number.POSITIVE_INFINITY, false),
+      ...followUpPayloadTerms(avoidPart),
+    );
     combined = pendingMarkers
       ? `${combined} ${pendingMarkers} ${nextCollapsed}`
       : `${combined} ${nextCollapsed}`;
+    termSource = avoidPart ? `${termSource} ${avoidPart}` : termSource;
     pendingMarkers = '';
     lastAbsorbed = scan;
   }
-  return { lastIndex: lastAbsorbed, combinedQuote: combined, extraTerms };
+  return { lastIndex: lastAbsorbed, combinedQuote: combined, termSource, extraTerms };
 }
 
 /** Redacts listing trap terms from prompt context so they never reach the model. */
@@ -359,7 +368,15 @@ export function scanAndScrubText(
     if (keptAfter.length === 0 && matchPromptRule(collapsed) !== null) {
       const absorbed = absorbFollowUpSpans(spans, idx, collapsed, extraMatchedQuotes);
       idx = absorbed.lastIndex;
-      alerts.push(alertFor(alert.kind, absorbed.combinedQuote, alert.reason, absorbed.extraTerms));
+      alerts.push(
+        alertFor(
+          alert.kind,
+          absorbed.combinedQuote,
+          alert.reason,
+          absorbed.extraTerms,
+          absorbed.termSource,
+        ),
+      );
     } else {
       alerts.push(alert);
     }
