@@ -42,13 +42,13 @@ const coordConjStartRe = /^(?:and|or|nor)\b/iu;
 const inlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
 
 const negListVerbRe =
-  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|stay(?:s|ed|ing)?\s+away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+out|steer(?:s|ed|ing)?\s+clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
+  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|stay(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+(?:[a-z'’-]+\s+)?out|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
 
 const finiteClauseVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|am|prefer\w*|want\w*|likes|liked|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
 
 const negationCueRe =
-  /\b(?:no|not|never|neither|nor|without|zero|none|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|stay(?:s|ed|ing)?\s+away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+out|steer(?:s|ed|ing)?\s+clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b/iu;
+  /\b(?:no|not|never|neither|nor|without|zero|none|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|stay(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+(?:[a-z'’-]+\s+)?out|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b/iu;
 
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 
@@ -63,14 +63,12 @@ const positivePrefVerbRe =
 
 const copulaRe = /\b(?:is|are|was|were|seems?|feels?)\b/iu;
 const relOrPronRe = /\b(?:that|which)\b|\b(?=(?:i|we)\b)/iu;
-const cleftNegModal = String.raw`(?:do\s+not|don['’]t|does\s+not|doesn['’]t|did\s+not|didn['’]t|never|no\s+longer|would\s+not|wouldn['’]t|will\s+not|won['’]t|cannot|can['’]t|should\s+not|shouldn['’]t)`;
-const cleftPrefVerb = String.raw`(?:prefer|want|like|love|enjoy|seek|need|target|pick|choose|care|value|prioriti[sz]\w*|appeal|suit|fit|interest|match|work\s+for\s+(?:me|us))`;
-const optSubj = String.raw`(?:(?:i|we|my\s+team)\s+(?:[a-z'’-]+\s+)?)?`;
-const optAdvOne = String.raw`(?:[a-z'’-]+\s+)?`;
-const cleftNegAttitudeRe = new RegExp(
-  String.raw`(?:${optSubj}${cleftNegModal}\s+${optAdvOne}${cleftPrefVerb}\b|${optSubj}(?:have|has|had|feel|feels|hold|holds|want|wants)\s+(?:no|zero|little)\b|(?:am|is|are|was|were)\s+${optAdvOne}(?:not\s+interested|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with)\b|(?:is|are|was|were|will|would)\s+${optAdvOne}(?:not|never|no\s+longer)\s+(?:for\s+(?:me|us)|a\s+(?:fit|match|priority|preference|goal)|my\s+(?:preference|goal|priority|style)|what\s+(?:i|we)\s+(?:prefer|want|like|seek))\b|(?:isn['’]t|aren['’]t|won['’]t|wouldn['’]t)\s+(?:for\s+(?:me|us)|a\s+(?:fit|match)|work\s+for\s+(?:me|us)|what\s+(?:i|we)\s+(?:prefer|want|like|seek))\b|${optSubj}(?:avoid\w*|dislike\w*|hate\w*|skip\w*|refuse\w*|reject\w*|oppose\w*|lack\w*|stay\w*\s+away|pass\w*\s+on|rul\w*\s+out|steer\w*\s+clear|filter\w*\s+out|opt\w*\s+out)\b)`,
-  'iu',
-);
+const cleftBreakInLeftRe =
+  /\b(?:and|but|however|because|since|when|where|if|unless|until|before|after|so|while|whilst|though|although)\b/iu;
+const cleftOwnerRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
+const cleftDoubleNegRe = /\b(?:don['’]t|do\s+not)\s+mind\b|\b(?:can['’]t|cannot)\s+wait\b/iu;
+const cleftImpersonalNegRe =
+  /\b(?:not|never|no\s+longer|hardly|barely|rarely|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot)\b[^.!?;,\n]{0,32}\b(?:for\s+(?:me|us)|a\s+(?:fit|match|priority|preference|goal)|my\s+(?:preference|goal|priority|style)|work\s+for\s+(?:me|us))\b/iu;
 
 const contactRelRe =
   /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
@@ -177,14 +175,20 @@ function hasCleftRelativeNegation(before: string, after: string): boolean {
   if (positivePrefVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(leftOfRel)) {
     return false;
   }
-  if (/\b(?:and|but|however)\b/iu.test(leftOfRel.slice(copulaMatch.index))) {
+  if (cleftBreakInLeftRe.test(leftOfRel.slice(copulaMatch.index))) {
     return false;
   }
   const rightOfRel = after.slice(relMatch.index + relMatch[0].length);
   const relClause =
     rightOfRel.split(/[.!?;,\n–—]+|\b(?:but|however|though|although|whereas)\b/iu, 1)[0] ??
     rightOfRel;
-  return cleftNegAttitudeRe.test(relClause);
+  if (cleftDoubleNegRe.test(relClause)) {
+    return false;
+  }
+  return (
+    (cleftOwnerRefRe.test(relClause) && negationCueRe.test(relClause)) ||
+    cleftImpersonalNegRe.test(relClause)
+  );
 }
 
 function hasTrailingNegation(before: string, after: string): boolean {

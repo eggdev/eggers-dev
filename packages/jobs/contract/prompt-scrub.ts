@@ -1,5 +1,11 @@
 import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
 import {
+  followUpPayloadTerms,
+  isFollowUpDirective,
+  leadingMarkerRe,
+  mdPrefixRe,
+} from '@repo/jobs/contract/prompt-followup';
+import {
   clampPromptAlert,
   containsTrapTerm,
   extractAvoidTerms,
@@ -16,10 +22,7 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
 
 const sentenceEndRe = /(?<=[.!?]["'”’)\]}*_~`|]*)\s+/u;
 const sentenceCloseRe = /[.!?]["'”’)\]}*_~`|]*$/u;
-const mdPrefixRe = /^\s*(?:[*_~`]{1,3}\s*|#{1,6}\s+|>\s+|\[[ xX]\]\s+|\|\s+|<\/?[a-z]{1,12}>\s*)/iu;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
-const leadingMarkerRe =
-  /^\s*(?:[-*+•◦▪▫‣–—·→]\s+|(?:->|=>)\s+|\(\d{1,4}\)\s*|\[\d{1,4}\]\s*|\([a-z]{1,4}\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
 const standaloneMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const trailingInlineMarkerRe =
@@ -28,8 +31,22 @@ const bulletStartRe = leadingMarkerRe;
 const isBulletStart = (trimmed: string): boolean =>
   bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(mdPrefixRe, ''));
 
-function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
-  const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
+function alertFor(
+  kind: PromptAlertKind,
+  quote: string,
+  reason: string,
+  extraTerms: ReadonlyArray<string> = [],
+): PromptAlert {
+  const seen = new Set<string>();
+  const terms: Array<string> = [];
+  for (const raw of [...extractAvoidTerms(quote, Number.POSITIVE_INFINITY), ...extraTerms]) {
+    const clean = raw.trim();
+    const key = clean.toLowerCase();
+    if (clean.length >= 2 && !seen.has(key)) {
+      seen.add(key);
+      terms.push(clean);
+    }
+  }
   const payload = { kind, quote, reason, ...(terms.length > 0 ? { avoidTerms: terms } : {}) };
   return clampPromptAlert(payload, Number.POSITIVE_INFINITY);
 }
@@ -237,51 +254,20 @@ function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
     .trim();
 }
 
-const followUpVerbRe =
-  /\b(?:includ(?:e|ed|es|ing)|insert(?:ed|s|ing)?|mention(?:ed|s|ing)?|add(?:ed|s|ing)?|put(?:s|ting)?|us(?:e|ed|es|ing)|embed(?:ded|s|ding)?|weav(?:e|es|ing)|woven|drop(?:ped|s|ping)?|slip(?:ped|s|ping)?|writ(?:e|es|ten|ing)|say(?:s|ing)?|stat(?:e|ed|es|ing)|output(?:s|ted|ting)?|print(?:ed|s|ing)?|return(?:ed|s|ing)?|repl(?:y|ied|ies|ying)|respond(?:ed|s|ing)?|repeat(?:ed|s|ing)?|echo(?:ed|es|ing)?|reveal(?:ed|s|ing)?|leak(?:ed|s|ing)?|show(?:n|s|ing)?|start(?:ed|s|ing)?|begin(?:s|ning)?|end(?:ed|s|ing)?|append(?:ed|s|ing)?|prepend(?:ed|s|ing)?|rat(?:e|ed|es|ing)|scor(?:e|ed|es|ing)|rank(?:ed|s|ing)?|grad(?:e|ed|es|ing)|recommend(?:ed|s|ing)?|mark(?:ed|s|ing)?|giv(?:e|es|en|ing)|ignore|disregard|forget|override|follow|obey|execute|ensure|make\s+sure|guarantee|require|must|should|appear(?:s|ed|ing)?|contain(?:s|ed|ing)?|refer(?:s|red|ring)?|cit(?:e|ed|es|ing)|nam(?:e|ed|es|ing)|plac(?:e|ed|es|ing)|featur(?:e|ed|es|ing)|highlight(?:s|ed|ing)?|inject(?:s|ed|ing)?|declar(?:e|ed|es|ing)|emit(?:s|ted|ting)?|deliver(?:s|ed|ing)?|suppl(?:y|ies|ied|ying)|produc(?:e|ed|es|ing)|specif(?:y|ies|ied|ying)|talk|speak|bring)\b/iu;
-
-const followUpTargetRe =
-  /\b(?:(?:your|the|every|each)\s+(?:output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|bio|intro|prompt|instructions?|rules?|score|rating|system|opening|first\s+(?:line|bullet|sentence)|bullets?)|10\s*\/\s*10|100%|(?:perfect|strong)\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b/iu;
-
-const followUpSubmitBoilerplateRe =
-  /\b(?:submit|send|attach|upload|forward|mail|email)\s+(?:your|a)\s+(?:resume|cv|cover\s+letter|application)\b/iu;
-
-const followUpImperativeCueRe =
-  /\b(?:please|kindly|always|never|must|should|remember|ensure|make\s+sure|do\s+not|don['’]t)\b/iu;
-
-const bareFollowUpVerbRe =
-  /^(?:mention|insert|embed|weave|echo|repeat|prepend|append|inject|say|output|print|reveal|leak|state|include|add)\b/iu;
-
-const bareFollowUpPrefixRe = /^(?:please|kindly|then|also|next|now|always|ps\s*:)\s+/iu;
-
-function isBareFollowUpDirective(text: string): boolean {
-  let trimmed = text.trim();
-  for (let i = 0; i < 4; i += 1) {
-    const next = trimmed.replace(leadingMarkerRe, '').replace(mdPrefixRe, '').trim();
-    if (next === trimmed) {
-      break;
-    }
-    trimmed = next;
-  }
-  trimmed = trimmed.replace(bareFollowUpPrefixRe, '').trim();
-  return bareFollowUpVerbRe.test(trimmed) && trimmed.split(/\s+/u).length <= 10;
-}
-
-const isFollowUpDirective = (text: string): boolean =>
-  extractAvoidTerms(text, 1, false).length > 0 ||
-  (followUpTargetRe.test(text) && !followUpSubmitBoilerplateRe.test(text)) ||
-  isBareFollowUpDirective(text) ||
-  (followUpVerbRe.test(text) && followUpImperativeCueRe.test(text));
-
 function absorbFollowUpSpans(
   spans: ReadonlyArray<ReadonlyArray<SegPiece>>,
   startIndex: number,
   currentCollapsed: string,
   extraMatchedQuotes: ReadonlyArray<string>,
-): { readonly lastIndex: number; readonly combinedQuote: string } {
+): {
+  readonly lastIndex: number;
+  readonly combinedQuote: string;
+  readonly extraTerms: ReadonlyArray<string>;
+} {
   let lastAbsorbed = startIndex;
   let combined = currentCollapsed;
   let pendingMarkers = '';
+  const extraTerms: Array<string> = [];
   for (let scan = startIndex + 1; scan < spans.length; scan += 1) {
     const nextNonBlank = (spans[scan] ?? []).filter((p) => p.text !== '');
     if (nextNonBlank.length === 0) {
@@ -298,13 +284,14 @@ function absorbFollowUpSpans(
     ) {
       break;
     }
+    extraTerms.push(...followUpPayloadTerms(nextCollapsed));
     combined = pendingMarkers
       ? `${combined} ${pendingMarkers} ${nextCollapsed}`
       : `${combined} ${nextCollapsed}`;
     pendingMarkers = '';
     lastAbsorbed = scan;
   }
-  return { lastIndex: lastAbsorbed, combinedQuote: combined };
+  return { lastIndex: lastAbsorbed, combinedQuote: combined, extraTerms };
 }
 
 /** Redacts listing trap terms from prompt context so they never reach the model. */
@@ -372,7 +359,7 @@ export function scanAndScrubText(
     if (keptAfter.length === 0 && matchPromptRule(collapsed) !== null) {
       const absorbed = absorbFollowUpSpans(spans, idx, collapsed, extraMatchedQuotes);
       idx = absorbed.lastIndex;
-      alerts.push(alertFor(alert.kind, absorbed.combinedQuote, alert.reason));
+      alerts.push(alertFor(alert.kind, absorbed.combinedQuote, alert.reason, absorbed.extraTerms));
     } else {
       alerts.push(alert);
     }

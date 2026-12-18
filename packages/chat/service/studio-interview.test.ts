@@ -274,6 +274,11 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'I have no real interest in early-stage, growth-stage, public companies like Apple.',
     'I have no interest whatsoever in early-stage, growth-stage, public companies.',
     'Public companies are something I have no real interest in.',
+    'Public companies are something I have absolutely no interest in.',
+    'Public companies are something I am not really interested in.',
+    'Public companies are something I am no longer interested in.',
+    'I am not really interested in early-stage, growth-stage, public companies like Apple.',
+    'I am no longer interested in early-stage, growth-stage, public companies like Apple.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,
@@ -309,6 +314,44 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     },
   );
   expect(positiveRel.updates).toEqual({ targetStages: ['early'] });
+
+  const positiveTeamRel = checkedAnswer(
+    prompt,
+    {
+      reply: 'Noted.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: { targetStages: ['early'] },
+    },
+    {
+      mode: 'interview',
+      jobs: [],
+      details: [],
+      turns: [],
+      message: 'Early-stage startups are teams that don’t crunch.',
+    },
+  );
+  expect(positiveTeamRel.updates).toEqual({ targetStages: ['early'] });
+
+  const positiveBecause = checkedAnswer(
+    prompt,
+    {
+      reply: 'Noted.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: { howIWork: 'remote work' },
+    },
+    {
+      mode: 'interview',
+      jobs: [],
+      details: [],
+      turns: [],
+      message: 'Remote work is great because I have no commute.',
+    },
+  );
+  expect(positiveBecause.updates).toEqual({ howIWork: 'remote work' });
 
   const splitNoList = checkedAnswer(
     prompt,
