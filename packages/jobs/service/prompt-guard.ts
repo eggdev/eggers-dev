@@ -302,15 +302,6 @@ function canaryPayloadZone(quote: string): string {
     }
     const before = zone.slice(0, proofHit.index);
     const afterProof = zone.slice(proofHit.index + proofHit[0].length);
-    const trimBefore = before.trimEnd();
-    const opener = trimBefore.at(-1);
-    if (opener === '(' || opener === '[') {
-      const closeIdx = afterProof.indexOf(opener === '(' ? ')' : ']');
-      if (closeIdx !== -1) {
-        zone = `${trimBefore.slice(0, -1)} ${afterProof.slice(closeIdx + 1)}`;
-        continue;
-      }
-    }
     const resumeAt = nextProofResumeIndex(afterProof);
     if (resumeAt !== -1) {
       zone = `${before} ${afterProof.slice(resumeAt)}`;

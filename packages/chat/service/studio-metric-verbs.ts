@@ -20,12 +20,22 @@ const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
 const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
+export const chatFrontedOpenSepRe = /^[)\]]*(?:[,:–—|]|-{1,2})[([]*$/u;
+const chatParenSepRe = /^[()[\]]+$/u;
 
-function isPreNominalModifier(before: string, after: string): boolean {
-  if (subjAgentEndRe.test(before)) {
+/** Whether `sep` opens or continues a fronted-scope subject chain in chat text. */
+export const isChatFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
+  chatFrontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || chatParenSepRe.test(sep)));
+
+function isPreNominalModifier(before: string, trimmedClause: string, end: number): boolean {
+  if (
+    subjAgentEndRe.test(before) ||
+    end >= trimmedClause.length ||
+    trimmedClause.length - end > 120
+  ) {
     return false;
   }
-  const afterWords = after.split(/\s+/u).filter(Boolean);
+  const afterWords = trimmedClause.slice(end).trim().split(/\s+/u).filter(Boolean);
   return (
     afterWords.length >= 1 &&
     afterWords.length <= 6 &&
@@ -36,24 +46,25 @@ function isPreNominalModifier(before: string, after: string): boolean {
 
 /** Whether `clause` contains a real action predicate rather than an NP modifier like `my build automation`. */
 export function hasChatClauseActionVerb(clause: string, actionGlobalRe: RegExp): boolean {
+  const trimmedClause = clause.trimEnd();
   for (const m of clause.matchAll(actionGlobalRe)) {
-    if (clause[m.index - 1] === '-' || clause[m.index + m[0].length] === '-') {
+    const end = m.index + m[0].length;
+    if (clause[m.index - 1] === '-' || clause[end] === '-') {
       continue;
     }
     const word = m[0].toLowerCase();
     if (word.endsWith('ing')) {
       continue;
     }
-    const before = clause.slice(0, m.index).trim();
-    const after = clause.slice(m.index + m[0].length).trim();
-    if (npDetEndRe.test(before) || isPreNominalModifier(before, after)) {
+    const before = clause.slice(Math.max(0, m.index - 32), m.index).trimEnd();
+    if (npDetEndRe.test(before) || isPreNominalModifier(before, trimmedClause, end)) {
       continue;
     }
     const isPastOrThirdSg =
       pastFiniteActionRe.test(word) ||
       word.endsWith('ed') ||
       (word.endsWith('s') && !word.endsWith('ss'));
-    if (isPastOrThirdSg || (after !== '' && pluralSubjEndRe.test(before))) {
+    if (isPastOrThirdSg || (end < trimmedClause.length && pluralSubjEndRe.test(before))) {
       return true;
     }
   }

@@ -20,12 +20,34 @@ const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
 export const npLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
+export const frontedOpenSepRe = /^[)\]]*(?:[,:–—|]|-{1,2})[([]*$/u;
+export const parenSepRe = /^[()[\]]+$/u;
 
-function isPreNominalModifier(before: string, after: string): boolean {
-  if (subjAgentEndRe.test(before)) {
+/** Whether `sep` opens or continues a fronted-scope subject chain. */
+export const isFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
+  frontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || parenSepRe.test(sep)));
+
+const nonAuxFiniteRe =
+  /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
+const endsWithAuxRe =
+  /\b(?:have|has|had|am|is|are|was|were|be|been|do|does|did|will|would|can|could|may|might|shall|should|must)$/iu;
+const pronounActionRe = /\b(?:i|we|they|he|she)\s+[a-z'’-]{3,}(?:ed|ing)\b/iu;
+
+/** Whether `clause` contains a completed finite predicate rather than a bare dangling auxiliary. */
+export const hasCompletedClauseVerb = (clause: string, finiteVerbRe: RegExp): boolean =>
+  pronounActionRe.test(clause) ||
+  (finiteVerbRe.test(clause) &&
+    (nonAuxFiniteRe.test(clause) || !endsWithAuxRe.test(clause.trim())));
+
+function isPreNominalModifier(before: string, trimmedClause: string, end: number): boolean {
+  if (
+    subjAgentEndRe.test(before) ||
+    end >= trimmedClause.length ||
+    trimmedClause.length - end > 120
+  ) {
     return false;
   }
-  const afterWords = after.split(/\s+/u).filter(Boolean);
+  const afterWords = trimmedClause.slice(end).trim().split(/\s+/u).filter(Boolean);
   return (
     afterWords.length >= 1 &&
     afterWords.length <= 6 &&
@@ -36,24 +58,25 @@ function isPreNominalModifier(before: string, after: string): boolean {
 
 /** Whether `clause` contains a real action predicate rather than an NP modifier like `my build automation`. */
 export function hasClauseActionVerb(clause: string, actionGlobalRe: RegExp): boolean {
+  const trimmedClause = clause.trimEnd();
   for (const m of clause.matchAll(actionGlobalRe)) {
-    if (clause[m.index - 1] === '-' || clause[m.index + m[0].length] === '-') {
+    const end = m.index + m[0].length;
+    if (clause[m.index - 1] === '-' || clause[end] === '-') {
       continue;
     }
     const word = m[0].toLowerCase();
     if (word.endsWith('ing')) {
       continue;
     }
-    const before = clause.slice(0, m.index).trim();
-    const after = clause.slice(m.index + m[0].length).trim();
-    if (npDetEndRe.test(before) || isPreNominalModifier(before, after)) {
+    const before = clause.slice(Math.max(0, m.index - 32), m.index).trimEnd();
+    if (npDetEndRe.test(before) || isPreNominalModifier(before, trimmedClause, end)) {
       continue;
     }
     const isPastOrThirdSg =
       pastFiniteActionRe.test(word) ||
       word.endsWith('ed') ||
       (word.endsWith('s') && !word.endsWith('ss'));
-    if (isPastOrThirdSg || (after !== '' && pluralSubjEndRe.test(before))) {
+    if (isPastOrThirdSg || (end < trimmedClause.length && pluralSubjEndRe.test(before))) {
       return true;
     }
   }

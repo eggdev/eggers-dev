@@ -1,4 +1,11 @@
-import { flattenParentheticalHedges } from '@repo/jobs/contract/prep-grounding-paren';
+import {
+  isPrepAnaphoricReversal,
+  isPrepFrameClause,
+  isPrepPluralAnaphor,
+  isPrepPluralTargetClause,
+  isPrepTopicToken,
+  splitKeepingAdverbialYet,
+} from '@repo/jobs/contract/prep-grounding-paren';
 
 /**
  * Pure clause-scoped directional metric binding and negation-polarity guards
@@ -8,78 +15,10 @@ import { flattenParentheticalHedges } from '@repo/jobs/contract/prep-grounding-p
 const metricClauseSplitRe =
   /[.!?;,\n–—]+|(?<!\s)\s+[&+|-]\s+|(?<!\s)\s+\/\s+|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const metricNegationSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/giu;
+  /[.!?;,\n–—]+|\b(?:but|however|yet)\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/giu;
 const negationCueRe =
   /\b(?:no|not|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
-
-const advYetAfterRe = /^\s*(?:$|[.,;:!?)\]"'”’]|to\b)/iu;
-const advYetPrepAfterRe =
-  /^\s*(?:in|on|at|for|with|by|from|across|under|over|as|of|during|within)\b/iu;
-const advYetClauseDelimRe = /[.!?;,\n–—]/gu;
-const advYetBreakBeforeRe = /(?:[,;–—]\s*|\band\s+)$/iu;
-const advYetNegWordRe =
-  /\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
-const advYetBeforeEndRe =
-  /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as(?:\s+of)?|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less|as(?:\s+of)?)){0,2}\s*$/iu;
-
-export function isAdverbialYet(text: string, index: number): boolean {
-  const windowBefore = text.slice(Math.max(0, index - 80), index);
-  if (advYetBreakBeforeRe.test(windowBefore)) {
-    return false;
-  }
-  const windowAfter = text.slice(index + 3, index + 43);
-  if (advYetAfterRe.test(windowAfter)) {
-    return true;
-  }
-  let lastDelim = -1;
-  for (const hit of windowBefore.matchAll(advYetClauseDelimRe)) {
-    lastDelim = hit.index;
-  }
-  const prior = windowBefore.slice(lastDelim + 1);
-  if (prior.trim() === '') {
-    return false;
-  }
-  return (
-    advYetBeforeEndRe.test(prior) ||
-    (advYetPrepAfterRe.test(windowAfter) && advYetNegWordRe.test(prior))
-  );
-}
-
-export function splitKeepingAdverbialYet(text: string, delimGlobalRe: RegExp): Array<string> {
-  const normalized = flattenParentheticalHedges(text);
-  const out: Array<string> = [];
-  let pos = 0;
-  for (const m of normalized.matchAll(delimGlobalRe)) {
-    if (m[0].length === 0 && m.index === pos) {
-      continue;
-    }
-    if (/^yet$/iu.test(m[0]) && isAdverbialYet(normalized, m.index)) {
-      continue;
-    }
-    out.push(normalized.slice(pos, m.index));
-    pos = m.index + m[0].length;
-  }
-  out.push(normalized.slice(pos));
-  return out;
-}
-
-export function splitDelimKeepingAdverbialYet(text: string, delimGlobalRe: RegExp): Array<string> {
-  const out: Array<string> = [];
-  let pos = 0;
-  for (const m of text.matchAll(delimGlobalRe)) {
-    if (m[0].length === 0 && m.index === pos) {
-      continue;
-    }
-    if (/^yet$/iu.test(m[0].trim()) && isAdverbialYet(text, m.index)) {
-      continue;
-    }
-    out.push(text.slice(pos, m.index), m[0]);
-    pos = m.index + m[0].length;
-  }
-  out.push(text.slice(pos));
-  return out;
-}
 
 export const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
@@ -87,7 +26,7 @@ export const increaseDirRe =
   /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
 
 export const trailingCopulaNegRe =
-  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9'’-]+\s+){0,4}(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
+  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
 
 const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
@@ -212,6 +151,41 @@ export function createClauseNegMatcher(
   };
 }
 
+function recordPrepClauseTokens(
+  seg: string,
+  spec: NegMatcherSpec,
+  tokenize: (text: string) => ReadonlyArray<string>,
+  positive: Set<string>,
+  negated: Set<string>,
+): { readonly clausePos: Array<string>; readonly hasNegTopic: boolean } {
+  const clausePos: Array<string> = [];
+  let hasNegTopic = false;
+  let isNegated: ((start: number, end: number) => boolean) | undefined;
+  for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const token = match[0];
+    if (negationWordRe.test(token)) {
+      continue;
+    }
+    const [stemmed] = tokenize(token);
+    if (!stemmed) {
+      continue;
+    }
+    isNegated ??= createClauseNegMatcher(seg, spec);
+    if (isNegated(match.index, match.index + token.length)) {
+      negated.add(stemmed);
+      positive.delete(stemmed);
+      hasNegTopic ||= isPrepTopicToken(token);
+    } else {
+      positive.add(stemmed);
+      negated.delete(stemmed);
+      if (isPrepTopicToken(token)) {
+        clausePos.push(stemmed);
+      }
+    }
+  }
+  return { clausePos, hasNegTopic };
+}
+
 function polarityStemsOf(
   texts: ReadonlyArray<string>,
   tokenize: (text: string) => ReadonlyArray<string>,
@@ -227,26 +201,44 @@ function polarityStemsOf(
     subordRe: subordinatorRe,
     maxWords: 8,
   };
+  let lastPositiveStems: Array<string> = [];
+  let lastPositivePlural = false;
+  let lastPluralPositiveStems: Array<string> = [];
   for (const text of texts) {
     for (const seg of splitKeepingAdverbialYet(text.toLowerCase(), metricNegationSplitRe)) {
-      let isNegated: ((start: number, end: number) => boolean) | undefined;
-      for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
-        const token = match[0];
-        if (negationWordRe.test(token)) {
-          continue;
-        }
-        const [stemmed] = tokenize(token);
-        if (!stemmed) {
-          continue;
-        }
-        isNegated ??= createClauseNegMatcher(seg, spec);
-        if (isNegated(match.index, match.index + token.length)) {
+      if (seg.trim() === '') {
+        continue;
+      }
+      if (isPrepAnaphoricReversal(seg)) {
+        const usePlural =
+          isPrepPluralAnaphor(seg) && !lastPositivePlural && lastPluralPositiveStems.length > 0;
+        const target = usePlural ? lastPluralPositiveStems : lastPositiveStems;
+        for (const stemmed of target) {
           negated.add(stemmed);
           positive.delete(stemmed);
-        } else {
-          positive.add(stemmed);
-          negated.delete(stemmed);
         }
+        lastPositiveStems = [];
+        lastPositivePlural = false;
+        lastPluralPositiveStems =
+          usePlural || isPrepPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
+        continue;
+      }
+      const { clausePos, hasNegTopic } = recordPrepClauseTokens(
+        seg,
+        spec,
+        tokenize,
+        positive,
+        negated,
+      );
+      const frameOnly = isPrepFrameClause(seg);
+      if (clausePos.length > 0 && !frameOnly) {
+        lastPositiveStems = clausePos;
+        lastPositivePlural = isPrepPluralTargetClause(seg);
+        lastPluralPositiveStems = lastPositivePlural ? clausePos : lastPluralPositiveStems;
+      } else if (hasNegTopic && !frameOnly) {
+        lastPositiveStems = [];
+        lastPositivePlural = false;
+        lastPluralPositiveStems = isPrepPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
       }
     }
   }

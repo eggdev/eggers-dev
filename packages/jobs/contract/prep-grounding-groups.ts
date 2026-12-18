@@ -16,7 +16,14 @@ import type {
   SentenceScopeState,
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
-import { hasClauseActionVerb, npLeadDetRe } from '@repo/jobs/contract/prep-grounding-verbs';
+import {
+  frontedOpenSepRe,
+  hasClauseActionVerb,
+  hasCompletedClauseVerb,
+  isFrontedSepLink,
+  npLeadDetRe,
+  parenSepRe,
+} from '@repo/jobs/contract/prep-grounding-verbs';
 
 /**
  * Source-group conflict detection and claim-group compatibility checking
@@ -163,16 +170,6 @@ const isSkippedEmptyDelim = (state: SentenceScopeState, part: ParsedClause, abso
   part.clause.trim() === '' &&
   (emptyDelimSepRe.test(part.sep) || coordScopeSepRe.test(part.sep));
 
-const nonAuxFiniteRe =
-  /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
-const endsWithAuxRe =
-  /\b(?:have|has|had|am|is|are|was|were|be|been|do|does|did|will|would|can|could|may|might|shall|should|must)$/iu;
-const pronounActionRe = /\b(?:i|we|they|he|she)\s+[a-z'’-]{3,}(?:ed|ing)\b/iu;
-const hasCompletedClauseVerb = (clause: string): boolean =>
-  pronounActionRe.test(clause) ||
-  (finiteClauseVerbRe.test(clause) &&
-    (nonAuxFiniteRe.test(clause) || !endsWithAuxRe.test(clause.trim())));
-
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
   part: ParsedClause,
@@ -181,11 +178,14 @@ const canKeepFrontedGroup = (
 ): boolean =>
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
-  (part.stems.size === 0 || frontedBridgeSepRe.test(nextSep) || frontedSepRe.test(nextSep)) &&
+  (part.stems.size === 0 ||
+    frontedBridgeSepRe.test(nextSep) ||
+    frontedOpenSepRe.test(nextSep) ||
+    parenSepRe.test(nextSep)) &&
   (state.activeScope.size === 0 || scopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
   !hasClauseActionVerb(part.clause, metricActionGlobalRe) &&
-  !hasCompletedClauseVerb(part.clause) &&
-  (frontedSepRe.test(part.sep) || (state.frontedSepSeen && frontedBridgeSepRe.test(part.sep)));
+  !hasCompletedClauseVerb(part.clause, finiteClauseVerbRe) &&
+  isFrontedSepLink(part.sep, frontedBridgeSepRe, state.frontedSepSeen);
 
 /** Updates sentence scope state for clauses with no numeric occurrences. */
 export function applyEmptyScopePart(
@@ -218,7 +218,9 @@ export function applyEmptyScopePart(
   state.prevClauseStart = -1;
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
-  state.frontedSepSeen = keepFronted ? state.frontedSepSeen || frontedSepRe.test(part.sep) : false;
+  state.frontedSepSeen = keepFronted
+    ? state.frontedSepSeen || frontedOpenSepRe.test(part.sep)
+    : false;
   state.chainUntil = -1;
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
@@ -327,8 +329,7 @@ export function assignGroupId(
   frontedOcc: boolean,
   groupSeq: { next: number },
 ): number {
-  const canInheritFronted =
-    frontedSepRe.test(partSep) || (state.frontedSepSeen && frontedBridgeSepRe.test(partSep));
+  const canInheritFronted = isFrontedSepLink(partSep, frontedBridgeSepRe, state.frontedSepSeen);
   if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && canInheritFronted) {
     state.curGroupId = state.frontedGroupId;
     state.frontedGroupId = -1;

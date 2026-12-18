@@ -3,9 +3,9 @@ import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { splitKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
 import {
   createClauseNegMatcher,
-  splitKeepingAdverbialYet,
   trailingCopulaNegRe,
 } from '@repo/jobs/contract/prep-grounding-polarity';
 import type { NegMatcherSpec } from '@repo/jobs/contract/prep-grounding-polarity';

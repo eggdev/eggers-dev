@@ -17,9 +17,11 @@ import type {
   GroupedChatOccurrence,
 } from '@repo/chat/service/studio-metric-tails';
 import {
+  chatFrontedOpenSepRe,
   hasChatClauseActionVerb,
   hasCompletedChatClauseVerb,
   isBareChatFrontedScope,
+  isChatFrontedSepLink,
 } from '@repo/chat/service/studio-metric-verbs';
 
 /**
@@ -174,15 +176,12 @@ const canKeepChatFrontedGroup = (
 ): boolean =>
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
-  (part.stems.size === 0 ||
-    chatFrontedBridgeSepRe.test(nextSep) ||
-    chatFrontedSepRe.test(nextSep)) &&
+  (part.stems.size === 0 || isChatFrontedSepLink(nextSep, chatFrontedBridgeSepRe, true)) &&
   (state.activeScope.size === 0 ||
     chatScopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
   !hasChatClauseActionVerb(part.clause, chatActionGlobalRe) &&
   !hasCompletedChatClauseVerb(part.clause, chatFiniteVerbRe) &&
-  (chatFrontedSepRe.test(part.sep) ||
-    (state.frontedSepSeen && chatFrontedBridgeSepRe.test(part.sep)));
+  isChatFrontedSepLink(part.sep, chatFrontedBridgeSepRe, state.frontedSepSeen);
 
 /** Updates chat sentence scope state for clauses with no numeric occurrences. */
 export function applyChatEmptyScopePart(
@@ -216,7 +215,7 @@ export function applyChatEmptyScopePart(
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
   state.frontedSepSeen = keepFronted
-    ? state.frontedSepSeen || chatFrontedSepRe.test(part.sep)
+    ? state.frontedSepSeen || chatFrontedOpenSepRe.test(part.sep)
     : false;
   state.chainUntil = -1;
   if (part.stems.size > 0) {
@@ -305,9 +304,11 @@ export function assignChatGroupId(
   frontedOcc: boolean,
   groupSeq: { next: number },
 ): number {
-  const canInheritFronted =
-    chatFrontedSepRe.test(partSep) ||
-    (state.frontedSepSeen && chatFrontedBridgeSepRe.test(partSep));
+  const canInheritFronted = isChatFrontedSepLink(
+    partSep,
+    chatFrontedBridgeSepRe,
+    state.frontedSepSeen,
+  );
   if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && canInheritFronted) {
     state.curGroupId = state.frontedGroupId;
     state.frontedGroupId = -1;

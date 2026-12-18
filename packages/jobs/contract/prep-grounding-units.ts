@@ -14,7 +14,7 @@ import {
   stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-polarity';
+import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
 import {
   applyTrailingTail,
   frontedSepRe,
