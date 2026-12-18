@@ -23,7 +23,7 @@ const leadingMarkerRe =
 const standaloneMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]\)[.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const followUpNoiseRe =
-  /^\s*(?:<\/?[a-z]{1,12}>|\[[ xX]\]|\([a-z]\)|step\s+\d{1,4}\s*[:.)-]?|[^\p{L}\d]+|\d{1,4}(?:\.\d{1,4}){0,5}(?=\s|[^\p{L}\d])|[a-z][.):](?=\s))/iu;
+  /^\s*(?:<\/?[a-z]{1,12}>|\[[ a-z]\]|\([a-z]\)|step\s+\d{1,4}\s*[:.)-]?|[^\p{L}\d[(<]+|[([<]|\d{1,4}(?:\.\d{1,4}){0,5}(?=\s|[^\p{L}\d])|[a-z][.):](?=\s))/iu;
 const trailingInlineMarkerRe =
   /\s+((?:[*_~`]{1,3})?\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:[*_~`]{1,3})?)$/u;
 const bulletStartRe = leadingMarkerRe;

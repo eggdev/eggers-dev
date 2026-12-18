@@ -45,7 +45,7 @@ const negListVerbRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?)\b|\b(?:don['’]t|do\s+not|never|not)\s+(?:want\w*|prefer\w*|like\w*|love\w*|seek\w*|need\w*|target\w*)\b/iu;
 
 const finiteClauseVerbRe =
-  /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|am|prefer\w*|want\w*|like\w*|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
+  /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|am|prefer\w*|want\w*|likes|liked|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
 
 const negationCueRe =
   /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
@@ -77,7 +77,7 @@ const contactRelRe =
 const listHeadNounRe =
   /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/iu;
 const adverbAfterNounRe =
-  /^(?:often|always|usually|still|really|also|just|only|never|rarely|[a-z]{2,20}ly)$/iu;
+  /^(?:often|always|usually|still|really|also|just|only|never|rarely|typically|generally|normally|commonly|frequently|mostly|largely|actually|certainly|definitely|truly|clearly|simply|merely|already|currently|recently|increasingly|traditionally|historically)$/iu;
 
 function stripRelativeTail(text: string): string {
   const withoutDetRel = text.split(contactRelRe, 1)[0] ?? text;
@@ -89,8 +89,13 @@ function stripRelativeTail(text: string): string {
   if (afterNoun === '') {
     return withoutDetRel;
   }
-  const firstAfter = afterNoun.split(/\s+/u, 1)[0] ?? '';
-  if (finiteClauseVerbRe.test(firstAfter) || adverbAfterNounRe.test(firstAfter)) {
+  const words = afterNoun.split(/\s+/u);
+  const firstAfter = words[0] ?? '';
+  const secondAfter = words[1] ?? '';
+  if (
+    finiteClauseVerbRe.test(firstAfter) ||
+    (adverbAfterNounRe.test(firstAfter) && finiteClauseVerbRe.test(secondAfter))
+  ) {
     return withoutDetRel;
   }
   return withoutDetRel.slice(0, nounHit.index + nounHit[0].length);

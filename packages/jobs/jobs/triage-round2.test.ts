@@ -337,6 +337,8 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       'Not a seed, Series A or public company our customers have heard of.',
       'Not a seed, Series A, public company our customers have heard of.',
       'Not a seed, Series A, public company customers have heard of.',
+      'Not a seed, Series A, public company family members have heard of.',
+      'Not a seed, Series A, public company Emily has heard of.',
       'Not seed, Series A, public.',
       'Early-stage startup is not what we are.',
     ]) {

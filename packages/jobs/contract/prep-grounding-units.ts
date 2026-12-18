@@ -14,55 +14,34 @@ const functionWords = new Set(
 const metricRelRe =
   /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
 
-function canonicalRel(raw: string): string {
+const canonicalRels: Readonly<Record<string, string>> = {
+  'down to': 'to',
+  below: 'under',
+  'less than': 'under',
+  above: 'over',
+  'more than': 'over',
+  'up to': 'at-most',
+  'at most': 'at-most',
+  'at least': 'at-least',
+};
+
+const canonicalRel = (raw: string): string => {
   const norm = raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
-  if (norm === 'down to' || norm === 'to') {
-    return 'to';
-  }
-  if (norm === 'below' || norm === 'less than' || norm === 'under') {
-    return 'under';
-  }
-  if (norm === 'above' || norm === 'more than' || norm === 'over') {
-    return 'over';
-  }
-  if (norm === 'up to' || norm === 'at most') {
-    return 'at-most';
-  }
-  if (norm === 'at least') {
-    return 'at-least';
-  }
-  return norm;
-}
+  return canonicalRels[norm] ?? norm;
+};
 
 export const inflationTerms: ReadonlyArray<RegExp> = [
-  /\bfounded\b/iu,
+  ...'founded ceo cto cfo coo executive division department patented architected managed hired mentored supervised directed spearheaded oversaw pioneered invented orchestrated'
+    .split(' ')
+    .map((word) => new RegExp(String.raw`\b${word}\b`, 'iu')),
   /\bco-?founded\b/iu,
-  /\bceo\b/iu,
-  /\bcto\b/iu,
-  /\bcfo\b/iu,
-  /\bcoo\b/iu,
   /\b(?:vp|svp|evp)\b/iu,
-  /\bexecutive\b/iu,
   /\b(?:entire|whole)\s+company\b/iu,
   /\bcompany-?wide\b/iu,
   /\borg(?:anization)?-?wide\b/iu,
-  /\bdivision\b/iu,
-  /\bdepartment\b/iu,
-  /\bpatented\b/iu,
   /\b(?:phd|doctorate)\b/iu,
   /\b(?:built|created)\s+from\s+scratch\b/iu,
   /\bsingle-?handedly\b/iu,
-  /\barchitected\b/iu,
-  /\bmanaged\b/iu,
-  /\bhired\b/iu,
-  /\bmentored\b/iu,
-  /\bsupervised\b/iu,
-  /\bdirected\b/iu,
-  /\bspearheaded\b/iu,
-  /\boversaw\b/iu,
-  /\bpioneered\b/iu,
-  /\binvented\b/iu,
-  /\borchestrated\b/iu,
   /\bled\s+(?:a|an|the|our|my|\d+|teams?|orgs?|engineering|company|compan(?:y|ies)|migration|effort|project)\b/iu,
 ];
 
@@ -273,20 +252,22 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
   return occurrences;
 }
 
+type ParsedClause = {
+  readonly occs: ReadonlyArray<NumberOccurrence>;
+  readonly stems: ReadonlySet<string>;
+};
+
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 
-function nextNumberlessStems(
-  parsed: ReadonlyArray<{
-    readonly occs: ReadonlyArray<NumberOccurrence>;
-    readonly stems: ReadonlySet<string>;
-  }>,
-  start: number,
-): ReadonlySet<string> {
+function nextClauseStems(parsed: ReadonlyArray<ParsedClause>, start: number): ReadonlySet<string> {
   const stems = new Set<string>();
   for (let i = start; i < parsed.length; i += 1) {
     const part = parsed[i];
-    if (!part || part.occs.length > 0) {
+    if (!part) {
       break;
+    }
+    if (part.occs.length > 0) {
+      return stems.size > 0 ? stems : part.stems;
     }
     for (const s of part.stems) {
       stems.add(s);
@@ -295,16 +276,33 @@ function nextNumberlessStems(
   return stems;
 }
 
+function resolveInheritedSubjects(
+  carry: ReadonlySet<string>,
+  sentenceSubjects: ReadonlySet<string>,
+  parsed: ReadonlyArray<ParsedClause>,
+  nextIdx: number,
+  prevSentenceSubjects: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (carry.size > 0) {
+    return carry;
+  }
+  if (sentenceSubjects.size > 0) {
+    return sentenceSubjects;
+  }
+  const next = nextClauseStems(parsed, nextIdx);
+  return next.size > 0 ? next : prevSentenceSubjects;
+}
+
 function sentenceNumberOccurrencesOf(
   sentence: string,
   prevSentenceSubjects: ReadonlySet<string>,
 ): { readonly occs: ReadonlyArray<NumberOccurrence>; readonly trailingStems: ReadonlySet<string> } {
-  const parsed = sentence.split(numberClauseSplitRe).map((clause) => ({
+  const parsed: ReadonlyArray<ParsedClause> = sentence.split(numberClauseSplitRe).map((clause) => ({
     occs: clauseNumberOccurrencesOf(clause),
     stems: clauseSubjectStemsOf(clause),
   }));
   let carry = new Set<string>();
-  let lastSubjects: ReadonlySet<string> = prevSentenceSubjects;
+  let sentenceSubjects: ReadonlySet<string> = new Set();
   const out: Array<NumberOccurrence> = [];
   for (let i = 0; i < parsed.length; i += 1) {
     const part = parsed[i];
@@ -316,17 +314,22 @@ function sentenceNumberOccurrencesOf(
         carry.add(stemWord);
       }
       if (part.stems.size > 0) {
-        lastSubjects = carry;
+        sentenceSubjects = carry;
       }
       continue;
     }
-    const fallback = carry.size > 0 ? carry : nextNumberlessStems(parsed, i + 1);
-    const inherited = fallback.size > 0 ? fallback : lastSubjects;
+    const inherited = resolveInheritedSubjects(
+      carry,
+      sentenceSubjects,
+      parsed,
+      i + 1,
+      prevSentenceSubjects,
+    );
     for (const occ of part.occs) {
       const resolved =
         occ.subjectStems.size === 0 && inherited.size > 0 ? inherited : occ.subjectStems;
       if (resolved.size > 0) {
-        lastSubjects = resolved;
+        sentenceSubjects = resolved;
       }
       out.push(resolved === occ.subjectStems ? occ : { ...occ, subjectStems: resolved });
     }

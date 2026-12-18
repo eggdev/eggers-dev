@@ -108,7 +108,7 @@ const paceContactRelRe =
 const paceListHeadNounRe =
   /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/iu;
 const paceAdverbAfterNounRe =
-  /^(?:often|always|usually|still|really|also|just|only|never|rarely|[a-z]{2,20}ly)$/iu;
+  /^(?:often|always|usually|still|really|also|just|only|never|rarely|typically|generally|normally|commonly|frequently|mostly|largely|actually|certainly|definitely|truly|clearly|simply|merely|already|currently|recently|increasingly|traditionally|historically)$/iu;
 
 function stripPaceRelativeTail(text: string): string {
   const withoutDetRel = text.split(paceContactRelRe, 1)[0] ?? text;
@@ -120,8 +120,13 @@ function stripPaceRelativeTail(text: string): string {
   if (afterNoun === '') {
     return withoutDetRel;
   }
-  const firstAfter = afterNoun.split(/\s+/u, 1)[0] ?? '';
-  if (paceFiniteVerbRe.test(firstAfter) || paceAdverbAfterNounRe.test(firstAfter)) {
+  const words = afterNoun.split(/\s+/u);
+  const firstAfter = words[0] ?? '';
+  const secondAfter = words[1] ?? '';
+  if (
+    paceFiniteVerbRe.test(firstAfter) ||
+    (paceAdverbAfterNounRe.test(firstAfter) && paceFiniteVerbRe.test(secondAfter))
+  ) {
     return withoutDetRel;
   }
   return withoutDetRel.slice(0, nounHit.index + nounHit[0].length);

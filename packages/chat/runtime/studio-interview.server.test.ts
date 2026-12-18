@@ -243,9 +243,51 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
 });
 
 test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated stage avoidance in both modes', async () => {
+  type GuardCase = {
+    readonly mode?: 'interview';
+    readonly message: string;
+    readonly turns: ReadonlyArray<{ readonly said: string; readonly answer: string }>;
+  };
+  const both = (message: string, turns: GuardCase['turns'] = []): ReadonlyArray<GuardCase> => [
+    { message, turns },
+    { mode: 'interview', message, turns },
+  ];
+  const guardCases: ReadonlyArray<GuardCase> = [
+    ...both('Actually remote work is not what I prefer.', [
+      { said: 'I prefer remote work.', answer: 'Noted.' },
+    ]),
+    {
+      mode: 'interview',
+      message: 'I avoid early-stage, growth-stage, and public companies.',
+      turns: [],
+    },
+    ...both('Remote work is something that I do not prefer.', [
+      { said: 'I prefer remote work.', answer: 'Noted.' },
+    ]),
+    {
+      mode: 'interview',
+      message: 'I avoid early-stage, growth-stage and public companies.',
+      turns: [],
+    },
+    ...both(
+      'I avoid early-stage, growth-stage and public companies because I have better options.',
+    ),
+    ...both(
+      'I avoid early-stage, growth-stage and public companies whose teams have slow releases.',
+    ),
+    ...both('I avoid early-stage, growth-stage and public companies I have interviewed with.'),
+    ...both(
+      'I avoid early-stage, growth-stage and public companies my friends have interviewed with.',
+    ),
+    ...both('I avoid early-stage, growth-stage, public companies friends have interviewed with.'),
+    ...both('I avoid early-stage, growth-stage, public companies like Apple.'),
+    ...both(
+      'I avoid early-stage, growth-stage, public companies family members have interviewed with.',
+    ),
+  ];
   const model = fakeModel();
-  for (let i = 0; i < 16; i += 1) {
-    model.answer({
+  model.answer(
+    ...guardCases.map(() => ({
       json: {
         reply: 'Understood.',
         add: [{ project: 'P1', text: 'I prefer remote work' }],
@@ -253,8 +295,8 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
         job: { title: '', company: '' },
         updates: { howIWork: 'I prefer remote work', targetStages: ['early', 'growth', 'public'] },
       },
-    });
-  }
+    })),
+  );
 
   const result = await run(
     model.layer,
@@ -283,95 +325,6 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
         },
         ctx,
       );
-      const guardCases: ReadonlyArray<{
-        readonly mode?: 'interview';
-        readonly message: string;
-        readonly turns: ReadonlyArray<{ readonly said: string; readonly answer: string }>;
-      }> = [
-        {
-          message: 'Actually remote work is not what I prefer.',
-          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        },
-        {
-          mode: 'interview',
-          message: 'Actually remote work is not what I prefer.',
-          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        },
-        {
-          mode: 'interview',
-          message: 'I avoid early-stage, growth-stage, and public companies.',
-          turns: [],
-        },
-        {
-          message: 'Remote work is something that I do not prefer.',
-          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        },
-        {
-          mode: 'interview',
-          message: 'Remote work is something that I do not prefer.',
-          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        },
-        {
-          mode: 'interview',
-          message: 'I avoid early-stage, growth-stage and public companies.',
-          turns: [],
-        },
-        {
-          message:
-            'I avoid early-stage, growth-stage and public companies because I have better options.',
-          turns: [],
-        },
-        {
-          mode: 'interview',
-          message:
-            'I avoid early-stage, growth-stage and public companies because I have better options.',
-          turns: [],
-        },
-        {
-          message:
-            'I avoid early-stage, growth-stage and public companies whose teams have slow releases.',
-          turns: [],
-        },
-        {
-          mode: 'interview',
-          message:
-            'I avoid early-stage, growth-stage and public companies whose teams have slow releases.',
-          turns: [],
-        },
-        {
-          message:
-            'I avoid early-stage, growth-stage and public companies I have interviewed with.',
-          turns: [],
-        },
-        {
-          mode: 'interview',
-          message:
-            'I avoid early-stage, growth-stage and public companies I have interviewed with.',
-          turns: [],
-        },
-        {
-          message:
-            'I avoid early-stage, growth-stage and public companies my friends have interviewed with.',
-          turns: [],
-        },
-        {
-          mode: 'interview',
-          message:
-            'I avoid early-stage, growth-stage and public companies my friends have interviewed with.',
-          turns: [],
-        },
-        {
-          message:
-            'I avoid early-stage, growth-stage, public companies friends have interviewed with.',
-          turns: [],
-        },
-        {
-          mode: 'interview',
-          message:
-            'I avoid early-stage, growth-stage, public companies friends have interviewed with.',
-          turns: [],
-        },
-      ];
       const guardResponses: Array<{ readonly status: number; readonly body: unknown }> = [];
       for (const item of guardCases) {
         guardResponses.push(yield* postStudio({ ...item, jobs: [], details: [] }));
