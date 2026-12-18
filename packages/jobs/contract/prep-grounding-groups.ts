@@ -20,6 +20,7 @@ import {
   frontedOpenSepRe,
   hasClauseActionVerb,
   hasCompletedClauseVerb,
+  isEnclosedFrontedClose,
   isFrontedSepLink,
   npLeadDetRe,
   parenSepRe,
@@ -251,6 +252,11 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
       out[i] =
         sawDelimToNext ||
         frontedSepRe.test(nextNonEmpty.sep) ||
+        isEnclosedFrontedClose(
+          parsed[i]?.sep ?? '',
+          (parsed[i]?.occs.length ?? 0) > 0,
+          nextNonEmpty.sep,
+        ) ||
         (isInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
     }
     const part = parsed[i];

@@ -21,6 +21,7 @@ import {
   hasChatClauseActionVerb,
   hasCompletedChatClauseVerb,
   isBareChatFrontedScope,
+  isChatFrontedFollow,
   isChatFrontedSepLink,
 } from '@repo/chat/service/studio-metric-verbs';
 
@@ -245,13 +246,11 @@ export function computeChatFrontedFollow(
   let nextIdx = -1;
   let sawDelimToNext = false;
   for (let i = parsed.length - 1; i >= 0; i -= 1) {
-    if (nextNonEmpty !== undefined) {
-      out[i] =
-        sawDelimToNext ||
-        chatFrontedSepRe.test(nextNonEmpty.sep) ||
-        (isChatInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
-    }
     const part = parsed[i];
+    if (nextNonEmpty !== undefined) {
+      const inlineNext = isChatInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false);
+      out[i] = isChatFrontedFollow(part, nextNonEmpty.sep, sawDelimToNext, inlineNext);
+    }
     if (part && (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '')) {
       nextNonEmpty = part;
       nextIdx = i;

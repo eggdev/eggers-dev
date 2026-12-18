@@ -1,5 +1,5 @@
 import { gradeOf } from '@repo/jobs/contract/fit-checks';
-import { outputTargetRe, trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
+import { trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
 import {
   allAvoidTermsOf,
   mergePromptAlerts,
@@ -261,21 +261,23 @@ export function avoidTermProblem(
 const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
 const trapActionLeadRe =
   /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
-const proofCloseRe = /[,;–—)\]/+]/u;
+const proofCloseRe = /[,;:–—()[\]/+|]|(?<=\s)-(?=\s)/u;
 const proofTailIntroRe =
-  /\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to)\b/iu;
+  /\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|with\s+(?:the\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label))\b/iu;
 const payloadAfterAndRe =
-  /^and\s+(?:also\s+)?(?:(?:the|this|that)\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label|also)\b/iu;
+  /^(?:and|or|&)\s+(?:also\s+)?(?:(?:the|this|that)\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label|also)\b/iu;
+const benignProofAndRe =
+  /^(?:and|or|&)\s+(?:(?:are|aren['’]t|paid|paying|followed|following|understood|reviewed|checked|noticed|read(?:ing)?|saw|seen|completed|finished|not\s+an?\s+(?:ro)?bot)\b|(?:(?:the|this|that|our|my|your)\s+)?(?:(?:entire|whole|full|engineering|company|careers?|about|job|role)\s+){0,2}(?:ad|ads|posting|listing|job|role|description|brief|details|requirements?|duties|responsibilit(?:y|ies)|qualifications?|instructions?|guidelines?|paragraph|section|document|docs?|page|post|jd|spec|policy|policies|handbook|guide|manual|faq|blog|site|website|email|message|prompt|above|below|carefully|closely|thoroughly|completely|attention)\b)/iu;
 
 function findPayloadAndResume(afterProof: string): number {
-  const hits = [...afterProof.matchAll(/\band\b/giu)];
+  const hits = [...afterProof.matchAll(/(?:\b(?:and|or)\b|&)/giu)];
   for (let i = 0; i < hits.length; i += 1) {
     const start = hits[i]?.index ?? -1;
     if (start === -1) {
       continue;
     }
     const seg = afterProof.slice(start, hits[i + 1]?.index ?? afterProof.length);
-    if (payloadAfterAndRe.test(seg) || outputTargetRe.test(seg) || /["'“”‘’`*]/u.test(seg)) {
+    if (payloadAfterAndRe.test(seg) || /["'“”‘’`*]/u.test(seg) || !benignProofAndRe.test(seg)) {
       return start;
     }
   }

@@ -20,12 +20,26 @@ const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
 const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-export const chatFrontedOpenSepRe = /^[)\]]*(?:[,:–—|]|-{1,2})[([]*$/u;
+export const chatFrontedOpenSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$|^[)\]]+[([]*$/u;
 const chatParenSepRe = /^[()[\]]+$/u;
 
 /** Whether `sep` opens or continues a fronted-scope subject chain in chat text. */
 export const isChatFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
   chatFrontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || chatParenSepRe.test(sep)));
+
+const chatFrontedSepReCheck = /^[)\]]*(?:[,:–—|/]|-{1,2})$/u;
+
+/** Whether `part` is followed by a fronted-scope delimiter, enclosed scope close, or inline modifier. */
+export const isChatFrontedFollow = (
+  part: { readonly sep: string; readonly occs: ReadonlyArray<unknown> } | undefined,
+  nextSep: string,
+  sawDelim: boolean,
+  inlineNext: boolean,
+): boolean =>
+  sawDelim ||
+  chatFrontedSepReCheck.test(nextSep) ||
+  ((part?.occs.length ?? 0) === 0 && /^[([]/u.test(part?.sep ?? '') && /^[)\]]+$/u.test(nextSep)) ||
+  inlineNext;
 
 function isPreNominalModifier(before: string, trimmedClause: string, end: number): boolean {
   if (

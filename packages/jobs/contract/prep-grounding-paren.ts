@@ -5,14 +5,14 @@
 
 type DelimHit = { readonly ch: string; readonly start: number; readonly end: number };
 
-const parenDelimRe = /,|—|–|\(|\)|--|(?<=\s)-(?=\s)/gu;
+const parenDelimRe = /,|—|–|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
 const asYetParenRe = /^as\s+(?:of\s+)?yet$/iu;
 const leftParenNegRe =
   /(?:\b(?:no(?:\s+longer)?|not(?:\s+yet)?|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|avoid(?:s|ed|ing)?|skip(?:s|ped)?|reject(?:s|ed)?|refuse(?:s|d)?|oppose(?:s|d)?|dislike(?:s|d)?|hate(?:s|d)?)|n['’]t)\s*$/iu;
 const leftParenAuxRe =
-  /\b(?:am|is|are|was|were|be|been|being|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\s*$/iu;
+  /(?:\b(?:am|is|are|was|were|be|been|being|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d|ll))\s*$/iu;
 const rightParenCtxRe =
-  /^\s*(?:not|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|yet\s+to|am|is|are|was|were|be|been|being|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|reject(?:s|ed|ing)?|refuse(?:s|d)?|oppose(?:s|d|ing)?|dislike(?:s|d)?|hate(?:s|d)?|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
+  /^\s*(?:not|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|yet\s+to|am|is|are|was|were|be|been|being|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|reject(?:s|ed|ing)?|refuse(?:s|d|ing)?|oppose(?:s|d|ing)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|rul(?:e|es|ed|ing)|filter(?:s|ed|ing)?|screen(?:s|ed|ing)?|weed(?:s|ed|ing)?|turn(?:s|ed|ing)?|pass(?:es|ed|ing)?|cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|exclud(?:e|es|ed|ing)|dismiss(?:es|ed|ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|against|uninterested|disinterested|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
 const parenInsertLeadRe =
   /^(?:as|in|on|at|for|to|by|of|from|until|till|up|so|with|without|despite|during|after|before|over|under|through|throughout|beyond|between|within|across|around|about|since|per|via|given|barring|pending|regarding|concerning|regardless|irrespective|contrary|according|right|even|still|now|then|today|tonight|tomorrow|yesterday|currently|presently|lately|recently|nowadays|these|this|that|however|though|although|instead|otherwise|meanwhile|indeed|anyway|anyhow|nonetheless|nevertheless|furthermore|moreover|besides|frankly|honestly|personally|officially|formally|technically|actually|really|truly|sadly|unfortunately|luckily|fortunately|obviously|clearly|naturally|admittedly|literally|virtually|practically|strictly|broadly|generally|basically|essentially|typically|usually|normally|mostly|largely|mainly|primarily|effectively|historically|traditionally|ideally|hopefully|presumably|apparently|seemingly|allegedly|reportedly|supposedly|needless|believe|truth|all|if|when|while|quite|very|most|more|just|only|almost|nearly|no\s+matter)\b|^(?!early\b|family\b)[a-z'’-]{3,}ly\b/iu;
 const parenHardBlockedRe =
@@ -22,6 +22,8 @@ const parenNegBlockedRe =
 const metricUnitParenRe =
   /\d\s*(?:%|ms\b|bps?\b|sec\b|secs?\b|seconds?\b|mins?\b|minutes?\b|hrs?\b|hours?\b|regions?\b)/iu;
 const fourDigitYearRe = /^(?:19|20)\d{2}$/u;
+const monthDayParenRe =
+  /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?$/iu;
 
 type ParenSegKind = '' | 'drop' | 'asYet';
 
@@ -47,10 +49,47 @@ function parenSegKind(trimmed: string, leftHasNeg: boolean): ParenSegKind {
 
 type ParenSpan = { readonly endIdx: number; readonly replacement: string };
 
-function findRoundParenSpan(
+function closingDelimFor(openCh: string): string {
+  if (openCh === '(') {
+    return ')';
+  }
+  return openCh === '[' ? ']' : openCh;
+}
+
+function evalEnclosedInner(inner: string, leftHasNeg: boolean) {
+  const kept: Array<string> = [];
+  let hasAsYet = false;
+  let validLead = false;
+  for (const [p, raw] of inner.split(',').entries()) {
+    const seg = raw.trim();
+    if (seg === '') {
+      return { ok: false, kept, hasAsYet };
+    }
+    if (validLead && (fourDigitYearRe.test(seg) || monthDayParenRe.test(seg))) {
+      continue;
+    }
+    const kind = parenSegKind(seg, leftHasNeg);
+    if (kind === '') {
+      if (p === 0 && monthDayParenRe.test(seg)) {
+        validLead = true;
+        continue;
+      }
+      return { ok: false, kept, hasAsYet };
+    }
+    validLead = true;
+    if (kind === 'asYet') {
+      kept.push(seg);
+      hasAsYet = true;
+    }
+  }
+  return { ok: validLead, kept, hasAsYet };
+}
+
+function findEnclosedParenSpan(
   text: string,
   hits: ReadonlyArray<DelimHit>,
   i: number,
+  closeCh: string,
   leftHasNeg: boolean,
   leftCtx: boolean,
 ): ParenSpan | null {
@@ -60,17 +99,23 @@ function findRoundParenSpan(
   }
   for (let k = i + 1; k < hits.length; k += 1) {
     const h = hits[k];
-    if (!h || h.ch === '(' || h.start - open.end > 64) {
+    if (!h || h.start - open.end > 64) {
       return null;
     }
-    if (h.ch === ')') {
+    if (h.ch === closeCh) {
       const inner = text.slice(open.end, h.start).trim();
-      const kind = parenSegKind(inner.replaceAll(',', ' '), leftHasNeg);
-      const hasCtx = leftCtx || rightParenCtxRe.test(text.slice(h.end, h.end + 40));
-      if (kind === 'asYet') {
-        return { endIdx: k, replacement: ` ${inner} ` };
+      const { ok, kept, hasAsYet } = evalEnclosedInner(inner, leftHasNeg);
+      if (!ok) {
+        return null;
       }
-      return kind === 'drop' && hasCtx ? { endIdx: k, replacement: ' ' } : null;
+      const hasCtx = leftCtx || rightParenCtxRe.test(text.slice(h.end, h.end + 40));
+      if (!hasAsYet && !hasCtx) {
+        return null;
+      }
+      return { endIdx: k, replacement: kept.length > 0 ? ` ${kept.join(' ')} ` : ' ' };
+    }
+    if (h.ch !== ',') {
+      return null;
     }
   }
   return null;
@@ -86,7 +131,7 @@ function collectDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  const maxEnd = Math.min(hits.length - 1, i + (openCh === ',' ? 2 : 1));
+  const maxEnd = Math.min(hits.length - 1, i + 3);
   while (endIdx < maxEnd) {
     const cur = hits[endIdx];
     const next = hits[endIdx + 1];
@@ -94,7 +139,7 @@ function collectDelimChain(
       break;
     }
     const seg = text.slice(cur.end, next.start).trim();
-    if (openCh === ',' && endIdx > i && fourDigitYearRe.test(seg)) {
+    if (endIdx > i && (fourDigitYearRe.test(seg) || monthDayParenRe.test(seg))) {
       endIdx += 1;
       continue;
     }
@@ -113,14 +158,14 @@ function collectDelimChain(
 
 function findParenSpan(text: string, hits: ReadonlyArray<DelimHit>, i: number): ParenSpan | null {
   const open = hits[i];
-  if (!open || open.ch === ')') {
+  if (!open || open.ch === ')' || open.ch === ']') {
     return null;
   }
   const left = text.slice(Math.max(0, open.start - 40), open.start);
   const leftHasNeg = leftParenNegRe.test(left);
   const leftCtx = leftHasNeg || leftParenAuxRe.test(left);
-  if (open.ch === '(') {
-    return findRoundParenSpan(text, hits, i, leftHasNeg, leftCtx);
+  if (open.ch !== ',') {
+    return findEnclosedParenSpan(text, hits, i, closingDelimFor(open.ch), leftHasNeg, leftCtx);
   }
   const { endIdx, kept, hasAsYet } = collectDelimChain(text, hits, i, open.ch, leftHasNeg);
   const close = endIdx > i ? hits[endIdx] : undefined;
@@ -231,7 +276,7 @@ export function splitDelimKeepingAdverbialYet(text: string, delimGlobalRe: RegEx
 
 const prepWordSet = (words: string) => new Set(words.split(' '));
 const prepNonTopicWords = prepWordSet(
-  'a across actually all almost always an and another any anymore anywhere are as at be because been before being between both but by can could currently days did do does done during each either else enjoy enjoyed enjoying even ever every except few fit fitted fitting for forward from further generally had has have he her here him his honestly however i if in instead interest interested into is it its just join joined joining last less like liked liking long longer look looking love loved loving mainly many match matched matching may me might more most much must my myself naturally near need needed needing neither never next no none nor not nothing now nowadays obviously of off on once only onto or other otherwise our ours ourselves out over own particularly pick picked picking prefer preferred preferring presently pretty prioritize prioritized prioritizing pursue pursued pursuing quite rather really recently right said seek seeking seeks seems seen self several she should simply since so some someone something sometimes soon still such suit suited suiting sure target targeted targeting than that the their them then there these they thing things this those though through throughout to today together too totally truly until up upon us used usually very via want wanted wanting was we well were what whatever when whenever where whereas wherever whether which while whilst who whom whose why will with within without work worked working would yet you your yours',
+  'a abandoned across actually all almost always an and another any anymore anywhere are as aside at away be because been before being between both but by can ceased ceasing clear completely could counted counting crossed crossing currently days did dismissed dismissing ditched do does done down during each either else enjoy enjoyed enjoying entirely even ever every except excluded excluding few filter filtered filtering fit fitted fitting for forgone forwent forward from further gave generally given had has have he her here him his honestly however i if in instead interest interested into is it its just join joined joining last less like liked liking ll long longer look looking love loved loving mainly many match matched matching may me might more most much moved moving must my myself naturally near need needed needing neither never next no none nor not nothing now nowadays obviously of off on once only onto or other otherwise our ours ourselves out over own particularly passed passing past phased phasing pick picked picking prefer preferred preferring presently pretty prioritize prioritized prioritizing pursue pursued pursuing quit quitting quite rather really recently re right ruled ruling said screened screening seek seeking seeks seems seen self several she should simply since so some someone something sometimes soon still stopped stopping such suit suited suiting sure sworn swore target targeted targeting than that the their them then there these they thing things this those though through throughout to today together too totally truly turned turning until up upon us used usually ve very via want wanted wanting was we weeded weeding well were what whatever when whenever where whereas wherever whether which while whilst who whom whose why will with within without work worked working would written writing wrote yet you your yours',
 );
 const prepAdvRe = /^(?!early$|family$|daily$|weekly$|monthly$|yearly$)[a-z]{3,}ly$/u;
 const prepPluralEntityRe =
@@ -240,16 +285,43 @@ const prepSubordLeadRe =
   /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
 const prepAttrOnlyRe =
   /\b(?:benefits|perks|salaries|hours|days|offices|schedules|cultures|environments|teams|offers)\b/iu;
-const prepAnaphoricNegRe =
-  /\b(?:(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?on|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?clear\s+of|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?away\s+from|don['’]t\s+(?:[a-z'’-]+\s+)?(?:want|prefer|like|target|seek|consider|join|apply)|do\s+not\s+(?:[a-z'’-]+\s+)?(?:want|prefer|like|target|seek|consider|join|apply)|no\s+longer\s+(?:[a-z'’-]+\s+)?(?:want|prefer|like|target|seek|consider|join)|(?:(?:am|is|are|was|were)\s+(?:not|never|no\s+longer|hardly|barely|rarely)|(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t))\s+(?:[a-z'’-]+\s+)?(?:targeting|seeking|considering|joining|picking|choosing|pursuing|wanting|preferring|liking)|against|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|(?:uninterested|disinterested|not\s+(?:[a-z'’-]+\s+)?interested)\s+in)\s+(?:them|those|these|that|it)(?!\s+to\b)|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:them|those|these|that|it)\s+(?:[a-z'’-]+\s+)?out|pass(?:es|ed|ing)?\s+(?:them|those|these|that|it)\s+(?:[a-z'’-]+\s+)?(?:up|over)|turn(?:s|ed|ing)?\s+(?:them|those|these|that|it)\s+(?:[a-z'’-]+\s+)?down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:them|those|these|that|it)\s+(?:[a-z'’-]+\s+)?off)\b/iu;
+const anaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
+const optGap2 = "(?:[a-z'’-]+\\s+){0,2}";
+const directRejectVerbExpr =
+  'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';
+const phrasalRejectPreObjExpr = `(?:pass(?:es|ed|ing)?\\s+${optGap2}on|opt(?:s|ed|ing)?\\s+${optGap2}out\\s+of|steer(?:s|ed|ing)?\\s+${optGap2}clear\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${optGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${optGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off|burn(?:ed|t)\\s+out\\s+(?:on|from|by)|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+out)`;
+const phrasalRejectPostObjExpr = `(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing))\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out|pass(?:es|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?(?:up|over)|turn(?:s|ed|ing)?\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?aside|(?:leav(?:e|es|ing)|left)\\s+${anaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out`;
+const negAuxLeadExpr =
+  "(?:don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|(?:(?:do|does|did|am|is|are|was|were|have|has|had|will|would|can|could|should|may|might)\\s+|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\\s+)?(?:not|rather\\s+not|never|no\\s+longer|hardly|barely|rarely|seldom))";
+const negPrefBridgeExpr =
+  "(?:[a-z'’-]+\\s+)?(?:(?:be|been|being|(?:want|plan|intend|try|hope|care|like|love|prefer|choose|seek|need|look|expect|go)(?:s|ed|ing)?\\s+to)\\s+)?";
+const negPrefVerbExpr =
+  '(?:want(?:s|ed|ing)?|prefer(?:s|red|ring)?|like(?:s|d|ing)?|love(?:s|d|ing)?|enjoy(?:s|ed|ing)?|target(?:s|ed|ing)?|seek(?:s|ing)?|sought|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)(?:\\s+to)?|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|chosen|pursu(?:e|es|ed|ing)|prioriti[sz](?:e|es|ed|ing)|entertain(?:s|ed|ing)?|explor(?:e|es|ed|ing)|look(?:s|ed|ing)?\\s+(?:at|for|into)|stand)';
+const cessativePrefVerbExpr =
+  '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
+const stativeNegExpr =
+  "(?:against|averse\\s+to|opposed\\s+to|done\\s+with|finished\\s+with|through\\s+with|tired\\s+of|sick\\s+of|fed\\s+up\\s+with|(?:uninterested|disinterested)\\s+in|(?:not|no\\s+longer|never)\\s+(?:[a-z'’-]+\\s+)?(?:interested\\s+in|keen\\s+on|open\\s+to|into|looking\\s+(?:at|for|into)))";
+const prepAnaphoricNegRe = new RegExp(
+  String.raw`\b(?:(?:${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|${negAuxLeadExpr}\s+${negPrefBridgeExpr}${negPrefVerbExpr}|${cessativePrefVerbExpr}|${stativeNegExpr})\s+${anaphorExpr}|${phrasalRejectPostObjExpr})\b`,
+  'iu',
+);
 const prepIntransitiveNegRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
-const prepNegatedNegRe =
-  /\b(?:not|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|never|hardly|rarely|seldom)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?)\b|\bnot\s+(?:just|only|merely|simply)\b/iu;
+const prepNegatedNegRe = new RegExp(
+  String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${optGap2}(?:${directRejectVerbExpr}|${cessativePrefVerbExpr}|${phrasalRejectPreObjExpr}|${phrasalRejectPostObjExpr}|(?:pass(?:es|ed|ing)?\s+${optGap2}(?:up|over)|turn(?:s|ed|ing)?\s+${optGap2}down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${optGap2}off)))\b|\bnot\s+(?:just|only|merely|simply)\b`,
+  'iu',
+);
 const prepPositivePrefRe =
   /\b(?:prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|prioriti[sz](?:e|es|ed|ing)|focus(?:es|ed|ing)?|valu(?:e|es|ed|ing)|target(?:s|ed|ing)?)\b/iu;
-const prepAnyNegCueRe =
-  /\b(?:no|not|never|neither|nor|without|zero|none|avoid\w*|skip\w*|dislike\w*|hate\w*|refuse\w*|reject\w*|oppose\w*|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
+const prepAnyNegCueRe = new RegExp(
+  String.raw`\b(?:no|not|never|neither|nor|without|zero|none|${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
+  'iu',
+);
+const prepAnyNegCueGlobalRe = new RegExp(prepAnyNegCueRe.source, 'giu');
+const prepReversalSignalRe = new RegExp(
+  String.raw`\b(?:${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|anymore|no\s+longer|for\s+(?:me|us)|anything\s+to\s+do\s+with)\b`,
+  'iu',
+);
 const prepFrameLeadRe =
   /^(?:at|in|on|for|as|since|after|before|during|these|now|today|to\s+be\s+(?:honest|fair))\b/iu;
 const prepFrameTopicRe =
@@ -260,9 +332,25 @@ const prepPluralAnaphorRe = /\b(?:them|those|these)\b/iu;
 export const isPrepTopicToken = (token: string): boolean =>
   !prepNonTopicWords.has(token) && !prepAdvRe.test(token) && !/^(?:19|20)\d{2}$/u.test(token);
 
+const hasPrepTopicToken = (seg: string): boolean => {
+  const stripped = seg.replaceAll(prepAnyNegCueGlobalRe, ' ').toLowerCase();
+  for (const match of stripped.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+    if (isPrepTopicToken(match[0])) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /** Whether `seg` negates or avoids a previously named plural/singular preference via anaphora. */
 export const isPrepAnaphoricReversal = (seg: string): boolean =>
-  !prepNegatedNegRe.test(seg) && (prepAnaphoricNegRe.test(seg) || prepIntransitiveNegRe.test(seg));
+  !prepNegatedNegRe.test(seg) &&
+  (prepAnaphoricNegRe.test(seg) ||
+    prepIntransitiveNegRe.test(seg) ||
+    (prepAnyNegCueRe.test(seg) &&
+      !/\d/u.test(seg.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
+      prepReversalSignalRe.test(seg) &&
+      !hasPrepTopicToken(seg)));
 
 /** Whether `seg` uses a plural anaphor (`them`/`those`/`these`). */
 export const isPrepPluralAnaphor = (seg: string): boolean => prepPluralAnaphorRe.test(seg);

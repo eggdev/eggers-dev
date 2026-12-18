@@ -132,8 +132,42 @@ test('Round-50 chat grounding blocks parenthesized subjects, calendar-date paren
       'I prefer public companies.',
       { ...allFields('I prefer public companies.'), targetStages: ['public'] },
     ] as const,
+    [
+      'I used to prefer public companies, but I have ruled them out.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      "I used to prefer public companies, but I'm not targeting them for my next role.",
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I used to prefer public companies, but I stopped targeting them.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I have not — as of May 1, 2026 — cut latency to 28 ms.',
+      'I cut latency to 28 ms.',
+      allFields('I cut latency to 28 ms.'),
+    ] as const,
+    [
+      autoMixedMsg,
+      'At Beta Cloud / my build automation and release team and I cut tail p99 latency to 28 ms.',
+      allFields(
+        'At Beta Cloud / my build automation and release team and I cut tail p99 latency to 28 ms.',
+      ),
+    ] as const,
   ];
-  const allowAll = [[autoSingleMsg, goodParen, allFields(goodParen)] as const];
+  const allowAll = [
+    [autoSingleMsg, goodParen, allFields(goodParen)] as const,
+    [
+      "I used to prefer public companies, and I haven't ruled them out.",
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+  ];
 
   for (const [msg, claim, updates] of rejectAll) {
     for (const mode of ['default', 'interview'] as const) {

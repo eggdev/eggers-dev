@@ -20,12 +20,19 @@ const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
 export const npLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-export const frontedOpenSepRe = /^[)\]]*(?:[,:–—|]|-{1,2})[([]*$/u;
+export const frontedOpenSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$|^[)\]]+[([]*$/u;
 export const parenSepRe = /^[()[\]]+$/u;
 
 /** Whether `sep` opens or continues a fronted-scope subject chain. */
 export const isFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
   frontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || parenSepRe.test(sep)));
+
+/** Whether an enclosed non-metric clause like `(At Beta Cloud)` closes before a fronted scope. */
+export const isEnclosedFrontedClose = (
+  partSep: string,
+  partHasOccs: boolean,
+  nextSep: string,
+): boolean => !partHasOccs && /^[([]/u.test(partSep) && /^[)\]]+$/u.test(nextSep);
 
 const nonAuxFiniteRe =
   /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
