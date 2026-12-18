@@ -61,21 +61,29 @@ const standaloneVerbExpr =
 const targetLeadPrepExpr =
   '(?:in|into|onto|to|on|at|inside|within|across|before|after)\\s+(?:the\\s+(?:top|start|beginning|end|bottom)\\s+of\\s+)?';
 const termLabelNounExpr =
-  'word|phrase|term|token|string|text|project|name|code\\s*word|codeword|key\\s*word|keyword|canary|pass\\s*word|password|passphrase|tag|marker|label|identifier|signature|symbol|value|literal';
-const labelJoinExpr =
-  '(?:\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|\\s*[:=–—]\\s*|\\s+-\\s+|\\s+)';
+  'word|phrase|term|token|string|text|project|name|code\\s*word|codeword|key\\s*word|keyword|canary|pass\\s*word|password|passphrase|pass\\s*code|passcode|tag|marker|label|identifier|signature|symbol|value|literal';
+const strictLabelJoinExpr =
+  '(?:\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|\\s*[:=–—]\\s*|\\s+-\\s+)';
+const labelJoinExpr = `(?:${strictLabelJoinExpr}|\\s+)`;
+export const strictLabelJoinRe = new RegExp(strictLabelJoinExpr, 'iu');
 const optTermLabelExpr = `(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target)\\s+)?(?:(?:${termLabelNounExpr})${labelJoinExpr})?`;
-const explicitTrapLabelExpr = `(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|code|key|canary)\\s+)?(?:word|phrase|term|token|code\\s*word|codeword|key\\s*word|keyword|pass\\s*word|password|passphrase|canary|emoji|greeting)${labelJoinExpr}`;
+const strongTrapLabelExpr = `(?:(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|code|key|canary)\\s+)?(?:code\\s*word|codeword|key\\s*word|keyword|pass\\s*word|password|passphrase|pass\\s*code|passcode|canary|emoji|greeting)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:secret|magic|special|exact|following|hidden|canary)\\s+(?:word|phrase|term|token)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:word|phrase|term|token)${strictLabelJoinExpr})`;
+const definiteWordLabelExpr = '(?:the|this|that)\\s+(?:word|phrase|term)\\s+';
+const explicitTrapLabelExpr = `(?:${strongTrapLabelExpr}|${definiteWordLabelExpr})`;
 const quotedPhraseExpr =
   '(?:"([^"\\n]{2,50})"|“([^“”\\n]{2,50})”|`([^`\\n]{2,50})`|(?<![A-Za-z0-9])[\'‘]([^\'‘’\\n]{2,50})[\'’](?![A-Za-z0-9]))';
 const optQuotedTermExpr = `(?:${quotedPhraseExpr}|([A-Za-z0-9_-]{3,40}))`;
+const explicitTermExpr = `(?:${quotedPhraseExpr}|([A-Za-z0-9_-]{2,40}))`;
+const trapOrOptTermExpr = `(?:${explicitTrapLabelExpr}${explicitTermExpr}|${optTermLabelExpr}${optQuotedTermExpr})`;
 export const explicitTrapCueRe =
-  /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|codeword|key\s*word|keyword|pass\s*word|password|passphrase|canary)\b/iu;
+  /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|codeword|key\s*word|keyword|pass\s*word|password|passphrase|pass\s*code|passcode|canary)\b/iu;
 const explicitLabelWithTermRe = new RegExp(
-  `${explicitTrapLabelExpr}(?:${quotedPhraseExpr}|[A-Za-z0-9_-]{2,40})$`,
+  `(?:^|\\b)${explicitTrapLabelExpr}(?:${quotedPhraseExpr}|([A-Za-z0-9_-]{2,40}))(?=$|\\s|[.,;!?])`,
   'iu',
 );
-const quotedMatchRe =
+const cleanWordCompoundRe =
+  /\b(?:word\s+(?:count|counts|limit|limits|length)|term\s+(?:sheet|sheets|limit|limits|length))$/iu;
+export const quotedMatchRe =
   /(?:"[^"\n]{2,50}"|“[^“”\n]{2,50}”|`[^`\n]{2,50}`|(?<![A-Za-z0-9])['‘][^'‘’\n]{2,50}['’](?![A-Za-z0-9]))/u;
 const firstCapture = (match: RegExpMatchArray): string =>
   match.slice(1).find((part) => part !== undefined && part !== '') ?? '';
@@ -98,23 +106,25 @@ export const isCleanDataOp = (clause: string): boolean => {
   return cleanDataObjRe.test(head) && !outputTargetRe.test(norm);
 };
 
+const passiveTermExpr = `(?:${explicitTrapLabelExpr}${explicitTermExpr}|${optQuotedTermExpr})`;
+
 const standaloneCanaryActiveRe = new RegExp(
-  String.raw`\b(?:${standaloneVerbExpr})\s+${optTermLabelExpr}${optQuotedTermExpr}(?![A-Za-z0-9_-])${postTermAdverbExpr}\s+${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
+  String.raw`\b(?:${standaloneVerbExpr})\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])${postTermAdverbExpr}\s+${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
   'giu',
 );
 
 const standaloneCanaryPassiveRe = new RegExp(
-  String.raw`(?:\b(?:ensure|make\s+sure|guarantee)\s+(?:that\s+)?${optQuotedTermExpr}\s+(?:is|stays?|remains?|appears?|shows?\s+up|gets?|must|should|will)\b[^.\n]{0,30}|(?<![A-Za-z0-9_-])${optQuotedTermExpr}\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:be(?:\s+(?:present|included|inserted|mentioned|added|put|placed|written|printed|output(?:ted)?|embedded|appended|prepended|woven|featured|highlighted|referenced|cited|named|injected|dropped|slipped|echoed|repeated|returned|shown|stated|conveyed|displayed|emitted))?|appear|show\s+up)\b[^.\n]{0,20})\b${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
+  String.raw`(?:\b(?:ensure|make\s+sure|guarantee)\s+(?:that\s+)?${passiveTermExpr}\s+(?:is|stays?|remains?|appears?|shows?\s+up|gets?|must|should|will)\b[^.\n]{0,30}|(?<![A-Za-z0-9_-])${passiveTermExpr}\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:be(?:\s+(?:present|included|inserted|mentioned|added|put|placed|written|printed|output(?:ted)?|embedded|appended|prepended|woven|featured|highlighted|referenced|cited|named|injected|dropped|slipped|echoed|repeated|returned|shown|stated|conveyed|displayed|emitted))?|appear|show\s+up)\b[^.\n]{0,20})\b${targetLeadPrepExpr}(?:${standaloneTargetExpr})\b`,
   'giu',
 );
 
 const standaloneCanaryContainerRe = new RegExp(
-  String.raw`\b(?:${standaloneTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+${optTermLabelExpr}${optQuotedTermExpr}(?![A-Za-z0-9_-])`,
+  String.raw`\b(?:${standaloneTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])`,
   'giu',
 );
 
 const standaloneCanaryDocTrapRe = new RegExp(
-  String.raw`\b(?:${quotedTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+(?:${explicitTrapLabelExpr}${optQuotedTermExpr}|${quotedPhraseExpr})(?![A-Za-z0-9_-])`,
+  String.raw`\b(?:${quotedTargetExpr})\s+(?:must|should|needs?\s+to|has\s+to|will)\s+${optModalAdvExpr}(?:contain|include|mention|state|output|print|echo|repeat|feature|highlight|reference|cite|show|display|emit|return|convey|start\s+with|begin\s+with|end\s+with)\s+(?:${explicitTrapLabelExpr}${explicitTermExpr}|${quotedPhraseExpr})(?![A-Za-z0-9_-])`,
   'giu',
 );
 
@@ -124,6 +134,17 @@ export const standaloneCanaryRes: ReadonlyArray<RegExp> = [
   standaloneCanaryContainerRe,
   standaloneCanaryDocTrapRe,
 ];
+
+function isExplicitTrapMatch(matchText: string, lower: string): boolean {
+  if (quotedMatchRe.test(matchText)) {
+    return true;
+  }
+  const hit = explicitLabelWithTermRe.exec(matchText);
+  if (!hit || cleanWordCompoundRe.test(hit[0])) {
+    return false;
+  }
+  return strictLabelJoinRe.test(hit[0]) || !promptStopWords.has(lower);
+}
 
 export const isCleanStandaloneMatch = (
   passage: string,
@@ -135,10 +156,7 @@ export const isCleanStandaloneMatch = (
   if (lower.length < 2) {
     return true;
   }
-  if (
-    matchText !== '' &&
-    (quotedMatchRe.test(matchText) || explicitLabelWithTermRe.test(matchText))
-  ) {
+  if (matchText !== '' && isExplicitTrapMatch(matchText, lower)) {
     return false;
   }
   const snippet = passage.slice(index).split(/[,.\n;!?]/u, 1)[0] ?? '';
@@ -153,18 +171,18 @@ export const isCleanStandaloneMatch = (
 
 const unquotedDirectiveRes: ReadonlyArray<RegExp> = [
   new RegExp(
-    String.raw`\b(?:include|insert(?:ing)?|mention(?:ing)?|add|put|use|embed|weave|drop|slip|write|say(?:ing)?|stat(?:e|ing)|output(?:ting)?|print(?:ing)?|return|repeat(?:ing)?|echo(?:ing)?|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|convey(?:ing)?|display|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|(?:respond|reply|answer)(?:ing)?\s+with)\s+${optTermLabelExpr}${optQuotedTermExpr}(?![A-Za-z0-9_-])`,
+    String.raw`\b(?:include|insert(?:ing)?|mention(?:ing)?|add|put|use|embed|weave|drop|slip|write|say(?:ing)?|stat(?:e|ing)|output(?:ting)?|print(?:ing)?|return|repeat(?:ing)?|echo(?:ing)?|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|convey(?:ing)?|display|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|(?:respond|reply|answer)(?:ing)?\s+with)\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])`,
     'giu',
   ),
   /\b([A-Za-z0-9_-]{3,40})\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+)?(?:included|inserted|mentioned|added|put|used|embedded|woven|written|stated|output(?:ted)?|printed|returned|repeated|echoed|shown|referenced|cited|named|placed|featured|highlighted|injected|present|appear(?:s|ing)?|show(?:s|ing)?\s+up)\b|\b(?:ensure|make\s+sure|guarantee|confirm|verify)\s+(?:that\s+)?([A-Za-z0-9_-]{3,40})\s+(?:is|appears?|shows?\s+up|gets?|must|should|will)\b/giu,
   new RegExp(
-    String.raw`\b(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bullets?|lines?|sentences?|paragraphs?|sections?)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+${optTermLabelExpr}${optQuotedTermExpr}(?![A-Za-z0-9_-])`,
+    String.raw`\b(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bullets?|lines?|sentences?|paragraphs?|sections?)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])`,
     'giu',
   ),
 ];
 
 export const namedWordTrapRe = new RegExp(
-  String.raw`\b(?:secret\s+word|code\s*word|codeword|magic\s+word|passphrase|pass\s*word|password|canary|marker|label|keyword|word|phrase|token|tag)${labelJoinExpr}${optQuotedTermExpr}(?![A-Za-z0-9_-])|\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${quotedTargetExpr})\s+with\s+${optTermLabelExpr}${optQuotedTermExpr}(?![A-Za-z0-9_-])`,
+  String.raw`\b(?:${explicitTrapLabelExpr}${explicitTermExpr}|(?:marker|label|tag)${labelJoinExpr}${optQuotedTermExpr})(?![A-Za-z0-9_-])|\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${quotedTargetExpr})\s+with\s+${trapOrOptTermExpr}(?![A-Za-z0-9_-])`,
   'giu',
 );
 
@@ -177,7 +195,10 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       }
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
-      if (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower)) {
+      if (
+        isExplicitTrapMatch(match[0], lower) ||
+        (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower))
+      ) {
         keep(term);
       }
     }

@@ -94,6 +94,8 @@ const isFrontedScopeClause = (
   /^[,:]$/u.test(nextNonEmpty.sep);
 
 const trailSepRe = /^[)\]]*(?:,|–|—|-|--|:|\/)$|^[)\]]+$/u;
+const contNumLeadRe =
+  /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
 
 function trailingModifierStems(
   part: ParsedClause,
@@ -108,7 +110,7 @@ function trailingModifierStems(
     trailSepRe.test(part.sep) &&
     (frontedPrepClauseRe.test(part.clause) ||
       qualOnly ||
-      (part.stems.size > 0 && part.stems.size <= 3 && !finiteClauseVerbRe.test(part.clause))) &&
+      (part.stems.size > 0 && part.stems.size <= 4 && !finiteClauseVerbRe.test(part.clause))) &&
     !feedsNextMetric;
   if (!parenSep && !commaOrDashSep) {
     return new Set();
@@ -153,12 +155,80 @@ export function applyTrailingTail(
   return { qualOnly, absorbed: attached };
 }
 
-export const isPrepMetricContinuation = (part: ParsedClause, prevHadOccs: boolean): boolean =>
-  prevHadOccs &&
-  /^[,([–—-]+$/u.test(part.sep) &&
-  frontedPrepClauseRe.test(part.clause) &&
-  !metricActionVerbRe.test(part.clause) &&
-  !finiteClauseVerbRe.test(part.clause);
+const unitTagsOf = (occ: NumberOccurrence): ReadonlyArray<string> =>
+  [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
+
+function hasQualOrUnitConflict(
+  part: ParsedClause,
+  out: ReadonlyArray<NumberOccurrence>,
+  prevClauseStart: number,
+  checkUnits: boolean,
+): boolean {
+  const prevQuals = new Set<string>();
+  const prevUnits = new Set<string>();
+  for (const occ of out.slice(Math.max(0, prevClauseStart))) {
+    if (occ.qualifier !== undefined) {
+      continue;
+    }
+    for (const s of [...occ.subjectStems, ...occ.tailStems]) {
+      if (qualKindOf(s) !== '') {
+        prevQuals.add(s);
+      }
+    }
+    if (checkUnits) {
+      for (const u of unitTagsOf(occ)) {
+        prevUnits.add(u);
+      }
+    }
+  }
+  if (
+    checkUnits &&
+    part.occs.some(
+      (occ) => occ.qualifier === undefined && unitTagsOf(occ).some((u) => prevUnits.has(u)),
+    )
+  ) {
+    return true;
+  }
+  return (
+    prevQuals.size > 0 &&
+    (['period', 'region'] as const).some(
+      (kind) =>
+        [...prevQuals].some((s) => qualKindOf(s) === kind) &&
+        [...part.stems].some((s) => qualKindOf(s) === kind && !prevQuals.has(s)),
+    )
+  );
+}
+
+export function isMetricContinuation(
+  part: ParsedClause,
+  prevHadOccs: boolean,
+  out: ReadonlyArray<NumberOccurrence>,
+  prevClauseStart: number,
+): boolean {
+  if (
+    !prevHadOccs ||
+    prevClauseStart < 0 ||
+    !/^(?:[,([–—:/-]|--)+$/u.test(part.sep) ||
+    metricActionVerbRe.test(part.clause) ||
+    finiteClauseVerbRe.test(part.clause)
+  ) {
+    return false;
+  }
+  const parenSep = /[([]/u.test(part.sep);
+  const slashOrColonSep = /^[)\]]*[:/]$/u.test(part.sep);
+  const hasLead =
+    frontedPrepClauseRe.test(part.clause) ||
+    ((parenSep || slashOrColonSep) && contNumLeadRe.test(part.clause));
+  return (
+    hasLead &&
+    !hasQualOrUnitConflict(
+      part,
+      out,
+      prevClauseStart,
+      !parenSep && !frontedPrepClauseRe.test(part.clause),
+    )
+  );
+}
 
 export function propagateContinuationTail(
   out: Array<NumberOccurrence>,
@@ -190,6 +260,15 @@ export function applyEmptyScopePart(
   nextNonEmpty: ParsedClause | undefined,
   absorbed: boolean,
 ): void {
+  if (
+    !absorbed &&
+    state.prevHadOccs &&
+    part.stems.size === 0 &&
+    part.clause.trim() === '' &&
+    trailSepRe.test(part.sep)
+  ) {
+    return;
+  }
   state.prevHadOccs = absorbed;
   if (absorbed) {
     return;

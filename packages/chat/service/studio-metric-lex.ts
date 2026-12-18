@@ -58,7 +58,7 @@ const isShortQualifierToken = (raw: string, low: string): boolean =>
   (low !== 'us' || /^[\p{Lu}]{2}$/u.test(raw));
 
 const relPeriodRe =
-  /\b(this|current|present|last|previous|prior|past|next|upcoming|following|earlier|recent|first|second|third|fourth|final)\s+(?:(?:fiscal|calendar)\s+)?(quarter|quarters|year|years|month|months|week|weeks|half|halves|sprint|sprints|cycle|cycles|term|terms|period|periods|season|seasons|semester|semesters|decade|decades|fy|q[1-4]|h[12])\b/giu;
+  /\b(this|current|present|last|previous|prior|past|next|upcoming|following|earlier|recent|first|second|third|fourth|final)\s+(?:(fiscal|calendar)[\s-]+)?(quarter|quarters|year|years|month|months|week|weeks|half|halves|sprint|sprints|cycle|cycles|term|terms|period|periods|season|seasons|semester|semesters|decade|decades|fy|q[1-4]|h[12])\b/giu;
 const relPeriodModAliases = kvMap(
   'current=this present=this previous=last prior=last past=last upcoming=next following=next',
 );
@@ -66,21 +66,30 @@ const relPeriodUnitAliases = kvMap(
   'quarters=quarter years=year months=month weeks=week halves=half sprints=sprint cycles=cycle terms=term periods=period seasons=season semesters=semester decades=decade',
 );
 const relPeriodStemRe =
-  /^(?:this|last|next|earlier|recent|first|second|third|fourth|final)-(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])$/u;
+  /^(?:this|last|next|earlier|recent|first|second|third|fourth|final)-(?:(?:fiscal|calendar)-)?(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])$/u;
 
-function extractChatRelativePeriods(text: string): {
+export function extractChatRelativePeriods(text: string): {
   readonly stripped: string;
   readonly periodStems: ReadonlyArray<string>;
 } {
   const periodStems: Array<string> = [];
-  const stripped = text.replace(relPeriodRe, (_, rawMod: string, rawUnit: string) => {
-    const mod = relPeriodModAliases[rawMod.toLowerCase()] ?? rawMod.toLowerCase();
-    const unit = relPeriodUnitAliases[rawUnit.toLowerCase()] ?? rawUnit.toLowerCase();
-    periodStems.push(`${mod}-${unit}`);
-    return rawUnit;
+  const stripped = text.replace(relPeriodRe, (_, m: string, k: string | undefined, u: string) => {
+    const mod = relPeriodModAliases[m.toLowerCase()] ?? m.toLowerCase();
+    const unit = relPeriodUnitAliases[u.toLowerCase()] ?? u.toLowerCase();
+    const kind = k?.toLowerCase();
+    periodStems.push(kind ? `${mod}-${kind}-${unit}` : `${mod}-${unit}`);
+    return kind ? `${k} ${u}` : u;
   });
   return { stripped, periodStems };
 }
+
+export const normalizeChatRelativePeriods = (text: string): string =>
+  text.replace(relPeriodRe, (_, m: string, k: string | undefined, u: string) => {
+    const mod = relPeriodModAliases[m.toLowerCase()] ?? m.toLowerCase();
+    const unit = relPeriodUnitAliases[u.toLowerCase()] ?? u.toLowerCase();
+    const kind = k?.toLowerCase() ?? '';
+    return `${mod}${kind}${unit} ${k ? `${k} ` : ''}${u}`;
+  });
 
 export const isQualifierStem = (tok: string): boolean =>
   /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok) || relPeriodStemRe.test(tok);

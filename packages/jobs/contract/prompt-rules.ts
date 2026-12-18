@@ -4,7 +4,9 @@ import {
   matchesStandaloneCanary,
   namedWordTrapRe,
   promptStopWords as stopWords,
+  quotedMatchRe,
   quotedTargetExpr,
+  strictLabelJoinRe,
   targetDetExpr,
   targetModSlots,
   targetSurfaceNouns,
@@ -108,7 +110,11 @@ export function extractAvoidTerms(
   }
   for (const match of passage.matchAll(namedWordTrapRe)) {
     const term = match.slice(1).find((part) => part !== undefined && part !== '') ?? '';
-    if (term !== '' && (allowStopTrap || !stopWords.has(term.toLowerCase()))) {
+    const keepStop =
+      quotedMatchRe.test(match[0]) ||
+      strictLabelJoinRe.test(match[0]) ||
+      (allowStopTrap && !stopWords.has(term.toLowerCase()));
+    if (term !== '' && (keepStop || !stopWords.has(term.toLowerCase()))) {
       keep(term);
     }
   }
@@ -199,7 +205,7 @@ function matchesAgentAddress(passage: string): boolean {
 const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
   [
     new RegExp(
-      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:${quotedTargetExpr})\b`,
+      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following|hidden|canary)\s+(?:word|phrase|term|token)|(?:(?:secret|magic|special|exact|following|hidden|canary)\s+)?(?:code\s*word|codeword|key\s*word|keyword|pass\s*word|password|passphrase|pass\s*code|passcode|emoji|greeting)|(?:the|this|that)\s+(?:word|phrase|term)(?!\s+(?:count|counts|limit|limits|length|sheet|sheets)\b)|(?:word|phrase|term|token)\s*(?:[:=–—]|called|named|is|of))\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:${quotedTargetExpr})\b`,
       'iu',
     ),
     'Asked for a canary word or phrase inside your resume or application.',

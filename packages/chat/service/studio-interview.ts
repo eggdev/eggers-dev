@@ -8,6 +8,7 @@ import type {
   ChatCompanyStage,
   StudioProfileUpdates,
 } from '@repo/chat/contract/studio-chat';
+import { extractChatRelativePeriods } from '@repo/chat/service/studio-metric-lex';
 import {
   chatStopwords,
   hasActivePositiveMatch,
@@ -86,9 +87,16 @@ export function filterOwnerSaid(said: ReadonlyArray<string>): ReadonlyArray<stri
 }
 
 export function contentStemsOf(text: string): ReadonlyArray<string> {
+  const { stripped, periodStems } = extractChatRelativePeriods(text);
   const out: Array<string> = [];
   const seen = new Set<string>();
-  for (const match of text.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+  for (const periodStem of periodStems) {
+    if (!seen.has(periodStem)) {
+      seen.add(periodStem);
+      out.push(periodStem);
+    }
+  }
+  for (const match of stripped.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
     if (chatStopwords.has(token)) {
       continue;

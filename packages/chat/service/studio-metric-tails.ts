@@ -101,6 +101,8 @@ const isChatFrontedScopeClause = (
   /^[,:]$/u.test(nextNonEmpty.sep);
 
 const chatTrailSepRe = /^[)\]]*(?:,|–|—|-|--|:|\/)$|^[)\]]+$/u;
+const chatContNumLeadRe =
+  /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
 
 function chatTrailingModifierStems(
   part: ChatParsedPart,
@@ -115,7 +117,7 @@ function chatTrailingModifierStems(
     chatTrailSepRe.test(part.sep) &&
     (chatFrontedPrepClauseRe.test(part.clause) ||
       qualOnly ||
-      (part.stems.size > 0 && part.stems.size <= 3 && !chatFiniteVerbRe.test(part.clause))) &&
+      (part.stems.size > 0 && part.stems.size <= 4 && !chatFiniteVerbRe.test(part.clause))) &&
     !feedsNextMetric;
   if (!parenSep && !commaOrDashSep) {
     return new Set();
@@ -162,12 +164,80 @@ export function applyChatTrailingTail(
   return { qualOnly, absorbed: attached };
 }
 
-export const isChatPrepMetricContinuation = (part: ChatParsedPart, prevHadOccs: boolean): boolean =>
-  prevHadOccs &&
-  /^[,([–—-]+$/u.test(part.sep) &&
-  chatFrontedPrepClauseRe.test(part.clause) &&
-  !chatActionVerbRe.test(part.clause) &&
-  !chatFiniteVerbRe.test(part.clause);
+const chatUnitTagsOf = (occ: ChatOccurrence): ReadonlyArray<string> =>
+  [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
+
+function hasChatQualOrUnitConflict(
+  part: ChatParsedPart,
+  out: ReadonlyArray<ChatOccurrence>,
+  prevClauseStart: number,
+  checkUnits: boolean,
+): boolean {
+  const prevQuals = new Set<string>();
+  const prevUnits = new Set<string>();
+  for (const occ of out.slice(Math.max(0, prevClauseStart))) {
+    if (occ.qualifier !== undefined) {
+      continue;
+    }
+    for (const s of [...occ.subjectStems, ...occ.tailStems]) {
+      if (chatQualKindOf(s) !== '') {
+        prevQuals.add(s);
+      }
+    }
+    if (checkUnits) {
+      for (const u of chatUnitTagsOf(occ)) {
+        prevUnits.add(u);
+      }
+    }
+  }
+  if (
+    checkUnits &&
+    part.occs.some(
+      (occ) => occ.qualifier === undefined && chatUnitTagsOf(occ).some((u) => prevUnits.has(u)),
+    )
+  ) {
+    return true;
+  }
+  return (
+    prevQuals.size > 0 &&
+    (['period', 'region'] as const).some(
+      (kind) =>
+        [...prevQuals].some((s) => chatQualKindOf(s) === kind) &&
+        [...part.stems].some((s) => chatQualKindOf(s) === kind && !prevQuals.has(s)),
+    )
+  );
+}
+
+export function isChatMetricContinuation(
+  part: ChatParsedPart,
+  prevHadOccs: boolean,
+  out: ReadonlyArray<ChatOccurrence>,
+  prevClauseStart: number,
+): boolean {
+  if (
+    !prevHadOccs ||
+    prevClauseStart < 0 ||
+    !/^(?:[,([–—:/-]|--)+$/u.test(part.sep) ||
+    chatActionVerbRe.test(part.clause) ||
+    chatFiniteVerbRe.test(part.clause)
+  ) {
+    return false;
+  }
+  const parenSep = /[([]/u.test(part.sep);
+  const slashOrColonSep = /^[)\]]*[:/]$/u.test(part.sep);
+  const hasLead =
+    chatFrontedPrepClauseRe.test(part.clause) ||
+    ((parenSep || slashOrColonSep) && chatContNumLeadRe.test(part.clause));
+  return (
+    hasLead &&
+    !hasChatQualOrUnitConflict(
+      part,
+      out,
+      prevClauseStart,
+      !parenSep && !chatFrontedPrepClauseRe.test(part.clause),
+    )
+  );
+}
 
 export function propagateChatContinuationTail(
   out: Array<ChatOccurrence>,
@@ -199,6 +269,15 @@ export function applyChatEmptyScopePart(
   nextNonEmpty: ChatParsedPart | undefined,
   absorbed: boolean,
 ): void {
+  if (
+    !absorbed &&
+    state.prevHadOccs &&
+    part.stems.size === 0 &&
+    part.clause.trim() === '' &&
+    chatTrailSepRe.test(part.sep)
+  ) {
+    return;
+  }
   state.prevHadOccs = absorbed;
   if (absorbed) {
     return;

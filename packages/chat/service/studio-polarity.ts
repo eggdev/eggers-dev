@@ -1,3 +1,4 @@
+import { normalizeChatRelativePeriods } from '@repo/chat/service/studio-metric-lex';
 import {
   finiteClauseVerbRe,
   isFrameClause,
@@ -178,13 +179,14 @@ function recordClauseTokens(
   negated: Set<string>,
 ): Array<string> {
   const clausePos: Array<string> = [];
-  for (const match of seg.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+  const norm = normalizeChatRelativePeriods(seg);
+  for (const match of norm.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const token = match[0];
     if (chatStopwords.has(token) || negationWordRe.test(token)) {
       continue;
     }
     const stemmed = stemChatWord(token);
-    if (isNegatedInSegment(seg, match.index, match.index + token.length)) {
+    if (isNegatedInSegment(norm, match.index, match.index + token.length)) {
       negated.add(stemmed);
       positive.delete(stemmed);
     } else {

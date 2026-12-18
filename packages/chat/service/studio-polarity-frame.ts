@@ -157,6 +157,8 @@ const nonAttrPluralNounRe =
   /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|workplaces|shops|places|outfits|groups|brands|vendors|studios|agencies|labs|ventures|corporations|consultancies|projects|systems|products|services|markets|industries|clients|customers|founders|managers|engineers|developers|candidates|recruiters|weekends)\b/iu;
 
 const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
+const ownerExpPrepRe =
+  /\b(?:(?:for|to|from)\s+(?:me|us|my\s+(?:family|life|lifestyle|situation|needs|goals|schedule|career|priorities|taste|view)|our\s+(?:family|team|needs|goals|situation))|(?:suit(?:s|ed|ing)?|fit(?:s|ted|ting)?)\s+(?:me|us))\b/giu;
 const externalModRe = /\b(?:external|outside|third-?party|independent|freelance|agency)\b/iu;
 
 const bareDefiniteRoleSubordRe = new RegExp(
@@ -168,7 +170,7 @@ const ownerPronounRe = /\b(?:i|we)\b/iu;
 
 const isSubordEmployerAttrOnly = (trimmed: string): boolean =>
   subordLeadRe.test(trimmed) &&
-  !ownerAnyRefRe.test(trimmed) &&
+  !ownerAnyRefRe.test(trimmed.replace(ownerExpPrepRe, ' ')) &&
   !careerTopicSubjectLeadRe.test(trimmed) &&
   !externalModRe.test(trimmed) &&
   !nonAttrPluralNounRe.test(trimmed) &&

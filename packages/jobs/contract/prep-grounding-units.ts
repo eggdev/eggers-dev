@@ -10,7 +10,7 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   applyEmptyScopePart,
   applyTrailingTail,
-  isPrepMetricContinuation,
+  isMetricContinuation,
   metricActionVerbRe,
   propagateContinuationTail,
   scopeForNonQualPart,
@@ -235,7 +235,10 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
       state.activeScope = scopeForNonQualPart(state.activeScope, part.stems);
     }
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
-    const cont = !absorbed && !qualOnly && isPrepMetricContinuation(part, state.prevHadOccs);
+    const cont =
+      !absorbed &&
+      !qualOnly &&
+      isMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
     const clauseStart = out.length;
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveOccStems({
@@ -252,7 +255,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
       });
       pushResolvedOcc(state, occ, resolved, qualOnly, absorbed, out);
     }
-    state.prevHadOccs = !absorbed;
+    state.prevHadOccs = absorbed || !qualOnly;
     if (!absorbed && !qualOnly) {
       if (cont && state.prevClauseStart >= 0) {
         propagateContinuationTail(out, state.prevClauseStart, clauseStart);

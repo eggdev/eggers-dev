@@ -11,7 +11,7 @@ import {
   applyChatEmptyScopePart,
   applyChatTrailingTail,
   chatScopeForNonQualPart,
-  isChatPrepMetricContinuation,
+  isChatMetricContinuation,
   propagateChatContinuationTail,
   unionChatStems,
 } from '@repo/chat/service/studio-metric-tails';
@@ -183,7 +183,10 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
     const nextPart = parsed[i + 1];
     const nextStems =
       qualOnly && nextPart && /^[,:]$/u.test(nextPart.sep) ? nextPart.stems : new Set<string>();
-    const cont = !absorbed && !qualOnly && isChatPrepMetricContinuation(part, state.prevHadOccs);
+    const cont =
+      !absorbed &&
+      !qualOnly &&
+      isChatMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
     const clauseStart = out.length;
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveChatOccStems({
@@ -201,7 +204,7 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
       });
       pushResolvedChatOcc(state, occ, resolved, qualOnly, absorbed, out);
     }
-    state.prevHadOccs = !absorbed;
+    state.prevHadOccs = absorbed || !qualOnly;
     if (!absorbed && !qualOnly) {
       if (cont && state.prevClauseStart >= 0) {
         propagateChatContinuationTail(out, state.prevClauseStart, clauseStart);
