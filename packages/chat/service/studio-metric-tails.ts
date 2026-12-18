@@ -137,18 +137,29 @@ const chatRangeToLeadRe = /^\s*(?:down\s+to|up\s+to|to)\b/iu;
 const chatRangeFromLeadRe = /^\s*from\b/iu;
 const chatCoordScopeSepRe =
   /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|plus|alongside)$/iu;
+const chatScopePrepBeforeNumRe =
+  /\b(?:across|in|at|on|for|over|under|with|within|through|throughout|via|using|per|among|between|during)\s*$/iu;
+const chatPrefixBeforeNum = (clause: string): string =>
+  clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 function isChatRangeContinuation(
-  clause: string,
+  part: ChatParsedPart,
   out: ReadonlyArray<ChatOccurrence>,
   prevClauseStart: number,
 ): boolean {
   const prevOccs = out
     .slice(Math.max(0, prevClauseStart))
     .filter((occ) => occ.qualifier === undefined);
+  const curOccs = part.occs.filter((occ) => occ.qualifier === undefined);
+  const prevHasFrom = prevOccs.some((o) => o.rel === 'from');
+  const prevHasTo = prevOccs.some((o) => o.rel === 'to');
+  const curHasFrom = curOccs.some((o) => o.rel === 'from');
+  const curHasTo = curOccs.some((o) => o.rel === 'to');
   return (
-    (chatRangeToLeadRe.test(clause) && prevOccs.some((o) => o.rel === 'from')) ||
-    (chatRangeFromLeadRe.test(clause) &&
+    (chatRangeToLeadRe.test(part.clause) && prevHasFrom && !prevHasTo && !curHasFrom) ||
+    (chatRangeFromLeadRe.test(part.clause) &&
+      !prevHasFrom &&
+      !curHasTo &&
       prevOccs.some((o) => o.rel === 'to' || o.rel === 'at' || o.rel === ''))
   );
 }
@@ -163,19 +174,25 @@ export function isChatMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    !/^[,()[\]–—:/|-]+$/u.test(part.sep) ||
+    (!/^[,()[\]–—:/|-]+$/u.test(part.sep) && !chatCoordScopeSepRe.test(part.sep)) ||
     chatActionVerbRe.test(part.clause) ||
     chatFiniteVerbRe.test(part.clause)
   ) {
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
-  const rangeCont = isChatRangeContinuation(part.clause, out, prevClauseStart);
+  const rangeCont = isChatRangeContinuation(part, out, prevClauseStart);
+  const prevHasTail = out
+    .slice(Math.max(0, prevClauseStart))
+    .some((occ) => occ.qualifier === undefined && occ.tailStems.size > 0);
+  const scopePrepLead =
+    prevHasTail && chatScopePrepBeforeNumRe.test(chatPrefixBeforeNum(part.clause));
   const hasLead =
     parenSep ||
     rangeCont ||
     chatContPrepLeadRe.test(part.clause) ||
-    chatContNumLeadRe.test(part.clause);
+    chatContNumLeadRe.test(part.clause) ||
+    scopePrepLead;
   return (
     hasLead && !hasChatQualOrUnitConflict(part, out, prevClauseStart, forceCheckUnits || !rangeCont)
   );

@@ -133,18 +133,29 @@ const rangeToLeadRe = /^\s*(?:down\s+to|up\s+to|to)\b/iu;
 const rangeFromLeadRe = /^\s*from\b/iu;
 const coordScopeSepRe =
   /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|plus|alongside)$/iu;
+const scopePrepBeforeNumRe =
+  /\b(?:across|in|at|on|for|over|under|with|within|through|throughout|via|using|per|among|between|during)\s*$/iu;
+const prefixBeforeNum = (clause: string): string =>
+  clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 function isRangeContinuation(
-  clause: string,
+  part: ParsedClause,
   out: ReadonlyArray<NumberOccurrence>,
   prevClauseStart: number,
 ): boolean {
   const prevOccs = out
     .slice(Math.max(0, prevClauseStart))
     .filter((occ) => occ.qualifier === undefined);
+  const curOccs = part.occs.filter((occ) => occ.qualifier === undefined);
+  const prevHasFrom = prevOccs.some((o) => o.rel === 'from');
+  const prevHasTo = prevOccs.some((o) => o.rel === 'to');
+  const curHasFrom = curOccs.some((o) => o.rel === 'from');
+  const curHasTo = curOccs.some((o) => o.rel === 'to');
   return (
-    (rangeToLeadRe.test(clause) && prevOccs.some((o) => o.rel === 'from')) ||
-    (rangeFromLeadRe.test(clause) &&
+    (rangeToLeadRe.test(part.clause) && prevHasFrom && !prevHasTo && !curHasFrom) ||
+    (rangeFromLeadRe.test(part.clause) &&
+      !prevHasFrom &&
+      !curHasTo &&
       prevOccs.some((o) => o.rel === 'to' || o.rel === 'at' || o.rel === ''))
   );
 }
@@ -159,16 +170,24 @@ export function isMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    !/^[,()[\]–—:/|-]+$/u.test(part.sep) ||
+    (!/^[,()[\]–—:/|-]+$/u.test(part.sep) && !coordScopeSepRe.test(part.sep)) ||
     metricActionVerbRe.test(part.clause) ||
     finiteClauseVerbRe.test(part.clause)
   ) {
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
-  const rangeCont = isRangeContinuation(part.clause, out, prevClauseStart);
+  const rangeCont = isRangeContinuation(part, out, prevClauseStart);
+  const prevHasTail = out
+    .slice(Math.max(0, prevClauseStart))
+    .some((occ) => occ.qualifier === undefined && occ.tailStems.size > 0);
+  const scopePrepLead = prevHasTail && scopePrepBeforeNumRe.test(prefixBeforeNum(part.clause));
   const hasLead =
-    parenSep || rangeCont || contPrepLeadRe.test(part.clause) || contNumLeadRe.test(part.clause);
+    parenSep ||
+    rangeCont ||
+    contPrepLeadRe.test(part.clause) ||
+    contNumLeadRe.test(part.clause) ||
+    scopePrepLead;
   return (
     hasLead && !hasQualOrUnitConflict(part, out, prevClauseStart, forceCheckUnits || !rangeCont)
   );

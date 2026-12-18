@@ -98,7 +98,7 @@ function hasTrailingPaceNegation(before: string, after: string): boolean {
   return !(pacePositiveVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between));
 }
 
-const paceInlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(.+)$/iu;
+const paceInlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(\S[\s\S]*)$/iu;
 const paceListNegRe =
   /^\s*(?:not|never|neither|no)\b|(?:not|never|neither)\s+(?:an?|the)\b|\b(?:is|are|was|were)\s+not\b|\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|avoid\w*|skip\w*|refuse\w*)\b/iu;
 const paceFiniteVerbRe =
@@ -132,7 +132,10 @@ function stripPaceHeadNounRelativeTail(text: string): string {
   return text;
 }
 
-function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number {
+function commaPaceGroupEnd(
+  parts: ReadonlyArray<string>,
+  start: number,
+): { readonly end: number; readonly scannedTo: number; readonly hasNeg: boolean } {
   const first = parts[start] ?? '';
   const hasNeg = paceListNegRe.test(first);
   let end = start;
@@ -141,17 +144,25 @@ function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number 
     const headPart = next.split(paceListTailBreakRe, 1)[0]?.trim() ?? next;
     const cleanHead = stripPaceHeadNounRelativeTail(headPart);
     if (paceCoordConjRe.test(cleanHead)) {
-      return paceBreakStartRe.test(cleanHead.replace(paceCoordConjRe, '').trim()) ? end : j;
+      return {
+        end: paceBreakStartRe.test(cleanHead.replace(paceCoordConjRe, '').trim()) ? end : j,
+        scannedTo: j,
+        hasNeg,
+      };
     }
     if (paceBreakStartRe.test(cleanHead)) {
-      return end;
+      return { end, scannedTo: j, hasNeg };
     }
     const inline = cleanHead.match(paceInlineCoordRe);
     if (inline) {
       const beforeConj = cleanHead.slice(0, inline.index ?? 0);
       const afterConj = (inline[1] ?? '').trim();
       if (!paceFiniteVerbRe.test(beforeConj)) {
-        return paceBreakStartRe.test(afterConj) ? end : j;
+        return {
+          end: paceBreakStartRe.test(afterConj) ? end : j,
+          scannedTo: j,
+          hasNeg,
+        };
       }
     }
     const bareHead = cleanHead.split(paceContactRelRe, 1)[0] ?? cleanHead;
@@ -159,7 +170,7 @@ function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number 
       end = j;
     }
   }
-  return end;
+  return { end, scannedTo: parts.length, hasNeg };
 }
 
 function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
@@ -172,9 +183,19 @@ function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
   }
   const out: Array<string> = [];
   let i = 0;
+  let deadEnd = -1;
   while (i < parts.length) {
-    const end = commaPaceGroupEnd(parts, i);
-    out.push(end > i ? parts.slice(i, end + 1).join(', ') : (parts[i] ?? ''));
+    const cur = parts[i] ?? '';
+    if (i < deadEnd && !paceListNegRe.test(cur)) {
+      out.push(cur);
+      i += 1;
+      continue;
+    }
+    const { end, scannedTo, hasNeg } = commaPaceGroupEnd(parts, i);
+    if (!hasNeg && end === i) {
+      deadEnd = Math.max(deadEnd, scannedTo);
+    }
+    out.push(end > i ? parts.slice(i, end + 1).join(', ') : cur);
     i = end + 1;
   }
   return out;

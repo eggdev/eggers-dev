@@ -235,7 +235,7 @@ const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
     'Required a specific quoted phrase in your generated response or note.',
   ],
   [
-    /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate)\s+(?:that\s+)?(?:you(?:['’]ve|\s+have)?\s+read|you\s+are\s+(?:human|not\s+a\s+bot|a\s+real\s+person)|attention)|not\s+a\s+bot|are\s+actually\s+human)\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use)\b/iu,
+    /\b(?:to\s+(?:prove|show|confirm|verify|demonstrate)\s+(?:that\s+)?(?:you(?:['’]ve|\s+have)?\s+read|you(?:\s+are|['’]re)\s+(?:human|not\s+a\s+(?:ro)?bot|a\s+real\s+person)|attention)|not\s+a\s+(?:ro)?bot|are\s+actually\s+human)\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use)\b/iu,
     'Added an anti-bot or "prove you read this" codeword trap.',
   ],
   [

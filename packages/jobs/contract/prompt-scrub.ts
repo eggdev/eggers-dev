@@ -23,7 +23,7 @@ const sentenceCloseRe = /[.!?]["'”’)\]}*_~`|]*$/u;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
 const danglingTailRe = /\b(?:and|or|but|to|of|in|at|on|for|with|your|the|a|an|my|our)\s*$/iu;
 const standaloneMarkerRe =
-  /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
+  /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}(?:\s*[:.)-])?)\s*$/iu;
 const trailingInlineMarkerRe =
   /(?<!\s)\s+((?:[*_~`]{1,3})?\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:[*_~`]{1,3})?)$/u;
 const bulletStartRe = leadingMarkerRe;

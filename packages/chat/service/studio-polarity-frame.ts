@@ -4,7 +4,7 @@
  */
 
 const hardSplitNoCommaRe =
-  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
 
 const listTailBreakRe =
   /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when|whenever|while|whilst|where|wherever|as|after|before|since))\b(?!-)/iu;
@@ -13,7 +13,7 @@ const clauseBreakStartRe =
   /^(?:not|no|never|neither|nor|without|except|rather|instead|i|we|my|our|it|that|this|they|there|actually|only|still|also|want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|oppose\w*|don['’]t|do\s+not)\b/iu;
 
 const coordConjStartRe = /^(?:and|or|nor)\b/iu;
-const inlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(.+)$/iu;
+const inlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(\S[\s\S]*)$/iu;
 
 const negListVerbRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
@@ -50,7 +50,10 @@ function stripHeadNounRelativeTail(text: string): string {
   return text;
 }
 
-function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
+function commaGroupEnd(
+  parts: ReadonlyArray<string>,
+  start: number,
+): { readonly end: number; readonly scannedTo: number; readonly hasNegVerb: boolean } {
   const first = parts[start] ?? '';
   const hasNegVerb = negListVerbRe.test(first);
   let groupEnd = start;
@@ -60,28 +63,36 @@ function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
     const cleanHead = stripHeadNounRelativeTail(headPart);
     if (coordConjStartRe.test(cleanHead)) {
       const rest = cleanHead.replace(coordConjStartRe, '').trim();
-      return clauseBreakStartRe.test(rest) ? groupEnd : j;
+      return {
+        end: clauseBreakStartRe.test(rest) ? groupEnd : j,
+        scannedTo: j,
+        hasNegVerb,
+      };
     }
     if (clauseBreakStartRe.test(cleanHead)) {
-      return groupEnd;
+      return { end: groupEnd, scannedTo: j, hasNegVerb };
     }
     const inline = cleanHead.match(inlineCoordRe);
     if (inline) {
       const beforeConj = cleanHead.slice(0, inline.index ?? 0);
       const coordTail = (inline[1] ?? '').trim();
       if (!finiteClauseVerbRe.test(beforeConj)) {
-        return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
+        return {
+          end: clauseBreakStartRe.test(coordTail) ? groupEnd : j,
+          scannedTo: j,
+          hasNegVerb,
+        };
       }
     }
     const bareHead = cleanHead.split(contactRelRe, 1)[0] ?? cleanHead;
     if (cleanHead === '' || finiteClauseVerbRe.test(bareHead)) {
-      return groupEnd;
+      return { end: groupEnd, scannedTo: j, hasNegVerb };
     }
     if (hasNegVerb) {
       groupEnd = j;
     }
   }
-  return groupEnd;
+  return { end: groupEnd, scannedTo: parts.length, hasNegVerb };
 }
 
 function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
@@ -94,9 +105,19 @@ function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
   }
   const out: Array<string> = [];
   let i = 0;
+  let deadEnd = -1;
   while (i < parts.length) {
-    const end = commaGroupEnd(parts, i);
-    out.push(end > i ? parts.slice(i, end + 1).join(', ') : (parts[i] ?? ''));
+    const cur = parts[i] ?? '';
+    if (i < deadEnd && !negListVerbRe.test(cur)) {
+      out.push(cur);
+      i += 1;
+      continue;
+    }
+    const { end, scannedTo, hasNegVerb } = commaGroupEnd(parts, i);
+    if (!hasNegVerb && end === i) {
+      deadEnd = Math.max(deadEnd, scannedTo);
+    }
+    out.push(end > i ? parts.slice(i, end + 1).join(', ') : cur);
     i = end + 1;
   }
   return out;
@@ -121,7 +142,7 @@ const frameTopicRe =
   /\b(?:remote|hybrid|on-?site|in-?office|early[-\s]?stage|growth[-\s]?stage|mid[-\s]?stage|late[-\s]?stage|pre[-\s]?seed|seed|series\s+[a-f]|startups?|public(?:ly)?\s+(?:traded|listed|compan(?:y|ies)|markets?|enterprises?)|established\s+(?:compan(?:y|ies)|enterprises?|orgs?)|big\s+tech|post[-\s]?ipo|enterprises?|agenc(?:y|ies)|consulting|consultanc(?:y|ies)|freelanc(?:e|ing)|contract(?:ing|or)?|staffing|recruiting|management|weekends?|travel|commut(?:e|ing)|crunch|burnout|on-?call)\b/iu;
 
 const frameLeadRe =
-  /^(?:at|in|on|for|by|as|from|since|until|till|during|after|before|over|under|to|into|through|throughout|within|beyond|despite|across|between|around|near|past|per|upon|toward|towards|among|along|following|because\s+of|regardless\s+of|irrespective\s+of|out\s+of|up\s+to|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|tonight|tomorrow|yesterday|lately|recently|currently|nowadays|presently|effective|henceforth|hereafter|otherwise|instead|meanwhile|long[-\s]?term|short[-\s]?term|near[-\s]?term|day[-\s]?to[-\s]?day|going[-\s]?forward|given|based|compared|considered|provided|granted|starting|beginning|commencing|moving|going|looking|heading|stepping|shifting|turning|pivoting|speaking|talking|putting|stating|being|having|considering|assuming|judging|taking|keeping|seeing|knowing|realizing|reflecting|thinking|weighing|counting|barring|pending|facing|entering|leaving|coming|returning|continuing|proceeding)\b|^(?!early\b|family\b)[a-z]{3,}ly\b/iu;
+  /^(?:at|in|on|for|by|as|from|since|until|till|during|after|before|over|under|to|into|through|throughout|within|beyond|despite|across|between|around|near|past|per|upon|toward|towards|among|along|following|because\s+of|regardless\s+of|irrespective\s+of|out\s+of|up\s+to|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|tonight|tomorrow|yesterday|lately|recently|currently|nowadays|presently|effective|henceforth|hereafter|otherwise|instead|meanwhile|long[-\s]?term|short[-\s]?term|day[-\s]?to[-\s]?day|going[-\s]?forward|given|based|compared|considered|provided|granted|starting|beginning|commencing|moving|going|looking|heading|stepping|shifting|turning|pivoting|speaking|talking|putting|stating|being|having|considering|assuming|judging|taking|keeping|seeing|knowing|realizing|reflecting|thinking|weighing|counting|barring|pending|facing|entering|leaving|coming|returning|continuing|proceeding)\b|^(?!early\b|family\b)[a-z]{3,}ly\b/iu;
 
 const subordFrameRe =
   /^(?:(?:if|when|whenever|while|whilst|wherever|although|though|unless|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|it|things|times|(?:(?:my|our)\s+)?(?:life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking)|the\s+(?:market|industry|economy|reorg|layoffs?|shift))\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
@@ -159,11 +180,15 @@ const nonAttrPluralNounRe =
 const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
 const ownerExpObjExpr =
   "(?:me|us|(?:my|our)\\s+(?!(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|clients|customers|founders|managers|engineers|developers|candidates|recruiters|friends|colleagues|coworkers|peers)\\b)[a-z'’-]+)";
-const freeRelAdvSlot =
-  '(?:(?:now|still|just|only|ever|always|often|never|best|well|most|long-?term|day-?to-?day|right\\s+now|[a-z]{3,}ly)\\s+)?';
+const freeRelBlocked =
+  'companies|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|remote|hybrid|on-?site|early|growth|mid|late|seed|series|public|established|agencies|consulting|weekends?|benefits?|perks?|salaries|hours|days|offices?|schedules?|cultures?|environments?|offers?';
+const freeRelMidWord = `(?:(?!(?:${freeRelBlocked})\\b)[a-z'’-]+\\s+)`;
+const impersonalMidWord = `(?:(?!(?:i|we|${freeRelBlocked})\\b)[a-z'’-]+\\s+)`;
 const freeRelTailSlot =
-  '(?:\\s+(?:now|right\\s+now|today|these\\s+days|anymore|at\\s+this\\s+stage|in\\s+a\\s+role|in\\s+my\\s+career|[a-z]{3,}ly))?';
-const ownerFreeRelExpr = `what\\s+(?:(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+${freeRelAdvSlot}(?:(?:am|are|have\\s+been|would|will)\\s+)?${freeRelAdvSlot}(?:need(?:s|ed|ing)?|want(?:s|ed|ing)?|expect(?:s|ed|ing)?|valu(?:e|ed|ing)|prefer(?:s|red)?|seek(?:s|ing)?|requir(?:e|ed|ing)|prioriti[sz](?:e|ed|ing)|like|love|care\\s+about|look(?:ing)?\\s+for|aim(?:ing)?\\s+for|hop(?:e|ing)\\s+for|go(?:ing)?\\s+for|after)|${freeRelAdvSlot}(?:work(?:s|ed)?|matter(?:s|ed)?|fit(?:s|ted)?|suit(?:s|ed)?|mak(?:e|es)\\s+sense)(?:\\s+${freeRelAdvSlot}(?:for|to)\\s+(?:me|us|(?:my|our)\\s+[a-z'’-]+))?)${freeRelTailSlot}|how\\s+(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+${freeRelAdvSlot}(?:(?:am|are|would|will)\\s+)?${freeRelAdvSlot}(?:work|live|operate|(?:want|like|prefer|need)\\s+to\\s+(?:work|live|operate))${freeRelTailSlot}`;
+  '(?:\\s+(?:now|right\\s+now|today|lately|nowadays|these\\s+days|anymore|at\\s+all|at\\s+this\\s+(?:stage|point)|in\\s+(?:a|an|the|my|our)\\s+(?:role|job|career|life|stage)|for\\s+(?:now|me|us)|[a-z]{3,}ly))?';
+const freeRelVerbExpr =
+  'need(?:s|ed|ing)?|want(?:s|ed|ing)?|expect(?:s|ed|ing)?|valu(?:e|es|ed|ing)|prefer(?:s|red|ring)?|seek(?:s|ing)?|sought|requir(?:e|es|ed|ing)|prioriti[sz](?:e|es|ed|ing)|lik(?:e|es|ed)|lov(?:e|es|ed)|car(?:e|es|ed|ing)\\s+(?:about|for)|look(?:s|ed|ing)?\\s+for|aim(?:s|ed|ing)?\\s+for|hop(?:e|es|ed|ing)\\s+for|go(?:es|ing)?\\s+for|ask(?:s|ed|ing)?\\s+for|wait(?:s|ed|ing)?\\s+for|settl(?:e|es|ed|ing)\\s+for|count(?:s|ed|ing)?\\s+on|rel(?:y|ies|ied|ying)\\s+on|accept(?:s|ed|ing)?|h(?:ave|as|ad)\\s+in\\s+mind|after';
+const ownerFreeRelExpr = `what\\s+(?:(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+(?:${freeRelMidWord}){0,4}(?:${freeRelVerbExpr})|(?:${impersonalMidWord}){0,3}(?:work(?:s|ed)?|matter(?:s|ed)?|fit(?:s|ted)?|suit(?:s|ed)?|mak(?:e|es|ing)\\s+sense|made\\s+sense)(?:\\s+(?:${impersonalMidWord}){0,2}(?:for|to)\\s+${ownerExpObjExpr})?)${freeRelTailSlot}|how\\s+(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+(?:${freeRelMidWord}){0,4}(?:work|live|operate)${freeRelTailSlot}`;
 const expTargetExpr = `(?:${ownerExpObjExpr}|${ownerFreeRelExpr})`;
 const ownerExpPrepRe = new RegExp(
   String.raw`\b(?:(?:for|to|from|with|suit(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|meet(?:s|ing)?|met|satisf(?:y|ies|ied|ying)|align(?:s|ed|ing)?\s+with|work(?:s|ed|ing)?\s+for|appeal(?:s|ed|ing)?\s+to|matter(?:s|ed)?\s+to)\s+${expTargetExpr}|${ownerFreeRelExpr})\b`,

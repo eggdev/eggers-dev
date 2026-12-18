@@ -10,7 +10,7 @@ const kvMap = (raw: string): Readonly<Record<string, string>> =>
   Object.fromEntries(raw.split(' ').map((pair) => pair.replaceAll('_', ' ').split('=')));
 
 export const functionWords = wordSet(
-  'about across actually after all also and are as basically because been before being between both but can could compared contrast did during each for frankly from had has have honestly how into its okay onto our since some such sure than that the their them then there they through use used using versus very via was were well what when where whereas which while will with would yes you your',
+  'about across actually after all also and are as basically because been before being between both but can could compared contrast did during each for frankly from had has have honestly how into its okay onto opposed our relative since some such sure than that the their them then there they through use used using versus very via was were well what when where whereas which while will with would yes you your',
 );
 
 const twoCharStopWords = wordSet(
@@ -188,7 +188,7 @@ const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
   ...wordSet(
-    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting versus',
+    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
   ),
 ]);
 const nonAdverbLyStems = wordSet(
@@ -395,4 +395,4 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
 }
 
 export const numberClauseSplitRe =
-  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|(?<!\s)\s+[&|]\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
+  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|(?<!\s)\s+[&|]\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;

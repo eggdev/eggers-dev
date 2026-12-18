@@ -31,7 +31,7 @@ const cleanCompoundHeadRe = new RegExp(
 );
 
 const proofOrTrapTailRe =
-  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|(?:not\s+a\s+|anti-?)?bot|human|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read\s+this|paid\s+attention|paying\s+attention|followed?\s+instructions?|attention\s+check)\b/iu;
+  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|(?:to\s+)?show(?:ing)?\s+(?:that\s+)?(?:you(?:\b|['’])|we\b|attention|care)|so\s+(?:we|i|our\s+team)\s+know|to\s+let\s+us\s+know|to\s+(?:check|see)\s+(?:that|if|whether)\s+you|to\s+pass\s+(?:the\s+)?(?:screen(?:ing)?|filter|check)|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|human|real\s+person|automated\s+(?:agent|script|tool|applicant|system)|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper)|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read(?:ing)?\s+(?:this|the\s+(?:(?:entire|whole|full)\s+)?(?:posting|listing|job|description|role|prompt|instructions?|guidelines?|message|text|page|spec)|carefully|closely|through|all\s+of\s+this)|paid\s+attention|paying\s+attention|followed?\s+instructions?|attention\s+check)\b/iu;
 
 const nonParticipleEdIngWords = wordSet(
   'spring string thing ring king wing bring sling fling sting swing cling wring ceiling building wedding pudding morning evening nothing anything everything something darling sibling fledgling duckling sapling sterling herring shilling seed weed feed speed breed creed greed steed shred sled shed biped coed hundred sacred wicked naked crooked ragged rugged jagged dogged wretched learned blessed beloved aged',
@@ -191,6 +191,12 @@ export const standaloneCanaryRes: ReadonlyArray<RegExp> = [
 const cleanTokenContRe =
   /^\s+(?:for|to|from|by|with|during|after|before|when|where|if|as|of|on|at|in|into|within|without|across|through|under|over|between|upon|per|via|that|which|who|whose|and|or|not|a|an|the|any|all|each|every|valid|present|authenticated|authorized|verified|active|expired|revoked|rotated|issued|signed|encrypted|encoded)\b/iu;
 
+const appOnlyTargetRe =
+  /\b(?:answers?|resumes?|cvs?|cover\s+letters?|bios?|intros?|summar(?:y|ies)|hiring(?:[-\s]+manager)?\s+notes?|outreach\s+notes?|paragraphs?|sentences?|bullets?)\b/iu;
+const cleanTokenAdjectives = wordSet(
+  'relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra',
+);
+
 function cleanDefiniteTokenHit(
   matchText: string,
   term: string,
@@ -204,10 +210,19 @@ function cleanDefiniteTokenHit(
   }
   const afterSentence = afterTerm.split(/[.\n;!?]/u, 1)[0] ?? '';
   const afterClause = afterTerm.split(/[,.\n;!?]/u, 1)[0] ?? '';
-  if (proofOrTrapTailRe.test(sentence || afterSentence) || outputTargetRe.test(afterSentence)) {
+  const tokIdx = sentence.search(/\b(?:the|this|that)\s+token\b/iu);
+  const subjectBefore = tokIdx >= 0 ? sentence.slice(0, tokIdx) : matchText;
+  if (
+    appOnlyTargetRe.test(subjectBefore) ||
+    proofOrTrapTailRe.test(sentence || afterSentence) ||
+    outputTargetRe.test(afterSentence)
+  ) {
     return false;
   }
-  if (cleanTargetObjects.has(lower) || cleanTokenFollowWords.has(lower)) {
+  if (cleanTokenFollowWords.has(lower)) {
+    return cleanTokenContRe.test(afterClause);
+  }
+  if (cleanTargetObjects.has(lower) && !cleanTokenAdjectives.has(lower)) {
     return true;
   }
   if (/[A-Z0-9_-]/u.test(term)) {
