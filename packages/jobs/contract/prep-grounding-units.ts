@@ -10,7 +10,6 @@ import {
   isQualifierStem,
   isShortOrPeriodQualifier,
   numberClauseSplitRe,
-  stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
@@ -19,6 +18,7 @@ import {
   relMatches,
 } from '@repo/jobs/contract/prep-grounding-match';
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
+import { stripListBullets } from '@repo/jobs/contract/prep-grounding-rel';
 import {
   applyTrailingTail,
   intraAdvSepRe,
@@ -47,7 +47,8 @@ const bareCoordSepRe = /^(?:[&+/]|and|or|nor)$/iu;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
-const sentenceSplitRe = /(?<!\d)\.(?!\d)|\n|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])/u;
+const sentenceSplitRe =
+  /(?<!\d)\.(?!\d)|\n|(?<![<>+*/^&|~!?@#\\=:-])[?!]+(?![<>+*/%^&|~!?@#\\=:-])/u;
 const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;

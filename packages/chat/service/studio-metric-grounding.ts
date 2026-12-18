@@ -8,12 +8,11 @@ import {
   clauseOccurrencesOf,
   isQualifierStem,
   isShortOrPeriodQualifier,
-  signOf,
-  stripListBullets,
   subjectStemsOf,
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-match';
+import { signOf, stripListBullets } from '@repo/chat/service/studio-metric-rel';
 import {
   applyChatTrailingTail,
   isChatMetricContinuation,
@@ -35,8 +34,9 @@ import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-pol
  */
 
 const clauseSplitRe =
-  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|={4,}|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:\?+|!+|<+|>+|\*+|\/+|&+|\|+|[+%^~@#\\:-]+)?=+|<=>|<>)(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
-const sentenceSplitRe = /(?<!\d)\.(?!\d)|\n|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])/u;
+  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<![<>+*/%^&|~!?@#\\=:-])={4,}(?![<>+*/%^&|~!?@#\\=:-])|(?:(?<![<>+*/%^&|~!?@#\\=:-])[<>+*/%^&|~!?@#\\:-]*=[<>+*/%^&|~!?@#\\=:-]*(?![<>+*/%^&|~!?@#\\=:-])|(?<![<>+*/%^&|~!?@#\\=:-])<>(?![<>+*/%^&|~!?@#\\=:-]))(?!\s*(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|<(?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
+const sentenceSplitRe =
+  /(?<!\d)\.(?!\d)|\n|(?<![<>+*/^&|~!?@#\\=:-])[?!]+(?![<>+*/%^&|~!?@#\\=:-])/u;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
@@ -340,7 +340,9 @@ function scanCandStems(stems: StemSet, srcAll: StemSet, otherNumSubjects: StemSe
 }
 
 const boundRels = new Set(
-  'under over at-most at-least not-equal approx plus-minus within'.split(' '),
+  'under over at-most at-least approx-under approx-over approx-at-most approx-at-least not-equal approx plus-minus within'.split(
+    ' ',
+  ),
 );
 const relMatches = (c: string, s: string): boolean =>
   (c === '' && !boundRels.has(s)) ||

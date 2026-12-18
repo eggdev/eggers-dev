@@ -23,8 +23,9 @@ export type GroupSummary = {
 export type GidList = { readonly ids: Array<number>; readonly set: Set<number> };
 
 export const sharesAny = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean => {
-  for (const item of a) {
-    if (b.has(item)) {
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  for (const item of small) {
+    if (big.has(item)) {
       return true;
     }
   }
@@ -43,19 +44,31 @@ export const pushArr = <K, V>(map: Map<K, Array<V>>, key: K, val: V): void => {
   }
 };
 
-function metricMapOf(sum: GroupSummary): Map<string, string> {
-  const out = new Map<string, string>();
-  const clash = new Set<string>();
-  const put = (key: string, digits: string) => {
-    if (clash.has(key)) {
-      return;
+const bump = (freq: Map<string, number>, seen: Set<string>, item: string): void => {
+  if (!seen.has(item)) {
+    seen.add(item);
+    freq.set(item, (freq.get(item) ?? 0) + 1);
+  }
+};
+
+const filterShared = (xs: Iterable<string>, freq: ReadonlyMap<string, number>): Array<string> => {
+  const out: Array<string> = [];
+  for (const item of xs) {
+    if ((freq.get(item) ?? 0) >= 2) {
+      out.push(item);
     }
+  }
+  return out;
+};
+
+function groupMetricKeysOf(sum: GroupSummary): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const put = (key: string, digits: string) => {
     const prev = out.get(key);
-    if (prev !== undefined && prev !== digits) {
-      out.delete(key);
-      clash.add(key);
+    if (prev) {
+      prev.add(digits);
     } else {
-      out.set(key, digits);
+      out.set(key, new Set([digits]));
     }
   };
   for (const metric of sum.metrics) {
@@ -71,6 +84,35 @@ function metricMapOf(sum: GroupSummary): Map<string, string> {
   return out;
 }
 
+function buildFreqs(gids: Iterable<number>, summaries: ReadonlyMap<number, GroupSummary>) {
+  const freq = new Map<string, number>();
+  const digitFreq = new Map<string, number>();
+  const unitFreq = new Map<string, number>();
+  const nounFreq = new Map<string, number>();
+  for (const gid of gids) {
+    const sum = summaries.get(gid);
+    if (!sum) {
+      continue;
+    }
+    for (const stem of sum.all) {
+      freq.set(stem, (freq.get(stem) ?? 0) + 1);
+    }
+    const gDigits = new Set<string>();
+    const gUnits = new Set<string>();
+    const gNouns = new Set<string>();
+    for (const metric of sum.metrics) {
+      bump(digitFreq, gDigits, metric.digits);
+      for (const u of metric.units) {
+        bump(unitFreq, gUnits, u);
+      }
+      for (const n of metric.nouns) {
+        bump(nounFreq, gNouns, n);
+      }
+    }
+  }
+  return { freq, digitFreq, unitFreq, nounFreq };
+}
+
 /** Collapses groups with identical membership and shared-stem conflict signatures to one rep each. */
 export function reduceGidLists(
   gidLists: ReadonlyArray<GidList>,
@@ -82,27 +124,9 @@ export function reduceGidLists(
       pushArr(gidIdx, gid, i);
     }
   }
-  const freq = new Map<string, number>();
-  for (const gid of gidIdx.keys()) {
-    const sum = summaries.get(gid);
-    if (!sum) {
-      continue;
-    }
-    for (const stem of sum.all) {
-      freq.set(stem, (freq.get(stem) ?? 0) + 1);
-    }
-  }
-  const shared = (xs: Iterable<string>) => {
-    const out: Array<string> = [];
-    for (const stem of xs) {
-      if ((freq.get(stem) ?? 0) >= 2) {
-        out.push(stem);
-      }
-    }
-    return out;
-  };
+  const { freq, digitFreq, unitFreq, nounFreq } = buildFreqs(gidIdx.keys(), summaries);
   const sigPart = (xs: ReadonlySet<string>) => {
-    const kept = shared(xs);
+    const kept = filterShared(xs, freq);
     return `${sortedUnique(kept)}:${kept.length < xs.size ? 1 : 0}`;
   };
   const seen = new Set<string>();
@@ -114,11 +138,21 @@ export function reduceGidLists(
     }
     const ms: Array<string> = [];
     for (const metric of sum.metrics) {
+      const sharedUnits = filterShared(metric.units, unitFreq);
+      if (sharedUnits.length === 0) {
+        continue;
+      }
+      const sharedSubjs = filterShared(metric.subjects, freq);
+      const sharedNouns = filterShared(metric.nouns, nounFreq);
+      if (sharedSubjs.length === 0 && sharedNouns.length === 0) {
+        continue;
+      }
+      const dTag = (digitFreq.get(metric.digits) ?? 0) >= 2 ? metric.digits : '\u0004';
       ms.push(
-        `${metric.digits}\u0002${metric.rel}\u0002${sortedUnique(metric.units)}\u0002${sortedUnique(metric.nouns)}\u0002${sortedUnique(shared(metric.subjects))}`,
+        `${dTag}\u0002${metric.rel}\u0002${sortedUnique(sharedUnits)}\u0002${sortedUnique(sharedNouns)}\u0002${sortedUnique(sharedSubjs)}`,
       );
     }
-    const sig = `${idxs.join(',')}\u0003${sortedUnique(shared(sum.all))}\u0003${sigPart(sum.periods)}\u0003${sigPart(sum.regions)}\u0003${sigPart(sum.tails)}\u0003${sortedUnique(ms)}`;
+    const sig = `${idxs.join(',')}\u0003${sortedUnique(filterShared(sum.all, freq))}\u0003${sigPart(sum.periods)}\u0003${sigPart(sum.regions)}\u0003${sigPart(sum.tails)}\u0003${sortedUnique(ms)}`;
     if (!seen.has(sig)) {
       seen.add(sig);
       for (const i of idxs) {
@@ -130,9 +164,28 @@ export function reduceGidLists(
   return out.toSorted((a, b) => a.ids.length - b.ids.length);
 }
 
-function listMetaOf(list: GidList, summaries: ReadonlyMap<number, GroupSummary>) {
+type ListMeta = {
+  readonly allPer: boolean;
+  readonly per: Set<string>;
+  readonly allReg: boolean;
+  readonly reg: Set<string>;
+  readonly all: Set<string>;
+  readonly mandDigits: Map<string, Set<string>>;
+  readonly mandMulti: Set<string>;
+};
+
+function listMetaOf(list: GidList, summaries: ReadonlyMap<number, GroupSummary>): ListMeta {
   const first = summaries.get(list.ids[0] ?? -1);
-  const mand = first ? metricMapOf(first) : new Map<string, string>();
+  const mandDigits = new Map<string, Set<string>>();
+  const mandMulti = new Set<string>();
+  if (first) {
+    for (const [k, ds] of groupMetricKeysOf(first)) {
+      mandDigits.set(k, new Set(ds));
+      if (ds.size >= 2) {
+        mandMulti.add(k);
+      }
+    }
+  }
   const per = new Set<string>();
   const reg = new Set<string>();
   const all = new Set<string>();
@@ -154,16 +207,39 @@ function listMetaOf(list: GidList, summaries: ReadonlyMap<number, GroupSummary>)
     for (const x of sum.all) {
       all.add(x);
     }
-    if (idx > 0 && mand.size > 0) {
-      const cur = metricMapOf(sum);
-      for (const [k, d] of mand) {
-        if (cur.get(k) !== d) {
-          mand.delete(k);
+    if (idx > 0 && mandDigits.size > 0) {
+      const cur = groupMetricKeysOf(sum);
+      for (const [k, unionDigits] of mandDigits) {
+        const curDigits = cur.get(k);
+        if (curDigits) {
+          if (curDigits.size < 2) {
+            mandMulti.delete(k);
+          }
+          for (const d of curDigits) {
+            unionDigits.add(d);
+          }
+        } else {
+          mandDigits.delete(k);
+          mandMulti.delete(k);
         }
       }
     }
   }
-  return { allPer, per, allReg, reg, all, mand };
+  return { allPer, per, allReg, reg, all, mandDigits, mandMulti };
+}
+
+function hasMetricListConflict(a: ListMeta, b: ListMeta): boolean {
+  const [small, big] = a.mandDigits.size <= b.mandDigits.size ? [a, b] : [b, a];
+  for (const [k, da] of small.mandDigits) {
+    const db = big.mandDigits.get(k);
+    if (!db) {
+      continue;
+    }
+    if (a.mandMulti.has(k) || b.mandMulti.has(k) || !sharesAny(da, db)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function hasTailBlocked(
@@ -211,7 +287,7 @@ export function hasMandatoryListConflict(
       if (
         (a.allPer && b.allPer && !sharesAny(a.per, b.per)) ||
         (a.allReg && b.allReg && !sharesAny(a.reg, b.reg)) ||
-        [...a.mand].some(([k, d]) => b.mand.has(k) && b.mand.get(k) !== d) ||
+        hasMetricListConflict(a, b) ||
         (hasTailBlocked(la.ids, b.all, summaries) && hasTailBlocked(lb.ids, a.all, summaries))
       ) {
         return true;

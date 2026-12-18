@@ -187,7 +187,9 @@ function hasCommonGid(lists: ReadonlyArray<GidList>): boolean {
 }
 
 const boundRels = new Set(
-  'under over at-most at-least not-equal approx plus-minus within'.split(' '),
+  'under over at-most at-least approx-under approx-over approx-at-most approx-at-least not-equal approx plus-minus within'.split(
+    ' ',
+  ),
 );
 
 /** Whether candidate relation `c` is compatible with source relation `s`. */
@@ -269,10 +271,13 @@ export function hasIncompatibleClaimGroup(
     }
     summaries ??= summarizeGroups(sourceOccs);
     const reduced = reduceGidLists(gidLists, summaries);
+    if (hasMandatoryListConflict(reduced, summaries)) {
+      return true;
+    }
     const raw = reduced.map((l) => l.ids);
     const ok =
       raw.length <= 8
-        ? !hasMandatoryListConflict(reduced, summaries) && canAssign(raw, 0, [], conflicts)
+        ? canAssign(raw, 0, [], conflicts)
         : !raw.some((l1, i) =>
             raw.slice(i + 1).some((l2) => l1.every((g1) => l2.every((g2) => conflicts(g1, g2)))),
           );

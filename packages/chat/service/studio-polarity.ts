@@ -20,6 +20,7 @@ import {
 import type { FrameClauseChecks } from '@repo/chat/service/studio-polarity-frame';
 import {
   chatCmpNegGuard,
+  chatExceedNegGuard,
   collectMatchHeadStems,
   genericEntityHeadRe,
   isQualifiedGenericHead,
@@ -38,14 +39,7 @@ export const chatStopwords = wordSet(
 const chatStemRules: ReadonlyArray<readonly [number, string, string]> =
   '6:ing: 5:ed: 5:ies:y 5:es: 4:s:'
     .split(' ')
-    .map(
-      (entry) =>
-        [
-          Number(entry.split(':')[0]),
-          entry.split(':')[1] ?? '',
-          entry.split(':')[2] ?? '',
-        ] as const,
-    );
+    .map((e) => [Number(e.split(':')[0]), e.split(':')[1] ?? '', e.split(':')[2] ?? ''] as const);
 
 export function stemChatWord(word: string): string {
   const lower = word.toLowerCase();
@@ -67,13 +61,13 @@ const chatCessativeVerbExpr =
   '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
 
 const negationCueRe = new RegExp(
-  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not${chatCmpNegGuard}|never|neither|nor|without|zero|none|yet\s+to|${chatDirectRejectExpr}|${chatCessativeVerbExpr}|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|${chatPhrasalAnyExpr}|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|haven['’]t|hasn['’]t|hadn['’]t)\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b`,
+  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not${chatCmpNegGuard}|never|neither|nor|without|zero|none|yet\s+to|${chatDirectRejectExpr}|${chatCessativeVerbExpr}|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|${chatPhrasalAnyExpr}|(?:don|doesn|didn)['’]t${chatExceedNegGuard}|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|haven['’]t|hasn['’]t|hadn['’]t)\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b`,
   'iu',
 );
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 const negationCueGlobalRe = new RegExp(negationCueRe.source, 'giu');
 const trailingCopulaNegRe = new RegExp(
-  String.raw`\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not${chatCmpNegGuard}|never|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
+  String.raw`\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not${chatCmpNegGuard}|never|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|(?:don|doesn|didn)['’]t${chatExceedNegGuard}|haven['’]t|hasn['’]t|hadn['’]t)\b`,
   'iu',
 );
 const subordinatorRe =

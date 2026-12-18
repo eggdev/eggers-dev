@@ -3,7 +3,8 @@
  * for Studio chat polarity and stage/priority hypernym reversal checks.
  */
 
-export const chatCmpNegGuard = String.raw`(?!\s+(?:(?:more|less|fewer|greater|higher|lower)\s+than|exceeding)\s+(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost)\s+)?(?:[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)`;
+export const chatCmpNegGuard = String.raw`(?!\s+(?:(?:more|less|fewer|greater|higher|lower)\s+than|exceed(?:ing)?)\s+(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+|[~≈∼≃≅]\s*)?(?:[-+−$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)`;
+export const chatExceedNegGuard = String.raw`(?!\s+exceed\s+(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+|[~≈∼≃≅]\s*)?(?:[-+−$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)`;
 
 export const genericEntityHeadRe =
   /^(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|environments?|agenc(?:y|ies)|consultanc(?:y|ies)|projects?|systems?|products?|services?|clients?|customers?|markets?|industr(?:y|ies))$/iu;
@@ -18,8 +19,12 @@ const exceptLeadWithRe =
   /^\s*with(?:\s+[a-z'’-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b/iu;
 const exceptLeadWithoutRe =
   /^\s*without(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b/iu;
-const exceptPassiveRe =
-  /^(?:\s+|,\s*)(?:allowed|granted|made|offered|given|permitted|available)(?:\s+(?:or|and)\s+(?:allowed|granted|made|offered|given|permitted|available))?\b/iu;
+const exceptPartExpr =
+  '(?:allowed|granted|made|offered|given|permitted|available|tolerated|considered|accepted|entertained|honou?red|extended|approved|recogni[sz]ed|acknowledged|applicable|applied|possible)';
+const exceptPassiveRe = new RegExp(
+  String.raw`^(?:\s+|,\s*)(?:(?:to\s+be|being)\s+(?:ever\s+)?)?${exceptPartExpr}(?:\s+(?:or|and)\s+${exceptPartExpr})?\b`,
+  'iu',
+);
 const univTargetRe = new RegExp(
   String.raw`^(?:\s+|,\s*)(?:(?:for|to)\s+(?:anyone|anybody|everyone|everybody|me|us|any\s+(?:${univModExpr}\s+){0,2}(?:reason|case|situation|circumstance|one|company|employer|role|team|person|individual))|to\s+(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach))\b`,
   'iu',
@@ -36,10 +41,10 @@ const plainRestrictivePostModRe =
   /^\s*(?:that|which|who|where|with(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|without(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|offering|requiring|using|having|above|over|under|below)\b/iu;
 
 function isUniversalExceptTail(rest: string): boolean {
-  let pos = exceptPassiveRe.exec(rest)?.[0].length ?? 0;
+  let pos = 0;
   while (pos <= rest.length) {
     const slice = rest.slice(pos);
-    const m = univAdvUnitRe.exec(slice) ?? univTargetRe.exec(slice);
+    const m = exceptPassiveRe.exec(slice) ?? univAdvUnitRe.exec(slice) ?? univTargetRe.exec(slice);
     if (m) {
       pos += m[0].length;
       continue;

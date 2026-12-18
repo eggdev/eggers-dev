@@ -1,4 +1,5 @@
 import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies';
+import { extractMetricRel, signOf, stripListBullets } from '@repo/jobs/contract/prep-grounding-rel';
 
 /**
  * Pure lexical stemming, inflation detection, short/year qualifier parsing,
@@ -118,21 +119,6 @@ export function sharedStemStats(candidate: string, sources: ReadonlyArray<string
   };
 }
 
-const metricRelRe =
-  /(?:\b(down\s+to|up\s+to|(?:(?:no|not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+or\s+(?:below|under|above|over)|at\s+least|at\s+most|(?:(?:not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?exceeding|beyond|short\s+of|approx(?:imately)?|about|roughly|around|nearly|almost|circa|by|to|from|under|below|over|above|within|at)|(?<![!=<>])(!==|===|<=|>=|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|(?<![<-])(<)|(?<![>-])(>)|([≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]))\s*$/iu;
-const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
-  'down_to:to below:under less_than:under lower_than:under fewer_than:under short_of:under <:under above:over more_than:over greater_than:over higher_than:over exceeding:over beyond:over >:over up_to:at-most at_most:at-most at_or_below:at-most at_or_under:at-most not_exceeding:at-most no_more_than:at-most not_more_than:at-most no_greater_than:at-most not_greater_than:at-most no_higher_than:at-most not_higher_than:at-most <=:at-most ≤:at-most ≦:at-most ≲:at-most at_least:at-least at_or_above:at-least at_or_over:at-least no_less_than:at-least not_less_than:at-least no_fewer_than:at-least not_fewer_than:at-least no_lower_than:at-least not_lower_than:at-least >=:at-least ≥:at-least ≧:at-least ≳:at-least !=:not-equal !==:not-equal <>:not-equal ≠:not-equal ≢:not-equal ==:equal ===:equal =:equal ≡:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx approx:approx approximately:approx about:approx roughly:approx around:approx nearly:approx almost:approx circa:approx ±:plus-minus ∓:plus-minus'
-    .split(' ')
-    .map((pair) => pair.replaceAll('_', ' ').split(':')),
-);
-const canonicalRel = (raw: string): string => {
-  const norm = raw
-    .toLowerCase()
-    .replaceAll(/\s+/gu, ' ')
-    .replace(/^(?:isn|aren|wasn|weren)['’]t /u, 'not ')
-    .trim();
-  return canonicalRels[norm] ?? norm;
-};
 const unitAliases = kvMap(
   '%=% percent=% pct=% percentage=% ms=ms millisecond=ms milliseconds=ms s=sec sec=sec secs=sec second=sec seconds=sec min=min mins=min minute=min minutes=min h=hr hr=hr hrs=hr hour=hr hours=hr d=day day=day days=day wk=week wks=week week=week weeks=week mo=month mos=month month=month months=month yr=year yrs=year year=year years=year k=k thousand=k m=m mm=m million=m b=b bn=b billion=b x=x bp=bps bps=bps',
 );
@@ -145,36 +131,6 @@ const hardBoundaryWords = wordSet(
   'by with to via using through after before without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
 );
 const clauseBoundaryWords = new Set([...scopePrepWords, ...hardBoundaryWords]);
-const isSignNum = '(?=\\s*(?:[-+−~≈$€£¥]\\s*(?:[$€£¥+−-]\\s*)?)?\\d)';
-const unarySignRe =
-  /(?<![\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]\s*([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
-const rangeLeftRe =
-  /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
-const signOf = (text: string, at: number, floor = 0): readonly ['' | '-' | '+', string] => {
-  const before = text.slice(floor, at);
-  const hit = unarySignRe.exec(before);
-  const raw = hit ? (hit[1] ?? hit[2] ?? hit[3] ?? '') : '';
-  const head = hit ? before.slice(0, hit.index).trimEnd() : '';
-  const isRange =
-    (raw === '-' || raw === '+') &&
-    /\s/u.test((hit?.[0] ?? '').slice((hit?.[0] ?? '').indexOf(raw) + 1)) &&
-    rangeLeftRe.test(head);
-  return !hit || isRange
-    ? ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()]
-    : [raw === '+' ? '+' : '-', head];
-};
-const approxDotRe = new RegExp(String.raw`\bapprox\.${isSignNum}`, 'giu');
-const plusMinusWordRe = new RegExp(String.raw`\bplus(?:\s+or\s+|[-/])minus${isSignNum}`, 'giu');
-const atOrBoundRe = new RegExp(
-  String.raw`\bat\s+or\s+(?:(below|under)|(above|over))${isSignNum}`,
-  'giu',
-);
-export const stripListBullets = (text: string): string =>
-  text
-    .replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '')
-    .replaceAll(approxDotRe, 'approx')
-    .replaceAll(plusMinusWordRe, '±')
-    .replaceAll(atOrBoundRe, (_, lo) => (lo ? '≤' : '≥'));
 
 /** Every numeric token in `text`, stripped of thousands separators and preserving unary minus. */
 export const numbersIn = (text: string): ReadonlyArray<string> => {
@@ -201,7 +157,7 @@ const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
   ...wordSet(
-    'yes well sure okay ok around approx approximately roughly nearly almost circa down up more less least most under below over above abov within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv bring brings bringing brought creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
+    'yes well sure okay ok around approx approximately roughly nearly almost circa down up more less least most under below over above abov exceed exceeds exceeded exceeding within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv bring brings bringing brought creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
   ),
 ]);
 const nonAdverbLyStems = wordSet(
@@ -372,7 +328,7 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
     return {
       digits,
       plus: cur.sign === '+',
-      rel: canonicalRel(metricRelRe.exec(cur.head)?.slice(1).find(Boolean) ?? ''),
+      rel: extractMetricRel(cur.head),
       ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
       aliasPairs,
       nounPairs,
@@ -395,4 +351,4 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
 }
 
 export const numberClauseSplitRe =
-  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|={4,}|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:\?+|!+|<+|>+|\*+|\/+|&+|\|+|[+%^~@#\\:-]+)?=+|<=>|<>)(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
+  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<![<>+*/%^&|~!?@#\\=:-])={4,}(?![<>+*/%^&|~!?@#\\=:-])|(?:(?<![<>+*/%^&|~!?@#\\=:-])[<>+*/%^&|~!?@#\\:-]*=[<>+*/%^&|~!?@#\\=:-]*(?![<>+*/%^&|~!?@#\\=:-])|(?<![<>+*/%^&|~!?@#\\=:-])<>(?![<>+*/%^&|~!?@#\\=:-]))(?!\s*(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|<(?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;

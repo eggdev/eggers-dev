@@ -249,10 +249,13 @@ export function hasIncompatibleChatClaimGroup(
     }
     summaries ??= summarizeChatGroups(sourceOccs);
     const reduced = reduceChatGidLists(gidLists, summaries);
+    if (hasMandatoryChatListConflict(reduced, summaries)) {
+      return true;
+    }
     const raw = reduced.map((l) => l.ids);
     const ok =
       raw.length <= 8
-        ? !hasMandatoryChatListConflict(reduced, summaries) && canAssignChat(raw, 0, [], conflicts)
+        ? canAssignChat(raw, 0, [], conflicts)
         : !raw.some((l1, i) =>
             raw.slice(i + 1).some((l2) => l1.every((g1) => l2.every((g2) => conflicts(g1, g2)))),
           );

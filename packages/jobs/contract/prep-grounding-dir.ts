@@ -8,6 +8,7 @@ import {
 } from '@repo/jobs/contract/prep-grounding-dir-index';
 import type { Dir, DirIndex, UnmatchedMap } from '@repo/jobs/contract/prep-grounding-dir-index';
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
+import { stripListBullets } from '@repo/jobs/contract/prep-grounding-rel';
 
 /**
  * Linear-time clause-scoped directional metric extraction and conflict checking
@@ -15,7 +16,7 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
  */
 
 const metricClauseSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|={4,}|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:\?+|!+|<+|>+|\*+|\/+|&+|\|+|[+%^~@#\\:-]+)?=+|<=>|<>)(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:[;,\n–—]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<![<>+*/%^&|~!?@#\\=:-])={4,}(?![<>+*/%^&|~!?@#\\=:-])|(?:(?<![<>+*/%^&|~!?@#\\=:-])[<>+*/%^&|~!?@#\\:-]*=[<>+*/%^&|~!?@#\\=:-]*(?![<>+*/%^&|~!?@#\\=:-])|(?<![<>+*/%^&|~!?@#\\=:-])<>(?![<>+*/%^&|~!?@#\\=:-]))(?!\s*(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|<(?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:[;,\n–—]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
@@ -37,10 +38,29 @@ const nounVerbActionRe = new RegExp(
 );
 const lowerLeadRe = /^\s*[a-z]/u;
 const cmpOpExpr =
-  '(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\\s+to|(?:at|no)\\s+(?:most|least)|at\\s+or\\s+(?:below|under|above|over)|(?:no\\s+|not\\s+)?(?:more|less|fewer|greater|higher|lower)\\s+than|(?:not\\s+)?exceeding|beyond|short\\s+of|under|below|over|above|within|approx(?:imately)?\\.?|about|around|roughly|nearly|almost|circa|plus(?:\\s+or\\s+|[-/])minus)';
+  '(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\\s+to|(?:at|no)\\s+(?:most|least)|at\\s+or\\s+(?:below|under|above|over)|(?:no\\s+|not\\s+)?(?:more|less|fewer|greater|higher|lower)\\s+than|(?:not\\s+)?exceed(?:s|ed|ing)?|beyond|short\\s+of|under|below|over|above|within|approx(?:imately)?\\.?|about|around|roughly|nearly|almost|circa|(?:an\\s+)?estimated(?:\\s+(?:at|to\\s+be))?|plus(?:\\s+or\\s+|\\s*[-/–—]\\s*)minus)';
 const signedNumExpr = '(?:[-+−]\\s*(?:[$€£¥]\\s*)?|[$€£¥]\\s*(?:[-+−]\\s*)?)?\\d';
 const metricLabelSepRe = /^(?:[:—–=([-]+|->|=>|::|:=)$/u;
-const metricLabelValRe = new RegExp(`^\\s*(?:${cmpOpExpr}\\s*)?${signedNumExpr}`, 'iu');
+const labelFillerRe = /^\s*(?:(?:[:—–=([-]|->|=>)\s*){0,4}$/u;
+const metricLabelValRe = new RegExp(
+  String.raw`^\s*(?:(?:[:—–=([-]|->|=>)\s*){0,4}(?:(?:is|are|was|were)\s+)?(?:${cmpOpExpr}\s*){0,2}${signedNumExpr}`,
+  'iu',
+);
+const hasMetricLabelTail = (parts: ReadonlyArray<string>, p: number): boolean => {
+  for (let k = p + 1; k < parts.length; k += 2) {
+    if (!metricLabelSepRe.test((parts[k] ?? '').trim())) {
+      return false;
+    }
+    const val = parts[k + 1] ?? '';
+    if (metricLabelValRe.test(val)) {
+      return true;
+    }
+    if (!labelFillerRe.test(val)) {
+      return false;
+    }
+  }
+  return false;
+};
 const inlineMetricLabelRe = new RegExp(
   String.raw`(?:[:—–=([]|(?<=\s)-)\s*(?:${cmpOpExpr}\s*)?${signedNumExpr}|(?<![<>+*/%^&|~!?@#\\=:-])(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓])\s*${signedNumExpr}`,
   'iu',
@@ -163,7 +183,7 @@ function dirClausesOf(
 ): ReadonlyArray<DirClause> {
   const out: Array<DirClause> = [];
   for (const text of texts) {
-    const parts = splitDelimKeepingAdverbialYet(text, metricClauseSplitGlobalRe);
+    const parts = splitDelimKeepingAdverbialYet(stripListBullets(text), metricClauseSplitGlobalRe);
     let lastDir: Dir | undefined;
     let inNeutral = false;
     for (let p = 0; p < parts.length; p += 2) {
@@ -176,10 +196,7 @@ function dirClausesOf(
       }
       const cues = cuesInSegment(seg);
       if (cues.length === 0) {
-        const nextSep = (parts[p + 1] ?? '').trim();
-        const isMetricLabel =
-          inlineMetricLabelRe.test(seg) ||
-          (metricLabelSepRe.test(nextSep) && metricLabelValRe.test(parts[p + 2] ?? ''));
+        const isMetricLabel = inlineMetricLabelRe.test(seg) || hasMetricLabelTail(parts, p);
         ({ lastDir, inNeutral } = recordNoCueSeg(
           seg,
           lastDir,
