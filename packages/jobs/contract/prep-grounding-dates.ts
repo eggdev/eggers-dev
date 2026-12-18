@@ -10,20 +10,22 @@ const monthDayExpr =
 const namedTimeExpr = '(?:noon|midnight|midday|eod|cob|end\\s+of\\s+day|close\\s+of\\s+business)';
 const clockSuffixExpr =
   "(?:o['’]clock(?:\\s+(?:noon|midnight|midday|in\\s+the\\s+(?:morning|afternoon|evening)))?|noon|midnight|midday)";
-const timeAtomExpr = `(?:\\d{1,6}(?:\\s+${clockSuffixExpr})?|${namedTimeExpr})(?:\\s+sharp)?`;
+const timeAtomExpr = `(?:\\d{1,6}(?:\\s+${clockSuffixExpr})?|${namedTimeExpr})`;
+const clockTailExpr = '(?:sharp|on\\s+the\\s+dot|local(?:\\s+time)?)';
+const timeZoneTailExpr = `(?:\\s+${clockTailExpr})?(?:\\s+${tzExpr})?(?:\\s+${clockTailExpr})?`;
 const clockMarkerRe = new RegExp(
   `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt)\\b)|\\b${namedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
 );
 const bareDateLeadRe = new RegExp(
-  `^${monthDayExpr}(?:\\s+(?:(?:at|by)\\s+)?${timeAtomExpr}(?:\\s+${tzExpr})?)?$`,
+  `^${monthDayExpr}(?:\\s+(?:(?:at|by)\\s+)?${timeAtomExpr}${timeZoneTailExpr})?$`,
   'iu',
 );
 const yearDateContRe = new RegExp(
-  `^(?:(?:19|20)\\d{2}|${monthDayExpr})(?:\\s+(?:(?:at|by)\\s+)?${timeAtomExpr}(?:\\s+${tzExpr})?)?$`,
+  `^(?:(?:19|20)\\d{2}|${monthDayExpr})(?:\\s+(?:(?:at|by)\\s+)?${timeAtomExpr}${timeZoneTailExpr})?$`,
   'iu',
 );
-const clockOnlyContRe = new RegExp(`^(?:(?:at|by)\\s+)?${timeAtomExpr}(?:\\s+${tzExpr})?$`, 'iu');
+const clockOnlyContRe = new RegExp(`^(?:(?:at|by)\\s+)?${timeAtomExpr}${timeZoneTailExpr}$`, 'iu');
 const abbrDotRe =
   /\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun)\.(?=\s|$|[,)\]])/giu;
 const clockTimeRe =

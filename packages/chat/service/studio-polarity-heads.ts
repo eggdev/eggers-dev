@@ -8,9 +8,8 @@ export const genericEntityHeadRe =
 
 const nonSpecificModRe =
   /^(?:all|any|every|each|some|no|none|zero|such|single|entire|whole|other|another|few|several|various|certain|remaining|additional|further|more|extra|actual|real|possible|potential|available|existing|new|current|future|upcoming|next|open|active|individual|separate|specific|particular|given|those|these|that|this|the|my|our|their|your|its)$/iu;
-const universalQuantBeforeRe = /\b(?:all|any|every|each)\b/iu;
 const restrictivePostModRe =
-  /^\s*(?:that|which|who|where|with(?!\s+no\s+exceptions?\b)|without(?!\s+exceptions?\b)|offering|requiring|using|having|above|over|under|below)\b/iu;
+  /^\s*(?:that|which|who|where|with(?!\s+(?:no|zero)\s+exceptions?\b)|without(?!\s+(?:any\s+|a\s+single\s+)?exceptions?\b)|offering|requiring|using|having|above|over|under|below)\b/iu;
 const prevWordRe = /([\p{L}\p{N}]+)\s*$/u;
 
 /** Whether a generic head noun at `[start, end]` is narrowed by a specific pre- or post-modifier. */
@@ -28,11 +27,7 @@ export const isQualifiedGenericHead = (
     !genericEntityHeadRe.test(prev) &&
     !isNegWord(prev) &&
     !nonSpecificModRe.test(prev);
-  return (
-    hasPre ||
-    (!universalQuantBeforeRe.test(seg.slice(Math.max(0, start - 20), start)) &&
-      restrictivePostModRe.test(seg.slice(end, end + 36)))
-  );
+  return hasPre || restrictivePostModRe.test(seg.slice(end, end + 36));
 };
 
 /** Collects stemmed generic head nouns inside `text` or immediately following `end` in `seg`. */

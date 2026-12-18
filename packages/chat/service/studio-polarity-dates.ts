@@ -11,21 +11,23 @@ const chatNamedTimeExpr =
   '(?:noon|midnight|midday|eod|cob|end\\s+of\\s+day|close\\s+of\\s+business)';
 const chatClockSuffixExpr =
   "(?:o['’]clock(?:\\s+(?:noon|midnight|midday|in\\s+the\\s+(?:morning|afternoon|evening)))?|noon|midnight|midday)";
-const chatTimeAtomExpr = `(?:\\d{1,6}(?:\\s+${chatClockSuffixExpr})?|${chatNamedTimeExpr})(?:\\s+sharp)?`;
+const chatTimeAtomExpr = `(?:\\d{1,6}(?:\\s+${chatClockSuffixExpr})?|${chatNamedTimeExpr})`;
+const chatClockTailExpr = '(?:sharp|on\\s+the\\s+dot|local(?:\\s+time)?)';
+const chatTimeZoneTailExpr = `(?:\\s+${chatClockTailExpr})?(?:\\s+${chatTzExpr})?(?:\\s+${chatClockTailExpr})?`;
 const chatClockMarkerRe = new RegExp(
   `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|et|ct|mt|pt)\\b)|\\b${chatNamedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
 );
 const chatBareDateLeadRe = new RegExp(
-  `^${chatMonthDayExpr}(?:\\s+(?:(?:at|by)\\s+)?${chatTimeAtomExpr}(?:\\s+${chatTzExpr})?)?$`,
+  `^${chatMonthDayExpr}(?:\\s+(?:(?:at|by)\\s+)?${chatTimeAtomExpr}${chatTimeZoneTailExpr})?$`,
   'iu',
 );
 const chatYearDateContRe = new RegExp(
-  `^(?:(?:19|20)\\d{2}|${chatMonthDayExpr})(?:\\s+(?:(?:at|by)\\s+)?${chatTimeAtomExpr}(?:\\s+${chatTzExpr})?)?$`,
+  `^(?:(?:19|20)\\d{2}|${chatMonthDayExpr})(?:\\s+(?:(?:at|by)\\s+)?${chatTimeAtomExpr}${chatTimeZoneTailExpr})?$`,
   'iu',
 );
 const chatClockOnlyContRe = new RegExp(
-  `^(?:(?:at|by)\\s+)?${chatTimeAtomExpr}(?:\\s+${chatTzExpr})?$`,
+  `^(?:(?:at|by)\\s+)?${chatTimeAtomExpr}${chatTimeZoneTailExpr}$`,
   'iu',
 );
 const chatAbbrDotRe =

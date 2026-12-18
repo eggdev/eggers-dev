@@ -1,3 +1,4 @@
+import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
 import {
   isPrepAnaphoricReversal,
   isPrepFrameClause,
@@ -9,17 +10,16 @@ import {
 } from '@repo/jobs/contract/prep-grounding-paren';
 
 /**
- * Pure clause-scoped directional metric binding and negation-polarity guards
- * for interview prep and role-problem validation.
+ * Pure clause-scoped negation-polarity guards for interview prep and role-problem validation.
  */
 
-const metricClauseSplitRe =
-  /[•·‣»›«‹\u2012\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F]+|(?:[.!?;,\n–—|]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F])\p{So}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const metricNegationSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|however|yet)\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/giu;
+  /[.!?;,\n–—]+|\b(?:but|however|yet)\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b)/giu;
 const prepPronounStopRe =
   /^(?:i|we|you|they|he|she|me|us|my|our|your|their|it|its|them|this|that|these|those|and|or|but|the|an|to|of|in|on|at|for|by|with|from|as)$/iu;
-const optGap8 = "(?:[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}";
+const phrasalGapWord =
+  "(?!(?:out|off|down|aside|over|up|away|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although|rule|rules|ruled|ruling|avoid\\w*|skip\\w*|reject\\w*|refus\\w*|filter\\w*|screen\\w*|weed\\w*|count\\w*|phas\\w*|clos\\w*|pass\\w*|turn\\w*|cross\\w*|writ\\w*|wrote|stri\\w*|struck|scratch\\w*|cast\\w*|set\\w*|put\\w*|leav\\w*|left|steer\\w*|opt\\w*)\\b)[\\p{L}\\p{N}/&+#'’-]+";
+const optGap8 = `(?:${phrasalGapWord}\\s+){0,8}?`;
 const negationCueRe = new RegExp(
   String.raw`\b(?:no|not|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|skip(?:s|ped|ping)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up)\s+(?:targeting|seeking|considering|joining|applying\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${optGap8}away\s+from|mov(?:e|es|ed|ing)\s+(?:on\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\s+up\s+on|sw(?:ear(?:s|ing)?|ore|orn)\s+off|pass(?:es|ed|ing)?\s+${optGap8}(?:on|up|over)|turn(?:s|ed|ing)?\s+${optGap8}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${optGap8}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${optGap8}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${optGap8}aside|(?:leav(?:e|es|ing)|left)\s+${optGap8}out|steer(?:s|ed|ing)?\s+${optGap8}clear\s+of|opt(?:s|ed|ing)?\s+${optGap8}out\s+of|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
   'iu',
@@ -28,27 +28,11 @@ const genericEntityHeadRe =
   /^(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|environments?|agenc(?:y|ies)|consultanc(?:y|ies)|projects?|systems?|products?|services?|clients?|customers?|markets?|industr(?:y|ies))$/iu;
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 
-export const decreaseDirRe =
-  /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
-export const increaseDirRe =
-  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
-
 export const trailingCopulaNegRe =
   /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
 
 const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
-
-type DirClause = {
-  readonly dir: 'increase' | 'decrease';
-  readonly targets: ReadonlySet<string>;
-};
-
-type DirCue = {
-  readonly dir: 'increase' | 'decrease';
-  readonly start: number;
-  readonly end: number;
-};
 
 type Span = readonly [number, number];
 
@@ -161,9 +145,8 @@ export function createClauseNegMatcher(
 
 const nonSpecificModRe =
   /^(?:all|any|every|each|some|no|none|zero|such|single|entire|whole|other|another|few|several|various|certain|remaining|additional|further|more|extra|actual|real|possible|potential|available|existing|new|current|future|upcoming|next|open|active|individual|separate|specific|particular|given|those|these|that|this|the|my|our|their|your|its)$/iu;
-const universalQuantBeforeRe = /\b(?:all|any|every|each)\b/iu;
 const restrictivePostModRe =
-  /^\s*(?:that|which|who|where|with(?!\s+no\s+exceptions?\b)|without(?!\s+exceptions?\b)|offering|requiring|using|having|above|over|under|below)\b/iu;
+  /^\s*(?:that|which|who|where|with(?!\s+(?:no|zero)\s+exceptions?\b)|without(?!\s+(?:any\s+|a\s+single\s+)?exceptions?\b)|offering|requiring|using|having|above|over|under|below)\b/iu;
 const prevWordRe = /([\p{L}\p{N}]+)\s*$/u;
 
 const isPrepQualifiedGenericHead = (seg: string, start: number, end: number): boolean => {
@@ -175,10 +158,7 @@ const isPrepQualifiedGenericHead = (seg: string, start: number, end: number): bo
     !genericEntityHeadRe.test(prevWord) &&
     !negationWordRe.test(prevWord) &&
     !nonSpecificModRe.test(prevWord);
-  const hasPost =
-    !universalQuantBeforeRe.test(seg.slice(Math.max(0, start - 20), start)) &&
-    restrictivePostModRe.test(seg.slice(end, end + 36));
-  return hasPre || hasPost;
+  return hasPre || restrictivePostModRe.test(seg.slice(end, end + 36));
 };
 
 function recordPrepClauseTokens(
@@ -282,105 +262,14 @@ function polarityStemsOf(
   return { positive, negated };
 }
 
-function cuesInSegment(seg: string): ReadonlyArray<DirCue> {
-  const cues: Array<DirCue> = [];
-  for (const m of seg.matchAll(increaseDirRe)) {
-    cues.push({ dir: 'increase', start: m.index, end: m.index + m[0].length });
-  }
-  for (const m of seg.matchAll(decreaseDirRe)) {
-    cues.push({ dir: 'decrease', start: m.index, end: m.index + m[0].length });
-  }
-  return cues.toSorted((a, b) => a.start - b.start);
-}
-
-function dirClausesOf(
-  texts: ReadonlyArray<string>,
-  tokenize: (text: string) => ReadonlyArray<string>,
-): ReadonlyArray<DirClause> {
-  const out: Array<DirClause> = [];
-  for (const text of texts) {
-    for (const seg of splitKeepingAdverbialYet(text, metricClauseSplitRe)) {
-      const cues = cuesInSegment(seg);
-      if (cues.length === 0) {
-        continue;
-      }
-      const hasInc = cues.some((cue) => cue.dir === 'increase');
-      const hasDec = cues.some((cue) => cue.dir === 'decrease');
-      if (hasInc !== hasDec) {
-        const stripped = seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ');
-        out.push({ dir: hasInc ? 'increase' : 'decrease', targets: new Set(tokenize(stripped)) });
-        continue;
-      }
-      const afterTargetsList = cues.map((cue, i) => {
-        const nextStart = cues[i + 1]?.start ?? seg.length;
-        return new Set(tokenize(seg.slice(cue.end, nextStart)));
-      });
-      for (let i = 0; i < cues.length; i += 1) {
-        const cue = cues[i];
-        if (!cue) {
-          continue;
-        }
-        let targets = afterTargetsList[i] ?? new Set<string>();
-        const nextCueEmpty = i + 1 < cues.length && (afterTargetsList[i + 1]?.size ?? 0) === 0;
-        if (targets.size === 0 || nextCueEmpty) {
-          const prevEnd = i === 0 ? 0 : (cues[i - 1]?.end ?? 0);
-          const beforeTargets = new Set(tokenize(seg.slice(prevEnd, cue.start)));
-          if (targets.size === 0 || beforeTargets.size > 0) {
-            targets = beforeTargets;
-          }
-        }
-        out.push({ dir: cue.dir, targets });
-      }
-    }
-  }
-  return out;
-}
-
-const sharedCount = (a: ReadonlySet<string>, b: ReadonlySet<string>): number => {
-  let count = 0;
-  for (const item of a) {
-    count += b.has(item) ? 1 : 0;
-  }
-  return count;
-};
-
-const isSubsetOf = (sub: ReadonlySet<string>, sup: ReadonlySet<string>): boolean =>
-  sub.size > 0 && [...sub].every((item) => sup.has(item));
-
-function isConflictingDirClause(cand: DirClause, sourceClauses: ReadonlyArray<DirClause>): boolean {
-  if (cand.targets.size === 0) {
-    return !sourceClauses.some((src) => src.dir === cand.dir);
-  }
-  let bestSame = 0;
-  let bestOpp = 0;
-  for (const src of sourceClauses) {
-    const overlap = sharedCount(cand.targets, src.targets);
-    if (src.dir === cand.dir) {
-      bestSame = Math.max(bestSame, overlap);
-    } else {
-      bestOpp = Math.max(bestOpp, overlap);
-    }
-  }
-  const smugglesOpp = sourceClauses.some(
-    (src) =>
-      src.dir !== cand.dir &&
-      isSubsetOf(src.targets, cand.targets) &&
-      !sourceClauses.some((same) => same.dir === cand.dir && isSubsetOf(src.targets, same.targets)),
-  );
-  return bestSame === 0 || bestOpp >= bestSame || smugglesOpp;
-}
-
 /** Whether `candidate` binds a direction to the wrong target metric or flips negation polarity. */
 export function hasPolarityOrDirectionConflict(
   candidate: string,
   sources: ReadonlyArray<string>,
   tokenize: (text: string) => ReadonlyArray<string>,
 ): boolean {
-  const sourceClauses = dirClausesOf(sources, tokenize);
-  for (const cand of dirClausesOf([candidate], tokenize)) {
-    if (isConflictingDirClause(cand, sourceClauses)) {
-      return true;
-    }
+  if (hasDirectionConflict(candidate, sources, tokenize)) {
+    return true;
   }
   const candPol = polarityStemsOf([candidate], tokenize);
   const srcPol = polarityStemsOf(sources, tokenize);

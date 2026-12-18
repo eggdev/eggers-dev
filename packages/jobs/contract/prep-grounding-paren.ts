@@ -312,11 +312,13 @@ const prepAnaphoricNegRe = new RegExp(
 );
 const prepIntransitiveNegRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
-const optGap8Paren = "(?:[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}";
+const optGap8Paren =
+  "(?:(?!(?:out|off|down|aside|over|up|away|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although|rule|rules|ruled|ruling|avoid\\w*|skip\\w*|reject\\w*|refus\\w*|filter\\w*|screen\\w*|weed\\w*|count\\w*|phas\\w*|clos\\w*|pass\\w*|turn\\w*|cross\\w*|writ\\w*|wrote|stri\\w*|struck|scratch\\w*|cast\\w*|set\\w*|put\\w*|leav\\w*|left|steer\\w*|opt\\w*)\\b)[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}?";
 const prepNegatedNegRe = new RegExp(
   String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${optGap2}(?:${directRejectVerbExpr}|${cessativePrefVerbExpr}|${phrasalRejectPreObjExpr}|${phrasalRejectPostObjExpr}|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${optGap8Paren}out|(?:pass(?:es|ed|ing)?\s+${optGap2}(?:up|over)|turn(?:s|ed|ing)?\s+${optGap2}down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${optGap2}off)))\b|\bnot\s+(?:just|only|merely|simply)\b`,
   'iu',
 );
+const prepNotJustOnlyRe = /\bnot\s+(?:just|only|merely|simply)\b/iu;
 const prepNegatedNegGlobalRe = new RegExp(prepNegatedNegRe.source, 'giu');
 export const maskPrepCancelledNeg = (seg: string): string =>
   prepNegatedNegRe.test(seg)
@@ -342,24 +344,18 @@ const prepPluralAnaphorRe = /\b(?:them|those|these)\b/iu;
 export const isPrepTopicToken = (token: string): boolean =>
   !prepNonTopicWords.has(token) && !prepAdvRe.test(token) && !/^(?:19|20)\d{2}$/u.test(token);
 
-const hasPrepTopicToken = (seg: string): boolean => {
-  for (const match of seg.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
-    if (isPrepTopicToken(match[0])) {
-      return true;
-    }
-  }
-  return false;
-};
+const hasPrepTopicToken = (seg: string): boolean =>
+  [...seg.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)].some((m) => isPrepTopicToken(m[0]));
 
 /** Whether `seg` negates or avoids a previously named plural/singular preference via anaphora. */
-export const isPrepAnaphoricReversal = (seg: string): boolean =>
-  !prepNegatedNegRe.test(seg) &&
-  (prepAnaphoricNegRe.test(seg) ||
-    prepIntransitiveNegRe.test(seg) ||
-    (prepAnyNegCueRe.test(seg) &&
-      !/\d/u.test(seg.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
-      prepReversalSignalRe.test(seg) &&
-      !hasPrepTopicToken(seg)));
+export const isPrepAnaphoricReversal = (seg: string, m = maskPrepCancelledNeg(seg)): boolean =>
+  !prepNotJustOnlyRe.test(seg) &&
+  (prepAnaphoricNegRe.test(m) ||
+    prepIntransitiveNegRe.test(m) ||
+    (prepAnyNegCueRe.test(m) &&
+      !/\d/u.test(m.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
+      prepReversalSignalRe.test(m) &&
+      !hasPrepTopicToken(m)));
 
 /** Whether `seg` uses a plural anaphor (`them`/`those`/`these`). */
 export const isPrepPluralAnaphor = (seg: string): boolean => prepPluralAnaphorRe.test(seg);

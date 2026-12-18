@@ -48,7 +48,9 @@ export function stemChatWord(word: string): string {
 
 const chatAnaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
 const chatOptGap2 = "(?:[a-z'’-]+\\s+){0,2}";
-const chatOptGap8 = "(?:[\\p{L}\\p{N}/&+#'’-]+\\s+){0,8}";
+const chatPhrasalGapWord =
+  "(?!(?:out|off|down|aside|over|up|away|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although|rule|rules|ruled|ruling|avoid\\w*|skip\\w*|reject\\w*|refus\\w*|filter\\w*|screen\\w*|weed\\w*|count\\w*|phas\\w*|clos\\w*|pass\\w*|turn\\w*|cross\\w*|writ\\w*|wrote|stri\\w*|struck|scratch\\w*|cast\\w*|set\\w*|put\\w*|leav\\w*|left|steer\\w*|opt\\w*)\\b)[\\p{L}\\p{N}/&+#'’-]+";
+const chatOptGap8 = `(?:${chatPhrasalGapWord}\\s+){0,8}?`;
 const chatDirectRejectExpr =
   'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';
 const chatPhrasalPreExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap2}on|opt(?:s|ed|ing)?\\s+${chatOptGap2}out\\s+of|steer(?:s|ed|ing)?\\s+${chatOptGap2}clear\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off|burn(?:ed|t)\\s+out\\s+(?:on|from|by)|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+out)`;
@@ -85,11 +87,13 @@ const negatedNegVerbRe = new RegExp(
   'iu',
 );
 const negatedNegVerbGlobalRe = new RegExp(negatedNegVerbRe.source, 'giu');
-
-function createSegmentNegChecker(seg: string): (start: number, end: number) => boolean {
-  const scan = negatedNegVerbRe.test(seg)
+const maskCancelledNeg = (seg: string): string =>
+  negatedNegVerbRe.test(seg)
     ? seg.replaceAll(negatedNegVerbGlobalRe, (m) => ' '.repeat(m.length))
     : seg;
+
+function createSegmentNegChecker(seg: string): (start: number, end: number) => boolean {
+  const scan = maskCancelledNeg(seg);
   const firstNeg = negationCueRe.exec(scan);
   const firstNegWordEnd = firstNeg
     ? firstNeg.index + (firstNeg[0].match(/^\S+/u)?.[0].length ?? 0)
@@ -198,8 +202,7 @@ const frameChecksOf = (seg: string): FrameClauseChecks => {
 };
 
 const hasUnnegatedCue = (seg: string): boolean =>
-  negationCueRe.test(seg) &&
-  !negatedNegVerbRe.test(seg) &&
+  negationCueRe.test(maskCancelledNeg(seg)) &&
   !cleftDoubleNegRe.test(seg) &&
   !nonReversalNegRe.test(seg);
 

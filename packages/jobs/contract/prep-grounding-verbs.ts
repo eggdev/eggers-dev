@@ -19,19 +19,17 @@ const npBreakWordRe =
 const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
-const sepAtom = String.raw`[,:/|•·‣»›«‹\u2012-\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F])\p{So}|->?|=>`;
+const sepAtom = String.raw`[,:/|•·‣⁃⁌⁍‧∙⋅∘・･¦‖∣∥»›«‹\u2012-\u2015\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]|(?![°©®™\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|->?|=>`;
+const sepRun = String.raw`(?:(?:${sepAtom})+|>{2,}|<{2,})`;
 export const npLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-export const frontedSepRe = new RegExp(String.raw`^[)\]]*(?:${sepAtom})+[([]*$`, 'u');
-export const frontedOpenSepRe = new RegExp(
-  String.raw`^[)\]]*(?:${sepAtom})+[([]*$|^[)\]]+[([]*$`,
+export const frontedSepRe = new RegExp(String.raw`^[)\]]*${sepRun}[([]*$`, 'u');
+export const frontedOpenSepRe = new RegExp(String.raw`^[)\]]*${sepRun}[([]*$|^[)\]]+[([]*$`, 'u');
+export const trailSepRe = new RegExp(String.raw`^[)\]]*${sepRun}$|^[)\]]+$`, 'u');
+export const emptyDelimSepRe = new RegExp(String.raw`^[([)\]]*${sepRun}[([]*$|^[([)\]]+$`, 'u');
+export const contDelimSepRe = new RegExp(
+  String.raw`^(?:(?:[()[\]]|${sepAtom})+|>{2,}|<{2,})$`,
   'u',
 );
-export const trailSepRe = new RegExp(String.raw`^[)\]]*(?:${sepAtom})+$|^[)\]]+$`, 'u');
-export const emptyDelimSepRe = new RegExp(
-  String.raw`^[([)\]]*(?:${sepAtom})+[([]*$|^[([)\]]+$`,
-  'u',
-);
-export const contDelimSepRe = new RegExp(String.raw`^(?:[()[\]]|${sepAtom})+$`, 'u');
 export const parenSepRe = /^[()[\]]+$/u;
 
 /** Whether `sep` opens or continues a fronted-scope subject chain. */
