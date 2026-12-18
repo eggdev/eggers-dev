@@ -67,12 +67,68 @@ export const resumeLineField = shape({
   basis: optional(text({ max: resumeLimits.basis })),
 });
 
+const resumeDocumentField = shape({
+  name: 'string',
+  contact: list('string'),
+  contactItems: optional(
+    list(
+      shape({
+        kind: oneOf('email', 'phone', 'place', 'link'),
+        label: 'string',
+        href: 'string?',
+      }),
+    ),
+  ),
+  summary: list(text({ max: resumeLimits.line })),
+  experience: list(
+    shape({
+      title: 'string',
+      employer: 'string?',
+      location: 'string?',
+      dates: 'string?',
+      detail: 'string',
+      bullets: list(text({ max: resumeLimits.line })),
+    }),
+  ),
+  projects: list(
+    shape({
+      name: 'string',
+      part: 'string?',
+      url: 'string?',
+      href: 'string?',
+      dates: 'string?',
+      detail: 'string',
+      bullets: list(text({ max: resumeLimits.line })),
+    }),
+  ),
+  education: list(
+    shape({
+      school: 'string',
+      degree: 'string?',
+      dates: 'string?',
+      detail: 'string',
+    }),
+  ),
+  certifications: list('string'),
+  certificationItems: optional(
+    list(
+      shape({
+        name: 'string',
+        issuer: 'string',
+        year: 'string',
+      }),
+    ),
+  ),
+  skills: list(shape({ label: 'string', names: list('string') })),
+});
+
 export const resumeSnapshotField = shape({
   version: 'integer',
   reason: oneOf(...resumeSnapshotReasons),
   savedAt: 'string',
   bankVersion: 'string',
   lines: list(resumeLineField),
+  document: optional(resumeDocumentField),
 });
 
 /**

@@ -14,6 +14,7 @@ import {
 import type { RateRequest } from '@repo/jobs/jobs/fit-ownership';
 import {
   isAllInjectionPosting,
+  listingSnapshotOf,
   ratingStoppedAfter,
   writeFitStatus,
 } from '@repo/jobs/jobs/job-alerts';
@@ -112,7 +113,7 @@ function rateOne(
     const bankVersion = bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies);
     const preferences = preferenceListsOf(yield* findPreferences(db, organizationId));
     const preAlerts = unboundedJobFitAlerts(job);
-    const expectedListing = { title: job.title, company: job.company, posting: job.posting };
+    const expectedListing = listingSnapshotOf(job);
     const scrubbedJob = { ...job, ...scrubListingWithAlerts(job, preAlerts) };
     const finish = (outcome: FitOutcome, alerts: ReadonlyArray<PromptAlert> = []) =>
       commitFitResult({

@@ -1,0 +1,238 @@
+import { expect, test } from 'bun:test';
+
+import { testActor } from '@repo/identity/testing/actor';
+import { addJobServer } from '@repo/jobs/commands/add-job.server';
+import { noPreferences } from '@repo/jobs/contract/preferences';
+import { readScreened, saveScreenedBatch, screenedRowOf } from '@repo/jobs/repo/screened';
+import { findTriageDigest, saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
+import type { BankRecords } from '@repo/jobs/service/fit';
+import { evaluateTriage, targetFamiliesOf } from '@repo/jobs/service/triage';
+import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
+import type { DecisionResult } from '@repo/model/service/decision-model';
+import { fakeModel } from '@repo/model/testing/model';
+import type { ServerChange } from '@repo/sync/commands/server-change.server';
+import { Database } from '@repo/sync/service/database';
+import { EventLog } from '@repo/sync/service/event-log';
+import { Effect } from 'effect';
+
+const org = testActor.organizationId;
+let stamp = 0;
+const nextAt = () => new Date(Date.UTC(2026, 11, 18, 12, 0, stamp++)).toISOString();
+
+function act<R>(change: ServerChange<R>, input: object) {
+  return Effect.gen(function* () {
+    const log = yield* EventLog;
+    return yield* log.commit(org, `triage-r2:${stamp++}`, (tx) =>
+      change.run(input, { db: tx, actor: testActor }),
+    );
+  });
+}
+
+test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sweeps expire stale counts, and late rejects never overwrite newer keeps', async () => {
+  const t0 = new Date(Date.UTC(2026, 11, 18, 12, 0, 0));
+  const earlier = new Date(t0.getTime() - 5000);
+  const later25h = new Date(t0.getTime() + 25 * 60 * 60 * 1000);
+  const sharedUrl = 'https://news.ycombinator.com/item?id=555';
+
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      // Seed: newer keep vs older late reject on 'hn:kept-1', empty-URL 'hn:no-url', and two shared-URL rows
+      yield* saveScreenedAndRefreshDigest(
+        db,
+        org,
+        [
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:kept-1',
+            contentHash: 'h1',
+            profileVersion: 'v1',
+            decision: 'keep',
+            score: 8,
+            confidence: 90,
+            company: 'Fresh Co',
+            title: 'Staff Engineer',
+            url: 'https://news.ycombinator.com/item?id=1',
+            screenedAt: t0,
+          }),
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:no-url',
+            contentHash: 'h2',
+            profileVersion: 'v1',
+            decision: 'reject',
+            score: 6,
+            confidence: 80,
+            company: 'UnsafeUrl Co',
+            title: 'Backend Engineer',
+            url: '',
+            screenedAt: t0,
+          }),
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:shared-a',
+            contentHash: 'h3',
+            profileVersion: 'v1',
+            decision: 'reject',
+            score: 6,
+            confidence: 78,
+            company: 'Shared One',
+            title: 'Systems Engineer',
+            url: sharedUrl,
+            screenedAt: t0,
+          }),
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:shared-b',
+            contentHash: 'h4',
+            profileVersion: 'v1',
+            decision: 'reject',
+            score: 5,
+            confidence: 72,
+            company: 'Shared Two',
+            title: 'Platform Engineer',
+            url: sharedUrl,
+            screenedAt: t0,
+          }),
+        ],
+        t0,
+      );
+
+      // P2-5: late older reject must NOT overwrite newer keep on hn:kept-1
+      yield* saveScreenedBatch(db, [
+        screenedRowOf({
+          organizationId: org,
+          postingKey: 'hn:kept-1',
+          contentHash: 'h1',
+          profileVersion: 'v1',
+          decision: 'reject',
+          score: 3,
+          confidence: 60,
+          company: 'Fresh Co',
+          title: 'Staff Engineer',
+          url: 'https://news.ycombinator.com/item?id=1',
+          screenedAt: earlier,
+        }),
+      ]);
+      const keptAfterLateReject = (yield* readScreened(db, org)).find(
+        (r) => r.postingKey === 'hn:kept-1',
+      );
+
+      // P2-4: promote empty-URL item by exact screenedKey, then promote only one shared-URL item by screenedKey
+      yield* act(addJobServer, {
+        id: 'j-no-url',
+        url: '',
+        read: false,
+        screenedKey: 'hn:no-url',
+        company: 'UnsafeUrl Co',
+        title: 'Backend Engineer',
+        place: '',
+        posting: '',
+        at: nextAt(),
+      });
+      yield* act(addJobServer, {
+        id: 'j-shared-a',
+        url: sharedUrl,
+        read: false,
+        screenedKey: 'hn:shared-a',
+        company: 'Shared One',
+        title: 'Systems Engineer',
+        place: '',
+        posting: '',
+        at: nextAt(),
+      });
+      const afterPromotions = yield* findTriageDigest(db, org);
+      const remainingKeys = (yield* readScreened(db, org)).map((r) => r.postingKey).toSorted();
+
+      // P2-5: empty sweep 25 hours later clears expired counts and closestRejected
+      const expiryChanges = yield* saveScreenedAndRefreshDigest(db, org, [], later25h);
+      const expiredDigest = yield* findTriageDigest(db, org);
+      return { keptAfterLateReject, afterPromotions, remainingKeys, expiryChanges, expiredDigest };
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+  );
+
+  expect(result.keptAfterLateReject?.decision).toBe('keep');
+  expect(result.remainingKeys).toEqual(['hn:kept-1', 'hn:shared-b']);
+  expect(result.afterPromotions?.keptCount).toBe(1);
+  expect(result.afterPromotions?.closestRejected.map((c) => c.postingKey)).toEqual(['hn:shared-b']);
+  expect(result.expiryChanges).toHaveLength(1);
+  expect(result.expiredDigest?.screenedCount).toBe(0);
+  expect(result.expiredDigest?.keptCount).toBe(0);
+  expect(result.expiredDigest?.rejectedCount).toBe(0);
+  expect(result.expiredDigest?.closestRejected).toEqual([]);
+});
+
+test('evaluateTriage differentiates opposite company stage and work pace preferences on identical occupational signals', () => {
+  const sweChoice: DecisionResult = {
+    model: 'multilingual',
+    usage: { inputTokens: 20, outputTokens: 0 },
+    answers: {
+      job_family: {
+        type: 'choice',
+        choice: 'software_engineering',
+        confidence: 0.92,
+        answerConfidence: 0.92,
+        probabilities: { software_engineering: 0.92, other: 0.08 },
+      },
+    },
+  };
+  const targets = targetFamiliesOf(sweChoice);
+  if (!targets) {
+    throw new Error('Expected targets.');
+  }
+  const emptyBank: BankRecords = { roles: [], projects: [], facts: [], technologies: [] };
+  const at = new Date('2026-12-18T12:00:00.000Z');
+  const prefs = {
+    ...noPreferences,
+    targetStages: ['early'] as const,
+    workPace: 'Sustainable 40 hours per week, no crunch',
+  };
+
+  const aligned = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Senior Software Engineer',
+      posting:
+        'Join our early-stage Series A startup with a sustainable 40-hour workweek and no crunch.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  const oppositeBoth = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Senior Software Engineer',
+      posting:
+        'Join our publicly traded Fortune 500 enterprise expecting 60+ hours per week and weekends required.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  const oppositeStageOnly = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Senior Software Engineer',
+      posting: 'Join our publicly traded Fortune 500 enterprise team building backend APIs.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+
+  expect(aligned.score).toBe(9);
+  expect(aligned.recommendation).toBe('Apply');
+  expect(aligned.gaps).toEqual([]);
+
+  expect(oppositeBoth.score).toBeLessThanOrEqual(5);
+  expect(oppositeBoth.recommendation).toBe('Maybe');
+  expect(oppositeBoth.gaps).toHaveLength(2);
+  expect(oppositeBoth.summary).toContain('outside preferred company stage');
+
+  expect(oppositeStageOnly.score).toBeLessThan(aligned.score);
+  expect(oppositeStageOnly.recommendation).toBe('Maybe');
+});

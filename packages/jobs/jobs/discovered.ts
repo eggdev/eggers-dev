@@ -116,6 +116,7 @@ function jobOf(organizationId: string, found: Found, at: Date): JobRow {
           title: found.title,
           company: found.company,
           department: found.department,
+          place: found.place,
           posting: found.posting,
         },
         found.stealthAlerts,
@@ -282,7 +283,11 @@ export function commitSource(
     Effect.gen(function* () {
       const at = yield* now;
       const row = yield* findSource(tx, organizationId, id, at);
-      return [sourceChange(yield* saveSource(tx, { ...change(row, at), updatedAt: at }))];
+      const digestChanges = yield* saveScreenedAndRefreshDigest(tx, organizationId, [], at);
+      return [
+        sourceChange(yield* saveSource(tx, { ...change(row, at), updatedAt: at })),
+        ...digestChanges,
+      ];
     }),
   );
 }

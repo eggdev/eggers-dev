@@ -1,9 +1,24 @@
-import type { LevelVerdict } from '@repo/jobs/contract/fit-checks';
+import type { CompanyStage } from '@repo/jobs/contract/career-direction';
+import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
+import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import type { FitTechnology } from '@repo/jobs/repo/schema';
 
 const applyAlignmentThreshold = 0.65;
+
+const encoder = new TextEncoder();
+
+export function fnv1aHex(input: string): string {
+  let hash = 14_695_981_039_346_656_037n;
+  const prime = 1_099_511_628_211n;
+  const mask = (1n << 64n) - 1n;
+  for (const byte of encoder.encode(input)) {
+    hash ^= BigInt(byte);
+    hash = (hash * prime) & mask;
+  }
+  return hash.toString(16).padStart(16, '0');
+}
 
 export const clipText = (text: string, max: number): string => {
   const normalized = text.replaceAll(/\s+/gu, ' ').trim();
@@ -16,12 +31,120 @@ export const clamp = (value: number, min: number, max: number): number =>
 export const clampInt = (value: number, min: number, max: number): number =>
   Math.round(clamp(value, min, max));
 
+export type TriagePreferences = Pick<PreferenceLists, 'targetStages' | 'workPace'>;
+
+const stageSignals: ReadonlyArray<{ readonly stage: CompanyStage; readonly re: RegExp }> = [
+  {
+    stage: 'seed',
+    re: /\b(?:pre[-\s]?seed|seed[-\s]+stage|seed[-\s]+funded|seed[-\s]+round|seed\s+startup|founding\s+engineer)\b/iu,
+  },
+  {
+    stage: 'early',
+    re: /\b(?:early[-\s]+stage|series\s+[ab](?:\s+startup|\s+company|\b))\b/iu,
+  },
+  {
+    stage: 'growth',
+    re: /\b(?:growth[-\s]+stage|late[-\s]+stage|series\s+[c-f](?:\s+startup|\s+company|\b)|scale[-\s]?up)\b/iu,
+  },
+  {
+    stage: 'public',
+    re: /\b(?:publicly[-\s]+traded|public\s+company|nyse\b|nasdaq\b|fortune\s+(?:100|500)\b|post[-\s]+ipo)\b/iu,
+  },
+];
+
+const ownerSustainablePaceRe =
+  /\b(?:sustainable|balanced?|work[-\s]?life|wlb|40\s*(?:hr|hrs|hours?)|45\s*(?:hr|hrs|hours?)|no\s+crunch|without\s+crunch|low\s+pressure|calm|async|flexible|steady|healthy)\b/iu;
+const ownerIntensePaceRe =
+  /\b(?:intense|high[-\s]?intensity|crunch|hardcore|996|60\+?\s*(?:hr|hrs|hours?)|high\s+urgency|move\s+fast|all[-\s]?in)\b/iu;
+const postingIntensePaceRe =
+  /\b(?:996|60\+?\s*(?:-\s*\d+\s*)?(?:hr|hrs|hours?)|55\+?\s*(?:hr|hrs|hours?)|70\+?\s*(?:hr|hrs|hours?)|six\s+days\s+a\s+week|6\s+days\s+a\s+week|weekends?\s+(?:expected|required)|relentless\s+(?:pace|crunch)|always[-\s]?on|extreme\s+urgency|high[-\s]?intensity|hustle\s+culture|long\s+hours\s+(?:expected|required))\b/iu;
+const postingCalmPaceRe =
+  /\b(?:40[-\s]?(?:hour|hr)\s*weeks?|40\s*(?:hr|hrs|hours?)\s*(?:\/\s*week|per\s+week|a\s+week|week)|4[-\s]?day\s+work\s*week|no\s+crunch|sustainable\s+(?:\w+\s+)?(?:pace|hours|weeks?)|work[-\s]?life\s+balance|calm\s+company|balanced\s+(?:pace|hours|weeks?))\b/iu;
+
+function ownerPacePreference(raw: string): 'sustainable' | 'intense' | '' {
+  const cleaned = raw.replaceAll(/\b(?:no|without|not)\s+(?:crunch|intense)\b/giu, ' ');
+  const sustainable = ownerSustainablePaceRe.test(raw);
+  const intense = ownerIntensePaceRe.test(cleaned);
+  if (sustainable === intense) {
+    return '';
+  }
+  return sustainable ? 'sustainable' : 'intense';
+}
+
+function postingPaceSignal(text: string): 'sustainable' | 'intense' | '' {
+  const cleaned = text.replaceAll(/\bno\s+crunch\b/giu, ' ');
+  const intense = postingIntensePaceRe.test(cleaned);
+  const calm = postingCalmPaceRe.test(text);
+  if (intense === calm) {
+    return '';
+  }
+  return intense ? 'intense' : 'sustainable';
+}
+
+/** Scores explicit company stage and work-pace alignment or conflicts from posting text. */
+export function directionAdjustmentsOf(
+  posting: { readonly title: string; readonly posting: string },
+  preferences?: TriagePreferences,
+): {
+  readonly delta: number;
+  readonly conflict: boolean;
+  readonly gaps: ReadonlyArray<string>;
+  readonly gapTypes: ReadonlyArray<GapType>;
+  readonly note: string;
+} {
+  if (!preferences) {
+    return { delta: 0, conflict: false, gaps: [], gapTypes: [], note: '' };
+  }
+  const text = `${posting.title}\n${posting.posting}`;
+  const gaps: Array<string> = [];
+  const gapTypes: Array<GapType> = [];
+  const notes: Array<string> = [];
+  let delta = 0;
+  let stageMatch = false;
+  let stageConflict = false;
+  const detectedStages = stageSignals
+    .filter((item) => item.re.test(text))
+    .map((item) => item.stage);
+  if (preferences.targetStages.length > 0 && detectedStages.length > 0) {
+    if (detectedStages.some((stage) => preferences.targetStages.includes(stage))) {
+      stageMatch = true;
+    } else {
+      stageConflict = true;
+      delta -= 2;
+      gaps.push('Company stage falls outside your preferred target stages.');
+      gapTypes.push('other');
+      notes.push('outside preferred company stage');
+    }
+  }
+  let paceMatch = false;
+  let paceConflict = false;
+  const ownerPace = ownerPacePreference(preferences.workPace);
+  const postingPace = postingPaceSignal(text);
+  if (ownerPace !== '' && postingPace !== '') {
+    if (ownerPace === postingPace) {
+      paceMatch = true;
+    } else {
+      paceConflict = true;
+      delta -= 2;
+      gaps.push('Work pace signals conflict with your preferred work pace.');
+      gapTypes.push('other');
+      notes.push('conflicting with preferred work pace');
+    }
+  }
+  const conflict = stageConflict || paceConflict;
+  if (!conflict && (stageMatch || paceMatch)) {
+    delta += 1;
+  }
+  return { delta, conflict, gaps, gapTypes, note: notes.join(' and ') };
+}
+
 export function recommendationOf(
   score: number,
   alignment: number,
   level: LevelVerdict | '',
+  conflict = false,
 ): Recommendation {
-  if (score >= 7 && alignment >= applyAlignmentThreshold && level !== 'under') {
+  if (!conflict && score >= 7 && alignment >= applyAlignmentThreshold && level !== 'under') {
     return 'Apply';
   }
   if (score >= 5) {
@@ -34,6 +157,7 @@ export function scoreOf(
   alignment: number,
   technologies: ReadonlyArray<FitTechnology>,
   level: LevelVerdict | '',
+  directionDelta = 0,
 ): number {
   let rawScore = Math.round(4 + alignment * 5);
   if (technologies.length >= 2) {
@@ -44,7 +168,8 @@ export function scoreOf(
       rawScore -= 1;
     }
   }
-  return level === 'under' || level === 'over' ? rawScore - 1 : rawScore;
+  const levelAdjusted = level === 'under' || level === 'over' ? rawScore - 1 : rawScore;
+  return levelAdjusted + directionDelta;
 }
 
 /** Builds a non-contradictory human summary for aligned or rejected triage results. */
@@ -55,17 +180,19 @@ export function triageSummaryOf(
   familyLabel: string,
   altProb: number,
   technologies: ReadonlyArray<FitTechnology>,
+  directionNote = '',
 ): string {
   const matched = technologies.filter((tech) => tech.count > 0).length;
   const techClause =
     technologies.length > 0
       ? `; ${matched} of ${technologies.length} listed technologies match your bank`
       : '';
-  let suffix = `has weak alignment (${Math.round(alignment * 100)}%) with your target direction (mixed with ${familyLabel})${techClause}. Run deep analysis if you want full qualification checks.`;
+  const conflictClause = directionNote ? ` (${directionNote})` : '';
+  let suffix = `has weak alignment (${Math.round(alignment * 100)}%) with your target direction (mixed with ${familyLabel})${conflictClause}${techClause}. Run deep analysis if you want full qualification checks.`;
   if (keep) {
-    suffix = `aligns with ${familyLabel}${techClause}. Run deep analysis for full qualification checks.`;
+    suffix = `aligns with ${familyLabel}${conflictClause}${techClause}. Run deep analysis for full qualification checks.`;
   } else if (altProb > alignment) {
-    suffix = `looks closer to ${familyLabel} than your target direction${techClause}. Run deep analysis if you want full qualification checks.`;
+    suffix = `looks closer to ${familyLabel} than your target direction${conflictClause}${techClause}. Run deep analysis if you want full qualification checks.`;
   }
   return clipText(`Quick screen (${confidence}% confidence): ${suffix}`, jobsLimits.fitSummary);
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "587cea80c07c825c",
+  "digest": "98ef17babc04519e",
   "since": "bf418be6a7a1cf6a",
   "breaks": [],
   "records": [
@@ -1203,6 +1203,130 @@
               "kind": "shape",
               "fields": {
                 "bankVersion": "string",
+                "document": {
+                  "kind": "optional",
+                  "of": {
+                    "kind": "shape",
+                    "fields": {
+                      "certificationItems": {
+                        "kind": "optional",
+                        "of": {
+                          "kind": "list",
+                          "of": {
+                            "kind": "shape",
+                            "fields": {
+                              "issuer": "string",
+                              "name": "string",
+                              "year": "string"
+                            }
+                          }
+                        }
+                      },
+                      "certifications": {
+                        "kind": "list",
+                        "of": "string"
+                      },
+                      "contact": {
+                        "kind": "list",
+                        "of": "string"
+                      },
+                      "contactItems": {
+                        "kind": "optional",
+                        "of": {
+                          "kind": "list",
+                          "of": {
+                            "kind": "shape",
+                            "fields": {
+                              "href": "string?",
+                              "kind": {
+                                "kind": "enum",
+                                "values": ["email", "link", "phone", "place"]
+                              },
+                              "label": "string"
+                            }
+                          }
+                        }
+                      },
+                      "education": {
+                        "kind": "list",
+                        "of": {
+                          "kind": "shape",
+                          "fields": {
+                            "dates": "string?",
+                            "degree": "string?",
+                            "detail": "string",
+                            "school": "string"
+                          }
+                        }
+                      },
+                      "experience": {
+                        "kind": "list",
+                        "of": {
+                          "kind": "shape",
+                          "fields": {
+                            "bullets": {
+                              "kind": "list",
+                              "of": {
+                                "kind": "string",
+                                "min": 0,
+                                "max": 1000
+                              }
+                            },
+                            "dates": "string?",
+                            "detail": "string",
+                            "employer": "string?",
+                            "location": "string?",
+                            "title": "string"
+                          }
+                        }
+                      },
+                      "name": "string",
+                      "projects": {
+                        "kind": "list",
+                        "of": {
+                          "kind": "shape",
+                          "fields": {
+                            "bullets": {
+                              "kind": "list",
+                              "of": {
+                                "kind": "string",
+                                "min": 0,
+                                "max": 1000
+                              }
+                            },
+                            "dates": "string?",
+                            "detail": "string",
+                            "href": "string?",
+                            "name": "string",
+                            "part": "string?",
+                            "url": "string?"
+                          }
+                        }
+                      },
+                      "skills": {
+                        "kind": "list",
+                        "of": {
+                          "kind": "shape",
+                          "fields": {
+                            "label": "string",
+                            "names": {
+                              "kind": "list",
+                              "of": "string"
+                            }
+                          }
+                        }
+                      },
+                      "summary": {
+                        "kind": "list",
+                        "of": {
+                          "kind": "string",
+                          "min": 0,
+                          "max": 1000
+                        }
+                      }
+                    }
+                  }
+                },
                 "lines": {
                   "kind": "list",
                   "of": {
@@ -2414,6 +2538,14 @@
             "kind": "string",
             "min": 0,
             "max": 500
+          }
+        },
+        "screenedKey": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 300
           }
         },
         "title": {

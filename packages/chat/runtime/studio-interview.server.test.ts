@@ -51,7 +51,7 @@ test('studio route accepts interview mode, returns validated updates, and refuse
         careerDirection: '',
         workPace: '',
         targetStages: ['early'],
-        priorities: ['work', 'growth'],
+        priorities: ['work', 'growth', 'money'],
       },
     },
   });
@@ -61,7 +61,8 @@ test('studio route accepts interview mode, returns validated updates, and refuse
       mode: 'interview',
       coachGaps: ['Add metrics to Checkout'],
       profileContext: 'Headline: Engineer',
-      message: 'I ship small reversible changes and want early stage roles.',
+      message:
+        'I ship small reversible changes, want early stage roles, and prioritize the work and career growth.',
       turns: [],
       jobs: [],
       details: [],

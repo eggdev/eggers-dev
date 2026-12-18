@@ -36,15 +36,29 @@ export function verifiedModelAlerts(
         readonly avoidTerms: ReadonlyArray<string>;
       }>
     | undefined,
-  listing: { readonly title: string; readonly company: string; readonly posting: string },
-  original?: { readonly title: string; readonly company: string; readonly posting: string },
+  listing: {
+    readonly title: string;
+    readonly company: string;
+    readonly place?: string | null;
+    readonly posting: string;
+  },
+  original?: {
+    readonly title: string;
+    readonly company: string;
+    readonly place?: string | null;
+    readonly posting: string;
+  },
 ): ReadonlyArray<PromptAlert> {
   if (!raw || raw.length === 0) {
     return [];
   }
-  const hay = normalizeForMatch(`${listing.title}\n${listing.company}\n${listing.posting}`);
+  const hay = normalizeForMatch(
+    `${listing.title}\n${listing.company}\n${listing.place ?? ''}\n${listing.posting}`,
+  );
   const origHay = original
-    ? normalizeForMatch(`${original.title}\n${original.company}\n${original.posting}`)
+    ? normalizeForMatch(
+        `${original.title}\n${original.company}\n${original.place ?? ''}\n${original.posting}`,
+      )
     : null;
   const out: Array<PromptAlert> = [];
   for (const item of raw) {
@@ -176,12 +190,14 @@ function fitTextHashOf(fit: FitRow | null | undefined): string {
  * sets so commit-time verification catches changes even past display caps.
  */
 export function resumeGuardSnapshotOf(
-  job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>,
+  job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'> & {
+    readonly place?: string | null;
+  },
   fit: FitRow | null | undefined,
 ): ResumeGuardSnapshot {
   const alerts = unboundedJobFitAlerts(job, fit);
   return {
-    listingKey: `${job.title}\0${job.company}\0${job.posting}`,
+    listingKey: `${job.title}\0${job.company}\0${job.place ?? ''}\0${job.posting}`,
     fitState: fit?.state ?? '',
     fitRatedAt: fit?.ratedAt?.getTime() ?? null,
     fitTextHash: fitTextHashOf(fit),

@@ -12,6 +12,7 @@ import { generalResumeId, resumeLimits, writeResumeJob } from '@repo/jobs/contra
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { normalized } from '@repo/jobs/contract/resume-claims';
 import { basisOf, groundingOf } from '@repo/jobs/contract/resume-grounding';
+import { listingSnapshotOf } from '@repo/jobs/jobs/job-alerts';
 import { commitWriteResult, resumeSourcesOf, versionOf } from '@repo/jobs/jobs/write-resume-commit';
 import { findFit, pointsOfRow } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
@@ -129,6 +130,7 @@ const writtenLines = (
           ? JSON.stringify({
               score: fit.score,
               ...(fit.roleProblem ? { roleProblem: fit.roleProblem } : {}),
+              ...(fit.hiringContext ? { hiringContext: fit.hiringContext } : {}),
               strengths: fit.strengths.map((strength) => strength.text),
             })
           : '',
@@ -287,9 +289,7 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId, allowFlagged }, 
     const fit = general ? null : yield* findFit(db, organizationId, jobId);
     const alerts = job ? unboundedJobFitAlerts(job, fit) : [];
     const startGuard = job ? resumeGuardSnapshotOf(job, fit) : null;
-    const expectedListing = job
-      ? { title: job.title, company: job.company, posting: job.posting }
-      : undefined;
+    const expectedListing = job ? listingSnapshotOf(job) : undefined;
     const model = yield* Model;
     const { bank, profile } = yield* resumeSourcesOf(db, organizationId, jobId);
     const { problem, lines } = yield* draftWriteOutcome(

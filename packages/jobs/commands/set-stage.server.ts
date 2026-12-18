@@ -7,6 +7,7 @@ import { queueInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import { findFit } from '@repo/jobs/repo/fits';
 import { findJob, jobChange, jobToRecord, jobToRow, saveJob } from '@repo/jobs/repo/jobs';
+import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Outbox } from '@repo/sync/service/jobs';
@@ -70,11 +71,18 @@ export const setStageServer = serverChange(setStage, {
               if (!currentResume || currentResume.lines.length === 0) {
                 return [];
               }
+              const document = yield* snapshotDocumentFromDb(
+                db,
+                actor.organizationId,
+                input.id,
+                currentResume.lines,
+              );
               const snapshots = appendResumeSnapshot(currentResume.snapshots, {
                 lines: currentResume.lines,
                 bankVersion: currentResume.bankVersion,
                 reason: 'applied',
                 savedAt: now.toISOString(),
+                document,
               });
               if (JSON.stringify(snapshots) === JSON.stringify(currentResume.snapshots)) {
                 return [];
@@ -84,7 +92,7 @@ export const setStageServer = serverChange(setStage, {
                   yield* saveResume(db, {
                     ...currentResume,
                     snapshots,
-                    updatedAt: now,
+                    updatedAt: currentResume.state === 'writing' ? currentResume.updatedAt : now,
                   }),
                 ),
               ];

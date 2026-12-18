@@ -13,6 +13,62 @@ import { skillsOf } from '@repo/jobs/contract/resume-skills';
 const sameLines = (a: ReadonlyArray<ResumeLine>, b: ReadonlyArray<ResumeLine>) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+const normalizeStoredDocument = (doc: NonNullable<ResumeSnapshot['document']>): ResumeDocument => ({
+  name: doc.name,
+  contact: [...doc.contact],
+  ...(doc.contactItems
+    ? {
+        contactItems: doc.contactItems.map((item) => ({
+          kind: item.kind,
+          label: item.label,
+          ...(item.href ? { href: item.href } : {}),
+        })),
+      }
+    : {}),
+  summary: [...doc.summary],
+  experience: doc.experience.map((role) => ({
+    title: role.title,
+    ...(typeof role.employer === 'string' ? { employer: role.employer } : {}),
+    ...(typeof role.location === 'string' ? { location: role.location } : {}),
+    ...(typeof role.dates === 'string' ? { dates: role.dates } : {}),
+    detail: role.detail,
+    bullets: [...role.bullets],
+  })),
+  projects: doc.projects.map((project) => ({
+    name: project.name,
+    ...(typeof project.part === 'string' ? { part: project.part } : {}),
+    ...(typeof project.url === 'string' ? { url: project.url } : {}),
+    ...(typeof project.href === 'string' ? { href: project.href } : {}),
+    ...(typeof project.dates === 'string' ? { dates: project.dates } : {}),
+    detail: project.detail,
+    bullets: [...project.bullets],
+  })),
+  education: doc.education.map((school) => ({
+    school: school.school,
+    ...(typeof school.degree === 'string' ? { degree: school.degree } : {}),
+    ...(typeof school.dates === 'string' ? { dates: school.dates } : {}),
+    detail: school.detail,
+  })),
+  certifications: [...doc.certifications],
+  ...(doc.certificationItems
+    ? { certificationItems: doc.certificationItems.map((item) => ({ ...item })) }
+    : {}),
+  skills: doc.skills.map((group) => ({ label: group.label, names: [...group.names] })),
+});
+
+const sameDocument = (
+  a: ResumeSnapshot['document'] | undefined,
+  b: ResumeDocument | undefined,
+): boolean => {
+  if (!b) {
+    return true;
+  }
+  if (!a) {
+    return false;
+  }
+  return JSON.stringify(normalizeStoredDocument(a)) === JSON.stringify(b);
+};
+
 function trimSnapshots(list: ReadonlyArray<ResumeSnapshot>): Array<ResumeSnapshot> {
   if (list.length <= resumeLimits.snapshots) {
     return [...list];
@@ -27,8 +83,8 @@ function trimSnapshots(list: ReadonlyArray<ResumeSnapshot>): Array<ResumeSnapsho
 
 /**
  * Appends an immutable snapshot of `lines`. Empty line lists are skipped.
- * Identical line sets are deduplicated unless recording `'applied'` when no
- * existing `'applied'` snapshot matches those exact lines. Keeps at most
+ * Identical line sets (and identical captured documents, when provided) are deduplicated
+ * unless recording `'applied'` when no existing `'applied'` snapshot matches. Keeps at most
  * `resumeLimits.snapshots`, preserving `'applied'` snapshots first.
  */
 export function appendResumeSnapshot(
@@ -38,6 +94,7 @@ export function appendResumeSnapshot(
     readonly bankVersion: string;
     readonly reason: ResumeSnapshotReason;
     readonly savedAt: string;
+    readonly document?: ResumeDocument;
   },
 ): Array<ResumeSnapshot> {
   const base = [...(existing ?? [])];
@@ -45,7 +102,10 @@ export function appendResumeSnapshot(
     return base;
   }
   const duplicate = base.some((snap) => {
-    if (!sameLines(snap.lines, candidate.lines)) {
+    if (
+      !sameLines(snap.lines, candidate.lines) ||
+      !sameDocument(snap.document, candidate.document)
+    ) {
       return false;
     }
     return candidate.reason === 'applied' ? snap.reason === 'applied' : true;
@@ -66,16 +126,20 @@ export function appendResumeSnapshot(
     savedAt: candidate.savedAt,
     bankVersion: candidate.bankVersion,
     lines: candidate.lines.map((line) => ({ ...line, factIds: [...line.factIds] })),
+    ...(candidate.document ? { document: candidate.document } : {}),
   };
   return trimSnapshots([...base, created]);
 }
 
-/** Builds a grounded read-only `ResumeDocument` for displaying or exporting a saved snapshot. */
+/** Returns the immutable captured `ResumeDocument` for a snapshot, falling back to live sources only for legacy rows. */
 export function snapshotDocumentOf(
   snapshot: ResumeSnapshot,
   sources: ResumeSources,
   postingSkillKeys: ReadonlyArray<string> = [],
 ): ResumeDocument {
+  if (snapshot.document) {
+    return normalizeStoredDocument(snapshot.document);
+  }
   const sections = resumeSections(
     snapshot.lines.filter((line) => !line.refused),
     sources,

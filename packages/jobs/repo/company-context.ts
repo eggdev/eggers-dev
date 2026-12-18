@@ -56,18 +56,26 @@ function resolveBoardId(
     .pipe(Effect.map((rows) => (rows.length === 1 ? (rows[0]?.boardId ?? '') : '')));
 }
 
-function isCleanOpening(row: BoardOpeningRow): boolean {
-  return (
-    scanListingForInjections({
-      company: row.companyName,
-      title: row.title,
-      department: row.department,
-      posting: '',
-    }).allAlerts.length === 0
-  );
-}
-
 const cleanLine = (value: string) => value.replaceAll(/\s+/gu, ' ').trim();
+
+function isCleanOpening(row: BoardOpeningRow): boolean {
+  const raw = scanListingForInjections({
+    company: row.companyName,
+    title: row.title,
+    department: row.department,
+    posting: '',
+  });
+  if (raw.allAlerts.length > 0) {
+    return false;
+  }
+  const normalized = scanListingForInjections({
+    company: cleanLine(row.companyName),
+    title: cleanLine(row.title),
+    department: cleanLine(row.department),
+    posting: '',
+  });
+  return normalized.allAlerts.length === 0;
+}
 
 function summarizeOpeningsContext(
   rows: ReadonlyArray<BoardOpeningRow>,
@@ -112,9 +120,11 @@ function summarizeOpeningsContext(
       : []),
   ];
   const joined = parts.join('. ');
-  return joined.length > fitCheckLimits.hiringContext
-    ? `${joined.slice(0, fitCheckLimits.hiringContext - 1).trim()}…`
-    : joined;
+  const clipped =
+    joined.length > fitCheckLimits.hiringContext
+      ? `${joined.slice(0, fitCheckLimits.hiringContext - 1).trim()}…`
+      : joined;
+  return scanListingForInjections({ posting: clipped }).allAlerts.length > 0 ? '' : clipped;
 }
 
 /**

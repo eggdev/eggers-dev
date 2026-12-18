@@ -28,13 +28,25 @@ import { Clock, Effect } from 'effect';
 export type ListingSnapshot = {
   readonly title: string;
   readonly company: string;
+  readonly place?: string;
   readonly posting: string;
 };
+
+/** Captures the listing fields checked for mid-run edits before committing worker results. */
+export const listingSnapshotOf = (
+  job: Pick<JobRow, 'title' | 'company' | 'place' | 'posting'>,
+): ListingSnapshot => ({
+  title: job.title,
+  company: job.company,
+  place: job.place,
+  posting: job.posting,
+});
 
 const matchesListingRevision = (job: JobRow, expected?: ListingSnapshot): boolean =>
   !expected ||
   (job.title === expected.title &&
     job.company === expected.company &&
+    (expected.place === undefined || job.place === expected.place) &&
     job.posting === expected.posting);
 
 /**

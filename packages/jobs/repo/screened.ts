@@ -73,6 +73,7 @@ export function saveScreenedBatch(
           url: sql`excluded.url`,
           screenedAt: sql`excluded.screened_at`,
         },
+        setWhere: sql`${jobsScreened.screenedAt} <= excluded.screened_at`,
       }),
   );
 }
@@ -88,17 +89,50 @@ export function unscreenPosting(db: DrizzleDatabase, organizationId: string, pos
     .pipe(Effect.map((rows) => rows.length > 0));
 }
 
-/** Removes any cached rejection matching `url` (e.g. HN/X near-misses promoted from the digest). */
-export function unscreenByUrl(db: DrizzleDatabase, organizationId: string, url: string) {
+/**
+ * Removes a single unambiguous cached rejection matching `url` (never deleting unrelated rows
+ * when multiple postings share a URL).
+ */
+export function unscreenByUrl(
+  db: DrizzleDatabase,
+  organizationId: string,
+  url: string,
+  meta?: { readonly company: string; readonly title: string },
+) {
   const trimmed = url.trim();
   if (!trimmed) {
     return Effect.succeed(false);
   }
-  return db
-    .delete(jobsScreened)
-    .where(and(eq(jobsScreened.organizationId, organizationId), eq(jobsScreened.url, trimmed)))
-    .returning({ postingKey: jobsScreened.postingKey })
-    .pipe(Effect.map((rows) => rows.length > 0));
+  return Effect.gen(function* () {
+    const matches = yield* db
+      .select({
+        postingKey: jobsScreened.postingKey,
+        company: jobsScreened.company,
+        title: jobsScreened.title,
+      })
+      .from(jobsScreened)
+      .where(and(eq(jobsScreened.organizationId, organizationId), eq(jobsScreened.url, trimmed)));
+    if (matches.length === 0) {
+      return false;
+    }
+    let targetKey = matches.length === 1 ? matches[0]?.postingKey : undefined;
+    if (!targetKey && meta) {
+      const targetCompany = meta.company.trim().toLowerCase();
+      const targetTitle = meta.title.trim().toLowerCase();
+      const exact = matches.filter(
+        (row) =>
+          row.company.trim().toLowerCase() === targetCompany &&
+          row.title.trim().toLowerCase() === targetTitle,
+      );
+      if (exact.length === 1) {
+        targetKey = exact[0]?.postingKey;
+      }
+    }
+    if (!targetKey) {
+      return false;
+    }
+    return yield* unscreenPosting(db, organizationId, targetKey);
+  });
 }
 
 /** Every screening cache row for an organization. Used by tests. */

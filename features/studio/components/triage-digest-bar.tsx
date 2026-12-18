@@ -27,6 +27,7 @@ function PromoteButton({ item }: { readonly item: ClosestRejected }) {
       place: '',
       url: readUrl || href || '',
       ...(read ? { readUrl, matchByName: true } : {}),
+      screenedKey: item.postingKey,
       posting: '',
     });
   };

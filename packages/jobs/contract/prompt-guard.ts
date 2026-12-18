@@ -209,8 +209,17 @@ export type ListingScan = {
   readonly scrubbedTitle: string;
   readonly scrubbedCompany: string;
   readonly scrubbedDepartment: string;
+  readonly scrubbedPlace: string;
   readonly scrubbedPosting: string;
   readonly avoidTerms: ReadonlyArray<string>;
+};
+
+type ListingFields = {
+  readonly title?: string | null;
+  readonly company?: string | null;
+  readonly department?: string | null;
+  readonly place?: string | null;
+  readonly posting?: string | null;
 };
 
 const safeField = (
@@ -219,21 +228,18 @@ const safeField = (
   placeholder: string,
 ) => (result.hadTrap ? result.scrubbed || placeholder : raw.trim());
 
-/** Scans a listing's title, company, department and posting for deterministic prompt-injection signals. */
-export function scanListingForInjections(fields: {
-  readonly title?: string | null;
-  readonly company?: string | null;
-  readonly department?: string | null;
-  readonly posting?: string | null;
-}): ListingScan {
+/** Scans a listing's title, company, department, place and posting for deterministic prompt-injection signals. */
+export function scanListingForInjections(fields: ListingFields): ListingScan {
   const title = scanAndScrubText(fields.title ?? '');
   const company = scanAndScrubText(fields.company ?? '');
   const department = scanAndScrubText(fields.department ?? '');
+  const place = scanAndScrubText(fields.place ?? '');
   const posting = scanAndScrubText(fields.posting ?? '');
   const allAlerts = collectAlerts(false, [
     title.alerts,
     company.alerts,
     department.alerts,
+    place.alerts,
     posting.alerts,
   ]);
   return {
@@ -242,6 +248,7 @@ export function scanListingForInjections(fields: {
     scrubbedTitle: safeField(title, fields.title ?? '', 'Untitled role'),
     scrubbedCompany: safeField(company, fields.company ?? '', 'Unnamed company'),
     scrubbedDepartment: department.hadTrap ? department.scrubbed : (fields.department ?? '').trim(),
+    scrubbedPlace: place.hadTrap ? place.scrubbed : (fields.place ?? '').trim(),
     scrubbedPosting: posting.scrubbed,
     avoidTerms: allAvoidTermsOf(allAlerts),
   };
@@ -250,18 +257,13 @@ export function scanListingForInjections(fields: {
 /** Reconciles stored alerts after ingestion or edits while preserving live stealth findings. */
 export function reconcilePromptAlerts(
   existing: ReadonlyArray<PromptAlert> | null | undefined,
-  fields: {
-    readonly title?: string | null;
-    readonly company?: string | null;
-    readonly department?: string | null;
-    readonly posting?: string | null;
-  },
+  fields: ListingFields,
   incomingStealth?: ReadonlyArray<PromptAlert>,
   postingReplaced = false,
 ): ReadonlyArray<PromptAlert> {
   const deterministic = scanListingForInjections(fields).alerts;
   const hay = normalizeForMatch(
-    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.department ?? ''}\n${fields.posting ?? ''}`,
+    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.department ?? ''}\n${fields.place ?? ''}\n${fields.posting ?? ''}`,
   );
   const retainedStealth: Array<PromptAlert> = [];
   const retainedModel: Array<PromptAlert> = [];
@@ -280,11 +282,7 @@ export function reconcilePromptAlerts(
   return mergePromptAlerts(incomingStealth, retainedStealth, deterministic, retainedModel);
 }
 
-type JobAlertFields = {
-  readonly title?: string | null;
-  readonly company?: string | null;
-  readonly department?: string | null;
-  readonly posting?: string | null;
+type JobAlertFields = ListingFields & {
   readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
 };
 
@@ -358,6 +356,7 @@ export function scrubListingWithAlerts(
     readonly title: string;
     readonly company: string;
     readonly department?: string | null;
+    readonly place?: string | null;
     readonly posting: string;
   },
   alerts: ReadonlyArray<PromptAlert>,
@@ -366,11 +365,13 @@ export function scrubListingWithAlerts(
   const title = scanAndScrubText(fields.title, quotes);
   const company = scanAndScrubText(fields.company, quotes);
   const department = scanAndScrubText(fields.department ?? '', quotes);
+  const place = scanAndScrubText(fields.place ?? '', quotes);
   const posting = scanAndScrubText(fields.posting, quotes);
   return {
     title: safeField(title, fields.title, 'Untitled role'),
     company: safeField(company, fields.company, 'Unnamed company'),
     department: department.hadTrap ? department.scrubbed : (fields.department ?? '').trim(),
+    place: place.hadTrap ? place.scrubbed : (fields.place ?? '').trim(),
     posting: posting.scrubbed,
   };
 }

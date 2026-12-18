@@ -81,11 +81,37 @@ function closestEntryOf(row: ScreenedRow): ClosestRejected | null {
   };
 }
 
+function sameDigestContent(
+  a: TriageDigestRow,
+  b: {
+    readonly windowHours: number;
+    readonly screenedCount: number;
+    readonly keptCount: number;
+    readonly rejectedCount: number;
+    readonly spamCount: number;
+    readonly closestRejected: ReadonlyArray<ClosestRejected>;
+  },
+): boolean {
+  return (
+    a.windowHours === b.windowHours &&
+    a.screenedCount === b.screenedCount &&
+    a.keptCount === b.keptCount &&
+    a.rejectedCount === b.rejectedCount &&
+    a.spamCount === b.spamCount &&
+    JSON.stringify(a.closestRejected) === JSON.stringify(b.closestRejected)
+  );
+}
+
 /**
  * Recomputes the organization's rolling 24-hour triage digest from `jobs_screened`
  * and returns the synced `TriageDigest` change.
  */
-export function refreshTriageDigest(db: DrizzleDatabase, organizationId: string, at: Date) {
+export function refreshTriageDigest(
+  db: DrizzleDatabase,
+  organizationId: string,
+  at: Date,
+  skipUnchanged = false,
+) {
   return Effect.gen(function* () {
     const existing = yield* findTriageDigest(db, organizationId);
     const effectiveAt =
@@ -126,15 +152,21 @@ export function refreshTriageDigest(db: DrizzleDatabase, organizationId: string,
         return entry ? [entry] : [];
       })
       .slice(0, triageDigestLimits.closest);
-    const saved = yield* saveTriageDigest(db, {
-      id: triageDigestId,
-      organizationId,
+    const nextContent = {
       windowHours: triageDigestLimits.windowHours,
       screenedCount: rows.length,
       keptCount,
       rejectedCount,
       spamCount,
       closestRejected,
+    };
+    if (skipUnchanged && existing && sameDigestContent(existing, nextContent)) {
+      return [];
+    }
+    const saved = yield* saveTriageDigest(db, {
+      id: triageDigestId,
+      organizationId,
+      ...nextContent,
       updatedAt: effectiveAt,
     });
     return [triageDigestChange(saved)];
@@ -142,8 +174,8 @@ export function refreshTriageDigest(db: DrizzleDatabase, organizationId: string,
 }
 
 /**
- * Persists new `jobs_screened` rows and refreshes `TriageDigest`. Returns an
- * empty change list without touching storage when `rows` is empty.
+ * Persists new `jobs_screened` rows and refreshes `TriageDigest`. On empty sweeps,
+ * refreshes any non-empty existing digest so entries older than 24 hours expire cleanly.
  */
 export function saveScreenedAndRefreshDigest(
   db: DrizzleDatabase,
@@ -151,11 +183,15 @@ export function saveScreenedAndRefreshDigest(
   rows: ReadonlyArray<ScreenedRow>,
   at: Date,
 ) {
-  if (rows.length === 0) {
-    return Effect.succeed([]);
-  }
   return Effect.gen(function* () {
-    yield* saveScreenedBatch(db, rows);
-    return yield* refreshTriageDigest(db, organizationId, at);
+    if (rows.length > 0) {
+      yield* saveScreenedBatch(db, rows);
+      return yield* refreshTriageDigest(db, organizationId, at);
+    }
+    const existing = yield* findTriageDigest(db, organizationId);
+    if (!existing || (existing.screenedCount === 0 && existing.closestRejected.length === 0)) {
+      return [];
+    }
+    return yield* refreshTriageDigest(db, organizationId, at, true);
   });
 }

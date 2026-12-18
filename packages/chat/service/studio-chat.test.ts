@@ -157,3 +157,84 @@ test('checkedAnswer keeps grounded updates from owner text, drops ungrounded num
   expect(pasted.job).toEqual({ title: 'Staff Engineer', company: 'Harbor' });
   expect(pasted.updates).toBeUndefined();
 });
+
+test('checkedAnswer rejects ungrounded updates copied from postings when owner says only Hello in default or interview mode', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const copiedUpdates = {
+    howIWork: 'Ship distributed payments cleanly at seed stage',
+    targetProblems: 'High-throughput fintech clearing engines',
+    careerDirection: 'Staff payments infrastructure architect',
+    workPace: 'Fast-paced 60 hours a week launch cadence',
+    targetStages: ['seed', 'early'],
+    priorities: ['work', 'money', 'growth', 'balance'],
+  };
+  for (const mode of ['default', 'interview'] as const) {
+    const out = checkedAnswer(
+      prompt,
+      {
+        reply: 'Hello! How can I help?',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: copiedUpdates,
+      },
+      {
+        mode,
+        jobs: [
+          { title: 'Staff Payments Architect', company: 'HarborPay', stage: 'Found', score: 8 },
+        ],
+        details: [
+          {
+            title: 'Staff Payments Architect',
+            company: 'HarborPay',
+            place: 'Remote',
+            url: 'https://example.com/1',
+            posting:
+              'High-throughput fintech clearing engines at seed stage. Fast-paced 60 hours a week launch cadence.',
+            fit: 'Strong match',
+          },
+        ],
+        turns: [
+          {
+            said: 'Interview me to fill gaps in my knowledge bank and career direction.',
+            answer: 'Go ahead.',
+          },
+        ],
+        message: 'Hello',
+      },
+    );
+    expect(out.updates).toBeUndefined();
+  }
+});
+
+test('checkedAnswer keeps only owner-grounded fields and explicit enum cues while rejecting unstated fields', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const out = checkedAnswer(
+    prompt,
+    {
+      reply: 'Noted your stage and balance preference.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: {
+        howIWork: 'I obsess over fintech latency on Series A teams',
+        targetProblems: 'Payments ledger reliability',
+        careerDirection: 'Principal engineer in cloud infra',
+        workPace: 'Sustainable 40h weeks',
+        targetStages: ['early', 'public'],
+        priorities: ['balance', 'money', 'work'],
+      },
+    },
+    {
+      mode: 'interview',
+      jobs: [{ title: 'Principal Cloud Engineer', company: 'BigCorp', stage: 'Found', score: 6 }],
+      details: [],
+      turns: [],
+      message: 'I prefer early-stage teams and work-life balance.',
+    },
+  );
+  expect(out.updates).toEqual({
+    targetStages: ['early'],
+    priorities: ['balance'],
+  });
+});

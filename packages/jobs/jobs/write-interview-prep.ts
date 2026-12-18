@@ -8,7 +8,8 @@ import {
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
-import { syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import { listingSnapshotOf, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
 import { contactsOfJob } from '@repo/jobs/repo/contacts';
 import { findFit } from '@repo/jobs/repo/fits';
@@ -88,7 +89,10 @@ function draftInterviewPrepOutcome(params: {
     if (!model.connected) {
       return { problem: 'not-connected' as const } satisfies DraftPrepOutcome;
     }
-    if (!params.bank.facts.some((fact) => fact.text.trim() !== '')) {
+    if (
+      !params.bank.facts.some((fact) => fact.text.trim() !== '') &&
+      !params.bank.projects.some((project) => project.learning.trim() !== '')
+    ) {
       return { problem: 'empty-bank' as const } satisfies DraftPrepOutcome;
     }
     const db = yield* Database;
@@ -152,7 +156,7 @@ function verifyPrepGuard(
   currentJob: JobRow,
   currentFit: FitRow | null,
   startGuard: ResumeGuardSnapshot,
-  expectedListing: { readonly title: string; readonly company: string; readonly posting: string },
+  expectedListing: ListingSnapshot,
   allowFlagged: boolean,
 ) {
   return Effect.gen(function* () {
@@ -201,7 +205,7 @@ export const writeInterviewPrep = defineJob(
       }
       const startGuard = resumeGuardSnapshotOf(job, fit);
       const startVersion = bankPrepVersionOf(bank, profile, fit);
-      const expectedListing = { title: job.title, company: job.company, posting: job.posting };
+      const expectedListing = listingSnapshotOf(job);
       const outcome = yield* draftInterviewPrepOutcome({
         organizationId,
         job,

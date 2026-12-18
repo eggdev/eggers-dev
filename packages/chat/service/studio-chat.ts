@@ -309,7 +309,13 @@ export function checkedAnswer(
   const title = answer.job.title.trim().slice(0, 300);
   const company = answer.job.company.trim().slice(0, 200);
   const posting = title !== '' || company !== '';
-  const updates = posting ? undefined : sanitizeStudioUpdates(answer.updates ?? null, said, backed);
+  const untrustedTexts = [
+    ...message.jobs.flatMap((job) => [job.title, job.company]),
+    ...message.details.flatMap((job) => [job.title, job.company, job.place, job.posting, job.fit]),
+  ];
+  const updates = posting
+    ? undefined
+    : sanitizeStudioUpdates(answer.updates ?? null, said, backed, untrustedTexts);
   return {
     reply: answer.reply.trim(),
     // A posting is a job to keep, so its words never become facts or profile updates.

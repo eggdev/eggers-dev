@@ -7,8 +7,10 @@ import { generalResumeId } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
 import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
 import { syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { findFit } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
+import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import { resumeGuardMismatch, resumeGuardSnapshotOf } from '@repo/jobs/service/prompt-guard';
@@ -47,11 +49,7 @@ function verifyGuardAndSync(
   currentFit: FitRow | null,
   draft: {
     readonly startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null;
-    readonly expectedListing?: {
-      readonly title: string;
-      readonly company: string;
-      readonly posting: string;
-    };
+    readonly expectedListing?: ListingSnapshot;
     readonly allowFlagged: boolean;
   },
 ) {
@@ -87,11 +85,7 @@ export function commitWriteResult(
     readonly bank: BankRecords;
     readonly version: string;
     readonly startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null;
-    readonly expectedListing?: {
-      readonly title: string;
-      readonly company: string;
-      readonly posting: string;
-    };
+    readonly expectedListing?: ListingSnapshot;
     readonly allowFlagged: boolean;
   },
 ) {
@@ -119,6 +113,7 @@ export function commitWriteResult(
               bankVersion: current.bankVersion,
               reason: 'rewrite',
               savedAt: now.toISOString(),
+              document: yield* snapshotDocumentFromDb(tx, organizationId, jobId, current.lines),
             })
           : current.snapshots;
       return [

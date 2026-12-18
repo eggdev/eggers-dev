@@ -76,63 +76,121 @@ export const defusedTag = (tag: string) => (text: string) =>
 
 export const fittedText = (text: string, max: number) => text.trim().slice(0, max).trim();
 
+type KnowledgeAccumulator = {
+  readonly factIdOf: Map<string, string>;
+  readonly factTextOf: Map<string, string>;
+  readonly factSourcesOf: Map<string, ReadonlyArray<string>>;
+  readonly lines: Array<string>;
+  factCount: number;
+  learningCount: number;
+};
+
+function roleHeaderLines(role: Role | null): ReadonlyArray<string> {
+  if (!role) {
+    return ['Projects outside any employer:'];
+  }
+  const extra = isSideRole(role)
+    ? []
+    : [
+        ...line('Standard title', role.standardTitle ?? ''),
+        ...line('Location', role.location ?? ''),
+      ];
+  return [roleLineOf(role), ...extra.map((part) => `  ${part}`)];
+}
+
+function appendProjectKnowledge(
+  acc: KnowledgeAccumulator,
+  node: ReturnType<typeof projectsIn>[number],
+  technologies: ReadonlyArray<string>,
+  includeLearningIds: boolean,
+) {
+  const roleContext = node.role
+    ? [
+        node.role.employer.trim(),
+        node.role.legalName?.trim() ?? '',
+        node.role.title.trim(),
+        node.role.standardTitle?.trim() ?? '',
+      ].filter(Boolean)
+    : [];
+  const metaSources = [...roleContext, node.project.name.trim(), ...technologies].filter(Boolean);
+  acc.lines.push(`  Project: ${node.project.name.trim() || 'untitled'}`);
+  for (const part of [
+    ...line('Context', node.project.context),
+    ...line('Action', node.project.action),
+    ...line('Result', node.project.result),
+    ...(includeLearningIds ? [] : line('Learning', node.project.learning)),
+    ...line('Team size', node.project.teamSize ?? ''),
+    ...line('Partner teams', node.project.partners ?? ''),
+    ...line('Users or scale', node.project.reach ?? ''),
+  ]) {
+    acc.lines.push(`    ${part.replaceAll('\n', ' ')}`);
+  }
+  const learningText = node.project.learning.trim();
+  if (includeLearningIds && learningText) {
+    acc.learningCount += 1;
+    const short = `L${acc.learningCount}`;
+    const id = `learning:${node.project.id}`;
+    acc.factIdOf.set(short, id);
+    acc.factTextOf.set(id, learningText);
+    acc.factSourcesOf.set(id, [learningText, ...metaSources]);
+    acc.lines.push(`    [${short}] Learning: ${learningText.replaceAll('\n', ' ')}`);
+  }
+  if (technologies.length > 0) {
+    acc.lines.push(`    Technologies: ${technologies.join(', ')}`);
+  }
+  for (const fact of node.facts) {
+    const text = fact.text.trim();
+    if (text) {
+      acc.factCount += 1;
+      const short = `F${acc.factCount}`;
+      acc.factIdOf.set(short, fact.id);
+      acc.factTextOf.set(fact.id, text);
+      acc.factSourcesOf.set(fact.id, [text, ...metaSources]);
+      acc.lines.push(`    [${short}] ${text.replaceAll('\n', ' ')}`);
+    }
+  }
+}
+
 /** Formatted roles, projects, technologies, facts, and credentials shared across fit and interview prep prompts. */
-export function bankKnowledgeOf(bank: {
-  readonly roles: ReadonlyArray<Role>;
-  readonly projects: ReadonlyArray<Project>;
-  readonly facts: ReadonlyArray<Fact>;
-  readonly technologies: ReadonlyArray<ProjectTechnology>;
-  readonly education?: ReadonlyArray<Education>;
-  readonly certifications?: ReadonlyArray<Certification>;
-}) {
+export function bankKnowledgeOf(
+  bank: {
+    readonly roles: ReadonlyArray<Role>;
+    readonly projects: ReadonlyArray<Project>;
+    readonly facts: ReadonlyArray<Fact>;
+    readonly technologies: ReadonlyArray<ProjectTechnology>;
+    readonly education?: ReadonlyArray<Education>;
+    readonly certifications?: ReadonlyArray<Certification>;
+  },
+  options?: { readonly includeLearningIds?: boolean },
+) {
+  const includeLearningIds = options?.includeLearningIds === true;
   const tree = bankTree(bank.roles, bank.projects, bank.facts);
   const technologiesOfProject = confirmedNamesOf(bank.technologies);
-  const factIdOf = new Map<string, string>();
-  const factTextOf = new Map<string, string>();
-  const lines: Array<string> = ["The person's knowledge bank.", ''];
+  const acc: KnowledgeAccumulator = {
+    factIdOf: new Map<string, string>(),
+    factTextOf: new Map<string, string>(),
+    factSourcesOf: new Map<string, ReadonlyArray<string>>(),
+    lines: ["The person's knowledge bank.", ''],
+    factCount: 0,
+    learningCount: 0,
+  };
   let lastRole: Role | null | undefined;
   for (const node of projectsIn(tree)) {
     if (node.role !== lastRole) {
       lastRole = node.role;
-      lines.push(node.role ? roleLineOf(node.role) : 'Projects outside any employer:');
-      if (node.role && !isSideRole(node.role)) {
-        for (const part of [
-          ...line('Standard title', node.role.standardTitle ?? ''),
-          ...line('Location', node.role.location ?? ''),
-        ]) {
-          lines.push(`  ${part}`);
-        }
-      }
+      acc.lines.push(...roleHeaderLines(node.role));
     }
-    lines.push(`  Project: ${node.project.name.trim() || 'untitled'}`);
-    for (const part of [
-      ...line('Context', node.project.context),
-      ...line('Action', node.project.action),
-      ...line('Result', node.project.result),
-      ...line('Learning', node.project.learning),
-      ...line('Team size', node.project.teamSize ?? ''),
-      ...line('Partner teams', node.project.partners ?? ''),
-      ...line('Users or scale', node.project.reach ?? ''),
-    ]) {
-      lines.push(`    ${part.replaceAll('\n', ' ')}`);
-    }
-    const technologies = technologiesOfProject(node.project.id);
-    if (technologies.length > 0) {
-      lines.push(`    Technologies: ${technologies.join(', ')}`);
-    }
-    for (const fact of node.facts) {
-      const text = fact.text.trim();
-      if (text) {
-        const short = `F${factIdOf.size + 1}`;
-        factIdOf.set(short, fact.id);
-        factTextOf.set(fact.id, text);
-        lines.push(`    [${short}] ${text.replaceAll('\n', ' ')}`);
-      }
-    }
+    appendProjectKnowledge(acc, node, technologiesOfProject(node.project.id), includeLearningIds);
   }
-  lines.push(...credentialLines(bank));
+  acc.lines.push(...credentialLines(bank));
   const technologyKeys = new Set(
     bank.technologies.filter((chip) => chip.status === 'confirmed').map(matchKeyOf),
   );
-  return { lines, technologyKeys, factIdOf, factTextOf };
+  return {
+    lines: acc.lines,
+    technologyKeys,
+    factIdOf: acc.factIdOf,
+    factTextOf: acc.factTextOf,
+    factSourcesOf: acc.factSourcesOf,
+  };
 }

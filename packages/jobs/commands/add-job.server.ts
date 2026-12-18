@@ -66,14 +66,15 @@ function cleanedAddedFields(raw: {
 }) {
   const company = extractPastedHtml(raw.company, jobsLimits.company);
   const title = extractPastedHtml(raw.title, jobsLimits.title);
+  const place = extractPastedHtml(raw.place, jobsLimits.place);
   const posting = extractPastedHtml(raw.posting, jobsLimits.posting);
   const typed = {
     company: company.text.replaceAll('\n', ' ').trim(),
     title: title.text.replaceAll('\n', ' ').trim(),
-    place: raw.place,
+    place: place.text.replaceAll('\n', ' ').trim(),
     posting: posting.text,
   };
-  const stealth = mergePromptAlerts(company.alerts, title.alerts, posting.alerts);
+  const stealth = mergePromptAlerts(company.alerts, title.alerts, place.alerts, posting.alerts);
   const promptAlerts = [
     ...reconcilePromptAlerts([], typed, stealth.length > 0 ? stealth : undefined),
   ];
@@ -87,19 +88,54 @@ function clearScreenedAndRefreshDigest(
   db: DrizzleDatabase,
   organizationId: string,
   postingKey: string,
+  screenedKey: string,
   url: string,
+  meta: { readonly company: string; readonly title: string },
   now: Date,
 ) {
   return Effect.gen(function* () {
+    const exactKey = screenedKey || postingKey;
     let unscreened = false;
-    if (postingKey !== '') {
+    if (postingKey !== '' && postingKey !== exactKey) {
       yield* undismissPosting(db, organizationId, postingKey);
-      unscreened = yield* unscreenPosting(db, organizationId, postingKey);
     }
-    if (!unscreened && url !== '') {
-      unscreened = yield* unscreenByUrl(db, organizationId, url);
+    if (exactKey !== '') {
+      yield* undismissPosting(db, organizationId, exactKey);
+      unscreened = yield* unscreenPosting(db, organizationId, exactKey);
+    } else if (url !== '') {
+      unscreened = yield* unscreenByUrl(db, organizationId, url, meta);
     }
     return unscreened ? yield* refreshTriageDigest(db, organizationId, now) : [];
+  });
+}
+
+function enqueueAddedFollowUp(
+  outbox: Outbox['Service'],
+  db: DrizzleDatabase,
+  organizationId: string,
+  jobId: string,
+  read: boolean,
+  readUrl: string | undefined,
+  shouldRate: boolean,
+) {
+  return Effect.gen(function* () {
+    if (!read && shouldRate) {
+      // A job the owner types is rated by itself, when the model and the bank allow it.
+      yield* outbox.enqueue(
+        db,
+        rateJobs,
+        { jobId, asked: false },
+        { id: `jobs/rate:${organizationId}:${jobId}:added`, organizationId },
+      );
+    }
+    if (read) {
+      yield* outbox.enqueue(
+        db,
+        readPosting,
+        { jobId, readUrl },
+        { id: `jobs/read-posting:${organizationId}:${jobId}`, organizationId },
+      );
+    }
   });
 }
 
@@ -146,7 +182,9 @@ export const addJobServer = serverChange(addJob, {
         db,
         organizationId,
         postingKey,
+        input.screenedKey?.trim() ?? '',
         url,
+        { company: typed.company, title: typed.title },
         now,
       );
       const row = yield* saveJob(db, {
@@ -166,27 +204,15 @@ export const addJobServer = serverChange(addJob, {
         foundAt: now,
         updatedAt: now,
       });
-      const outbox = yield* Outbox;
-      if (!read && shouldRate) {
-        // A job the owner types is rated by itself, when the model and the bank allow it.
-        yield* outbox.enqueue(
-          db,
-          rateJobs,
-          { jobId: input.id, asked: false },
-          { id: `jobs/rate:${organizationId}:${input.id}:added`, organizationId },
-        );
-      }
-      if (read) {
-        yield* outbox.enqueue(
-          db,
-          readPosting,
-          { jobId: input.id, readUrl },
-          {
-            id: `jobs/read-posting:${organizationId}:${input.id}`,
-            organizationId,
-          },
-        );
-      }
+      yield* enqueueAddedFollowUp(
+        yield* Outbox,
+        db,
+        organizationId,
+        input.id,
+        read,
+        readUrl,
+        shouldRate,
+      );
       return [jobChange(row), ...digestChanges];
     }),
 });

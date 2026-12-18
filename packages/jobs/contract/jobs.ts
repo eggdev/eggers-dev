@@ -323,6 +323,7 @@ export const addJob = command('jobs/add-job', {
     url: link,
     readUrl: optional(link),
     matchByName: optional('boolean'),
+    screenedKey: optional(text({ max: 300 })),
     read: 'boolean',
     company: optional(companyName),
     title: optional(text({ max: jobsLimits.title })),

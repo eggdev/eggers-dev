@@ -69,6 +69,7 @@ export function splitDeterministicSpam(
         company: candidate.company,
         title: candidate.title,
         department: candidate.department,
+        place: candidate.place,
         posting: candidate.posting,
       },
       candidate.stealthAlerts ?? [],

@@ -15,10 +15,13 @@ import {
   clamp,
   clampInt,
   clipText,
+  directionAdjustmentsOf,
+  fnv1aHex,
   recommendationOf,
   scoreOf,
   triageSummaryOf,
 } from '@repo/jobs/service/triage-scoring';
+import type { TriagePreferences } from '@repo/jobs/service/triage-scoring';
 import type { DecisionQuestion, DecisionResult } from '@repo/model/service/decision-model';
 import type { Profile } from '@repo/profile/contract/profile';
 
@@ -105,19 +108,6 @@ export type TriageVerdict = {
   readonly gaps: ReadonlyArray<string>;
   readonly gapTypes: ReadonlyArray<GapType>;
 };
-
-const encoder = new TextEncoder();
-
-function fnv1aHex(input: string): string {
-  let hash = 14_695_981_039_346_656_037n;
-  const prime = 1_099_511_628_211n;
-  const mask = (1n << 64n) - 1n;
-  for (const byte of encoder.encode(input)) {
-    hash ^= BigInt(byte);
-    hash = (hash * prime) & mask;
-  }
-  return hash.toString(16).padStart(16, '0');
-}
 
 const clip = clipText;
 
@@ -292,19 +282,23 @@ function offTargetFamilyOf(
   return highestFamily(probabilities, nonTarget, fallback, 0);
 }
 
-/** Evaluates one scrubbed posting's Laya result against target families and the bank. */
+/** Evaluates one scrubbed posting's Laya result against target families, career direction, and the bank. */
 export function evaluateTriage(
   result: DecisionResult,
   targetFamilies: ReadonlySet<JobFamily>,
   scrubbedPosting: Pick<JobRow, 'title' | 'posting'>,
   bank: BankRecords,
   at: Date,
+  preferences?: TriagePreferences,
 ): TriageVerdict {
   const answer = result.answers.job_family;
   const technologies = technologyMatchOf(findTechnologies(postingTextsOf(scrubbedPosting)), bank);
   const studio = studioGapsOf(scrubbedPosting, bank.roles, at);
-  const gaps = studio.gaps.map((gap) => clip(gap.text, jobsLimits.fitLine));
-  const gapTypes = studio.gaps.map((gap) => gap.type);
+  const direction = directionAdjustmentsOf(scrubbedPosting, preferences);
+  const gaps = [...studio.gaps.map((gap) => gap.text), ...direction.gaps].map((gap) =>
+    clip(gap, jobsLimits.fitLine),
+  );
+  const gapTypes = [...studio.gaps.map((gap) => gap.type), ...direction.gapTypes];
   const totalMass =
     answer?.type === 'choice'
       ? jobFamilies.reduce((sum, family) => sum + Math.max(0, answer.probabilities[family] ?? 0), 0)
@@ -337,25 +331,23 @@ export function evaluateTriage(
   const family = keep
     ? highestFamily(answer.probabilities, targetFamilies, answer.choice, -1)
     : offTargetFamilyOf(answer.probabilities, targetFamilies, answer.choice);
-  const rawScore = scoreOf(alignment, technologies, studio.level);
-  const score = clampInt(rawScore, 1, 9);
-  const recommendation = recommendationOf(score, alignment, studio.level);
-  const summary = triageSummaryOf(
-    keep,
-    confidence,
-    alignment,
-    familyLabels[family],
-    answer.probabilities[family] ?? 0,
-    technologies,
-  );
+  const score = clampInt(scoreOf(alignment, technologies, studio.level, direction.delta), 1, 9);
   return {
     keep,
     score,
     confidence,
-    recommendation,
+    recommendation: recommendationOf(score, alignment, studio.level, direction.conflict),
     family,
     alignment,
-    summary,
+    summary: triageSummaryOf(
+      keep,
+      confidence,
+      alignment,
+      familyLabels[family],
+      answer.probabilities[family] ?? 0,
+      technologies,
+      direction.note,
+    ),
     technologies,
     level: studio.level,
     gaps,

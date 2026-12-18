@@ -1,6 +1,7 @@
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
+import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { allAvoidTermsOf } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import {
@@ -78,6 +79,7 @@ export const emptyScreening: ScreeningOutcome = {
 type VerdictContext = {
   readonly organizationId: string;
   readonly targetFamilies: ReadonlySet<JobFamily>;
+  readonly preferences: PreferenceLists;
   readonly bank: BankRecords;
   readonly bankVersion: string;
   readonly profileVersion: string;
@@ -97,7 +99,14 @@ function recordChunkVerdicts(
     if (!result) {
       continue;
     }
-    const verdict = evaluateTriage(result, ctx.targetFamilies, item.scrubbed, ctx.bank, ctx.at);
+    const verdict = evaluateTriage(
+      result,
+      ctx.targetFamilies,
+      item.scrubbed,
+      ctx.bank,
+      ctx.at,
+      ctx.preferences,
+    );
     ctx.screenedRows.push(
       screenedRowOf({
         organizationId: ctx.organizationId,
@@ -278,6 +287,7 @@ export function screenDiscovered(
     const ctx: VerdictContext = {
       organizationId,
       targetFamilies,
+      preferences,
       bank,
       bankVersion: bankVersionOf(bank.roles, bank.projects, bank.facts, bank.technologies),
       profileVersion: career.version,

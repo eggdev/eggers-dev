@@ -55,6 +55,6 @@ export function screenSinglePosting(
     if (!targetFamilies || !postingResult) {
       return null;
     }
-    return evaluateTriage(postingResult, targetFamilies, scrubbedPosting, bank, at);
+    return evaluateTriage(postingResult, targetFamilies, scrubbedPosting, bank, at, preferences);
   });
 }

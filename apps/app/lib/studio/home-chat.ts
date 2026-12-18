@@ -320,7 +320,10 @@ export function useHomeChat(): Studio {
     setDraft('');
     const earlier = messages;
     const linked = linkOf(text, jobs);
-    const blockedPaste = flow.kind === 'talk' && linked === null ? blockedChatPaste(text) : null;
+    const blockedPaste =
+      (flow.kind === 'talk' || flow.kind === 'interview') && linked === null
+        ? blockedChatPaste(text)
+        : null;
     const isJobEntry = flow.kind === 'job' || linked !== null || blockedPaste !== null;
     post({ from: 'you', text, ...(isJobEntry ? { isJobEntry: true } : {}) });
     if (flow.kind !== 'talk' && stopWords.has(text.toLowerCase())) {

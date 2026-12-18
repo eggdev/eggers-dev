@@ -54,8 +54,14 @@ function SnapshotDetail({
   readonly company: string;
 }) {
   const doc = snapshotDocumentOf(snapshot, sources, postingKeys);
+  const headerLine = [doc.name, ...doc.contact].filter(Boolean).join(' · ');
   return (
     <View className="gap-3 border-t border-line pt-3">
+      {headerLine ? (
+        <Text variant="caption" className="font-medium text-pretty" selectable>
+          {headerLine}
+        </Text>
+      ) : null}
       {doc.summary.length > 0 ? (
         <View className="gap-1">
           <Text variant="caption" className="font-medium">
