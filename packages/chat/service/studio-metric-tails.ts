@@ -100,7 +100,7 @@ const isChatFrontedScopeClause = (
   nextNonEmpty !== undefined &&
   /^[,:]$/u.test(nextNonEmpty.sep);
 
-const chatTrailSepRe = /^[)\]]*(?:,|–|—|-|--|:|\/)$|^[)\]]+$/u;
+const chatTrailSepRe = /^[)\]]*(?:[,–—:/|]|-{1,2})$|^[)\]]+$/u;
 const chatContNumLeadRe =
   /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
 
@@ -217,17 +217,14 @@ export function isChatMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    !/^[,([–—:/-]+$/u.test(part.sep) ||
+    !/^[,([–—:/|-]+$/u.test(part.sep) ||
     chatActionVerbRe.test(part.clause) ||
     chatFiniteVerbRe.test(part.clause)
   ) {
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
-  const slashOrColonSep = /^[)\]]*[:/]$/u.test(part.sep);
-  const hasLead =
-    chatFrontedPrepClauseRe.test(part.clause) ||
-    ((parenSep || slashOrColonSep) && chatContNumLeadRe.test(part.clause));
+  const hasLead = chatFrontedPrepClauseRe.test(part.clause) || chatContNumLeadRe.test(part.clause);
   return (
     hasLead &&
     !hasChatQualOrUnitConflict(

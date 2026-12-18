@@ -2,6 +2,7 @@ import {
   collectUnquotedAvoidTerms,
   explicitTrapCueRe,
   matchesStandaloneCanary,
+  mdWrappedMatchRe,
   namedWordTrapRe,
   promptStopWords as stopWords,
   quotedMatchRe,
@@ -113,7 +114,7 @@ export function extractAvoidTerms(
     const keepStop =
       quotedMatchRe.test(match[0]) ||
       strictLabelJoinRe.test(match[0]) ||
-      (allowStopTrap && !stopWords.has(term.toLowerCase()));
+      mdWrappedMatchRe.test(match[0]);
     if (term !== '' && (keepStop || !stopWords.has(term.toLowerCase()))) {
       keep(term);
     }

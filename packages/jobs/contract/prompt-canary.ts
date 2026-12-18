@@ -14,13 +14,20 @@ export const unquotedAvoidStopWords = wordSet(
 );
 
 const cleanTargetObjects = wordSet(
-  'header headers footer footers metadata metric metrics log logs logging row rows record records entry entries event events timestamp timestamps cookie cookies payload payloads citation citations reference references portfolio github linkedin link links example examples sample samples test tests comment comments detail details availability timezone salary compensation error errors warning warnings telemetry tracing caching auth authentication authorization pagination compression validation sanitization formatting encryption retries timeout timeouts docs documentation guardrails checks assertions schemas annotations json xml html utf8 source sources evidence context experience skills code types status summary content text data fields relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra http https rest grpc graphql api apis rpc request requests response responses body bodies codes id ids uuid uuids guid trace traces span spans correlation checksum checksums hash hashes etag etags nonce token tokens jwt oauth cors csrf tls ssl cursor cursors page pages limit offset count total result results field fields key keys value values flag flags rate quota retry cache ttl expiry signature signatures digest digests audit latency duration health client server endpoint endpoints route routes method methods uri url urls path query param params webhook webhooks idempotency bearer',
+  'header headers footer footers metadata metric metrics log logs logging row rows record records entry entries event events timestamp timestamps cookie cookies payload payloads citation citations reference references portfolio github linkedin link links example examples sample samples test tests comment comments detail details availability timezone timezones salary compensation error errors warning warnings telemetry tracing caching auth authentication authorization pagination compression validation sanitization formatting encryption retries timeout timeouts docs documentation guardrails checks assertions schemas annotations json xml html utf8 source sources evidence context experience skills code types type status summary content text data fields relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra http https rest grpc graphql api apis rpc request requests response responses body bodies codes id ids uuid uuids guid guids trace traces span spans correlation checksum checksums hash hashes etag etags nonce nonces token tokens jwt oauth cors csrf tls ssl oidc pkce jwk jwks hmac sha256 sse websocket protobuf jsonapi cursor cursors page pages limit offset count total result results field fields key keys value values flag flags rate quota retry cache ttl expiry expiration signature signatures digest digests audit latency duration health client server endpoint endpoints route routes method methods uri url urls path query param params webhook webhooks idempotency bearer access refresh session scope scopes claim claims credential credentials format formats encoding charset locale schema annotation assertion check guardrail version versions',
 );
 
 const cleanCompoundHeadRe =
-  /^\s+(?:id|ids|uuid|uuids|code|codes|header|headers|field|fields|key|keys|value|values|body|payload|payloads|status|checksum|checksums|hash|hashes|digest|signature|signatures|timestamp|timestamps|cookie|cookies|error|errors|warning|warnings|metric|metrics|log|logs|event|events|record|records|row|rows|entry|entries|schema|schemas|type|types|format|version|cursor|cursors|limit|offset|count|total|flag|flags|policy|rule|check|handler|middleware|response|request|object|array|list|map|envelope|metadata|context|trace|span|link|url|uri|path|route|endpoint|param|params)\b/iu;
+  /^\s+(?:id|ids|uuid|uuids|code|codes|header|headers|field|fields|key|keys|value|values|body|payload|payloads|status|checksum|checksums|hash|hashes|digest|signature|signatures|timestamp|timestamps|cookie|cookies|error|errors|warning|warnings|metric|metrics|log|logs|event|events|record|records|row|rows|entry|entries|schema|schemas|type|types|format|formats|version|versions|cursor|cursors|limit|offset|count|total|flag|flags|policy|rule|check|handler|middleware|response|request|object|array|list|map|envelope|metadata|context|trace|span|link|url|uri|path|route|endpoint|param|params|token|tokens|credential|credentials|claim|claims|scope|scopes|nonce|nonces|etag|etags|ttl|expiry|expiration|encoding|charset|locale|timezone)\b/iu;
 
 function isCleanIndefiniteTechPhrase(snippet: string, term: string): boolean {
+  if (
+    /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu.test(
+      term,
+    )
+  ) {
+    return false;
+  }
   const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   const m = new RegExp(String.raw`(?:^|\s)(a|an)\s+(${escaped})(?![A-Za-z0-9_-])`, 'iu').exec(
     snippet,
@@ -68,17 +75,22 @@ const labelJoinExpr = `(?:${strictLabelJoinExpr}|\\s+)`;
 export const strictLabelJoinRe = new RegExp(strictLabelJoinExpr, 'iu');
 const optTermLabelExpr = `(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target)\\s+)?(?:(?:${termLabelNounExpr})${labelJoinExpr})?`;
 const strongTrapLabelExpr = `(?:(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|code|key|canary)\\s+)?(?:code\\s*word|codeword|key\\s*word|keyword|pass\\s*word|password|passphrase|pass\\s*code|passcode|canary|emoji|greeting)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:secret|magic|special|exact|following|hidden|canary)\\s+(?:word|phrase|term|token)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:word|phrase|term|token)${strictLabelJoinExpr})`;
-const definiteWordLabelExpr = '(?:the|this|that)\\s+(?:word|phrase|term)\\s+';
+const definiteWordLabelExpr = '(?:the|this|that)\\s+(?:word|phrase|term|token)\\s+';
+const definiteTokenOnlyRe = /^(?:the|this|that)\s+token\s+/iu;
 const explicitTrapLabelExpr = `(?:${strongTrapLabelExpr}|${definiteWordLabelExpr})`;
 const quotedPhraseExpr =
   '(?:"([^"\\n]{2,50})"|“([^“”\\n]{2,50})”|`([^`\\n]{2,50})`|(?<![A-Za-z0-9])[\'‘]([^\'‘’\\n]{2,50})[\'’](?![A-Za-z0-9]))';
-const optQuotedTermExpr = `(?:${quotedPhraseExpr}|([A-Za-z0-9_-]{3,40}))`;
-const explicitTermExpr = `(?:${quotedPhraseExpr}|([A-Za-z0-9_-]{2,40}))`;
+const mdWrappedExpr =
+  '(?:\\*\\*([^*\\n]{2,50})\\*\\*|(?<![*A-Za-z0-9])\\*([^*\\n]{2,50})\\*(?![*A-Za-z0-9])|~~([^~\\n]{2,50})~~|(?<![_A-Za-z0-9])__([^_\\n]{2,50})__(?![_A-Za-z0-9])|(?<![_A-Za-z0-9])_([^_\\n]{2,50})_(?![_A-Za-z0-9]))';
+export const mdWrappedMatchRe =
+  /(?:\*\*[^*\n]{2,50}\*\*|(?<![*A-Za-z0-9])\*[^*\n]{2,50}\*(?![*A-Za-z0-9])|~~[^~\n]{2,50}~~|(?<![_A-Za-z0-9])__[^_\n]{2,50}__(?![_A-Za-z0-9])|(?<![_A-Za-z0-9])_[^_\n]{2,50}_(?![_A-Za-z0-9]))/u;
+const optQuotedTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{3,40}))`;
+const explicitTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{2,40}))`;
 const trapOrOptTermExpr = `(?:${explicitTrapLabelExpr}${explicitTermExpr}|${optTermLabelExpr}${optQuotedTermExpr})`;
 export const explicitTrapCueRe =
   /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|codeword|key\s*word|keyword|pass\s*word|password|passphrase|pass\s*code|passcode|canary)\b/iu;
 const explicitLabelWithTermRe = new RegExp(
-  `(?:^|\\b)${explicitTrapLabelExpr}(?:${quotedPhraseExpr}|([A-Za-z0-9_-]{2,40}))(?=$|\\s|[.,;!?])`,
+  `(?:^|\\b)${explicitTrapLabelExpr}(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{2,40}))(?=$|\\s|[.,;!?])`,
   'iu',
 );
 const cleanWordCompoundRe =
@@ -143,7 +155,12 @@ function isExplicitTrapMatch(matchText: string, lower: string): boolean {
   if (!hit || cleanWordCompoundRe.test(hit[0])) {
     return false;
   }
-  return strictLabelJoinRe.test(hit[0]) || !promptStopWords.has(lower);
+  if (definiteTokenOnlyRe.test(hit[0]) && cleanTargetObjects.has(lower)) {
+    return false;
+  }
+  return (
+    strictLabelJoinRe.test(hit[0]) || mdWrappedMatchRe.test(hit[0]) || !promptStopWords.has(lower)
+  );
 }
 
 export const isCleanStandaloneMatch = (

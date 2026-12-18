@@ -159,6 +159,31 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
       'I prefer public companies.',
       { ...allFields('I prefer public companies.'), targetStages: ['public'] },
     ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms — 6 regions at Beta Cloud.',
+      allFields('Cut tail p99 latency to 28 ms — 6 regions at Beta Cloud.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms, 6 regions at Beta Cloud.',
+      allFields('Cut tail p99 latency to 28 ms, 6 regions at Beta Cloud.'),
+    ],
+    [
+      quarterMsg,
+      'The margin was 12% (US) | last quarter.',
+      allFields('The margin was 12% (US) | last quarter.'),
+    ],
+    [
+      'I used to prefer public companies, but because the benefits do not suit my family, I avoid them.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ],
+    [
+      'I used to prefer public companies, but because the benefits do not meet my expectations, I avoid them.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ],
   ];
 
   const allowAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
@@ -196,6 +221,16 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
       'I prefer public companies. Because external recruiters keep spamming me, I avoid them.',
       'I prefer public companies.',
       { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      quarterMsg,
+      'The margin was -12% (US) during the last quarter.',
+      allFields('The margin was -12% (US) during the last quarter.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 46 ms — 6 regions at Beta Cloud.',
+      allFields('Cut tail p99 latency to 46 ms — 6 regions at Beta Cloud.'),
     ],
   ];
 

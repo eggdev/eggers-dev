@@ -93,7 +93,7 @@ const isFrontedScopeClause = (
   nextNonEmpty !== undefined &&
   /^[,:]$/u.test(nextNonEmpty.sep);
 
-const trailSepRe = /^[)\]]*(?:,|–|—|-|--|:|\/)$|^[)\]]+$/u;
+const trailSepRe = /^[)\]]*(?:[,–—:/|]|-{1,2})$|^[)\]]+$/u;
 const contNumLeadRe =
   /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
 
@@ -208,17 +208,14 @@ export function isMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    !/^[,([–—:/-]+$/u.test(part.sep) ||
+    !/^[,([–—:/|-]+$/u.test(part.sep) ||
     metricActionVerbRe.test(part.clause) ||
     finiteClauseVerbRe.test(part.clause)
   ) {
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
-  const slashOrColonSep = /^[)\]]*[:/]$/u.test(part.sep);
-  const hasLead =
-    frontedPrepClauseRe.test(part.clause) ||
-    ((parenSep || slashOrColonSep) && contNumLeadRe.test(part.clause));
+  const hasLead = frontedPrepClauseRe.test(part.clause) || contNumLeadRe.test(part.clause);
   return (
     hasLead &&
     !hasQualOrUnitConflict(
