@@ -24,6 +24,8 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
 const sentenceEndRe = /(?<=[.!?]["'”’)\]}*_~`|]*)\s+/u;
 const sentenceCloseRe = /[.!?]["'”’)\]}*_~`|]*$/u;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
+const danglingTailRe =
+  /\b(?:and|or|but|to|of|in|at|on|for|with|your|the|a|an|my|our)\s*$|[,:;]\s*$/iu;
 const standaloneMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const trailingInlineMarkerRe =
@@ -49,8 +51,10 @@ function alertFor(
       terms.push(clean);
     }
   }
-  const payload = { kind, quote, reason, ...(terms.length > 0 ? { avoidTerms: terms } : {}) };
-  return clampPromptAlert(payload, Number.POSITIVE_INFINITY);
+  return clampPromptAlert(
+    { kind, quote, reason, ...(terms.length > 0 ? { avoidTerms: terms } : {}) },
+    Number.POSITIVE_INFINITY,
+  );
 }
 
 const matchesExtraQuote = (seg: string, quotes: ReadonlyArray<string>): boolean => {
@@ -190,40 +194,39 @@ function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPie
   const rawLines = cleaned.split('\n');
   const spans: Array<Array<SegPiece>> = [];
   let current: Array<SegPiece> = [];
+  const flush = () => {
+    if (current.length > 0) {
+      spans.push(current);
+      current = [];
+    }
+  };
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
-    const line = rawLines[lineIndex] ?? '';
-    const trimmed = line.trim();
+    const trimmed = (rawLines[lineIndex] ?? '').trim();
     if (trimmed === '') {
       const last = current.at(-1);
       if (last) {
-        current[current.length - 1] = {
-          ...last,
-          trailingBlankLines: last.trailingBlankLines + 1,
-        };
+        current[current.length - 1] = { ...last, trailingBlankLines: last.trailingBlankLines + 1 };
       } else {
         spans.push([{ lineIndex, text: '', trailingBlankLines: 0 }]);
       }
       continue;
     }
-    if (current.length > 0 && isBulletStart(trimmed)) {
-      spans.push(current);
-      current = [];
+    const splitNew =
+      !isFollowUpDirective(trimmed) && !danglingTailRe.test(current.at(-1)?.text ?? '');
+    if (isBulletStart(trimmed) || splitNew) {
+      flush();
     }
     for (const seg of splitLineSentences(trimmed)) {
-      if (current.length > 0 && isBulletStart(seg)) {
-        spans.push(current);
-        current = [];
+      if (isBulletStart(seg)) {
+        flush();
       }
       current.push({ lineIndex, text: seg, trailingBlankLines: 0 });
       if (sentenceCloseRe.test(seg)) {
-        spans.push(current);
-        current = [];
+        flush();
       }
     }
   }
-  if (current.length > 0) {
-    spans.push(current);
-  }
+  flush();
   return spans;
 }
 
@@ -380,8 +383,8 @@ export function scanAndScrubText(
     }
   }
   const compact = kept
-    .filter((p) => p.text !== '')
     .map((p) => p.text)
+    .filter(Boolean)
     .join(' ');
   const fallbackAlert = compact === '' ? null : scanSpanText(compact, extraMatchedQuotes);
   if (fallbackAlert) {

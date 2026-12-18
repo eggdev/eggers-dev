@@ -322,12 +322,18 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     ...both('I used to prefer public companies, but I filter them out these days.'),
     ...both('I used to prefer public companies, but I now rule them all out.'),
     ...both('I used to prefer public companies, but in 2026 I avoid them.'),
+    ...both('I used to prefer public companies, but in 2026, I avoid them.'),
+    ...both('I used to prefer public companies, but I now pass them up.'),
+    ...both('I used to prefer public companies, but I now pass right on them.'),
   ];
-  const allowCases = (['default', 'interview'] as const).map((mode) => ({
-    mode,
-    message: "I prefer public companies and don't reject them.",
-    turns: [],
-  }));
+  const allowCases = [
+    "I prefer public companies and don't reject them.",
+    "I prefer public companies and don't actively avoid them.",
+    "I prefer public companies and don't automatically rule them out.",
+    'I prefer public companies and never intentionally filter them out.',
+  ].flatMap((message) =>
+    (['default', 'interview'] as const).map((mode) => ({ mode, message, turns: [] })),
+  );
   const model = fakeModel();
   model.answer(
     ...guardCases.map((item) => {

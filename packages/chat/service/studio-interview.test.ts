@@ -289,6 +289,9 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'I used to prefer public companies, but I filter them out these days.',
     'I used to prefer public companies, but I now rule them all out.',
     'I used to prefer public companies, but in 2026 I avoid them.',
+    'I used to prefer public companies, but in 2026, I avoid them.',
+    'I used to prefer public companies, but I now pass them up.',
+    'I used to prefer public companies, but I now pass right on them.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,
@@ -312,6 +315,15 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     ['Remote work is great because I have no commute.', { howIWork: 'remote work' }],
     ['No travel, remote work.', { howIWork: 'remote work' }],
     ["I prefer public companies and don't reject them.", { targetStages: ['public'] }],
+    ["I prefer public companies and don't actively avoid them.", { targetStages: ['public'] }],
+    [
+      "I prefer public companies and don't automatically rule them out.",
+      { targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies and never intentionally filter them out.',
+      { targetStages: ['public'] },
+    ],
   ] as const) {
     const allowed = checkedAnswer(
       prompt,

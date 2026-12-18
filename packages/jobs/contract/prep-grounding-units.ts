@@ -230,14 +230,27 @@ type ParsedClause = {
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 
 const frontedSepRe = /^[,:([]+$/u;
+const frontedCloseSepRe = /^[,:()[\]]+$/u;
+const intraClauseAdvSepRe =
+  /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
+const isInitialParen = (sep: string, prev: ParsedClause | undefined) =>
+  /[([]/u.test(sep) && (prev?.clause.trim() ?? '') === '';
 
-function nextClauseStems(parsed: ReadonlyArray<ParsedClause>, start: number): ReadonlySet<string> {
+function nextClauseStems(
+  parsed: ReadonlyArray<ParsedClause>,
+  start: number,
+  allowCloseParen = false,
+): ReadonlySet<string> {
+  let entered = false;
   for (const part of parsed.slice(start)) {
-    if (!frontedSepRe.test(part.sep)) {
+    const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : frontedSepRe;
+    const validSep = sepRe.test(part.sep) || (entered && intraClauseAdvSepRe.test(part.sep));
+    if (!validSep) {
       return new Set();
     }
+    entered = true;
     if (part.stems.size > 0 || hasClauseAnchor(part.clause)) {
       return part.stems;
     }
@@ -250,28 +263,19 @@ function resolveInheritedSubjects(
   subj: ReadonlySet<string>,
   occs: ReadonlyArray<NumberOccurrence>,
   idx: number,
-  parsed: ReadonlyArray<ParsedClause>,
-  nextIdx: number,
+  next: ReadonlySet<string>,
   prev: ReadonlySet<string>,
   preferPrev: boolean,
 ): ReadonlySet<string> {
   const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
-  const order = preferPrev
-    ? [carry, subj, intra, prev]
-    : [intra, nextClauseStems(parsed, nextIdx), carry, subj, prev];
+  const order = preferPrev ? [carry, subj, intra, prev] : [intra, next, carry, subj, prev];
   return order.find((s) => s && s.size > 0) ?? prev;
 }
-
-type SentResult = {
-  readonly occs: ReadonlyArray<NumberOccurrence>;
-  readonly trailingStems: ReadonlySet<string>;
-  readonly lastSubjects: ReadonlySet<string>;
-};
 
 function sentenceNumberOccurrencesOf(
   sentence: string,
   prevSentenceSubjects: ReadonlySet<string>,
-): SentResult {
+): { readonly occs: ReadonlyArray<NumberOccurrence>; readonly nextPrev: ReadonlySet<string> } {
   const rawParts = sentence.split(numberClauseSplitRe);
   const parsed: Array<ParsedClause> = rawParts
     .filter((_, idx) => idx % 2 === 0)
@@ -298,7 +302,12 @@ function sentenceNumberOccurrencesOf(
       carry.size > 0 &&
       bareCoordSepRe.test(part.sep) &&
       !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
-    const preferPrev = hasClauseAnchor(part.clause) || /[([]/u.test(part.sep);
+    const isOpenParen = /[([]/u.test(part.sep);
+    const isClauseInitialParen = isInitialParen(part.sep, parsed[i - 1]);
+    const preferPrev = hasClauseAnchor(part.clause) || (isOpenParen && !isClauseInitialParen);
+    const nextStems = preferPrev
+      ? new Set<string>()
+      : nextClauseStems(parsed, i + 1, isClauseInitialParen);
     for (const [occIdx, occ] of part.occs.entries()) {
       let resolved = occ.subjectStems;
       if (resolved.size > 0 && occIdx === 0 && joinCarry) {
@@ -309,8 +318,7 @@ function sentenceNumberOccurrencesOf(
           sentenceSubjects,
           part.occs,
           occIdx,
-          parsed,
-          i + 1,
+          nextStems,
           prevSentenceSubjects,
           preferPrev,
         );
@@ -322,14 +330,8 @@ function sentenceNumberOccurrencesOf(
     }
     carry = new Set();
   }
-  return { occs: out, trailingStems: carry, lastSubjects: sentenceSubjects };
-}
-
-function nextPrevSubjects(result: SentResult, prev: ReadonlySet<string>): ReadonlySet<string> {
-  if (result.trailingStems.size > 0) {
-    return result.trailingStems;
-  }
-  return result.lastSubjects.size > 0 ? result.lastSubjects : prev;
+  const trailing = carry.size > 0 ? carry : sentenceSubjects;
+  return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
 
 function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
@@ -338,7 +340,7 @@ function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
   for (const sentence of text.split(sentenceSplitRe)) {
     const result = sentenceNumberOccurrencesOf(sentence, prevSentenceSubjects);
     out.push(...result.occs);
-    prevSentenceSubjects = nextPrevSubjects(result, prevSentenceSubjects);
+    prevSentenceSubjects = result.nextPrev;
   }
   return out;
 }

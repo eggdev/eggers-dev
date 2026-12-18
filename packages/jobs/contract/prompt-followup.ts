@@ -20,15 +20,17 @@ const followUpSubmitBoilerplateRe =
 const followUpImperativeCueRe =
   /\b(?:please|kindly|remember\s+to|make\s+sure|ensure|do\s+not\s+forget|don['’]t\s+forget|ps\s*:)\b/iu;
 
-const bareFollowUpPrefixRe = /^(?:please|kindly|then|also|next|now|always|ps\s*:)\s+/iu;
+const bareFollowUpPrefixRe =
+  /^(?:please|kindly|then|also|next|now|always|still|just|only|simply|even|ps\s*:)\s+/iu;
 
 const cleanSubjectPrefixRe =
-  /^(?:(?:you|candidates?|engineers?)\s+(?:will|must|should|can|may|have\s+to|need\s+to)\s+|you(?:['’]ll|['’]ve|['’]re|['’]d|\s+have)\s+|we\s+(?:need\s+you\s+to|want\s+you\s+to)\s+)/iu;
+  /^(?:(?:you|candidates?|engineers?)\s+(?:will|would|must|should|shall|can|could|may|might|have\s+to|need\s+to|ought\s+to|going\s+to)\s+|you(?:['’]ll|['’]ve|['’]re|['’]d|\s+(?:have|are|do))\s+|we\s+(?:need|want|ask|expect)\s+you\s+to\s+)/iu;
 
 const bareModalPrefixRe =
-  /^(?:will|must|should|can|may|might|have\s+to|need\s+to|ought\s+to|going\s+to|be\s+sure\s+to|make\s+sure\s+to|remember\s+to|try\s+to|never\s+forget\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to)\s+/iu;
+  /^(?:will|would|must|should|shall|can|could|may|might|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|be\s+sure\s+to|make\s+sure\s+to|remember\s+to|try\s+to|never\s+forget\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to)\s+/iu;
 
-const clauseSplitRe = /(?:,|;|--|\b(?:and|then|also|plus|instead|while|whilst)\b)\s+/giu;
+const clauseSplitRe =
+  /(?:,|;|--|\b(?:and|or|but|yet|so|then|also|plus|instead|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+/giu;
 
 const optionalAdverbRe = /^[a-z]{3,}ly\s+/iu;
 
