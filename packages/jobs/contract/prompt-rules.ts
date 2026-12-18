@@ -98,7 +98,16 @@ export function extractAvoidTerms(
 ): ReadonlyArray<string> {
   const out: Array<string> = [];
   const seen = new Set<string>();
-  const keep = (raw: string) => pushUniqueTerm(out, seen, raw, maxTerms, true);
+  const keep = (raw: string) => {
+    const clean = raw
+      .trim()
+      .replaceAll(/^[*_~]{1,6}|[*_~]{1,6}$/gu, '')
+      .trim();
+    if (clean.length >= 2 && clean !== raw.trim()) {
+      pushUniqueTerm(out, seen, clean, maxTerms, true);
+    }
+    pushUniqueTerm(out, seen, raw, maxTerms, true);
+  };
   const allowStopTrap = explicitTrapCueRe.test(passage) || matchesStandaloneCanary(passage);
   for (const match of passage.matchAll(quotedTermRe)) {
     const quoted = (match.slice(1, 7).find(Boolean) ?? '').trim();

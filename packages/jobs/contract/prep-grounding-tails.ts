@@ -10,6 +10,8 @@ export const metricActionVerbRe =
   /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|shrink(?:s|ing)?|shrank|shrunk|minim(?:ize|ized|es|ing)|eliminat(?:e|ed|es|ing)|slash(?:ed|es|ing)?|halv(?:e|ed|es|ing)|fell|fall(?:s|en|ing)?|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|grow(?:s|n|ing)?|grew|boost(?:ed|s|ing)?|expand(?:ed|s|ing)?|maxim(?:ize|ized|es|ing)|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|optim(?:ize|ized|es|ing)|scal(?:e|ed|es|ing)|handl(?:e|ed|es|ing)|process(?:ed|es|ing)?|ran|run(?:s|ning)?|serv(?:e|ed|es|ing)|reach(?:ed|es|ing)?|deliv(?:er|ered|ering)|maintain(?:ed|s|ing)?|manag(?:e|ed|s|ing)|led|drove|driv(?:e|en|es|ing)|creat(?:e|ed|es|ing)|add(?:ed|s|ing)?|remov(?:e|ed|es|ing)|fix(?:ed|es|ing)?|mov(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?|kept|keep(?:s|ing)?|caus(?:e|ed|es|ing)|prevent(?:ed|s|ing)?|avoid(?:ed|s|ing)?)\b/iu;
 
 const frontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
+const contPrepLeadRe =
+  /^\s*(?:in|for|at|during|across|within|on|from|under|over|with|via|using|through|throughout|spanning|covering|supporting|including|totaling|totalling|among|between|per|by)\b/iu;
 const finiteClauseVerbRe =
   /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
 
@@ -108,7 +110,7 @@ function trailingModifierStems(
   const parenSep = /[([]/u.test(part.sep);
   const commaOrDashSep =
     trailSepRe.test(part.sep) &&
-    (frontedPrepClauseRe.test(part.clause) ||
+    (contPrepLeadRe.test(part.clause) ||
       qualOnly ||
       (part.stems.size > 0 && part.stems.size <= 4 && !finiteClauseVerbRe.test(part.clause))) &&
     !feedsNextMetric;
@@ -215,7 +217,7 @@ export function isMetricContinuation(
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
-  const hasLead = frontedPrepClauseRe.test(part.clause) || contNumLeadRe.test(part.clause);
+  const hasLead = contPrepLeadRe.test(part.clause) || contNumLeadRe.test(part.clause);
   return (
     hasLead &&
     !hasQualOrUnitConflict(

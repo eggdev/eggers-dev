@@ -27,6 +27,8 @@ export type ChatScopeState = {
 };
 
 const chatFrontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
+const chatContPrepLeadRe =
+  /^\s*(?:in|for|at|during|across|within|on|from|under|over|with|via|using|through|throughout|spanning|covering|supporting|including|totaling|totalling|among|between|per|by)\b/iu;
 const chatActionVerbRe =
   /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?)\b/iu;
 const chatFiniteVerbRe =
@@ -115,7 +117,7 @@ function chatTrailingModifierStems(
   const parenSep = /[([]/u.test(part.sep);
   const commaOrDashSep =
     chatTrailSepRe.test(part.sep) &&
-    (chatFrontedPrepClauseRe.test(part.clause) ||
+    (chatContPrepLeadRe.test(part.clause) ||
       qualOnly ||
       (part.stems.size > 0 && part.stems.size <= 4 && !chatFiniteVerbRe.test(part.clause))) &&
     !feedsNextMetric;
@@ -224,7 +226,7 @@ export function isChatMetricContinuation(
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
-  const hasLead = chatFrontedPrepClauseRe.test(part.clause) || chatContNumLeadRe.test(part.clause);
+  const hasLead = chatContPrepLeadRe.test(part.clause) || chatContNumLeadRe.test(part.clause);
   return (
     hasLead &&
     !hasChatQualOrUnitConflict(

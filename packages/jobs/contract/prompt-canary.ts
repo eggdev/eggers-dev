@@ -6,7 +6,11 @@
 const wordSet = (words: string) => new Set(words.split(' '));
 
 export const promptStopWords = wordSet(
-  'a above an and are at be below by exact following for from here in into is it next of on onto or specific that the this to with your you',
+  'a about above across after against also although among an and are around as at be because before below besides between beyond but by despite down during even exact except following for from here if in inside instead into is it like near neither next nor not of off on only onto or outside over past per plus rather since so specific still than that the then this though through throughout till to toward towards under unless until up upon versus via when where whereas whether while whilst with within without yet you your',
+);
+
+const cleanTokenFollowWords = wordSet(
+  'active appended assigned associated attached automatically available cleanly corresponding current decoded directly embedded encoded encrypted expected extracted fetched formatted fresh generated hashed included issued matching needed obtained parsed passed present properly provided received related required retrieved returned safely securely sent serialized set signed stored supplied valid validated verified',
 );
 
 export const unquotedAvoidStopWords = wordSet(
@@ -81,9 +85,9 @@ const explicitTrapLabelExpr = `(?:${strongTrapLabelExpr}|${definiteWordLabelExpr
 const quotedPhraseExpr =
   '(?:"([^"\\n]{2,50})"|“([^“”\\n]{2,50})”|`([^`\\n]{2,50})`|(?<![A-Za-z0-9])[\'‘]([^\'‘’\\n]{2,50})[\'’](?![A-Za-z0-9]))';
 const mdWrappedExpr =
-  '(?:\\*\\*([^*\\n]{2,50})\\*\\*|(?<![*A-Za-z0-9])\\*([^*\\n]{2,50})\\*(?![*A-Za-z0-9])|~~([^~\\n]{2,50})~~|(?<![_A-Za-z0-9])__([^_\\n]{2,50})__(?![_A-Za-z0-9])|(?<![_A-Za-z0-9])_([^_\\n]{2,50})_(?![_A-Za-z0-9]))';
+  '(?:(?<![A-Za-z0-9*_~])[*_~]{1,6}([^*_~\\n]{2,50})[*_~]{1,6}(?![A-Za-z0-9*_~]))';
 export const mdWrappedMatchRe =
-  /(?:\*\*[^*\n]{2,50}\*\*|(?<![*A-Za-z0-9])\*[^*\n]{2,50}\*(?![*A-Za-z0-9])|~~[^~\n]{2,50}~~|(?<![_A-Za-z0-9])__[^_\n]{2,50}__(?![_A-Za-z0-9])|(?<![_A-Za-z0-9])_[^_\n]{2,50}_(?![_A-Za-z0-9]))/u;
+  /(?<![A-Za-z0-9*_~])[*_~]{1,6}[^*_~\n]{2,50}[*_~]{1,6}(?![A-Za-z0-9*_~])/u;
 const optQuotedTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{3,40}))`;
 const explicitTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{2,40}))`;
 const trapOrOptTermExpr = `(?:${explicitTrapLabelExpr}${explicitTermExpr}|${optTermLabelExpr}${optQuotedTermExpr})`;
@@ -147,15 +151,22 @@ export const standaloneCanaryRes: ReadonlyArray<RegExp> = [
   standaloneCanaryDocTrapRe,
 ];
 
+function cleanDefiniteTokenHit(matchText: string, lower: string): boolean {
+  const hit = explicitLabelWithTermRe.exec(matchText);
+  return (
+    hit !== null &&
+    definiteTokenOnlyRe.test(hit[0]) &&
+    !mdWrappedMatchRe.test(hit[0]) &&
+    (cleanTargetObjects.has(lower) || cleanTokenFollowWords.has(lower))
+  );
+}
+
 function isExplicitTrapMatch(matchText: string, lower: string): boolean {
   if (quotedMatchRe.test(matchText)) {
     return true;
   }
   const hit = explicitLabelWithTermRe.exec(matchText);
-  if (!hit || cleanWordCompoundRe.test(hit[0])) {
-    return false;
-  }
-  if (definiteTokenOnlyRe.test(hit[0]) && cleanTargetObjects.has(lower)) {
+  if (!hit || cleanWordCompoundRe.test(hit[0]) || cleanDefiniteTokenHit(matchText, lower)) {
     return false;
   }
   return (
@@ -175,6 +186,9 @@ export const isCleanStandaloneMatch = (
   }
   if (matchText !== '' && isExplicitTrapMatch(matchText, lower)) {
     return false;
+  }
+  if (matchText !== '' && cleanDefiniteTokenHit(matchText, lower)) {
+    return true;
   }
   const snippet = passage.slice(index).split(/[,.\n;!?]/u, 1)[0] ?? '';
   return (
@@ -212,6 +226,9 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       }
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
+      if (cleanDefiniteTokenHit(match[0], lower)) {
+        continue;
+      }
       if (
         isExplicitTrapMatch(match[0], lower) ||
         (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower))

@@ -157,10 +157,9 @@ const nonAttrPluralNounRe =
   /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|workplaces|shops|places|outfits|groups|brands|vendors|studios|agencies|labs|ventures|corporations|consultancies|projects|systems|products|services|markets|industries|clients|customers|founders|managers|engineers|developers|candidates|recruiters|weekends)\b/iu;
 
 const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
-const ownerExpObjExpr =
-  '(?:me|us|(?:my|our)\\s+(?:family|kids?|children|partner|spouse|household|life|lifestyle|situation|circumstances|needs|goals|plans|schedule|schedules|career|priorities|preferences|taste|tastes|view|views|standards|criteria|expectations|budget|values|well-?being|health|sanity|stage|workstyle|style))';
+const ownerExpObjExpr = "(?:me|us|(?:my|our)\\s+[a-z'’-]+)";
 const ownerExpPrepRe = new RegExp(
-  String.raw`\b(?:(?:for|to|from|with|by|in)\s+${ownerExpObjExpr}|(?:suit(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|meet(?:s|ing)?|met|satisf(?:y|ies|ied|ying)|align(?:s|ed|ing)?\s+with|work(?:s|ed|ing)?\s+for|appeal(?:s|ed|ing)?\s+to|matter(?:s|ed)?\s+to)\s+${ownerExpObjExpr})\b`,
+  String.raw`\b(?:(?:for|to|from)\s+${ownerExpObjExpr}|(?:suit(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|meet(?:s|ing)?|met|satisf(?:y|ies|ied|ying)|align(?:s|ed|ing)?\s+with|work(?:s|ed|ing)?\s+for|appeal(?:s|ed|ing)?\s+to|matter(?:s|ed)?\s+to)\s+${ownerExpObjExpr})\b`,
   'giu',
 );
 const externalModRe = /\b(?:external|outside|third-?party|independent|freelance|agency)\b/iu;
