@@ -267,13 +267,16 @@ const reversalSignalRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|anymore|no\s+longer|prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|interest(?:s|ed|ing)?|care(?:s|d)?|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|target(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|suit(?:s|ed|ing)?|appeal(?:s|ed|ing)?|for\s+(?:me|us)|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|do|did|does)\b/iu;
 
 const topicSwitchIntroRe =
-  /^(?:as\s+for|regarding|concerning|with\s+(?:regard|respect)\s+to|when\s+it\s+comes\s+to|speaking\s+of|about)\b/iu;
+  /^(?:as\s+(?:for|to)|regarding|concerning|(?:with|in)\s+(?:regards?|respect|reference)\s+to|in\s+terms\s+of|on\s+(?:the\s+)?(?:subject|topic|matter|question|issue|front)\s+of|when\s+it\s+comes\s+to|speaking\s+of|talking\s+(?:of|about)|turning\s+to|moving\s+on\s+to|about)\b/iu;
+
+const frameTopicRe =
+  /\b(?:remote|hybrid|on-?site|in-?office|early[-\s]?stage|growth[-\s]?stage|mid[-\s]?stage|late[-\s]?stage|pre[-\s]?seed|seed|series\s+[a-f]|startups?|public(?:ly)?\s+(?:traded|listed|compan(?:y|ies)|markets?|enterprises?)|established\s+(?:compan(?:y|ies)|enterprises?|orgs?)|big\s+tech|post[-\s]?ipo|enterprises?|agenc(?:y|ies)|consulting|consultanc(?:y|ies)|freelanc(?:e|ing)|contract(?:ing|or)?|staffing|recruiting|management|weekends?|travel|commut(?:e|ing)|crunch|burnout|on-?call)\b/iu;
 
 const frameLeadRe =
   /^(?:at|in|on|for|by|as|from|since|until|till|during|after|before|over|under|to|into|through|throughout|within|beyond|despite|across|between|around|near|past|per|upon|toward|towards|among|along|following|because\s+of|regardless\s+of|irrespective\s+of|out\s+of|up\s+to|as\s+of|as\s+far\s+as|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|tonight|tomorrow|yesterday|lately|recently|currently|nowadays|presently|effective|henceforth|hereafter|otherwise|instead|meanwhile|long[-\s]?term|short[-\s]?term|near[-\s]?term|day[-\s]?to[-\s]?day|going[-\s]?forward|given|based|compared|considered|provided|granted|starting|beginning|commencing|moving|going|looking|heading|stepping|shifting|turning|pivoting|speaking|talking|putting|stating|being|having|considering|assuming|judging|taking|keeping|seeing|knowing|realizing|reflecting|thinking|weighing|counting|barring|pending|facing|entering|leaving|coming|returning|continuing|proceeding)\b|^(?!early\b|family\b)[a-z]{3,}ly\b/iu;
 
 const subordFrameRe =
-  /^(?:(?:if|when|whenever|as|once|now\s+that)\s+(?:i|we|it|things|you)\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
+  /^(?:(?:if|when|whenever|as|once|now\s+that|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|my|our|it|things|times|life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking)\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
 
 const intransitiveNotInterestedRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
@@ -285,6 +288,7 @@ function isFrameClause(seg: string): boolean {
     words.length === 0 ||
     words.length > 12 ||
     topicSwitchIntroRe.test(trimmed) ||
+    frameTopicRe.test(trimmed) ||
     positivePrefVerbRe.test(trimmed) ||
     negationCueRe.test(trimmed)
   ) {

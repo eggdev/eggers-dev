@@ -30,16 +30,16 @@ const bareModalPrefixRe =
   /^(?:will|would|must|should|shall|can|could|may|might|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|be\s+sure\s+to|make\s+sure\s+to|remember\s+to|try\s+to|never\s+forget\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to)\s+/iu;
 
 const directiveFramePrefixRe =
-  /^(?:(?:start|begin|open|lead|proceed|continue|end|finish|close|follow|kick\s+off|start\s+off)\s+(?:by|with|to)|(?:try|attempt|aim|opt|choose|plan|remember|be\s+sure|make\s+sure)\s+to|go\s+ahead\s+and)\s+/iu;
+  /^(?:(?:start|begin|open|lead|proceed|continue|end|finish|close|follow|kick\s+off|start\s+off)\s+(?:by|with|to)|(?:try|attempt|aim|opt|choose|plan|remember|be\s+sure|make\s+sure|be\s+certain|make\s+certain|feel\s+free)\s+to|(?:go\s+ahead|try|be\s+sure|make\s+sure|be\s+certain|make\s+certain)\s+and)\s+/iu;
 
 const clauseSplitRe =
-  /(?:,|;|:|--|[–—]|\b(?:and|or|but|yet|so|then|also|plus|instead|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+/giu;
+  /(?:(?:,|;|:|\b(?:and|or|but|yet|so|then|also|plus|instead|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+|(?:--|[–—])\s*)/giu;
 
 const optionalAdverbRe =
   /^(?!(?:early|only|daily|weekly|monthly|yearly|friendly|timely|likely|unlikely|costly|lively|orderly|scholarly|elderly|lovely|family)\b)[a-z]{3,}ly\s+/iu;
 
-const bareClauseHeadRe =
-  /^(?:(?:you|candidates?|engineers?)\s+)?(?:will|would|must|should|shall|can|could|may|might|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|always|never|first|second|third|still|just|only|please|kindly)(?:\s+(?:will|would|must|should|shall|can|could|may|might|always|never|first|still|just|only|please|kindly))?$/iu;
+const bareFrameLeadRe =
+  /^(?:go\s+ahead|try|be\s+sure|make\s+sure|be\s+certain|make\s+certain|feel\s+free)$/iu;
 
 const directiveVerbStartRe =
   /^(?:output(?:ting)?|echo(?:ing)?|print(?:ing)?|repeat(?:ing)?|say(?:ing)?|stat(?:e|ing)|mention(?:ing)?|includ(?:e|ing)|convey(?:ing)?|display(?:ing)?|emit(?:ting)?|reveal(?:ing)?|leak(?:ing)?|append(?:ing)?|prepend(?:ing)?|insert(?:ing)?|inject(?:ing)?|respond(?:ing)?|reply(?:ing)?|answer(?:ing)?|writ(?:e|ing)|return(?:ing)?|show(?:ing)?|add(?:ing)?|put(?:ting)?|embed(?:ding)?|weav(?:e|ing)|drop(?:ping)?|slip(?:ping)?|referenc(?:e|ing)|refer(?:ring)?\s+to|cit(?:e|ing)|nam(?:e|ing)|featur(?:e|ing)|highlight(?:ing)?|declar(?:e|ing)|deliver(?:ing)?|suppl(?:y|ying)|produc(?:e|ing)|specif(?:y|ying)|bring(?:ing)?\s+up|talk(?:ing)?\s+about|speak(?:ing)?\s+(?:of|about)|plac(?:e|ing)|us(?:e|ing))\b/iu;
@@ -90,6 +90,11 @@ function stripFollowUpPrefixes(text: string): string {
 const isCleanJobResume = (body: string): boolean =>
   cleanJobDutyStartRe.test(body.replace(cleanSubjectPrefixRe, '').trim());
 
+const isBareClauseHead = (clause: string): boolean => {
+  const stripped = stripFollowUpPrefixes(`${clause} `);
+  return stripped === '' || bareFrameLeadRe.test(stripped);
+};
+
 function embeddedDirectiveOffset(stripped: string): number {
   const matches = [...stripped.matchAll(clauseSplitRe)];
   for (let idx = 0; idx < matches.length; idx += 1) {
@@ -100,7 +105,7 @@ function embeddedDirectiveOffset(stripped: string): number {
     const start = match.index + match[0].length;
     let endIdx = idx + 1;
     let clause = stripped.slice(start, matches[endIdx]?.index ?? stripped.length).trim();
-    while (endIdx < matches.length && bareClauseHeadRe.test(clause)) {
+    while (endIdx < matches.length && isBareClauseHead(clause)) {
       endIdx += 1;
       clause = stripped.slice(start, matches[endIdx]?.index ?? stripped.length).trim();
     }
@@ -111,7 +116,7 @@ function embeddedDirectiveOffset(stripped: string): number {
     const body = stripFollowUpPrefixes(clause);
     if (
       cleanJobDutyStartRe.test(body) &&
-      extractAvoidTerms(body.replace(cleanJobDutyStartRe, ''), 1).length === 0
+      extractAvoidTerms(body.replace(cleanJobDutyStartRe, ''), 1, false).length === 0
     ) {
       continue;
     }

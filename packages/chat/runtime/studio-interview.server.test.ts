@@ -304,6 +304,7 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     'I used to prefer public companies, but starting today, I avoid them.',
     'I used to prefer public companies, but since my last role, I avoid them.',
     'I used to prefer public companies, but at this point in time I am not interested anymore.',
+    'I used to prefer public companies, but now that my priorities have changed, I avoid them.',
   ];
   const guardCases: ReadonlyArray<GuardCase> = [
     ...both('Actually remote work is not what I prefer.', [
@@ -330,6 +331,7 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     "I prefer public companies and don't automatically rule them out.",
     'I prefer public companies and never intentionally filter them out.',
     'I prefer public companies. Hybrid work, I avoid it.',
+    'I prefer public companies. On the subject of hybrid work, I avoid it.',
   ].flatMap((message) =>
     (['default', 'interview'] as const).map((mode) => ({ mode, message, turns: [] })),
   );

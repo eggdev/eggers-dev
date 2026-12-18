@@ -79,28 +79,19 @@ function stem(word: string): string {
 
 /** Normalized topic stems of `text`, dropping short function words and keeping digits. */
 export function topicStemsOf(text: string): ReadonlyArray<string> {
-  const out: Array<string> = [];
-  const seen = new Set<string>();
-  for (const match of text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
-    const token = match[0];
-    const hasDigit = /\d/u.test(token);
-    if (!hasDigit && (token.length < 3 || functionWords.has(token))) {
-      continue;
-    }
-    const stemmed = hasDigit ? token : stem(token);
-    if (!seen.has(stemmed)) {
-      seen.add(stemmed);
-      out.push(stemmed);
+  const stems: Array<string> = [];
+  for (const [token] of text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
+    if (/\d/u.test(token)) {
+      stems.push(token);
+    } else if (token.length >= 3 && !functionWords.has(token)) {
+      stems.push(stem(token));
     }
   }
-  return out;
+  return [...new Set(stems)];
 }
 
 /** Counts shared and total topic stems between `candidate` and `sources`. */
-export function sharedStemStats(
-  candidate: string,
-  sources: ReadonlyArray<string>,
-): { readonly shared: number; readonly total: number; readonly sourceCount: number } {
+export function sharedStemStats(candidate: string, sources: ReadonlyArray<string>) {
   const candidateStems = topicStemsOf(candidate);
   const sourceSet = new Set(sources.flatMap(topicStemsOf));
   const shared = candidateStems.filter((token) => sourceSet.has(token)).length;
@@ -123,26 +114,30 @@ const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 const numberClauseSplitRe =
-  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
+  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&+|]\s+|\s+\/\s+|(?:^|(?<=\s))-(?!\d)\s*|\s*-(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
 
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
   ...wordSet(
-    'down up more less least most under below over above within now just only even still already later further cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got getting gett mad mak took tak hit hitting hitt stop stopping stopp',
+    'down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got getting gett mad mak took tak hit hitting hitt stop stopping stopp',
   ),
 ]);
+
+const nonAdverbLyStems = wordSet(
+  'anomaly assembly daily family hourly monopoly monthly quarterly rally reply supply weekly yearly',
+);
+const isModifierAdverbStem = (tok: string) =>
+  tok.length >= 5 && tok.endsWith('ly') && !nonAdverbLyStems.has(tok);
 
 const rightTailVerbs = wordSet(
   'cutting reducing lowering dropping decreasing shrinking minimizing eliminating slashing halving increasing raising growing boosting expanding maximizing doubling tripling achieving saving improving optimizing delivering maintaining causing preventing avoiding removing fixing',
 );
 
+const isSubjectStem = (tok: string) =>
+  !/^\d+(?:\.\d+)?$/u.test(tok) && !unitSubjectExclusions.has(tok) && !isModifierAdverbStem(tok);
 const clauseSubjectStemsOf = (clauseText: string): ReadonlySet<string> =>
-  new Set(
-    topicStemsOf(clauseText).filter(
-      (tok) => !/^\d+(?:\.\d+)?$/u.test(tok) && !unitSubjectExclusions.has(tok),
-    ),
-  );
+  new Set(topicStemsOf(clauseText).filter(isSubjectStem));
 
 function collectTailUnits(
   tail: string,
@@ -236,43 +231,52 @@ const intraClauseAdvSepRe =
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
 
-function delimModeFor(part: ParsedClause, prev?: ParsedClause, next?: ParsedClause) {
-  const isDelim = /[([–—-]/u.test(part.sep);
-  const isInitial =
-    isDelim &&
-    (!prev || (prev.stems.size === 0 && prev.occs.length === 0 && !hasClauseAnchor(prev.clause)));
-  const isDashBeforeFronted =
-    /[–—-]/u.test(part.sep) &&
-    !/[([\])]/u.test(part.sep) &&
-    next !== undefined &&
-    frontedSepRe.test(next.sep);
-  const isStart = part.sep === '' || /^[;:]$/u.test(part.sep);
-  const preferPrev =
-    hasClauseAnchor(part.clause) || (isDelim && !isInitial && !isDashBeforeFronted);
-  return { preferPrev, allowClose: isInitial || isStart };
-}
-
-function nextClauseStems(
+function findFrontedClause(
   parsed: ReadonlyArray<ParsedClause>,
   start: number,
-  allowCloseParen = false,
-): StemSet {
+  allowCloseParen: boolean,
+): ParsedClause | undefined {
   let entered = false;
   for (const part of parsed.slice(start)) {
     const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : frontedSepRe;
     if (!(sepRe.test(part.sep) || (entered && intraClauseAdvSepRe.test(part.sep)))) {
-      return new Set();
+      return undefined;
     }
     entered = true;
     if (part.stems.size > 0 || hasClauseAnchor(part.clause)) {
-      return part.stems;
+      return part;
     }
   }
-  return new Set();
+  return undefined;
 }
 
-const pickInherited = (candidates: ReadonlyArray<StemSet | undefined>, fallback: StemSet) =>
-  candidates.find((s) => s && s.size > 0) ?? fallback;
+function isInitialDelim(sep: string, parsed: ReadonlyArray<ParsedClause>, idx: number): boolean {
+  if (!/[([–—-]/u.test(sep)) {
+    return false;
+  }
+  const prev = parsed[idx - 1];
+  if (!prev || prev.occs.length > 0 || hasClauseAnchor(prev.clause)) {
+    return !prev;
+  }
+  return (
+    prev.stems.size === 0 ||
+    metricActionVerbRe.test(findFrontedClause(parsed, idx + 1, true)?.clause ?? '')
+  );
+}
+
+function delimModeFor(part: ParsedClause, parsed: ReadonlyArray<ParsedClause>, idx: number) {
+  const next = parsed[idx + 1];
+  const isInitial = isInitialDelim(part.sep, parsed, idx);
+  const dashFronted =
+    /[–—-]/u.test(part.sep) && !/[([\])]/u.test(part.sep) && !!next && frontedSepRe.test(next.sep);
+  const isStart = part.sep === '' || /^[;:]$/u.test(part.sep);
+  const preferPrev =
+    hasClauseAnchor(part.clause) || (/[([–—-]/u.test(part.sep) && !isInitial && !dashFronted);
+  const nextStems: StemSet = preferPrev
+    ? new Set()
+    : (findFrontedClause(parsed, idx + 1, isInitial || isStart)?.stems ?? new Set());
+  return { preferPrev, nextStems };
+}
 
 function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
   const rawParts = sentence.split(numberClauseSplitRe);
@@ -289,8 +293,8 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
   const out: Array<NumberOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
     if (part.occs.length === 0) {
-      for (const stemWord of part.stems) {
-        carry.add(stemWord);
+      for (const s of part.stems) {
+        carry.add(s);
       }
       if (part.stems.size > 0) {
         sentenceSubjects = carry;
@@ -301,8 +305,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
       carry.size > 0 &&
       bareCoordSepRe.test(part.sep) &&
       !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
-    const { preferPrev, allowClose } = delimModeFor(part, parsed[i - 1], parsed[i + 1]);
-    const nextStems = preferPrev ? new Set<string>() : nextClauseStems(parsed, i + 1, allowClose);
+    const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     for (const [occIdx, occ] of part.occs.entries()) {
       let resolved = occ.subjectStems;
       if (resolved.size > 0 && occIdx === 0 && joinCarry) {
@@ -314,7 +317,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
         const order = preferPrev
           ? [carry, sentenceSubjects, intra, prevSentenceSubjects]
           : [intra, nextStems, carry, sentenceSubjects, prevSentenceSubjects];
-        resolved = pickInherited(order, prevSentenceSubjects);
+        resolved = order.find((s) => s && s.size > 0) ?? prevSentenceSubjects;
       }
       if (resolved.size > 0) {
         sentenceSubjects = resolved;
@@ -330,11 +333,11 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
 
 function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
   const out: Array<NumberOccurrence> = [];
-  let prevSentenceSubjects: ReadonlySet<string> = new Set();
+  let prev: StemSet = new Set();
   for (const sentence of text.split(sentenceSplitRe)) {
-    const result = sentenceNumberOccurrencesOf(sentence, prevSentenceSubjects);
+    const result = sentenceNumberOccurrencesOf(sentence, prev);
     out.push(...result.occs);
-    prevSentenceSubjects = result.nextPrev;
+    prev = result.nextPrev;
   }
   return out;
 }
@@ -342,7 +345,7 @@ function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
 function matchesSourceOccurrence(
   cand: NumberOccurrence,
   src: NumberOccurrence,
-  allSourceSubjects: ReadonlySet<string>,
+  allSrc: StemSet,
   strictSubjects: boolean,
 ): boolean {
   if (cand.digits !== src.digits || (cand.rel !== '' && cand.rel !== src.rel)) {
@@ -359,14 +362,14 @@ function matchesSourceOccurrence(
     return !strictSubjects || src.subjectStems.size === 0;
   }
   if (src.subjectStems.size === 0) {
-    return !strictSubjects && ![...cand.subjectStems].some((item) => allSourceSubjects.has(item));
+    return !strictSubjects && ![...cand.subjectStems].some((item) => allSrc.has(item));
   }
   let hasShared = false;
   let hasUnbacked = false;
   for (const item of cand.subjectStems) {
     if (src.subjectStems.has(item)) {
       hasShared = true;
-    } else if (strictSubjects || allSourceSubjects.has(item)) {
+    } else if (strictSubjects || allSrc.has(item)) {
       return false;
     } else {
       hasUnbacked = true;
