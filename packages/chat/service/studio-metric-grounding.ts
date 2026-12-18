@@ -7,6 +7,13 @@ import {
   subjectStemsOf,
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
+import {
+  applyChatEmptyScopePart,
+  applyChatTrailingTail,
+  chatScopeForNonQualPart,
+  unionChatStems,
+} from '@repo/chat/service/studio-metric-tails';
+import type { ChatParsedPart, ChatScopeState } from '@repo/chat/service/studio-metric-tails';
 
 /**
  * Sentence-level qualifier resolution and clause-scoped metric-to-subject
@@ -16,11 +23,6 @@ import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 const clauseSplitRe =
   /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&|]\s+|\s+\+\s+(?![\d$€£¥])|\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
-const frontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
-const finiteClauseVerbRe =
-  /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
-const actionVerbRe =
-  /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?)\b/iu;
 
 /** Extracts signed numeric tokens from chat text while leaving binary ranges unsigned. */
 export const chatNumbersIn = (text: string): ReadonlyArray<string> => {
@@ -110,69 +112,30 @@ function resolveChatOccStems(params: {
   return expandChatQualified(merged, carry, sentenceSubjects, prevSentenceSubjects);
 }
 
-type ChatParsedPart = {
-  readonly clause: string;
-  readonly sep: string;
-  readonly occs: ReadonlyArray<ChatOccurrence>;
-  readonly stems: StemSet;
-};
-
-function unionStems(a: StemSet, b: StemSet): StemSet {
-  if (b.size === 0) {
-    return a;
-  }
-  return a.size === 0 ? b : new Set([...a, ...b]);
-}
-
-function chatTrailingModifierStems(
-  part: ChatParsedPart,
-  nextNonEmpty: ChatParsedPart | undefined,
+function pushResolvedChatOcc(
+  state: ChatScopeState,
+  occ: ChatOccurrence,
+  resolved: StemSet,
   qualOnly: boolean,
-): StemSet {
-  if ((part.occs.length > 0 && !qualOnly) || actionVerbRe.test(part.clause)) {
-    return new Set();
-  }
-  const parenSep = /[([]/u.test(part.sep);
-  const commaOrDashSep =
-    /^(?:,|–|—|-|--|:|\/)$/u.test(part.sep) &&
-    (frontedPrepClauseRe.test(part.clause) ||
-      qualOnly ||
-      (part.stems.size > 0 && part.stems.size <= 3 && !finiteClauseVerbRe.test(part.clause))) &&
-    (!nextNonEmpty || !/^[,:]$/u.test(nextNonEmpty.sep));
-  if (!parenSep && !commaOrDashSep) {
-    return new Set();
-  }
-  if (!qualOnly) {
-    return part.stems;
-  }
-  return new Set([
-    ...part.stems,
-    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
-  ]);
-}
-
-function applyChatTrailingTail(
-  parsed: ReadonlyArray<ChatParsedPart>,
-  idx: number,
-  prevHadOccs: boolean,
+  absorbed: boolean,
   out: Array<ChatOccurrence>,
-): { readonly qualOnly: boolean; readonly absorbed: boolean } {
-  const part = parsed[idx];
-  const qualOnly =
-    part !== undefined && part.occs.length > 0 && part.occs.every((o) => o.qualifier !== undefined);
-  if (!part || !prevHadOccs || out.length === 0) {
-    return { qualOnly, absorbed: false };
+): void {
+  if (!absorbed) {
+    if (occ.qualifier !== undefined) {
+      state.sentenceSubjects = new Set([...resolved, occ.qualifier]);
+      state.yearCarry = qualOnly ? new Set([...state.yearCarry, occ.qualifier]) : state.yearCarry;
+    } else if (resolved.size > 0) {
+      state.sentenceSubjects = resolved;
+      state.carry = new Set();
+      state.carryIsPrep = false;
+    }
   }
-  const nextNonEmpty = parsed
-    .slice(idx + 1)
-    .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
-  const extra = chatTrailingModifierStems(part, nextNonEmpty, qualOnly);
-  const last = extra.size > 0 ? out.at(-1) : undefined;
-  if (!last) {
-    return { qualOnly, absorbed: false };
-  }
-  out[out.length - 1] = { ...last, tailStems: unionStems(last.tailStems, extra) };
-  return { qualOnly, absorbed: true };
+  const nextTail =
+    state.activeScope.size > 0 && occ.qualifier === undefined
+      ? unionChatStems(occ.tailStems, state.activeScope)
+      : occ.tailStems;
+  const unchanged = resolved === occ.subjectStems && nextTail === occ.tailStems;
+  out.push(unchanged ? occ : { ...occ, subjectStems: resolved, tailStems: nextTail });
 }
 
 function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
@@ -185,22 +148,28 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
       occs: clauseOccurrencesOf(clause),
       stems: subjectStemsOf(clause),
     }));
-  let carry = new Set<string>();
-  let carryIsPrep = false;
-  let yearCarry = new Set<string>();
-  let sentenceSubjects: StemSet = new Set();
-  let prevHadOccs = false;
+  const state: ChatScopeState = {
+    carry: new Set(),
+    carryIsPrep: false,
+    yearCarry: new Set(),
+    activeScope: new Set(),
+    scopePending: false,
+    sentenceSubjects: new Set(),
+    prevHadOccs: false,
+  };
   const out: Array<ChatOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = applyChatTrailingTail(parsed, i, prevHadOccs, out);
+    const { qualOnly, absorbed } = applyChatTrailingTail(parsed, i, state.prevHadOccs, out);
+    const nextNonEmpty = parsed
+      .slice(i + 1)
+      .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
     if (part.occs.length === 0) {
-      prevHadOccs = false;
-      if (!absorbed) {
-        carry = new Set([...carry, ...part.stems]);
-        carryIsPrep ||= frontedPrepClauseRe.test(part.clause) && !actionVerbRe.test(part.clause);
-        sentenceSubjects = part.stems.size > 0 ? carry : sentenceSubjects;
-      }
+      applyChatEmptyScopePart(state, part, i, nextNonEmpty, absorbed);
       continue;
+    }
+    if (!qualOnly) {
+      state.scopePending = false;
+      state.activeScope = chatScopeForNonQualPart(state.activeScope, part.stems);
     }
     const nextPart = parsed[i + 1];
     const nextStems =
@@ -213,32 +182,22 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
         sep: part.sep,
         clauseStems: part.stems,
         nextStems,
-        carry,
-        carryIsPrep,
-        yearCarry,
-        sentenceSubjects,
+        carry: state.carry,
+        carryIsPrep: state.carryIsPrep,
+        yearCarry: state.yearCarry,
+        sentenceSubjects: state.sentenceSubjects,
         prevSentenceSubjects,
       });
-      if (!absorbed) {
-        if (occ.qualifier !== undefined) {
-          sentenceSubjects = new Set([...resolved, occ.qualifier]);
-          yearCarry = qualOnly ? new Set([...yearCarry, occ.qualifier]) : yearCarry;
-        } else if (resolved.size > 0) {
-          sentenceSubjects = resolved;
-          carry = new Set();
-          carryIsPrep = false;
-        }
-      }
-      out.push(resolved === occ.subjectStems ? occ : { ...occ, subjectStems: resolved });
+      pushResolvedChatOcc(state, occ, resolved, qualOnly, absorbed, out);
     }
-    prevHadOccs = !absorbed;
+    state.prevHadOccs = !absorbed;
     if (!qualOnly) {
-      carry = new Set();
-      carryIsPrep = false;
-      yearCarry = new Set();
+      state.carry = new Set();
+      state.carryIsPrep = false;
+      state.yearCarry = new Set();
     }
   }
-  const trailing = carry.size > 0 ? carry : sentenceSubjects;
+  const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
 
@@ -293,8 +252,8 @@ function matchesChatOccurrence(
   ) {
     return false;
   }
-  const candAll = unionStems(cand.subjectStems, cand.tailStems);
-  const srcAll = unionStems(src.subjectStems, src.tailStems);
+  const candAll = unionChatStems(cand.subjectStems, cand.tailStems);
+  const srcAll = unionChatStems(src.subjectStems, src.tailStems);
   if (candAll.size === 0) {
     return srcAll.size === 0;
   }

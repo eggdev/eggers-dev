@@ -150,8 +150,14 @@ const topicSubjectLeadRe =
 const pluralEntityNounRe =
   /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|workplaces|cultures|schedules|environments|shops|places|outfits|groups|brands|vendors|studios|agencies|labs|ventures|corporations|gigs|consultancies|offers|projects|systems|products|services|markets|industries|clients|customers|founders|managers|engineers|developers|candidates|recruiters|weekends|hours|days|perks|benefits|salaries|offices)\b/iu;
 
-const hasFrameNegation = (checks: FrameClauseChecks, frameExempt: boolean): boolean =>
-  checks.hasNegation && !(frameExempt && checks.hasCancelledNeg);
+const ownerPronounRe = /\b(?:i|we)\b/iu;
+
+const hasFrameNegation = (
+  trimmed: string,
+  checks: FrameClauseChecks,
+  frameExempt: boolean,
+): boolean =>
+  checks.hasNegation && !(frameExempt && (checks.hasCancelledNeg || !ownerPronounRe.test(trimmed)));
 
 const isTopicIntroFrame = (trimmed: string): boolean =>
   topicSwitchIntroRe.test(trimmed) ||
@@ -179,7 +185,7 @@ export function isFrameClause(seg: string, checks: FrameClauseChecks): boolean {
     words.length > 14 ||
     (!frameExempt && isTopicIntroFrame(trimmed)) ||
     (checks.hasPositivePref && !frameExempt) ||
-    hasFrameNegation(checks, frameExempt)
+    hasFrameNegation(trimmed, checks, frameExempt)
   ) {
     return false;
   }

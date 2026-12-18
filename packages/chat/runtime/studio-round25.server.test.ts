@@ -148,6 +148,11 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       'The margin was 12%, US. The margin was -12%, UK.',
       allFields('The margin was 12%, US. The margin was -12%, UK.'),
     ],
+    [
+      'Last quarter, US margin was -12% and UK margin was 12%.',
+      'The margin was 12%, in the US, last quarter.',
+      allFields('The margin was 12%, in the US, last quarter.'),
+    ],
     ...(
       [
         'even when my friends like them',
@@ -170,6 +175,8 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
         'given their remote policy',
         'even if the pay is excellent',
         'because the culture is slow',
+        'because they do not offer benefits',
+        'because their teams do not move fast enough',
       ] as const
     ).map(
       (clause) =>
@@ -226,6 +233,21 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       'US margin was -12% and UK margin was 12%.',
       'The margin was -12%, US. The margin was 12%, UK.',
       allFields('The margin was -12%, US. The margin was 12%, UK.'),
+    ],
+    [
+      'Last quarter, US margin was -12% and UK margin was 12%.',
+      'The margin was -12%, in the US, last quarter.',
+      allFields('The margin was -12%, in the US, last quarter.'),
+    ],
+    [
+      'At Acme Cloud, I cut tail p99 latency from 120 ms to 28 ms across 4 regions.',
+      'Cut tail p99 latency to 28 ms across 4 regions at Acme Cloud.',
+      allFields('Cut tail p99 latency to 28 ms across 4 regions at Acme Cloud.'),
+    ],
+    [
+      'At Acme Cloud, I cut tail p99 latency from 120 ms to 28 ms across 4 regions.',
+      'Cut tail p99 latency to 28 ms across 4 regions (at Acme Cloud).',
+      allFields('Cut tail p99 latency to 28 ms across 4 regions (at Acme Cloud).'),
     ],
     [
       'US margin was -12bps and UK margin was 12bps.',

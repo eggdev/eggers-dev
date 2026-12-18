@@ -1,0 +1,179 @@
+import { isQualifierStem, isShortOrPeriodQualifier } from '@repo/chat/service/studio-metric-lex';
+import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
+
+/**
+ * Trailing qualifier attachment and sentence-fronted scope carryover helpers
+ * for Studio chat metric grounding.
+ */
+
+export type ChatStemSet = ReadonlySet<string>;
+
+export type ChatParsedPart = {
+  readonly clause: string;
+  readonly sep: string;
+  readonly occs: ReadonlyArray<ChatOccurrence>;
+  readonly stems: ChatStemSet;
+};
+
+export type ChatScopeState = {
+  carry: ChatStemSet;
+  carryIsPrep: boolean;
+  yearCarry: ChatStemSet;
+  activeScope: ChatStemSet;
+  scopePending: boolean;
+  sentenceSubjects: ChatStemSet;
+  prevHadOccs: boolean;
+};
+
+const chatFrontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
+const chatActionVerbRe =
+  /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?)\b/iu;
+const chatFiniteVerbRe =
+  /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
+
+export function unionChatStems(a: ChatStemSet, b: ChatStemSet): ChatStemSet {
+  if (b.size === 0) {
+    return a;
+  }
+  return a.size === 0 ? b : new Set([...a, ...b]);
+}
+
+function chatQualKindOf(tok: string): '' | 'period' | 'region' {
+  if (!isShortOrPeriodQualifier(tok)) {
+    return '';
+  }
+  return isQualifierStem(tok) || /\d/u.test(tok) ? 'period' : 'region';
+}
+
+export function chatScopeForNonQualPart(
+  activeScope: ChatStemSet,
+  partStems: ChatStemSet,
+): ChatStemSet {
+  if (activeScope.size === 0) {
+    return activeScope;
+  }
+  for (const kind of ['period', 'region'] as const) {
+    const scopeHasKind = [...activeScope].some((s) => chatQualKindOf(s) === kind);
+    const partHasNew = [...partStems].some(
+      (s) => chatQualKindOf(s) === kind && !activeScope.has(s),
+    );
+    if (scopeHasKind && partHasNew) {
+      return new Set();
+    }
+  }
+  return activeScope;
+}
+
+function chatCommaChainFeedsNextMetric(
+  parsed: ReadonlyArray<ChatParsedPart>,
+  idx: number,
+): boolean {
+  for (const next of parsed.slice(idx + 1)) {
+    if (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '') {
+      continue;
+    }
+    if (!/^[,:]$/u.test(next.sep)) {
+      return false;
+    }
+    if (
+      next.occs.some((o) => o.qualifier === undefined) ||
+      chatActionVerbRe.test(next.clause) ||
+      chatFiniteVerbRe.test(next.clause)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const isChatFrontedScopeClause = (
+  part: ChatParsedPart,
+  idx: number,
+  nextNonEmpty: ChatParsedPart | undefined,
+): boolean =>
+  part.occs.length === 0 &&
+  part.stems.size > 0 &&
+  !chatActionVerbRe.test(part.clause) &&
+  !chatFiniteVerbRe.test(part.clause) &&
+  (chatFrontedPrepClauseRe.test(part.clause) || (idx === 0 && part.stems.size <= 3)) &&
+  nextNonEmpty !== undefined &&
+  /^[,:]$/u.test(nextNonEmpty.sep);
+
+function chatTrailingModifierStems(
+  part: ChatParsedPart,
+  feedsNextMetric: boolean,
+  qualOnly: boolean,
+): ChatStemSet {
+  if ((part.occs.length > 0 && !qualOnly) || chatActionVerbRe.test(part.clause)) {
+    return new Set();
+  }
+  const parenSep = /[([]/u.test(part.sep);
+  const commaOrDashSep =
+    /^(?:,|–|—|-|--|:|\/)$/u.test(part.sep) &&
+    (chatFrontedPrepClauseRe.test(part.clause) ||
+      qualOnly ||
+      (part.stems.size > 0 && part.stems.size <= 3 && !chatFiniteVerbRe.test(part.clause))) &&
+    !feedsNextMetric;
+  if (!parenSep && !commaOrDashSep) {
+    return new Set();
+  }
+  if (!qualOnly) {
+    return part.stems;
+  }
+  return new Set([
+    ...part.stems,
+    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
+  ]);
+}
+
+export function applyChatTrailingTail(
+  parsed: ReadonlyArray<ChatParsedPart>,
+  idx: number,
+  prevHadOccs: boolean,
+  out: Array<ChatOccurrence>,
+): { readonly qualOnly: boolean; readonly absorbed: boolean } {
+  const part = parsed[idx];
+  const qualOnly =
+    part !== undefined && part.occs.length > 0 && part.occs.every((o) => o.qualifier !== undefined);
+  if (!part || !prevHadOccs || out.length === 0) {
+    return { qualOnly, absorbed: false };
+  }
+  const extra = chatTrailingModifierStems(
+    part,
+    chatCommaChainFeedsNextMetric(parsed, idx),
+    qualOnly,
+  );
+  const last = extra.size > 0 ? out.at(-1) : undefined;
+  if (!last) {
+    return { qualOnly, absorbed: false };
+  }
+  out[out.length - 1] = { ...last, tailStems: unionChatStems(last.tailStems, extra) };
+  return { qualOnly, absorbed: true };
+}
+
+export function applyChatEmptyScopePart(
+  state: ChatScopeState,
+  part: ChatParsedPart,
+  idx: number,
+  nextNonEmpty: ChatParsedPart | undefined,
+  absorbed: boolean,
+): void {
+  state.prevHadOccs = absorbed;
+  if (absorbed) {
+    return;
+  }
+  state.carry = new Set([...state.carry, ...part.stems]);
+  state.carryIsPrep ||=
+    chatFrontedPrepClauseRe.test(part.clause) && !chatActionVerbRe.test(part.clause);
+  state.sentenceSubjects = part.stems.size > 0 ? state.carry : state.sentenceSubjects;
+  if (isChatFrontedScopeClause(part, idx, nextNonEmpty)) {
+    state.activeScope =
+      state.scopePending && /^[,:]$/u.test(part.sep)
+        ? unionChatStems(state.activeScope, part.stems)
+        : part.stems;
+    state.scopePending = true;
+  } else if (part.stems.size > 0) {
+    state.activeScope = new Set();
+    state.scopePending = false;
+  }
+}

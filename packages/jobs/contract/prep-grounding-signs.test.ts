@@ -287,6 +287,10 @@ test('signed metrics reject sign flips across units, problem statements, and pre
       'The margin was 12%: Q1. The margin was -12%: Q2.',
       'Q1 margin was -12% and Q2 margin was 12%.',
     ],
+    [
+      'The margin was 12%, in the US, last quarter.',
+      'Last quarter, US margin was -12% and UK margin was 12%.',
+    ],
   ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
     expect(hasNumberUnitMismatch(cand, [src], false)).toBe(true);
@@ -348,6 +352,18 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     [
       'The margin was -12%: Q1. The margin was 12%: Q2.',
       'Q1 margin was -12% and Q2 margin was 12%.',
+    ],
+    [
+      'The margin was -12%, in the US, last quarter.',
+      'Last quarter, US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'Cut tail p99 latency to 28 ms across 4 regions at Acme Cloud.',
+      'At Acme Cloud, I cut tail p99 latency from 120 ms to 28 ms across 4 regions.',
+    ],
+    [
+      'Cut tail p99 latency to 28 ms across 4 regions (at Acme Cloud).',
+      'At Acme Cloud, I cut tail p99 latency from 120 ms to 28 ms across 4 regions.',
     ],
     [
       'Gross margin? The margin was -12%. Net margin? The margin was 12%.',

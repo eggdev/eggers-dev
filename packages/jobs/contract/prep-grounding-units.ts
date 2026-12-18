@@ -3,30 +3,31 @@ import {
   clauseSubjectStemsOf,
   isQualifierStem,
   isShortOrPeriodQualifier,
+  metricActionVerbRe,
+  numberClauseSplitRe,
   stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
+import {
+  applyEmptyScopePart,
+  applyTrailingTail,
+  scopeForNonQualPart,
+  unionStems,
+} from '@repo/jobs/contract/prep-grounding-tails';
+import type {
+  ParsedClause,
+  SentenceScopeState,
+  StemSet,
+} from '@repo/jobs/contract/prep-grounding-tails';
 
 /**
  * Sentence-level qualifier/subject resolution and metric-to-subject matching
  * shared by interview prep and role-problem grounding checks.
  */
 
-type ParsedClause = {
-  readonly clause: string;
-  readonly sep: string;
-  readonly occs: ReadonlyArray<NumberOccurrence>;
-  readonly stems: ReadonlySet<string>;
-};
-type StemSet = ReadonlySet<string>;
-
 const bareCoordSepRe = /^(?:[&+/]|and|or|nor)$/iu;
-const metricActionVerbRe =
-  /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|shrink(?:s|ing)?|shrank|shrunk|minim(?:ize|ized|es|ing)|eliminat(?:e|ed|es|ing)|slash(?:ed|es|ing)?|halv(?:e|ed|es|ing)|fell|fall(?:s|en|ing)?|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|grow(?:s|n|ing)?|grew|boost(?:ed|s|ing)?|expand(?:ed|s|ing)?|maxim(?:ize|ized|es|ing)|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|optim(?:ize|ized|es|ing)|scal(?:e|ed|es|ing)|handl(?:e|ed|es|ing)|process(?:ed|es|ing)?|ran|run(?:s|ning)?|serv(?:e|ed|es|ing)|reach(?:ed|es|ing)?|deliv(?:er|ered|ering)|maintain(?:ed|s|ing)?|manag(?:e|ed|es|ing)|led|drove|driv(?:e|en|es|ing)|creat(?:e|ed|es|ing)|add(?:ed|s|ing)?|remov(?:e|ed|es|ing)|fix(?:ed|es|ing)?|mov(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?|kept|keep(?:s|ing)?|caus(?:e|ed|es|ing)|prevent(?:ed|s|ing)?|avoid(?:ed|s|ing)?)\b/iu;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
-const numberClauseSplitRe =
-  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&|]\s+|\s+\+\s+(?![\d$€£¥])|\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
 
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 const frontedSepRe = /^[,:([]+$/u;
@@ -35,9 +36,6 @@ const intraClauseAdvSepRe =
   /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
-const frontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
-const finiteClauseVerbRe =
-  /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
 
 function findFrontedClause(
   parsed: ReadonlyArray<ParsedClause>,
@@ -168,64 +166,30 @@ function resolveOccStems(params: {
   return expandQualified(merged, carry, sentenceSubjects, prevSentenceSubjects);
 }
 
-function unionStems(a: StemSet, b: StemSet): StemSet {
-  if (b.size === 0) {
-    return a;
-  }
-  return a.size === 0 ? b : new Set([...a, ...b]);
-}
-
-function trailingModifierStems(
-  part: ParsedClause,
-  nextNonEmpty: ParsedClause | undefined,
+function pushResolvedOcc(
+  state: SentenceScopeState,
+  occ: NumberOccurrence,
+  resolved: StemSet,
   qualOnly: boolean,
-): StemSet {
-  if ((part.occs.length > 0 && !qualOnly) || metricActionVerbRe.test(part.clause)) {
-    return new Set();
-  }
-  const parenSep = /[([]/u.test(part.sep);
-  const commaOrDashSep =
-    /^(?:,|–|—|-|--|:|\/)$/u.test(part.sep) &&
-    (frontedPrepClauseRe.test(part.clause) ||
-      qualOnly ||
-      (part.stems.size > 0 && part.stems.size <= 3 && !finiteClauseVerbRe.test(part.clause))) &&
-    (!nextNonEmpty || !/^[,:]$/u.test(nextNonEmpty.sep));
-  if (!parenSep && !commaOrDashSep) {
-    return new Set();
-  }
-  if (!qualOnly) {
-    return part.stems;
-  }
-  return new Set([
-    ...part.stems,
-    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
-  ]);
-}
-
-function applyTrailingTail(
-  parsed: ReadonlyArray<ParsedClause>,
-  idx: number,
-  prevHadOccs: boolean,
+  absorbed: boolean,
   out: Array<NumberOccurrence>,
-): { readonly qualOnly: boolean; readonly absorbed: boolean } {
-  const part = parsed[idx];
-  const qualOnly =
-    part !== undefined &&
-    part.occs.length > 0 &&
-    part.occs.every((occ) => occ.qualifier !== undefined);
-  if (!part || !prevHadOccs || out.length === 0) {
-    return { qualOnly, absorbed: false };
+): void {
+  if (!absorbed) {
+    if (occ.qualifier !== undefined) {
+      state.sentenceSubjects = new Set([...resolved, occ.qualifier]);
+      state.yearCarry = qualOnly ? new Set([...state.yearCarry, occ.qualifier]) : state.yearCarry;
+    } else if (resolved.size > 0) {
+      state.sentenceSubjects = resolved;
+      state.carry = new Set();
+      state.carryIsPrep = false;
+    }
   }
-  const nextNonEmpty = parsed
-    .slice(idx + 1)
-    .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
-  const extra = trailingModifierStems(part, nextNonEmpty, qualOnly);
-  const last = extra.size > 0 ? out.at(-1) : undefined;
-  if (!last) {
-    return { qualOnly, absorbed: false };
-  }
-  out[out.length - 1] = { ...last, tailStems: unionStems(last.tailStems, extra) };
-  return { qualOnly, absorbed: true };
+  const nextTail =
+    state.activeScope.size > 0 && occ.qualifier === undefined
+      ? unionStems(occ.tailStems, state.activeScope)
+      : occ.tailStems;
+  const unchanged = resolved === occ.subjectStems && nextTail === occ.tailStems;
+  out.push(unchanged ? occ : { ...occ, subjectStems: resolved, tailStems: nextTail });
 }
 
 function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
@@ -238,23 +202,28 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
       occs: clauseNumberOccurrencesOf(clause),
       stems: clauseSubjectStemsOf(clause),
     }));
-  let carry = new Set<string>();
-  let carryIsPrep = false;
-  let yearCarry = new Set<string>();
-  let sentenceSubjects: StemSet = new Set();
-  let prevHadOccs = false;
+  const state: SentenceScopeState = {
+    carry: new Set(),
+    carryIsPrep: false,
+    yearCarry: new Set(),
+    activeScope: new Set(),
+    scopePending: false,
+    sentenceSubjects: new Set(),
+    prevHadOccs: false,
+  };
   const out: Array<NumberOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = applyTrailingTail(parsed, i, prevHadOccs, out);
+    const { qualOnly, absorbed } = applyTrailingTail(parsed, i, state.prevHadOccs, out);
+    const nextNonEmpty = parsed
+      .slice(i + 1)
+      .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
     if (part.occs.length === 0) {
-      prevHadOccs = false;
-      if (!absorbed) {
-        carry = new Set([...carry, ...part.stems]);
-        carryIsPrep ||=
-          frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
-        sentenceSubjects = part.stems.size > 0 ? carry : sentenceSubjects;
-      }
+      applyEmptyScopePart(state, part, i, nextNonEmpty, absorbed);
       continue;
+    }
+    if (!qualOnly) {
+      state.scopePending = false;
+      state.activeScope = scopeForNonQualPart(state.activeScope, part.stems);
     }
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     for (const [occIdx, occ] of part.occs.entries()) {
@@ -264,32 +233,22 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
         part,
         preferPrev,
         nextStems,
-        carry,
-        carryIsPrep,
-        yearCarry,
-        sentenceSubjects,
+        carry: state.carry,
+        carryIsPrep: state.carryIsPrep,
+        yearCarry: state.yearCarry,
+        sentenceSubjects: state.sentenceSubjects,
         prevSentenceSubjects,
       });
-      if (!absorbed) {
-        if (occ.qualifier !== undefined) {
-          sentenceSubjects = new Set([...resolved, occ.qualifier]);
-          yearCarry = qualOnly ? new Set([...yearCarry, occ.qualifier]) : yearCarry;
-        } else if (resolved.size > 0) {
-          sentenceSubjects = resolved;
-          carry = new Set();
-          carryIsPrep = false;
-        }
-      }
-      out.push(resolved === occ.subjectStems ? occ : { ...occ, subjectStems: resolved });
+      pushResolvedOcc(state, occ, resolved, qualOnly, absorbed, out);
     }
-    prevHadOccs = !absorbed;
+    state.prevHadOccs = !absorbed;
     if (!qualOnly) {
-      carry = new Set();
-      carryIsPrep = false;
-      yearCarry = new Set();
+      state.carry = new Set();
+      state.carryIsPrep = false;
+      state.yearCarry = new Set();
     }
   }
-  const trailing = carry.size > 0 ? carry : sentenceSubjects;
+  const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
 
