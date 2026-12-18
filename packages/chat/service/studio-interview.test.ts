@@ -286,6 +286,9 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'I used to prefer public companies, but I avoid them these days.',
     'Public companies are something I used to prefer but now actively avoid.',
     'I used to prefer public companies, but I rule them out these days.',
+    'I used to prefer public companies, but I filter them out these days.',
+    'I used to prefer public companies, but I now rule them all out.',
+    'I used to prefer public companies, but in 2026 I avoid them.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,
@@ -308,6 +311,7 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     ['Early-stage startups are teams that don’t crunch.', { targetStages: ['early'] }],
     ['Remote work is great because I have no commute.', { howIWork: 'remote work' }],
     ['No travel, remote work.', { howIWork: 'remote work' }],
+    ["I prefer public companies and don't reject them.", { targetStages: ['public'] }],
   ] as const) {
     const allowed = checkedAnswer(
       prompt,

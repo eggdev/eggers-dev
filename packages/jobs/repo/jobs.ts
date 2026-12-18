@@ -1,16 +1,16 @@
 import { howApplied, stages, workplaces } from '@repo/jobs/contract/applications';
+import { pullId, pullRecord } from '@repo/jobs/contract/board-openings';
+import type { Pull } from '@repo/jobs/contract/board-openings';
 import { cleanPriorities, cleanStages } from '@repo/jobs/contract/career-direction';
 import { payCurrencies } from '@repo/jobs/contract/hard-stops';
 import {
   jobRecord,
   preferencesId,
   preferencesRecord,
-  pullId,
-  pullRecord,
   readProblems,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
-import type { Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { Job, Preferences, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { clampPromptAlert, promptAlertKinds } from '@repo/jobs/contract/prompt-rules';
 import { sourceIds } from '@repo/jobs/contract/sources';

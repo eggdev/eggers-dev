@@ -1,5 +1,5 @@
 import type { FitDepth } from '@repo/jobs/contract/fit-checks';
-import { fitStatusId } from '@repo/jobs/contract/jobs';
+import { fitStatusId } from '@repo/jobs/contract/fit-jobs';
 import {
   reconcilePromptAlerts,
   scrubListingWithAlerts,

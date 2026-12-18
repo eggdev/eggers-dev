@@ -64,7 +64,8 @@ const matchesExtraQuote = (seg: string, quotes: ReadonlyArray<string>): boolean 
 function scanSpanText(text: string, extraMatchedQuotes: ReadonlyArray<string>): PromptAlert | null {
   const hit = matchPromptRule(text);
   if (hit) {
-    return alertFor(hit.kind, text, hit.reason);
+    const quoted = extractAvoidTerms(text, Number.POSITIVE_INFINITY, false);
+    return alertFor(hit.kind, text, hit.reason, quoted, followUpAvoidText(text));
   }
   if (matchesExtraQuote(text, extraMatchedQuotes)) {
     return alertFor('model-detected', text, 'Matched flagged prompt text.');
@@ -269,9 +270,9 @@ function absorbFollowUpSpans(
 } {
   let lastAbsorbed = startIndex;
   let combined = currentCollapsed;
-  let termSource = currentCollapsed;
+  let termSource = followUpAvoidText(currentCollapsed);
   let pendingMarkers = '';
-  const extraTerms: Array<string> = [];
+  const extraTerms = [...extractAvoidTerms(currentCollapsed, Number.POSITIVE_INFINITY, false)];
   for (let scan = startIndex + 1; scan < spans.length; scan += 1) {
     const nextNonBlank = (spans[scan] ?? []).filter((p) => p.text !== '');
     if (nextNonBlank.length === 0) {
@@ -366,17 +367,14 @@ export function scanAndScrubText(
       continue;
     }
     if (keptAfter.length === 0 && matchPromptRule(collapsed) !== null) {
-      const absorbed = absorbFollowUpSpans(spans, idx, collapsed, extraMatchedQuotes);
-      idx = absorbed.lastIndex;
-      alerts.push(
-        alertFor(
-          alert.kind,
-          absorbed.combinedQuote,
-          alert.reason,
-          absorbed.extraTerms,
-          absorbed.termSource,
-        ),
+      const { lastIndex, combinedQuote, termSource, extraTerms } = absorbFollowUpSpans(
+        spans,
+        idx,
+        collapsed,
+        extraMatchedQuotes,
       );
+      idx = lastIndex;
+      alerts.push(alertFor(alert.kind, combinedQuote, alert.reason, extraTerms, termSource));
     } else {
       alerts.push(alert);
     }

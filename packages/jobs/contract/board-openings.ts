@@ -1,6 +1,10 @@
+import { command } from '@repo/sync/contract/command';
+import { organizationGroup } from '@repo/sync/contract/engine-groups';
 import { list, optional, shape } from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import { job } from '@repo/sync/contract/job';
+import { record } from '@repo/sync/contract/record';
+import type { RowOf } from '@repo/sync/contract/record';
 import { route } from '@repo/sync/contract/route';
 
 const openingFields = {
@@ -23,6 +27,38 @@ export const boardOpeningsFields = {
 
 export type BoardOpenings = TypeOf<typeof boardOpeningsFields>;
 export type BoardOpening = TypeOf<typeof openingFields>;
+
+/** The ID of the one pull record of an organization. */
+export const pullId = 'pull';
+
+/**
+ * The state of the pull of job boards. `running` is true from the moment a
+ * pull is asked for until it has read each board. `startedAt` and
+ * `finishedAt` are '' before the first pull. A company whose `lastReadAt`
+ * is before `startedAt` is still waiting while a pull runs.
+ */
+export const pullRecord = record('JobPull', {
+  fields: {
+    id: 'string',
+    running: 'boolean',
+    startedAt: 'string',
+    finishedAt: 'string',
+  },
+  groups: [organizationGroup.ofScope],
+});
+export type Pull = RowOf<typeof pullRecord>;
+
+/**
+ * Asks the server to read the board of each watched company now. It waits
+ * for the server, so the screen shows the pull as running only once it is.
+ * A pull that runs already is not started twice.
+ */
+export const pullNow = command('jobs/pull-now', {
+  input: { at: 'now' },
+  waits: 'server',
+  access: 'organization',
+  refuses: [],
+});
 
 /**
  * Reads job boards and writes the postings that suit the preferences as

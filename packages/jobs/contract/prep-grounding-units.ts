@@ -229,19 +229,16 @@ type ParsedClause = {
 
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 
-const frontedSepRe = /^[,:()[\]]+$/u;
+const frontedSepRe = /^[,:([]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
+const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
 
 function nextClauseStems(parsed: ReadonlyArray<ParsedClause>, start: number): ReadonlySet<string> {
   for (const part of parsed.slice(start)) {
     if (!frontedSepRe.test(part.sep)) {
       return new Set();
     }
-    if (
-      part.stems.size > 0 ||
-      metricActionVerbRe.test(part.clause) ||
-      clausePronounRe.test(part.clause)
-    ) {
+    if (part.stems.size > 0 || hasClauseAnchor(part.clause)) {
       return part.stems;
     }
   }
@@ -261,7 +258,7 @@ function resolveInheritedSubjects(
   const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
   const order = preferPrev
     ? [carry, subj, intra, prev]
-    : [carry, subj, intra, nextClauseStems(parsed, nextIdx), prev];
+    : [intra, nextClauseStems(parsed, nextIdx), carry, subj, prev];
   return order.find((s) => s && s.size > 0) ?? prev;
 }
 
@@ -301,7 +298,7 @@ function sentenceNumberOccurrencesOf(
       carry.size > 0 &&
       bareCoordSepRe.test(part.sep) &&
       !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
-    const preferPrev = metricActionVerbRe.test(part.clause) || clausePronounRe.test(part.clause);
+    const preferPrev = hasClauseAnchor(part.clause) || /[([]/u.test(part.sep);
     for (const [occIdx, occ] of part.occs.entries()) {
       let resolved = occ.subjectStems;
       if (resolved.size > 0 && occIdx === 0 && joinCarry) {

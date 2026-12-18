@@ -12,15 +12,11 @@ import type {
   FitPoint,
   FitQualification,
 } from '@repo/jobs/contract/fit-checks';
+import { fitStatusId, fitStatusRecord } from '@repo/jobs/contract/fit-jobs';
+import type { FitStatus } from '@repo/jobs/contract/fit-jobs';
 import { stopKinds } from '@repo/jobs/contract/hard-stops';
-import {
-  fitRecord,
-  fitStates,
-  fitStatusId,
-  fitStatusRecord,
-  recommendations,
-} from '@repo/jobs/contract/jobs';
-import type { Fit, FitStatus } from '@repo/jobs/contract/jobs';
+import { fitRecord, fitStates, recommendations } from '@repo/jobs/contract/jobs';
+import type { Fit } from '@repo/jobs/contract/jobs';
 import { holdsPhrase } from '@repo/jobs/contract/preferences';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { sourceIds } from '@repo/jobs/contract/sources';

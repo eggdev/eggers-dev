@@ -12,6 +12,7 @@ import { Button } from '@repo/design-system/ui/button';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
+import type { Pull } from '@repo/jobs/contract/board-openings';
 import {
   boardLinkProblem,
   boardOf,
@@ -20,7 +21,7 @@ import {
   supportedBoards,
 } from '@repo/jobs/contract/boards';
 import { addCompany, editCompany, jobsLimits, removeCompany } from '@repo/jobs/contract/jobs';
-import type { Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { WatchedCompany } from '@repo/jobs/contract/jobs';
 import { useCompanies, useJobs, usePull } from '@repo/jobs/ui/use-jobs';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';

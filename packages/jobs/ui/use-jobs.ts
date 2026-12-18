@@ -1,19 +1,18 @@
 import { contactRecord } from '@repo/jobs/contract/applications';
 import type { Contact } from '@repo/jobs/contract/applications';
+import { pullId, pullRecord } from '@repo/jobs/contract/board-openings';
+import type { Pull } from '@repo/jobs/contract/board-openings';
+import { fitStatusId, fitStatusRecord } from '@repo/jobs/contract/fit-jobs';
 import { interviewPrepRecord } from '@repo/jobs/contract/interview-prep';
 import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
 import {
   fitRecord,
-  fitStatusId,
-  fitStatusRecord,
   jobRecord,
   preferencesId,
   preferencesRecord,
-  pullId,
-  pullRecord,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
-import type { Fit, Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { Fit, Job, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { resumeRecord } from '@repo/jobs/contract/resume';

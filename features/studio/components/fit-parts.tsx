@@ -19,7 +19,7 @@ import { useBankVersion } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import { companyNotesOf } from '@repo/jobs/contract/company-rules';
-import { rateJob } from '@repo/jobs/contract/jobs';
+import { rateJob } from '@repo/jobs/contract/fit-jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';

@@ -242,6 +242,20 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
   });
 });
 
+const mockJson = (
+  claim: string,
+  updates: Record<string, unknown>,
+  correct: ReadonlyArray<{ readonly fact: string; readonly text: string }> = [],
+) => ({
+  json: {
+    reply: 'Understood.',
+    add: [{ project: 'P1', text: claim }],
+    correct,
+    job: { title: '', company: '' },
+    updates,
+  },
+});
+
 test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated stage avoidance in both modes', async () => {
   type GuardCase = {
     readonly mode?: 'interview';
@@ -305,67 +319,71 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     ...both('I used to prefer public companies, but I avoid them these days.'),
     ...both('Public companies are something I used to prefer but now actively avoid.'),
     ...both('I used to prefer public companies, but I rule them out these days.'),
+    ...both('I used to prefer public companies, but I filter them out these days.'),
+    ...both('I used to prefer public companies, but I now rule them all out.'),
+    ...both('I used to prefer public companies, but in 2026 I avoid them.'),
   ];
+  const allowCases = (['default', 'interview'] as const).map((mode) => ({
+    mode,
+    message: "I prefer public companies and don't reject them.",
+    turns: [],
+  }));
   const model = fakeModel();
   model.answer(
     ...guardCases.map((item) => {
       const claim = /remote/iu.test(item.message)
         ? 'I prefer remote work'
         : 'I prefer public companies.';
-      return {
-        json: {
-          reply: 'Understood.',
-          add: [{ project: 'P1', text: claim }],
-          correct: [{ fact: 'F1', text: claim }],
-          job: { title: '', company: '' },
-          updates: { howIWork: claim, targetStages: ['early', 'growth', 'public'] },
-        },
-      };
+      return mockJson(claim, { howIWork: claim, targetStages: ['early', 'growth', 'public'] }, [
+        { fact: 'F1', text: claim },
+      ]);
     }),
+    ...allowCases.map(() =>
+      mockJson('I prefer public companies.', {
+        howIWork: 'I prefer public companies.',
+        targetStages: ['public'],
+      }),
+    ),
   );
 
+  const at = '2026-12-18T10:30:00.000Z';
   const result = await run(
     model.layer,
     Effect.gen(function* () {
       const ctx = { db: yield* Database, actor: testActor };
       yield* addRoleServer.run(
-        {
-          id: 'r1',
-          employer: 'Quill',
-          title: 'Engineer',
-          start: '2022-01',
-          at: '2026-12-18T10:30:00.000Z',
-        },
+        { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
         ctx,
       );
-      yield* addProjectServer.run(
-        { id: 'p1', roleId: 'r1', name: 'Core', at: '2026-12-18T10:30:00.000Z' },
-        ctx,
-      );
+      yield* addProjectServer.run({ id: 'p1', roleId: 'r1', name: 'Core', at }, ctx);
       yield* addFactServer.run(
-        {
-          id: 'f1',
-          projectId: 'p1',
-          text: 'Built core services.',
-          at: '2026-12-18T10:30:00.000Z',
-        },
+        { id: 'f1', projectId: 'p1', text: 'Built core services.', at },
         ctx,
       );
       const guardResponses: Array<{ readonly status: number; readonly body: unknown }> = [];
       for (const item of guardCases) {
         guardResponses.push(yield* postStudio({ ...item, jobs: [], details: [] }));
       }
-      return guardResponses;
+      const allowResponses: Array<{ readonly status: number; readonly body: unknown }> = [];
+      for (const item of allowCases) {
+        allowResponses.push(yield* postStudio({ ...item, jobs: [], details: [] }));
+      }
+      return { guardResponses, allowResponses };
     }),
   );
 
-  for (const res of result) {
+  for (const res of result.guardResponses) {
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reply: 'Understood.', add: [], correct: [], job: null });
+  }
+  for (const res of result.allowResponses) {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       reply: 'Understood.',
-      add: [],
+      add: [{ projectId: 'p1', projectName: 'Core', text: 'I prefer public companies.' }],
       correct: [],
       job: null,
+      updates: { howIWork: 'I prefer public companies.', targetStages: ['public'] },
     });
   }
 });
