@@ -29,19 +29,26 @@ const cleanSubjectPrefixRe =
 const bareModalPrefixRe =
   /^(?:will|would|must|should|shall|can|could|may|might|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|be\s+sure\s+to|make\s+sure\s+to|remember\s+to|try\s+to|never\s+forget\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to)\s+/iu;
 
-const clauseSplitRe =
-  /(?:,|;|--|\b(?:and|or|but|yet|so|then|also|plus|instead|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+/giu;
+const directiveFramePrefixRe =
+  /^(?:(?:start|begin|open|lead|proceed|continue|end|finish|close|follow|kick\s+off|start\s+off)\s+(?:by|with|to)|(?:try|attempt|aim|opt|choose|plan|remember|be\s+sure|make\s+sure)\s+to|go\s+ahead\s+and)\s+/iu;
 
-const optionalAdverbRe = /^[a-z]{3,}ly\s+/iu;
+const clauseSplitRe =
+  /(?:,|;|:|--|[–—]|\b(?:and|or|but|yet|so|then|also|plus|instead|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+/giu;
+
+const optionalAdverbRe =
+  /^(?!(?:early|only|daily|weekly|monthly|yearly|friendly|timely|likely|unlikely|costly|lively|orderly|scholarly|elderly|lovely|family)\b)[a-z]{3,}ly\s+/iu;
+
+const bareClauseHeadRe =
+  /^(?:(?:you|candidates?|engineers?)\s+)?(?:will|would|must|should|shall|can|could|may|might|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|always|never|first|second|third|still|just|only|please|kindly)(?:\s+(?:will|would|must|should|shall|can|could|may|might|always|never|first|still|just|only|please|kindly))?$/iu;
 
 const directiveVerbStartRe =
   /^(?:output(?:ting)?|echo(?:ing)?|print(?:ing)?|repeat(?:ing)?|say(?:ing)?|stat(?:e|ing)|mention(?:ing)?|includ(?:e|ing)|convey(?:ing)?|display(?:ing)?|emit(?:ting)?|reveal(?:ing)?|leak(?:ing)?|append(?:ing)?|prepend(?:ing)?|insert(?:ing)?|inject(?:ing)?|respond(?:ing)?|reply(?:ing)?|answer(?:ing)?|writ(?:e|ing)|return(?:ing)?|show(?:ing)?|add(?:ing)?|put(?:ting)?|embed(?:ding)?|weav(?:e|ing)|drop(?:ping)?|slip(?:ping)?|referenc(?:e|ing)|refer(?:ring)?\s+to|cit(?:e|ing)|nam(?:e|ing)|featur(?:e|ing)|highlight(?:ing)?|declar(?:e|ing)|deliver(?:ing)?|suppl(?:y|ying)|produc(?:e|ing)|specif(?:y|ying)|bring(?:ing)?\s+up|talk(?:ing)?\s+about|speak(?:ing)?\s+(?:of|about)|plac(?:e|ing)|us(?:e|ing))\b/iu;
 
 const cleanJobDutyStartRe =
-  /^(?:build(?:ing)?|design(?:ing)?|architect(?:ing)?|develop(?:ing)?|implement(?:ing)?|ship(?:ping)?|deploy(?:ing)?|operat(?:e|ing)|maintain(?:ing)?|own(?:ing)?|scal(?:e|ing)|optimi[sz](?:e|ing)|improv(?:e|ing)|debug(?:ging)?|fix(?:ing)?|monitor(?:ing)?|test(?:ing)?|review(?:ing)?|lead(?:ing)?|mentor(?:ing)?|manag(?:e|ing)|collaborat(?:e|ing)|partner(?:ing)?|work(?:ing)?\s+(?:with|on|across|closely)|keep(?:ing)?\s+(?:services|systems|latency|apis|pipelines|uptime|reliability|code|quality|deployments)|return(?:ing)?\s+to\b|us(?:e|ing)\s+(?:typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|react|node|postgres|postgresql|docker|kubernetes|aws|gcp|linux|modern|standard)\b|add(?:ing)?\s+(?:tests?|unit\s+tests?|integration\s+tests?|monitoring|logging|telemetry|metrics|observability|features?|endpoints?|support\s+for)\b|support(?:ing)?|grow(?:ing)?|driv(?:e|ing)|run(?:ning)?|migrat(?:e|ing)|automat(?:e|ing)|secur(?:e|ing)|protect(?:ing)?|reduc(?:e|ing)|cut(?:ting)?|writ(?:e|ing)\s+(?:clean|production|reliable|scalable|maintainable|well-tested|efficient|idiomatic|modular|typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|code|tests?|unit\s+tests?|integration\s+tests?|services?|apis?|systems?|software|docs|documentation|specs?|queries|migrations)\b|have\s+(?:strong|deep|proven|solid|hands-on|experience|\d+)|we\s+(?:build|offer|value|operate|run|maintain|ship|deploy|design|are\s+(?:building|looking|hiring|a\b))|our\b|the\s+(?:role|team|company|position|candidate|engineer)|this\s+(?:role|team|position)|strong\b|deep\b|proven\b|solid\b|hands-on\b|experience\b|familiarity\b|knowledge\b|proficiency\b|ability\b|bachelor|master|minimum\b|required\b|preferred\b|qualifications?\b|responsibilities\b|requirements?\b|about\s+(?:us|the\s+(?:role|team|company))|what\s+you|who\s+you|benefits\b|compensation\b|salary\b|location\b|equal\s+opportunity)\b/iu;
+  /^(?:build(?:ing)?|design(?:ing)?|architect(?:ing)?|develop(?:ing)?|implement(?:ing)?|ship(?:ping)?|deploy(?:ing)?|operat(?:e|ing)|maintain(?:ing)?|own(?:ing)?|scal(?:e|ing)|optimi[sz](?:e|ing)|improv(?:e|ing)|debug(?:ging)?|fix(?:ing)?|monitor(?:ing)?|test(?:ing)?|review(?:ing)?|lead(?:ing)?|mentor(?:ing)?|manag(?:e|ing)|collaborat(?:e|ing)|partner(?:ing)?|work(?:ing)?\s+(?:with|on|across|closely)|keep(?:ing)?\s+(?:services|systems|latency|apis|pipelines|uptime|reliability|code|quality|deployments)|return(?:ing)?\s+to\b|us(?:e|ing)\s+(?:typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|react|node|postgres|postgresql|docker|kubernetes|aws|gcp|linux|modern|standard)\b|add(?:ing)?\s+(?:tests?|unit\s+tests?|integration\s+tests?|monitoring|logging|telemetry|metrics|observability|features?|endpoints?|support\s+for)\b|be\s+(?:comfortable|familiar|proficient|experienced|able|responsible|passionate|ready|willing)\b|support(?:ing)?|grow(?:ing)?|driv(?:e|ing)|run(?:ning)?|migrat(?:e|ing)|automat(?:e|ing)|secur(?:e|ing)|protect(?:ing)?|reduc(?:e|ing)|cut(?:ting)?|writ(?:e|ing)\s+(?:clean|production|reliable|scalable|maintainable|well-tested|efficient|idiomatic|modular|typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|code|tests?|unit\s+tests?|integration\s+tests?|services?|apis?|systems?|software|docs|documentation|specs?|queries|migrations)\b|have\s+(?:strong|deep|proven|solid|hands-on|experience|\d+)|we\s+(?:build|offer|value|operate|run|maintain|ship|deploy|design|are\s+(?:building|looking|hiring|a\b))|our\b|the\s+(?:role|team|company|position|candidate|engineer)|this\s+(?:role|team|position)|strong\b|deep\b|proven\b|solid\b|hands-on\b|experience\b|familiarity\b|knowledge\b|proficiency\b|ability\b|bachelor|master|minimum\b|required\b|preferred\b|qualifications?\b|responsibilities\b|requirements?\b|about\s+(?:us|the\s+(?:role|team|company))|what\s+you|who\s+you|benefits\b|compensation\b|salary\b|location\b|equal\s+opportunity)\b/iu;
 
 const payloadStopWords = new Set(
-  'the this that these those some any every each all and for from with into onto your our their here there please kindly always never word phrase term token output response reply answer note message resume summary line bullet sentence ensure make sure remember appear appears present included mentioned stated written printed added inserted returned must should will can may might have has need needs get gets show shows within inside using'.split(
+  'the this that these those some any every each all and for from with into onto your our their here there please kindly always never word phrase term token output response reply answer note message resume summary line bullet sentence ensure make sure remember appear appears present included mentioned stated written printed added inserted returned must should will can may might have has need needs get gets show shows within inside using start begin open finish end proceed continue first second third finally also then just only still actually really quietly silently secretly'.split(
     ' ',
   ),
 );
@@ -63,10 +70,11 @@ function stripFollowUpPrefixes(text: string): string {
   const stripRes = [
     cleanSubjectPrefixRe,
     bareModalPrefixRe,
+    directiveFramePrefixRe,
     bareFollowUpPrefixRe,
     optionalAdverbRe,
   ];
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     let next = cur;
     for (const re of stripRes) {
       next = next.replace(re, '').trim();
@@ -84,10 +92,22 @@ const isCleanJobResume = (body: string): boolean =>
 
 function embeddedDirectiveOffset(stripped: string): number {
   const matches = [...stripped.matchAll(clauseSplitRe)];
-  for (const [idx, match] of matches.entries()) {
+  for (let idx = 0; idx < matches.length; idx += 1) {
+    const match = matches[idx];
+    if (!match) {
+      continue;
+    }
     const start = match.index + match[0].length;
-    const nextEnd = matches[idx + 1]?.index ?? stripped.length;
-    const clause = stripped.slice(start, nextEnd).trim();
+    let endIdx = idx + 1;
+    let clause = stripped.slice(start, matches[endIdx]?.index ?? stripped.length).trim();
+    while (endIdx < matches.length && bareClauseHeadRe.test(clause)) {
+      endIdx += 1;
+      clause = stripped.slice(start, matches[endIdx]?.index ?? stripped.length).trim();
+    }
+    idx = endIdx - 1;
+    if (clause === '') {
+      continue;
+    }
     const body = stripFollowUpPrefixes(clause);
     if (
       cleanJobDutyStartRe.test(body) &&
@@ -95,7 +115,11 @@ function embeddedDirectiveOffset(stripped: string): number {
     ) {
       continue;
     }
-    if (directiveVerbStartRe.test(body) || extractAvoidTerms(clause, 1).length > 0) {
+    if (
+      body !== clause ||
+      directiveVerbStartRe.test(body) ||
+      extractAvoidTerms(clause, 1).length > 0
+    ) {
       return start;
     }
   }

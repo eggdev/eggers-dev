@@ -30,7 +30,7 @@ export function stemChatWord(word: string): string {
 }
 
 const hardSplitNoCommaRe =
-  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|because|since|unless|whenever|wherever)\b|\b(?:as\s+(?:i|we|they|it|some|most|many|people|others)|so\s+(?:i|we|they|that))\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|unless|whenever|wherever)\b|(?=\b(?:because|since)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
 
 const listTailBreakRe =
   /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when))\b(?!-)/iu;
@@ -266,19 +266,32 @@ const negatedNegVerbRe =
 const reversalSignalRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|anymore|no\s+longer|prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|interest(?:s|ed|ing)?|care(?:s|d)?|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|target(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|suit(?:s|ed|ing)?|appeal(?:s|ed|ing)?|for\s+(?:me|us)|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|do|did|does)\b/iu;
 
-const frameIntroRe =
-  /^(?:at|in|on|for|by|as|from|since|until|during|after|before|over|under|to|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|lately|recently|currently|nowadays|honestly|frankly|personally|overall|generally|typically|usually|actually|really|truly)\b/iu;
+const topicSwitchIntroRe =
+  /^(?:as\s+for|regarding|concerning|with\s+(?:regard|respect)\s+to|when\s+it\s+comes\s+to|speaking\s+of|about)\b/iu;
 
-function isVerblessFrameClause(seg: string): boolean {
+const frameLeadRe =
+  /^(?:at|in|on|for|by|as|from|since|until|till|during|after|before|over|under|to|into|through|throughout|within|beyond|despite|across|between|around|near|past|per|upon|toward|towards|among|along|following|because\s+of|regardless\s+of|irrespective\s+of|out\s+of|up\s+to|as\s+of|as\s+far\s+as|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|tonight|tomorrow|yesterday|lately|recently|currently|nowadays|presently|effective|henceforth|hereafter|otherwise|instead|meanwhile|long[-\s]?term|short[-\s]?term|near[-\s]?term|day[-\s]?to[-\s]?day|going[-\s]?forward|given|based|compared|considered|provided|granted|starting|beginning|commencing|moving|going|looking|heading|stepping|shifting|turning|pivoting|speaking|talking|putting|stating|being|having|considering|assuming|judging|taking|keeping|seeing|knowing|realizing|reflecting|thinking|weighing|counting|barring|pending|facing|entering|leaving|coming|returning|continuing|proceeding)\b|^(?!early\b|family\b)[a-z]{3,}ly\b/iu;
+
+const subordFrameRe =
+  /^(?:(?:if|when|whenever|as|once|now\s+that)\s+(?:i|we|it|things|you)\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
+
+const intransitiveNotInterestedRe =
+  /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
+
+function isFrameClause(seg: string): boolean {
   const trimmed = seg.trim();
   const words = trimmed.split(/\s+/u).filter(Boolean);
+  if (
+    words.length === 0 ||
+    words.length > 12 ||
+    topicSwitchIntroRe.test(trimmed) ||
+    positivePrefVerbRe.test(trimmed) ||
+    negationCueRe.test(trimmed)
+  ) {
+    return false;
+  }
   return (
-    words.length > 0 &&
-    words.length <= 4 &&
-    frameIntroRe.test(trimmed) &&
-    !finiteClauseVerbRe.test(trimmed) &&
-    !positivePrefVerbRe.test(trimmed) &&
-    !negationCueRe.test(trimmed)
+    subordFrameRe.test(trimmed) || (frameLeadRe.test(trimmed) && !finiteClauseVerbRe.test(trimmed))
   );
 }
 
@@ -288,6 +301,7 @@ const isAnaphoricReversal = (seg: string): boolean =>
   !cleftDoubleNegRe.test(seg) &&
   !nonReversalNegRe.test(seg) &&
   (anaphoricNegObjectRe.test(seg) ||
+    intransitiveNotInterestedRe.test(seg) ||
     (!/\d/u.test(seg.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
       reversalSignalRe.test(seg) &&
       clauseTopicStemsOf(seg).length === 0));
@@ -328,7 +342,7 @@ export function polarityStemsOf(texts: ReadonlyArray<string>): {
           }
         }
       }
-      const frameOnly = isVerblessFrameClause(seg);
+      const frameOnly = isFrameClause(seg);
       if (clausePos.length > 0 && !frameOnly) {
         lastPositiveStems = clausePos;
       } else if (clauseTopicStemsOf(seg).length > 0 && !frameOnly) {
@@ -358,7 +372,7 @@ export function hasActivePositiveMatch(
       } else if (lastClausePositive && isAnaphoricReversal(seg)) {
         active = false;
         lastClausePositive = false;
-      } else if (clauseTopicStemsOf(seg).length > 0 && !isVerblessFrameClause(seg)) {
+      } else if (clauseTopicStemsOf(seg).length > 0 && !isFrameClause(seg)) {
         lastClausePositive = false;
       }
     }

@@ -123,13 +123,13 @@ const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 const numberClauseSplitRe =
-  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n])+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
+  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
 
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
   ...wordSet(
-    'down up more less least most under below over above within cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got getting gett mad mak took tak hit hitting hitt stop stopping stopp',
+    'down up more less least most under below over above within now just only even still already later further cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got getting gett mad mak took tak hit hitting hitt stop stopping stopp',
   ),
 ]);
 
@@ -149,7 +149,7 @@ function collectTailUnits(
   digits: string,
   aliasPairs: Array<string>,
   nounPairs: Array<string>,
-): void {
+) {
   const clause = tail.split(/[.!?,;:()[\]{}\n]|\d/u, 1)[0] ?? '';
   for (const wordMatch of clause.matchAll(/[a-zA-Z]{2,}/gu)) {
     const lower = wordMatch[0].toLowerCase();
@@ -226,29 +226,41 @@ type ParsedClause = {
   readonly occs: ReadonlyArray<NumberOccurrence>;
   readonly stems: ReadonlySet<string>;
 };
+type StemSet = ReadonlySet<string>;
 
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
-
 const frontedSepRe = /^[,:([]+$/u;
-const frontedCloseSepRe = /^[,:()[\]]+$/u;
+const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const intraClauseAdvSepRe =
   /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
-const isInitialParen = (sep: string, prev: ParsedClause | undefined) =>
-  /[([]/u.test(sep) &&
-  (!prev || (prev.stems.size === 0 && prev.occs.length === 0 && !hasClauseAnchor(prev.clause)));
+
+function delimModeFor(part: ParsedClause, prev?: ParsedClause, next?: ParsedClause) {
+  const isDelim = /[([–—-]/u.test(part.sep);
+  const isInitial =
+    isDelim &&
+    (!prev || (prev.stems.size === 0 && prev.occs.length === 0 && !hasClauseAnchor(prev.clause)));
+  const isDashBeforeFronted =
+    /[–—-]/u.test(part.sep) &&
+    !/[([\])]/u.test(part.sep) &&
+    next !== undefined &&
+    frontedSepRe.test(next.sep);
+  const isStart = part.sep === '' || /^[;:]$/u.test(part.sep);
+  const preferPrev =
+    hasClauseAnchor(part.clause) || (isDelim && !isInitial && !isDashBeforeFronted);
+  return { preferPrev, allowClose: isInitial || isStart };
+}
 
 function nextClauseStems(
   parsed: ReadonlyArray<ParsedClause>,
   start: number,
   allowCloseParen = false,
-): ReadonlySet<string> {
+): StemSet {
   let entered = false;
   for (const part of parsed.slice(start)) {
     const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : frontedSepRe;
-    const validSep = sepRe.test(part.sep) || (entered && intraClauseAdvSepRe.test(part.sep));
-    if (!validSep) {
+    if (!(sepRe.test(part.sep) || (entered && intraClauseAdvSepRe.test(part.sep)))) {
       return new Set();
     }
     entered = true;
@@ -259,24 +271,10 @@ function nextClauseStems(
   return new Set();
 }
 
-function resolveInheritedSubjects(
-  carry: ReadonlySet<string>,
-  subj: ReadonlySet<string>,
-  occs: ReadonlyArray<NumberOccurrence>,
-  idx: number,
-  next: ReadonlySet<string>,
-  prev: ReadonlySet<string>,
-  preferPrev: boolean,
-): ReadonlySet<string> {
-  const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
-  const order = preferPrev ? [carry, subj, intra, prev] : [intra, next, carry, subj, prev];
-  return order.find((s) => s && s.size > 0) ?? prev;
-}
+const pickInherited = (candidates: ReadonlyArray<StemSet | undefined>, fallback: StemSet) =>
+  candidates.find((s) => s && s.size > 0) ?? fallback;
 
-function sentenceNumberOccurrencesOf(
-  sentence: string,
-  prevSentenceSubjects: ReadonlySet<string>,
-): { readonly occs: ReadonlyArray<NumberOccurrence>; readonly nextPrev: ReadonlySet<string> } {
+function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
   const rawParts = sentence.split(numberClauseSplitRe);
   const parsed: Array<ParsedClause> = rawParts
     .filter((_, idx) => idx % 2 === 0)
@@ -287,7 +285,7 @@ function sentenceNumberOccurrencesOf(
       stems: clauseSubjectStemsOf(clause),
     }));
   let carry = new Set<string>();
-  let sentenceSubjects: ReadonlySet<string> = new Set();
+  let sentenceSubjects: StemSet = new Set();
   const out: Array<NumberOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
     if (part.occs.length === 0) {
@@ -303,26 +301,20 @@ function sentenceNumberOccurrencesOf(
       carry.size > 0 &&
       bareCoordSepRe.test(part.sep) &&
       !metricActionVerbRe.test(prefixBeforeFirstNum(part.clause));
-    const isOpenParen = /[([]/u.test(part.sep);
-    const isClauseInitialParen = isInitialParen(part.sep, parsed[i - 1]);
-    const preferPrev = hasClauseAnchor(part.clause) || (isOpenParen && !isClauseInitialParen);
-    const nextStems = preferPrev
-      ? new Set<string>()
-      : nextClauseStems(parsed, i + 1, isClauseInitialParen);
+    const { preferPrev, allowClose } = delimModeFor(part, parsed[i - 1], parsed[i + 1]);
+    const nextStems = preferPrev ? new Set<string>() : nextClauseStems(parsed, i + 1, allowClose);
     for (const [occIdx, occ] of part.occs.entries()) {
       let resolved = occ.subjectStems;
       if (resolved.size > 0 && occIdx === 0 && joinCarry) {
         resolved = new Set([...carry, ...resolved]);
       } else if (resolved.size === 0) {
-        resolved = resolveInheritedSubjects(
-          carry,
-          sentenceSubjects,
-          part.occs,
-          occIdx,
-          nextStems,
-          prevSentenceSubjects,
-          preferPrev,
-        );
+        const intra = part.occs
+          .slice(occIdx + 1)
+          .find((x) => x.subjectStems.size > 0)?.subjectStems;
+        const order = preferPrev
+          ? [carry, sentenceSubjects, intra, prevSentenceSubjects]
+          : [intra, nextStems, carry, sentenceSubjects, prevSentenceSubjects];
+        resolved = pickInherited(order, prevSentenceSubjects);
       }
       if (resolved.size > 0) {
         sentenceSubjects = resolved;
