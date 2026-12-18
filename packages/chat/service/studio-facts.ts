@@ -18,7 +18,9 @@ const factTextOf = (text: string) => {
 };
 
 function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d+(?:[.,]\d+)*/gu)].map((match) => match[0].replaceAll(',', ''));
+  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) =>
+    match[0].replaceAll(',', ''),
+  );
 }
 
 /** Whether each number of a fact stands in one of the texts that may back it. */

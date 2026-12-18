@@ -334,6 +334,8 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       'Not a seed, Series A or public company that has gone public.',
       'Not a seed, Series A or public company whose founders have gone public.',
       'Not a seed, Series A or public company you have heard of.',
+      'Not a seed, Series A or public company our customers have heard of.',
+      'Not a seed, Series A, public company our customers have heard of.',
       'Not seed, Series A, public.',
       'Early-stage startup is not what we are.',
     ]) {
@@ -362,4 +364,17 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
   );
   expect(mixedSeriesC.score).toBe(9);
   expect(mixedSeriesC.gaps).toEqual([]);
+  const commaSpliceSeriesC = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Not a seed, Series C is our stage.',
+    },
+    emptyBank,
+    at,
+    { ...noPreferences, targetStages: ['growth'] },
+  );
+  expect(commaSpliceSeriesC.score).toBe(9);
+  expect(commaSpliceSeriesC.gaps).toEqual([]);
 });

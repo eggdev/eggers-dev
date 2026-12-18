@@ -65,7 +65,9 @@ function confirmedNamesOf(technologies: ReadonlyArray<ProjectTechnology>) {
 }
 
 export function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d+(?:[.,]\d+)*/gu)].map((match) => match[0].replaceAll(',', ''));
+  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) =>
+    match[0].replaceAll(',', ''),
+  );
 }
 
 export const listOf = (values: ReadonlyArray<string>) =>

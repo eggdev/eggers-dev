@@ -244,7 +244,7 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
 
 test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated stage avoidance in both modes', async () => {
   const model = fakeModel();
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     model.answer({
       json: {
         reply: 'Understood.',
@@ -347,6 +347,17 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
           mode: 'interview',
           message:
             'I avoid early-stage, growth-stage and public companies I have interviewed with.',
+          turns: [],
+        },
+        {
+          message:
+            'I avoid early-stage, growth-stage and public companies my friends have interviewed with.',
+          turns: [],
+        },
+        {
+          mode: 'interview',
+          message:
+            'I avoid early-stage, growth-stage and public companies my friends have interviewed with.',
           turns: [],
         },
       ];

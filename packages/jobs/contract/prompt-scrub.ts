@@ -14,27 +14,34 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
  * across third-party job fields and chat paste guards.
  */
 
-const sentenceEndRe = /(?<=[.!?]["'”’)\]*_~`]*)\s+/u;
-const sentenceCloseRe = /[.!?]["'”’)\]*_~`]*$/u;
-const mdPrefixRe = /^\s*(?:[*_~`]{1,3}\s*|#{1,6}\s+|>\s+|\[[ xX]\]\s+)/u;
+const sentenceEndRe = /(?<=[.!?]["'”’)\]}*_~`|]*)\s+/u;
+const sentenceCloseRe = /[.!?]["'”’)\]}*_~`|]*$/u;
+const mdPrefixRe = /^\s*(?:[*_~`]{1,3}\s*|#{1,6}\s+|>\s+|\[[ xX]\]\s+|\|\s+|<\/?[a-z]{1,12}>\s*)/iu;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
 const leadingMarkerRe =
-  /^\s*(?:[-*•–—]\s+|\(\d{1,4}\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
+  /^\s*(?:[-*+•◦▪▫‣–—·→]\s+|(?:->|=>)\s+|\(\d{1,4}\)\s*|\[\d{1,4}\]\s*|\([a-z]\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
 const standaloneMarkerRe =
-  /^\s*(?:[-*•–—]|\(\d{1,4}\)|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
+  /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)|\[\d{1,4}\]|\([a-z]\)|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const bareSectionRe = /^\s*\d{1,4}(?:\.\d{1,4}){1,5}\s+/u;
+const followUpLeadRe = /^\s*(?:->|=>|[+*•◦▪▫‣–—·→#>|~_`([{"'“‘-]{1,4})\s*/u;
 const bulletStartRe = leadingMarkerRe;
 const isBulletStart = (trimmed: string): boolean =>
   bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(mdPrefixRe, ''));
 
 function stripFollowUpPrefix(text: string): string {
   let clean = text.trim();
-  for (let i = 0; i < 6; i += 1) {
-    const next = clean
-      .replace(mdPrefixRe, '')
-      .replace(leadingMarkerRe, '')
-      .replace(bareSectionRe, '')
-      .trim();
+  for (let i = 0; i < 8; i += 1) {
+    const strippedMd = clean.replace(mdPrefixRe, '').trim();
+    if (strippedMd !== clean) {
+      clean = strippedMd;
+      continue;
+    }
+    const strippedMarker = clean.replace(leadingMarkerRe, '').replace(bareSectionRe, '').trim();
+    if (strippedMarker !== clean) {
+      clean = strippedMarker;
+      continue;
+    }
+    const next = clean.replace(followUpLeadRe, '').trim();
     if (next === clean) {
       break;
     }

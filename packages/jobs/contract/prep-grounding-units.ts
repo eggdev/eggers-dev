@@ -66,70 +66,17 @@ export const inflationTerms: ReadonlyArray<RegExp> = [
   /\bled\s+(?:a|an|the|our|my|\d+|teams?|orgs?|engineering|company|compan(?:y|ies)|migration|effort|project)\b/iu,
 ];
 
-const unitAliases: Readonly<Record<string, string>> = {
-  '%': '%',
-  percent: '%',
-  pct: '%',
-  percentage: '%',
-  ms: 'ms',
-  millisecond: 'ms',
-  milliseconds: 'ms',
-  s: 'sec',
-  sec: 'sec',
-  secs: 'sec',
-  second: 'sec',
-  seconds: 'sec',
-  min: 'min',
-  mins: 'min',
-  minute: 'min',
-  minutes: 'min',
-  h: 'hr',
-  hr: 'hr',
-  hrs: 'hr',
-  hour: 'hr',
-  hours: 'hr',
-  d: 'day',
-  day: 'day',
-  days: 'day',
-  wk: 'week',
-  wks: 'week',
-  week: 'week',
-  weeks: 'week',
-  mo: 'month',
-  mos: 'month',
-  month: 'month',
-  months: 'month',
-  yr: 'year',
-  yrs: 'year',
-  year: 'year',
-  years: 'year',
-  k: 'k',
-  thousand: 'k',
-  mm: 'm',
-  million: 'm',
-  b: 'b',
-  bn: 'b',
-  billion: 'b',
-  x: 'x',
-};
+const unitAliases: Readonly<Record<string, string>> = Object.fromEntries(
+  '%=% percent=% pct=% percentage=% ms=ms millisecond=ms milliseconds=ms s=sec sec=sec secs=sec second=sec seconds=sec min=min mins=min minute=min minutes=min h=hr hr=hr hrs=hr hour=hr hours=hr d=day day=day days=day wk=week wks=week week=week weeks=week mo=month mos=month month=month months=month yr=year yrs=year year=year years=year k=k thousand=k mm=m million=m b=b bn=b billion=b x=x'
+    .split(' ')
+    .map((pair) => pair.split('=')),
+);
 
 const unitScaleAliases = new Set(['k', 'm', 'b']);
 
-const unitConnectors = new Set([
-  'the',
-  'a',
-  'an',
-  'of',
-  'more',
-  'less',
-  'plus',
-  'or',
-  'and',
-  'approx',
-  'approximately',
-  'about',
-  'around',
-]);
+const unitConnectors = new Set(
+  'the a an of more less plus or and approx approximately about around'.split(' '),
+);
 
 const clauseBoundaryWords = new Set(
   'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently'.split(
@@ -139,7 +86,9 @@ const clauseBoundaryWords = new Set(
 
 /** Every numeric token in `text`, stripped of thousands separators. */
 export function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d+(?:[.,]\d+)*/gu)].map((match) => match[0].replaceAll(',', ''));
+  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) =>
+    match[0].replaceAll(',', ''),
+  );
 }
 
 /** Whether `text` names a technology outside confirmed bank technologies and allowed missing list. */
@@ -217,7 +166,7 @@ type NumberOccurrence = {
 };
 
 const numberClauseSplitRe =
-  /(?:(?<!\d)[.,]|[.,](?!\d)|[!?;–—()\n])+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b/iu;
+  /(?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n])+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b/iu;
 
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
@@ -324,8 +273,59 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
   return occurrences;
 }
 
+const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
+
+function nextNumberlessStems(
+  parsed: ReadonlyArray<{
+    readonly occs: ReadonlyArray<NumberOccurrence>;
+    readonly stems: ReadonlySet<string>;
+  }>,
+  start: number,
+): ReadonlySet<string> {
+  const stems = new Set<string>();
+  for (let i = start; i < parsed.length; i += 1) {
+    const part = parsed[i];
+    if (!part || part.occs.length > 0) {
+      break;
+    }
+    for (const s of part.stems) {
+      stems.add(s);
+    }
+  }
+  return stems;
+}
+
+function sentenceNumberOccurrencesOf(sentence: string): ReadonlyArray<NumberOccurrence> {
+  const parsed = sentence.split(numberClauseSplitRe).map((clause) => ({
+    occs: clauseNumberOccurrencesOf(clause),
+    stems: clauseSubjectStemsOf(clause),
+  }));
+  let carry = new Set<string>();
+  const out: Array<NumberOccurrence> = [];
+  for (let i = 0; i < parsed.length; i += 1) {
+    const part = parsed[i];
+    if (!part) {
+      continue;
+    }
+    if (part.occs.length === 0) {
+      for (const stemWord of part.stems) {
+        carry.add(stemWord);
+      }
+      continue;
+    }
+    const fallback = carry.size > 0 ? carry : nextNumberlessStems(parsed, i + 1);
+    for (const occ of part.occs) {
+      out.push(
+        occ.subjectStems.size === 0 && fallback.size > 0 ? { ...occ, subjectStems: fallback } : occ,
+      );
+    }
+    carry = new Set();
+  }
+  return out;
+}
+
 const numberOccurrencesOf = (text: string): ReadonlyArray<NumberOccurrence> =>
-  text.split(numberClauseSplitRe).flatMap(clauseNumberOccurrencesOf);
+  text.split(sentenceSplitRe).flatMap(sentenceNumberOccurrencesOf);
 
 function matchesSourceOccurrence(
   cand: NumberOccurrence,

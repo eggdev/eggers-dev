@@ -73,7 +73,7 @@ const cleftNegAttitudeRe = new RegExp(
 );
 
 const contactRelRe =
-  /\s+(?:i|we|you|they|he|she)\s+(?:am|is|are|was|were|have|has|had|will|would|can|could|may|might|should|do|does|did|prefer\w*|want\w*|like\w*|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
+  /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
 
 function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   const first = parts[start] ?? '';
@@ -93,12 +93,8 @@ function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
     if (inline) {
       const beforeConj = headPart.slice(0, inline.index ?? 0);
       const coordTail = (inline[1] ?? '').trim();
-      if (clauseBreakStartRe.test(coordTail)) {
-        return groupEnd;
-      }
-      const coordHead = coordTail.split(contactRelRe, 1)[0] ?? coordTail;
-      if (!finiteClauseVerbRe.test(beforeConj) && !finiteClauseVerbRe.test(coordHead)) {
-        return j;
+      if (!finiteClauseVerbRe.test(beforeConj)) {
+        return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
       }
     }
     const bareHead = headPart.split(contactRelRe, 1)[0] ?? headPart;

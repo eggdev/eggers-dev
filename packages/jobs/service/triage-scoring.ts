@@ -104,7 +104,7 @@ const paceListNegRe =
 const paceFiniteVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
 const paceContactRelRe =
-  /\s+(?:i|we|you|they|he|she)\s+(?:am|is|are|was|were|have|has|had|will|would|can|could|may|might|should|do|does|did|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
+  /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
 
 function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   const first = parts[start] ?? '';
@@ -123,12 +123,8 @@ function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number 
     if (inline) {
       const beforeConj = headPart.slice(0, inline.index ?? 0);
       const afterConj = (inline[1] ?? '').trim();
-      if (paceBreakStartRe.test(afterConj)) {
-        return end;
-      }
-      const coordHead = afterConj.split(paceContactRelRe, 1)[0] ?? afterConj;
-      if (!paceFiniteVerbRe.test(beforeConj) && !paceFiniteVerbRe.test(coordHead)) {
-        return j;
+      if (!paceFiniteVerbRe.test(beforeConj)) {
+        return paceBreakStartRe.test(afterConj) ? end : j;
       }
     }
     const bareHead = headPart.split(paceContactRelRe, 1)[0] ?? headPart;
