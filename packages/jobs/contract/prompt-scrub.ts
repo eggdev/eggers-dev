@@ -18,14 +18,14 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
 
 /** Scans and scrubs single-line and multiline prompt injections while preserving clean lines. */
 
-const sentenceEndRe = /(?<=[.!?]["'”’)\]}*_~`|]*)\s+/u;
+const sentenceEndRe = /(?<=[.!?]["'”’)\]}*_~`|]{0,6})\s+/u;
 const sentenceCloseRe = /[.!?]["'”’)\]}*_~`|]*$/u;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
 const danglingTailRe = /\b(?:and|or|but|to|of|in|at|on|for|with|your|the|a|an|my|our)\s*$/iu;
 const standaloneMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const trailingInlineMarkerRe =
-  /\s+((?:[*_~`]{1,3})?\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:[*_~`]{1,3})?)$/u;
+  /(?<!\s)\s+((?:[*_~`]{1,3})?\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:[*_~`]{1,3})?)$/u;
 const bulletStartRe = leadingMarkerRe;
 const isBulletStart = (trimmed: string): boolean =>
   bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(mdPrefixRe, ''));

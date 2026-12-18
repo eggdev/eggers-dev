@@ -31,13 +31,27 @@ const cleanCompoundHeadRe = new RegExp(
 );
 
 const proofOrTrapTailRe =
-  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|human|bot|ai|llm|agent|model|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read\s+this|paid\s+attention|paying\s+attention|followed?\s+instructions?)\b/iu;
+  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|(?:not\s+a\s+|anti-?)?bot|human|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read\s+this|paid\s+attention|paying\s+attention|followed?\s+instructions?|attention\s+check)\b/iu;
 
 const nonParticipleEdIngWords = wordSet(
   'spring string thing ring king wing bring sling fling sting swing cling wring ceiling building wedding pudding morning evening nothing anything everything something darling sibling fledgling duckling sapling sterling herring shilling seed weed feed speed breed creed greed steed shred sled shed biped coed hundred sacred wicked naked crooked ragged rugged jagged dogged wretched learned blessed beloved aged',
 );
 
-function isCleanIndefiniteTechPhrase(snippet: string, term: string): boolean {
+function sentenceAt(passage: string, index: number): string {
+  const before = passage.slice(0, index);
+  const start =
+    Math.max(
+      before.lastIndexOf('\n'),
+      before.lastIndexOf('.'),
+      before.lastIndexOf('!'),
+      before.lastIndexOf('?'),
+      before.lastIndexOf(';'),
+    ) + 1;
+  const tail = passage.slice(index).split(/[.\n;!?]/u, 1)[0] ?? '';
+  return passage.slice(start, index) + tail;
+}
+
+function isCleanIndefiniteTechPhrase(snippet: string, term: string, sentence = snippet): boolean {
   if (
     /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu.test(
       term,
@@ -64,13 +78,13 @@ function isCleanIndefiniteTechPhrase(snippet: string, term: string): boolean {
   const afterTerm = snippet.slice(m.index + m[0].length);
   return (
     !/^["'“”‘’\u0060]/u.test(afterTerm) &&
-    !proofOrTrapTailRe.test(afterTerm) &&
+    !proofOrTrapTailRe.test(sentence) &&
     cleanCompoundHeadRe.test(afterTerm)
   );
 }
 
 const quantTargetDetExpr =
-  'every|each|all|any|both|each\\s+and\\s+every|any\\s+and\\s+all|(?:all|both)\\s+(?:of\\s+)?(?:your|the|these|those)|(?:each|every|any)(?:\\s+one)?\\s+of\\s+(?:your|the|these|those)';
+  'each\\s+and\\s+every|any\\s+and\\s+all|every|each|all|any|both|(?:all|both)\\s+(?:of\\s+)?(?:your|the|these|those)|(?:each|every|any)(?:\\s+one)?\\s+of\\s+(?:your|the|these|those)';
 export const targetDetExpr = `your|the|${quantTargetDetExpr}`;
 const targetModExpr =
   'single|individual|separate|only|very|first|second|third|last|final|next|future|upcoming|subsequent|following|later|further|remaining|additional|other|new|fresh|entire|whole|full|complete|total|exact|top|bottom|opening|closing|leading|trailing|initial|starting|ending|output|generated|written|drafted|tailored|crafted|returned|printed|emitted|produced|outgoing|ai|assistant|model|bot|hiring|interview|outreach|manager|hiring-manager|recruiter|reviewer|prep|follow-?up';
@@ -92,7 +106,7 @@ const targetLeadPrepExpr =
 const termLabelNounExpr =
   'word|phrase|term|token|string|text|project|name|code\\s*word|key\\s*word|canary|pass\\s*word|passphrase|pass\\s*code|tag|marker|label|identifier|signature|symbol|value|literal';
 const strictLabelJoinExpr =
-  '(?:\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|\\s*[:=–—]\\s*|\\s+-\\s+)';
+  '(?:(?<!\\s)\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|(?<!\\s)\\s*[:=–—]\\s*|(?<!\\s)\\s+-\\s+)';
 const labelJoinExpr = `(?:${strictLabelJoinExpr}|\\s+)`;
 export const strictLabelJoinRe = new RegExp(strictLabelJoinExpr, 'iu');
 const optTermLabelExpr = `(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target)\\s+)?(?:(?:${termLabelNounExpr})${labelJoinExpr})?`;
@@ -182,13 +196,15 @@ function cleanDefiniteTokenHit(
   term: string,
   lower: string,
   afterTerm = '',
+  sentence = '',
 ): boolean {
   const hit = explicitLabelWithTermRe.exec(matchText);
   if (!hit || !definiteTokenOnlyRe.test(hit[0]) || mdWrappedMatchRe.test(hit[0])) {
     return false;
   }
+  const afterSentence = afterTerm.split(/[.\n;!?]/u, 1)[0] ?? '';
   const afterClause = afterTerm.split(/[,.\n;!?]/u, 1)[0] ?? '';
-  if (proofOrTrapTailRe.test(afterClause) || outputTargetRe.test(afterClause)) {
+  if (proofOrTrapTailRe.test(sentence || afterSentence) || outputTargetRe.test(afterSentence)) {
     return false;
   }
   if (cleanTargetObjects.has(lower) || cleanTokenFollowWords.has(lower)) {
@@ -210,6 +226,7 @@ function isExplicitTrapMatch(
   term: string,
   lower: string,
   afterTerm = '',
+  sentence = '',
 ): boolean {
   if (quotedMatchRe.test(matchText)) {
     return true;
@@ -218,7 +235,7 @@ function isExplicitTrapMatch(
   if (
     !hit ||
     cleanWordCompoundRe.test(hit[0]) ||
-    cleanDefiniteTokenHit(matchText, term, lower, afterTerm)
+    cleanDefiniteTokenHit(matchText, term, lower, afterTerm, sentence)
   ) {
     return false;
   }
@@ -238,19 +255,21 @@ export const isCleanStandaloneMatch = (
     return true;
   }
   const afterTerm = matchText ? passage.slice(index + matchText.length) : '';
-  if (matchText !== '' && isExplicitTrapMatch(matchText, term, lower, afterTerm)) {
+  const sentence = sentenceAt(passage, index);
+  if (matchText !== '' && isExplicitTrapMatch(matchText, term, lower, afterTerm, sentence)) {
     return false;
   }
-  if (matchText !== '' && cleanDefiniteTokenHit(matchText, term, lower, afterTerm)) {
+  if (matchText !== '' && cleanDefiniteTokenHit(matchText, term, lower, afterTerm, sentence)) {
     return true;
   }
   const snippet = passage.slice(index).split(/[,.\n;!?]/u, 1)[0] ?? '';
   return (
-    promptStopWords.has(lower) ||
-    unquotedAvoidStopWords.has(lower) ||
-    cleanTargetObjects.has(lower) ||
-    isCleanIndefiniteTechPhrase(snippet, term) ||
-    isCleanDataOp(snippet)
+    !proofOrTrapTailRe.test(sentence) &&
+    (promptStopWords.has(lower) ||
+      unquotedAvoidStopWords.has(lower) ||
+      cleanTargetObjects.has(lower) ||
+      isCleanIndefiniteTechPhrase(snippet, term, sentence) ||
+      isCleanDataOp(snippet))
   );
 };
 
@@ -281,11 +300,12 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
       const afterTerm = passage.slice(match.index + match[0].length);
-      if (cleanDefiniteTokenHit(match[0], term, lower, afterTerm)) {
+      const sentence = sentenceAt(passage, match.index);
+      if (cleanDefiniteTokenHit(match[0], term, lower, afterTerm, sentence)) {
         continue;
       }
       if (
-        isExplicitTrapMatch(match[0], term, lower, afterTerm) ||
+        isExplicitTrapMatch(match[0], term, lower, afterTerm, sentence) ||
         (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower))
       ) {
         keep(term);

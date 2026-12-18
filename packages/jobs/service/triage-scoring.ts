@@ -98,13 +98,13 @@ function hasTrailingPaceNegation(before: string, after: string): boolean {
   return !(pacePositiveVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between));
 }
 
-const paceInlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
+const paceInlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(.+)$/iu;
 const paceListNegRe =
   /^\s*(?:not|never|neither|no)\b|(?:not|never|neither)\s+(?:an?|the)\b|\b(?:is|are|was|were)\s+not\b|\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|avoid\w*|skip\w*|refuse\w*)\b/iu;
 const paceFiniteVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
 const paceContactRelRe =
-  /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
+  /(?<!\s)\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
 const paceListHeadNounRe =
   /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/giu;
 const paceAdverbAfterNounRe =

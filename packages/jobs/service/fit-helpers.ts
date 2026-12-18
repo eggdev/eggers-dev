@@ -91,7 +91,7 @@ export const listOf = (values: ReadonlyArray<string>) =>
   values.length ? values.join(', ') : 'any';
 
 export const defusedTag = (tag: string) => (text: string) =>
-  text.replaceAll(new RegExp(`<\\s*\\/?\\s*${tag}`, 'giu'), `[${tag}`);
+  text.replaceAll(new RegExp(`<\\s*(?:\\/\\s*)?${tag}`, 'giu'), `[${tag}`);
 
 export const fittedText = (text: string, max: number) => text.trim().slice(0, max).trim();
 

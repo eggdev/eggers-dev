@@ -27,13 +27,13 @@ const cleanSubjectPrefixRe =
   /^(?:(?:you|candidates?|engineers?)\s+(?:will|would|must|should|shall|can|could|may|might|have\s+to|need\s+to|ought\s+to|going\s+to)\s+|you(?:['’]ll|['’]ve|['’]re|['’]d|\s+(?:have|are|do))\s+|we\s+(?:need|want|ask|expect)\s+you\s+to\s+)/iu;
 
 const bareModalPrefixRe =
-  /^(?:will|would|must|should|shall|can|could|may|might|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|be\s+sure\s+to|make\s+sure\s+to|remember\s+to|try\s+to|never\s+forget\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to)\s+/iu;
+  /^(?:will|would|must|should|shall|can|could|may|might|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|be\s+sure\s+to|make\s+sure\s+to|remember\s+to|try\s+to|never\s+forget\s+to)\s+/iu;
 
 const directiveFramePrefixRe =
   /^(?:(?:start(?:ing)?|begin(?:ning)?|open(?:ing)?|lead(?:ing)?|proceed(?:ing)?|continu(?:e|ing)|end(?:ing)?|finish(?:ing)?|clos(?:e|ing)|follow(?:ing)?|kick(?:ing)?\s+off|start(?:ing)?\s+off)\s+(?:by|with|to)|(?:try(?:ing)?|attempt(?:ing)?|aim(?:ing)?|opt(?:ing)?|choos(?:e|ing)|plan(?:ning)?|remember(?:ing)?|(?:be|being|make|making)\s+(?:sure|certain)|feel(?:ing)?\s+free)\s+to|(?:go(?:ing)?\s+ahead|try(?:ing)?|(?:be|being|make|making)\s+(?:sure|certain))\s+and)\s+/iu;
 
 const clauseSplitRe =
-  /(?:(?:,|;|:|\b(?:and(?!\s+(?:every|all)\b)|or|but|yet|so|then|also|plus|instead|by|in\s+order\s+to|so\s+as\s+to|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+|(?:--|[–—])\s*)/giu;
+  /(?:(?:,|;|:|\b(?:and(?!\s+(?:every|all)\b)|or|but|yet|in\s+order\s+to|so\s+as\s+to|so|then|also|plus|instead|by|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+|(?:--|[–—])\s*)/giu;
 
 const optionalAdverbRe =
   /^(?!(?:early|only|daily|weekly|monthly|yearly|friendly|timely|likely|unlikely|costly|lively|orderly|scholarly|elderly|lovely|family)\b)[a-z]{3,}ly\s+/iu;

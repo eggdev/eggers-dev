@@ -95,6 +95,9 @@ test('Round-36 chat grounding blocks cross-employer mixing and free-relative rev
     'Cut tail p99 latency to 28 ms (Beta Cloud across 6 regions).',
     'Cut tail p99 latency to 28 ms across 6 regions.',
     'Cut tail p99 latency from 150 ms to 28 ms.',
+    'Cut tail p99 latency from 150 ms, to 28 ms.',
+    'Cut tail p99 latency from 150 ms (Beta Cloud) to 28 ms.',
+    'Cut tail p99 latency to 28 ms at Acme Cloud and Beta Cloud.',
   ]) {
     expect(hasChatMetricMismatch(bad, [employerMsg])).toBe(true);
   }
@@ -102,6 +105,8 @@ test('Round-36 chat grounding blocks cross-employer mixing and free-relative rev
     'Cut tail p99 latency to 28 ms across 4 regions.',
     'Cut tail p99 latency to 46 ms across 6 regions.',
     'Cut tail p99 latency to 28 ms at Acme Cloud, with Beta Cloud at 46 ms.',
+    'Cut tail p99 latency to 28 ms at Acme Cloud, compared with 46 ms at Beta Cloud.',
+    'Cut tail p99 latency to 28 ms at Acme Cloud, in contrast to 46 ms at Beta Cloud.',
   ]) {
     expect(hasChatMetricMismatch(good, [employerMsg])).toBe(false);
   }
@@ -142,6 +147,41 @@ test('Round-36 chat grounding blocks cross-employer mixing and free-relative rev
       'I prefer public companies.',
       { howIWork: 'I prefer public companies.', targetStages: ['public'] },
     ],
+    [
+      employerMsg,
+      'Cut tail p99 latency from 150 ms, to 28 ms.',
+      allFields('Cut tail p99 latency from 150 ms, to 28 ms.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency from 150 ms (Beta Cloud) to 28 ms.',
+      allFields('Cut tail p99 latency from 150 ms (Beta Cloud) to 28 ms.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms at Acme Cloud and Beta Cloud.',
+      allFields('Cut tail p99 latency to 28 ms at Acme Cloud and Beta Cloud.'),
+    ],
+    [
+      "I used to prefer public companies, but because the benefits aren't what I really need, I avoid them.",
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      "I used to prefer public companies, but because the benefits aren't what I currently need, I avoid them.",
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      "I used to prefer public companies, but because the hours don't fit how I normally work, I avoid them.",
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      "I used to prefer public companies, but because the benefits aren't what really works for me, I avoid them.",
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
   ];
 
   const allowAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
@@ -154,6 +194,16 @@ test('Round-36 chat grounding blocks cross-employer mixing and free-relative rev
       employerMsg,
       'Cut tail p99 latency to 28 ms at Acme Cloud, with Beta Cloud at 46 ms.',
       allFields('Cut tail p99 latency to 28 ms at Acme Cloud, with Beta Cloud at 46 ms.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms at Acme Cloud, compared with 46 ms at Beta Cloud.',
+      allFields('Cut tail p99 latency to 28 ms at Acme Cloud, compared with 46 ms at Beta Cloud.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms at Acme Cloud, in contrast to 46 ms at Beta Cloud.',
+      allFields('Cut tail p99 latency to 28 ms at Acme Cloud, in contrast to 46 ms at Beta Cloud.'),
     ],
     [
       'I used to prefer public companies, and because the benefits are compatible with what I need, I still prefer them.',
@@ -246,5 +296,22 @@ test('Round-36 chat grounding blocks cross-employer mixing and free-relative rev
       job: null,
       updates: req?.updates,
     });
+  }
+});
+
+test('Round-37 pathological chat whitespace checks remain linear-time', () => {
+  for (const message of [
+    `I prefer ${' '.repeat(3900)}remote work.`,
+    `I avoid early-stage, ${' '.repeat(3900)}public companies.`,
+  ]) {
+    const t0 = performance.now();
+    checkedAnswer(unitPrompt, mockReply('I prefer public companies.', {}).json, {
+      mode: 'default',
+      jobs: [],
+      details: [],
+      turns: [],
+      message,
+    });
+    expect(performance.now() - t0).toBeLessThan(100);
   }
 });

@@ -142,7 +142,7 @@ export function studioPromptOf(bank: BankRecords): StudioPrompt {
 
 /** The newest jobs and the talk, as the part of the prompt that changes with each message. */
 /** A text from a job board with each jobs tag broken, so it cannot close the quote. */
-const boardText = (text: string) => text.replaceAll(/<\s*\/?\s*jobs\b[^>]{0,20}>/giu, '(jobs)');
+const boardText = (text: string) => text.replaceAll(/<\s*(?:\/\s*)?jobs\b[^>]{0,20}>/giu, '(jobs)');
 
 function studioQuestionOf(message: StudioMessage): string {
   const jobs = message.jobs.map(

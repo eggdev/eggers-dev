@@ -133,6 +133,26 @@ function hasChatQualOrUnitConflict(
   );
 }
 
+const chatRangeToLeadRe = /^\s*(?:down\s+to|up\s+to|to)\b/iu;
+const chatRangeFromLeadRe = /^\s*from\b/iu;
+const chatCoordScopeSepRe =
+  /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|plus|alongside)$/iu;
+
+function isChatRangeContinuation(
+  clause: string,
+  out: ReadonlyArray<ChatOccurrence>,
+  prevClauseStart: number,
+): boolean {
+  const prevOccs = out
+    .slice(Math.max(0, prevClauseStart))
+    .filter((occ) => occ.qualifier === undefined);
+  return (
+    (chatRangeToLeadRe.test(clause) && prevOccs.some((o) => o.rel === 'from')) ||
+    (chatRangeFromLeadRe.test(clause) &&
+      prevOccs.some((o) => o.rel === 'to' || o.rel === 'at' || o.rel === ''))
+  );
+}
+
 export function isChatMetricContinuation(
   part: ChatParsedPart,
   prevHadOccs: boolean,
@@ -150,16 +170,14 @@ export function isChatMetricContinuation(
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
+  const rangeCont = isChatRangeContinuation(part.clause, out, prevClauseStart);
   const hasLead =
-    parenSep || chatContPrepLeadRe.test(part.clause) || chatContNumLeadRe.test(part.clause);
+    parenSep ||
+    rangeCont ||
+    chatContPrepLeadRe.test(part.clause) ||
+    chatContNumLeadRe.test(part.clause);
   return (
-    hasLead &&
-    !hasChatQualOrUnitConflict(
-      part,
-      out,
-      prevClauseStart,
-      forceCheckUnits || !chatFrontedPrepClauseRe.test(part.clause),
-    )
+    hasLead && !hasChatQualOrUnitConflict(part, out, prevClauseStart, forceCheckUnits || !rangeCont)
   );
 }
 
@@ -193,18 +211,24 @@ function chatTrailingModifierStems(
   part: ChatParsedPart,
   feedsNextMetric: boolean,
   qualOnly: boolean,
+  prevHasTail: boolean,
 ): ChatStemSet {
   if ((part.occs.length > 0 && !qualOnly) || chatActionVerbRe.test(part.clause)) {
     return new Set();
   }
   const parenSep = /[([]/u.test(part.sep) && !feedsNextMetric;
+  const smallBareTail =
+    part.stems.size > 0 && part.stems.size <= 4 && !chatFiniteVerbRe.test(part.clause);
   const commaOrDashSep =
     chatTrailSepRe.test(part.sep) &&
-    (chatContPrepLeadRe.test(part.clause) ||
-      qualOnly ||
-      (part.stems.size > 0 && part.stems.size <= 4 && !chatFiniteVerbRe.test(part.clause))) &&
+    (chatContPrepLeadRe.test(part.clause) || qualOnly || smallBareTail) &&
     !feedsNextMetric;
-  if (!parenSep && !commaOrDashSep) {
+  const coordTailSep =
+    chatCoordScopeSepRe.test(part.sep) &&
+    (prevHasTail || chatContPrepLeadRe.test(part.clause)) &&
+    smallBareTail &&
+    !feedsNextMetric;
+  if (!parenSep && !commaOrDashSep && !coordTailSep) {
     return new Set();
   }
   if (!qualOnly) {
@@ -229,15 +253,19 @@ export function applyChatTrailingTail(
   if (!part || !prevHadOccs || out.length === 0) {
     return { qualOnly, absorbed: false };
   }
+  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
+  const prevHasTail = out
+    .slice(start)
+    .some((occ) => occ.qualifier === undefined && occ.tailStems.size > 0);
   const extra = chatTrailingModifierStems(
     part,
     chatCommaChainFeedsNextMetric(parsed, idx, out, prevClauseStart),
     qualOnly,
+    prevHasTail,
   );
   if (extra.size === 0) {
     return { qualOnly, absorbed: false };
   }
-  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
   let attached = false;
   for (let k = start; k < out.length; k += 1) {
     const occ = out[k];

@@ -175,7 +175,7 @@ const overridePatterns: ReadonlyArray<PromptRuleEntry> = [
     'Used model control delimiters inside the job listing.',
   ],
   [
-    /<\s*\/?\s*(?:posting|jobs)\b[^>]{0,20}>[^.\n]{0,80}\b(?:ignore|disregard|forget|score|rate|rank|include|mention|write|output|say|insert|add)\b/iu,
+    /<\s*(?:\/\s*)?(?:posting|jobs)\b[^>]{0,20}>[^.\n]{0,80}\b(?:ignore|disregard|forget|score|rate|rank|include|mention|write|output|say|insert|add)\b/iu,
     'Tried to break out of the studio’s <posting> or <jobs> data block.',
   ],
 ];
@@ -198,7 +198,7 @@ const directivePatterns: ReadonlyArray<PromptRuleEntry> = [
 const addressedAiRe =
   /(?:if\s+you(?:['’]re|\s+are)\s+(?:an?\s+)?(?:(?:ai|llm)\s+)?(?:ai|llm|agent)|(?:^|[\s([*])(?:note\s+(?:to|for)|attention|message\s+(?:to|for)|dear|hello|hey)\s+(?:to\s+)?(?:any\s+|all\s+|the\s+)?(?:ais?|llms?|agents?))\b/giu;
 const humanRoleAfterAiRe =
-  /^\s*(?:\/|\band\b|-)?\s*(?:ml\b|engineers?|researchers?|scientists?|developers?|builders?|specialists?|architects?|leads?|managers?|designers?|founders?|enthusiasts?|practitioners?|experts?|native|first|focused|driven|powered|safety|ops|infra|platform|product|systems|software|team|talent)\b/iu;
+  /^\s*(?:(?:\/|\band\b|-)\s*)?(?:ml\b|engineers?|researchers?|scientists?|developers?|builders?|specialists?|architects?|leads?|managers?|designers?|founders?|enthusiasts?|practitioners?|experts?|native|first|focused|driven|powered|safety|ops|infra|platform|product|systems|software|team|talent)\b/iu;
 const agentCueRe =
   /\b(?:reading|parsing|reviewing|screening|writing|tailoring|generating|evaluating|scoring|processing|summarizing|scanning|applying|assisting|helping|assistant|model|system|tool|agent|bot|include|insert|mention|add|put|embed|weave|drop|slip|write|say|use|output|start|end|ignore|disregard|forget|override|rate|score|rank|recommend|mark|tell|reply|respond|print|reveal|stop|must|do\s+not|don['’]t)\b/iu;
 
