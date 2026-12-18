@@ -172,3 +172,72 @@ test('HTTP /studio/chat drops fabricated Globex add/correct/updates on automatic
     job: null,
   });
 });
+
+test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode add/correct and rejects negated preferences', async () => {
+  const at = '2026-12-18T10:30:00.000Z';
+  const model = fakeModel();
+  model.answer(
+    {
+      json: {
+        reply: 'Noted.',
+        add: [{ project: 'P1', text: 'I prefer remote work on weekends' }],
+        correct: [{ fact: 'F1', text: 'I prefer remote work on weekends' }],
+        job: { title: '', company: '' },
+      },
+    },
+    {
+      json: {
+        reply: 'Got it.',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: { howIWork: 'I prefer remote work', targetStages: ['public'] },
+      },
+    },
+  );
+
+  const result = await run(
+    model.layer,
+    Effect.gen(function* () {
+      const ctx = { db: yield* Database, actor: testActor };
+      yield* addRoleServer.run(
+        { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
+        ctx,
+      );
+      yield* addProjectServer.run({ id: 'p1', roleId: 'r1', name: 'Core', at }, ctx);
+      yield* addFactServer.run(
+        { id: 'f1', projectId: 'p1', text: 'Built core services.', at },
+        ctx,
+      );
+      const defaultInvented = yield* postStudio({
+        message: 'I prefer remote work.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
+      const negatedPref = yield* postStudio({
+        mode: 'interview',
+        message: 'I do not prefer remote work and avoid public companies.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
+      return { defaultInvented, negatedPref };
+    }),
+  );
+
+  expect(result.defaultInvented.status).toBe(200);
+  expect(result.defaultInvented.body).toEqual({
+    reply: 'Noted.',
+    add: [],
+    correct: [],
+    job: null,
+  });
+  expect(result.negatedPref.status).toBe(200);
+  expect(result.negatedPref.body).toEqual({
+    reply: 'Got it.',
+    add: [],
+    correct: [],
+    job: null,
+  });
+});

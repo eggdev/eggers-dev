@@ -262,7 +262,7 @@ test('Hard Invariant 4 rejects unit-swapped numbers and bloated answers while se
       {
         id: 'f2',
         projectId: 'p1',
-        text: 'Built 5 APIs.',
+        text: 'Built 5 APIs for payments.',
         private: false,
         createdAt: nextAt(),
         updatedAt: nextAt(),
@@ -327,13 +327,13 @@ test('Hard Invariant 4 rejects unit-swapped numbers and bloated answers while se
         },
         {
           question: 'Q3 bloated ungrounded filler',
-          answer: 'Built a distributed consensus engine to cut deploy time to 12 seconds.',
+          answer: 'Built a consensus engine to cut deploy time to 12 seconds.',
           facts: ['F1'],
           gap: '',
         },
         {
-          question: 'Q4 valid rephrase with trailing phrase',
-          answer: 'Built 5 APIs serving payments.',
+          question: 'Q4 valid rephrase with backed stems',
+          answer: 'Built 5 APIs on payments.',
           facts: ['F2'],
           gap: '',
         },
@@ -356,8 +356,8 @@ test('Hard Invariant 4 rejects unit-swapped numbers and bloated answers while se
   expect(checked.questions[1]?.answer).toBe('');
   expect(checked.questions[2]?.answer).toBe('');
   expect(checked.questions[3]).toEqual({
-    question: 'Q4 valid rephrase with trailing phrase',
-    answer: 'Built 5 APIs serving payments.',
+    question: 'Q4 valid rephrase with backed stems',
+    answer: 'Built 5 APIs on payments.',
     factIds: ['f2'],
     gap: '',
     basis: expect.any(String),

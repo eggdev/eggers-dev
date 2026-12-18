@@ -301,4 +301,20 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
   expect(intense.gaps).toContain('Work pace signals conflict with your preferred work pace.');
   expect(intense.recommendation).toBe('Maybe');
   expect(intense.score).toBe(6);
+
+  for (const phrase of [
+    'Small startup; not a 4-day workweek.',
+    'Growing team; we do not offer a 40-hour workweek.',
+  ]) {
+    const res = evaluateTriage(
+      sweChoice,
+      targets,
+      { title: 'Backend Engineer', posting: phrase },
+      emptyBank,
+      at,
+      prefs,
+    );
+    expect(res.score).toBe(8);
+    expect(res.gaps).toEqual([]);
+  }
 });

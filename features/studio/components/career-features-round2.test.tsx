@@ -16,11 +16,7 @@ import {
 } from '@repo/bank/contract/bank';
 import { interviewPrepRecord } from '@repo/jobs/contract/interview-prep';
 import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
-import {
-  evidenceBasisOf,
-  prepGroundBankOf,
-  withHiringManagerBasis,
-} from '@repo/jobs/contract/interview-prep-grounding';
+import { evidenceBasisOf, prepGroundBankOf } from '@repo/jobs/contract/interview-prep-grounding';
 import { addJob, jobsContract } from '@repo/jobs/contract/jobs';
 import type { Job } from '@repo/jobs/contract/jobs';
 import { triageDigestId, triageDigestRecord } from '@repo/jobs/contract/triage-digest';
@@ -267,7 +263,7 @@ test('InterviewPrepPanel hides edited answers, hiring-manager note, and Copy not
     {
       id: 'f2',
       projectId: 'p1',
-      text: 'Reduced p99 latency to 25 ms.',
+      text: 'Cut queue lag to 25 ms.',
       private: false,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -290,15 +286,15 @@ test('InterviewPrepPanel hides edited answers, hiring-manager note, and Copy not
         basis: q1Basis,
       },
       {
-        question: 'How did you reduce tail latency?',
-        answer: 'Reduced p99 latency to 25 ms.',
+        question: 'How did you reduce queue lag?',
+        answer: 'Cut queue lag to 25 ms.',
         factIds: ['f2'],
         gap: '',
       },
     ],
-    hiringManagerNote: 'Cut deploy time to 12 seconds on Deploy Pipeline.',
-    hiringManagerFactIds: ['f1'],
-    bankVersion: withHiringManagerBasis('v1', q1Basis),
+    hiringManagerNote: 'Cut queue lag to 25 ms on Deploy Pipeline.',
+    hiringManagerFactIds: ['f2'],
+    bankVersion: 'v1',
     updatedAt: nowIso,
   };
 
@@ -330,19 +326,19 @@ test('InterviewPrepPanel hides edited answers, hiring-manager note, and Copy not
 
   try {
     expect(live.container.innerHTML).toContain('Cut deploy time to 12 seconds.');
-    expect(live.container.innerHTML).toContain('Reduced p99 latency to 25 ms.');
-    expect(live.container.innerHTML).toContain('Cut deploy time to 12 seconds on Deploy Pipeline.');
+    expect(live.container.innerHTML).toContain('Cut queue lag to 25 ms.');
+    expect(live.container.innerHTML).toContain('Cut queue lag to 25 ms on Deploy Pipeline.');
     expect(live.container.innerHTML).toContain('Copy note');
 
     await live.change(() => {
       live.pool.run(editFact, { id: 'f1', text: 'Built unrelated admin dashboard.' });
-      live.pool.run(editFact, { id: 'f2', text: 'Authored onboarding handbook.' });
+      live.pool.run(editFact, { id: 'f2', text: 'Increased queue lag to 25 ms.' });
     });
 
     const updatedHtml = live.container.innerHTML;
     expect(updatedHtml).not.toContain('Cut deploy time to 12 seconds.');
-    expect(updatedHtml).not.toContain('Reduced p99 latency to 25 ms.');
-    expect(updatedHtml).not.toContain('Cut deploy time to 12 seconds on Deploy Pipeline.');
+    expect(updatedHtml).not.toContain('Cut queue lag to 25 ms.');
+    expect(updatedHtml).not.toContain('Cut queue lag to 25 ms on Deploy Pipeline.');
     expect(updatedHtml).not.toContain('Copy note');
     expect(updatedHtml).toContain('Cited bank evidence changed.');
   } finally {

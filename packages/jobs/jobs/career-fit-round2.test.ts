@@ -19,6 +19,7 @@ import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
 import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
+import { findFit } from '@repo/jobs/repo/fits';
 import { findResume } from '@repo/jobs/repo/resumes';
 import { bankPromptOf, checkedFit } from '@repo/jobs/service/fit';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
@@ -301,4 +302,54 @@ test('checkedFit rejects ungrounded roleProblem inventions with or without numbe
     'Scale Raft storage clusters cleanly.',
   );
   expect(withoutNumbers.roleProblem).toBe('');
+});
+
+test('checkedFit and persisted deep rateJob reject direction-contradictory roleProblem statements', async () => {
+  const prompt = bankPromptOf(
+    { roles: [], projects: [], facts: [], technologies: [] },
+    noPreferences,
+  );
+  const direct = checkedFit(
+    {
+      score: 7,
+      recommendation: 'Maybe',
+      summary: 'Relevant engineering background.',
+      roleProblem: 'Increase query latency',
+      strengths: [],
+      gaps: [],
+    },
+    prompt,
+    'We need engineers to reduce query latency.',
+  );
+  expect(direct.roleProblem).toBe('');
+
+  const model = fakeModel();
+  model.answer({
+    json: {
+      score: 7,
+      recommendation: 'Maybe',
+      summary: 'Relevant backend skills.',
+      roleProblem: 'Increase query latency',
+      strengths: [],
+      gaps: [],
+    },
+  });
+  const stored = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addJobServer, {
+        id: 'j-dir',
+        url: '',
+        read: false,
+        company: 'Harbor',
+        title: 'Backend Engineer',
+        place: 'Remote',
+        posting: 'We need engineers to reduce query latency.',
+        at: nextAt(),
+      });
+      yield* act(rateJobServer, { id: 'j-dir', depth: 'deep', at: nextAt() });
+      yield* runJobs;
+      return yield* findFit(yield* Database, org, 'j-dir');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  expect(stored?.roleProblem).toBe('');
 });

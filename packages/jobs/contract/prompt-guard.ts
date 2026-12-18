@@ -1,14 +1,11 @@
-import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
 import {
   clampPromptAlert,
-  extractAvoidTerms,
-  extractUnicodeStealth,
-  matchPromptRule,
   normalizeForMatch,
   promptAlertKinds,
   promptAlertLimits,
 } from '@repo/jobs/contract/prompt-rules';
-import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-rules';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { scanAndScrubText } from '@repo/jobs/contract/prompt-scrub';
 import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
 
 const promptAlertField = shape({
@@ -131,77 +128,6 @@ export const allAvoidTermsOf = (alerts: ReadonlyArray<PromptAlert>): ReadonlyArr
     alerts.map((alert) => alert.avoidTerms),
     Number.POSITIVE_INFINITY,
   );
-
-const sentenceEndRe = /(?<=[.!?])\s+/u;
-
-function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
-  const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
-  return clampPromptAlert(
-    {
-      kind,
-      quote,
-      reason,
-      ...(terms.length > 0 ? { avoidTerms: terms } : {}),
-    },
-    Number.POSITIVE_INFINITY,
-  );
-}
-
-function scanAndScrubText(
-  raw: string,
-  extraMatchedQuotes: ReadonlyArray<string> = [],
-): {
-  readonly scrubbed: string;
-  readonly alerts: ReadonlyArray<PromptAlert>;
-  readonly hadTrap: boolean;
-} {
-  const stealth = extractUnicodeStealth(raw, Number.POSITIVE_INFINITY);
-  const alerts: Array<PromptAlert> = [...stealth.alerts];
-  let hadTrap = stealth.alerts.length > 0;
-  const blocked = stripControlBlocks(stealth.cleaned);
-  for (const whole of blocked.blocks) {
-    hadTrap = true;
-    alerts.push(alertFor('override-attempt', whole, 'Used model control delimiters in listing.'));
-  }
-  const work = blocked.cleaned;
-  const linesOut: Array<string> = [];
-  for (const line of work.split('\n')) {
-    const segments = line.split(sentenceEndRe).filter((s) => s.length > 0);
-    const keptSegments: Array<string> = [];
-    for (const seg of segments) {
-      const segMatch = matchPromptRule(seg);
-      const normSeg = normalizeForMatch(seg);
-      const quoteHit = extraMatchedQuotes.some(
-        (quote) =>
-          quote.length >= 12 &&
-          (normSeg.includes(quote) || (normSeg.length >= 12 && quote.includes(normSeg))),
-      );
-      if (segMatch) {
-        hadTrap = true;
-        alerts.push(alertFor(segMatch.kind, seg, segMatch.reason));
-      } else if (quoteHit) {
-        hadTrap = true;
-      } else {
-        keptSegments.push(seg);
-      }
-    }
-    const lineMatch = keptSegments.length === segments.length ? matchPromptRule(line) : null;
-    if (lineMatch) {
-      hadTrap = true;
-      alerts.push(alertFor(lineMatch.kind, line, lineMatch.reason));
-      continue;
-    }
-    const joined = keptSegments.join(' ').trim();
-    if (joined !== '' || line.trim() === '') {
-      linesOut.push(joined);
-    }
-  }
-  const scrubbed = linesOut
-    .join('\n')
-    .replaceAll(/\n{3,}/gu, '\n\n')
-    .trim();
-  return { scrubbed, alerts: collectAlerts(false, [alerts]), hadTrap };
-}
 
 export type ListingScan = {
   readonly alerts: ReadonlyArray<PromptAlert>;

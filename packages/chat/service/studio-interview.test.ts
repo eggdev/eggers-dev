@@ -1,0 +1,192 @@
+import { expect, test } from 'bun:test';
+
+import { checkedAnswer, studioPromptOf } from '@repo/chat/service/studio-chat';
+
+test('checkedAnswer enforces owner-stem grounding, polarity preservation, and opener protection across modes', () => {
+  const createdAt = '2026-12-18T10:00:00.000Z';
+  const prompt = studioPromptOf({
+    roles: [
+      {
+        id: 'r1',
+        kind: 'job',
+        employer: 'Acme',
+        title: 'Engineer',
+        start: '2022-01',
+        end: '',
+        private: false,
+        createdAt,
+        updatedAt: createdAt,
+      },
+    ],
+    projects: [
+      {
+        id: 'p1',
+        roleId: 'r1',
+        name: 'Payments',
+        context: '',
+        action: '',
+        result: '',
+        learning: '',
+        private: false,
+        createdAt,
+        updatedAt: createdAt,
+      },
+    ],
+    facts: [
+      {
+        id: 'f1',
+        projectId: 'p1',
+        text: 'Cut payment latency by 20 ms.',
+        private: false,
+        createdAt,
+        updatedAt: createdAt,
+      },
+    ],
+  });
+
+  for (const mode of ['default', 'interview'] as const) {
+    const qualifier = checkedAnswer(
+      prompt,
+      {
+        reply: 'Noted.',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: {
+          workPace: 'I prefer remote work on weekends',
+          howIWork: 'I prefer remote work',
+        },
+      },
+      {
+        mode,
+        jobs: [{ title: 'Remote Engineer', company: 'Work Co', stage: 'Found', score: 7 }],
+        details: [],
+        turns: [],
+        message: 'I prefer remote work.',
+      },
+    );
+    expect(qualifier.updates).toEqual({ howIWork: 'I prefer remote work' });
+
+    const cues = checkedAnswer(
+      prompt,
+      {
+        reply: 'Got it.',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: {
+          targetStages: ['public'],
+          priorities: ['growth'],
+        },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [],
+        message: 'I maintain public APIs and machine learning systems.',
+      },
+    );
+    expect(cues.updates).toBeUndefined();
+
+    const opener = checkedAnswer(
+      prompt,
+      {
+        reply: 'Ready.',
+        add: [{ project: 'P1', text: 'Shipped Globex billing.' }],
+        correct: [{ fact: 'F1', text: 'Cut payment latency for Globex by 20 ms.' }],
+        job: { title: '', company: '' },
+        updates: { howIWork: 'I build Globex systems.' },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [],
+        message: 'Interview me to fill gaps in my knowledge bank and career direction.',
+      },
+    );
+    expect(opener.add).toEqual([]);
+    expect(opener.correct).toEqual([]);
+    expect(opener.updates).toBeUndefined();
+
+    const negatedPref = checkedAnswer(
+      prompt,
+      {
+        reply: 'Noted.',
+        add: [{ project: 'P1', text: 'I prefer remote work' }],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: {
+          howIWork: 'I prefer remote work',
+          targetStages: ['public'],
+        },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [],
+        message: 'I do not prefer remote work and I avoid public companies.',
+      },
+    );
+    expect(negatedPref.add).toEqual([]);
+    expect(negatedPref.updates).toBeUndefined();
+
+    const mixedStages = checkedAnswer(
+      prompt,
+      {
+        reply: 'Noted.',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: { targetStages: ['early', 'public'] },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [],
+        message: 'I want early-stage startups and avoid public companies.',
+      },
+    );
+    expect(mixedStages.updates).toEqual({ targetStages: ['early'] });
+
+    const inventedQual = checkedAnswer(
+      prompt,
+      {
+        reply: 'Updated.',
+        add: [{ project: 'P1', text: 'I prefer remote work on weekends' }],
+        correct: [{ fact: 'F1', text: 'I prefer remote work on weekends' }],
+        job: { title: '', company: '' },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [],
+        message: 'I prefer remote work.',
+      },
+    );
+    expect(inventedQual.add).toEqual([]);
+    expect(inventedQual.correct).toEqual([]);
+  }
+
+  const helloRewrite = checkedAnswer(
+    prompt,
+    {
+      reply: 'Updated.',
+      add: [],
+      correct: [{ fact: 'F1', text: 'Cut latency by 20 ms.' }],
+      job: { title: '', company: '' },
+    },
+    {
+      mode: 'interview',
+      jobs: [],
+      details: [],
+      turns: [],
+      message: 'Hello',
+    },
+  );
+  expect(helloRewrite.correct).toEqual([]);
+});

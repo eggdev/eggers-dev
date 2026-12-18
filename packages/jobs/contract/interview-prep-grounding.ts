@@ -2,6 +2,7 @@ import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract
 import { matchKeyOf } from '@repo/bank/contract/technologies';
 import {
   hasNumberUnitMismatch,
+  hasPolarityOrDirectionConflict,
   inflationTerms,
   namesUnconfirmed,
   numbersIn,
@@ -147,16 +148,18 @@ export function isGroundedPrepText(params: {
   const citedSources = params.factIds.flatMap((id) => params.bank.factSourcesOf.get(id) ?? []);
   if (
     claimProblem(params.text, citedSources) !== null ||
-    hasUnbackedInflation(params.text, citedSources)
+    hasUnbackedInflation(params.text, citedSources) ||
+    hasPolarityOrDirectionConflict(params.text, citedTexts)
   ) {
     return false;
   }
   const direct = sharedStemStats(params.text, citedTexts);
-  if (direct.total === 0) {
+  const full = sharedStemStats(params.text, citedSources);
+  if (full.total === 0) {
     return false;
   }
   const minDirect = Math.min(2, direct.sourceCount, direct.total);
-  return direct.shared >= minDirect && direct.shared / direct.total >= 0.6;
+  return direct.shared >= minDirect && full.shared === full.total;
 }
 
 /** Checks whether a standalone role-problem sentence is strictly grounded in its posting sources. */
@@ -177,6 +180,9 @@ export function isGroundedProblemStatement(params: {
     return false;
   }
   if (claimProblem(problem, postingSources) !== null) {
+    return false;
+  }
+  if (hasPolarityOrDirectionConflict(problem, postingSources)) {
     return false;
   }
   const pr = sharedStemStats(problem, postingSources);

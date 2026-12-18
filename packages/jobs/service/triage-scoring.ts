@@ -53,24 +53,45 @@ const stageSignals: ReadonlyArray<{ readonly stage: CompanyStage; readonly re: R
 ];
 
 const ownerSustainablePaceRe =
-  /\b(?:sustainable|balanced?|work[-\s]?life|wlb|40[-\s]?(?:h|hr|hrs|hours?)|45[-\s]?(?:h|hr|hrs|hours?)|no\s+crunch|without\s+crunch|low\s+pressure|calm|async|flexible|steady|healthy)\b/iu;
+  /\b(?:sustainable|balanced?|work[-\s]?life|wlb|40[-\s]?(?:h|hr|hrs|hours?)|45[-\s]?(?:h|hr|hrs|hours?)|low\s+pressure|calm|async|flexible|steady|healthy)\b/iu;
 const ownerIntensePaceRe =
   /\b(?:intense|high[-\s]?intensity|crunch|hardcore|996|(?:5[5-9]|[6-9]\d|1\d\d)\+?[-\s]?(?:h|hr|hrs|hours?)|high\s+urgency|move\s+fast|all[-\s]?in)\b/iu;
 const postingIntensePaceRe =
   /\b(?:996|(?:5[5-9]|[6-9]\d|1\d\d)\+?(?:\s*[-–]\s*\d+)?[-\s]?(?:h|hr|hrs|hour|hours)\b(?:\s*(?:(?:\/|per|a)\s*)?(?:work[-\s]?)?(?:week|wk)s?)?|six\s+days\s+a\s+week|6\s+days\s+a\s+week|weekends?\s+(?:expected|required)|relentless\s+(?:pace|crunch)|always[-\s]?on|extreme\s+urgency|high[-\s]?intensity|hustle\s+culture|long\s+hours\s+(?:expected|required))\b/iu;
 const postingCalmPaceRe =
-  /\b(?:40[-\s]?(?:hour|hr|hrs|h)\s*(?:(?:\/|per|a)\s*(?:work[-\s]?)?(?:week|wk)s?|(?:work[-\s]?)?weeks?)|4[-\s]?day\s+work[-\s]?weeks?|no\s+crunch|sustainable\s+(?:\w+\s+)?(?:pace|hours|(?:work[-\s]?)?weeks?)|work[-\s]?life\s+balance|calm\s+company|balanced\s+(?:pace|hours|(?:work[-\s]?)?weeks?))\b/iu;
-const negatedIntenseRe =
-  /\b(?:no|not|never|without|zero|avoid(?:ing)?|don't\s+require|do\s+not\s+require)\s+(?:\w+\s+){0,2}(?:crunch|intense|high[-\s]?intensity|weekends?(?:\s+(?:expected|required))?|long\s+hours(?:\s+(?:expected|required))?|996|hustle(?:\s+culture)?|always[-\s]?on|extreme\s+urgency|(?:5[5-9]|[6-9]\d|1\d\d)\+?[-\s]?(?:h|hr|hrs|hour|hours)\b(?:\s*(?:(?:\/|per|a)\s*)?(?:work[-\s]?)?(?:week|wk)s?)?)|\bweekends?\s+(?:aren't|are\s+not|not|never)\s+(?:expected|required)\b/giu;
-const negatedCalmRe =
-  /\b(?:no|not|never|without|don't\s+expect|do\s+not\s+expect)\s+(?:a\s+)?(?:40[-\s]?(?:hour|hr|hrs|h)\s*(?:(?:\/|per|a)\s*)?(?:work[-\s]?)?(?:week|wk)s?|sustainable\s+(?:\w+\s+)?(?:pace|hours|(?:work[-\s]?)?weeks?)|work[-\s]?life\s+balance|balanced\s+(?:pace|hours|(?:work[-\s]?)?weeks?)|calm\s+company)\b/giu;
+  /\b(?:40[-\s]?(?:hour|hr|hrs|h)\s*(?:(?:\/|per|a)\s*(?:work[-\s]?)?(?:week|wk)s?|(?:work[-\s]?)?weeks?)|4[-\s]?day\s+work[-\s]?weeks?|sustainable\s+(?:\w+\s+)?(?:pace|hours|(?:work[-\s]?)?weeks?)|work[-\s]?life\s+balance|calm\s+company|balanced\s+(?:pace|hours|(?:work[-\s]?)?weeks?))\b/iu;
+const negatedIntenseOnlyRe = /\b(?:crunch|weekends?(?:\s+(?:expected|required))?)\b/iu;
+const postNegatedWeekendRe =
+  /\b(?:weekends?|crunch|long\s+hours)\s+(?:are|is)\s+(?:not|never)\s+(?:expected|required)|\b(?:weekends?|crunch|long\s+hours)\s+(?:aren['’]t|isn['’]t)\s+(?:expected|required)\b/iu;
+const paceClauseSplitRe =
+  /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet)\b/iu;
+const paceNegationRe =
+  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t)\b/iu;
+
+function classifyMatches(
+  text: string,
+  pattern: RegExp,
+): { readonly positive: boolean; readonly negated: boolean } {
+  let positive = false;
+  let negated = false;
+  for (const seg of text.split(paceClauseSplitRe)) {
+    for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
+      if (paceNegationRe.test(seg.slice(0, match.index))) {
+        negated = true;
+      } else {
+        positive = true;
+      }
+    }
+  }
+  return { positive, negated };
+}
 
 function ownerPacePreference(raw: string): 'sustainable' | 'intense' | '' {
-  const withoutNegatedIntense = raw.replaceAll(negatedIntenseRe, ' ');
-  const withoutNegatedCalm = raw.replaceAll(negatedCalmRe, ' ');
-  const hadNegatedIntense = withoutNegatedIntense !== raw;
-  const sustainable = ownerSustainablePaceRe.test(withoutNegatedCalm) || hadNegatedIntense;
-  const intense = ownerIntensePaceRe.test(withoutNegatedIntense);
+  const calmMatches = classifyMatches(raw, ownerSustainablePaceRe);
+  const intenseMatches = classifyMatches(raw, ownerIntensePaceRe);
+  const extraIntenseNeg = classifyMatches(raw, negatedIntenseOnlyRe).negated;
+  const sustainable = calmMatches.positive || intenseMatches.negated || extraIntenseNeg;
+  const intense = intenseMatches.positive;
   if (sustainable === intense) {
     return '';
   }
@@ -78,11 +99,12 @@ function ownerPacePreference(raw: string): 'sustainable' | 'intense' | '' {
 }
 
 function postingPaceSignal(text: string): 'sustainable' | 'intense' | '' {
-  const withoutNegatedIntense = text.replaceAll(negatedIntenseRe, ' ');
-  const withoutNegatedCalm = text.replaceAll(negatedCalmRe, ' ');
-  const hadNegatedIntense = withoutNegatedIntense !== text;
-  const intense = postingIntensePaceRe.test(withoutNegatedIntense);
-  const calm = postingCalmPaceRe.test(withoutNegatedCalm) || hadNegatedIntense;
+  const calmMatches = classifyMatches(text, postingCalmPaceRe);
+  const intenseMatches = classifyMatches(text, postingIntensePaceRe);
+  const extraIntenseNeg =
+    classifyMatches(text, negatedIntenseOnlyRe).negated || postNegatedWeekendRe.test(text);
+  const intense = intenseMatches.positive;
+  const calm = calmMatches.positive || intenseMatches.negated || extraIntenseNeg;
   if (intense === calm) {
     return '';
   }

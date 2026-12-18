@@ -6,40 +6,77 @@ import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies
  */
 
 const functionWords = new Set([
-  'the',
+  'about',
+  'across',
+  'after',
+  'all',
+  'also',
   'and',
-  'for',
-  'with',
-  'from',
-  'this',
-  'that',
-  'these',
-  'those',
-  'into',
-  'onto',
-  'you',
-  'your',
-  'our',
   'are',
-  'was',
-  'were',
-  'will',
+  'because',
+  'been',
+  'before',
+  'being',
+  'between',
+  'both',
+  'but',
   'can',
   'could',
-  'would',
-  'should',
+  'did',
+  'during',
+  'each',
+  'for',
+  'from',
+  'had',
   'has',
   'have',
-  'had',
-  'not',
-  'but',
-  'all',
   'how',
-  'did',
+  'into',
   'its',
+  'onto',
+  'our',
+  'since',
+  'some',
+  'such',
+  'than',
+  'that',
+  'the',
+  'their',
+  'them',
+  'then',
+  'there',
+  'these',
+  'they',
+  'this',
+  'those',
+  'through',
   'use',
+  'used',
   'using',
+  'very',
+  'via',
+  'was',
+  'were',
+  'what',
+  'when',
+  'where',
+  'which',
+  'while',
+  'will',
+  'with',
+  'would',
+  'you',
+  'your',
 ]);
+
+const clauseSplitRe = /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet)\b/iu;
+const negationCueRe =
+  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
+const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
+const decreaseDirRe =
+  /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/iu;
+const increaseDirRe =
+  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|slower|longer|larger)\b/iu;
 
 export const inflationTerms: ReadonlyArray<RegExp> = [
   /\bfounded\b/iu,
@@ -219,6 +256,62 @@ function topicStemsOf(text: string): ReadonlyArray<string> {
     }
   }
   return out;
+}
+
+function polarityStemsOf(texts: ReadonlyArray<string>): {
+  readonly positive: ReadonlySet<string>;
+  readonly negated: ReadonlySet<string>;
+} {
+  const positive = new Set<string>();
+  const negated = new Set<string>();
+  for (const text of texts) {
+    for (const seg of text.toLowerCase().split(clauseSplitRe)) {
+      for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
+        const token = match[0];
+        const hasDigit = /\d/u.test(token);
+        if (
+          (!hasDigit && (token.length < 3 || functionWords.has(token))) ||
+          negationWordRe.test(token)
+        ) {
+          continue;
+        }
+        const stemmed = hasDigit ? token : stem(token);
+        if (negationCueRe.test(seg.slice(0, match.index))) {
+          negated.add(stemmed);
+        } else {
+          positive.add(stemmed);
+        }
+      }
+    }
+  }
+  return { positive, negated };
+}
+
+/** Whether `candidate` introduces a directional shift or negation polarity absent from `sources`. */
+export function hasPolarityOrDirectionConflict(
+  candidate: string,
+  sources: ReadonlyArray<string>,
+): boolean {
+  const joined = sources.join('\n');
+  if (
+    (decreaseDirRe.test(candidate) && !decreaseDirRe.test(joined)) ||
+    (increaseDirRe.test(candidate) && !increaseDirRe.test(joined))
+  ) {
+    return true;
+  }
+  const candPol = polarityStemsOf([candidate]);
+  const srcPol = polarityStemsOf(sources);
+  for (const token of candPol.positive) {
+    if (srcPol.negated.has(token) && !srcPol.positive.has(token)) {
+      return true;
+    }
+  }
+  for (const token of candPol.negated) {
+    if (srcPol.positive.has(token) && !srcPol.negated.has(token)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Counts shared and total topic stems between `candidate` and `sources`. */

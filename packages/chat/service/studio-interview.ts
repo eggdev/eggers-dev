@@ -79,69 +79,16 @@ export function filterOwnerSaid(said: ReadonlyArray<string>): ReadonlyArray<stri
   });
 }
 
-const stopwords = new Set([
-  'a',
-  'an',
-  'and',
-  'are',
-  'as',
-  'at',
-  'be',
-  'been',
-  'but',
-  'by',
-  'can',
-  'could',
-  'did',
-  'do',
-  'does',
-  'for',
-  'from',
-  'had',
-  'has',
-  'have',
-  'he',
-  'her',
-  'his',
-  'how',
-  'in',
-  'into',
-  'is',
-  'it',
-  'its',
-  'like',
-  'looking',
-  'may',
-  'me',
-  'might',
-  'my',
-  'of',
-  'on',
-  'or',
-  'our',
-  'per',
-  'prefer',
-  'she',
-  'should',
-  'that',
-  'the',
-  'their',
-  'them',
-  'these',
-  'they',
-  'this',
-  'those',
-  'to',
-  'want',
-  'was',
-  'we',
-  'were',
-  'will',
-  'with',
-  'would',
-  'you',
-  'your',
-]);
+const stopwords = new Set(
+  'a an and are as at be been but by can could did do does for from had has have he her his how in into is it its like looking may me might my of on or our per prefer she should that the their them these they this those to want was we were will with would you your'.split(
+    ' ',
+  ),
+);
+
+const clauseSplitRe = /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet)\b/iu;
+const negationCueRe =
+  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
+const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 
 function stem(word: string): string {
   const lower = word.toLowerCase();
@@ -161,6 +108,42 @@ function stem(word: string): string {
     return lower.slice(0, -1);
   }
   return lower;
+}
+
+function polarityStemsOf(texts: ReadonlyArray<string>): {
+  readonly positive: ReadonlySet<string>;
+  readonly negated: ReadonlySet<string>;
+} {
+  const positive = new Set<string>();
+  const negated = new Set<string>();
+  for (const text of texts) {
+    for (const seg of text.toLowerCase().split(clauseSplitRe)) {
+      for (const match of seg.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+        const token = match[0];
+        if (stopwords.has(token) || negationWordRe.test(token)) {
+          continue;
+        }
+        const stemmed = stem(token);
+        if (negationCueRe.test(seg.slice(0, match.index))) {
+          negated.add(stemmed);
+        } else {
+          positive.add(stemmed);
+        }
+      }
+    }
+  }
+  return { positive, negated };
+}
+
+function hasUnnegatedMatch(text: string, pattern: RegExp): boolean {
+  for (const seg of text.split(clauseSplitRe)) {
+    for (const match of seg.matchAll(new RegExp(pattern.source, 'giu'))) {
+      if (!negationCueRe.test(seg.slice(0, match.index))) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function contentStemsOf(text: string): ReadonlyArray<string> {
@@ -223,7 +206,15 @@ export function groundedInOwner(
     return false;
   }
   const saidStems = new Set(ownerSaid.flatMap(contentStemsOf));
-  return valueStems.every((token) => saidStems.has(token));
+  if (!valueStems.every((token) => saidStems.has(token))) {
+    return false;
+  }
+  const srcPol = polarityStemsOf(ownerSaid);
+  const candPol = polarityStemsOf([value]);
+  return (
+    [...candPol.positive].every((token) => srcPol.positive.has(token)) &&
+    [...candPol.negated].every((token) => srcPol.negated.has(token))
+  );
 }
 
 const cleanSingle = (
@@ -255,13 +246,15 @@ function priorityMentioned(priority: ChatCareerPriority, ownerText: string): boo
         /\b(?:how\s+i\s+work|work[-\s]?(?:life|pace)|work\s+(?:at|for|on|with)|remote\s+work)\b/giu,
         ' ',
       );
-      return /\b(?:the\s+work|interesting\s+work|meaningful\s+work|priorit\w*(?:\s+\w+){0,4}\s+work|work\s+(?:over|first|above|and|matters)|mission|craft|technical\s+problems|work\s+problems)\b/iu.test(
+      return hasUnnegatedMatch(
         stripped,
+        /\b(?:the\s+work|interesting\s+work|meaningful\s+work|priorit\w*(?:\s+\w+){0,4}\s+work|work\s+(?:over|first|above|and|matters)|mission|craft|technical\s+problems|work\s+problems)\b/iu,
       );
     }
     case 'money': {
-      return /\b(?:money|comp(?:ensation)?|pay|salary|salaries|equity|cash|tc|total\s+comp|finances?)\b/iu.test(
+      return hasUnnegatedMatch(
         ownerText,
+        /\b(?:money|comp(?:ensation)?|pay|salary|salaries|equity|cash|tc|total\s+comp|finances?)\b/iu,
       );
     }
     case 'growth': {
@@ -269,13 +262,20 @@ function priorityMentioned(priority: ChatCareerPriority, ownerText: string): boo
         /\b(?:(?:machine|deep|reinforcement|supervised|unsupervised|transfer)\s+learning|learning\s+(?:rates?|models?|pipelines?|systems?|algorithms?|infra(?:structure)?)|growth(?:[-\s]?stage|\s+(?:compan(?:y|ies)|startups?|teams?|roles?|phase|round|engineering|marketing|product|metrics?|rate|hacker)))\b/giu,
         ' ',
       );
-      return /\b(?:(?:career|personal|skill|professional)\s+growth|room\s+(?:for|to)\s+(?:grow|growth|learn)|(?:prioriti[sz]\w*|focus(?:ing)?|care|valu(?:e|ing)|want(?:ing)?|need(?:ing)?)\s+(?:\w+\s+){0,3}(?:growth|learning)|(?:growth|learning)\s+(?:opportunit\w*|over|first|above|matters?|and\s+(?:mentorship|work|balance|impact))|advancement|mentorship|promotion|level(?:ing)?\s+up)\b/iu.test(
+      return hasUnnegatedMatch(
         stripped,
+        /\b(?:(?:career|personal|skill|professional)\s+growth|room\s+(?:for|to)\s+(?:grow|growth|learn)|(?:prioriti[sz]\w*|focus(?:ing)?|care|valu(?:e|ing)|want(?:ing)?|need(?:ing)?)\s+(?:\w+\s+){0,3}(?:growth|learning)|(?:growth|learning)\s+(?:opportunit\w*|over|first|above|matters?|and\s+(?:mentorship|work|balance|impact))|advancement|mentorship|promotion|level(?:ing)?\s+up)\b/iu,
       );
     }
     case 'balance': {
-      return /\b(?:balance|work[-\s]?life|wlb|hours|sustainable|family|flexib(?:le|ility)|burnout|40\s*h)\b/iu.test(
-        ownerText,
+      return (
+        hasUnnegatedMatch(
+          ownerText,
+          /\b(?:balance|work[-\s]?life|wlb|hours|sustainable|family|flexib(?:le|ility)|40\s*h)\b/iu,
+        ) ||
+        /\b(?:no|avoid(?:ing)?|without|prevent(?:ing)?)\s+(?:\w+\s+){0,2}(?:burnout|crunch)\b/iu.test(
+          ownerText,
+        )
       );
     }
   }
@@ -329,7 +329,7 @@ export function sanitizeStudioUpdates(
   const targetStages: ReadonlyArray<ChatCompanyStage> | undefined = cleanEnumList(
     raw.targetStages,
     chatCompanyStages,
-    (stage) => stageCueMatchers[stage].test(ownerText),
+    (stage) => hasUnnegatedMatch(ownerText, stageCueMatchers[stage]),
   );
   const priorities: ReadonlyArray<ChatCareerPriority> | undefined = cleanEnumList(
     raw.priorities,

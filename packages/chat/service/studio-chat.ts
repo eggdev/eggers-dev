@@ -273,7 +273,6 @@ export function checkedAnswer(
     ownerText: ownerSaid.join('\n'),
     saidStems: new Set(ownerSaid.flatMap(contentStemsOf)),
     untrustedStems: new Set(untrustedTexts.flatMap(contentStemsOf)),
-    interviewMode: message.mode === 'interview',
     seen: new Set<string>(),
   };
   const add = checkedAdditions(ctx, answer.add);

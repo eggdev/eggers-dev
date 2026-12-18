@@ -46,7 +46,6 @@ export type FactCheckContext = {
   readonly ownerText: string;
   readonly saidStems: ReadonlySet<string>;
   readonly untrustedStems: ReadonlySet<string>;
-  readonly interviewMode: boolean;
   readonly seen: Set<string>;
 };
 
@@ -71,7 +70,8 @@ export function checkedAdditions(
     ) {
       return [];
     }
-    if (ctx.interviewMode && !groundedInOwner(text, ctx.ownerSaid, backed)) {
+    const touchesOwner = contentStemsOf(text).some((stem) => ctx.saidStems.has(stem));
+    if (!touchesOwner || !groundedInOwner(text, [...ctx.ownerSaid, project.name], backed)) {
       return [];
     }
     ctx.seen.add(key);
@@ -107,13 +107,11 @@ export function checkedCorrections(
     ) {
       return [];
     }
-    if (ctx.interviewMode) {
-      const touchesOwner = contentStemsOf(`${text} ${before} ${found.projectName}`).some((s) =>
-        ctx.saidStems.has(s),
-      );
-      if (!touchesOwner || !groundedInOwner(text, sources, backed)) {
-        return [];
-      }
+    const touchesOwner = contentStemsOf(`${text} ${before} ${found.projectName}`).some((s) =>
+      ctx.saidStems.has(s),
+    );
+    if (!touchesOwner || !groundedInOwner(text, sources, backed)) {
+      return [];
     }
     ctx.seen.add(found.fact.id);
     return [{ factId: found.fact.id, projectName: found.projectName, before, text }];

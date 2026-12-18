@@ -10,7 +10,7 @@ import { StudioRouterProvider } from '@features/studio/components/studio-router'
 import type { StudioRouter } from '@features/studio/components/studio-router';
 import { StudioSource } from '@features/studio/components/studio-source';
 import { TriageDigestBar } from '@features/studio/components/triage-digest-bar';
-import { bankContract, factRecord } from '@repo/bank/contract/bank';
+import { bankContract, factRecord, projectRecord } from '@repo/bank/contract/bank';
 import { interviewPrepRecord } from '@repo/jobs/contract/interview-prep';
 import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
 import { jobsContract, preferencesId, preferencesRecord } from '@repo/jobs/contract/jobs';
@@ -149,6 +149,20 @@ test('CareerDirectionSection, FitContext, Ghost signals, ResumeSnapshots, Interv
           targetProblems: 'Distributed systems',
           targetStages: ['early'],
           priorities: ['work', 'balance'],
+          updatedAt: at,
+        },
+      ],
+      [projectRecord.name]: [
+        {
+          id: 'p1',
+          roleId: '',
+          name: 'Storage Bus',
+          context: '',
+          action: '',
+          result: '',
+          learning: '',
+          private: false,
+          createdAt: at,
           updatedAt: at,
         },
       ],
