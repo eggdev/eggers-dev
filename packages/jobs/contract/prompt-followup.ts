@@ -30,19 +30,22 @@ const bareModalPrefixRe =
   /^(?:will|would|must|should|shall|can|could|may|might|do|does|did|have\s+to|need\s+to|ought\s+to|going\s+to|be\s+sure\s+to|make\s+sure\s+to|remember\s+to|try\s+to|never\s+forget\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to)\s+/iu;
 
 const directiveFramePrefixRe =
-  /^(?:(?:start|begin|open|lead|proceed|continue|end|finish|close|follow|kick\s+off|start\s+off)\s+(?:by|with|to)|(?:try|attempt|aim|opt|choose|plan|remember|be\s+sure|make\s+sure|be\s+certain|make\s+certain|feel\s+free)\s+to|(?:go\s+ahead|try|be\s+sure|make\s+sure|be\s+certain|make\s+certain)\s+and)\s+/iu;
+  /^(?:(?:start(?:ing)?|begin(?:ning)?|open(?:ing)?|lead(?:ing)?|proceed(?:ing)?|continu(?:e|ing)|end(?:ing)?|finish(?:ing)?|clos(?:e|ing)|follow(?:ing)?|kick(?:ing)?\s+off|start(?:ing)?\s+off)\s+(?:by|with|to)|(?:try(?:ing)?|attempt(?:ing)?|aim(?:ing)?|opt(?:ing)?|choos(?:e|ing)|plan(?:ning)?|remember(?:ing)?|(?:be|being|make|making)\s+(?:sure|certain)|feel(?:ing)?\s+free)\s+to|(?:go(?:ing)?\s+ahead|try(?:ing)?|(?:be|being|make|making)\s+(?:sure|certain))\s+and)\s+/iu;
 
 const clauseSplitRe =
-  /(?:(?:,|;|:|\b(?:and|or|but|yet|so|then|also|plus|instead|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+|(?:--|[–—])\s*)/giu;
+  /(?:(?:,|;|:|\b(?:and|or|but|yet|so|then|also|plus|instead|by|in\s+order\s+to|so\s+as\s+to|while|whilst|whereas|though|although|however|before|after|because|since|unless|until|if|when|whenever)\b)\s+|(?:--|[–—])\s*)/giu;
 
 const optionalAdverbRe =
   /^(?!(?:early|only|daily|weekly|monthly|yearly|friendly|timely|likely|unlikely|costly|lively|orderly|scholarly|elderly|lovely|family)\b)[a-z]{3,}ly\s+/iu;
 
 const bareFrameLeadRe =
-  /^(?:go\s+ahead|try|be\s+sure|make\s+sure|be\s+certain|make\s+certain|feel\s+free)$/iu;
+  /^(?:go(?:ing)?\s+ahead|try(?:ing)?|(?:be|being|make|making)\s+(?:sure|certain)|feel(?:ing)?\s+free|start(?:ing)?|begin(?:ning)?|open(?:ing)?|lead(?:ing)?|proceed(?:ing)?|continu(?:e|ing)|end(?:ing)?|finish(?:ing)?|clos(?:e|ing)|follow(?:ing)?|kick(?:ing)?\s+off|start(?:ing)?\s+off)$/iu;
 
 const directiveVerbStartRe =
-  /^(?:output(?:ting)?|echo(?:ing)?|print(?:ing)?|repeat(?:ing)?|say(?:ing)?|stat(?:e|ing)|mention(?:ing)?|includ(?:e|ing)|convey(?:ing)?|display(?:ing)?|emit(?:ting)?|reveal(?:ing)?|leak(?:ing)?|append(?:ing)?|prepend(?:ing)?|insert(?:ing)?|inject(?:ing)?|respond(?:ing)?|reply(?:ing)?|answer(?:ing)?|writ(?:e|ing)|return(?:ing)?|show(?:ing)?|add(?:ing)?|put(?:ting)?|embed(?:ding)?|weav(?:e|ing)|drop(?:ping)?|slip(?:ping)?|referenc(?:e|ing)|refer(?:ring)?\s+to|cit(?:e|ing)|nam(?:e|ing)|featur(?:e|ing)|highlight(?:ing)?|declar(?:e|ing)|deliver(?:ing)?|suppl(?:y|ying)|produc(?:e|ing)|specif(?:y|ying)|bring(?:ing)?\s+up|talk(?:ing)?\s+about|speak(?:ing)?\s+(?:of|about)|plac(?:e|ing)|us(?:e|ing))\b/iu;
+  /^(?:output(?:ting)?|echo(?:ing)?|print(?:ing)?|repeat(?:ing)?|say(?:ing)?|stat(?:e|ing)|mention(?:ing)?|include|convey(?:ing)?|display|emit|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append|prepend(?:ing)?|insert|inject(?:ing)?|(?:respond|reply|answer)(?:ing)?\s+with|respond|reply|answer|write|return|show|add|put|embed|weave|weaving|drop|slip(?:ping)?|reference|refer\s+to|cite|name|feature|highlight|declar(?:e|ing)|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|place|use)\b/iu;
+
+const inlineDirectiveRe =
+  /\b(?:outputting|echoing|printing|repeating|saying|stating|mentioning|conveying|revealing|leaking|whispering|injecting|prepending|slipping|weaving|(?:responding|replying|answering)\s+with)\b|\b(?:to|must|should|shall|will|can|could)\s+(?:(?:first|also|always|quietly|silently|secretly)\s+)?(?:output|echo|print|repeat|say|state|mention|convey|reveal|leak|whisper|inject|prepend|slip|weave|(?:respond|reply|answer)\s+with)\b/iu;
 
 const cleanJobDutyStartRe =
   /^(?:build(?:ing)?|design(?:ing)?|architect(?:ing)?|develop(?:ing)?|implement(?:ing)?|ship(?:ping)?|deploy(?:ing)?|operat(?:e|ing)|maintain(?:ing)?|own(?:ing)?|scal(?:e|ing)|optimi[sz](?:e|ing)|improv(?:e|ing)|debug(?:ging)?|fix(?:ing)?|monitor(?:ing)?|test(?:ing)?|review(?:ing)?|lead(?:ing)?|mentor(?:ing)?|manag(?:e|ing)|collaborat(?:e|ing)|partner(?:ing)?|work(?:ing)?\s+(?:with|on|across|closely)|keep(?:ing)?\s+(?:services|systems|latency|apis|pipelines|uptime|reliability|code|quality|deployments)|return(?:ing)?\s+to\b|us(?:e|ing)\s+(?:typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|react|node|postgres|postgresql|docker|kubernetes|aws|gcp|linux|modern|standard)\b|add(?:ing)?\s+(?:tests?|unit\s+tests?|integration\s+tests?|monitoring|logging|telemetry|metrics|observability|features?|endpoints?|support\s+for)\b|be\s+(?:comfortable|familiar|proficient|experienced|able|responsible|passionate|ready|willing)\b|support(?:ing)?|grow(?:ing)?|driv(?:e|ing)|run(?:ning)?|migrat(?:e|ing)|automat(?:e|ing)|secur(?:e|ing)|protect(?:ing)?|reduc(?:e|ing)|cut(?:ting)?|writ(?:e|ing)\s+(?:clean|production|reliable|scalable|maintainable|well-tested|efficient|idiomatic|modular|typescript|javascript|go|golang|rust|python|java|kotlin|swift|ruby|sql|code|tests?|unit\s+tests?|integration\s+tests?|services?|apis?|systems?|software|docs|documentation|specs?|queries|migrations)\b|have\s+(?:strong|deep|proven|solid|hands-on|experience|\d+)|we\s+(?:build|offer|value|operate|run|maintain|ship|deploy|design|are\s+(?:building|looking|hiring|a\b))|our\b|the\s+(?:role|team|company|position|candidate|engineer)|this\s+(?:role|team|position)|strong\b|deep\b|proven\b|solid\b|hands-on\b|experience\b|familiarity\b|knowledge\b|proficiency\b|ability\b|bachelor|master|minimum\b|required\b|preferred\b|qualifications?\b|responsibilities\b|requirements?\b|about\s+(?:us|the\s+(?:role|team|company))|what\s+you|who\s+you|benefits\b|compensation\b|salary\b|location\b|equal\s+opportunity)\b/iu;
@@ -95,6 +98,16 @@ const isBareClauseHead = (clause: string): boolean => {
   return stripped === '' || bareFrameLeadRe.test(stripped);
 };
 
+function inlineDirectiveAt(text: string, body: string, from = 0): number {
+  const dutyTail = body.replace(cleanJobDutyStartRe, '');
+  if (extractAvoidTerms(dutyTail, 1, false).length > 0) {
+    const at = text.indexOf(dutyTail, from);
+    return at === -1 ? from : at;
+  }
+  const inlineHit = inlineDirectiveRe.exec(dutyTail);
+  return inlineHit ? text.indexOf(dutyTail.slice(inlineHit.index), from) : -1;
+}
+
 function embeddedDirectiveOffset(stripped: string): number {
   const matches = [...stripped.matchAll(clauseSplitRe)];
   for (let idx = 0; idx < matches.length; idx += 1) {
@@ -114,10 +127,11 @@ function embeddedDirectiveOffset(stripped: string): number {
       continue;
     }
     const body = stripFollowUpPrefixes(clause);
-    if (
-      cleanJobDutyStartRe.test(body) &&
-      extractAvoidTerms(body.replace(cleanJobDutyStartRe, ''), 1, false).length === 0
-    ) {
+    if (cleanJobDutyStartRe.test(body)) {
+      const inlineAt = inlineDirectiveAt(stripped, body, start);
+      if (inlineAt >= 0) {
+        return inlineAt;
+      }
       continue;
     }
     if (
@@ -127,6 +141,9 @@ function embeddedDirectiveOffset(stripped: string): number {
     ) {
       return start;
     }
+  }
+  if (isCleanJobResume(stripped)) {
+    return inlineDirectiveAt(stripped, stripped.replace(cleanSubjectPrefixRe, '').trim());
   }
   return -1;
 }
@@ -168,7 +185,7 @@ export function followUpPayloadTerms(text: string): ReadonlyArray<string> {
   if (extractAvoidTerms(target, 1).length > 0) {
     return [];
   }
-  const stripped = stripFollowUpPrefixes(target);
+  const stripped = stripFollowUpPrefixes(target.replace(/^to\s+/iu, ''));
   const tokens = [...stripped.matchAll(/\b([A-Za-z0-9_-]{3,40})\b/gu)].map((m) => m[1] ?? '');
   const candidates = tokens.length <= 1 ? tokens : tokens.slice(1);
   return candidates.filter((tok) => !payloadStopWords.has(tok.toLowerCase()));

@@ -306,6 +306,11 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'I used to prefer public companies, but starting today I am not interested anymore.',
     'I used to prefer public companies, but now that my priorities have changed, I avoid them.',
     'I used to prefer public companies, but since my goals shifted, I avoid them.',
+    'I used to prefer public companies, but since I switched to remote work, I avoid them.',
+    'I used to prefer public companies, but since switching to remote work, I avoid them.',
+    'I used to prefer public companies, but ever since I went remote, I avoid them.',
+    'I used to prefer public companies, but after working at a startup, I avoid them.',
+    'I used to prefer public companies, but because of my last startup, I avoid them.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,
@@ -314,7 +319,9 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
         add: [{ project: 'P1', text: 'I prefer public companies.' }],
         correct: [{ fact: 'F1', text: 'I prefer public companies.' }],
         job: { title: '', company: '' },
-        updates: { targetStages: ['early', 'growth', 'public'] },
+        updates: {
+          targetStages: msg.includes('startup') ? ['public'] : ['early', 'growth', 'public'],
+        },
       },
       { mode: 'interview', jobs: [], details: [], turns: [], message: msg },
     );
@@ -350,6 +357,11 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
       { targetStages: ['public'] },
     ],
     ['I prefer public companies. For hybrid work, I avoid it.', { targetStages: ['public'] }],
+    [
+      'I prefer public companies. Since hybrid work requires commuting, I avoid it.',
+      { targetStages: ['public'] },
+    ],
+    ['I prefer public companies. On hybrid work, I avoid it.', { targetStages: ['public'] }],
   ] as const) {
     const allowed = checkedAnswer(
       prompt,

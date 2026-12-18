@@ -305,6 +305,8 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     'I used to prefer public companies, but since my last role, I avoid them.',
     'I used to prefer public companies, but at this point in time I am not interested anymore.',
     'I used to prefer public companies, but now that my priorities have changed, I avoid them.',
+    'I used to prefer public companies, but since I switched to remote work, I avoid them.',
+    'I used to prefer public companies, but since switching to remote work, I avoid them.',
   ];
   const guardCases: ReadonlyArray<GuardCase> = [
     ...both('Actually remote work is not what I prefer.', [
@@ -332,15 +334,16 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     'I prefer public companies and never intentionally filter them out.',
     'I prefer public companies. Hybrid work, I avoid it.',
     'I prefer public companies. On the subject of hybrid work, I avoid it.',
+    'I prefer public companies. Since hybrid work requires commuting, I avoid it.',
   ].flatMap((message) =>
     (['default', 'interview'] as const).map((mode) => ({ mode, message, turns: [] })),
   );
   const model = fakeModel();
   model.answer(
     ...guardCases.map((item) => {
-      const claim = /remote/iu.test(item.message)
-        ? 'I prefer remote work'
-        : 'I prefer public companies.';
+      const claim = /public/iu.test(item.message)
+        ? 'I prefer public companies.'
+        : 'I prefer remote work';
       return mockJson(claim, { howIWork: claim, targetStages: ['early', 'growth', 'public'] }, [
         { fact: 'F1', text: claim },
       ]);

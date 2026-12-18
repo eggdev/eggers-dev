@@ -276,7 +276,11 @@ const frameLeadRe =
   /^(?:at|in|on|for|by|as|from|since|until|till|during|after|before|over|under|to|into|through|throughout|within|beyond|despite|across|between|around|near|past|per|upon|toward|towards|among|along|following|because\s+of|regardless\s+of|irrespective\s+of|out\s+of|up\s+to|as\s+of|as\s+far\s+as|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|tonight|tomorrow|yesterday|lately|recently|currently|nowadays|presently|effective|henceforth|hereafter|otherwise|instead|meanwhile|long[-\s]?term|short[-\s]?term|near[-\s]?term|day[-\s]?to[-\s]?day|going[-\s]?forward|given|based|compared|considered|provided|granted|starting|beginning|commencing|moving|going|looking|heading|stepping|shifting|turning|pivoting|speaking|talking|putting|stating|being|having|considering|assuming|judging|taking|keeping|seeing|knowing|realizing|reflecting|thinking|weighing|counting|barring|pending|facing|entering|leaving|coming|returning|continuing|proceeding)\b|^(?!early\b|family\b)[a-z]{3,}ly\b/iu;
 
 const subordFrameRe =
-  /^(?:(?:if|when|whenever|as|once|now\s+that|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|my|our|it|things|times|life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking)\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
+  /^(?:(?:if|when|whenever|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|my|our|it|things|times|life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking|the\s+(?:market|industry|economy|reorg|layoffs?|shift))\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
+const temporalFrameLeadRe =
+  /^(?:ever\s+since|since|after|before|during|until|till|when|because\s+of|despite|following|given|regardless\s+of|irrespective\s+of)\b/iu;
+const topicSubjectLeadRe =
+  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|when|whenever|if|once)\s+(?:the\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call)/iu;
 
 const intransitiveNotInterestedRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
@@ -288,15 +292,21 @@ function isFrameClause(seg: string): boolean {
     words.length === 0 ||
     words.length > 12 ||
     topicSwitchIntroRe.test(trimmed) ||
-    frameTopicRe.test(trimmed) ||
     positivePrefVerbRe.test(trimmed) ||
     negationCueRe.test(trimmed)
   ) {
     return false;
   }
-  return (
-    subordFrameRe.test(trimmed) || (frameLeadRe.test(trimmed) && !finiteClauseVerbRe.test(trimmed))
-  );
+  if (subordFrameRe.test(trimmed)) {
+    return true;
+  }
+  if (finiteClauseVerbRe.test(trimmed)) {
+    return false;
+  }
+  if (temporalFrameLeadRe.test(trimmed) && !topicSubjectLeadRe.test(trimmed)) {
+    return true;
+  }
+  return frameLeadRe.test(trimmed) && !frameTopicRe.test(trimmed);
 }
 
 const isAnaphoricReversal = (seg: string): boolean =>

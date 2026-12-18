@@ -64,10 +64,14 @@ function confirmedNamesOf(technologies: ReadonlyArray<ProjectTechnology>) {
     );
 }
 
+const unaryMinusRe =
+  /(?:^|[^\p{L}\p{N})%−–—-])(?:[-−][$€£¥]?|−\s+[$€£¥]?|[$€£¥][-−]|(?:negative|minus)\s+[$€£¥]?)$/iu;
+
 export function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) =>
-    match[0].replaceAll(',', ''),
-  );
+  return [...text.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) => {
+    const num = match[0].replaceAll(',', '');
+    return unaryMinusRe.test(text.slice(0, match.index)) ? `-${num}` : num;
+  });
 }
 
 export const listOf = (values: ReadonlyArray<string>) =>
