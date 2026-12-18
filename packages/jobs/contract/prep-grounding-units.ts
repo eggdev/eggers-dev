@@ -307,6 +307,7 @@ function numberOccurrencesOf(
 ): ReadonlyArray<GroupedOccurrence> {
   let prev: StemSet = new Set();
   return stripListBullets(text)
+    .replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…')
     .split(sentenceSplitRe)
     .flatMap((sentence) => {
       const result = sentenceNumberOccurrencesOf(sentence, prev, groupSeq);

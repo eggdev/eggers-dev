@@ -14,10 +14,10 @@ const timeAtomExpr = `(?:\\d{1,6}(?:\\s+${clockSuffixExpr})?|${namedTimeExpr})`;
 const preTimeModExpr =
   '(?:(?:around|about|roughly|approx(?:imately)?|nearly|almost|just\\s+(?:before|after)|exact(?:ly)?|precisely|sharp)\\s+)?';
 const clockTailExpr =
-  '(?:sharp|exact(?:ly)?|precisely|promptly|punctually|flat|on\\s+the\\s+(?:dot|nose|button)|local(?:\\s+time)?|approx(?:imately)?|roughly|or\\s+(?:so|thereabouts)|give\\s+or\\s+take|at\\s+the\\s+(?:latest|earliest)|to\\s+date|so\\s+far|ish)';
+  '(?:sharp|exact(?:ly)?|precisely|promptly|punctually|flat|on\\s+the\\s+(?:dot|nose|button)|local(?:\\s+time)?|approx(?:imately)?|roughly|or\\s+(?:so|thereabouts)|give\\s+or\\s+take(?:\\s+(?:an?|half\\s+an?|a\\s+(?:few|couple(?:\\s+of)?)|\\d{1,3}|one|two|three|four|five|six|ten|fifteen|twenty|thirty|forty-five|sixty)\\s+(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)(?:\\s+(?:earlier|later))?)?|at\\s+the\\s+(?:latest|earliest)|to\\s+date|so\\s+far|ish)';
 const weekdayExpr =
   '(?:mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thurs?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
-const dayTailExpr = `(?:today|tonight|yesterday|tomorrow|on\\s+${weekdayExpr}|(?:this|that|last|next)(?:\\s+past)?\\s+(?:morning|afternoon|evening|night|day|week|month|year|${weekdayExpr}))`;
+const dayTailExpr = `(?:(?:earlier|later)\\s+)?(?:today|tonight|yesterday|tomorrow|on\\s+${weekdayExpr}(?:\\s+(?:morning|afternoon|evening|night))?|(?:this|that|last|next)(?:\\s+past)?\\s+(?:morning|afternoon|evening|night|day|week|month|year|${weekdayExpr})|in\\s+the\\s+(?:morning|afternoon|evening))`;
 const timeZoneTailExpr = `(?:\\s+${clockTailExpr})?(?:\\s+${tzExpr})?(?:\\s+${clockTailExpr}){0,2}(?:\\s+${dayTailExpr})?`;
 const clockMarkerRe = new RegExp(
   `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|bst|ist|jst|kst|aest|aedt|acst|awst|nzst|nzdt|sgt|hkt|ast|adt|akst|akdt|hst|wat|cat|eat|wet|west|eet|eest|et|ct|mt|pt)\\b)|\\b${namedTimeExpr}\\b|\\bo['’]clock\\b`,
@@ -35,6 +35,8 @@ const clockOnlyContRe = new RegExp(
   `^(?:(?:at|by)\\s+)?${preTimeModExpr}${timeAtomExpr}${timeZoneTailExpr}$`,
   'iu',
 );
+const giveOrTakeDurRe =
+  /\bgive\s+or\s+take\s+\d{1,3}\s+(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/iu;
 const tzDotRe =
   /\b(?:u\.t\.c|g\.m\.t|e\.s\.t|e\.d\.t|c\.s\.t|c\.d\.t|m\.s\.t|m\.d\.t|p\.s\.t|p\.d\.t|c\.e\.t|b\.s\.t|i\.s\.t|j\.s\.t|e\.t|c\.t|m\.t|p\.t)\.(?=\s|$|[,)\]])/giu;
 const parenClockQualRe = new RegExp(`\\(\\s*(${clockTailExpr}|${tzExpr})\\s*\\)`, 'giu');
@@ -56,15 +58,17 @@ export const stripDateTimePunct = (s: string): string =>
     .replaceAll(amPmRe, '$1');
 
 /** Whether `seg` is a bare calendar date (optionally with time/zone) opening a parenthetical. */
-export const isBareDateLead = (seg: string, hasMetricUnit: boolean): boolean =>
-  !hasMetricUnit && bareDateLeadRe.test(stripDateTimePunct(seg));
+export const isBareDateLead = (seg: string, hasMetricUnit: boolean): boolean => {
+  const clean = stripDateTimePunct(seg);
+  return (!hasMetricUnit || giveOrTakeDurRe.test(clean)) && bareDateLeadRe.test(clean);
+};
 
 /** Whether `seg` continues a parenthetical date/time chain after a valid lead segment. */
 export const isDateTimeCont = (seg: string, hasMetricUnit: boolean): boolean => {
-  if (hasMetricUnit) {
+  const clean = stripDateTimePunct(seg);
+  if (hasMetricUnit && !giveOrTakeDurRe.test(clean)) {
     return false;
   }
-  const clean = stripDateTimePunct(seg);
   return (
     yearDateContRe.test(clean) ||
     (clockMarkerRe.test(stripTzDots(seg)) && clockOnlyContRe.test(clean))
