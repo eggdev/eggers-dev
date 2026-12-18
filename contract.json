@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "bf418be6a7a1cf6a",
-  "since": "96cd8b7f2a839bd3",
+  "digest": "587cea80c07c825c",
+  "since": "bf418be6a7a1cf6a",
   "breaks": [],
   "records": [
     {
@@ -234,6 +234,14 @@
             "values": ["", "A", "B", "C", "D"]
           }
         },
+        "hiringContext": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
         "id": "string",
         "level": {
           "kind": "optional",
@@ -288,6 +296,14 @@
           "values": ["", "Apply", "Maybe", "Skip"]
         },
         "requestedAt": "string",
+        "roleProblem": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 300
+          }
+        },
         "score": "integer",
         "skills": {
           "kind": "optional",
@@ -387,6 +403,93 @@
         "checkedAt": "string",
         "connected": "boolean",
         "id": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "InterviewPrep",
+      "contract": "jobs",
+      "fields": {
+        "bankVersion": "string",
+        "hiringManagerFactIds": {
+          "kind": "list",
+          "of": "string"
+        },
+        "hiringManagerNote": {
+          "kind": "string",
+          "min": 0,
+          "max": 1200
+        },
+        "id": "string",
+        "problem": {
+          "kind": "enum",
+          "values": [
+            "",
+            "busy",
+            "empty-bank",
+            "key-refused",
+            "no-answer",
+            "no-posting",
+            "not-connected",
+            "refused",
+            "rejected",
+            "too-long",
+            "unreadable"
+          ]
+        },
+        "questions": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "answer": {
+                "kind": "string",
+                "min": 0,
+                "max": 700
+              },
+              "factIds": {
+                "kind": "list",
+                "of": "string"
+              },
+              "gap": {
+                "kind": "optional",
+                "of": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 240
+                }
+              },
+              "question": {
+                "kind": "string",
+                "min": 0,
+                "max": 240
+              }
+            }
+          }
+        },
+        "roleProblems": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "evidence": {
+                "kind": "string",
+                "min": 0,
+                "max": 320
+              },
+              "problem": {
+                "kind": "string",
+                "min": 0,
+                "max": 260
+              }
+            }
+          }
+        },
+        "state": {
+          "kind": "enum",
+          "values": ["failed", "ready", "writing"]
+        },
+        "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -531,6 +634,10 @@
           "kind": "enum",
           "values": ["done", "failed", "reading"]
         },
+        "repostCount": {
+          "kind": "optional",
+          "of": "integer"
+        },
         "source": {
           "kind": "enum",
           "values": ["link", "pull", "typed"]
@@ -611,6 +718,14 @@
             }
           }
         },
+        "careerDirection": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 400
+          }
+        },
         "excludedWords": {
           "kind": "list",
           "of": {
@@ -660,7 +775,35 @@
             "max": 60
           }
         },
+        "priorities": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "enum",
+              "values": ["balance", "growth", "money", "work"]
+            }
+          }
+        },
         "remote": "boolean",
+        "targetProblems": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 600
+          }
+        },
+        "targetStages": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "enum",
+              "values": ["early", "growth", "public", "seed"]
+            }
+          }
+        },
         "titleWords": {
           "kind": "list",
           "of": {
@@ -670,6 +813,14 @@
           }
         },
         "updatedAt": "string",
+        "workPace": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 300
+          }
+        },
         "workplaces": {
           "kind": "optional",
           "of": {
@@ -796,6 +947,14 @@
           "kind": "string",
           "min": 0,
           "max": 160
+        },
+        "howIWork": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 220
+          }
         },
         "id": "string",
         "links": {
@@ -1036,6 +1195,72 @@
             "unreadable"
           ]
         },
+        "snapshots": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "shape",
+              "fields": {
+                "bankVersion": "string",
+                "lines": {
+                  "kind": "list",
+                  "of": {
+                    "kind": "shape",
+                    "fields": {
+                      "basis": {
+                        "kind": "optional",
+                        "of": {
+                          "kind": "string",
+                          "min": 0,
+                          "max": 16
+                        }
+                      },
+                      "checking": "boolean?",
+                      "factIds": {
+                        "kind": "list",
+                        "of": "string"
+                      },
+                      "part": {
+                        "kind": "enum",
+                        "values": ["Action", "Context", "Learning", "Result", "Summary"]
+                      },
+                      "refused": {
+                        "kind": "optional",
+                        "of": {
+                          "kind": "shape",
+                          "fields": {
+                            "reason": {
+                              "kind": "string",
+                              "min": 0,
+                              "max": 300
+                            },
+                            "text": {
+                              "kind": "string",
+                              "min": 0,
+                              "max": 1000
+                            }
+                          }
+                        }
+                      },
+                      "text": {
+                        "kind": "string",
+                        "min": 0,
+                        "max": 1000
+                      }
+                    }
+                  }
+                },
+                "reason": {
+                  "kind": "enum",
+                  "values": ["applied", "manual", "rewrite"]
+                },
+                "savedAt": "string",
+                "version": "integer"
+              }
+            }
+          }
+        },
         "state": {
           "kind": "enum",
           "values": ["failed", "ready", "writing"]
@@ -1133,6 +1358,47 @@
           "max": 80
         },
         "updatedAt": "string"
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "TriageDigest",
+      "contract": "jobs",
+      "fields": {
+        "closestRejected": {
+          "kind": "list",
+          "of": {
+            "kind": "shape",
+            "fields": {
+              "company": {
+                "kind": "string",
+                "min": 0,
+                "max": 120
+              },
+              "confidence": "integer",
+              "postingKey": "string",
+              "score": "integer",
+              "screenedAt": "string",
+              "title": {
+                "kind": "string",
+                "min": 0,
+                "max": 200
+              },
+              "url": {
+                "kind": "string",
+                "min": 0,
+                "max": 500
+              }
+            }
+          }
+        },
+        "id": "string",
+        "keptCount": "integer",
+        "rejectedCount": "integer",
+        "screenedCount": "integer",
+        "spamCount": "integer",
+        "updatedAt": "string",
+        "windowHours": "integer"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -2404,6 +2670,14 @@
             }
           }
         },
+        "careerDirection": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 400
+          }
+        },
         "excludedWords": {
           "kind": "optional",
           "of": {
@@ -2461,7 +2735,35 @@
             }
           }
         },
+        "priorities": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "enum",
+              "values": ["balance", "growth", "money", "work"]
+            }
+          }
+        },
         "remote": "boolean?",
+        "targetProblems": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 600
+          }
+        },
+        "targetStages": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "enum",
+              "values": ["early", "growth", "public", "seed"]
+            }
+          }
+        },
         "titleWords": {
           "kind": "optional",
           "of": {
@@ -2471,6 +2773,14 @@
               "min": 0,
               "max": 60
             }
+          }
+        },
+        "workPace": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 300
           }
         },
         "workplaces": {
@@ -2571,6 +2881,18 @@
       "refuses": []
     },
     {
+      "name": "jobs/save-resume-snapshot",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "id": "string"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
       "name": "jobs/set-source",
       "contract": "jobs",
       "input": {
@@ -2601,6 +2923,19 @@
       "access": "organization",
       "permission": null,
       "refuses": []
+    },
+    {
+      "name": "jobs/write-interview-prep",
+      "contract": "jobs",
+      "input": {
+        "allowFlagged": "boolean?",
+        "at": "now",
+        "id": "string"
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
     },
     {
       "name": "jobs/write-linkedin",
@@ -2645,6 +2980,14 @@
             "kind": "string",
             "min": 0,
             "max": 160
+          }
+        },
+        "howIWork": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 220
           }
         },
         "links": {
@@ -2832,6 +3175,14 @@
       "payload": {}
     },
     {
+      "name": "jobs/write-interview-prep",
+      "contract": "jobs",
+      "payload": {
+        "allowFlagged": "boolean?",
+        "jobId": "string"
+      }
+    },
+    {
       "name": "jobs/write-linkedin",
       "contract": "jobs",
       "payload": {}
@@ -2929,6 +3280,17 @@
       "method": "POST",
       "path": "/studio/chat",
       "body": {
+        "coachGaps": {
+          "kind": "optional",
+          "of": {
+            "kind": "list",
+            "of": {
+              "kind": "string",
+              "min": 0,
+              "max": 240
+            }
+          }
+        },
         "details": {
           "kind": "list",
           "of": {
@@ -2995,6 +3357,21 @@
           "kind": "string",
           "min": 1,
           "max": 4000
+        },
+        "mode": {
+          "kind": "optional",
+          "of": {
+            "kind": "enum",
+            "values": ["default", "interview"]
+          }
+        },
+        "profileContext": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 1200
+          }
         },
         "turns": {
           "kind": "list",

@@ -6,6 +6,7 @@ import {
   ResumeExport,
 } from '@features/studio/components/resume-parts';
 import { PointsPanel } from '@features/studio/components/resume-points';
+import { ResumeSnapshots, SaveVersionButton } from '@features/studio/components/resume-snapshots';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { studioPaths } from '@features/studio/gate';
 import { factRecord } from '@repo/bank/contract/bank';
@@ -55,7 +56,9 @@ function CitedFacts({
         <View role="group" aria-label="Facts behind this line" className="gap-2">
           {summary ? (
             <Text variant="caption" tone="muted">
-              Your profile headline and pitch.
+              {cited.length > 0
+                ? 'Your profile headline, pitch, and how-I-work statement, plus cited facts.'
+                : 'Your profile headline, pitch, and how-I-work statement.'}
             </Text>
           ) : null}
           {cited.map((fact) => (
@@ -139,6 +142,73 @@ function CheckingLines({ resume }: { readonly resume: Resume }) {
         </Text>
       ))}
     </View>
+  );
+}
+
+function ResumeFooter({
+  resume,
+  document,
+  sources,
+  sections,
+  skills,
+  postingKeys,
+  bankVersion,
+  target,
+  empty,
+  editable,
+  addLine,
+}: {
+  readonly resume: Resume;
+  readonly document: ReturnType<typeof resumeDocumentOf>;
+  readonly sources: ResumeSources;
+  readonly sections: ReturnType<typeof resumeSections>;
+  readonly skills: ReturnType<typeof skillsOf>;
+  readonly postingKeys: ReadonlyArray<string>;
+  readonly bankVersion: string;
+  readonly target?: { readonly job: Job; readonly fit: Fit | undefined };
+  readonly empty: boolean;
+  readonly editable: boolean;
+  readonly addLine: (factId: string, text: string) => void;
+}) {
+  const fit = target?.fit;
+  const company = target?.job.company ?? '';
+  return (
+    <>
+      {empty ? (
+        <Text variant="caption">
+          No line of this resume is supported by the bank now. Add facts and write it again.
+        </Text>
+      ) : (
+        <View className="gap-3">
+          <ResumeExport document={document} company={company} />
+          <SaveVersionButton resume={resume} />
+        </View>
+      )}
+      <ResumeSnapshots
+        snapshots={resume.snapshots}
+        sources={sources}
+        postingKeys={postingKeys}
+        company={company}
+      />
+      {fit?.state === 'rated' && editable ? (
+        <>
+          <PointsPanel
+            fit={fit}
+            sections={sections}
+            tree={sources.tree}
+            stale={fit.bankVersion !== bankVersion}
+            add={addLine}
+          />
+          <CoveragePanel
+            fit={fit}
+            sections={sections}
+            skills={skills}
+            tree={sources.tree}
+            add={addLine}
+          />
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -273,31 +343,19 @@ export function ResumeEditor({
           {edit.refused.reason}
         </Text>
       ) : null}
-      {empty ? (
-        <Text variant="caption">
-          No line of this resume is supported by the bank now. Add facts and write it again.
-        </Text>
-      ) : (
-        <ResumeExport document={document} company={target?.job.company ?? ''} />
-      )}
-      {fit?.state === 'rated' && editable ? (
-        <>
-          <PointsPanel
-            fit={fit}
-            sections={sections}
-            tree={sources.tree}
-            stale={fit.bankVersion !== bankVersion}
-            add={addLine}
-          />
-          <CoveragePanel
-            fit={fit}
-            sections={sections}
-            skills={skills}
-            tree={sources.tree}
-            add={addLine}
-          />
-        </>
-      ) : null}
+      <ResumeFooter
+        resume={resume}
+        document={document}
+        sources={sources}
+        sections={sections}
+        skills={skills}
+        postingKeys={postingKeys}
+        bankVersion={bankVersion}
+        target={target}
+        empty={empty}
+        editable={editable}
+        addLine={addLine}
+      />
     </View>
   );
 }

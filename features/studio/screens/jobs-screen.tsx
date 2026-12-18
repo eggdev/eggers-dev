@@ -14,6 +14,7 @@ import {
 import type { JobOrder } from '@features/studio/components/jobs-list';
 import { EmptyState } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
+import { TriageDigestBar } from '@features/studio/components/triage-digest-bar';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
@@ -242,6 +243,7 @@ export function JobsScreen({
       footer={<AgentFooter placeholder="Ask about these jobs…" />}
       contentClassName="pb-8"
     >
+      <TriageDigestBar />
       {jobs.length === 0 ? (
         <EmptyState
           title="No jobs yet"

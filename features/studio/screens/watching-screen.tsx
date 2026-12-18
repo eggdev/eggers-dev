@@ -1,6 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
+import { CareerDirectionSection } from '@features/studio/components/career-direction-parts';
 import { HardStops } from '@features/studio/components/hard-stops-parts';
 import { BrowseCompanies, readStatus } from '@features/studio/components/job-parts';
 import { detailColumn } from '@features/studio/components/parts';
@@ -258,6 +259,7 @@ export function WatchingScreen() {
       </FormSection>
       <SourcesPanel jobs={jobs} track={saving.track} />
       <Preferences track={saving.track} />
+      <CareerDirectionSection track={saving.track} />
       <HardStops track={saving.track} />
     </PlaceScreen>
   );

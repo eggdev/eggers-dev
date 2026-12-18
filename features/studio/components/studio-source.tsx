@@ -20,8 +20,8 @@ export type ChatMessage = {
   readonly state?: 'waiting' | 'failed';
 };
 
-/** A canned action of Home: add a project in four parts, add a job, or show the new jobs. */
-export type CannedAction = 'project' | 'job' | 'new-jobs';
+/** A canned action of Home: add a project, interview to grow the bank, add a job, or show new jobs. */
+export type CannedAction = 'project' | 'job' | 'new-jobs' | 'interview';
 
 /** The Home chat, when it is connected. */
 export type StudioChat = {

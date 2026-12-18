@@ -12,6 +12,7 @@ import {
 } from '@repo/jobs/contract/prompt-guard';
 import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import type { TriageDigest } from '@repo/jobs/contract/triage-digest';
 
 /**
  * The jobs as the Home chat reads and adds them: what the model may know of
@@ -56,20 +57,28 @@ function jobLine(job: Job, fit: Fit | undefined): string {
 /** How many new jobs "Show new jobs" lists. */
 const newJobsShown = 5;
 
-/** The newest jobs at Found, with their fit, as the reply of "Show new jobs". */
+/** The newest jobs at Found, with their fit and any 24h triage pulse, as the reply of "Show new jobs". */
 export function newJobsReply(
   jobs: ReadonlyArray<Job>,
   fits: ReadonlyMap<string, Fit>,
+  digest?: TriageDigest,
 ): { readonly text: string; readonly points?: ReadonlyArray<string> } {
+  const pulse =
+    digest && digest.screenedCount > 0
+      ? `Last ${String(digest.windowHours)}h triage: ${String(digest.screenedCount)} screened · ${String(digest.keptCount)} kept · ${String(digest.rejectedCount)} filtered · ${String(digest.spamCount)} blocked spam.`
+      : undefined;
   const found = newestFirst(jobs.filter((job) => job.stage === 'Found'));
   if (found.length === 0) {
-    return { text: 'You have no new jobs. Watch companies in Jobs, or pick "Add a job".' };
+    return {
+      text: 'You have no new jobs. Watch companies in Jobs, or pick "Add a job".',
+      ...(pulse ? { points: [pulse] } : {}),
+    };
   }
   const shown = found.slice(0, newJobsShown);
   const more = found.length - shown.length;
   return {
     text: `Your ${shown.length === 1 ? 'newest job' : `${shown.length} newest jobs`} at Found${more > 0 ? `, of ${found.length}. The rest are in Jobs.` : '.'}`,
-    points: shown.map((job) => jobLine(job, fits.get(job.id))),
+    points: [...shown.map((job) => jobLine(job, fits.get(job.id))), ...(pulse ? [pulse] : [])],
   };
 }
 
@@ -243,4 +252,57 @@ export function promptAlertJobsOf(
     const count = unboundedJobFitAlerts(job, fits.get(job.id)).length;
     return count > 0 ? [{ id: job.id, title: job.title, company: job.company, count }] : [];
   });
+}
+
+export const cannotAddJob = {
+  text: 'The studio could not add this job. Use the form in Jobs.',
+  state: 'failed',
+} as const;
+
+/** Resolves a pasted job link into the next chat flow and reply message. */
+export function resolveLinkStep(
+  text: string,
+  jobs: ReadonlyArray<Job>,
+  saveJob: (job: {
+    readonly url: string;
+    readonly read: boolean;
+    readonly company: string;
+    readonly title: string;
+    readonly place: string;
+    readonly posting: string;
+  }) => unknown,
+): {
+  readonly nextLink?: string;
+  readonly reply: { readonly text: string; readonly state?: 'failed' };
+} | null {
+  const link = linkOf(text, jobs);
+  if (!link) {
+    return null;
+  }
+  if (link.kind === 'held') {
+    return { reply: { text: 'This job is in your list already.' } };
+  }
+  if (link.kind === 'web') {
+    return {
+      nextLink: link.link,
+      reply: {
+        text: 'The studio cannot read that link. Paste the text of the posting, and I add it with the link.',
+      },
+    };
+  }
+  const added = saveJob({
+    url: link.url,
+    read: true,
+    company: '',
+    title: '',
+    place: '',
+    posting: '',
+  });
+  return {
+    reply: added
+      ? {
+          text: `Added the job. The studio reads the posting from ${link.provider} now, and it shows in Jobs at Found.`,
+        }
+      : cannotAddJob,
+  };
 }

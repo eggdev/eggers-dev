@@ -1,5 +1,6 @@
 import type { ModelSpendBody, StudioMessage } from '@repo/chat/contract/chat';
-import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
+import { chatCareerPriorities, chatCompanyStages } from '@repo/chat/contract/studio-chat';
+import type { StudioAnswer, StudioProfileUpdates } from '@repo/chat/contract/studio-chat';
 
 /**
  * The Home chat in the browser: the call to `POST /studio/chat` on the
@@ -15,8 +16,57 @@ export type StudioReply = StudioAnswer | { readonly failed: string };
 
 const unreachable = { failed: 'The studio chat could not be reached. Check the connection.' };
 
+const nonEmptyText = (obj: object, key: string): string | undefined => {
+  const value: unknown = Reflect.get(obj, key);
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed || undefined;
+};
+
+function enumListOf<const Values extends ReadonlyArray<string>>(
+  obj: object,
+  key: string,
+  allowed: Values,
+): Array<Values[number]> | undefined {
+  const raw: unknown = Reflect.get(obj, key);
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const out: Array<Values[number]> = [];
+  for (const entry of raw) {
+    const matched = typeof entry === 'string' ? allowed.find((v) => v === entry) : undefined;
+    if (matched && !out.includes(matched)) {
+      out.push(matched);
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function updatesOf(raw: unknown): StudioProfileUpdates | undefined {
+  if (typeof raw !== 'object' || raw === null) {
+    return undefined;
+  }
+  const howIWork = nonEmptyText(raw, 'howIWork');
+  const targetProblems = nonEmptyText(raw, 'targetProblems');
+  const careerDirection = nonEmptyText(raw, 'careerDirection');
+  const workPace = nonEmptyText(raw, 'workPace');
+  const targetStages = enumListOf(raw, 'targetStages', chatCompanyStages);
+  const priorities = enumListOf(raw, 'priorities', chatCareerPriorities);
+  const parsed: StudioProfileUpdates = {
+    ...(howIWork ? { howIWork } : {}),
+    ...(targetProblems ? { targetProblems } : {}),
+    ...(careerDirection ? { careerDirection } : {}),
+    ...(workPace ? { workPace } : {}),
+    ...(targetStages ? { targetStages } : {}),
+    ...(priorities ? { priorities } : {}),
+  };
+  return Object.keys(parsed).length > 0 ? parsed : undefined;
+}
+
 /** The answer in a body, when it has the shape of one. */
-function answerOf(body: unknown): StudioAnswer | undefined {
+export function answerOf(body: unknown): StudioAnswer | undefined {
   if (typeof body !== 'object' || body === null) {
     return undefined;
   }
@@ -24,6 +74,7 @@ function answerOf(body: unknown): StudioAnswer | undefined {
   const add: unknown = Reflect.get(body, 'add');
   const correct: unknown = Reflect.get(body, 'correct');
   const job: unknown = Reflect.get(body, 'job');
+  const updates = updatesOf(Reflect.get(body, 'updates'));
   const posting =
     typeof job === 'object' &&
     job !== null &&
@@ -32,7 +83,7 @@ function answerOf(body: unknown): StudioAnswer | undefined {
       ? { title: String(Reflect.get(job, 'title')), company: String(Reflect.get(job, 'company')) }
       : null;
   return typeof reply === 'string' && Array.isArray(add) && Array.isArray(correct)
-    ? { reply, add, correct, job: posting }
+    ? { reply, add, correct, job: posting, ...(updates ? { updates } : {}) }
     : undefined;
 }
 

@@ -5,6 +5,7 @@ import {
   StoppedFit,
   TypedGaps,
 } from '@features/studio/components/fit-checks-parts';
+import { FitContext } from '@features/studio/components/fit-context-parts';
 import { timeLabel } from '@features/studio/components/job-parts';
 import { isStrongFresh, stopped } from '@features/studio/components/jobs-list';
 import { SectionTitle } from '@features/studio/components/parts';
@@ -379,6 +380,7 @@ export function FitPanel({ job }: { readonly job: Job }) {
       {rated && !stopped(fit) ? (
         <>
           <FitSummary fit={fit} strong={isStrongFresh(job, fit, now)} action={summaryAction} />
+          <FitContext fit={fit} />
           <Qualifications fit={fit} />
           <SkillEvidence fit={fit} />
           <Technologies fit={fit} />
