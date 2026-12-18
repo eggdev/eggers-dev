@@ -26,7 +26,7 @@ const parenHardBlockedRe =
 const parenNegBlockedRe =
   /\b(?:not|never|neither|nor|none|nothing|hardly|barely|scarcely|rarely|seldom|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|avoid\w*|skip\w*|refuse\w*|reject\w*|oppose\w*|dislike\w*|hate\w*|without(?!\s+(?:a\s+)?(?:doubt|question|exception|hesitation|fail|reserve)\b)|no(?!\s+matter\b))\b/iu;
 const metricUnitParenRe =
-  /\d\s*(?:%|ms\b|bps?\b|sec\b|secs?\b|seconds?\b|mins?\b|minutes?\b|hrs?\b|hours?\b|regions?\b)/iu;
+  /\d\s*(?:%|ms\b|bps?\b|sec\b|secs?\b|seconds?\b|mins?\b|minutes?\b|hrs?\b|hours?\b|regions?\b|kb\b|mb\b|gb\b|tb\b|pb\b|rps\b|qps\b|tps\b|us\b|ns\b|hz\b|khz\b|mhz\b|ghz\b|requests?\b|users?\b|customers?\b|clients?\b|orders?\b|rows?\b|items?\b|bytes?\b|cars?\b|units?\b|tickets?\b|dollars?\b|millions?\b|billions?\b|days?\b|weeks?\b|months?\b|years?\b)|\d\s+s\b|\b\d{1,3}s\b/iu;
 const closeDelimMap: Readonly<Record<string, string>> = { '(': ')', '[': ']' };
 
 type ParenSegKind = '' | 'drop' | 'asYet';
@@ -36,7 +36,7 @@ function parenSegKind(trimmed: string, leftHasNeg: boolean): ParenSegKind {
   if (
     clean === '' ||
     clean.length > 64 ||
-    /[.!?;:\n%]/u.test(clean) ||
+    /[.!?;:\n%()[\]]/u.test(clean) ||
     metricUnitParenRe.test(trimmed)
   ) {
     return '';
@@ -52,7 +52,7 @@ function parenSegKind(trimmed: string, leftHasNeg: boolean): ParenSegKind {
     : '';
 }
 
-type ParenSpan = { readonly endIdx: number; readonly replacement: string };
+type ParenSpan = { readonly endIdx: number; readonly replacement: string | null };
 
 function evalEnclosedInner(inner: string, leftHasNeg: boolean) {
   const kept: Array<string> = [];
@@ -131,7 +131,7 @@ function collectDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  for (let segs = 0; segs < 5; segs += 1) {
+  for (let segs = 0; ; segs += 1) {
     const nextIdx = nextDelimAtDepth0(hits, endIdx, openCh);
     const cur = hits[endIdx];
     const next = hits[nextIdx];
@@ -177,11 +177,11 @@ function findParenSpan(text: string, hits: ReadonlyArray<DelimHit>, i: number): 
   }
   const { endIdx, kept, hasAsYet } = collectDelimChain(text, hits, i, open.ch, leftHasNeg);
   const close = endIdx > i ? hits[endIdx] : undefined;
-  if (
-    !close ||
-    (!hasAsYet && !leftCtx && !rightParenCtxRe.test(text.slice(close.end, close.end + 40)))
-  ) {
+  if (!close) {
     return null;
+  }
+  if (!hasAsYet && !leftCtx && !rightParenCtxRe.test(text.slice(close.end, close.end + 40))) {
+    return { endIdx, replacement: null };
   }
   return { endIdx, replacement: kept.length > 0 ? ` ${kept.join(' ')} ` : ' ' };
 }
@@ -203,12 +203,12 @@ export function flattenParentheticalHedges(text: string): string {
     const span = findParenSpan(text, hits, i);
     const open = hits[i];
     const close = span ? hits[span.endIdx] : undefined;
-    if (span && open && close) {
+    if (span && span.replacement !== null && open && close) {
       out += text.slice(cursor, open.start) + span.replacement;
       cursor = close.end;
       i = span.endIdx + 1;
     } else {
-      i += 1;
+      i = span ? Math.max(i + 1, span.endIdx) : i + 1;
     }
   }
   return cursor === 0 ? text : out + text.slice(cursor);
@@ -330,7 +330,7 @@ export const maskPrepCancelledNeg = (seg: string): string =>
 const prepPositivePrefRe =
   /\b(?:prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|prioriti[sz](?:e|es|ed|ing)|focus(?:es|ed|ing)?|valu(?:e|es|ed|ing)|target(?:s|ed|ing)?)\b/iu;
 const prepAnyNegCueRe = new RegExp(
-  String.raw`\b(?:no|not|never|neither|nor|without|zero|none|${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
+  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not(?!\s+(?:more|less|fewer|greater|higher|lower)\s+than\s+[-+−$€£¥]?\d)|never|neither|nor|without|zero|none|${directRejectVerbExpr}|${phrasalRejectPreObjExpr}|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
   'iu',
 );
 const prepReversalSignalRe = new RegExp(

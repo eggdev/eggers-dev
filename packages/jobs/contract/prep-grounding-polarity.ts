@@ -20,7 +20,7 @@ const prepPronounStopRe =
 const phrasalGap = (stop: string) =>
   `(?:(?!(?:${stop}|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although)(?=\\s))[\\p{L}\\p{N}/&+#'’\\u2010\\u2011-]+\\s+){0,8}?`;
 const negationCueRe = new RegExp(
-  String.raw`\b(?:no|not|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|skip(?:s|ped|ping)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up)\s+(?:targeting|seeking|considering|joining|applying\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${phrasalGap('away')}away\s+from|mov(?:e|es|ed|ing)\s+(?:on\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\s+up\s+on|sw(?:ear(?:s|ing)?|ore|orn)\s+off|pass(?:es|ed|ing)?\s+${phrasalGap('on|up|over')}(?:on|up|over)|turn(?:s|ed|ing)?\s+${phrasalGap('down')}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${phrasalGap('out')}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${phrasalGap('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${phrasalGap('aside')}aside|(?:leav(?:e|es|ing)|left)\s+${phrasalGap('out')}out|steer(?:s|ed|ing)?\s+${phrasalGap('clear')}clear\s+of|opt(?:s|ed|ing)?\s+${phrasalGap('out')}out\s+of|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
+  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not(?!\s+(?:more|less|fewer|greater|higher|lower)\s+than\s+[-+−$€£¥]?\d)|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|skip(?:s|ped|ping)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up)\s+(?:targeting|seeking|considering|joining|applying\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)|uninterested|disinterested|against|averse|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk|step|back|mov)(?:s|ed|es|ing)?\s+${phrasalGap('away')}away\s+from|mov(?:e|es|ed|ing)\s+(?:on\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\s+up\s+on|sw(?:ear(?:s|ing)?|ore|orn)\s+off|pass(?:es|ed|ing)?\s+${phrasalGap('on|up|over')}(?:on|up|over)|turn(?:s|ed|ing)?\s+${phrasalGap('down')}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\s+${phrasalGap('out')}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\s+${phrasalGap('off')}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\s+${phrasalGap('aside')}aside|(?:leav(?:e|es|ing)|left)\s+${phrasalGap('out')}out|steer(?:s|ed|ing)?\s+${phrasalGap('clear')}clear\s+of|opt(?:s|ed|ing)?\s+${phrasalGap('out')}out\s+of|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
   'iu',
 );
 const genericEntityHeadRe =
@@ -28,7 +28,7 @@ const genericEntityHeadRe =
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 
 export const trailingCopulaNegRe =
-  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
+  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not|never|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
 
 const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
@@ -144,14 +144,70 @@ export function createClauseNegMatcher(
 
 const nonSpecificModRe =
   /^(?:all|any|every|each|some|no|none|zero|such|single|entire|whole|other|another|few|several|various|certain|remaining|additional|further|more|extra|actual|real|possible|potential|available|existing|new|current|future|upcoming|next|open|active|individual|separate|specific|particular|given|those|these|that|this|the|my|our|their|your|its)$/iu;
-const clauseStopEnd = String.raw`(?=$|[.,!?;)\]\n]|\s+(?:and|or|but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b)`;
-const universalAdvPhrase = String.raw`(?:at\s+all|whatsoever|ever|anywhere|anytime|period|full\s+stop|no\s+matter\s+what|(?:at|under|in|of|on|for|by)\s+(?:any|all)\s+(?:[a-z'’-]+\s+){0,2}(?:time|times|point|moment|circumstances?|conditions?|cases?|situations?|scenarios?|ways?|manner|kind|sort|type|reason|reasons|basis|grounds?|means|level|cost|price|stage|rate))`;
-const universalExceptEnd = String.raw`(?:${clauseStopEnd}|(?=(?:\s+${universalAdvPhrase}){1,2}${clauseStopEnd}))`;
-const restrictiveExceptTarget = String.raw`(?!\s+(?:(?:allowed|granted|made|offered|given|permitted|available)\s+)?(?:for\s+(?!(?:anyone|anybody|everyone|everybody|me|us|any\s+(?:reason|case|situation|circumstance|one|company|employer|role|team))${universalExceptEnd})|to\s+(?!(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach)${universalExceptEnd})|(?:on|in|from|around|regarding|about|concerning)\b))`;
-const restrictivePostModRe = new RegExp(
-  String.raw`^\s*(?:that|which|who|where|with(?!(?:\s+[a-z'’-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b${restrictiveExceptTarget}|\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|without(?!(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b${restrictiveExceptTarget}|\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|offering|requiring|using|having|above|over|under(?!\s+(?:any|all|no|zero)\s+(?:[a-z'’-]+\s+){0,1}(?:circumstances?|conditions?)\b)|below)\b`,
+const univModExpr =
+  '(?:given|single|other|possible|conceivable|imaginable|foreseeable|such|real|actual|plausible|thinkable|reasonable|potential|further|additional|known)';
+const clauseStopRe =
+  /^(?:\s*$|\s*[.,!?;)\]\n]|\s+(?:and|or|but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b)/iu;
+const exceptLeadWithRe =
+  /^\s*with(?:\s+[a-z'’-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b/iu;
+const exceptLeadWithoutRe =
+  /^\s*without(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b/iu;
+const exceptPassiveRe =
+  /^\s*(?:allowed|granted|made|offered|given|permitted|available)(?=\s+(?:for|to|on|in|from|around|regarding|about|concerning)\b)/iu;
+const univTargetRe = new RegExp(
+  String.raw`^\s*(?:for\s+(?:anyone|anybody|everyone|everybody|me|us|any\s+(?:${univModExpr}\s+){0,2}(?:reason|case|situation|circumstance|one|company|employer|role|team))|to\s+(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach))\b`,
   'iu',
 );
+const univAdvUnitRe = new RegExp(
+  String.raw`^(?:\s+|,\s*)(?:at\s+all|whatsoever|ever|anywhere|anytime|period|full\s+stop|no\s+matter\s+what|(?:at|under|in|of|on|for|by)\s+(?:any|all)\s+(?:${univModExpr}\s+){0,2}(?:time|times|point|moment|circumstances?|conditions?|cases?|situations?|scenarios?|ways?|manner|kind|sort|type|reason|reasons|basis|grounds?|means|level|cost|price|stage|rate))\b`,
+  'iu',
+);
+const underLeadRe = new RegExp(
+  String.raw`^\s*under\s+(?:any|all|no|zero)\s+(?:${univModExpr}\s+){0,2}(?:circumstances?|conditions?)\b`,
+  'iu',
+);
+const plainRestrictivePostModRe =
+  /^\s*(?:that|which|who|where|with(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|without(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|offering|requiring|using|having|above|over|under|below)\b/iu;
+
+function isPrepUniversalExceptTail(rest: string): boolean {
+  let pos = exceptPassiveRe.exec(rest)?.[0].length ?? 0;
+  let sawTarget = false;
+  while (pos <= rest.length) {
+    const slice = rest.slice(pos);
+    const adv = univAdvUnitRe.exec(slice);
+    if (adv) {
+      pos += adv[0].length;
+      sawTarget = true;
+      continue;
+    }
+    if (!sawTarget) {
+      const target = univTargetRe.exec(slice);
+      if (target) {
+        pos += target[0].length;
+        sawTarget = true;
+        continue;
+      }
+    }
+    return clauseStopRe.test(slice);
+  }
+  return false;
+}
+
+const hasPrepRestrictivePostMod = (after: string): boolean => {
+  const ew = exceptLeadWithRe.exec(after);
+  if (ew) {
+    return !isPrepUniversalExceptTail(after.slice(ew[0].length));
+  }
+  const ewo = exceptLeadWithoutRe.exec(after);
+  if (ewo) {
+    return !isPrepUniversalExceptTail(after.slice(ewo[0].length));
+  }
+  const ul = underLeadRe.exec(after);
+  if (ul) {
+    return !isPrepUniversalExceptTail(after.slice(ul[0].length));
+  }
+  return plainRestrictivePostModRe.test(after);
+};
 const prevWordRe = /([\p{L}\p{N}]+)\s*$/u;
 
 const isPrepQualifiedGenericHead = (seg: string, start: number, end: number): boolean => {
@@ -163,7 +219,7 @@ const isPrepQualifiedGenericHead = (seg: string, start: number, end: number): bo
     !genericEntityHeadRe.test(prevWord) &&
     !negationWordRe.test(prevWord) &&
     !nonSpecificModRe.test(prevWord);
-  return hasPre || restrictivePostModRe.test(seg.slice(end, end + 140));
+  return hasPre || hasPrepRestrictivePostMod(seg.slice(end));
 };
 
 function recordPrepClauseTokens(

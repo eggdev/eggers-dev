@@ -14,9 +14,9 @@ const twoCharStopWords = wordSet(
   'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb ll mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up ve vs we wk yr',
 );
 const metricRelRe =
-  /(?:\b(down\s+to|up\s+to|more\s+than|less\s+than|no\s+more\s+than|no\s+less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)|(?<![<>+*/%^&|~!?=:-])(<=|>=|!=|==|[<>≤≥≦≧≠=~≈∼≃≅]))\s*$/iu;
+  /(?:\b(down\s+to|up\s+to|(?:no\s+|not\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)|(?<![!=<>])(!==|===|<=|>=|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|(?<![<-])(<)|(?<![>-])(>)|([≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]))\s*$/iu;
 const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
-  'down_to:to below:under less_than:under <:under above:over more_than:over >:over up_to:at-most at_most:at-most no_more_than:at-most <=:at-most ≤:at-most ≦:at-most at_least:at-least no_less_than:at-least >=:at-least ≥:at-least ≧:at-least !=:not-equal ≠:not-equal ==:equal =:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx'
+  'down_to:to below:under less_than:under <:under above:over more_than:over >:over up_to:at-most at_most:at-most no_more_than:at-most not_more_than:at-most no_greater_than:at-most not_greater_than:at-most no_higher_than:at-most not_higher_than:at-most <=:at-most ≤:at-most ≦:at-most ≲:at-most at_least:at-least no_less_than:at-least not_less_than:at-least no_fewer_than:at-least not_fewer_than:at-least no_lower_than:at-least not_lower_than:at-least >=:at-least ≥:at-least ≧:at-least ≳:at-least !=:not-equal !==:not-equal <>:not-equal ≠:not-equal ≢:not-equal ==:equal ===:equal =:equal ≡:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx ±:plus-minus ∓:plus-minus'
     .split(' ')
     .map((pair) => pair.replaceAll('_', ' ').split(':')),
 );
@@ -49,7 +49,7 @@ const nonAdverbLy = wordSet(
   'anomaly assembly daily family hourly monopoly monthly quarterly rally reply supply weekly yearly',
 );
 const unarySignRe =
-  /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
+  /(?<![\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
 const rangeLeftRe =
   /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
 
@@ -109,8 +109,8 @@ const isQualifierNumMatch = (match: RegExpExecArray, sign: string): boolean =>
 export const stripListBullets = (text: string): string =>
   text.replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '');
 
-export function signOf(text: string, at: number): readonly ['' | '-' | '+', string] {
-  const before = text.slice(0, at);
+export function signOf(text: string, at: number, floor = 0): readonly ['' | '-' | '+', string] {
+  const before = text.slice(floor, at);
   const hit = unarySignRe.exec(before);
   if (!hit) {
     return ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()];
@@ -313,8 +313,12 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
     ),
   ];
-  const meta: Array<MatchMeta> = matches.map((match) => {
-    const [sign, head] = signOf(clauseText, match.index);
+  const meta: Array<MatchMeta> = matches.map((match, idx) => {
+    const [sign, head] = signOf(
+      clauseText,
+      match.index,
+      idx > 0 ? (matches[idx - 1]?.index ?? 0) : 0,
+    );
     return {
       match,
       sign,
@@ -338,18 +342,14 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       cur.qualifier === undefined &&
       (attached === '' || (attachedUnit !== undefined && unitScaleAliases.has(attachedUnit)))
     ) {
-      tailUnitsOf(
-        clauseText.slice(cur.match.index + cur.match[0].length),
-        digits,
-        aliasPairs,
-        nounPairs,
-      );
+      const after = cur.match.index + cur.match[0].length;
+      const nextIdx = meta[idx + 1]?.match.index ?? clauseText.length;
+      tailUnitsOf(clauseText.slice(after, nextIdx), digits, aliasPairs, nounPairs);
     }
-    const relHit = metricRelRe.exec(cur.head);
     return {
       digits,
       plus: cur.sign === '+',
-      rel: canonicalRel(relHit?.[1] ?? relHit?.[2] ?? ''),
+      rel: canonicalRel(metricRelRe.exec(cur.head)?.slice(1).find(Boolean) ?? ''),
       ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
       aliasPairs,
       nounPairs,

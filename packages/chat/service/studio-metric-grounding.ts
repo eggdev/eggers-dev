@@ -2,7 +2,6 @@ import {
   applyChatEmptyScopePart,
   assignChatGroupId,
   computeChatFrontedFollow,
-  hasIncompatibleChatClaimGroup,
   updateChatOccScope,
 } from '@repo/chat/service/studio-metric-groups';
 import {
@@ -14,6 +13,7 @@ import {
   subjectStemsOf,
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
+import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-match';
 import {
   applyChatTrailingTail,
   isChatMetricContinuation,
@@ -35,16 +35,18 @@ import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-pol
  */
 
 const clauseSplitRe =
-  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={3,}|&&+|<-+>?|(?:(?<![<>+*/%^&|~!?=:-])(?:(?:<<|>>|\*\*|\/\/|&&|\|\||\?\?|[<>+*/%^&|~!?:-])=|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫≪~≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|[|?!](?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
-const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|\n|\?(?!\??=)|!(?!=))+/u;
+  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={4,}|&&+|\*{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!:)\/{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:(?:\?+|!+|<<|>>|\*\*|\/\/|&&|\|\||[<>+*/%^&|~@#\\:-])?=|===|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
+const sentenceSplitRe = /(?<!\d)\.(?!\d)|\n|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])/u;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 /** Extracts signed numeric tokens from chat text while leaving binary ranges unsigned. */
 export const chatNumbersIn = (text: string): ReadonlyArray<string> => {
   const clean = stripListBullets(text);
-  return [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map(
-    (m) => `${signOf(clean, m.index)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
+  const ms = [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)];
+  return ms.map(
+    (m, i) =>
+      `${signOf(clean, m.index, i > 0 ? (ms[i - 1]?.index ?? 0) : 0)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
   );
 };
 
@@ -82,10 +84,25 @@ function mergeChatNonQualifiers(resolved: StemSet, base: StemSet, fallback?: Ste
   return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
 }
 
+function nextChatIntraStems(
+  occs: ReadonlyArray<ChatOccurrence>,
+  cur: { i: number },
+  idx: number,
+): StemSet | undefined {
+  if (cur.i <= idx) {
+    cur.i = idx + 1;
+  }
+  while (cur.i < occs.length && occs[cur.i]?.subjectStems.size === 0) {
+    cur.i += 1;
+  }
+  return occs[cur.i]?.subjectStems;
+}
+
 function resolveChatOccStems(params: {
   readonly occ: ChatOccurrence;
   readonly occIdx: number;
   readonly occs: ReadonlyArray<ChatOccurrence>;
+  readonly intra: StemSet | undefined;
   readonly sep: string;
   readonly clauseStems: StemSet;
   readonly nextStems: StemSet;
@@ -95,7 +112,8 @@ function resolveChatOccStems(params: {
   readonly sentenceSubjects: StemSet;
   readonly prevSentenceSubjects: StemSet;
 }): StemSet {
-  const { occ, occIdx, occs, sep, clauseStems, nextStems, carry, carryIsPrep, yearCarry } = params;
+  const { occ, occIdx, occs, intra, sep, clauseStems, nextStems, carry, carryIsPrep, yearCarry } =
+    params;
   const { sentenceSubjects, prevSentenceSubjects } = params;
   let resolved: StemSet = occ.subjectStems;
   if (
@@ -107,7 +125,6 @@ function resolveChatOccStems(params: {
   ) {
     resolved = new Set([...carry, ...resolved]);
   } else if (resolved.size === 0) {
-    const intra = occs.slice(occIdx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
     const fallback = occs.length === 1 ? clauseStems : undefined;
     const order =
       occIdx > 0
@@ -260,11 +277,15 @@ function chatSentenceOccurrencesOf(
       groupSeq,
     );
     const clauseStart = out.length;
+    const intraCur = { i: 0 };
     for (const [occIdx, occ] of part.occs.entries()) {
+      const intra =
+        occ.subjectStems.size === 0 ? nextChatIntraStems(part.occs, intraCur, occIdx) : undefined;
       const resolved = resolveChatOccStems({
         occ,
         occIdx,
         occs: part.occs,
+        intra,
         sep: part.sep,
         clauseStems: part.stems,
         nextStems,
@@ -318,10 +339,14 @@ function scanCandStems(stems: StemSet, srcAll: StemSet, otherNumSubjects: StemSe
   return { failed: false, shared, unbacked };
 }
 
-const relMatches = (candRel: string, srcRel: string): boolean =>
-  (candRel === '' && srcRel !== 'not-equal') ||
-  candRel === srcRel ||
-  (candRel === 'at' && srcRel === 'to');
+const boundRels = new Set(
+  'under over at-most at-least not-equal approx plus-minus within'.split(' '),
+);
+const relMatches = (c: string, s: string): boolean =>
+  (c === '' && !boundRels.has(s)) ||
+  c === s ||
+  (c === 'at' && s === 'to') ||
+  (c === 'equal' && s === '');
 
 function matchesChatOccurrence(
   cand: ChatOccurrence,
@@ -367,7 +392,7 @@ export function hasChatMetricMismatch(candidate: string, sources: ReadonlyArray<
   const otherNumSubjects = new Set(
     sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   );
-  return hasIncompatibleChatClaimGroup(candOccs, sourceOccs, (cand, src) =>
+  return hasIncompatibleChatClaimGroup(candOccs, sourceOccs, otherNumSubjects, (cand, src) =>
     matchesChatOccurrence(cand, src, otherNumSubjects),
   );
 }

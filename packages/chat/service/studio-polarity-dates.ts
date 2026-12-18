@@ -47,7 +47,7 @@ const chatGiveOrTakeDurRe =
 const chatTzDotRe =
   /\b(?:u\.t\.c|g\.m\.t|e\.s\.t|e\.d\.t|c\.s\.t|c\.d\.t|m\.s\.t|m\.d\.t|p\.s\.t|p\.d\.t|c\.e\.t|b\.s\.t|i\.s\.t|j\.s\.t|e\.t|c\.t|m\.t|p\.t)\.(?=\s|$|[,)\]])/giu;
 const chatParenClockQualRe = new RegExp(
-  `\\(\\s*(${chatClockTailExpr}|${chatTzExpr})\\s*\\)`,
+  `\\(\\s*(?:${chatClockTailExpr}|${chatTzExpr})(?:\\s*,\\s*(?:${chatClockTailExpr}|${chatTzExpr})){0,2}\\s*\\)`,
   'giu',
 );
 const chatAbbrDotRe =
@@ -62,9 +62,9 @@ const stripChatTzDots = (s: string): string =>
 /** Strips dots from abbreviated months/weekdays/zones, colons from clock times, and digit-bound AM/PM. */
 export const stripChatDateTimePunct = (s: string): string =>
   stripChatTzDots(s)
-    .replaceAll(chatParenClockQualRe, '$1')
-    .replaceAll(chatAbbrDotRe, '$1')
     .replaceAll(chatTzColonRe, '$1$2$3')
+    .replaceAll(chatParenClockQualRe, (m) => m.slice(1, -1).replaceAll(',', ' '))
+    .replaceAll(chatAbbrDotRe, '$1')
     .replaceAll(chatClockTimeRe, '$1$2')
     .replaceAll(chatAmPmRe, '$1');
 

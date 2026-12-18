@@ -15,7 +15,7 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
  */
 
 const metricClauseSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={3,}|&&+|<-+>?|(?:(?<![<>+*/%^&|~!?=:-])(?:(?:<<|>>|\*\*|\/\/|&&|\|\||\?\?|[<>+*/%^&|~!?:-])=|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫≪~≤≥≠≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:[;,\n–—]|[|?!](?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={4,}|&&+|\*{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!:)\/{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:(?:\?+|!+|<<|>>|\*\*|\/\/|&&|\|\||[<>+*/%^&|~@#\\:-])?=|===|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:[;,\n–—]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
@@ -26,9 +26,16 @@ const dirCoordBreakRe =
   /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 
 const actionVerbLeadRe =
-  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:(?!(?:size|prize|enterprise|expertise|premise|franchise|compromise|merchandise|precise|concise|otherwise|likewise|clockwise|sunrise)\b)(?:[a-z]{2,}i[sz]e|[a-z]{2,}ify)|track|monitor|measure|benchmark|observe|audit|verify|inspect|review|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|guard|collect|capture|record|report|log|profile|check|support|manage|handle|operate|balance|display|show|surface|render|plot|chart|graph|draw|view|print|emit|export|publish|alert|flag|poll|sample|probe|trace|scan|query|fetch|read|list|count|index|store|save|cache|sync|diff|parse|format|encode|decode|hash|sign|encrypt|decrypt|document|explain|describe|note|mention|highlight|debug|diagnose|triage|study|explore|examine|research|survey|map|model|predict|forecast|project|score|rank|sort|group|filter|tag|label|mark|replay|recheck|retest|rerun|confirm|test|compare|contrast|correlate|calculate|calibrate|investigate|estimate|simulate|annotate|isolate|instrument|update)\b/iu;
-const metricLabelSepRe = /^[:—–=([-]$/u;
-const metricLabelValRe = /^\s*(?:[<>≤≥≈~+-]?[$€£¥]?\d)/u;
+  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:(?!(?:[a-z]*(?:size|prize|aize|seize))\b)[a-z]{3,}ize|analy[sz]e|cataly[sz]e|(?:visual|summar|categor|standard|normal|stabil|optim|priorit|synthes|character|synchron|parameter|token|serial|deserial|memo|sanit|anonym|contextual|operational|modular|container|canonical|material|parallel|vector|quant|final|initial|local|global|central|digit|modern|custom|personal|special|general|formal|organ|scrutin|item|emphas|util|real|recogn)ise|(?:quant|ver|class|clar|simpl|ident|spec|not|cert|qual|mod|cod|rect|just|rat|strat|un|ampl|magn|intens|divers|satisf|test|sign|typ|exempl|solid|fort|pur|null|fals|min|prett|string)ify|track|monitor|measure|benchmark|observe|audit|verify|inspect|review|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|guard|collect|capture|record|report|check|manage|operate|balance|display|show|surface|render|document|explain|describe|mention|highlight|debug|diagnose|triage|troubleshoot|explore|examine|predict|forecast|replay|recheck|retest|rerun|confirm|test|compare|contrast|correlate|calculate|calibrate|compute|tabulate|gauge|investigate|estimate|simulate|annotate|isolate|instrument|aggregate|derive|reconcile|oversee|supervise)\b/iu;
+const cmpOpExpr =
+  '(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅±]|(?:up|down)\\s+to|(?:at|no)\\s+(?:most|least)|(?:no\\s+|not\\s+)?(?:more|less|fewer|greater|higher|lower)\\s+than|under|below|over|above|approx(?:imately)?|about|around|roughly|nearly|almost)';
+const signedNumExpr = '(?:[-+−]\\s*(?:[$€£¥]\\s*)?|[$€£¥]\\s*(?:[-+−]\\s*)?)?\\d';
+const metricLabelSepRe = /^(?:[:—–=([-]+|->|=>|::|:=)$/u;
+const metricLabelValRe = new RegExp(`^\\s*(?:${cmpOpExpr}\\s*)?${signedNumExpr}`, 'iu');
+const inlineMetricLabelRe = new RegExp(
+  String.raw`(?:[:—–=([]|(?<=\s)-)\s*(?:${cmpOpExpr}\s*)?${signedNumExpr}|(?<![<>+*/%^&|~!?@#\\=:-])(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅])\s*${signedNumExpr}`,
+  'iu',
+);
 const nonActionLeadRe =
   /^\s*(?:the|a|an|this|that|these|those|my|our|your|his|her|its|their|average|avg|mean|median|min|minimum|max|maximum|peak|tail|p\d+|total|overall|net|gross|raw|baseline|current|prior|previous|initial|final|typical|normal|daily|weekly|monthly|annual|quarterly)\b/iu;
 const subjPronLeadRe = /^\s*(?:i|we|you|they|he|she)\s+/iu;
@@ -153,7 +160,8 @@ function dirClausesOf(
       if (cues.length === 0) {
         const nextSep = (parts[p + 1] ?? '').trim();
         const isMetricLabel =
-          metricLabelSepRe.test(nextSep) && metricLabelValRe.test(parts[p + 2] ?? '');
+          inlineMetricLabelRe.test(seg) ||
+          (metricLabelSepRe.test(nextSep) && metricLabelValRe.test(parts[p + 2] ?? ''));
         lastDir = recordNoCueSeg(seg, lastDir, tokenize, out, neutralKeys, isMetricLabel);
         continue;
       }

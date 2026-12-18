@@ -193,7 +193,7 @@ const chatParenHardBlockedRe =
 const chatParenNegBlockedRe =
   /\b(?:not|never|neither|nor|none|nothing|hardly|barely|scarcely|rarely|seldom|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|avoid\w*|skip\w*|refuse\w*|reject\w*|oppose\w*|dislike\w*|hate\w*|without(?!\s+(?:a\s+)?(?:doubt|question|exception|hesitation|fail|reserve)\b)|no(?!\s+matter\b))\b/iu;
 const chatMetricUnitParenRe =
-  /\d\s*(?:%|ms\b|bps?\b|sec\b|secs?\b|seconds?\b|mins?\b|minutes?\b|hrs?\b|hours?\b|regions?\b)/iu;
+  /\d\s*(?:%|ms\b|bps?\b|sec\b|secs?\b|seconds?\b|mins?\b|minutes?\b|hrs?\b|hours?\b|regions?\b|kb\b|mb\b|gb\b|tb\b|pb\b|rps\b|qps\b|tps\b|us\b|ns\b|hz\b|khz\b|mhz\b|ghz\b|requests?\b|users?\b|customers?\b|clients?\b|orders?\b|rows?\b|items?\b|bytes?\b|cars?\b|units?\b|tickets?\b|dollars?\b|millions?\b|billions?\b|days?\b|weeks?\b|months?\b|years?\b)|\d\s+s\b|\b\d{1,3}s\b/iu;
 const chatCloseDelimMap: Readonly<Record<string, string>> = { '(': ')', '[': ']' };
 
 type ChatParenSegKind = '' | 'drop' | 'asYet';
@@ -203,7 +203,7 @@ function chatParenSegKind(trimmed: string, leftHasNeg: boolean): ChatParenSegKin
   if (
     clean === '' ||
     clean.length > 64 ||
-    /[.!?;:\n%]/u.test(clean) ||
+    /[.!?;:\n%()[\]]/u.test(clean) ||
     chatMetricUnitParenRe.test(trimmed)
   ) {
     return '';
@@ -219,7 +219,7 @@ function chatParenSegKind(trimmed: string, leftHasNeg: boolean): ChatParenSegKin
     : '';
 }
 
-type ChatParenSpan = { readonly endIdx: number; readonly replacement: string };
+type ChatParenSpan = { readonly endIdx: number; readonly replacement: string | null };
 
 function evalChatEnclosedInner(inner: string, leftHasNeg: boolean) {
   const kept: Array<string> = [];
@@ -301,7 +301,7 @@ function collectChatDelimChain(
   const kept: Array<string> = [];
   let hasAsYet = false;
   let endIdx = i;
-  for (let segs = 0; segs < 5; segs += 1) {
+  for (let segs = 0; ; segs += 1) {
     const nextIdx = nextChatDelimAtDepth0(hits, endIdx, openCh);
     const cur = hits[endIdx];
     const next = hits[nextIdx];
@@ -351,11 +351,11 @@ function findChatParenSpan(
   }
   const { endIdx, kept, hasAsYet } = collectChatDelimChain(text, hits, i, open.ch, leftHasNeg);
   const close = endIdx > i ? hits[endIdx] : undefined;
-  if (
-    !close ||
-    (!hasAsYet && !leftCtx && !rightChatParenCtxRe.test(text.slice(close.end, close.end + 40)))
-  ) {
+  if (!close) {
     return null;
+  }
+  if (!hasAsYet && !leftCtx && !rightChatParenCtxRe.test(text.slice(close.end, close.end + 40))) {
+    return { endIdx, replacement: null };
   }
   return { endIdx, replacement: kept.length > 0 ? ` ${kept.join(' ')} ` : ' ' };
 }
@@ -377,12 +377,12 @@ export function flattenChatParentheticalHedges(text: string): string {
     const span = findChatParenSpan(text, hits, i);
     const open = hits[i];
     const close = span ? hits[span.endIdx] : undefined;
-    if (span && open && close) {
+    if (span && span.replacement !== null && open && close) {
       out += text.slice(cursor, open.start) + span.replacement;
       cursor = close.end;
       i = span.endIdx + 1;
     } else {
-      i += 1;
+      i = span ? Math.max(i + 1, span.endIdx) : i + 1;
     }
   }
   return cursor === 0 ? text : out + text.slice(cursor);

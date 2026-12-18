@@ -8,14 +8,70 @@ export const genericEntityHeadRe =
 
 const nonSpecificModRe =
   /^(?:all|any|every|each|some|no|none|zero|such|single|entire|whole|other|another|few|several|various|certain|remaining|additional|further|more|extra|actual|real|possible|potential|available|existing|new|current|future|upcoming|next|open|active|individual|separate|specific|particular|given|those|these|that|this|the|my|our|their|your|its)$/iu;
-const clauseStopEnd = String.raw`(?=$|[.,!?;)\]\n]|\s+(?:and|or|but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b)`;
-const universalAdvPhrase = String.raw`(?:at\s+all|whatsoever|ever|anywhere|anytime|period|full\s+stop|no\s+matter\s+what|(?:at|under|in|of|on|for|by)\s+(?:any|all)\s+(?:[a-z'’-]+\s+){0,2}(?:time|times|point|moment|circumstances?|conditions?|cases?|situations?|scenarios?|ways?|manner|kind|sort|type|reason|reasons|basis|grounds?|means|level|cost|price|stage|rate))`;
-const universalExceptEnd = String.raw`(?:${clauseStopEnd}|(?=(?:\s+${universalAdvPhrase}){1,2}${clauseStopEnd}))`;
-const restrictiveExceptTarget = String.raw`(?!\s+(?:(?:allowed|granted|made|offered|given|permitted|available)\s+)?(?:for\s+(?!(?:anyone|anybody|everyone|everybody|me|us|any\s+(?:reason|case|situation|circumstance|one|company|employer|role|team))${universalExceptEnd})|to\s+(?!(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach)${universalExceptEnd})|(?:on|in|from|around|regarding|about|concerning)\b))`;
-const restrictivePostModRe = new RegExp(
-  String.raw`^\s*(?:that|which|who|where|with(?!(?:\s+[a-z'’-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b${restrictiveExceptTarget}|\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|without(?!(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b${restrictiveExceptTarget}|\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|offering|requiring|using|having|above|over|under(?!\s+(?:any|all|no|zero)\s+(?:[a-z'’-]+\s+){0,1}(?:circumstances?|conditions?)\b)|below)\b`,
+const univModExpr =
+  '(?:given|single|other|possible|conceivable|imaginable|foreseeable|such|real|actual|plausible|thinkable|reasonable|potential|further|additional|known)';
+const clauseStopRe =
+  /^(?:\s*$|\s*[.,!?;)\]\n]|\s+(?:and|or|but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b)/iu;
+const exceptLeadWithRe =
+  /^\s*with(?:\s+[a-z'’-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b/iu;
+const exceptLeadWithoutRe =
+  /^\s*without(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b/iu;
+const exceptPassiveRe =
+  /^\s*(?:allowed|granted|made|offered|given|permitted|available)(?=\s+(?:for|to|on|in|from|around|regarding|about|concerning)\b)/iu;
+const univTargetRe = new RegExp(
+  String.raw`^\s*(?:for\s+(?:anyone|anybody|everyone|everybody|me|us|any\s+(?:${univModExpr}\s+){0,2}(?:reason|case|situation|circumstance|one|company|employer|role|team))|to\s+(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach))\b`,
   'iu',
 );
+const univAdvUnitRe = new RegExp(
+  String.raw`^(?:\s+|,\s*)(?:at\s+all|whatsoever|ever|anywhere|anytime|period|full\s+stop|no\s+matter\s+what|(?:at|under|in|of|on|for|by)\s+(?:any|all)\s+(?:${univModExpr}\s+){0,2}(?:time|times|point|moment|circumstances?|conditions?|cases?|situations?|scenarios?|ways?|manner|kind|sort|type|reason|reasons|basis|grounds?|means|level|cost|price|stage|rate))\b`,
+  'iu',
+);
+const underLeadRe = new RegExp(
+  String.raw`^\s*under\s+(?:any|all|no|zero)\s+(?:${univModExpr}\s+){0,2}(?:circumstances?|conditions?)\b`,
+  'iu',
+);
+const plainRestrictivePostModRe =
+  /^\s*(?:that|which|who|where|with(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|without(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|offering|requiring|using|having|above|over|under|below)\b/iu;
+
+function isUniversalExceptTail(rest: string): boolean {
+  let pos = exceptPassiveRe.exec(rest)?.[0].length ?? 0;
+  let sawTarget = false;
+  while (pos <= rest.length) {
+    const slice = rest.slice(pos);
+    const adv = univAdvUnitRe.exec(slice);
+    if (adv) {
+      pos += adv[0].length;
+      sawTarget = true;
+      continue;
+    }
+    if (!sawTarget) {
+      const target = univTargetRe.exec(slice);
+      if (target) {
+        pos += target[0].length;
+        sawTarget = true;
+        continue;
+      }
+    }
+    return clauseStopRe.test(slice);
+  }
+  return false;
+}
+
+const hasRestrictivePostMod = (after: string): boolean => {
+  const ew = exceptLeadWithRe.exec(after);
+  if (ew) {
+    return !isUniversalExceptTail(after.slice(ew[0].length));
+  }
+  const ewo = exceptLeadWithoutRe.exec(after);
+  if (ewo) {
+    return !isUniversalExceptTail(after.slice(ewo[0].length));
+  }
+  const ul = underLeadRe.exec(after);
+  if (ul) {
+    return !isUniversalExceptTail(after.slice(ul[0].length));
+  }
+  return plainRestrictivePostModRe.test(after);
+};
 const prevWordRe = /([\p{L}\p{N}]+)\s*$/u;
 
 /** Whether a generic head noun at `[start, end]` is narrowed by a specific pre- or post-modifier. */
@@ -33,7 +89,7 @@ export const isQualifiedGenericHead = (
     !genericEntityHeadRe.test(prev) &&
     !isNegWord(prev) &&
     !nonSpecificModRe.test(prev);
-  return hasPre || restrictivePostModRe.test(seg.slice(end, end + 140));
+  return hasPre || hasRestrictivePostMod(seg.slice(end));
 };
 
 /** Collects stemmed generic head nouns inside `text` or immediately following `end` in `seg`. */

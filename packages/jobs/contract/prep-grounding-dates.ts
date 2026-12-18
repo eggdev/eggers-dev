@@ -45,7 +45,10 @@ const giveOrTakeDurRe =
   /\bgive\s+or\s+take\s+\d{1,3}\s+(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/iu;
 const tzDotRe =
   /\b(?:u\.t\.c|g\.m\.t|e\.s\.t|e\.d\.t|c\.s\.t|c\.d\.t|m\.s\.t|m\.d\.t|p\.s\.t|p\.d\.t|c\.e\.t|b\.s\.t|i\.s\.t|j\.s\.t|e\.t|c\.t|m\.t|p\.t)\.(?=\s|$|[,)\]])/giu;
-const parenClockQualRe = new RegExp(`\\(\\s*(${clockTailExpr}|${tzExpr})\\s*\\)`, 'giu');
+const parenClockQualRe = new RegExp(
+  `\\(\\s*(?:${clockTailExpr}|${tzExpr})(?:\\s*,\\s*(?:${clockTailExpr}|${tzExpr})){0,2}\\s*\\)`,
+  'giu',
+);
 const abbrDotRe =
   /\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun|approx)\.(?=\s|$|[,)\]])/giu;
 const clockTimeRe =
@@ -57,9 +60,9 @@ const stripTzDots = (s: string): string => s.replaceAll(tzDotRe, (m) => m.replac
 /** Strips dots from abbreviated months/weekdays/zones, colons from clock times, and digit-bound AM/PM. */
 export const stripDateTimePunct = (s: string): string =>
   stripTzDots(s)
-    .replaceAll(parenClockQualRe, '$1')
-    .replaceAll(abbrDotRe, '$1')
     .replaceAll(tzColonRe, '$1$2$3')
+    .replaceAll(parenClockQualRe, (m) => m.slice(1, -1).replaceAll(',', ' '))
+    .replaceAll(abbrDotRe, '$1')
     .replaceAll(clockTimeRe, '$1$2')
     .replaceAll(amPmRe, '$1');
 

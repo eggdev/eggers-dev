@@ -2,7 +2,6 @@ import {
   applyEmptyScopePart,
   assignGroupId,
   computeFrontedFollow,
-  hasIncompatibleClaimGroup,
   updateOccScope,
 } from '@repo/jobs/contract/prep-grounding-groups';
 import {
@@ -14,6 +13,11 @@ import {
   stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
+import {
+  hasIncompatibleClaimGroup,
+  nextIntraStems,
+  relMatches,
+} from '@repo/jobs/contract/prep-grounding-match';
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
 import {
   applyTrailingTail,
@@ -43,7 +47,7 @@ const bareCoordSepRe = /^(?:[&+/]|and|or|nor)$/iu;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
-const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|\n|\?(?!\??=)|!(?!=))+/u;
+const sentenceSplitRe = /(?<!\d)\.(?!\d)|\n|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])/u;
 const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
@@ -133,20 +137,17 @@ function mergeNonQualifiers(resolved: StemSet, base: StemSet, fallback?: StemSet
   return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
 }
 
-function resolveOccStems(params: {
-  readonly occ: NumberOccurrence;
-  readonly occIdx: number;
-  readonly part: ParsedClause;
-  readonly preferPrev: boolean;
-  readonly nextStems: StemSet;
-  readonly carry: StemSet;
-  readonly carryIsPrep: boolean;
-  readonly yearCarry: StemSet;
-  readonly sentenceSubjects: StemSet;
-  readonly prevSentenceSubjects: StemSet;
-}): StemSet {
-  const { occ, occIdx, part, preferPrev, nextStems, carry, yearCarry } = params;
-  const { carryIsPrep, sentenceSubjects, prevSentenceSubjects } = params;
+function resolveOccStems(
+  occ: NumberOccurrence,
+  occIdx: number,
+  part: ParsedClause,
+  preferPrev: boolean,
+  nextStems: StemSet,
+  intra: StemSet | undefined,
+  state: SentenceScopeState,
+  prevSentenceSubjects: StemSet,
+): StemSet {
+  const { carry, carryIsPrep, yearCarry, sentenceSubjects } = state;
   const joinCoord =
     carry.size > 0 &&
     bareCoordSepRe.test(part.sep) &&
@@ -156,7 +157,6 @@ function resolveOccStems(params: {
   if (resolved.size > 0 && occIdx === 0 && (joinCoord || joinPrep)) {
     resolved = new Set([...carry, ...resolved]);
   } else if (resolved.size === 0) {
-    const intra = part.occs.slice(occIdx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
     const fallback = part.occs.length === 1 ? part.stems : undefined;
     const order = preferPrev
       ? [carry, sentenceSubjects, intra, fallback, prevSentenceSubjects]
@@ -262,19 +262,20 @@ function sentenceNumberOccurrencesOf(
       isMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
     const groupId = assignGroupId(state, part.sep, absorbed, qualOnly, cont, frontedOcc, groupSeq);
     const clauseStart = out.length;
+    const intraCur = { i: 0 };
     for (const [occIdx, occ] of part.occs.entries()) {
-      const resolved = resolveOccStems({
+      const intra =
+        occ.subjectStems.size === 0 ? nextIntraStems(part.occs, intraCur, occIdx) : undefined;
+      const resolved = resolveOccStems(
         occ,
         occIdx,
         part,
         preferPrev,
         nextStems,
-        carry: state.carry,
-        carryIsPrep: state.carryIsPrep,
-        yearCarry: state.yearCarry,
-        sentenceSubjects: state.sentenceSubjects,
+        intra,
+        state,
         prevSentenceSubjects,
-      });
+      );
       pushResolvedOcc(state, occ, resolved, qualOnly, absorbed, groupId, out);
     }
     state.prevHadOccs = absorbed || !qualOnly;
@@ -342,9 +343,6 @@ function scanCandStems(
   return { failed: false, shared, unbacked };
 }
 
-const relMatches = (c: string, s: string): boolean =>
-  (c === '' && s !== 'not-equal') || c === s || (c === 'at' && s === 'to');
-
 function matchesSourceOccurrence(
   cand: NumberOccurrence,
   src: NumberOccurrence,
@@ -394,7 +392,7 @@ export function hasNumberUnitMismatch(
     ...sources.flatMap((src) => [...clauseSubjectStemsOf(src)]),
     ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
-  return hasIncompatibleClaimGroup(candOccs, sourceOccs, (cand, src) =>
+  return hasIncompatibleClaimGroup(candOccs, sourceOccs, allSrc, (cand, src) =>
     matchesSourceOccurrence(cand, src, allSrc, strictSubjects),
   );
 }
