@@ -74,6 +74,27 @@ const cleftNegAttitudeRe = new RegExp(
 
 const contactRelRe =
   /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
+const listHeadNounRe =
+  /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/iu;
+const adverbAfterNounRe =
+  /^(?:often|always|usually|still|really|also|just|only|never|rarely|[a-z]{2,20}ly)$/iu;
+
+function stripRelativeTail(text: string): string {
+  const withoutDetRel = text.split(contactRelRe, 1)[0] ?? text;
+  const nounHit = listHeadNounRe.exec(withoutDetRel);
+  if (!nounHit) {
+    return withoutDetRel;
+  }
+  const afterNoun = withoutDetRel.slice(nounHit.index + nounHit[0].length).trim();
+  if (afterNoun === '') {
+    return withoutDetRel;
+  }
+  const firstAfter = afterNoun.split(/\s+/u, 1)[0] ?? '';
+  if (finiteClauseVerbRe.test(firstAfter) || adverbAfterNounRe.test(firstAfter)) {
+    return withoutDetRel;
+  }
+  return withoutDetRel.slice(0, nounHit.index + nounHit[0].length);
+}
 
 function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   const first = parts[start] ?? '';
@@ -97,7 +118,7 @@ function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
         return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
       }
     }
-    const bareHead = headPart.split(contactRelRe, 1)[0] ?? headPart;
+    const bareHead = stripRelativeTail(headPart);
     if (hasNegVerb && !finiteClauseVerbRe.test(bareHead)) {
       groupEnd = j;
     }

@@ -21,27 +21,19 @@ const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
 const leadingMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]\s+|(?:->|=>)\s+|\(\d{1,4}\)\s*|\[\d{1,4}\]\s*|\([a-z]\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
 const standaloneMarkerRe =
-  /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)|\[\d{1,4}\]|\([a-z]\)|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
-const bareSectionRe = /^\s*\d{1,4}(?:\.\d{1,4}){1,5}\s+/u;
-const followUpLeadRe = /^\s*(?:->|=>|[+*•◦▪▫‣–—·→#>|~_`([{"'“‘-]{1,4})\s*/u;
+  /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]\)[.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
+const followUpNoiseRe =
+  /^\s*(?:<\/?[a-z]{1,12}>|\[[ xX]\]|\([a-z]\)|step\s+\d{1,4}\s*[:.)-]?|[^\p{L}\d]+|\d{1,4}(?:\.\d{1,4}){0,5}(?=\s|[^\p{L}\d])|[a-z][.):](?=\s))/iu;
+const trailingInlineMarkerRe =
+  /\s+((?:[*_~`]{1,3})?\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:[*_~`]{1,3})?)$/u;
 const bulletStartRe = leadingMarkerRe;
 const isBulletStart = (trimmed: string): boolean =>
   bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(mdPrefixRe, ''));
 
 function stripFollowUpPrefix(text: string): string {
   let clean = text.trim();
-  for (let i = 0; i < 8; i += 1) {
-    const strippedMd = clean.replace(mdPrefixRe, '').trim();
-    if (strippedMd !== clean) {
-      clean = strippedMd;
-      continue;
-    }
-    const strippedMarker = clean.replace(leadingMarkerRe, '').replace(bareSectionRe, '').trim();
-    if (strippedMarker !== clean) {
-      clean = strippedMarker;
-      continue;
-    }
-    const next = clean.replace(followUpLeadRe, '').trim();
+  for (let i = 0; i < 12; i += 1) {
+    const next = clean.replace(followUpNoiseRe, '').trim();
     if (next === clean) {
       break;
     }
@@ -181,6 +173,13 @@ function splitLineSentences(trimmed: string): ReadonlyArray<string> {
       rawSegs[i + 1] = `${seg} ${rawSegs[i + 1] ?? ''}`;
       continue;
     }
+    const trail = i + 1 < rawSegs.length ? trailingInlineMarkerRe.exec(seg) : null;
+    if (trail && trail.index > 0) {
+      const head = seg.slice(0, trail.index);
+      segs.push(segs.length === 0 && prefix !== '' ? `${prefix}${sep}${head}` : head);
+      rawSegs[i + 1] = `${trail[1] ?? ''} ${rawSegs[i + 1] ?? ''}`;
+      continue;
+    }
     segs.push(segs.length === 0 && prefix !== '' ? `${prefix}${sep}${seg}` : seg);
   }
   return segs;
@@ -210,6 +209,10 @@ function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPie
       current = [];
     }
     for (const seg of splitLineSentences(trimmed)) {
+      if (current.length > 0 && isBulletStart(seg)) {
+        spans.push(current);
+        current = [];
+      }
       current.push({ lineIndex, text: seg, trailingBlankLines: 0 });
       if (sentenceCloseRe.test(seg)) {
         spans.push(current);

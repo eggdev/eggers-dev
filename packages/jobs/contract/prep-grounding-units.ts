@@ -295,12 +295,16 @@ function nextNumberlessStems(
   return stems;
 }
 
-function sentenceNumberOccurrencesOf(sentence: string): ReadonlyArray<NumberOccurrence> {
+function sentenceNumberOccurrencesOf(
+  sentence: string,
+  prevSentenceSubjects: ReadonlySet<string>,
+): { readonly occs: ReadonlyArray<NumberOccurrence>; readonly trailingStems: ReadonlySet<string> } {
   const parsed = sentence.split(numberClauseSplitRe).map((clause) => ({
     occs: clauseNumberOccurrencesOf(clause),
     stems: clauseSubjectStemsOf(clause),
   }));
   let carry = new Set<string>();
+  let lastSubjects: ReadonlySet<string> = prevSentenceSubjects;
   const out: Array<NumberOccurrence> = [];
   for (let i = 0; i < parsed.length; i += 1) {
     const part = parsed[i];
@@ -311,21 +315,36 @@ function sentenceNumberOccurrencesOf(sentence: string): ReadonlyArray<NumberOccu
       for (const stemWord of part.stems) {
         carry.add(stemWord);
       }
+      if (part.stems.size > 0) {
+        lastSubjects = carry;
+      }
       continue;
     }
     const fallback = carry.size > 0 ? carry : nextNumberlessStems(parsed, i + 1);
+    const inherited = fallback.size > 0 ? fallback : lastSubjects;
     for (const occ of part.occs) {
-      out.push(
-        occ.subjectStems.size === 0 && fallback.size > 0 ? { ...occ, subjectStems: fallback } : occ,
-      );
+      const resolved =
+        occ.subjectStems.size === 0 && inherited.size > 0 ? inherited : occ.subjectStems;
+      if (resolved.size > 0) {
+        lastSubjects = resolved;
+      }
+      out.push(resolved === occ.subjectStems ? occ : { ...occ, subjectStems: resolved });
     }
     carry = new Set();
   }
-  return out;
+  return { occs: out, trailingStems: carry };
 }
 
-const numberOccurrencesOf = (text: string): ReadonlyArray<NumberOccurrence> =>
-  text.split(sentenceSplitRe).flatMap(sentenceNumberOccurrencesOf);
+function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
+  const out: Array<NumberOccurrence> = [];
+  let prevSentenceSubjects: ReadonlySet<string> = new Set();
+  for (const sentence of text.split(sentenceSplitRe)) {
+    const result = sentenceNumberOccurrencesOf(sentence, prevSentenceSubjects);
+    out.push(...result.occs);
+    prevSentenceSubjects = result.occs.length === 0 ? result.trailingStems : new Set();
+  }
+  return out;
+}
 
 function matchesSourceOccurrence(
   cand: NumberOccurrence,

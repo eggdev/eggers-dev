@@ -105,6 +105,27 @@ const paceFiniteVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
 const paceContactRelRe =
   /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
+const paceListHeadNounRe =
+  /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/iu;
+const paceAdverbAfterNounRe =
+  /^(?:often|always|usually|still|really|also|just|only|never|rarely|[a-z]{2,20}ly)$/iu;
+
+function stripPaceRelativeTail(text: string): string {
+  const withoutDetRel = text.split(paceContactRelRe, 1)[0] ?? text;
+  const nounHit = paceListHeadNounRe.exec(withoutDetRel);
+  if (!nounHit) {
+    return withoutDetRel;
+  }
+  const afterNoun = withoutDetRel.slice(nounHit.index + nounHit[0].length).trim();
+  if (afterNoun === '') {
+    return withoutDetRel;
+  }
+  const firstAfter = afterNoun.split(/\s+/u, 1)[0] ?? '';
+  if (paceFiniteVerbRe.test(firstAfter) || paceAdverbAfterNounRe.test(firstAfter)) {
+    return withoutDetRel;
+  }
+  return withoutDetRel.slice(0, nounHit.index + nounHit[0].length);
+}
 
 function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   const first = parts[start] ?? '';
@@ -127,7 +148,7 @@ function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number 
         return paceBreakStartRe.test(afterConj) ? end : j;
       }
     }
-    const bareHead = headPart.split(paceContactRelRe, 1)[0] ?? headPart;
+    const bareHead = stripPaceRelativeTail(headPart);
     if (hasNeg && !paceFiniteVerbRe.test(bareHead)) {
       end = j;
     }
