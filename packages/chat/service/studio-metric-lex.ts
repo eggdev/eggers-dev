@@ -68,16 +68,18 @@ const relPeriodUnitAliases = kvMap(
 const relPeriodStemRe =
   /^(?:this|last|next|earlier|recent|first|second|third|fourth|final)-(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])$/u;
 
-function relativeChatPeriodStemsOf(text: string): ReadonlyArray<string> {
-  const out: Array<string> = [];
-  for (const match of text.matchAll(relPeriodRe)) {
-    const rawMod = (match[1] ?? '').toLowerCase();
-    const rawUnit = (match[2] ?? '').toLowerCase();
-    const mod = relPeriodModAliases[rawMod] ?? rawMod;
-    const unit = relPeriodUnitAliases[rawUnit] ?? rawUnit;
-    out.push(`${mod}-${unit}`);
-  }
-  return out;
+function extractChatRelativePeriods(text: string): {
+  readonly stripped: string;
+  readonly periodStems: ReadonlyArray<string>;
+} {
+  const periodStems: Array<string> = [];
+  const stripped = text.replace(relPeriodRe, (_, rawMod: string, rawUnit: string) => {
+    const mod = relPeriodModAliases[rawMod.toLowerCase()] ?? rawMod.toLowerCase();
+    const unit = relPeriodUnitAliases[rawUnit.toLowerCase()] ?? rawUnit.toLowerCase();
+    periodStems.push(`${mod}-${unit}`);
+    return rawUnit;
+  });
+  return { stripped, periodStems };
 }
 
 export const isQualifierStem = (tok: string): boolean =>
@@ -141,8 +143,9 @@ function stemWord(word: string): string {
 }
 
 export function subjectStemsOf(text: string): ReadonlySet<string> {
+  const { stripped, periodStems } = extractChatRelativePeriods(text);
   const out = new Set<string>();
-  for (const [raw] of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+  for (const [raw] of stripped.matchAll(/[\p{L}\p{N}]+/gu)) {
     const low = raw.toLowerCase();
     if (/^\d/u.test(low)) {
       continue;
@@ -166,7 +169,7 @@ export function subjectStemsOf(text: string): ReadonlySet<string> {
     }
     out.add(stemmed);
   }
-  for (const periodStem of relativeChatPeriodStemsOf(text)) {
+  for (const periodStem of periodStems) {
     out.add(periodStem);
   }
   return out;

@@ -93,6 +93,8 @@ const isFrontedScopeClause = (
   nextNonEmpty !== undefined &&
   /^[,:]$/u.test(nextNonEmpty.sep);
 
+const trailSepRe = /^[)\]]*(?:,|–|—|-|--|:|\/)$|^[)\]]+$/u;
+
 function trailingModifierStems(
   part: ParsedClause,
   feedsNextMetric: boolean,
@@ -103,7 +105,7 @@ function trailingModifierStems(
   }
   const parenSep = /[([]/u.test(part.sep);
   const commaOrDashSep =
-    /^(?:,|–|—|-|--|:|\/)$/u.test(part.sep) &&
+    trailSepRe.test(part.sep) &&
     (frontedPrepClauseRe.test(part.clause) ||
       qualOnly ||
       (part.stems.size > 0 && part.stems.size <= 3 && !finiteClauseVerbRe.test(part.clause))) &&
@@ -149,6 +151,36 @@ export function applyTrailingTail(
     }
   }
   return { qualOnly, absorbed: attached };
+}
+
+export const isPrepMetricContinuation = (part: ParsedClause, prevHadOccs: boolean): boolean =>
+  prevHadOccs &&
+  /^[,([–—-]+$/u.test(part.sep) &&
+  frontedPrepClauseRe.test(part.clause) &&
+  !metricActionVerbRe.test(part.clause) &&
+  !finiteClauseVerbRe.test(part.clause);
+
+export function propagateContinuationTail(
+  out: Array<NumberOccurrence>,
+  prevClauseStart: number,
+  clauseStart: number,
+): void {
+  let tail: StemSet = new Set();
+  for (let k = clauseStart; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      tail = unionStems(tail, occ.tailStems);
+    }
+  }
+  if (tail.size === 0) {
+    return;
+  }
+  for (let k = Math.max(0, prevClauseStart); k < clauseStart; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      out[k] = { ...occ, tailStems: unionStems(occ.tailStems, tail) };
+    }
+  }
 }
 
 export function applyEmptyScopePart(

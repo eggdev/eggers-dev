@@ -100,6 +100,8 @@ const isChatFrontedScopeClause = (
   nextNonEmpty !== undefined &&
   /^[,:]$/u.test(nextNonEmpty.sep);
 
+const chatTrailSepRe = /^[)\]]*(?:,|–|—|-|--|:|\/)$|^[)\]]+$/u;
+
 function chatTrailingModifierStems(
   part: ChatParsedPart,
   feedsNextMetric: boolean,
@@ -110,7 +112,7 @@ function chatTrailingModifierStems(
   }
   const parenSep = /[([]/u.test(part.sep);
   const commaOrDashSep =
-    /^(?:,|–|—|-|--|:|\/)$/u.test(part.sep) &&
+    chatTrailSepRe.test(part.sep) &&
     (chatFrontedPrepClauseRe.test(part.clause) ||
       qualOnly ||
       (part.stems.size > 0 && part.stems.size <= 3 && !chatFiniteVerbRe.test(part.clause))) &&
@@ -158,6 +160,36 @@ export function applyChatTrailingTail(
     }
   }
   return { qualOnly, absorbed: attached };
+}
+
+export const isChatPrepMetricContinuation = (part: ChatParsedPart, prevHadOccs: boolean): boolean =>
+  prevHadOccs &&
+  /^[,([–—-]+$/u.test(part.sep) &&
+  chatFrontedPrepClauseRe.test(part.clause) &&
+  !chatActionVerbRe.test(part.clause) &&
+  !chatFiniteVerbRe.test(part.clause);
+
+export function propagateChatContinuationTail(
+  out: Array<ChatOccurrence>,
+  prevClauseStart: number,
+  clauseStart: number,
+): void {
+  let tail: ChatStemSet = new Set();
+  for (let k = clauseStart; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      tail = unionChatStems(tail, occ.tailStems);
+    }
+  }
+  if (tail.size === 0) {
+    return;
+  }
+  for (let k = Math.max(0, prevClauseStart); k < clauseStart; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      out[k] = { ...occ, tailStems: unionChatStems(occ.tailStems, tail) };
+    }
+  }
 }
 
 export function applyChatEmptyScopePart(

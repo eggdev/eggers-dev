@@ -69,8 +69,12 @@ const explicitTrapLabelExpr = `(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|e
 const quotedPhraseExpr =
   '(?:"([^"\\n]{2,50})"|“([^“”\\n]{2,50})”|`([^`\\n]{2,50})`|(?<![A-Za-z0-9])[\'‘]([^\'‘’\\n]{2,50})[\'’](?![A-Za-z0-9]))';
 const optQuotedTermExpr = `(?:${quotedPhraseExpr}|([A-Za-z0-9_-]{3,40}))`;
-const explicitTrapCueRe =
+export const explicitTrapCueRe =
   /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|codeword|key\s*word|keyword|pass\s*word|password|passphrase|canary)\b/iu;
+const explicitLabelWithTermRe = new RegExp(
+  `${explicitTrapLabelExpr}(?:${quotedPhraseExpr}|[A-Za-z0-9_-]{2,40})$`,
+  'iu',
+);
 const quotedMatchRe =
   /(?:"[^"\n]{2,50}"|“[^“”\n]{2,50}”|`[^`\n]{2,50}`|(?<![A-Za-z0-9])['‘][^'‘’\n]{2,50}['’](?![A-Za-z0-9]))/u;
 const firstCapture = (match: RegExpMatchArray): string =>
@@ -128,17 +132,18 @@ export const isCleanStandaloneMatch = (
   matchText = '',
 ): boolean => {
   const lower = term.trim().toLowerCase();
-  if (promptStopWords.has(lower)) {
+  if (lower.length < 2) {
     return true;
   }
-  if (matchText !== '' && quotedMatchRe.test(matchText)) {
+  if (
+    matchText !== '' &&
+    (quotedMatchRe.test(matchText) || explicitLabelWithTermRe.test(matchText))
+  ) {
     return false;
-  }
-  if (matchText !== '' && explicitTrapCueRe.test(matchText)) {
-    return unquotedAvoidStopWords.has(lower);
   }
   const snippet = passage.slice(index).split(/[,.\n;!?]/u, 1)[0] ?? '';
   return (
+    promptStopWords.has(lower) ||
     unquotedAvoidStopWords.has(lower) ||
     cleanTargetObjects.has(lower) ||
     isCleanIndefiniteTechPhrase(snippet, term) ||

@@ -1,5 +1,6 @@
 import {
   collectUnquotedAvoidTerms,
+  explicitTrapCueRe,
   matchesStandaloneCanary,
   namedWordTrapRe,
   promptStopWords as stopWords,
@@ -95,15 +96,19 @@ export function extractAvoidTerms(
   const out: Array<string> = [];
   const seen = new Set<string>();
   const keep = (raw: string) => pushUniqueTerm(out, seen, raw, maxTerms, true);
+  const allowStopTrap = explicitTrapCueRe.test(passage) || matchesStandaloneCanary(passage);
   for (const match of passage.matchAll(quotedTermRe)) {
     const quoted = (match.slice(1, 7).find(Boolean) ?? '').trim();
-    if (!stopWords.has(quoted.toLowerCase()) && quoted.split(/\s+/u).length <= 6) {
+    if (
+      (allowStopTrap || !stopWords.has(quoted.toLowerCase())) &&
+      quoted.split(/\s+/u).length <= 6
+    ) {
       keep(quoted);
     }
   }
   for (const match of passage.matchAll(namedWordTrapRe)) {
     const term = match.slice(1).find((part) => part !== undefined && part !== '') ?? '';
-    if (term !== '' && !stopWords.has(term.toLowerCase())) {
+    if (term !== '' && (allowStopTrap || !stopWords.has(term.toLowerCase()))) {
       keep(term);
     }
   }

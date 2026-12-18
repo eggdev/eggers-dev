@@ -150,8 +150,14 @@ const topicSubjectLeadRe =
 const pluralEntityNounRe =
   /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|workplaces|cultures|schedules|environments|shops|places|outfits|groups|brands|vendors|studios|agencies|labs|ventures|corporations|gigs|consultancies|offers|projects|systems|products|services|markets|industries|clients|customers|founders|managers|engineers|developers|candidates|recruiters|weekends|hours|days|perks|benefits|salaries|offices)\b/iu;
 
-const pluralEmployerTargetRe =
-  /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|agencies|consultancies|corporations|ventures|shops|studios|workplaces|roles|jobs|positions|gigs|weekends)\b/iu;
+const pluralEmployerAttrRe =
+  /\b(?:benefits|perks|salaries|hours|days|offices|schedules|cultures|environments|teams|offers)\b/iu;
+
+const nonAttrPluralNounRe =
+  /\b(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|workplaces|shops|places|outfits|groups|brands|vendors|studios|agencies|labs|ventures|corporations|consultancies|projects|systems|products|services|markets|industries|clients|customers|founders|managers|engineers|developers|candidates|recruiters|weekends)\b/iu;
+
+const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
+const externalModRe = /\b(?:external|outside|third-?party|independent|freelance|agency)\b/iu;
 
 const bareDefiniteRoleSubordRe = new RegExp(
   `^${subordLeadRe.source.slice(1)}\\s+the\\s+(?:[a-z'’-]+\\s+)?(?:roles|jobs|positions|gigs)\\b`,
@@ -160,16 +166,18 @@ const bareDefiniteRoleSubordRe = new RegExp(
 
 const ownerPronounRe = /\b(?:i|we)\b/iu;
 
+const isSubordEmployerAttrOnly = (trimmed: string): boolean =>
+  subordLeadRe.test(trimmed) &&
+  !ownerAnyRefRe.test(trimmed) &&
+  !careerTopicSubjectLeadRe.test(trimmed) &&
+  !externalModRe.test(trimmed) &&
+  !nonAttrPluralNounRe.test(trimmed) &&
+  (pluralEmployerAttrRe.test(trimmed) || bareDefiniteRoleSubordRe.test(trimmed));
+
 /** Whether `seg` names a plural preference target that plural anaphors (`them`/`those`) resolve to. */
 export function isPluralTargetClause(seg: string): boolean {
   const trimmed = seg.trim();
-  if (!subordLeadRe.test(trimmed)) {
-    return pluralEntityNounRe.test(trimmed);
-  }
-  return (
-    pluralEmployerTargetRe.test(trimmed) &&
-    (!bareDefiniteRoleSubordRe.test(trimmed) || careerTopicSubjectLeadRe.test(trimmed))
-  );
+  return pluralEntityNounRe.test(trimmed) && !isSubordEmployerAttrOnly(trimmed);
 }
 
 const hasFrameNegation = (
@@ -192,13 +200,7 @@ function isFrameExempt(trimmed: string, hasPositivePref: boolean): boolean {
     concessiveLeadRe.test(trimmed) &&
     !careerTopicSubjectLeadRe.test(trimmed) &&
     !concessiveOwnerRe.test(trimmed);
-  const pluralAttrSubord =
-    !hasPositivePref &&
-    subordLeadRe.test(trimmed) &&
-    pluralEntityNounRe.test(trimmed) &&
-    !isPluralTargetClause(trimmed) &&
-    !ownerPronounRe.test(trimmed) &&
-    !careerTopicSubjectLeadRe.test(trimmed);
+  const pluralAttrSubord = !hasPositivePref && isSubordEmployerAttrOnly(trimmed);
   return anaphoric || concessive || pluralAttrSubord;
 }
 

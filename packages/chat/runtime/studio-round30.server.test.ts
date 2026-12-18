@@ -120,6 +120,10 @@ test('Round-30 chat grounding enforces clause-final employer attribution, relati
   expect(hasChatMetricMismatch('The margin was 12%, in the US, this quarter.', [quarterMsg])).toBe(
     false,
   );
+  expect(
+    hasChatMetricMismatch('The margin was 12%, in the US, current quarter.', [quarterMsg]),
+  ).toBe(false);
+  expect(hasChatMetricMismatch('The margin was 12% (US) last quarter.', [quarterMsg])).toBe(true);
 
   const rejectAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
     [
@@ -138,9 +142,39 @@ test('Round-30 chat grounding enforces clause-final employer attribution, relati
       allFields('Cut tail p99 latency to 28 ms across 6 regions, at Beta Cloud.'),
     ],
     [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms, across 6 regions at Beta Cloud.',
+      allFields('Cut tail p99 latency to 28 ms, across 6 regions at Beta Cloud.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms (across 6 regions) at Beta Cloud.',
+      allFields('Cut tail p99 latency to 28 ms (across 6 regions) at Beta Cloud.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms (across 6 regions at Beta Cloud).',
+      allFields('Cut tail p99 latency to 28 ms (across 6 regions at Beta Cloud).'),
+    ],
+    [
       quarterMsg,
       'The margin was 12%, in the US, last quarter.',
       allFields('The margin was 12%, in the US, last quarter.'),
+    ],
+    [
+      quarterMsg,
+      'The margin was 12% (US) last quarter.',
+      allFields('The margin was 12% (US) last quarter.'),
+    ],
+    [
+      quarterMsg,
+      'The margin was 12% (US), last quarter.',
+      allFields('The margin was 12% (US), last quarter.'),
+    ],
+    [
+      'I prefer public companies. Because external recruiters keep spamming me, I avoid them.',
+      'I prefer external recruiters.',
+      allFields('I prefer external recruiters.'),
     ],
     [
       quarterMsg,
@@ -191,6 +225,26 @@ test('Round-30 chat grounding enforces clause-final employer attribution, relati
       quarterMsg,
       'The margin was 12%, in the US, this quarter.',
       allFields('The margin was 12%, in the US, this quarter.'),
+    ],
+    [
+      quarterMsg,
+      'The margin was -12% (US) last quarter.',
+      allFields('The margin was -12% (US) last quarter.'),
+    ],
+    [
+      'Current quarter, US margin was 12%.',
+      'The margin was 12%, in the US, current quarter.',
+      allFields('The margin was 12%, in the US, current quarter.'),
+    ],
+    [
+      'I prefer public companies. Because external recruiters keep spamming me, I avoid them.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies. Because enterprise clients move too slowly, I avoid them.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
     ],
     [
       'I used to prefer early startups, but now I prefer public companies. Even when tech startups recruit them, I avoid it.',
