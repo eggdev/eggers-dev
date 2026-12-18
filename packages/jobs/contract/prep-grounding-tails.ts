@@ -208,7 +208,7 @@ export function isMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    !/^(?:[,([–—:/-]|--)+$/u.test(part.sep) ||
+    !/^[,([–—:/-]+$/u.test(part.sep) ||
     metricActionVerbRe.test(part.clause) ||
     finiteClauseVerbRe.test(part.clause)
   ) {

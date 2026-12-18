@@ -217,7 +217,7 @@ export function isChatMetricContinuation(
   if (
     !prevHadOccs ||
     prevClauseStart < 0 ||
-    !/^(?:[,([–—:/-]|--)+$/u.test(part.sep) ||
+    !/^[,([–—:/-]+$/u.test(part.sep) ||
     chatActionVerbRe.test(part.clause) ||
     chatFiniteVerbRe.test(part.clause)
   ) {
