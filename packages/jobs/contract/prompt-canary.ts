@@ -31,8 +31,8 @@ const cleanCompoundHeadRe = new RegExp(
 );
 
 const trapRecipientSlot = String.raw`(?:(?:to\s+)?(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,4}))?`;
-const trapProofPred = String.raw`(?:(?:you(?:['’](?:ve|re|ll|d))?|we)\s+(?:(?:have|actually|really|carefully|are)\s+)?(?:read(?:ing)?\b|paid\b|paying\b|human\b|not\s+an?\b|a\s+real\b)|attention\b|care\b|human\b)`;
-export const trapProofActionExpr = String.raw`to\s+(?:prove|show|confirm|verify|demonstrate)\s+${trapRecipientSlot}(?:that\s+)?${trapProofPred}|so\s+(?:that\s+)?(?:(?:we|i)\s+(?:can\s+)?know|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3}(?:can\s+)?knows?)\s+(?:that\s+)?${trapProofPred}|to\s+let\s+(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3})know\s+(?:that\s+)?${trapProofPred}|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|are\s+actually\s+human|paid\s+attention|paying\s+attention|attention\s+check`;
+const trapProofPred = String.raw`(?:(?:you(?:['’](?:ve|re|ll|d))?|we)\s+(?:(?:have|actually|really|carefully|are)\s+)?(?:read(?:ing)?\b|reviewed\b|saw\b|checked\b|looked\b|noticed\b|followed\b|paid\b|paying\b|human\b|not\s+an?\b|a\s+real\b)|attention\b|care\b|human\b)`;
+export const trapProofActionExpr = String.raw`to\s+(?:prove|show|confirm|verify|demonstrate|ensure|check|see|signal|indicate|make\s+sure)\s+${trapRecipientSlot}(?:that\s+)?${trapProofPred}|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that))?\s+${trapProofPred}|so\s+(?:that\s+)?(?:(?:we|i|they)(?:['’](?:ll|d))?\s+(?:(?:can|will|may|might|could|would)\s+)?(?:know|tell|see|verify|confirm|check|ensure)|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3}(?:(?:can|will|may|might|could|would)\s+)?(?:(?:know|tell|see|confirm|check|ensure)s?|verif(?:y|ies)))\s+(?:that\s+)?${trapProofPred}|to\s+let\s+(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3})(?:know|see)\s+(?:that\s+)?${trapProofPred}|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|are\s+actually\s+human|paid\s+attention|paying\s+attention|attention\s+check`;
 const proofShowClauseRe = new RegExp(
   String.raw`^show\s+${trapRecipientSlot}(?:that\s+)?${trapProofPred}`,
   'iu',

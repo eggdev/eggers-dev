@@ -1,4 +1,8 @@
-import { isQualifierStem, isShortOrPeriodQualifier } from '@repo/jobs/contract/prep-grounding-lex';
+import {
+  clauseSubjectStemsOf,
+  isQualifierStem,
+  isShortOrPeriodQualifier,
+} from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 
 /**
@@ -44,6 +48,7 @@ export type SentenceScopeState = {
   prevClauseStart: number;
   curGroupId: number;
   frontedGroupId: number;
+  frontedSepSeen: boolean;
   chainClauseStart: number;
   chainUntil: number;
   chainVal: boolean;
@@ -112,20 +117,13 @@ function hasQualOrUnitConflict(
     if (!occ || occ.qualifier !== undefined) {
       continue;
     }
-    for (const s of occ.subjectStems) {
+    for (const s of [...occ.subjectStems, ...occ.tailStems]) {
       if (qualKindOf(s) !== '') {
         prevQuals.add(s);
       }
     }
-    for (const s of occ.tailStems) {
-      if (qualKindOf(s) !== '') {
-        prevQuals.add(s);
-      }
-    }
-    if (checkUnits) {
-      for (const u of unitTagsOf(occ)) {
-        prevUnits.add(u);
-      }
+    for (const u of checkUnits ? unitTagsOf(occ) : []) {
+      prevUnits.add(u);
     }
   }
   if (
@@ -146,24 +144,42 @@ function hasQualOrUnitConflict(
   );
 }
 
-const rangeNounExpr =
-  '(?:(?:a|an|the)\\s+)?(?:cut|drop|reduction|decrease|decline|fall|dip|improvement|change|move|shift|swing|jump|gain|boost|rise|increase|spike|delta|savings?)';
-const rangePartExpr =
-  "(?:[a-z'’-]+ly\\s+)?(?:cut|reduced|lowered|dropped|decreased|slashed|trimmed|pared|halved|shrunk|narrowed|compressed|brought|moved|shifted|changed|improved|optimized|accelerated|boosted|raised|increased|grown|expanded|doubled|tripled|lifted|pushed|pulled|driven|taken|coming|going|falling|dropping|shrinking|rising|growing|climbing|jumping|improving|starting|ending|reaching|hitting)(?:\\s+(?:down|up|back))?";
-const rangeToLeadRe = new RegExp(
-  `^\\s*(?:(?:${rangeNounExpr}|${rangePartExpr})\\s+)?(?:down\\s+to|up\\s+to|to)\\b`,
-  'iu',
-);
-const rangeFromLeadRe = new RegExp(
-  `^\\s*(?:(?:${rangeNounExpr}|down|up|${rangePartExpr})\\s+)?from\\b`,
-  'iu',
-);
+export const frontedBridgeSepRe =
+  /^(?:and|also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
+export const intraAdvSepRe =
+  /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
+const rangeToRelRe = /\b(?:down\s+to|up\s+to|to)\b/iu;
+const rangeFromRelRe = /\bfrom\b/iu;
+const rangeWordExpr =
+  '\\b(?:cut(?:ting)?|drop(?:ped|ping)?|reduction|reduc(?:ed|ing)|decrease|decreas(?:ed|ing)|decline|fall(?:ing)?|dip|improvement|improv(?:ed|ing)|change|chang(?:ed|ing)|move|mov(?:ed|ing)|shift(?:ed|ing)?|swing|jump(?:ing)?|gain|boost(?:ed|ing)?|rise|rising|increase|increas(?:ed|ing)|spike|delta|savings?|lower(?:ed|ing)|slash(?:ed|ing)|trim(?:med|ming)|par(?:ed|ing)|halv(?:ed|ing)|shrunk|shrinking|narrow(?:ed|ing)|compress(?:ed|ing)|brought|bring(?:ing)?|optimiz(?:ed|ing)|accelerat(?:ed|ing)|rais(?:ed|ing)|grown|growing|expand(?:ed|ing)|doubl(?:ed|ing)|tripl(?:ed|ing)|lift(?:ed|ing)|push(?:ed|ing)|pull(?:ed|ing)|driven|driv(?:ing)?|taken|taking|coming|going|climbing|starting|ending|reaching|hitting|down|up|back)\\b';
+const rangeWordRe = new RegExp(rangeWordExpr, 'iu');
+const rangeWordGlobalRe = new RegExp(rangeWordExpr, 'giu');
+const rangeAdvGlobalRe = /\b(?!(?:early|daily|weekly|monthly|yearly|quarterly)\b)[a-z'’-]+ly\b/giu;
 export const coordScopeSepRe =
   /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|also|additionally|furthermore|moreover|besides)$/iu;
 const scopePrepBeforeNumRe =
   /\b(?:across|in|at|on|for|over|under|with|within|through|throughout|via|using|per|among|between|during)\s*$/iu;
 const prefixBeforeNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
+
+function matchesRangeLead(clause: string, prevSubjs: ReadonlySet<string>, relRe: RegExp): boolean {
+  const beforeNum = prefixBeforeNum(clause);
+  const hit = relRe.exec(beforeNum);
+  if (!hit) {
+    return false;
+  }
+  const prefix = beforeNum.slice(0, hit.index).trim();
+  if (prefix === '') {
+    return true;
+  }
+  const words = prefix.split(/\s+/u);
+  if (words.length > 8 || !rangeWordRe.test(prefix)) {
+    return false;
+  }
+  const stripped = prefix.replaceAll(rangeWordGlobalRe, ' ').replaceAll(rangeAdvGlobalRe, ' ');
+  const stems = clauseSubjectStemsOf(stripped);
+  return [...stems].every((s) => prevSubjs.has(s));
+}
 
 function isRangeContinuation(
   part: ParsedClause,
@@ -173,25 +189,30 @@ function isRangeContinuation(
   let prevHasFrom = false;
   let prevHasTo = false;
   let prevAllowsFrom = false;
+  const prevSubjs = new Set<string>();
   for (let k = Math.max(0, prevClauseStart); k < out.length; k += 1) {
     const occ = out[k];
     if (!occ || occ.qualifier !== undefined) {
       continue;
     }
-    if (occ.rel === 'from') {
-      prevHasFrom = true;
-    } else if (occ.rel === 'to') {
-      prevHasTo = true;
-      prevAllowsFrom = true;
-    } else if (occ.rel === 'at' || occ.rel === '') {
-      prevAllowsFrom = true;
+    for (const s of occ.subjectStems) {
+      prevSubjs.add(s);
     }
+    prevHasFrom ||= occ.rel === 'from';
+    prevHasTo ||= occ.rel === 'to';
+    prevAllowsFrom ||= occ.rel === 'to' || occ.rel === 'at' || occ.rel === '';
   }
   const curHasFrom = part.occs.some((o) => o.qualifier === undefined && o.rel === 'from');
   const curHasTo = part.occs.some((o) => o.qualifier === undefined && o.rel === 'to');
   return (
-    (rangeToLeadRe.test(part.clause) && prevHasFrom && !prevHasTo && !curHasFrom) ||
-    (rangeFromLeadRe.test(part.clause) && !prevHasFrom && !curHasTo && prevAllowsFrom)
+    (prevHasFrom &&
+      !prevHasTo &&
+      !curHasFrom &&
+      matchesRangeLead(part.clause, prevSubjs, rangeToRelRe)) ||
+    (!prevHasFrom &&
+      !curHasTo &&
+      prevAllowsFrom &&
+      matchesRangeLead(part.clause, prevSubjs, rangeFromRelRe))
   );
 }
 
@@ -295,6 +316,12 @@ function trailingModifierStems(
   ]);
 }
 
+const addTailStemSet = (dst: Set<string>, src: Iterable<string>): void => {
+  for (const s of src) {
+    dst.add(s);
+  }
+};
+
 export function applyTrailingTail(
   parsed: ReadonlyArray<ParsedClause>,
   idx: number,
@@ -322,17 +349,15 @@ export function applyTrailingTail(
   }
   let attached = false;
   let qualsChanged = false;
-  for (let k = start; k < out.length; k += 1) {
-    const occ = out[k];
-    if (occ && occ.qualifier === undefined) {
-      attached = true;
-      for (const s of extra) {
-        if (!occ.tailStems.has(s)) {
-          occ.tailStems.add(s);
-          if (qualKindOf(s) !== '') {
-            qualsChanged = true;
-          }
-        }
+  for (const occ of out.slice(start)) {
+    if (occ.qualifier !== undefined) {
+      continue;
+    }
+    attached = true;
+    for (const s of extra) {
+      if (!occ.tailStems.has(s)) {
+        occ.tailStems.add(s);
+        qualsChanged ||= qualKindOf(s) !== '';
       }
     }
   }
@@ -340,9 +365,7 @@ export function applyTrailingTail(
     state.chainUntil = -1;
   }
   if (attached && state.scopePending) {
-    for (const s of extra) {
-      state.activeScope.add(s);
-    }
+    addTailStemSet(state.activeScope, extra);
   }
   return { qualOnly, absorbed: attached };
 }
@@ -354,23 +377,17 @@ export function propagateContinuationTail(
   prefixStems: StemSet = new Set(),
 ): void {
   const tail = new Set<string>(prefixStems);
-  for (let k = clauseStart; k < out.length; k += 1) {
-    const occ = out[k];
-    if (occ && occ.qualifier === undefined) {
-      for (const s of occ.tailStems) {
-        tail.add(s);
-      }
+  for (const occ of out.slice(clauseStart)) {
+    if (occ.qualifier === undefined) {
+      addTailStemSet(tail, occ.tailStems);
     }
   }
   if (tail.size === 0) {
     return;
   }
-  for (let k = Math.max(0, prevClauseStart); k < clauseStart; k += 1) {
-    const occ = out[k];
-    if (occ && occ.qualifier === undefined) {
-      for (const s of tail) {
-        occ.tailStems.add(s);
-      }
+  for (const occ of out.slice(Math.max(0, prevClauseStart), clauseStart)) {
+    if (occ.qualifier === undefined) {
+      addTailStemSet(occ.tailStems, tail);
     }
   }
 }

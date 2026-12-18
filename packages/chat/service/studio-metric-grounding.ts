@@ -191,6 +191,7 @@ function chatSentenceOccurrencesOf(
     prevClauseStart: -1,
     curGroupId: -1,
     frontedGroupId: -1,
+    frontedSepSeen: false,
     chainClauseStart: -1,
     chainUntil: -1,
     chainVal: false,

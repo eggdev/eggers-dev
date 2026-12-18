@@ -2,6 +2,7 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   coordScopeSepRe,
   finiteClauseVerbRe,
+  frontedBridgeSepRe,
   frontedPrepClauseRe,
   frontedSepRe,
   metricActionVerbRe,
@@ -157,6 +158,18 @@ const isSkippedEmptyDelim = (state: SentenceScopeState, part: ParsedClause, abso
   part.clause.trim() === '' &&
   (emptyDelimSepRe.test(part.sep) || coordScopeSepRe.test(part.sep));
 
+const canKeepFrontedGroup = (
+  state: SentenceScopeState,
+  part: ParsedClause,
+  isFronted: boolean,
+): boolean =>
+  !isFronted &&
+  state.frontedGroupId >= 0 &&
+  part.stems.size === 0 &&
+  !metricActionVerbRe.test(part.clause) &&
+  !finiteClauseVerbRe.test(part.clause) &&
+  (frontedSepRe.test(part.sep) || (state.frontedSepSeen && frontedBridgeSepRe.test(part.sep)));
+
 /** Updates sentence scope state for clauses with no numeric occurrences. */
 export function applyEmptyScopePart(
   state: SentenceScopeState,
@@ -166,6 +179,9 @@ export function applyEmptyScopePart(
   absorbed: boolean,
 ): void {
   if (isSkippedEmptyDelim(state, part, absorbed)) {
+    if (state.frontedGroupId >= 0 && frontedSepRe.test(part.sep)) {
+      state.frontedSepSeen = true;
+    }
     return;
   }
   state.prevHadOccs = absorbed;
@@ -174,9 +190,11 @@ export function applyEmptyScopePart(
   }
   const isFronted = isFrontedScopeClause(part, idx, nextFronted, state.scopePending);
   const chainedFronted = isFronted && state.scopePending && frontedSepRe.test(part.sep);
+  const keepFronted = canKeepFrontedGroup(state, part, isFronted);
   state.prevClauseStart = -1;
   state.curGroupId = -1;
-  state.frontedGroupId = chainedFronted ? state.frontedGroupId : -1;
+  state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
+  state.frontedSepSeen = keepFronted ? state.frontedSepSeen || frontedSepRe.test(part.sep) : false;
   state.chainUntil = -1;
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
@@ -201,9 +219,11 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
   const out = Array.from<boolean>({ length: parsed.length }).fill(false);
   let nextNonEmpty: ParsedClause | undefined;
   let nextIdx = -1;
+  let sawDelimToNext = false;
   for (let i = parsed.length - 1; i >= 0; i -= 1) {
     if (nextNonEmpty !== undefined) {
       out[i] =
+        sawDelimToNext ||
         frontedSepRe.test(nextNonEmpty.sep) ||
         (isInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
     }
@@ -211,6 +231,11 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
     if (part && (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '')) {
       nextNonEmpty = part;
       nextIdx = i;
+      sawDelimToNext = false;
+    } else if (part && frontedSepRe.test(part.sep)) {
+      sawDelimToNext = true;
+    } else if (part && contrastSepRe.test(part.sep)) {
+      sawDelimToNext = false;
     }
   }
   return out;
@@ -280,9 +305,12 @@ export function assignGroupId(
   frontedOcc: boolean,
   groupSeq: { next: number },
 ): number {
-  if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && frontedSepRe.test(partSep)) {
+  const canInheritFronted =
+    frontedSepRe.test(partSep) || (state.frontedSepSeen && frontedBridgeSepRe.test(partSep));
+  if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && canInheritFronted) {
     state.curGroupId = state.frontedGroupId;
     state.frontedGroupId = -1;
+    state.frontedSepSeen = false;
     return state.curGroupId;
   }
   const reuse = qualOnly
@@ -294,6 +322,7 @@ export function assignGroupId(
   const resolved = state.curGroupId >= 0 ? state.curGroupId : groupSeq.next++;
   if (!qualOnly) {
     state.frontedGroupId = frontedOcc ? resolved : -1;
+    state.frontedSepSeen = false;
   }
   return resolved;
 }

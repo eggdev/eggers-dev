@@ -3,6 +3,7 @@ import {
   chatActionVerbRe,
   chatCoordScopeSepRe,
   chatFiniteVerbRe,
+  chatFrontedBridgeSepRe,
   chatFrontedPrepClauseRe,
   chatFrontedSepRe,
   chatQualKindOf,
@@ -159,6 +160,19 @@ const isSkippedEmptyChatDelim = (state: ChatScopeState, part: ChatParsedPart, ab
   part.clause.trim() === '' &&
   (chatEmptyDelimSepRe.test(part.sep) || chatCoordScopeSepRe.test(part.sep));
 
+const canKeepChatFrontedGroup = (
+  state: ChatScopeState,
+  part: ChatParsedPart,
+  isFronted: boolean,
+): boolean =>
+  !isFronted &&
+  state.frontedGroupId >= 0 &&
+  part.stems.size === 0 &&
+  !chatActionVerbRe.test(part.clause) &&
+  !chatFiniteVerbRe.test(part.clause) &&
+  (chatFrontedSepRe.test(part.sep) ||
+    (state.frontedSepSeen && chatFrontedBridgeSepRe.test(part.sep)));
+
 /** Updates chat sentence scope state for clauses with no numeric occurrences. */
 export function applyChatEmptyScopePart(
   state: ChatScopeState,
@@ -168,6 +182,9 @@ export function applyChatEmptyScopePart(
   absorbed: boolean,
 ): void {
   if (isSkippedEmptyChatDelim(state, part, absorbed)) {
+    if (state.frontedGroupId >= 0 && chatFrontedSepRe.test(part.sep)) {
+      state.frontedSepSeen = true;
+    }
     return;
   }
   state.prevHadOccs = absorbed;
@@ -176,9 +193,13 @@ export function applyChatEmptyScopePart(
   }
   const isFronted = isChatFrontedScopeClause(part, idx, nextFronted, state.scopePending);
   const chainedFronted = isFronted && state.scopePending && chatFrontedSepRe.test(part.sep);
+  const keepFronted = canKeepChatFrontedGroup(state, part, isFronted);
   state.prevClauseStart = -1;
   state.curGroupId = -1;
-  state.frontedGroupId = chainedFronted ? state.frontedGroupId : -1;
+  state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
+  state.frontedSepSeen = keepFronted
+    ? state.frontedSepSeen || chatFrontedSepRe.test(part.sep)
+    : false;
   state.chainUntil = -1;
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
@@ -205,9 +226,11 @@ export function computeChatFrontedFollow(
   const out = Array.from<boolean>({ length: parsed.length }).fill(false);
   let nextNonEmpty: ChatParsedPart | undefined;
   let nextIdx = -1;
+  let sawDelimToNext = false;
   for (let i = parsed.length - 1; i >= 0; i -= 1) {
     if (nextNonEmpty !== undefined) {
       out[i] =
+        sawDelimToNext ||
         chatFrontedSepRe.test(nextNonEmpty.sep) ||
         (isChatInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
     }
@@ -215,6 +238,11 @@ export function computeChatFrontedFollow(
     if (part && (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '')) {
       nextNonEmpty = part;
       nextIdx = i;
+      sawDelimToNext = false;
+    } else if (part && chatFrontedSepRe.test(part.sep)) {
+      sawDelimToNext = true;
+    } else if (part && chatContrastSepRe.test(part.sep)) {
+      sawDelimToNext = false;
     }
   }
   return out;
@@ -259,15 +287,13 @@ export function assignChatGroupId(
   frontedOcc: boolean,
   groupSeq: { next: number },
 ): number {
-  if (
-    !absorbed &&
-    !qualOnly &&
-    !cont &&
-    state.frontedGroupId >= 0 &&
-    chatFrontedSepRe.test(partSep)
-  ) {
+  const canInheritFronted =
+    chatFrontedSepRe.test(partSep) ||
+    (state.frontedSepSeen && chatFrontedBridgeSepRe.test(partSep));
+  if (!absorbed && !qualOnly && !cont && state.frontedGroupId >= 0 && canInheritFronted) {
     state.curGroupId = state.frontedGroupId;
     state.frontedGroupId = -1;
+    state.frontedSepSeen = false;
     return state.curGroupId;
   }
   const reuse = qualOnly
@@ -279,6 +305,7 @@ export function assignChatGroupId(
   const resolved = state.curGroupId >= 0 ? state.curGroupId : groupSeq.next++;
   if (!qualOnly) {
     state.frontedGroupId = frontedOcc ? resolved : -1;
+    state.frontedSepSeen = false;
   }
   return resolved;
 }

@@ -3,8 +3,8 @@
  * entity tracking for Studio chat polarity grounding.
  */
 
-const hardSplitNoCommaRe =
-  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+const hardSplitGlobalRe =
+  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/giu;
 
 const listTailBreakRe =
   /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when|whenever|while|whilst|where|wherever|as|after|before|since))\b(?!-)/iu;
@@ -97,39 +97,6 @@ function commaGroupEnd(
   return { end: groupEnd, scannedTo: parts.length, hasNegVerb };
 }
 
-function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
-  const parts = hardSeg
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part !== '');
-  if (parts.length <= 1) {
-    return parts;
-  }
-  const out: Array<string> = [];
-  let i = 0;
-  let deadEnd = -1;
-  while (i < parts.length) {
-    const cur = parts[i] ?? '';
-    if (i < deadEnd && !negListVerbRe.test(cur)) {
-      out.push(cur);
-      i += 1;
-      continue;
-    }
-    const { end, scannedTo, hasNegVerb } = commaGroupEnd(parts, i);
-    if (!hasNegVerb && end === i) {
-      deadEnd = Math.max(deadEnd, scannedTo);
-    }
-    out.push(end > i ? parts.slice(i, end + 1).join(', ') : cur);
-    i = end + 1;
-  }
-  return out;
-}
-
-/** Splits `text` into comma-preserving polarity clauses without breaking coordinated lists. */
-export function splitClauses(text: string): ReadonlyArray<string> {
-  return text.split(hardSplitNoCommaRe).flatMap((seg) => splitCommaClauses(seg));
-}
-
 export type FrameClauseChecks = {
   readonly hasPositivePref: boolean;
   readonly hasFiniteVerb: boolean;
@@ -183,10 +150,12 @@ const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
 const ownerPossNonEntity =
   "(?:my|our)\\s+(?!(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|clients|customers|founders|managers|engineers|developers|candidates|recruiters|friends|colleagues|coworkers|peers)\\b)[a-z'’-]+";
 const ownerExpUnit = `(?:me|us|${ownerPossNonEntity})`;
-const ownerExpObjExpr = `${ownerExpUnit}(?:\\s+(?:and|or)\\s+${ownerExpUnit})?`;
-const ownerFreeRelSubj = `(?:(?:i|we)(?:['’](?:m|re|ve|d|ll))?|${ownerPossNonEntity})`;
+const ownerExpCoordTail = `(?:me|us|${ownerPossNonEntity}|(?:i|we)(?=\\s*(?:[,.;!?–—]|$|\\b(?:too|anymore|nowadays|as\\s+well)\\b)))`;
+const ownerExpObjExpr = `${ownerExpUnit}(?:(?:,\\s+${ownerExpUnit}){0,2},?\\s+(?:and|or)\\s+${ownerExpCoordTail})?`;
 const freeRelBlocked =
   'companies|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|public|established|agencies|consulting|weekends?|benefits?|perks?|salaries|hours|days|offices?|schedules?|cultures?|environments?|offers?|friends|colleagues|coworkers|peers|clients|customers|founders|managers|engineers|developers|candidates|recruiters';
+const freeRelListItem = `(?:(?:my|our)\\s+)?(?!(?:${freeRelBlocked})\\b)[a-z'’-]+`;
+const ownerFreeRelSubj = `(?:(?:i|we)(?:['’](?:m|re|ve|d|ll))?|${ownerPossNonEntity})(?:(?:,\\s+${freeRelListItem}){0,2},?\\s+(?:and|or)\\s+(?:i|we|${freeRelListItem}))?`;
 const freeRelWord = `(?:(?!(?:${freeRelBlocked})\\b)[a-z'’-]+)`;
 const freeRelIntro =
   '(?:what|how|(?:something|anything|everything|nothing|(?:the\\s+)?(?:ones?|things?|kind|type|sort|level|quality)|a\\s+thing)(?:\\s+(?:that|which))?)';
@@ -199,6 +168,73 @@ const ownerExpPrepRe = new RegExp(
 );
 
 export const stripOwnerExperiencer = (text: string): string => text.replaceAll(ownerExpPrepRe, ' ');
+
+const leadingCoordWordRe = /^(?:and|or)\b/iu;
+const commaGlobalRe = /,/gu;
+
+function splitRespectingExpSpans(
+  text: string,
+  delimRe: RegExp,
+  shouldSkip: (matchText: string) => boolean,
+): Array<string> {
+  const expSpans = [...text.matchAll(ownerExpPrepRe)].map((m) => ({
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
+  const out: Array<string> = [];
+  let pos = 0;
+  let sIdx = 0;
+  for (const m of text.matchAll(delimRe)) {
+    if (m[0].length === 0 && m.index === pos) {
+      continue;
+    }
+    while (sIdx < expSpans.length && (expSpans[sIdx]?.end ?? 0) <= m.index) {
+      sIdx += 1;
+    }
+    const span = expSpans[sIdx];
+    if (span && shouldSkip(m[0]) && m.index >= span.start && m.index < span.end) {
+      continue;
+    }
+    out.push(text.slice(pos, m.index));
+    pos = m.index + m[0].length;
+  }
+  out.push(text.slice(pos));
+  return out;
+}
+
+function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
+  const parts = splitRespectingExpSpans(hardSeg, commaGlobalRe, () => true)
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  if (parts.length <= 1) {
+    return parts;
+  }
+  const out: Array<string> = [];
+  let i = 0;
+  let deadEnd = -1;
+  while (i < parts.length) {
+    const cur = parts[i] ?? '';
+    if (i < deadEnd && !negListVerbRe.test(cur)) {
+      out.push(cur);
+      i += 1;
+      continue;
+    }
+    const { end, scannedTo, hasNegVerb } = commaGroupEnd(parts, i);
+    if (!hasNegVerb && end === i) {
+      deadEnd = Math.max(deadEnd, scannedTo);
+    }
+    out.push(end > i ? parts.slice(i, end + 1).join(', ') : cur);
+    i = end + 1;
+  }
+  return out;
+}
+
+/** Splits `text` into comma-preserving polarity clauses without breaking coordinated lists. */
+export function splitClauses(text: string): ReadonlyArray<string> {
+  return splitRespectingExpSpans(text, hardSplitGlobalRe, (tok) =>
+    leadingCoordWordRe.test(tok),
+  ).flatMap((seg) => splitCommaClauses(seg));
+}
 
 const externalModRe = /\b(?:external|outside|third-?party|independent|freelance|agency)\b/iu;
 

@@ -17,6 +17,7 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   applyTrailingTail,
   frontedSepRe,
+  intraAdvSepRe,
   isMetricContinuation,
   metricActionVerbRe,
   propagateContinuationTail,
@@ -42,8 +43,6 @@ const prefixBeforeFirstNum = (clause: string): string =>
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
-const intraClauseAdvSepRe =
-  /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
 
@@ -59,7 +58,7 @@ function findFrontedClause(
       continue;
     }
     const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : delimFrontedSepRe;
-    if (!(sepRe.test(part.sep) || (entered && intraClauseAdvSepRe.test(part.sep)))) {
+    if (!(sepRe.test(part.sep) || (entered && intraAdvSepRe.test(part.sep)))) {
       return undefined;
     }
     entered = true;
@@ -238,6 +237,7 @@ function sentenceNumberOccurrencesOf(
     prevClauseStart: -1,
     curGroupId: -1,
     frontedGroupId: -1,
+    frontedSepSeen: false,
     chainClauseStart: -1,
     chainUntil: -1,
     chainVal: false,
