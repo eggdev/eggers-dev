@@ -233,26 +233,65 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     expect(trailingReversed.add).toEqual([]);
     expect(trailingReversed.correct).toEqual([]);
     expect(trailingReversed.updates).toBeUndefined();
+
+    const cleftReversed = checkedAnswer(
+      prompt,
+      {
+        reply: 'Noted.',
+        add: [{ project: 'P1', text: 'I prefer remote work' }],
+        correct: [{ fact: 'F1', text: 'I prefer remote work' }],
+        job: { title: '', company: '' },
+        updates: { howIWork: 'I prefer remote work' },
+      },
+      {
+        mode,
+        jobs: [],
+        details: [],
+        turns: [{ said: 'I prefer remote work.', answer: 'Okay.' }],
+        message: 'Remote work is something that I do not prefer.',
+      },
+    );
+    expect(cleftReversed.add).toEqual([]);
+    expect(cleftReversed.correct).toEqual([]);
+    expect(cleftReversed.updates).toBeUndefined();
   }
 
-  const commaListAvoid = checkedAnswer(
+  for (const msg of [
+    'I avoid early-stage, growth-stage, and public companies.',
+    'I avoid early-stage, growth-stage and public companies.',
+  ]) {
+    const commaListAvoid = checkedAnswer(
+      prompt,
+      {
+        reply: 'Noted.',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: { targetStages: ['early', 'growth', 'public'] },
+      },
+      { mode: 'interview', jobs: [], details: [], turns: [], message: msg },
+    );
+    expect(commaListAvoid.updates).toBeUndefined();
+  }
+
+  const positiveRel = checkedAnswer(
     prompt,
     {
       reply: 'Noted.',
       add: [],
       correct: [],
       job: { title: '', company: '' },
-      updates: { targetStages: ['early', 'growth', 'public'] },
+      updates: { targetStages: ['early'] },
     },
     {
       mode: 'interview',
       jobs: [],
       details: [],
       turns: [],
-      message: 'I avoid early-stage, growth-stage, and public companies.',
+      message: "I like early-stage startups that don't crunch.",
     },
   );
-  expect(commaListAvoid.updates).toBeUndefined();
+  expect(positiveRel.updates).toEqual({ targetStages: ['early'] });
 
   const splitNoList = checkedAnswer(
     prompt,

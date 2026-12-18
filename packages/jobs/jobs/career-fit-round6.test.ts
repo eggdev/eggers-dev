@@ -113,4 +113,76 @@ test('checkedFit and persisted deep rateJob reject dual-direction single clauses
   expect(model.requests).toHaveLength(1);
   expect(stored?.state).toBe('rated');
   expect(stored?.roleProblem).toBe('');
+
+  const asInverted = checkedFit(
+    {
+      score: 7,
+      recommendation: 'Maybe',
+      summary: 'Relevant engineering background.',
+      roleProblem: 'Query latency increased as throughput decreased',
+      strengths: [],
+      gaps: [],
+    },
+    prompt,
+    'Increase throughput and reduce query latency.',
+  );
+  expect(asInverted.roleProblem).toBe('');
+
+  const asAligned = checkedFit(
+    {
+      score: 7,
+      recommendation: 'Maybe',
+      summary: 'Relevant engineering background.',
+      roleProblem: 'Query latency decreased as throughput increased',
+      strengths: [],
+      gaps: [],
+    },
+    prompt,
+    'Increase throughput and reduce query latency.',
+  );
+  expect(asAligned.roleProblem).toBe('Query latency decreased as throughput increased');
+
+  model.answer({
+    json: {
+      score: 7,
+      recommendation: 'Maybe',
+      summary: 'Relevant backend skills.',
+      roleProblem: 'Query latency increased as throughput decreased',
+      strengths: [{ text: 'Reduced query tail latency.', facts: ['F1'] }],
+      gaps: [],
+    },
+  });
+  const storedAs = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* act(addRoleServer, {
+        id: 'r-as',
+        employer: 'Quill Systems',
+        title: 'Backend Engineer',
+        start: '2022-01',
+        at: nextAt(),
+      });
+      yield* act(addProjectServer, { id: 'p-as', roleId: 'r-as', name: 'API', at: nextAt() });
+      yield* act(addFactServer, {
+        id: 'f-as',
+        projectId: 'p-as',
+        text: 'Reduced query tail latency.',
+        at: nextAt(),
+      });
+      yield* act(addJobServer, {
+        id: 'j-as',
+        url: '',
+        read: false,
+        company: 'Harbor',
+        title: 'Backend Engineer',
+        place: 'Remote',
+        posting: 'Increase throughput and reduce query latency.',
+        at: nextAt(),
+      });
+      yield* act(rateJobServer, { id: 'j-as', depth: 'deep', at: nextAt() });
+      yield* runJobs;
+      return yield* findFit(yield* Database, org, 'j-as');
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
+  expect(storedAs?.state).toBe('rated');
+  expect(storedAs?.roleProblem).toBe('');
 });

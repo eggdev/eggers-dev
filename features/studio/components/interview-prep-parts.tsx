@@ -77,27 +77,47 @@ export function supportStateOf(
     : 'changed';
 }
 
+const hasReadyContent = (prep: InterviewPrep | undefined): boolean =>
+  prep !== undefined &&
+  (prep.roleProblems.length > 0 || prep.questions.length > 0 || prep.hiringManagerNote !== '');
+
+const failedPrepMessage = (
+  flagged: boolean,
+  problem: Exclude<InterviewPrep['problem'], ''>,
+  budgetUsedUp: string | null,
+) =>
+  flagged && problem === 'refused'
+    ? 'Automatic interview prep is blocked because this listing raised a prompt-injection alert.'
+    : fitProblemText(problem, budgetUsedUp);
+
 export function PrepStatus({
   prep,
   connected,
+  checking = false,
   flagged,
   hasEvidence,
   stalled,
 }: {
   readonly prep: InterviewPrep | undefined;
   readonly connected: boolean;
+  readonly checking?: boolean;
   readonly flagged: boolean;
   readonly hasEvidence: boolean;
   readonly stalled: boolean;
 }) {
   const budgetUsedUp = useBudgetUsedUp();
-  const ready =
-    prep !== undefined &&
-    (prep.roleProblems.length > 0 || prep.questions.length > 0 || prep.hiringManagerNote !== '');
+  const ready = hasReadyContent(prep);
   if (!connected) {
     return (
       <Text variant="caption" tone="muted">
         Interview prep needs the studio model, which is not connected.
+      </Text>
+    );
+  }
+  if (checking) {
+    return (
+      <Text variant="caption" tone="muted">
+        Checking whether the studio model is connected…
       </Text>
     );
   }
@@ -124,13 +144,9 @@ export function PrepStatus({
     );
   }
   if (prep?.state === 'failed' && prep.problem !== '') {
-    const problemCopy =
-      flagged && prep.problem === 'refused'
-        ? 'Automatic interview prep is blocked because this listing raised a prompt-injection alert.'
-        : fitProblemText(prep.problem, budgetUsedUp);
     return (
       <Text role="alert" variant="caption" tone="danger">
-        {`Could not prepare interview notes. ${problemCopy}`}
+        {`Could not prepare interview notes. ${failedPrepMessage(flagged, prep.problem, budgetUsedUp)}`}
       </Text>
     );
   }

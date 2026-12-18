@@ -36,6 +36,7 @@ const clauseBreakStartRe =
   /^(?:not|no|never|neither|nor|without|except|rather|instead|i|we|my|our|it|that|this|they|there|actually|only|still|also|want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|oppose\w*|don['’]t|do\s+not)\b/iu;
 
 const coordConjStartRe = /^(?:and|or|nor)\b/iu;
+const inlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
 
 const negListVerbRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?)\b|\b(?:don['’]t|do\s+not|never|not)\s+(?:want\w*|prefer\w*|like\w*|love\w*|seek\w*|need\w*|target\w*)\b/iu;
@@ -57,6 +58,17 @@ const subordinatorRe =
 const positivePrefVerbRe =
   /\b(?:prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|prioriti[sz](?:e|es|ed|ing)|focus(?:es|ed|ing)?|valu(?:e|es|ed|ing)|target(?:s|ed|ing)?)\b/iu;
 
+const copulaRe = /\b(?:is|are|was|were|seems?|feels?)\b/iu;
+const relOrPronRe = /\b(?:that|which)\b|\b(?=(?:i|we)\b)/iu;
+const cleftNegModal = String.raw`(?:do\s+not|don['’]t|does\s+not|doesn['’]t|did\s+not|didn['’]t|never|no\s+longer|would\s+not|wouldn['’]t|will\s+not|won['’]t|cannot|can['’]t|should\s+not|shouldn['’]t)`;
+const cleftPrefVerb = String.raw`(?:prefer|want|like|love|enjoy|seek|need|target|pick|choose|care|value|prioriti[sz]\w*|appeal|suit|fit|interest|match|work\s+for\s+(?:me|us))`;
+const optSubj = String.raw`(?:(?:i|we|my\s+team)\s+(?:[a-z'’-]+\s+)?)?`;
+const optAdvOne = String.raw`(?:[a-z'’-]+\s+)?`;
+const cleftNegAttitudeRe = new RegExp(
+  String.raw`(?:${optSubj}${cleftNegModal}\s+${optAdvOne}${cleftPrefVerb}\b|(?:is|are|was|were|will|would)\s+${optAdvOne}(?:not|never|no\s+longer)\s+(?:for\s+(?:me|us)|a\s+(?:fit|match|priority|preference|goal)|my\s+(?:preference|goal|priority|style)|what\s+(?:i|we)\s+(?:prefer|want|like|seek))\b|(?:isn['’]t|aren['’]t|won['’]t|wouldn['’]t)\s+(?:for\s+(?:me|us)|a\s+(?:fit|match)|work\s+for\s+(?:me|us)|what\s+(?:i|we)\s+(?:prefer|want|like|seek))\b|${optSubj}(?:avoid\w*|dislike\w*|hate\w*|skip\w*|refuse\w*|reject\w*|oppose\w*)\b)`,
+  'iu',
+);
+
 function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   const first = parts[start] ?? '';
   const hasNegVerb = negListVerbRe.test(first);
@@ -65,13 +77,15 @@ function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
     const next = parts[j] ?? '';
     if (coordConjStartRe.test(next)) {
       const rest = next.replace(coordConjStartRe, '').trim();
-      if (!clauseBreakStartRe.test(rest)) {
-        return j;
-      }
-      return groupEnd;
+      return clauseBreakStartRe.test(rest) ? groupEnd : j;
     }
     if (clauseBreakStartRe.test(next)) {
       return groupEnd;
+    }
+    const inline = next.match(inlineCoordRe);
+    if (inline && !finiteClauseVerbRe.test(next)) {
+      const coordTail = (inline[1] ?? '').trim();
+      return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
     }
     if (hasNegVerb && !finiteClauseVerbRe.test(next)) {
       groupEnd = j;
@@ -102,7 +116,40 @@ function splitClauses(text: string): ReadonlyArray<string> {
   return text.split(hardSplitNoCommaRe).flatMap((seg) => splitCommaClauses(seg));
 }
 
+function hasCleftRelativeNegation(before: string, after: string): boolean {
+  const relMatch = relOrPronRe.exec(after);
+  if (!relMatch) {
+    return false;
+  }
+  const leftOfRel = after.slice(0, relMatch.index);
+  const copulaMatch = copulaRe.exec(leftOfRel);
+  if (!copulaMatch) {
+    return false;
+  }
+  if (positivePrefVerbRe.test(leftOfRel.slice(0, copulaMatch.index))) {
+    return false;
+  }
+  if (leftOfRel.trim().split(/\s+/u).filter(Boolean).length > 8) {
+    return false;
+  }
+  const tailBefore = before.split(/\b(?:and|or)\b/iu).at(-1) ?? before;
+  if (positivePrefVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(leftOfRel)) {
+    return false;
+  }
+  if (/\b(?:and|but|however)\b/iu.test(leftOfRel.slice(copulaMatch.index))) {
+    return false;
+  }
+  const rightOfRel = after.slice(relMatch.index + relMatch[0].length);
+  const relClause =
+    rightOfRel.split(/[.!?;,\n–—]+|\b(?:but|however|though|although|whereas)\b/iu, 1)[0] ??
+    rightOfRel;
+  return cleftNegAttitudeRe.test(relClause);
+}
+
 function hasTrailingNegation(before: string, after: string): boolean {
+  if (hasCleftRelativeNegation(before, after)) {
+    return true;
+  }
   const hit = trailingCopulaNegRe.exec(after);
   if (!hit) {
     return false;

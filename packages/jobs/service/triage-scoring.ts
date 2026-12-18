@@ -96,6 +96,36 @@ function hasTrailingPaceNegation(before: string, after: string): boolean {
   return !(pacePositiveVerbRe.test(tailBefore) && /\b(?:and|or)\b/iu.test(between));
 }
 
+const paceInlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
+const paceListNegRe =
+  /(?:not|never|neither)\s+(?:an?|the)\b|\b(?:is|are|was|were)\s+not\b|\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|avoid\w*|skip\w*|refuse\w*)\b/iu;
+const paceFiniteVerbRe =
+  /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
+
+function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number {
+  const first = parts[start] ?? '';
+  const hasNeg = paceListNegRe.test(first);
+  let end = start;
+  for (let j = start + 1; j < parts.length; j += 1) {
+    const next = parts[j] ?? '';
+    if (paceCoordConjRe.test(next)) {
+      return paceBreakStartRe.test(next.replace(paceCoordConjRe, '').trim()) ? end : j;
+    }
+    if (paceBreakStartRe.test(next)) {
+      return end;
+    }
+    const inline = next.match(paceInlineCoordRe);
+    if (inline && !paceFiniteVerbRe.test(next)) {
+      const afterConj = (inline[1] ?? '').trim();
+      return paceBreakStartRe.test(afterConj) ? end : j;
+    }
+    if (hasNeg && !paceFiniteVerbRe.test(next)) {
+      end = j;
+    }
+  }
+  return end;
+}
+
 function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
   const parts = hardSeg
     .split(',')
@@ -107,19 +137,7 @@ function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
   const out: Array<string> = [];
   let i = 0;
   while (i < parts.length) {
-    let end = i;
-    for (let j = i + 1; j < parts.length; j += 1) {
-      const next = parts[j] ?? '';
-      if (paceCoordConjRe.test(next)) {
-        if (!paceBreakStartRe.test(next.replace(paceCoordConjRe, '').trim())) {
-          end = j;
-        }
-        break;
-      }
-      if (paceBreakStartRe.test(next)) {
-        break;
-      }
-    }
+    const end = commaPaceGroupEnd(parts, i);
     out.push(end > i ? parts.slice(i, end + 1).join(', ') : (parts[i] ?? ''));
     i = end + 1;
   }

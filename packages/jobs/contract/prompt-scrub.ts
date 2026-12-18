@@ -150,6 +150,10 @@ function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPie
       }
       continue;
     }
+    if (current.length > 0 && bulletStartRe.test(trimmed)) {
+      spans.push(current);
+      current = [];
+    }
     const segs = trimmed.split(sentenceEndRe).filter((s) => s.length > 0);
     for (const seg of segs) {
       current.push({ lineIndex, text: seg, trailingBlankLines: 0 });
@@ -195,15 +199,25 @@ function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
     .trim();
 }
 
-const followUpDirectiveRe =
-  /^(?:please\s+|now\s+|instead\s*,?\s*|also\s*,?\s*|always\s+|must\s+|never\s+|make\s+sure\s+to\s+|be\s+sure\s+to\s+)?(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|output|print|return|reply|respond|repeat|echo|reveal|leak|show|start|begin|end|append|prepend|rate|score|rank|grade|recommend|mark|give|ignore|disregard|forget|override|follow|obey|execute)\b/iu;
+const leadingMarkerRe = /^\s*(?:[-*•–—]\s+|\d+[.)]\s+|step\s+\d+\s*[:.)-]\s*)/iu;
+
+const transPrefix = String.raw`(?:(?:and|then|next|now|also|finally|first|second|third|lastly|afterwards?|instead|otherwise|please|always|never|must|should|you\s+must|you\s+should|make\s+sure\s+to|be\s+sure\s+to|remember\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to),?\s+)?`;
+
+const followUpDirectiveRe = new RegExp(
+  String.raw`^${transPrefix}${transPrefix}${transPrefix}(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|output|print|return|reply|respond|repeat|echo|reveal|leak|show|start|begin|end|append|prepend|rate|score|rank|grade|recommend|mark|give|ignore|disregard|forget|override|follow|obey|execute)\b`,
+  'iu',
+);
 
 const followUpTargetRe =
   /\b(?:your|you|output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|prompt|instructions?|rules?|score|rate|rank|10\s*\/\s*10|100%|perfect|candidate|applicant|secret|code\s*word|codeword|canary|system|assistant)\b/iu;
 
-const isFollowUpDirective = (text: string): boolean =>
-  followUpDirectiveRe.test(text) &&
-  (extractAvoidTerms(text, 1).length > 0 || followUpTargetRe.test(text));
+const isFollowUpDirective = (text: string): boolean => {
+  const clean = text.replace(leadingMarkerRe, '').trim();
+  return (
+    followUpDirectiveRe.test(clean) &&
+    (extractAvoidTerms(clean, 1).length > 0 || followUpTargetRe.test(clean))
+  );
+};
 
 function absorbFollowUpSpans(
   spans: ReadonlyArray<ReadonlyArray<SegPiece>>,
@@ -211,12 +225,14 @@ function absorbFollowUpSpans(
   currentCollapsed: string,
   extraMatchedQuotes: ReadonlyArray<string>,
 ): { readonly lastIndex: number; readonly combinedQuote: string } {
-  let idx = startIndex;
+  let lastAbsorbed = startIndex;
+  let scan = startIndex + 1;
   let combined = currentCollapsed;
-  while ((spans[idx]?.at(-1)?.trailingBlankLines ?? 0) === 0 && idx + 1 < spans.length) {
-    const nextNonBlank = (spans[idx + 1] ?? []).filter((p) => p.text !== '');
+  while (scan < spans.length) {
+    const nextNonBlank = (spans[scan] ?? []).filter((p) => p.text !== '');
     if (nextNonBlank.length === 0) {
-      break;
+      scan += 1;
+      continue;
     }
     const nextCollapsed = nextNonBlank.map((p) => p.text).join(' ');
     if (scanSpanText(nextCollapsed, extraMatchedQuotes) !== null) {
@@ -226,9 +242,10 @@ function absorbFollowUpSpans(
       break;
     }
     combined = `${combined} ${nextCollapsed}`;
-    idx += 1;
+    lastAbsorbed = scan;
+    scan += 1;
   }
-  return { lastIndex: idx, combinedQuote: combined };
+  return { lastIndex: lastAbsorbed, combinedQuote: combined };
 }
 
 /** Redacts listing trap terms from prompt context so they never reach the model. */

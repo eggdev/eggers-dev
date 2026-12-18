@@ -236,59 +236,110 @@ type NumberOccurrence = {
   readonly rel: string;
   readonly aliasPairs: ReadonlyArray<string>;
   readonly nounPairs: ReadonlyArray<string>;
+  readonly subjectStems: ReadonlySet<string>;
 };
 
-function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
+const numberClauseSplitRe = /[.!?;,\n–—]+|\b(?:and|but|however|while|whereas|as|then)\b/iu;
+
+const unitSubjectExclusions = new Set([
+  ...Object.keys(unitAliases).map((k) => stem(k)),
+  ...Object.keys(unitAliases),
+  ...'down up more less least most under below over above within cut cuts cuttings reduc reduct lower drop decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship achiev kept keep sav improv optim scal handl process ran run serv reach deliv maintain manag led drove driv creat add remov fix mov went got mad mak took tak'.split(
+    ' ',
+  ),
+]);
+
+function clauseSubjectStemsOf(clauseText: string): ReadonlySet<string> {
+  const stems = new Set<string>();
+  for (const token of topicStemsOf(clauseText)) {
+    if (/^\d+(?:\.\d+)?$/u.test(token) || unitSubjectExclusions.has(token)) {
+      continue;
+    }
+    stems.add(token);
+  }
+  return stems;
+}
+
+function collectTailUnits(
+  tail: string,
+  digits: string,
+  aliasPairs: Array<string>,
+  nounPairs: Array<string>,
+): void {
+  const clause = tail.split(/[.!?,;:()[\]{}\n]|\d/u, 1)[0] ?? '';
+  for (const wordMatch of clause.matchAll(/[a-zA-Z]{2,}/gu)) {
+    const lower = wordMatch[0].toLowerCase();
+    if (clauseBoundaryWords.has(lower)) {
+      break;
+    }
+    if (unitConnectors.has(lower) || lower.endsWith('ly')) {
+      continue;
+    }
+    const alias = unitAliases[lower];
+    if (alias) {
+      aliasPairs.push(`${digits}|${alias}`);
+      if (!unitScaleAliases.has(alias)) {
+        break;
+      }
+      continue;
+    }
+    nounPairs.push(`${digits}|${stem(lower)}`);
+    if (nounPairs.length >= 2) {
+      break;
+    }
+  }
+}
+
+function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccurrence> {
+  const matches = [
+    ...clauseText.matchAll(/(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|[a-zA-Z]+)?(?![\p{L}\p{N}])/gu),
+  ];
   const occurrences: Array<NumberOccurrence> = [];
-  for (const match of text.matchAll(
-    /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|[a-zA-Z]+)?(?![\p{L}\p{N}])/gu,
-  )) {
+  for (let idx = 0; idx < matches.length; idx += 1) {
+    const match = matches[idx];
+    if (!match) {
+      continue;
+    }
     const digits = match[1].replaceAll(',', '');
     const attached = (match[2] ?? '').toLowerCase();
     const attachedUnit = unitAliases[attached];
-    const head = text.slice(0, match.index).trimEnd();
+    const head = clauseText.slice(0, match.index).trimEnd();
     const relMatch = head.match(metricRelRe);
     const rel = relMatch?.[1] ? canonicalRel(relMatch[1]) : '';
+    const prev = matches[idx - 1];
+    const winStart = prev ? prev.index + prev[0].length : 0;
+    const winEnd = matches[idx + 1]?.index ?? clauseText.length;
+    const subjectStems = clauseSubjectStemsOf(clauseText.slice(winStart, winEnd));
     const aliasPairs: Array<string> = [];
     const nounPairs: Array<string> = [];
     if (attachedUnit) {
       aliasPairs.push(`${digits}|${attachedUnit}`);
       if (!unitScaleAliases.has(attachedUnit)) {
-        occurrences.push({ digits, rel, aliasPairs, nounPairs });
+        occurrences.push({ digits, rel, aliasPairs, nounPairs, subjectStems });
         continue;
       }
     } else if (attached !== '') {
       continue;
     }
-    const tail = text.slice(match.index + match[0].length);
-    const clause = tail.split(/[.!?,;:()[\]{}\n]|\d/u, 1)[0] ?? '';
-    for (const wordMatch of clause.matchAll(/[a-zA-Z]{2,}/gu)) {
-      const lower = wordMatch[0].toLowerCase();
-      if (clauseBoundaryWords.has(lower)) {
-        break;
-      }
-      if (unitConnectors.has(lower) || lower.endsWith('ly')) {
-        continue;
-      }
-      const alias = unitAliases[lower];
-      if (alias) {
-        aliasPairs.push(`${digits}|${alias}`);
-        if (!unitScaleAliases.has(alias)) {
-          break;
-        }
-        continue;
-      }
-      nounPairs.push(`${digits}|${stem(lower)}`);
-      if (nounPairs.length >= 2) {
-        break;
-      }
-    }
-    occurrences.push({ digits, rel, aliasPairs, nounPairs });
+    collectTailUnits(
+      clauseText.slice(match.index + match[0].length),
+      digits,
+      aliasPairs,
+      nounPairs,
+    );
+    occurrences.push({ digits, rel, aliasPairs, nounPairs, subjectStems });
   }
   return occurrences;
 }
 
-function matchesSourceOccurrence(cand: NumberOccurrence, src: NumberOccurrence): boolean {
+const numberOccurrencesOf = (text: string): ReadonlyArray<NumberOccurrence> =>
+  text.split(numberClauseSplitRe).flatMap(clauseNumberOccurrencesOf);
+
+function matchesSourceOccurrence(
+  cand: NumberOccurrence,
+  src: NumberOccurrence,
+  allSourceSubjects: ReadonlySet<string>,
+): boolean {
   if (cand.digits !== src.digits) {
     return false;
   }
@@ -302,13 +353,27 @@ function matchesSourceOccurrence(cand: NumberOccurrence, src: NumberOccurrence):
   if (cand.nounPairs.length > 0 && !cand.nounPairs.some((pair) => srcUnits.has(pair))) {
     return false;
   }
+  if (cand.subjectStems.size > 0 && src.subjectStems.size > 0) {
+    let hasShared = false;
+    for (const item of cand.subjectStems) {
+      if (src.subjectStems.has(item)) {
+        hasShared = true;
+      } else if (allSourceSubjects.has(item)) {
+        return false;
+      }
+    }
+    if (!hasShared) {
+      return false;
+    }
+  }
   return true;
 }
 
-/** Whether `text` pairs any number with a unit, counted noun, or relation preposition not matched jointly in `sources`. */
+/** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */
 export function hasNumberUnitMismatch(text: string, sources: ReadonlyArray<string>): boolean {
   const sourceOccs = sources.flatMap(numberOccurrencesOf);
+  const allSourceSubjects = new Set(sourceOccs.flatMap((occ) => [...occ.subjectStems]));
   return numberOccurrencesOf(text).some(
-    (cand) => !sourceOccs.some((src) => matchesSourceOccurrence(cand, src)),
+    (cand) => !sourceOccs.some((src) => matchesSourceOccurrence(cand, src, allSourceSubjects)),
   );
 }

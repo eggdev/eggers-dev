@@ -244,7 +244,7 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
 
 test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated stage avoidance in both modes', async () => {
   const model = fakeModel();
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     model.answer({
       json: {
         reply: 'Understood.',
@@ -303,11 +303,45 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
         jobs: [],
         details: [],
       });
-      return { defaultTrailing, interviewTrailing, commaAvoid };
+      const defaultCleft = yield* postStudio({
+        message: 'Remote work is something that I do not prefer.',
+        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        jobs: [],
+        details: [],
+      });
+      const interviewCleft = yield* postStudio({
+        mode: 'interview',
+        message: 'Remote work is something that I do not prefer.',
+        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        jobs: [],
+        details: [],
+      });
+      const nonOxfordAvoid = yield* postStudio({
+        mode: 'interview',
+        message: 'I avoid early-stage, growth-stage and public companies.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
+      return {
+        defaultTrailing,
+        interviewTrailing,
+        commaAvoid,
+        defaultCleft,
+        interviewCleft,
+        nonOxfordAvoid,
+      };
     }),
   );
 
-  for (const res of [result.defaultTrailing, result.interviewTrailing, result.commaAvoid]) {
+  for (const res of [
+    result.defaultTrailing,
+    result.interviewTrailing,
+    result.commaAvoid,
+    result.defaultCleft,
+    result.interviewCleft,
+    result.nonOxfordAvoid,
+  ]) {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       reply: 'Understood.',

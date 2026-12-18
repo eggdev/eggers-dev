@@ -206,13 +206,17 @@ const prepButtonLabel = (flagged: boolean, hasPrep: boolean): string => {
 export function InterviewPrepPanel({ job }: { readonly job: Job }) {
   const prep = useInterviewPrep(job.id);
   const fit = useFit(job.id);
-  const connected = useModelConnected() !== false;
+  const modelStatus = useModelConnected();
+  const connected = modelStatus !== false;
   const roles = useRecords(roleRecord);
   const facts = useRecords(factRecord);
   const projects = useRecords(projectRecord);
   const technologies = useRecords(technologyRecord);
   const evidenceMap = buildEvidenceMap(facts, projects);
   const hasEvidence = evidenceMap.size > 0;
+  const checking = modelStatus === undefined && prep === undefined;
+  const showAction =
+    (modelStatus === true || (modelStatus === undefined && prep !== undefined)) && hasEvidence;
   const grounding: PrepGrounding = {
     evidenceMap,
     bank: prepGroundBankOf({ roles, projects, facts, technologies }),
@@ -237,11 +241,12 @@ export function InterviewPrepPanel({ job }: { readonly job: Job }) {
       <PrepStatus
         prep={prep}
         connected={connected}
+        checking={checking}
         flagged={flagged}
         hasEvidence={hasEvidence}
         stalled={stalled}
       />
-      {connected && hasEvidence ? (
+      {showAction ? (
         <Button
           size="small"
           className="self-start"

@@ -4,7 +4,7 @@
  */
 
 const metricClauseSplitRe =
-  /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet|then)\b/iu;
+  /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet|then|as|because|since|when|after|before|until|once|so|despite|instead\s+of|rather\s+than)\b/iu;
 const metricNegationSplitRe =
   /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/iu;
 const negationCueRe =
@@ -109,17 +109,24 @@ function dirClausesOf(
         out.push({ dir: hasInc ? 'increase' : 'decrease', targets: new Set(tokenize(stripped)) });
         continue;
       }
+      const afterTargetsList = cues.map((cue, i) => {
+        const nextStart = cues[i + 1]?.start ?? seg.length;
+        return new Set(tokenize(seg.slice(cue.end, nextStart)));
+      });
       for (let i = 0; i < cues.length; i += 1) {
         const cue = cues[i];
         if (!cue) {
           continue;
         }
-        const nextStart = cues[i + 1]?.start ?? seg.length;
-        const afterTargets = new Set(tokenize(seg.slice(cue.end, nextStart)));
-        const targets =
-          i === 0 && afterTargets.size === 0
-            ? new Set(tokenize(seg.slice(0, cue.start)))
-            : afterTargets;
+        let targets = afterTargetsList[i] ?? new Set<string>();
+        const nextCueEmpty = i + 1 < cues.length && (afterTargetsList[i + 1]?.size ?? 0) === 0;
+        if (targets.size === 0 || nextCueEmpty) {
+          const prevEnd = i === 0 ? 0 : (cues[i - 1]?.end ?? 0);
+          const beforeTargets = new Set(tokenize(seg.slice(prevEnd, cue.start)));
+          if (targets.size === 0 || beforeTargets.size > 0) {
+            targets = beforeTargets;
+          }
+        }
         out.push({ dir: cue.dir, targets });
       }
     }

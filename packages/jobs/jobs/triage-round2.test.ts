@@ -322,22 +322,38 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
     expect(res.gaps).toEqual([]);
   }
 
-  const stagePrefs = { ...noPreferences, targetStages: ['seed', 'early'] as const };
-  for (const phrase of [
-    'We are not a public company.',
-    'Not a publicly traded Fortune 500 enterprise.',
-    'Not a seed, Series A, or public company.',
-    'Early-stage startup is not what we are.',
-  ]) {
-    const res = evaluateTriage(
-      sweChoice,
-      targets,
-      { title: 'Backend Engineer', posting: phrase },
-      emptyBank,
-      at,
-      stagePrefs,
-    );
-    expect(res.score).toBe(8);
-    expect(res.gaps).toEqual([]);
+  for (const targetStages of [['seed', 'early'], ['early'], ['growth'], ['public']] as const) {
+    const localPrefs = { ...noPreferences, targetStages: [...targetStages] };
+    for (const phrase of [
+      'We are not a public company.',
+      'Not a publicly traded Fortune 500 enterprise.',
+      'Not a seed, Series A, or public company.',
+      'Not a seed, Series A or public company.',
+      'Early-stage startup is not what we are.',
+    ]) {
+      const res = evaluateTriage(
+        sweChoice,
+        targets,
+        { title: 'Backend Engineer', posting: phrase },
+        emptyBank,
+        at,
+        localPrefs,
+      );
+      expect(res.score).toBe(8);
+      expect(res.gaps).toEqual([]);
+    }
   }
+  const mixedSeriesC = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Not a seed, Series A or public company, we are Series C.',
+    },
+    emptyBank,
+    at,
+    { ...noPreferences, targetStages: ['growth'] },
+  );
+  expect(mixedSeriesC.score).toBe(9);
+  expect(mixedSeriesC.gaps).toEqual([]);
 });
