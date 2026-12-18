@@ -57,8 +57,31 @@ const isShortQualifierToken = (raw: string, low: string): boolean =>
   !twoCharStopWords.has(low) &&
   (low !== 'us' || /^[\p{Lu}]{2}$/u.test(raw));
 
+const relPeriodRe =
+  /\b(this|current|present|last|previous|prior|past|next|upcoming|following|earlier|recent|first|second|third|fourth|final)\s+(?:(?:fiscal|calendar)\s+)?(quarter|quarters|year|years|month|months|week|weeks|half|halves|sprint|sprints|cycle|cycles|term|terms|period|periods|season|seasons|semester|semesters|decade|decades|fy|q[1-4]|h[12])\b/giu;
+const relPeriodModAliases = kvMap(
+  'current=this present=this previous=last prior=last past=last upcoming=next following=next',
+);
+const relPeriodUnitAliases = kvMap(
+  'quarters=quarter years=year months=month weeks=week halves=half sprints=sprint cycles=cycle terms=term periods=period seasons=season semesters=semester decades=decade',
+);
+const relPeriodStemRe =
+  /^(?:this|last|next|earlier|recent|first|second|third|fourth|final)-(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])$/u;
+
+function relativeChatPeriodStemsOf(text: string): ReadonlyArray<string> {
+  const out: Array<string> = [];
+  for (const match of text.matchAll(relPeriodRe)) {
+    const rawMod = (match[1] ?? '').toLowerCase();
+    const rawUnit = (match[2] ?? '').toLowerCase();
+    const mod = relPeriodModAliases[rawMod] ?? rawMod;
+    const unit = relPeriodUnitAliases[rawUnit] ?? rawUnit;
+    out.push(`${mod}-${unit}`);
+  }
+  return out;
+}
+
 export const isQualifierStem = (tok: string): boolean =>
-  /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok);
+  /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok) || relPeriodStemRe.test(tok);
 
 export const isShortOrPeriodQualifier = (tok: string): boolean =>
   isQualifierStem(tok) ||
@@ -142,6 +165,9 @@ export function subjectStemsOf(text: string): ReadonlySet<string> {
       continue;
     }
     out.add(stemmed);
+  }
+  for (const periodStem of relativeChatPeriodStemsOf(text)) {
+    out.add(periodStem);
   }
   return out;
 }
@@ -263,6 +289,25 @@ function buildChatMatchStems(
   };
 }
 
+const emptyChatStems: ReadonlySet<string> = new Set();
+const mergeChatTail = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> =>
+  b.size === 0 ? a : new Set([...a, ...b]);
+
+const chatTrailingAfterLastQual = (
+  clauseText: string,
+  lastMeta: MatchMeta | undefined,
+): ReadonlySet<string> => {
+  if (!lastMeta?.qualifier) {
+    return emptyChatStems;
+  }
+  const start = rightTailEnd(
+    clauseText,
+    lastMeta.match.index + lastMeta.match[0].length,
+    clauseText.length,
+  );
+  return extractChatScopeTailStems(clauseText, start, clauseText.length);
+};
+
 export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> {
   const matches = [
     ...clauseText.matchAll(
@@ -278,7 +323,7 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       qualifier: isQualifierNumMatch(match, sign) ? match[0].toLowerCase() : undefined,
     };
   });
-  return meta.map((cur, idx) => {
+  const occs = meta.map((cur, idx) => {
     const digits = `${cur.sign === '-' ? '-' : ''}${(cur.match[1] ?? '').replaceAll(',', '')}`;
     const attached = (cur.match[2] ?? '').toLowerCase();
     const attachedUnit = cur.qualifier ? undefined : unitAliases[attached];
@@ -312,4 +357,17 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       tailStems,
     };
   });
+  const lastNonQual = occs.findLast((o) => o.qualifier === undefined);
+  const sharedClauseTail = mergeChatTail(
+    lastNonQual?.tailStems ?? emptyChatStems,
+    chatTrailingAfterLastQual(clauseText, meta.at(-1)),
+  );
+  if (sharedClauseTail.size === 0) {
+    return occs;
+  }
+  return occs.map((occ) =>
+    occ.qualifier === undefined
+      ? { ...occ, tailStems: mergeChatTail(occ.tailStems, sharedClauseTail) }
+      : occ,
+  );
 }

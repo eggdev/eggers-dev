@@ -1,16 +1,17 @@
-import {
-  finiteClauseVerbRe,
-  frontedPrepClauseRe,
-  isQualifierStem,
-  isShortOrPeriodQualifier,
-  metricActionVerbRe,
-} from '@repo/jobs/contract/prep-grounding-lex';
+import { isQualifierStem, isShortOrPeriodQualifier } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 
 /**
  * Trailing qualifier attachment and sentence-fronted scope carryover helpers
  * for interview prep and role-problem metric grounding.
  */
+
+export const metricActionVerbRe =
+  /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|shrink(?:s|ing)?|shrank|shrunk|minim(?:ize|ized|es|ing)|eliminat(?:e|ed|es|ing)|slash(?:ed|es|ing)?|halv(?:e|ed|es|ing)|fell|fall(?:s|en|ing)?|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|grow(?:s|n|ing)?|grew|boost(?:ed|s|ing)?|expand(?:ed|s|ing)?|maxim(?:ize|ized|es|ing)|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|optim(?:ize|ized|es|ing)|scal(?:e|ed|es|ing)|handl(?:e|ed|es|ing)|process(?:ed|es|ing)?|ran|run(?:s|ning)?|serv(?:e|ed|es|ing)|reach(?:ed|es|ing)?|deliv(?:er|ered|ering)|maintain(?:ed|s|ing)?|manag(?:e|ed|s|ing)|led|drove|driv(?:e|en|es|ing)|creat(?:e|ed|es|ing)|add(?:ed|s|ing)?|remov(?:e|ed|es|ing)|fix(?:ed|es|ing)?|mov(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?|kept|keep(?:s|ing)?|caus(?:e|ed|es|ing)|prevent(?:ed|s|ing)?|avoid(?:ed|s|ing)?)\b/iu;
+
+const frontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
+const finiteClauseVerbRe =
+  /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
 
 export type StemSet = ReadonlySet<string>;
 
@@ -29,6 +30,7 @@ export type SentenceScopeState = {
   scopePending: boolean;
   sentenceSubjects: StemSet;
   prevHadOccs: boolean;
+  prevClauseStart: number;
 };
 
 export function unionStems(a: StemSet, b: StemSet): StemSet {
@@ -122,6 +124,7 @@ export function applyTrailingTail(
   parsed: ReadonlyArray<ParsedClause>,
   idx: number,
   prevHadOccs: boolean,
+  prevClauseStart: number,
   out: Array<NumberOccurrence>,
 ): { readonly qualOnly: boolean; readonly absorbed: boolean } {
   const part = parsed[idx];
@@ -133,12 +136,19 @@ export function applyTrailingTail(
     return { qualOnly, absorbed: false };
   }
   const extra = trailingModifierStems(part, commaChainFeedsNextMetric(parsed, idx), qualOnly);
-  const last = extra.size > 0 ? out.at(-1) : undefined;
-  if (!last) {
+  if (extra.size === 0) {
     return { qualOnly, absorbed: false };
   }
-  out[out.length - 1] = { ...last, tailStems: unionStems(last.tailStems, extra) };
-  return { qualOnly, absorbed: true };
+  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
+  let attached = false;
+  for (let k = start; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      out[k] = { ...occ, tailStems: unionStems(occ.tailStems, extra) };
+      attached = true;
+    }
+  }
+  return { qualOnly, absorbed: attached };
 }
 
 export function applyEmptyScopePart(
@@ -152,6 +162,7 @@ export function applyEmptyScopePart(
   if (absorbed) {
     return;
   }
+  state.prevClauseStart = -1;
   state.carry = new Set([...state.carry, ...part.stems]);
   state.carryIsPrep ||=
     frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);

@@ -156,10 +156,17 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
     scopePending: false,
     sentenceSubjects: new Set(),
     prevHadOccs: false,
+    prevClauseStart: -1,
   };
   const out: Array<ChatOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = applyChatTrailingTail(parsed, i, state.prevHadOccs, out);
+    const { qualOnly, absorbed } = applyChatTrailingTail(
+      parsed,
+      i,
+      state.prevHadOccs,
+      state.prevClauseStart,
+      out,
+    );
     const nextNonEmpty = parsed
       .slice(i + 1)
       .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
@@ -174,6 +181,7 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
     const nextPart = parsed[i + 1];
     const nextStems =
       qualOnly && nextPart && /^[,:]$/u.test(nextPart.sep) ? nextPart.stems : new Set<string>();
+    const clauseStart = out.length;
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveChatOccStems({
         occ,
@@ -191,6 +199,9 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
       pushResolvedChatOcc(state, occ, resolved, qualOnly, absorbed, out);
     }
     state.prevHadOccs = !absorbed;
+    if (!absorbed && !qualOnly) {
+      state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
+    }
     if (!qualOnly) {
       state.carry = new Set();
       state.carryIsPrep = false;

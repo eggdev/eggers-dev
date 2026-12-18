@@ -58,9 +58,32 @@ export const isShortQualifierToken = (raw: string, low: string): boolean =>
   !twoCharStopWords.has(low) &&
   (low !== 'us' || /^[\p{Lu}]{2}$/u.test(raw));
 
+const relPeriodRe =
+  /\b(this|current|present|last|previous|prior|past|next|upcoming|following|earlier|recent|first|second|third|fourth|final)\s+(?:(?:fiscal|calendar)\s+)?(quarter|quarters|year|years|month|months|week|weeks|half|halves|sprint|sprints|cycle|cycles|term|terms|period|periods|season|seasons|semester|semesters|decade|decades|fy|q[1-4]|h[12])\b/giu;
+const relPeriodModAliases = kvMap(
+  'current=this present=this previous=last prior=last past=last upcoming=next following=next',
+);
+const relPeriodUnitAliases = kvMap(
+  'quarters=quarter years=year months=month weeks=week halves=half sprints=sprint cycles=cycle terms=term periods=period seasons=season semesters=semester decades=decade',
+);
+const relPeriodStemRe =
+  /^(?:this|last|next|earlier|recent|first|second|third|fourth|final)-(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])$/u;
+
+function relativePeriodStemsOf(text: string): ReadonlyArray<string> {
+  const out: Array<string> = [];
+  for (const match of text.matchAll(relPeriodRe)) {
+    const rawMod = (match[1] ?? '').toLowerCase();
+    const rawUnit = (match[2] ?? '').toLowerCase();
+    const mod = relPeriodModAliases[rawMod] ?? rawMod;
+    const unit = relPeriodUnitAliases[rawUnit] ?? rawUnit;
+    out.push(`${mod}-${unit}`);
+  }
+  return out;
+}
+
 /** Whether a normalized stem represents a year or fiscal period qualifier (`2024`, `1h`, `2q`). */
 export const isQualifierStem = (tok: string): boolean =>
-  /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok);
+  /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok) || relPeriodStemRe.test(tok);
 
 /** Whether a normalized subject stem acts as a short country/period/year qualifier (`us`, `uk`, `q1`, `2024`). */
 export const isShortOrPeriodQualifier = (tok: string): boolean =>
@@ -161,7 +184,7 @@ const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
   ...wordSet(
-    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got getting gett mad mak took tak hit hitting hitt stop stopping stopp',
+    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp',
   ),
 ]);
 const nonAdverbLyStems = wordSet(
@@ -175,7 +198,10 @@ const rightTailVerbs = wordSet(
 const isSubjectStem = (tok: string) =>
   !/^\d/u.test(tok) && !unitSubjectExclusions.has(tok) && !isModifierAdverbStem(tok);
 export const clauseSubjectStemsOf = (clauseText: string): ReadonlySet<string> =>
-  new Set(topicStemsOf(clauseText).filter(isSubjectStem));
+  new Set([
+    ...topicStemsOf(clauseText).filter(isSubjectStem),
+    ...relativePeriodStemsOf(clauseText),
+  ]);
 
 function collectTailUnits(
   tail: string,
@@ -284,6 +310,25 @@ function buildMatchStems(
   };
 }
 
+const emptyStems: ReadonlySet<string> = new Set();
+const mergeTail = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> =>
+  b.size === 0 ? a : new Set([...a, ...b]);
+
+const trailingAfterLastQual = (
+  clauseText: string,
+  lastMeta: MatchMeta | undefined,
+): ReadonlySet<string> => {
+  if (!lastMeta?.qualifier) {
+    return emptyStems;
+  }
+  const start = rightTailEnd(
+    clauseText,
+    lastMeta.match.index + lastMeta.match[0].length,
+    clauseText.length,
+  );
+  return extractScopeTailStems(clauseText, start, clauseText.length);
+};
+
 export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccurrence> {
   const matches = [
     ...clauseText.matchAll(
@@ -299,7 +344,7 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
       qualifier: isQualifierNumMatch(match, sign) ? match[0].toLowerCase() : undefined,
     };
   });
-  return meta.map((cur, idx) => {
+  const occs = meta.map((cur, idx) => {
     const digits = `${cur.sign === '-' ? '-' : ''}${(cur.match[1] ?? '').replaceAll(',', '')}`;
     const attached = (cur.match[2] ?? '').toLowerCase();
     const attachedUnit = cur.qualifier ? undefined : unitAliases[attached];
@@ -333,15 +378,20 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
       tailStems,
     };
   });
+  const lastNonQual = occs.findLast((o) => o.qualifier === undefined);
+  const sharedClauseTail = mergeTail(
+    lastNonQual?.tailStems ?? emptyStems,
+    trailingAfterLastQual(clauseText, meta.at(-1)),
+  );
+  if (sharedClauseTail.size === 0) {
+    return occs;
+  }
+  return occs.map((occ) =>
+    occ.qualifier === undefined
+      ? { ...occ, tailStems: mergeTail(occ.tailStems, sharedClauseTail) }
+      : occ,
+  );
 }
-
-export const metricActionVerbRe =
-  /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|shrink(?:s|ing)?|shrank|shrunk|minim(?:ize|ized|es|ing)|eliminat(?:e|ed|es|ing)|slash(?:ed|es|ing)?|halv(?:e|ed|es|ing)|fell|fall(?:s|en|ing)?|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|grow(?:s|n|ing)?|grew|boost(?:ed|s|ing)?|expand(?:ed|s|ing)?|maxim(?:ize|ized|es|ing)|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|optim(?:ize|ized|es|ing)|scal(?:e|ed|es|ing)|handl(?:e|ed|es|ing)|process(?:ed|es|ing)?|ran|run(?:s|ning)?|serv(?:e|ed|es|ing)|reach(?:ed|es|ing)?|deliv(?:er|ered|ering)|maintain(?:ed|s|ing)?|manag(?:e|ed|es|ing)|led|drove|driv(?:e|en|es|ing)|creat(?:e|ed|es|ing)|add(?:ed|s|ing)?|remov(?:e|ed|es|ing)|fix(?:ed|es|ing)?|mov(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?|kept|keep(?:s|ing)?|caus(?:e|ed|es|ing)|prevent(?:ed|s|ing)?|avoid(?:ed|s|ing)?)\b/iu;
 
 export const numberClauseSplitRe =
   /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&|]\s+|\s+\+\s+(?![\d$€£¥])|\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b)/iu;
-
-export const frontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
-
-export const finiteClauseVerbRe =
-  /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;

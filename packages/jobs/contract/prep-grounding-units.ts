@@ -3,7 +3,6 @@ import {
   clauseSubjectStemsOf,
   isQualifierStem,
   isShortOrPeriodQualifier,
-  metricActionVerbRe,
   numberClauseSplitRe,
   stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-lex';
@@ -11,6 +10,7 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   applyEmptyScopePart,
   applyTrailingTail,
+  metricActionVerbRe,
   scopeForNonQualPart,
   unionStems,
 } from '@repo/jobs/contract/prep-grounding-tails';
@@ -210,10 +210,17 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
     scopePending: false,
     sentenceSubjects: new Set(),
     prevHadOccs: false,
+    prevClauseStart: -1,
   };
   const out: Array<NumberOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = applyTrailingTail(parsed, i, state.prevHadOccs, out);
+    const { qualOnly, absorbed } = applyTrailingTail(
+      parsed,
+      i,
+      state.prevHadOccs,
+      state.prevClauseStart,
+      out,
+    );
     const nextNonEmpty = parsed
       .slice(i + 1)
       .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
@@ -226,6 +233,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
       state.activeScope = scopeForNonQualPart(state.activeScope, part.stems);
     }
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
+    const clauseStart = out.length;
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveOccStems({
         occ,
@@ -242,6 +250,9 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
       pushResolvedOcc(state, occ, resolved, qualOnly, absorbed, out);
     }
     state.prevHadOccs = !absorbed;
+    if (!absorbed && !qualOnly) {
+      state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
+    }
     if (!qualOnly) {
       state.carry = new Set();
       state.carryIsPrep = false;

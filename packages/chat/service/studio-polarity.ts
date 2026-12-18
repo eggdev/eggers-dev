@@ -1,7 +1,7 @@
 import {
   finiteClauseVerbRe,
   isFrameClause,
-  isPluralClause,
+  isPluralTargetClause,
   splitClauses,
 } from '@repo/chat/service/studio-polarity-frame';
 import type { FrameClauseChecks } from '@repo/chat/service/studio-polarity-frame';
@@ -220,19 +220,20 @@ export function polarityStemsOf(texts: ReadonlyArray<string>): {
         }
         lastPositiveStems = [];
         lastPositivePlural = false;
-        lastPluralPositiveStems = usePlural || isPluralClause(seg) ? [] : lastPluralPositiveStems;
+        lastPluralPositiveStems =
+          usePlural || isPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
         continue;
       }
       const clausePos = recordClauseTokens(seg, positive, negated);
       const frameOnly = isFrameClause(seg, frameChecksOf(seg));
       if (clausePos.length > 0 && !frameOnly) {
         lastPositiveStems = clausePos;
-        lastPositivePlural = isPluralClause(seg);
+        lastPositivePlural = isPluralTargetClause(seg);
         lastPluralPositiveStems = lastPositivePlural ? clausePos : lastPluralPositiveStems;
       } else if (clauseTopicStemsOf(seg).length > 0 && !frameOnly) {
         lastPositiveStems = [];
         lastPositivePlural = false;
-        lastPluralPositiveStems = isPluralClause(seg) ? [] : lastPluralPositiveStems;
+        lastPluralPositiveStems = isPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
       }
     }
   }
@@ -253,10 +254,10 @@ function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState):
       state.active = !isNegatedInSegment(seg, match.index, match.index + match[0].length);
     }
     state.lastClausePositive = state.active;
-    state.lastClausePlural = state.active && isPluralClause(seg);
+    state.lastClausePlural = state.active && isPluralTargetClause(seg);
     if (state.lastClausePlural) {
       state.lastPluralActive = true;
-    } else if (!state.active && isPluralClause(seg)) {
+    } else if (!state.active && isPluralTargetClause(seg)) {
       state.lastPluralActive = false;
     }
     return;
@@ -278,7 +279,7 @@ function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState):
   if (clauseTopicStemsOf(seg).length > 0 && !isFrameClause(seg, frameChecksOf(seg))) {
     state.lastClausePositive = false;
     state.lastClausePlural = false;
-    if (isPluralClause(seg)) {
+    if (isPluralTargetClause(seg)) {
       state.lastPluralActive = false;
     }
   }
@@ -303,7 +304,7 @@ export function hasActivePositiveMatch(
     if (alsoPositive?.(text)) {
       state.active = true;
       state.lastClausePositive = true;
-      state.lastClausePlural = isPluralClause(text);
+      state.lastClausePlural = isPluralTargetClause(text);
       if (state.lastClausePlural) {
         state.lastPluralActive = true;
       }

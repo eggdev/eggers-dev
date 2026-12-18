@@ -102,8 +102,8 @@ export function extractAvoidTerms(
     }
   }
   for (const match of passage.matchAll(namedWordTrapRe)) {
-    const term = match[1] ?? match[2] ?? '';
-    if (!stopWords.has(term.toLowerCase())) {
+    const term = match.slice(1).find((part) => part !== undefined && part !== '') ?? '';
+    if (term !== '' && !stopWords.has(term.toLowerCase())) {
       keep(term);
     }
   }

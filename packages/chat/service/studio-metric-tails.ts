@@ -23,6 +23,7 @@ export type ChatScopeState = {
   scopePending: boolean;
   sentenceSubjects: ChatStemSet;
   prevHadOccs: boolean;
+  prevClauseStart: number;
 };
 
 const chatFrontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
@@ -130,6 +131,7 @@ export function applyChatTrailingTail(
   parsed: ReadonlyArray<ChatParsedPart>,
   idx: number,
   prevHadOccs: boolean,
+  prevClauseStart: number,
   out: Array<ChatOccurrence>,
 ): { readonly qualOnly: boolean; readonly absorbed: boolean } {
   const part = parsed[idx];
@@ -143,12 +145,19 @@ export function applyChatTrailingTail(
     chatCommaChainFeedsNextMetric(parsed, idx),
     qualOnly,
   );
-  const last = extra.size > 0 ? out.at(-1) : undefined;
-  if (!last) {
+  if (extra.size === 0) {
     return { qualOnly, absorbed: false };
   }
-  out[out.length - 1] = { ...last, tailStems: unionChatStems(last.tailStems, extra) };
-  return { qualOnly, absorbed: true };
+  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
+  let attached = false;
+  for (let k = start; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      out[k] = { ...occ, tailStems: unionChatStems(occ.tailStems, extra) };
+      attached = true;
+    }
+  }
+  return { qualOnly, absorbed: attached };
 }
 
 export function applyChatEmptyScopePart(
@@ -162,6 +171,7 @@ export function applyChatEmptyScopePart(
   if (absorbed) {
     return;
   }
+  state.prevClauseStart = -1;
   state.carry = new Set([...state.carry, ...part.stems]);
   state.carryIsPrep ||=
     chatFrontedPrepClauseRe.test(part.clause) && !chatActionVerbRe.test(part.clause);
