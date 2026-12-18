@@ -333,6 +333,8 @@ test('evaluateTriage reads negated intense pace as sustainable and handles hyphe
       'Not a seed, Series A or public company (as some have reported).',
       'Not a seed, Series A or public company that has gone public.',
       'Not a seed, Series A or public company whose founders have gone public.',
+      'Not a seed, Series A or public company you have heard of.',
+      'Not seed, Series A, public.',
       'Early-stage startup is not what we are.',
     ]) {
       const res = evaluateTriage(

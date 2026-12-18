@@ -100,9 +100,11 @@ function hasTrailingPaceNegation(before: string, after: string): boolean {
 
 const paceInlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
 const paceListNegRe =
-  /(?:not|never|neither)\s+(?:an?|the)\b|\b(?:is|are|was|were)\s+not\b|\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|avoid\w*|skip\w*|refuse\w*)\b/iu;
+  /^\s*(?:not|never|neither|no)\b|(?:not|never|neither)\s+(?:an?|the)\b|\b(?:is|are|was|were)\s+not\b|\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|avoid\w*|skip\w*|refuse\w*)\b/iu;
 const paceFiniteVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
+const paceContactRelRe =
+  /\s+(?:i|we|you|they|he|she)\s+(?:am|is|are|was|were|have|has|had|will|would|can|could|may|might|should|do|does|did|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
 
 function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   const first = parts[start] ?? '';
@@ -118,11 +120,19 @@ function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number 
       return end;
     }
     const inline = headPart.match(paceInlineCoordRe);
-    if (inline && !paceFiniteVerbRe.test(headPart)) {
+    if (inline) {
+      const beforeConj = headPart.slice(0, inline.index ?? 0);
       const afterConj = (inline[1] ?? '').trim();
-      return paceBreakStartRe.test(afterConj) ? end : j;
+      if (paceBreakStartRe.test(afterConj)) {
+        return end;
+      }
+      const coordHead = afterConj.split(paceContactRelRe, 1)[0] ?? afterConj;
+      if (!paceFiniteVerbRe.test(beforeConj) && !paceFiniteVerbRe.test(coordHead)) {
+        return j;
+      }
     }
-    if (hasNeg && !paceFiniteVerbRe.test(headPart)) {
+    const bareHead = headPart.split(paceContactRelRe, 1)[0] ?? headPart;
+    if (hasNeg && !paceFiniteVerbRe.test(bareHead)) {
       end = j;
     }
   }

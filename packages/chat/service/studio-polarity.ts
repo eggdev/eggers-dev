@@ -72,6 +72,9 @@ const cleftNegAttitudeRe = new RegExp(
   'iu',
 );
 
+const contactRelRe =
+  /\s+(?:i|we|you|they|he|she)\s+(?:am|is|are|was|were|have|has|had|will|would|can|could|may|might|should|do|does|did|prefer\w*|want\w*|like\w*|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
+
 function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   const first = parts[start] ?? '';
   const hasNegVerb = negListVerbRe.test(first);
@@ -87,11 +90,19 @@ function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
       return groupEnd;
     }
     const inline = headPart.match(inlineCoordRe);
-    if (inline && !finiteClauseVerbRe.test(headPart)) {
+    if (inline) {
+      const beforeConj = headPart.slice(0, inline.index ?? 0);
       const coordTail = (inline[1] ?? '').trim();
-      return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
+      if (clauseBreakStartRe.test(coordTail)) {
+        return groupEnd;
+      }
+      const coordHead = coordTail.split(contactRelRe, 1)[0] ?? coordTail;
+      if (!finiteClauseVerbRe.test(beforeConj) && !finiteClauseVerbRe.test(coordHead)) {
+        return j;
+      }
     }
-    if (hasNegVerb && !finiteClauseVerbRe.test(headPart)) {
+    const bareHead = headPart.split(contactRelRe, 1)[0] ?? headPart;
+    if (hasNegVerb && !finiteClauseVerbRe.test(bareHead)) {
       groupEnd = j;
     }
   }

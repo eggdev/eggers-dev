@@ -132,7 +132,7 @@ const unitConnectors = new Set([
 ]);
 
 const clauseBoundaryWords = new Set(
-  'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby'.split(
+  'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently'.split(
     ' ',
   ),
 );
@@ -217,7 +217,7 @@ type NumberOccurrence = {
 };
 
 const numberClauseSplitRe =
-  /(?:(?<!\d)[.,]|[.,](?!\d)|[!?;–—()\n])+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|instead\s+of|rather\s+than)\b/iu;
+  /(?:(?<!\d)[.,]|[.,](?!\d)|[!?;–—()\n])+|\s+[&+|-]\s+|\s+\/\s+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than)\b/iu;
 
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),

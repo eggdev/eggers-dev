@@ -16,18 +16,25 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
 
 const sentenceEndRe = /(?<=[.!?]["'”’)\]*_~`]*)\s+/u;
 const sentenceCloseRe = /[.!?]["'”’)\]*_~`]*$/u;
-const mdPrefixRe = /^\s*(?:[*_~`]{1,3}\s*|#{1,6}\s+|>\s+)/u;
+const mdPrefixRe = /^\s*(?:[*_~`]{1,3}\s*|#{1,6}\s+|>\s+|\[[ xX]\]\s+)/u;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
 const leadingMarkerRe =
-  /^\s*(?:[-*•–—]\s+|\(\d{1,4}\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.)](?:\s+|(?=[A-Za-z"'“”‘’`*_~(#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
+  /^\s*(?:[-*•–—]\s+|\(\d{1,4}\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
 const standaloneMarkerRe =
-  /^\s*(?:[-*•–—]|\(\d{1,4}\)|\d{1,4}(?:\.\d{1,4}){0,5}[.)]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
+  /^\s*(?:[-*•–—]|\(\d{1,4}\)|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
+const bareSectionRe = /^\s*\d{1,4}(?:\.\d{1,4}){1,5}\s+/u;
 const bulletStartRe = leadingMarkerRe;
+const isBulletStart = (trimmed: string): boolean =>
+  bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(mdPrefixRe, ''));
 
 function stripFollowUpPrefix(text: string): string {
   let clean = text.trim();
   for (let i = 0; i < 6; i += 1) {
-    const next = clean.replace(mdPrefixRe, '').replace(leadingMarkerRe, '').trim();
+    const next = clean
+      .replace(mdPrefixRe, '')
+      .replace(leadingMarkerRe, '')
+      .replace(bareSectionRe, '')
+      .trim();
     if (next === clean) {
       break;
     }
@@ -191,7 +198,7 @@ function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPie
       }
       continue;
     }
-    if (current.length > 0 && bulletStartRe.test(trimmed)) {
+    if (current.length > 0 && isBulletStart(trimmed)) {
       spans.push(current);
       current = [];
     }
