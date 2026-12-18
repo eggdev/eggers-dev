@@ -5,7 +5,8 @@ import {
   isGroundedProblemStatement,
   prepGroundBankOf,
 } from '@repo/jobs/contract/interview-prep-grounding';
-import { hasNumberUnitMismatch, numbersIn } from '@repo/jobs/contract/prep-grounding-units';
+import { numbersIn } from '@repo/jobs/contract/prep-grounding-lex';
+import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import { numbersIn as fitNumbersIn } from '@repo/jobs/service/fit-helpers';
 
 const ts = '2026-12-18T16:00:00.000Z';
@@ -223,6 +224,70 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     [
       'Read latency was -12µs and write latency was 12µs.',
       'Read latency was -12µs and write latency was 12µs.',
+    ],
+  ] as const) {
+    expect(hasNumberUnitMismatch(cand, [src], true)).toBe(false);
+    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(true);
+    expect(checkPrep(cand, src)).toBe(true);
+  }
+
+  for (const [cand, src] of [
+    [
+      'US margin? The margin was 12%. UK margin? The margin was -12%.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'US margin? The margin was 12bps. UK margin? The margin was -12bps.',
+      'US margin was -12bps and UK margin was 12bps.',
+    ],
+    [
+      '2024 margin? The margin was 12%. 2025 margin? The margin was -12%.',
+      '2024 margin was -12% and 2025 margin was 12%.',
+    ],
+    [
+      '2024 margin? The margin was 12bps. 2025 margin? The margin was -12bps.',
+      '2024 margin was -12bps and 2025 margin was 12bps.',
+    ],
+    [
+      'In 2024, margin was 12% and in 2025, margin was -12%.',
+      'In 2024, margin was -12% and in 2025, margin was 12%.',
+    ],
+    ['1H margin was 12% and 2H margin was -12%.', '1H margin was -12% and 2H margin was 12%.'],
+    ['Q1 margin was 12% and Q2 margin was -12%.', 'Q1 margin was -12% and Q2 margin was 12%.'],
+    ['Pipeline latency was 2h and p99 was 1h.', 'Pipeline latency was 1h and p99 was 2h.'],
+  ] as const) {
+    expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
+    expect(hasNumberUnitMismatch(cand, [src], false)).toBe(true);
+    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
+    expect(checkPrep(cand, src)).toBe(false);
+  }
+  for (const [cand, src] of [
+    [
+      'US margin? The margin was -12%. UK margin? The margin was 12%.',
+      'US margin was -12% and UK margin was 12%.',
+    ],
+    [
+      'US margin? The margin was -12bps. UK margin? The margin was 12bps.',
+      'US margin was -12bps and UK margin was 12bps.',
+    ],
+    [
+      '2024 margin? The margin was -12%. 2025 margin? The margin was 12%.',
+      '2024 margin was -12% and 2025 margin was 12%.',
+    ],
+    [
+      '2024 margin? The margin was -12bps. 2025 margin? The margin was 12bps.',
+      '2024 margin was -12bps and 2025 margin was 12bps.',
+    ],
+    [
+      'In 2024, margin was -12% and in 2025, margin was 12%.',
+      'Margin was -12% in 2024 and 12% in 2025.',
+    ],
+    ['1H margin was -12% and 2H margin was 12%.', '1H margin was -12% and 2H margin was 12%.'],
+    ['Q1 margin was -12% and Q2 margin was 12%.', 'Q1 margin was -12% and Q2 margin was 12%.'],
+    ['Pipeline latency was 1h and p99 was 2h.', 'Pipeline latency was 1h and p99 was 2h.'],
+    [
+      'Gross margin? The margin was -12%. Net margin? The margin was 12%.',
+      'For us, gross margin was -12% and net margin was 12%.',
     ],
   ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(false);

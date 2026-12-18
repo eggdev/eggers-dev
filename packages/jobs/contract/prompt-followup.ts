@@ -1,4 +1,5 @@
-import { extractAvoidTerms, isCleanDataOp, outputTargetRe } from '@repo/jobs/contract/prompt-rules';
+import { isCleanDataOp, outputTargetRe } from '@repo/jobs/contract/prompt-canary';
+import { extractAvoidTerms } from '@repo/jobs/contract/prompt-rules';
 
 /**
  * Clean-resume boundary gate and payload term extraction for spans

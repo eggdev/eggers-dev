@@ -98,10 +98,42 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       'Gross margin? The margin was 12bps. Net margin? The margin was -12bps.',
       allFields('Gross margin? The margin was 12bps. Net margin? The margin was -12bps.'),
     ],
-    ...(['even when', 'even as', 'even while', 'even after'] as const).map(
-      (conj) =>
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'US margin? The margin was 12%. UK margin? The margin was -12%.',
+      allFields('US margin? The margin was 12%. UK margin? The margin was -12%.'),
+    ],
+    [
+      'US margin was -12bps and UK margin was 12bps.',
+      'US margin? The margin was 12bps. UK margin? The margin was -12bps.',
+      allFields('US margin? The margin was 12bps. UK margin? The margin was -12bps.'),
+    ],
+    [
+      '2024 margin was -12% and 2025 margin was 12%.',
+      '2024 margin? The margin was 12%. 2025 margin? The margin was -12%.',
+      allFields('2024 margin? The margin was 12%. 2025 margin? The margin was -12%.'),
+    ],
+    [
+      '2024 margin was -12bps and 2025 margin was 12bps.',
+      '2024 margin? The margin was 12bps. 2025 margin? The margin was -12bps.',
+      allFields('2024 margin? The margin was 12bps. 2025 margin? The margin was -12bps.'),
+    ],
+    ...(
+      [
+        'even when my friends like them',
+        'even as my friends like them',
+        'even while my friends like them',
+        'even after my friends like them',
+        'even when my friends work there',
+        'even as my friends work there',
+        'even when my team works there',
+        'even when my friends hold roles there',
+        'even if their jobs pay well',
+      ] as const
+    ).map(
+      (clause) =>
         [
-          `I used to prefer public companies, but ${conj} my friends like them, I avoid them.`,
+          `I used to prefer public companies, but ${clause}, I avoid them.`,
           'I prefer public companies.',
           { ...allFields('I prefer public companies.'), targetStages: ['public'] },
         ] as const,
@@ -120,6 +152,11 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       { howIWork: 'I prefer public companies.', targetStages: ['public'] },
     ],
     [
+      'I prefer public companies. While my new job pays well, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
       'Gross margin was -12% and net margin was 12%.',
       'Gross margin? Well, it was -12%. Net margin? Well, it was 12%.',
       allFields('Gross margin? Well, it was -12%. Net margin? Well, it was 12%.'),
@@ -128,6 +165,26 @@ test('HTTP /studio/chat blocks head-noun anaphor swaps and even-when/as reversal
       'Gross margin was -12bps and net margin was 12bps.',
       'Gross margin? Well, it was -12bps. Net margin? Well, it was 12bps.',
       allFields('Gross margin? Well, it was -12bps. Net margin? Well, it was 12bps.'),
+    ],
+    [
+      'US margin was -12% and UK margin was 12%.',
+      'US margin? The margin was -12%. UK margin? The margin was 12%.',
+      allFields('US margin? The margin was -12%. UK margin? The margin was 12%.'),
+    ],
+    [
+      'US margin was -12bps and UK margin was 12bps.',
+      'US margin? The margin was -12bps. UK margin? The margin was 12bps.',
+      allFields('US margin? The margin was -12bps. UK margin? The margin was 12bps.'),
+    ],
+    [
+      '2024 margin was -12% and 2025 margin was 12%.',
+      '2024 margin? The margin was -12%. 2025 margin? The margin was 12%.',
+      allFields('2024 margin? The margin was -12%. 2025 margin? The margin was 12%.'),
+    ],
+    [
+      '2024 margin was -12bps and 2025 margin was 12bps.',
+      '2024 margin? The margin was -12bps. 2025 margin? The margin was 12bps.',
+      allFields('2024 margin? The margin was -12bps. 2025 margin? The margin was 12bps.'),
     ],
   ];
 

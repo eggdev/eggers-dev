@@ -1,14 +1,14 @@
 import type { Fact, Project, ProjectTechnology, Role } from '@repo/bank/contract/bank';
 import { matchKeyOf } from '@repo/bank/contract/technologies';
-import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
 import {
-  hasNumberUnitMismatch,
   inflationTerms,
   namesUnconfirmed,
   numbersIn,
   sharedStemStats,
   topicStemsOf,
-} from '@repo/jobs/contract/prep-grounding-units';
+} from '@repo/jobs/contract/prep-grounding-lex';
+import { hasPolarityOrDirectionConflict } from '@repo/jobs/contract/prep-grounding-polarity';
+import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
 import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
 import { claimProblem } from '@repo/jobs/contract/resume-claims';
 

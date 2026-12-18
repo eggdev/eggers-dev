@@ -1,0 +1,300 @@
+import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies';
+
+/**
+ * Pure lexical stemming, inflation detection, short/year qualifier parsing,
+ * and clause-level number/unit extraction helpers for grounding checks.
+ */
+
+const wordSet = (words: string) => new Set(words.split(' '));
+const kvMap = (raw: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(raw.split(' ').map((pair) => pair.replaceAll('_', ' ').split('=')));
+
+export const functionWords = wordSet(
+  'about across actually after all also and are as basically because been before being between both but can could did during each for frankly from had has have honestly how into its okay onto our since some such sure than that the their them then there they through use used using very via was were well what when where which while will with would yes you your',
+);
+
+const twoCharStopWords = wordSet(
+  'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up vs we wk yr',
+);
+
+export const inflationTerms: ReadonlyArray<RegExp> = [
+  ...'founded ceo cto cfo coo executive division department patented architected managed hired mentored supervised directed spearheaded oversaw pioneered invented orchestrated'
+    .split(' ')
+    .map((word) => new RegExp(String.raw`\b${word}\b`, 'iu')),
+  /\b(?:co-?founded|vp|svp|evp|company-?wide|org(?:anization)?-?wide|phd|doctorate|single-?handedly)\b/iu,
+  /\b(?:entire|whole)\s+company\b/iu,
+  /\b(?:built|created)\s+from\s+scratch\b/iu,
+  /\bled\s+(?:a|an|the|our|my|\d+|teams?|orgs?|engineering|company|compan(?:y|ies)|migration|effort|project)\b/iu,
+];
+
+/** Whether `text` names a technology outside confirmed bank technologies and allowed missing list. */
+export const namesUnconfirmed = (
+  text: string,
+  confirmed: ReadonlySet<string>,
+  missing: ReadonlyArray<string>,
+): boolean =>
+  [...findTechnologies([text]), ...checkedNames(missing, [text])].some(
+    (m) => !confirmed.has(m.key),
+  );
+
+const stemRules: ReadonlyArray<readonly [number, string, string]> =
+  '6:ing: 6:ers: 6:er: 5:ed: 5:ies:y 5:es: 4:s:'.split(' ').map((e) => {
+    const [m, s, r = ''] = e.split(':');
+    return [Number(m), s ?? '', r] as const;
+  });
+
+/** Normalizes an English word token into a coarse morphological stem. */
+export function stem(word: string): string {
+  const low = word.toLowerCase();
+  const hit = stemRules.find(([min, suf]) => low.length >= min && low.endsWith(suf));
+  const base = hit ? `${low.slice(0, -hit[1].length)}${hit[2]}` : low;
+  return base.length >= 5 && base.endsWith('e') ? base.slice(0, -1) : base;
+}
+
+/** Whether a 2-letter raw token is a short qualifier like `US` or `UK` rather than a function word or unit. */
+export const isShortQualifierToken = (raw: string, low: string): boolean =>
+  raw.length === 2 &&
+  /^[\p{L}]{2}$/u.test(raw) &&
+  !twoCharStopWords.has(low) &&
+  (low !== 'us' || /^[\p{Lu}]{2}$/u.test(raw));
+
+/** Whether a normalized stem represents a year or fiscal period qualifier (`2024`, `1h`, `2q`). */
+export const isQualifierStem = (tok: string): boolean =>
+  /^(?:19|20)\d{2}$/u.test(tok) || /^(?:[1-4]q|[12]h)$/u.test(tok);
+
+/** Whether a numeric match (`year` or uppercase `1H`/`2H`/`1Q`–`4Q`) acts as a qualifier rather than a metric. */
+export const isQualifierNumMatch = (match: RegExpExecArray, sign: string): boolean =>
+  sign === '' &&
+  (((match[2] ?? '') === '' && /^(?:19|20)\d{2}$/u.test(match[1] ?? '')) ||
+    /^(?:[1-4]Q|[12]H)$/u.test(match[0]));
+
+/** Normalized topic stems of `text`, preserving digits and short country/period qualifiers (`US`, `UK`). */
+export function topicStemsOf(text: string): ReadonlyArray<string> {
+  const stems: Array<string> = [];
+  for (const [raw] of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const low = raw.toLowerCase();
+    if (/\d/u.test(raw) || isShortQualifierToken(raw, low)) {
+      stems.push(low);
+    } else if (low.length >= 3 && !functionWords.has(low)) {
+      stems.push(stem(low));
+    }
+  }
+  return [...new Set(stems)];
+}
+
+/** Counts shared and total topic stems between `candidate` and `sources`. */
+export function sharedStemStats(candidate: string, sources: ReadonlyArray<string>) {
+  const candidateStems = topicStemsOf(candidate);
+  const sourceSet = new Set(sources.flatMap(topicStemsOf));
+  const shared = candidateStems.filter((token) => sourceSet.has(token)).length;
+  return { shared, total: candidateStems.length, sourceCount: sourceSet.size };
+}
+
+const metricRelRe =
+  /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
+const canonicalRels = kvMap(
+  'down_to=to below=under less_than=under above=over more_than=over up_to=at-most at_most=at-most at_least=at-least',
+);
+const canonicalRel = (raw: string): string => {
+  const norm = raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
+  return canonicalRels[norm] ?? norm;
+};
+const unitAliases = kvMap(
+  '%=% percent=% pct=% percentage=% ms=ms millisecond=ms milliseconds=ms s=sec sec=sec secs=sec second=sec seconds=sec min=min mins=min minute=min minutes=min h=hr hr=hr hrs=hr hour=hr hours=hr d=day day=day days=day wk=week wks=week week=week weeks=week mo=month mos=month month=month months=month yr=year yrs=year year=year years=year k=k thousand=k m=m mm=m million=m b=b bn=b billion=b x=x bp=bps bps=bps',
+);
+const unitScaleAliases = new Set(['k', 'm', 'b']);
+const unitConnectors = wordSet(
+  'the a an of more less plus or and approx approximately about around',
+);
+const clauseBoundaryWords = wordSet(
+  'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
+);
+const unarySignRe =
+  /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
+const rangeLeftRe =
+  /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
+const isRangeSep = (raw: string, head: string, seg: string) =>
+  (raw === '-' || raw === '+') &&
+  /\s/u.test(seg.slice(seg.indexOf(raw) + 1)) &&
+  rangeLeftRe.test(head);
+const signOf = (text: string, at: number): readonly ['' | '-' | '+', string] => {
+  const before = text.slice(0, at);
+  const hit = unarySignRe.exec(before);
+  const raw = hit ? (hit[1] ?? hit[2] ?? hit[3] ?? '') : '';
+  const head = hit ? before.slice(0, hit.index).trimEnd() : '';
+  if (!hit || isRangeSep(raw, head, hit[0])) {
+    return ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()];
+  }
+  return [raw === '+' ? '+' : '-', head];
+};
+export const stripListBullets = (text: string): string =>
+  text.replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '');
+
+/** Every numeric token in `text`, stripped of thousands separators and preserving unary minus. */
+export const numbersIn = (text: string): ReadonlyArray<string> => {
+  const clean = stripListBullets(text);
+  return [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map(
+    (m) => `${signOf(clean, m.index)[0] === '-' ? '-' : ''}${m[0].replaceAll(',', '')}`,
+  );
+};
+
+export type NumberOccurrence = {
+  readonly digits: string;
+  readonly plus: boolean;
+  readonly rel: string;
+  readonly qualifier?: string;
+  readonly aliasPairs: ReadonlyArray<string>;
+  readonly nounPairs: ReadonlyArray<string>;
+  readonly subjectStems: ReadonlySet<string>;
+};
+
+const unitSubjectExclusions = new Set([
+  ...Object.keys(unitAliases).map((k) => stem(k)),
+  ...Object.keys(unitAliases),
+  ...wordSet(
+    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got getting gett mad mak took tak hit hitting hitt stop stopping stopp',
+  ),
+]);
+const nonAdverbLyStems = wordSet(
+  'anomaly assembly daily family hourly monopoly monthly quarterly rally reply supply weekly yearly',
+);
+const isModifierAdverbStem = (tok: string) =>
+  tok.length >= 5 && tok.endsWith('ly') && !nonAdverbLyStems.has(tok);
+const rightTailVerbs = wordSet(
+  'cutting reducing lowering dropping decreasing shrinking minimizing eliminating slashing halving increasing raising growing boosting expanding maximizing doubling tripling achieving saving improving optimizing delivering maintaining causing preventing avoiding removing fixing',
+);
+const isSubjectStem = (tok: string) =>
+  !/^\d/u.test(tok) && !unitSubjectExclusions.has(tok) && !isModifierAdverbStem(tok);
+export const clauseSubjectStemsOf = (clauseText: string): ReadonlySet<string> =>
+  new Set(topicStemsOf(clauseText).filter(isSubjectStem));
+
+function collectTailUnits(
+  tail: string,
+  digits: string,
+  aliasPairs: Array<string>,
+  nounPairs: Array<string>,
+) {
+  const clause = tail.split(/[.!?,;:()[\]{}\n]|\d/u, 1)[0] ?? '';
+  for (const wordMatch of clause.matchAll(/[\p{L}]{2,}/gu)) {
+    const lower = wordMatch[0].toLowerCase();
+    if (clauseBoundaryWords.has(lower)) {
+      break;
+    }
+    if (unitConnectors.has(lower) || lower.endsWith('ly')) {
+      continue;
+    }
+    const alias = unitAliases[lower];
+    if (alias) {
+      aliasPairs.push(`${digits}|${alias}`);
+      if (!unitScaleAliases.has(alias)) {
+        break;
+      }
+      continue;
+    }
+    nounPairs.push(`${digits}|${stem(lower)}`);
+    if (nounPairs.length >= 2) {
+      break;
+    }
+  }
+}
+
+function rightTailEnd(clauseText: string, afterNumIdx: number, nextMatchIdx: number): number {
+  const span = clauseText.slice(afterNumIdx, nextMatchIdx);
+  for (const wordMatch of span.matchAll(/[a-zA-Z]{2,}/gu)) {
+    const lower = wordMatch[0].toLowerCase();
+    if (clauseBoundaryWords.has(lower) || rightTailVerbs.has(lower)) {
+      return afterNumIdx + wordMatch.index;
+    }
+  }
+  return nextMatchIdx;
+}
+
+const isDateJoiner = (between: string): boolean => /^\s*[-/]\s*$/u.test(between);
+
+type MatchMeta = {
+  readonly match: RegExpExecArray;
+  readonly sign: '' | '-' | '+';
+  readonly head: string;
+  readonly qualifier: string | undefined;
+};
+
+function buildMatchStems(
+  clauseText: string,
+  meta: ReadonlyArray<MatchMeta>,
+  idx: number,
+): Set<string> {
+  const cur = meta[idx];
+  if (!cur) {
+    return new Set();
+  }
+  const prev = meta[idx - 1];
+  const next = meta[idx + 1];
+  const winStart = prev ? prev.match.index + prev.match[0].length : 0;
+  const after = cur.match.index + cur.match[0].length;
+  const winEnd = rightTailEnd(clauseText, after, next ? next.match.index : clauseText.length);
+  const stems = new Set(clauseSubjectStemsOf(clauseText.slice(winStart, winEnd)));
+  if (cur.qualifier !== undefined) {
+    stems.delete(cur.qualifier);
+    return stems;
+  }
+  if (
+    prev?.qualifier !== undefined &&
+    !isDateJoiner(clauseText.slice(prev.match.index + prev.match[0].length, cur.match.index))
+  ) {
+    stems.add(prev.qualifier);
+  }
+  if (next?.qualifier !== undefined && !isDateJoiner(clauseText.slice(after, next.match.index))) {
+    stems.add(next.qualifier);
+  }
+  return stems;
+}
+
+export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccurrence> {
+  const matches = [
+    ...clauseText.matchAll(
+      /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
+    ),
+  ];
+  const meta: Array<MatchMeta> = matches.map((match) => {
+    const [sign, head] = signOf(clauseText, match.index);
+    return {
+      match,
+      sign,
+      head,
+      qualifier: isQualifierNumMatch(match, sign) ? match[0].toLowerCase() : undefined,
+    };
+  });
+  return meta.map((cur, idx) => {
+    const digits = `${cur.sign === '-' ? '-' : ''}${(cur.match[1] ?? '').replaceAll(',', '')}`;
+    const attached = (cur.match[2] ?? '').toLowerCase();
+    const attachedUnit = cur.qualifier ? undefined : unitAliases[attached];
+    const subjectStems = buildMatchStems(clauseText, meta, idx);
+    const aliasPairs: Array<string> = [];
+    const nounPairs: Array<string> = [];
+    if (attachedUnit) {
+      aliasPairs.push(`${digits}|${attachedUnit}`);
+    } else if (attached !== '' && cur.qualifier === undefined) {
+      aliasPairs.push(`${digits}|${stem(attached)}`);
+    }
+    if (
+      cur.qualifier === undefined &&
+      (attached === '' || (attachedUnit !== undefined && unitScaleAliases.has(attachedUnit)))
+    ) {
+      collectTailUnits(
+        clauseText.slice(cur.match.index + cur.match[0].length),
+        digits,
+        aliasPairs,
+        nounPairs,
+      );
+    }
+    return {
+      digits,
+      plus: cur.sign === '+',
+      rel: canonicalRel(cur.head.match(metricRelRe)?.[1] ?? ''),
+      ...(cur.qualifier ? { qualifier: cur.qualifier } : {}),
+      aliasPairs,
+      nounPairs,
+      subjectStems,
+    };
+  });
+}

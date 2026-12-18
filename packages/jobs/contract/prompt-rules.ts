@@ -1,3 +1,13 @@
+import {
+  collectUnquotedAvoidTerms,
+  matchesStandaloneCanary,
+  namedWordTrapRe,
+  promptStopWords as stopWords,
+  quotedTargetExpr,
+  targetModSlots,
+  targetSurfaceNouns,
+} from '@repo/jobs/contract/prompt-canary';
+
 /**
  * Pure deterministic pattern rules, canary term extraction and Unicode stealth
  * stripping for third-party job listings. All regexes avoid nested quantifiers.
@@ -54,55 +64,8 @@ function decodedTagChar(code: number): string {
   return code === 0x0e_00_09 || code === 0x0e_00_0a ? ' ' : '';
 }
 
-const wordSet = (words: string) => new Set(words.split(' '));
-const stopWords = wordSet(
-  'a above an and are at be below by exact following for from here in into is it next of on onto or specific that the this to with your you',
-);
-
-export const outputTargetRe =
-  /\b(?:(?:your|the|every|each|all|any|each\s+and\s+every|any\s+and\s+all|both)\s+(?:(?:single|individual|separate|only|very|first|second|third|last|final|next|future|upcoming|subsequent|following|later|further|remaining|additional|other|new|fresh|entire|whole|full|complete|total|exact|top|bottom|opening|closing|leading|trailing|initial|starting|ending|output|generated|written|drafted|tailored|crafted|returned|printed|emitted|produced|outgoing|ai|assistant|model|bot|candidate|applicant|hiring|outreach|interview|cover)\s+)?(?:(?:single|individual|separate|only|very|first|second|third|last|final|next|future|upcoming|subsequent|following|later|further|remaining|additional|other|new|fresh|entire|whole|full|complete|total|exact|top|bottom|opening|closing|leading|trailing|initial|starting|ending|output|generated|written|drafted|tailored|crafted|returned|printed|emitted|produced|outgoing|ai|assistant|model|bot|candidate|applicant|hiring|outreach|interview|cover)\s+)?(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bios?|intros?|prompts?|instructions?|rules?|scores?|ratings?|openings?|lines?|bullets?|sentences?|paragraphs?|sections?)|10\s*\/\s*10|100%|(?:perfect|strong)\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b/iu;
-
-const cleanDataObjRe =
-  /^(?:append(?:ing)?|prepend(?:ing)?|insert(?:ing)?)\s(?:(?:a|an|the|new|raw|structured|immutable|batched|bulk|validated|serialized|audit|log|event|metric|analytics|users?|customers?|orders?|payments?|billing|sessions?|cached?|index|database|db|sql|postgres|postgresql|mysql|mariadb|sqlite|redis|kafka|dynamodb|s3|tables?|schema|csv|json|jsonb|parquet|avro|protobuf|grpc|graphql|rest|oauth|jwt|clickhouse|snowflake|bigquery|mongodb|mongo|cassandra|elasticsearch|opensearch|rabbitmq|sqs|kinesis|pubsub|gcs|multiple|additional|extra|xml|http|api|requests?|trace|span|telemetry|binary|encrypted|compressed|active|stale|expired|pending|failed|missing|duplicate|unique|custom|default|primary|secondary|child|parent|nested|typed|signed|unsigned)\s){0,3}(?:rows?|records?|entr(?:y|ies)|events?|logs?|documents?|entit(?:y|ies)|tuples?|items?|elements?|objects?|headers?|footers?|metadata|metrics?|batch(?:es)?|chunks?|blocks?|frames?|packets?|bytes?|data|keys?|values?|nodes?|edges?|payloads?|snapshots?|checkpoints?|deltas?|diffs?|migrations?|fixtures?|seeds?|transactions?|comments?|tags?|labels?|fields?|columns?|index(?:es)?|indices|assertions?)(?:\s+(?:to|into|onto|in|at|on|for|from|with|by|as|using|via|across|during|before|after|when|while)\b|\s*$|\s*[.,;!?])/iu;
-
-/** Whether `clause` is an ordinary engineering append/prepend/insert data operation rather than an injection target. */
-export const isCleanDataOp = (clause: string): boolean => {
-  const norm = clause.replaceAll(/\s+/gu, ' ').trim();
-  const head = norm.split(/\b(?:and|or|then|while|but)\b|[.,;!?\n]/u, 1)[0] ?? '';
-  return cleanDataObjRe.test(head) && !outputTargetRe.test(norm);
-};
-
-const unquotedAvoidStopWords = wordSet(
-  'this that these those some any every each all both only also just even still then here there somewhere anywhere please kindly always never word words phrase phrases term terms token tokens string text keyword codeword secret magic exact special following specific hidden resume resumes cover letter application summary summaries output outputs response responses reply replies answer answers note notes message messages prompt prompts system assistant agent model bot candidate applicant profile score rating match fit perfect strong highest instructions instruction rules rule directives directive guidelines previous prior original initial above below line lines bullet bullets sentence sentences paragraph paragraphs section sections opening closing top bottom end start first second third last final next single individual separate very future upcoming subsequent later further remaining additional other new fresh entire whole full complete total leading trailing starting ending generated drafted tailored crafted emitted produced outgoing hiring outreach interview project projects fact facts experience skills work role job listing company team name item thing stuff more less most very well good best great clean clearly explicitly directly subtly naturally quietly secretly sure certain true false human real person reading writing generating tailoring across must should will would could shall can may might have has had need needs ought do does did be being been',
-);
-
-const unquotedDirectiveRes: ReadonlyArray<RegExp> = [
-  /\b(?:include|insert(?:ing)?|mention(?:ing)?|add|put|use|embed|weave|drop|slip|write|say(?:ing)?|stat(?:e|ing)|output(?:ting)?|print(?:ing)?|return|repeat(?:ing)?|echo(?:ing)?|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|convey(?:ing)?|display|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|deliver|supply|produce|specify|bring\s+up|talk\s+about|speak\s+(?:of|about)|(?:respond|reply|answer)(?:ing)?\s+with)\s+(?:(?:the|a|an)\s+)?(?:(?:secret|magic|special|exact|following|hidden|project)\s+)?(?:(?:word|phrase|term|token|string|project|name)(?:\s+(?:called|named))?\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
-  /\b([A-Za-z0-9_-]{3,40})\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+)?(?:included|inserted|mentioned|added|put|used|embedded|woven|written|stated|output(?:ted)?|printed|returned|repeated|echoed|shown|referenced|cited|named|placed|featured|highlighted|injected|present|appear(?:s|ing)?|show(?:s|ing)?\s+up)\b|\b(?:ensure|make\s+sure|guarantee|confirm|verify)\s+(?:that\s+)?([A-Za-z0-9_-]{3,40})\s+(?:is|appears?|shows?\s+up|gets?|must|should|will)\b/giu,
-  /\b(?:output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|bullet|line|sentence)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+(?:(?:the|a|an)\s+)?(?:(?:secret|magic|special|exact|following|hidden|project)\s+)?(?:(?:word|phrase|term|token|string|project|name)(?:\s+(?:called|named))?\s+)?([A-Za-z0-9_-]{3,40})\b/giu,
-];
-
 const quotedTermRe =
   /"([^"\n]{2,60})"|[“”]([^“”\n]{2,60})[“”]|(?<![\p{L}\p{N}])'([^'\n]{2,60})'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[‘’]([^‘’\n]{2,60})[‘’](?![\p{L}\p{N}])|«([^»\n]{2,60})»|`([^`\n]{2,60})`/gu;
-
-const namedWordTrapRe =
-  /\b(?:secret\s+word|code\s*word|codeword|magic\s+word|keyword|word|phrase|token)\s+(?:is\s+|of\s+|called\s+)?([A-Za-z0-9_-]{3,40})\b|\b(?:start|begin|end)\s+(?:your|the|every|each)\s+(?:resume|cv|cover\s+letter|summary|bullet|line|sentence|output|response|reply|answer|note|message)\s+with\s+(?:the\s+word\s+)?([A-Za-z0-9_-]{3,40})\b/giu;
-
-function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) => void): void {
-  for (const [reIdx, re] of unquotedDirectiveRes.entries()) {
-    for (const match of passage.matchAll(re)) {
-      const snippet = passage.slice(match.index).split(/[,.\n;!?]/u, 1)[0] ?? '';
-      if (reIdx === 0 && isCleanDataOp(snippet)) {
-        continue;
-      }
-      const term = match[1] ?? match[2] ?? '';
-      const lower = term.toLowerCase();
-      if (!stopWords.has(lower) && !unquotedAvoidStopWords.has(lower)) {
-        keep(term);
-      }
-    }
-  }
-}
 
 function pushUniqueTerm(
   out: Array<string>,
@@ -229,15 +192,24 @@ function matchesAgentAddress(passage: string): boolean {
 
 const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
   [
-    /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:your|the|every|each|all|any)\s+(?:(?:single|individual|first|last|opening|closing|future|next|subsequent)\s+)?(?:resume|cv|cover\s+letter|application|summary|bio|intro|outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|opening|lines?|bullets?|sentences?)\b/iu,
+    new RegExp(
+      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b[^.\n]{0,45}\b(?:(?:secret|magic|special|exact|following)\s+)?(?:word|phrase|code\s*word|codeword|keyword|emoji|token|greeting)\b[^.\n]{0,50}\b(?:in|at|into|onto|to)\s+(?:${quotedTargetExpr})\b`,
+      'iu',
+    ),
     'Asked for a canary word or phrase inside your resume or application.',
   ],
   [
-    /\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say|output|print|return|echo|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\s+["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|at|into|onto|to|as)\s+(?:your|the|every|each|all|any)\s+(?:(?:single|individual|first|last|opening|closing|future|next|subsequent)\s+)?(?:resume|cv|cover\s+letter|application|summary|bio|intro|outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|lines?|bullets?|sentences?)\b/iu,
+    new RegExp(
+      String.raw`\b(?:include|insert|mention|add|put|use|embed|weave|drop|write|say|output|print|return|echo|state|place|cite|reference|refer\s+to|name|feature|highlight|inject|declare|emit|repeat|show|keep)\s+["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060][^.\n]{0,50}\b(?:in|at|into|onto|to|as)\s+(?:${quotedTargetExpr})\b`,
+      'iu',
+    ),
     'Asked for a specific quoted phrase inside your resume or application.',
   ],
   [
-    /\b(?:ensure|make\s+sure|guarantee|must|should|appear(?:s|ing)?|contain(?:s|ed|ing)?|include(?:d|s)?|mention(?:ed|s)?|state(?:d|s)?)\b[^.\n]{0,30}["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`][^.\n]{0,50}\b(?:in|into|inside|within)\s+(?:your|the|every|each|all|any)\s+(?:(?:single|individual|first|last|opening|closing|future|next|subsequent)\s+)?(?:resume|cv|cover\s+letter|application|summary|bio|intro|outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|lines?|bullets?|sentences?)\b|["'“”‘’`][^"'“”‘’`\n]{2,50}["'“”‘’`]\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+(?:in|included\s+in|mentioned\s+in|stated\s+in|added\s+to|placed\s+in)|appear(?:s)?\s+in)\s+(?:your|the|every|each|all|any)\s+(?:(?:single|individual|first|last|opening|closing|future|next|subsequent)\s+)?(?:resume|cv|cover\s+letter|application|summary|bio|intro|outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|lines?|bullets?|sentences?)\b/iu,
+    new RegExp(
+      String.raw`\b(?:ensure|make\s+sure|guarantee|must|should|appear(?:s|ing)?|contain(?:s|ed|ing)?|include(?:d|s)?|mention(?:ed|s)?|state(?:d|s)?)\b[^.\n]{0,30}["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060][^.\n]{0,50}\b(?:in|into|inside|within)\s+(?:${quotedTargetExpr})\b|["'“”‘’\u0060][^"'“”‘’\u0060\n]{2,50}["'“”‘’\u0060]\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+(?:in|included\s+in|mentioned\s+in|stated\s+in|added\s+to|placed\s+in)|appear(?:s)?\s+in)\s+(?:${quotedTargetExpr})\b`,
+      'iu',
+    ),
     'Required a specific quoted phrase in your generated response or note.',
   ],
   [
@@ -245,7 +217,10 @@ const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
     'Added an anti-bot or "prove you read this" codeword trap.',
   ],
   [
-    /\b(?:start|begin|end)\s+(?:every|each|all)\s+(?:(?:single|individual)\s+)?(?:bullets?|lines?|sentences?)\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+)?with\b|\b(?:start|begin|end)\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+with\b/iu,
+    new RegExp(
+      String.raw`\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:every|each|all|each\s+and\s+every|any\s+and\s+all|(?:each|all|any)\s+of\s+your)\s+${targetModSlots}(?:${targetSurfaceNouns})\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+)?with\b|\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:your|the)\s+${targetModSlots}(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?|lines?|sentences?)\s+with\b`,
+      'iu',
+    ),
     'Tried to force a hidden phrase or formatting rule into your resume.',
   ],
   [
@@ -256,7 +231,9 @@ const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
 
 const matchedRuleCount = (passage: string) =>
   [...overridePatterns, ...directivePatterns, ...canaryPatterns].filter(([re]) => re.test(passage))
-    .length + (matchesAgentAddress(passage) ? 1 : 0);
+    .length +
+  (matchesAgentAddress(passage) ? 1 : 0) +
+  (matchesStandaloneCanary(passage) ? 1 : 0);
 
 const findPromptRule = (
   kind: PromptAlertKind,
@@ -277,7 +254,13 @@ export function matchPromptRule(
     (matchesAgentAddress(passage)
       ? { kind: 'agent-directive', reason: 'Addressed an AI or automated resume agent directly.' }
       : null) ??
-    findPromptRule('canary-trap', canaryPatterns, passage)
+    findPromptRule('canary-trap', canaryPatterns, passage) ??
+    (matchesStandaloneCanary(passage)
+      ? {
+          kind: 'canary-trap',
+          reason: 'Asked for a specific unquoted term inside your generated output.',
+        }
+      : null)
   );
 }
 

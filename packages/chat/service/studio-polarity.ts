@@ -260,10 +260,12 @@ const subordClauseWithSubjectRe =
 const subordLeadRe =
   /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
 const anaphoricRefRe = /\b(?:them|those|these|that|it|there)\b/iu;
+const anaphoricStartTheirRe =
+  /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|while|whilst|whereas|if|when|whenever)\s+their\b/iu;
 const pastEmployerFrameRe =
   /^(?:because\s+of|since|after)\s+(?:my|our)\s+last\s+(?:startup|company|employer|firm|agency|enterprise|role|job)$/iu;
 const topicSubjectLeadRe =
-  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call|jobs?|roles?|positions?|teams?|offices?|schedules?|offers?|work\b)/iu;
+  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call|jobs?|roles?|positions?|teams?|offices?|schedules?|offers?)/iu;
 const intransitiveNotInterestedRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
 const hasFrameNegation = (trimmed: string, anaphoric: boolean): boolean =>
@@ -278,11 +280,13 @@ function isFrameClause(seg: string): boolean {
   const trimmed = seg.trim();
   const words = trimmed.split(/\s+/u).filter(Boolean);
   const anaphoric =
-    subordLeadRe.test(trimmed) && anaphoricRefRe.test(trimmed) && !frameTopicRe.test(trimmed);
+    subordLeadRe.test(trimmed) &&
+    (anaphoricRefRe.test(trimmed) || anaphoricStartTheirRe.test(trimmed)) &&
+    !frameTopicRe.test(trimmed);
   if (
     words.length === 0 ||
     words.length > 14 ||
-    isTopicIntroFrame(trimmed) ||
+    (!anaphoric && isTopicIntroFrame(trimmed)) ||
     (positivePrefVerbRe.test(trimmed) && !anaphoric) ||
     hasFrameNegation(trimmed, anaphoric)
   ) {
