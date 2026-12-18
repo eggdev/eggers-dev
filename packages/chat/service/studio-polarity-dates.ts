@@ -15,8 +15,11 @@ const chatTimeAtomExpr = `(?:\\d{1,6}(?:\\s+${chatClockSuffixExpr})?|${chatNamed
 const chatPreTimeModExpr =
   '(?:(?:around|about|roughly|approx(?:imately)?|nearly|almost|just\\s+(?:before|after)|exact(?:ly)?|precisely|sharp)\\s+)?';
 const chatClockTailExpr =
-  '(?:sharp|exact(?:ly)?|precisely|promptly|punctually|flat|on\\s+the\\s+dot|on\\s+the\\s+nose|local(?:\\s+time)?|approx(?:imately)?|roughly|or\\s+so|ish)';
-const chatTimeZoneTailExpr = `(?:\\s+${chatClockTailExpr})?(?:\\s+${chatTzExpr})?(?:\\s+${chatClockTailExpr}){0,2}`;
+  '(?:sharp|exact(?:ly)?|precisely|promptly|punctually|flat|on\\s+the\\s+(?:dot|nose|button)|local(?:\\s+time)?|approx(?:imately)?|roughly|or\\s+(?:so|thereabouts)|give\\s+or\\s+take|at\\s+the\\s+(?:latest|earliest)|to\\s+date|so\\s+far|ish)';
+const chatWeekdayExpr =
+  '(?:mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thurs?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
+const chatDayTailExpr = `(?:today|tonight|yesterday|tomorrow|on\\s+${chatWeekdayExpr}|(?:this|that|last|next)(?:\\s+past)?\\s+(?:morning|afternoon|evening|night|day|week|month|year|${chatWeekdayExpr}))`;
+const chatTimeZoneTailExpr = `(?:\\s+${chatClockTailExpr})?(?:\\s+${chatTzExpr})?(?:\\s+${chatClockTailExpr}){0,2}(?:\\s+${chatDayTailExpr})?`;
 const chatClockMarkerRe = new RegExp(
   `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|bst|ist|jst|kst|aest|aedt|acst|awst|nzst|nzdt|sgt|hkt|ast|adt|akst|akdt|hst|wat|cat|eat|wet|west|eet|eest|et|ct|mt|pt)\\b)|\\b${chatNamedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
@@ -33,16 +36,25 @@ const chatClockOnlyContRe = new RegExp(
   `^(?:(?:at|by)\\s+)?${chatPreTimeModExpr}${chatTimeAtomExpr}${chatTimeZoneTailExpr}$`,
   'iu',
 );
+const chatTzDotRe =
+  /\b(?:u\.t\.c|g\.m\.t|e\.s\.t|e\.d\.t|c\.s\.t|c\.d\.t|m\.s\.t|m\.d\.t|p\.s\.t|p\.d\.t|c\.e\.t|b\.s\.t|i\.s\.t|j\.s\.t|e\.t|c\.t|m\.t|p\.t)\.(?=\s|$|[,)\]])/giu;
+const chatParenClockQualRe = new RegExp(
+  `\\(\\s*(${chatClockTailExpr}|${chatTzExpr})\\s*\\)`,
+  'giu',
+);
 const chatAbbrDotRe =
   /\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun|approx)\.(?=\s|$|[,)\]])/giu;
 const chatClockTimeRe =
   /(?<![0-9:])(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[+-]\d{2}:?\d{2}|z)?(?![0-9:])/giu;
 const chatTzColonRe = /\b(utc|gmt)([+-]\d{1,2}):(\d{2})\b/giu;
 const chatAmPmRe = /(\d|o['’]clock)\s*(?:[ap]\.m\.(?=\s|$|[,)\]])|[ap]m\b)/giu;
+const stripChatTzDots = (s: string): string =>
+  s.replaceAll(chatTzDotRe, (m) => m.replaceAll('.', ''));
 
-/** Strips dots from abbreviated months/weekdays, colons from clock times, and digit-bound AM/PM. */
+/** Strips dots from abbreviated months/weekdays/zones, colons from clock times, and digit-bound AM/PM. */
 export const stripChatDateTimePunct = (s: string): string =>
-  s
+  stripChatTzDots(s)
+    .replaceAll(chatParenClockQualRe, '$1')
     .replaceAll(chatAbbrDotRe, '$1')
     .replaceAll(chatTzColonRe, '$1$2$3')
     .replaceAll(chatClockTimeRe, '$1$2')
@@ -60,6 +72,6 @@ export const isChatDateTimeCont = (seg: string, hasMetricUnit: boolean): boolean
   const clean = stripChatDateTimePunct(seg);
   return (
     chatYearDateContRe.test(clean) ||
-    (chatClockMarkerRe.test(seg) && chatClockOnlyContRe.test(clean))
+    (chatClockMarkerRe.test(stripChatTzDots(seg)) && chatClockOnlyContRe.test(clean))
   );
 };

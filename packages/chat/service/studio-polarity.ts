@@ -49,7 +49,7 @@ export function stemChatWord(word: string): string {
 const chatAnaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
 const chatOptGap2 = "(?:[a-z'’-]+\\s+){0,2}";
 const chatPhrasalGapWord =
-  "(?!(?:out|off|down|aside|over|up|away|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|reject(?:s|ed|ing)?|refus(?:e|es|ed|ing)|rul(?:e|es|ed|ing)|filter(?:s|ed|ing)?|screen(?:s|ed|ing)?|weed(?:s|ed|ing)?|count(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing)|pass(?:es|ed|ing)?|turn(?:s|ed|ing)?|cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|strik(?:e|es|ing)|struck|scratch(?:es|ed|ing)?|cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?|leav(?:e|es|ing)|left|steer(?:s|ed|ing)?|opt(?:s|ed|ing)?)(?=\\s))[\\p{L}\\p{N}/&+#'’-]+";
+  "(?!(?:out|off|down|aside|over|up|away|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|but|however|yet|while|though|although)(?=\\s))[\\p{L}\\p{N}/&+#'’\\u2010\\u2011-]+";
 const chatOptGap8 = `(?:${chatPhrasalGapWord}\\s+){0,8}?`;
 const chatDirectRejectExpr =
   'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';

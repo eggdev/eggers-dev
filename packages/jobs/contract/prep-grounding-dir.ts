@@ -6,15 +6,15 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
  */
 
 const metricClauseSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|[>≫](?!\s*(?:=|[-+−~≈$€£¥]?\s*\d))|(?:[.!?;,\n–—|]|(?![°©®™¦\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u2900-\u297F])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[>≫~](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?<!\s)\s+\*+\s+(?!\d|[-+−~≈$€£¥]\s*\d)|(?:[.!?;,\n–—|]|(?![°©®™¦\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u2900-\u297F])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
-  /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
+  /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
-  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
+  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth(?!-stage\b)|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
 const dirCoordDelimRe =
-  /^(?:,|&|\+|and|or|plus|as\s+well\s+as|along\s+with|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|alongside|besides|also|additionally|furthermore|moreover)$/iu;
+  /^(?:,|&|\+|and|or|plus|as\s+well\s+as|along\s+with|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|alongside|besides|also|additionally|furthermore|moreover|simultaneously|concurrently|then)$/iu;
 const dirCoordBreakRe =
-  /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+|monitor(?:s|ed|ing)?(?!\s+(?:latency|times?|rates?|size|counts?|costs?|overhead|errors?|failures?|throughput|duration)\b)|keep(?:s|ing)?|kept|maintain(?:s|ed|ing)?|ensur(?:e|es|ed|ing)|preserv(?:e|es|ed|ing)|protect(?:s|ed|ing)?|verif(?:y|ies|ied|ying)|validat(?:e|es|ed|ing)|automat(?:e|es|ed|ing)|orchestrat(?:e|es|ed|ing)|manag(?:e|es|ed|ing)|deliver(?:s|ed|ing)?|enabl(?:e|es|ed|ing)|migrat(?:e|es|ed|ing)|achiev(?:e|es|ed|ing)|improv(?:e|es|ed|ing)|optimi[sz](?:e|es|ed|ing)|prevent(?:s|ed|ing)?|avoid(?:s|ed|ing)?|creat(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|writ(?:e|es|ing|ten)|wrote|built|ran|led|shipped|deployed|designed|fixed|scaled|tested)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
+  /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 
 type Dir = 'increase' | 'decrease';
 type DirClause = {
@@ -76,6 +76,7 @@ function emitMixedCues(
 function dirClausesOf(
   texts: ReadonlyArray<string>,
   tokenize: (text: string) => ReadonlyArray<string>,
+  neutrals?: Array<ReadonlySet<string>>,
 ): ReadonlyArray<DirClause> {
   const out: Array<DirClause> = [];
   for (const text of texts) {
@@ -96,6 +97,10 @@ function dirClausesOf(
           }
         } else if (seg.trim() !== '') {
           lastDir = undefined;
+          const targets = neutrals ? new Set(tokenize(seg)) : undefined;
+          if (neutrals && targets && targets.size > 0) {
+            neutrals.push(targets);
+          }
         }
         continue;
       }
@@ -203,15 +208,10 @@ function buildUnmatchedByRarest(
   return out;
 }
 
-function countTailHits(
-  set: ReadonlySet<string>,
-  ordered: ReadonlyArray<string>,
-  from: number,
-): number {
+function countTailHits(set: ReadonlySet<string>, ord: ReadonlyArray<string>, from: number) {
   let hits = 0;
-  for (let k = from; k < ordered.length; k += 1) {
-    const tok = ordered[k];
-    if (tok !== undefined && set.has(tok)) {
+  for (let k = from; k < ord.length; k += 1) {
+    if (set.has(ord[k] ?? '')) {
       hits += 1;
     }
   }
@@ -330,6 +330,7 @@ function isCandConflict(
   cand: DirClause,
   inc: DirIndex,
   dec: DirIndex,
+  neutral: DirIndex,
   unmatchedCache: Map<Dir, Map<string, Array<ReadonlySet<string>>>>,
   checked: Set<string>,
 ): boolean {
@@ -341,6 +342,13 @@ function isCandConflict(
   const proj = [...cand.targets].filter((t) => inc.byToken.has(t) || dec.byToken.has(t)).toSorted();
   if (proj.length === 0) {
     return !cand.inherited;
+  }
+  if (
+    cand.inherited &&
+    proj.length < cand.targets.size &&
+    isCoveredByIndex(cand.targets, neutral)
+  ) {
+    return false;
   }
   const memoKey = `${cand.dir}\0${cand.inherited ? '1' : '0'}\0${proj.join('\0')}`;
   if (checked.has(memoKey)) {
@@ -374,10 +382,17 @@ export function hasDirectionConflict(
   }
   const inc = makeIndex();
   const dec = makeIndex();
-  for (const src of dirClausesOf(sources, tokenize)) {
+  const neutral = makeIndex();
+  const neutrals: Array<ReadonlySet<string>> = [];
+  for (const src of dirClausesOf(sources, tokenize, neutrals)) {
     addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
+  }
+  for (const n of neutrals) {
+    addClauseToIndex(neutral, n);
   }
   const unmatchedCache = new Map<Dir, Map<string, Array<ReadonlySet<string>>>>();
   const checked = new Set<string>();
-  return candClauses.some((cand) => isCandConflict(cand, inc, dec, unmatchedCache, checked));
+  return candClauses.some((cand) =>
+    isCandConflict(cand, inc, dec, neutral, unmatchedCache, checked),
+  );
 }

@@ -14,8 +14,11 @@ const timeAtomExpr = `(?:\\d{1,6}(?:\\s+${clockSuffixExpr})?|${namedTimeExpr})`;
 const preTimeModExpr =
   '(?:(?:around|about|roughly|approx(?:imately)?|nearly|almost|just\\s+(?:before|after)|exact(?:ly)?|precisely|sharp)\\s+)?';
 const clockTailExpr =
-  '(?:sharp|exact(?:ly)?|precisely|promptly|punctually|flat|on\\s+the\\s+dot|on\\s+the\\s+nose|local(?:\\s+time)?|approx(?:imately)?|roughly|or\\s+so|ish)';
-const timeZoneTailExpr = `(?:\\s+${clockTailExpr})?(?:\\s+${tzExpr})?(?:\\s+${clockTailExpr}){0,2}`;
+  '(?:sharp|exact(?:ly)?|precisely|promptly|punctually|flat|on\\s+the\\s+(?:dot|nose|button)|local(?:\\s+time)?|approx(?:imately)?|roughly|or\\s+(?:so|thereabouts)|give\\s+or\\s+take|at\\s+the\\s+(?:latest|earliest)|to\\s+date|so\\s+far|ish)';
+const weekdayExpr =
+  '(?:mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thurs?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
+const dayTailExpr = `(?:today|tonight|yesterday|tomorrow|on\\s+${weekdayExpr}|(?:this|that|last|next)(?:\\s+past)?\\s+(?:morning|afternoon|evening|night|day|week|month|year|${weekdayExpr}))`;
+const timeZoneTailExpr = `(?:\\s+${clockTailExpr})?(?:\\s+${tzExpr})?(?:\\s+${clockTailExpr}){0,2}(?:\\s+${dayTailExpr})?`;
 const clockMarkerRe = new RegExp(
   `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|bst|ist|jst|kst|aest|aedt|acst|awst|nzst|nzdt|sgt|hkt|ast|adt|akst|akdt|hst|wat|cat|eat|wet|west|eet|eest|et|ct|mt|pt)\\b)|\\b${namedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
@@ -32,16 +35,21 @@ const clockOnlyContRe = new RegExp(
   `^(?:(?:at|by)\\s+)?${preTimeModExpr}${timeAtomExpr}${timeZoneTailExpr}$`,
   'iu',
 );
+const tzDotRe =
+  /\b(?:u\.t\.c|g\.m\.t|e\.s\.t|e\.d\.t|c\.s\.t|c\.d\.t|m\.s\.t|m\.d\.t|p\.s\.t|p\.d\.t|c\.e\.t|b\.s\.t|i\.s\.t|j\.s\.t|e\.t|c\.t|m\.t|p\.t)\.(?=\s|$|[,)\]])/giu;
+const parenClockQualRe = new RegExp(`\\(\\s*(${clockTailExpr}|${tzExpr})\\s*\\)`, 'giu');
 const abbrDotRe =
   /\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun|approx)\.(?=\s|$|[,)\]])/giu;
 const clockTimeRe =
   /(?<![0-9:])(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[+-]\d{2}:?\d{2}|z)?(?![0-9:])/giu;
 const tzColonRe = /\b(utc|gmt)([+-]\d{1,2}):(\d{2})\b/giu;
 const amPmRe = /(\d|o['’]clock)\s*(?:[ap]\.m\.(?=\s|$|[,)\]])|[ap]m\b)/giu;
+const stripTzDots = (s: string): string => s.replaceAll(tzDotRe, (m) => m.replaceAll('.', ''));
 
-/** Strips dots from abbreviated months/weekdays, colons from clock times, and digit-bound AM/PM. */
+/** Strips dots from abbreviated months/weekdays/zones, colons from clock times, and digit-bound AM/PM. */
 export const stripDateTimePunct = (s: string): string =>
-  s
+  stripTzDots(s)
+    .replaceAll(parenClockQualRe, '$1')
     .replaceAll(abbrDotRe, '$1')
     .replaceAll(tzColonRe, '$1$2$3')
     .replaceAll(clockTimeRe, '$1$2')
@@ -57,5 +65,8 @@ export const isDateTimeCont = (seg: string, hasMetricUnit: boolean): boolean => 
     return false;
   }
   const clean = stripDateTimePunct(seg);
-  return yearDateContRe.test(clean) || (clockMarkerRe.test(seg) && clockOnlyContRe.test(clean));
+  return (
+    yearDateContRe.test(clean) ||
+    (clockMarkerRe.test(stripTzDots(seg)) && clockOnlyContRe.test(clean))
+  );
 };

@@ -261,24 +261,29 @@ function findChatEnclosedParenSpan(
   if (!open) {
     return null;
   }
+  const allowInnerParen = open.ch !== '(' && open.ch !== '[';
+  let depth = 0;
   for (let k = i + 1; k < hits.length; k += 1) {
     const h = hits[k];
     if (!h || h.start - open.end > 96) {
       return null;
     }
-    if (h.ch === closeCh) {
+    if (h.ch === closeCh && depth === 0) {
       const inner = text.slice(open.end, h.start).trim();
       const { ok, kept, hasAsYet } = evalChatEnclosedInner(inner, leftHasNeg);
-      if (!ok) {
-        return null;
-      }
-      const hasCtx = leftCtx || rightChatParenCtxRe.test(text.slice(h.end, h.end + 40));
-      if (!hasAsYet && !hasCtx) {
+      if (
+        !ok ||
+        (!hasAsYet && !leftCtx && !rightChatParenCtxRe.test(text.slice(h.end, h.end + 40)))
+      ) {
         return null;
       }
       return { endIdx: k, replacement: kept.length > 0 ? ` ${kept.join(' ')} ` : ' ' };
     }
-    if (h.ch !== ',') {
+    if (allowInnerParen && h.ch === '(' && depth === 0) {
+      depth = 1;
+    } else if (allowInnerParen && h.ch === ')' && depth === 1) {
+      depth = 0;
+    } else if (h.ch !== ',') {
       return null;
     }
   }

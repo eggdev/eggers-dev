@@ -15,6 +15,7 @@ import {
   polarityStemsOf,
   stemChatWord,
 } from '@repo/chat/service/studio-polarity';
+import { hasChatDirectionConflict } from '@repo/chat/service/studio-polarity-dir';
 import { Schema } from 'effect';
 
 /**
@@ -119,7 +120,7 @@ function standsInSources(word: string, source: string): boolean {
 
 export function hasProperOrMarkedLeak(value: string, ownerText: string): boolean {
   for (const match of value.matchAll(
-    /[\p{L}\p{N}][\p{L}\p{N}.+#/&'’-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu,
+    /[\p{L}\p{N}][\p{L}\p{N}.+#/&'’\u2010\u2011-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu,
   )) {
     const word = match[0].replace(/['’]s$/u, '');
     const at = match.index;
@@ -154,6 +155,9 @@ export function groundedInOwner(
   }
   const saidStems = new Set(ownerSaid.flatMap(contentStemsOf));
   if (!valueStems.every((token) => saidStems.has(token))) {
+    return false;
+  }
+  if (hasChatDirectionConflict(value, ownerSaid, contentStemsOf)) {
     return false;
   }
   const srcPol = polarityStemsOf(ownerSaid);
