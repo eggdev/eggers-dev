@@ -201,3 +201,168 @@ test('HTTP /studio/chat rejects swapped/sign-flipped metrics, +12% from 12%, and
     });
   }
 });
+
+test('HTTP /studio/chat rejects Round-24 conjunction reversals, attached unit swaps, and sentence-split metric swaps across all modes and fields', async () => {
+  const { chatNumbersIn, hasChatMetricMismatch } =
+    await import('@repo/chat/service/studio-metric-grounding');
+  expect(chatNumbersIn('- 3+ years running queues')).toEqual(['3']);
+  expect(chatNumbersIn('+ 5 years building APIs')).toEqual(['5']);
+  expect(chatNumbersIn('-12bps spread')).toEqual(['-12']);
+  expect(chatNumbersIn('10bps - 12bps')).toEqual(['10', '12']);
+  expect(
+    hasChatMetricMismatch('Gross margin? It was -12 bps. Net margin? It was 12 bps.', [
+      'Gross margin was -12bps and net margin was 12bps.',
+    ]),
+  ).toBe(false);
+
+  const conjList = [
+    'while',
+    'whilst',
+    'whenever',
+    'wherever',
+    'although',
+    'though',
+    'unless',
+    'even though',
+    'even if',
+    'whereas',
+  ];
+  const rejectAll = [
+    ...conjList.map(
+      (conj) =>
+        [
+          `I used to prefer public companies, but ${conj} my friends like them, I avoid them.`,
+          'I prefer public companies.',
+          { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+        ] as const,
+    ),
+    [
+      'Gross margin was -12bps and net margin was 12bps.',
+      'Gross margin was 12bps and net margin was -12bps.',
+      {
+        howIWork: 'Gross margin was 12bps and net margin was -12bps.',
+        targetProblems: 'Gross margin was 12bps and net margin was -12bps.',
+        careerDirection: 'Gross margin was 12bps and net margin was -12bps.',
+        workPace: 'Gross margin was 12bps and net margin was -12bps.',
+      },
+    ],
+    [
+      'Cache delta was -12kb and heap delta was 12kb.',
+      'Cache delta was 12kb and heap delta was -12kb.',
+      { howIWork: 'Cache delta was 12kb and heap delta was -12kb.' },
+    ],
+    [
+      'Read latency was -12µs and write latency was 12µs.',
+      'Read latency was 12µs and write latency was -12µs.',
+      { howIWork: 'Read latency was 12µs and write latency was -12µs.' },
+    ],
+    [
+      'Gross margin was -12% and net margin was 12%.',
+      'Gross margin? It was 12%. Net margin? It was -12%.',
+      { howIWork: 'Gross margin? It was 12%. Net margin? It was -12%.' },
+    ],
+    ['Gross margin was -12% and net margin was 12%.', 'It was 12%.', { howIWork: 'It was 12%.' }],
+    [
+      'Gross margin was -12bps and net margin was 12bps.',
+      'Gross margin? It was 12bps. Net margin? It was -12bps.',
+      { howIWork: 'Gross margin? It was 12bps. Net margin? It was -12bps.' },
+    ],
+    [
+      'Gross margin was -12% and net margin was 12%.',
+      'It was 12% for gross margin. It was -12% for net margin.',
+      { howIWork: 'It was 12% for gross margin. It was -12% for net margin.' },
+    ],
+  ] as const;
+
+  const allowAll = [
+    [
+      'I prefer public companies. Since my new hybrid work requires commuting, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies. Since my previous hybrid work required commuting, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies. After my new hybrid work, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies. Because of my previous hybrid work, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'I prefer public companies. While Go is popular, I avoid it.',
+      'I prefer public companies.',
+      { howIWork: 'I prefer public companies.', targetStages: ['public'] },
+    ],
+    [
+      'Gross margin was -12bps and net margin was 12bps.',
+      'Gross margin? It was -12bps. Net margin? It was 12bps.',
+      { howIWork: 'Gross margin? It was -12bps. Net margin? It was 12bps.' },
+    ],
+    [
+      'Gross margin was -12% and net margin was 12%.',
+      'Gross margin? It was -12%. Net margin? It was 12%.',
+      { howIWork: 'Gross margin? It was -12%. Net margin? It was 12%.' },
+    ],
+  ] as const;
+
+  const reqs = [...rejectAll, ...allowAll].flatMap(([message, claim, updates]) =>
+    (['default', 'interview'] as const).map((mode) => ({ mode, message, claim, updates })),
+  );
+  const model = fakeModel();
+  model.answer(...reqs.map((r) => mockReply(r.claim, r.updates)));
+
+  const responses = await runChat(
+    model.layer,
+    Effect.gen(function* () {
+      const ctx = { db: yield* Database, actor: testActor };
+      yield* addRoleServer.run(
+        { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
+        ctx,
+      );
+      yield* addProjectServer.run({ id: 'p1', roleId: 'r1', name: 'Margin', at }, ctx);
+      yield* addFactServer.run(
+        { id: 'f1', projectId: 'p1', text: 'Tracked margin shifts.', at },
+        ctx,
+      );
+      const out = [];
+      for (const item of reqs) {
+        out.push(
+          yield* postStudio({
+            mode: item.mode,
+            message: item.message,
+            turns: [],
+            jobs: [],
+            details: [],
+          }),
+        );
+      }
+      return out;
+    }),
+  );
+
+  const rejectCount = rejectAll.length * 2;
+  for (const res of responses.slice(0, rejectCount)) {
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reply: 'Understood.', add: [], correct: [], job: null });
+  }
+  for (const [idx, res] of responses.slice(rejectCount).entries()) {
+    const req = reqs[rejectCount + idx];
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      reply: 'Understood.',
+      add: [{ projectId: 'p1', projectName: 'Margin', text: req?.claim }],
+      correct: [
+        { factId: 'f1', projectName: 'Margin', before: 'Tracked margin shifts.', text: req?.claim },
+      ],
+      job: null,
+      updates: req?.updates,
+    });
+  }
+});

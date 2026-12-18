@@ -9,28 +9,20 @@ export const chatStopwords = new Set(
   ),
 );
 
+const chatStemRules: ReadonlyArray<readonly [number, string, string]> =
+  '6:ing: 5:ed: 5:ies:y 5:es: 4:s:'.split(' ').map((entry) => {
+    const [min, suf, rep = ''] = entry.split(':');
+    return [Number(min), suf ?? '', rep] as const;
+  });
+
 export function stemChatWord(word: string): string {
   const lower = word.toLowerCase();
-  if (lower.length >= 6 && lower.endsWith('ing')) {
-    return lower.slice(0, -3);
-  }
-  if (lower.length >= 5 && lower.endsWith('ed')) {
-    return lower.slice(0, -2);
-  }
-  if (lower.length >= 5 && lower.endsWith('ies')) {
-    return `${lower.slice(0, -3)}y`;
-  }
-  if (lower.length >= 5 && lower.endsWith('es')) {
-    return lower.slice(0, -2);
-  }
-  if (lower.length >= 4 && lower.endsWith('s')) {
-    return lower.slice(0, -1);
-  }
-  return lower;
+  const hit = chatStemRules.find(([min, suf]) => lower.length >= min && lower.endsWith(suf));
+  return hit ? `${lower.slice(0, -hit[1].length)}${hit[2]}` : lower;
 }
 
 const hardSplitNoCommaRe =
-  /[.!?;–—\n]+|\b(?:but|however|whereas|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+  /[.!?;–—\n]+|\b(?:but|however|yet)\b|(?=\b(?:because|since|while|whilst|whenever|wherever|whereas|even\s+(?:though|if)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
 
 const listTailBreakRe =
   /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when))\b(?!-)/iu;
@@ -233,14 +225,12 @@ const reversalNonTopicWords = new Set(
 const reversalAdverbRe = /^(?!early$|family$|daily$|weekly$|monthly$|yearly$)[a-z]{3,}ly$/u;
 const yearTokenRe = /^(?:19|20)\d{2}$/u;
 
-const isPolarityTopicToken = (token: string): boolean =>
-  !(
-    chatStopwords.has(token) ||
-    negationWordRe.test(token) ||
-    reversalNonTopicWords.has(token) ||
-    reversalAdverbRe.test(token) ||
-    yearTokenRe.test(token)
-  );
+const isPolarityTopicToken = (t: string): boolean =>
+  !chatStopwords.has(t) &&
+  !negationWordRe.test(t) &&
+  !reversalNonTopicWords.has(t) &&
+  !reversalAdverbRe.test(t) &&
+  !yearTokenRe.test(t);
 
 function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
   const stripped = seg.replace(negationCueGlobalRe, ' ');
@@ -279,33 +269,44 @@ const subordFrameRe =
   /^(?:(?:if|when|whenever|while|whilst|wherever|although|though|unless|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\s+(?:i|we|my|our|it|things|times|life|circumstances|priorities|goals|needs|plans|preferences|situation|career|focus|perspective|views|thinking|the\s+(?:market|industry|economy|reorg|layoffs?|shift))\b|to\s+be\s+(?:honest|fair|frank|clear|candid|direct)\b|truth\s+be\s+told\b|that\s+said\b|all\s+things\s+considered\b)/iu;
 const temporalFrameLeadRe =
   /^(?:ever\s+since|since|after|before|during|until|till|when|while|whilst|although|though|unless|because\s+of|despite|following|given|regardless\s+of|irrespective\s+of)\b/iu;
+const subordLeadRe =
+  /^(?:even\s+(?:though|if)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
+const anaphoricRefRe = /\b(?:them|those|these|that|it|there)\b/iu;
+const pastEmployerFrameRe =
+  /^(?:because\s+of|since|after)\s+(?:my|our)\s+last\s+(?:startup|company|employer|firm|agency|enterprise|role|job)$/iu;
 const topicSubjectLeadRe =
-  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|when|whenever|while|whilst|wherever|although|though|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?:current|own|daily|weekly)\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call)/iu;
+  /^(?:ever\s+since|since|after|before|because(?:\s+of)?|during|until|till|despite|following|given|regardless\s+of|irrespective\s+of|when|whenever|while|whilst|wherever|even\s+(?:though|if)|although|though|unless|if|once|now\s+that)\s+(?:(?:the|my|our|this|that|these|those|a|an)\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:(?!(?:i|we|you|they|he|she|it|working|switching|going|moving|leaving|joining|being|having|trying|starting|taking|picking|choosing|visiting|interviewing)\b)[a-z'’-]+\s+)?(?:remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|startup|public|established|big\s+tech|post-?ipo|enterprise|agenc|consulting|consultanc|freelanc|contract|staffing|recruiting|management|weekend|travel|commut|crunch|burnout|on-?call)/iu;
 const intransitiveNotInterestedRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
 function isFrameClause(seg: string): boolean {
   const trimmed = seg.trim();
   const words = trimmed.split(/\s+/u).filter(Boolean);
+  const isTopicSubj = topicSubjectLeadRe.test(trimmed) && !pastEmployerFrameRe.test(trimmed);
+  const isAnaphoricSubord =
+    subordLeadRe.test(trimmed) && anaphoricRefRe.test(trimmed) && !frameTopicRe.test(trimmed);
+  const hasUnboundPosPref = positivePrefVerbRe.test(trimmed) && !isAnaphoricSubord;
+  const hasRealNeg =
+    negationCueRe.test(trimmed) &&
+    !(isAnaphoricSubord && (negatedNegVerbRe.test(trimmed) || cleftDoubleNegRe.test(trimmed)));
   if (
     words.length === 0 ||
-    words.length > 12 ||
+    words.length > 14 ||
     topicSwitchIntroRe.test(trimmed) ||
-    topicSubjectLeadRe.test(trimmed) ||
-    positivePrefVerbRe.test(trimmed) ||
-    negationCueRe.test(trimmed)
+    isTopicSubj ||
+    hasUnboundPosPref ||
+    hasRealNeg
   ) {
     return false;
   }
-  if (subordFrameRe.test(trimmed)) {
+  if (subordFrameRe.test(trimmed) || isAnaphoricSubord) {
     return true;
   }
   if (finiteClauseVerbRe.test(trimmed)) {
     return false;
   }
-  if (temporalFrameLeadRe.test(trimmed)) {
-    return true;
-  }
-  return frameLeadRe.test(trimmed) && !frameTopicRe.test(trimmed);
+  return (
+    temporalFrameLeadRe.test(trimmed) || (frameLeadRe.test(trimmed) && !frameTopicRe.test(trimmed))
+  );
 }
 
 const isAnaphoricReversal = (seg: string): boolean =>

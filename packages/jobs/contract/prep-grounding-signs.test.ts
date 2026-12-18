@@ -6,6 +6,7 @@ import {
   prepGroundBankOf,
 } from '@repo/jobs/contract/interview-prep-grounding';
 import { hasNumberUnitMismatch, numbersIn } from '@repo/jobs/contract/prep-grounding-units';
+import { numbersIn as fitNumbersIn } from '@repo/jobs/service/fit-helpers';
 
 const ts = '2026-12-18T16:00:00.000Z';
 const meta = { private: false, createdAt: ts, updatedAt: ts };
@@ -124,6 +125,81 @@ test('signed metrics reject sign flips across units, problem statements, and pre
   ];
 
   for (const [cand, src] of alignedPairs) {
+    expect(hasNumberUnitMismatch(cand, [src], true)).toBe(false);
+    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(true);
+    expect(checkPrep(cand, src)).toBe(true);
+  }
+
+  for (const fn of [numbersIn, fitNumbersIn]) {
+    expect(fn('- 3+ years running queues\n+ 5% SLA')).toEqual(['3', '5']);
+    expect(fn('+ 5 years building APIs')).toEqual(['5']);
+    expect(fn('-12bps spread')).toEqual(['-12']);
+    expect(fn('10bps - 12bps')).toEqual(['10', '12']);
+    expect(fn('10µs - 12µs')).toEqual(['10', '12']);
+  }
+  expect(hasNumberUnitMismatch('3+ years running queues', ['- 3+ years running queues'])).toBe(
+    false,
+  );
+  const mismatchUnits: ReadonlyArray<readonly [string, string]> = [
+    [
+      'Gross margin was 12bps and net margin was -12bps.',
+      'Gross margin was -12bps and net margin was 12bps.',
+    ],
+    [
+      'Cache delta was 12kb and heap delta was -12kb.',
+      'Cache delta was -12kb and heap delta was 12kb.',
+    ],
+    [
+      'Read latency was 12µs and write latency was -12µs.',
+      'Read latency was -12µs and write latency was 12µs.',
+    ],
+    [
+      'Gross margin? It was 12%. Net margin? It was -12%.',
+      'Gross margin was -12% and net margin was 12%.',
+    ],
+    [
+      'It was 12% for gross margin. It was -12% for net margin.',
+      'Gross margin was -12% and net margin was 12%.',
+    ],
+  ];
+  for (const [cand, src] of mismatchUnits) {
+    expect(hasNumberUnitMismatch(cand, [src], true)).toBe(true);
+    expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(false);
+    expect(checkPrep(cand, src)).toBe(false);
+  }
+  expect(
+    hasNumberUnitMismatch(
+      'Gross margin? It was -12 bps. Net margin? It was 12 bps.',
+      ['Gross margin was -12bps and net margin was 12bps.'],
+      true,
+    ),
+  ).toBe(false);
+  for (const [cand, src] of [
+    [
+      'Gross margin was -12bps and net margin was 12bps.',
+      'Gross margin was -12bps and net margin was 12bps.',
+    ],
+    [
+      'Gross margin? It was -12bps. Net margin? It was 12bps.',
+      'Gross margin was -12bps and net margin was 12bps.',
+    ],
+    [
+      'Gross margin? It was -12%. Net margin? It was 12%.',
+      'Gross margin was -12% and net margin was 12%.',
+    ],
+    [
+      'Gross margin? Well, it was -12%. Net margin? Well, it was 12%.',
+      'Well, gross margin was -12% and net margin was 12%.',
+    ],
+    [
+      'It was -12% for gross margin. It was 12% for net margin.',
+      'Gross margin was -12% and net margin was 12%.',
+    ],
+    [
+      'Read latency was -12µs and write latency was 12µs.',
+      'Read latency was -12µs and write latency was 12µs.',
+    ],
+  ] as const) {
     expect(hasNumberUnitMismatch(cand, [src], true)).toBe(false);
     expect(isGroundedProblemStatement({ problem: cand, postingSources: [src] })).toBe(true);
     expect(checkPrep(cand, src)).toBe(true);

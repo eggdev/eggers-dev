@@ -67,10 +67,10 @@ function confirmedNamesOf(technologies: ReadonlyArray<ProjectTechnology>) {
 const unarySignRe =
   /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
 const rangeLeftRe =
-  /\d(?:[.,]\d+)?(?:%|\s?(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x))?$/iu;
+  /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
 
 export function numbersIn(text: string): ReadonlyArray<string> {
-  const clean = text.replaceAll(/\r?\n[ \t]*[-+*][ \t]+/gu, '\n');
+  const clean = text.replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '');
   return [...clean.matchAll(/\d{1,12}(?:[.,]\d{1,12}){0,4}/gu)].map((match) => {
     const num = match[0].replaceAll(',', '');
     const before = clean.slice(0, match.index);

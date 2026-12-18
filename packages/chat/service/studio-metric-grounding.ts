@@ -8,7 +8,7 @@ const kvMap = (raw: string): Readonly<Record<string, string>> =>
   Object.fromEntries(raw.split(' ').map((pair) => pair.replaceAll('_', ' ').split('=')));
 
 const stopWords = wordSet(
-  'about across after all also and are as at be been before being between both but can could did during each for from had has have he her his how in into is it its more my of on or our per prefer she since some such than that the their them then there they this those through to use used using very via want was we were will with would you your',
+  'about across after all also and are as at be been before being between both but can could did during each for from had has have he her his how in into is it its more my of on or our per prefer she since some such than that the their them then there they this those through to use used using very via want was we were what when where which while who whom whose why will with would you your',
 );
 const metricRelRe =
   /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
@@ -20,7 +20,7 @@ const canonicalRel = (raw: string): string => {
   return canonicalRels[norm] ?? norm;
 };
 const unitAliases = kvMap(
-  '%=% percent=% pct=% percentage=% ms=ms millisecond=ms milliseconds=ms s=sec sec=sec secs=sec second=sec seconds=sec min=min mins=min minute=min minutes=min h=hr hr=hr hrs=hr hour=hr hours=hr d=day day=day days=day wk=week wks=week week=week weeks=week mo=month mos=month month=month months=month yr=year yrs=year year=year years=year k=k thousand=k m=m mm=m million=m b=b bn=b billion=b x=x',
+  '%=% percent=% pct=% percentage=% ms=ms millisecond=ms milliseconds=ms s=sec sec=sec secs=sec second=sec seconds=sec min=min mins=min minute=min minutes=min h=hr hr=hr hrs=hr hour=hr hours=hr d=day day=day days=day wk=week wks=week week=week weeks=week mo=month mos=month month=month months=month yr=year yrs=year year=year years=year k=k thousand=k m=m mm=m million=m b=b bn=b billion=b x=x bp=bps bps=bps',
 );
 const unitScaleAliases = new Set(['k', 'm', 'b']);
 const unitConnectors = wordSet(
@@ -32,7 +32,7 @@ const clauseBoundaryWords = wordSet(
 const subjectExclusions = new Set([
   ...Object.keys(unitAliases),
   ...wordSet(
-    'down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting reduce reduced reduces reducing lower lowered lowers lowering drop dropped drops dropping decrease decreased decreases decreasing fell fall increase increased increases increasing raise raised raises raising grow grew grown growth boost boosted expand maximize rise rose spike double triple high slow long large build built ship shipped achieve achieved keep kept save saved improve improved optimize scale scaled handle handled process processed run ran serve served reach reached deliver delivered maintain maintained manage managed led drove drive create created add added remove removed fix fixed move moved went got get make made take took hit stop stopped',
+    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting reduce reduced reduces reducing lower lowered lowers lowering drop dropped drops dropping decrease decreased decreases decreasing fell fall increase increased increases increasing raise raised raises raising grow grew grown growth boost boosted expand maximize rise rose spike double triple high slow long large build built ship shipped achieve achieved keep kept save saved improve improved optimize scale scaled handle handled process processed run ran serve served reach reached deliver delivered maintain maintained manage managed led drove drive create created add added remove removed fix fixed move moved went got get make made take took hit stop stopped',
   ),
 ]);
 const nonAdverbLy = wordSet(
@@ -41,9 +41,9 @@ const nonAdverbLy = wordSet(
 const unarySignRe =
   /(?:^|[^\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
 const rangeLeftRe =
-  /\d(?:[.,]\d+)?(?:%|\s?(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x))?$/iu;
+  /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
 const clauseSplitRe =
-  /(?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+\s*|\s+[&|]\s+|\s+\+\s+(?![\d$€£¥])|\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b\s*/giu;
+  /(?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+\s*|\s+[&|]\s+|\s+\+\s+(?![\d$€£¥])|\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b\s*/giu;
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 
 function signOf(text: string, at: number): readonly ['' | '-' | '+', string] {
@@ -93,7 +93,7 @@ function stemWord(word: string): string {
 function subjectStemsOf(text: string): ReadonlySet<string> {
   const out = new Set<string>();
   for (const [token] of text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
-    if (token.length < 3 || /\d/u.test(token) || stopWords.has(token)) {
+    if (token.length < 3 || /^\d/u.test(token) || stopWords.has(token)) {
       continue;
     }
     const stemmed = stemWord(token);
@@ -109,8 +109,7 @@ function subjectStemsOf(text: string): ReadonlySet<string> {
   return out;
 }
 
-const stripListBullets = (text: string): string =>
-  text.replaceAll(/\r?\n[ \t]*[-+*][ \t]+/gu, '\n');
+const stripListBullets = (text: string): string => text.replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '');
 
 /** Extracts signed numeric tokens from chat text while leaving binary ranges unsigned. */
 export const chatNumbersIn = (text: string): ReadonlyArray<string> => {
@@ -136,7 +135,7 @@ function tailUnitsOf(
   nounPairs: Array<string>,
 ) {
   const clause = tail.split(/[.!?,;:()[\]{}\n]|\d/u, 1)[0] ?? '';
-  for (const m of clause.matchAll(/[a-zA-Z]{2,}/gu)) {
+  for (const m of clause.matchAll(/[\p{L}]{2,}/gu)) {
     const lower = m[0].toLowerCase();
     if (clauseBoundaryWords.has(lower)) {
       break;
@@ -170,7 +169,9 @@ function rightTailEnd(clauseText: string, afterIdx: number, nextIdx: number): nu
 
 function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> {
   const matches = [
-    ...clauseText.matchAll(/(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|[a-zA-Z]+)?(?![\p{L}\p{N}])/gu),
+    ...clauseText.matchAll(
+      /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|°?[\p{L}]+|[℃℉])?(?![\p{L}\p{N}])/gu,
+    ),
   ];
   const out: Array<ChatOccurrence> = [];
   for (const [idx, m] of matches.entries()) {
@@ -194,6 +195,8 @@ function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> 
         continue;
       }
     } else if (attached !== '') {
+      aliasPairs.push(`${digits}|${stemWord(attached)}`);
+      out.push({ digits, plus, rel, aliasPairs, nounPairs, subjectStems });
       continue;
     }
     tailUnitsOf(clauseText.slice(afterIdx), digits, aliasPairs, nounPairs);
@@ -204,6 +207,7 @@ function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccurrence> 
 
 function numberOccurrencesOf(text: string): ReadonlyArray<ChatOccurrence> {
   const out: Array<ChatOccurrence> = [];
+  let prevSentenceSubjects: ReadonlySet<string> = new Set();
   for (const sentence of stripListBullets(text).split(sentenceSplitRe)) {
     let carry = new Set<string>();
     let sentenceSubjects: ReadonlySet<string> = new Set();
@@ -218,10 +222,18 @@ function numberOccurrencesOf(text: string): ReadonlyArray<ChatOccurrence> {
         }
         continue;
       }
+      const clauseFallback = occs.length === 1 ? subjectStemsOf(clause) : undefined;
       for (const [idx, occ] of occs.entries()) {
         const intra = occs.slice(idx + 1).find((x) => x.subjectStems.size > 0)?.subjectStems;
         const resolved =
-          [occ.subjectStems, carry, intra].find((s) => s && s.size > 0) ?? sentenceSubjects;
+          [
+            occ.subjectStems,
+            carry,
+            intra,
+            clauseFallback,
+            sentenceSubjects,
+            prevSentenceSubjects,
+          ].find((s) => s && s.size > 0) ?? prevSentenceSubjects;
         if (resolved.size > 0) {
           sentenceSubjects = resolved;
           carry = new Set();
@@ -229,6 +241,10 @@ function numberOccurrencesOf(text: string): ReadonlyArray<ChatOccurrence> {
         out.push(resolved === occ.subjectStems ? occ : { ...occ, subjectStems: resolved });
       }
       carry = new Set();
+    }
+    const trailing = carry.size > 0 ? carry : sentenceSubjects;
+    if (trailing.size > 0) {
+      prevSentenceSubjects = trailing;
     }
   }
   return out;
@@ -253,8 +269,11 @@ function matchesChatOccurrence(
   ) {
     return false;
   }
-  if (cand.subjectStems.size === 0 || src.subjectStems.size === 0) {
-    return true;
+  if (cand.subjectStems.size === 0) {
+    return src.subjectStems.size === 0;
+  }
+  if (src.subjectStems.size === 0) {
+    return ![...cand.subjectStems].some((item) => otherNumSubjects.has(item));
   }
   let shared = false;
   for (const item of cand.subjectStems) {
