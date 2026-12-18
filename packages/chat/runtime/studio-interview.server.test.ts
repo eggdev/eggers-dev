@@ -325,6 +325,9 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     ...both('I used to prefer public companies, but in 2026, I avoid them.'),
     ...both('I used to prefer public companies, but I now pass them up.'),
     ...both('I used to prefer public companies, but I now pass right on them.'),
+    ...both('I used to prefer public companies, but at present, I avoid them.'),
+    ...both('I used to prefer public companies, but this year, I avoid them.'),
+    ...both('I used to prefer public companies, but I avoid them 100% of the time.'),
   ];
   const allowCases = [
     "I prefer public companies and don't reject them.",

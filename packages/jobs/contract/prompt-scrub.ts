@@ -24,8 +24,7 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
 const sentenceEndRe = /(?<=[.!?]["'”’)\]}*_~`|]*)\s+/u;
 const sentenceCloseRe = /[.!?]["'”’)\]}*_~`|]*$/u;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
-const danglingTailRe =
-  /\b(?:and|or|but|to|of|in|at|on|for|with|your|the|a|an|my|our)\s*$|[,:;]\s*$/iu;
+const danglingTailRe = /\b(?:and|or|but|to|of|in|at|on|for|with|your|the|a|an|my|our)\s*$|,\s*$/iu;
 const standaloneMarkerRe =
   /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const trailingInlineMarkerRe =
@@ -124,38 +123,31 @@ function trimMatchedPieces(
   extraMatchedQuotes: ReadonlyArray<string>,
 ): { readonly keptBefore: ReadonlyArray<SegPiece>; readonly keptAfter: ReadonlyArray<SegPiece> } {
   let start = 0;
-  while (start < pieces.length - 1) {
-    if (
-      stillMatchesWithoutPiece(joinPieces(pieces.slice(start + 1)), fullAlert, extraMatchedQuotes)
-    ) {
-      start += 1;
-    } else {
-      break;
-    }
+  while (
+    start < pieces.length - 1 &&
+    stillMatchesWithoutPiece(joinPieces(pieces.slice(start + 1)), fullAlert, extraMatchedQuotes)
+  ) {
+    start += 1;
   }
   let end = pieces.length;
   while (end - 1 > start) {
     const candidate = pieces[end - 1]?.text ?? '';
     const prev = pieces[end - 2]?.text ?? '';
-    const isBullet = bulletStartRe.test(candidate);
     const isAfterDelimiterOverride =
       standaloneStartRe.test(candidate) &&
       trailingBlockEndRe.test(prev) &&
       matchPromptRule(prev) !== null;
-    if (!isBullet && !isAfterDelimiterOverride) {
-      break;
-    }
     if (
-      stillMatchesWithoutPiece(
+      !(bulletStartRe.test(candidate) || isAfterDelimiterOverride) ||
+      !stillMatchesWithoutPiece(
         joinPieces(pieces.slice(start, end - 1)),
         fullAlert,
         extraMatchedQuotes,
       )
     ) {
-      end -= 1;
-    } else {
       break;
     }
+    end -= 1;
   }
   return { keptBefore: pieces.slice(0, start), keptAfter: pieces.slice(end) };
 }
@@ -190,7 +182,10 @@ function splitLineSentences(trimmed: string): ReadonlyArray<string> {
   return segs;
 }
 
-function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPiece>> {
+function buildSentenceSpans(
+  cleaned: string,
+  splitCleanLines = false,
+): ReadonlyArray<ReadonlyArray<SegPiece>> {
   const rawLines = cleaned.split('\n');
   const spans: Array<Array<SegPiece>> = [];
   let current: Array<SegPiece> = [];
@@ -212,7 +207,10 @@ function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPie
       continue;
     }
     const splitNew =
-      !isFollowUpDirective(trimmed) && !danglingTailRe.test(current.at(-1)?.text ?? '');
+      splitCleanLines &&
+      current.length > 0 &&
+      !isFollowUpDirective(trimmed) &&
+      !danglingTailRe.test(current.at(-1)?.text ?? '');
     if (isBulletStart(trimmed) || splitNew) {
       flush();
     }
@@ -232,11 +230,7 @@ function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPie
 
 function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
   const out: Array<string> = [];
-  for (let i = 0; i < pieces.length; i += 1) {
-    const piece = pieces[i];
-    if (!piece) {
-      continue;
-    }
+  for (const [i, piece] of pieces.entries()) {
     if (piece.text === '') {
       if (out.length > 0) {
         out.push('');
@@ -349,7 +343,12 @@ export function scanAndScrubText(
     alerts.push(alertFor('override-attempt', whole, 'Used model control delimiters in listing.'));
   }
   const kept: Array<SegPiece> = [];
-  const spans = buildSentenceSpans(blocked.cleaned);
+  const splitCleanLines =
+    hadTrap ||
+    extraMatchedQuotes.length > 0 ||
+    matchPromptRule(blocked.cleaned) !== null ||
+    matchPromptRule(blocked.cleaned.replaceAll(/\s+/gu, ' ')) !== null;
+  const spans = buildSentenceSpans(blocked.cleaned, splitCleanLines);
   for (let idx = 0; idx < spans.length; idx += 1) {
     const span = spans[idx] ?? [];
     const nonBlank = span.filter((p) => p.text !== '');

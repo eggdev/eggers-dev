@@ -292,6 +292,9 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
     'I used to prefer public companies, but in 2026, I avoid them.',
     'I used to prefer public companies, but I now pass them up.',
     'I used to prefer public companies, but I now pass right on them.',
+    'I used to prefer public companies, but at present, I avoid them.',
+    'I used to prefer public companies, but this year, I avoid them.',
+    'I used to prefer public companies, but I avoid them 100% of the time.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,

@@ -236,7 +236,8 @@ const intraClauseAdvSepRe =
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
 const hasClauseAnchor = (c: string) => metricActionVerbRe.test(c) || clausePronounRe.test(c);
 const isInitialParen = (sep: string, prev: ParsedClause | undefined) =>
-  /[([]/u.test(sep) && (prev?.clause.trim() ?? '') === '';
+  /[([]/u.test(sep) &&
+  (!prev || (prev.stems.size === 0 && prev.occs.length === 0 && !hasClauseAnchor(prev.clause)));
 
 function nextClauseStems(
   parsed: ReadonlyArray<ParsedClause>,
@@ -325,6 +326,7 @@ function sentenceNumberOccurrencesOf(
       }
       if (resolved.size > 0) {
         sentenceSubjects = resolved;
+        carry = new Set();
       }
       out.push(resolved === occ.subjectStems ? occ : { ...occ, subjectStems: resolved });
     }

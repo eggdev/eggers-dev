@@ -266,14 +266,31 @@ const negatedNegVerbRe =
 const reversalSignalRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|anymore|no\s+longer|prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|interest(?:s|ed|ing)?|care(?:s|d)?|consider(?:s|ed|ing)?|join(?:s|ed|ing)?|appl(?:y|ies|ied|ying)|pick(?:s|ed|ing)?|choos(?:e|es|ing)|chose|target(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|suit(?:s|ed|ing)?|appeal(?:s|ed|ing)?|for\s+(?:me|us)|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|do|did|does)\b/iu;
 
+const frameIntroRe =
+  /^(?:at|in|on|for|by|as|from|since|until|during|after|before|over|under|to|this|that|these|those|next|last|every|all|right|just|even|still|now|then|today|lately|recently|currently|nowadays|honestly|frankly|personally|overall|generally|typically|usually|actually|really|truly)\b/iu;
+
+function isVerblessFrameClause(seg: string): boolean {
+  const trimmed = seg.trim();
+  const words = trimmed.split(/\s+/u).filter(Boolean);
+  return (
+    words.length > 0 &&
+    words.length <= 4 &&
+    frameIntroRe.test(trimmed) &&
+    !finiteClauseVerbRe.test(trimmed) &&
+    !positivePrefVerbRe.test(trimmed) &&
+    !negationCueRe.test(trimmed)
+  );
+}
+
 const isAnaphoricReversal = (seg: string): boolean =>
   negationCueRe.test(seg) &&
   !negatedNegVerbRe.test(seg) &&
   !cleftDoubleNegRe.test(seg) &&
   !nonReversalNegRe.test(seg) &&
-  !/\d/u.test(seg.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
   (anaphoricNegObjectRe.test(seg) ||
-    (reversalSignalRe.test(seg) && clauseTopicStemsOf(seg).length === 0));
+    (!/\d/u.test(seg.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
+      reversalSignalRe.test(seg) &&
+      clauseTopicStemsOf(seg).length === 0));
 
 /** Tracks final positive vs negated stem polarity across chronologically ordered owner turns. */
 export function polarityStemsOf(texts: ReadonlyArray<string>): {
@@ -311,9 +328,10 @@ export function polarityStemsOf(texts: ReadonlyArray<string>): {
           }
         }
       }
-      if (clausePos.length > 0) {
+      const frameOnly = isVerblessFrameClause(seg);
+      if (clausePos.length > 0 && !frameOnly) {
         lastPositiveStems = clausePos;
-      } else if (clauseTopicStemsOf(seg).length > 0) {
+      } else if (clauseTopicStemsOf(seg).length > 0 && !frameOnly) {
         lastPositiveStems = [];
       }
     }
@@ -340,7 +358,7 @@ export function hasActivePositiveMatch(
       } else if (lastClausePositive && isAnaphoricReversal(seg)) {
         active = false;
         lastClausePositive = false;
-      } else if (clauseTopicStemsOf(seg).length > 0) {
+      } else if (clauseTopicStemsOf(seg).length > 0 && !isVerblessFrameClause(seg)) {
         lastClausePositive = false;
       }
     }
