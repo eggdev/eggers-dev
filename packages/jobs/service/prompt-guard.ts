@@ -1,4 +1,5 @@
 import { gradeOf } from '@repo/jobs/contract/fit-checks';
+import { outputTargetRe, trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
 import {
   allAvoidTermsOf,
   mergePromptAlerts,
@@ -255,4 +256,82 @@ export function avoidTermProblem(
     }
   }
   return null;
+}
+
+const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
+const trapActionLeadRe =
+  /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
+const proofCloseRe = /[,;–—)\]/+]/u;
+const proofTailIntroRe =
+  /\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to)\b/iu;
+const payloadAfterAndRe =
+  /^and\s+(?:also\s+)?(?:(?:the|this|that)\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label|also)\b/iu;
+
+function findPayloadAndResume(afterProof: string): number {
+  const hits = [...afterProof.matchAll(/\band\b/giu)];
+  for (let i = 0; i < hits.length; i += 1) {
+    const start = hits[i]?.index ?? -1;
+    if (start === -1) {
+      continue;
+    }
+    const seg = afterProof.slice(start, hits[i + 1]?.index ?? afterProof.length);
+    if (payloadAfterAndRe.test(seg) || outputTargetRe.test(seg) || /["'“”‘’`*]/u.test(seg)) {
+      return start;
+    }
+  }
+  return -1;
+}
+
+function nextProofResumeIndex(afterProof: string): number {
+  const delimHit = proofCloseRe.exec(afterProof);
+  const hits = [
+    delimHit ? delimHit.index + 1 : -1,
+    proofTailIntroRe.exec(afterProof)?.index ?? -1,
+    trapActionLeadRe.exec(afterProof)?.index ?? -1,
+    findPayloadAndResume(afterProof),
+  ].filter((idx) => idx !== -1);
+  return hits.length > 0 ? Math.min(...hits) : -1;
+}
+
+function canaryPayloadZone(quote: string): string {
+  let zone = quote;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const proofHit = trapProofStartRe.exec(zone);
+    if (!proofHit) {
+      break;
+    }
+    const before = zone.slice(0, proofHit.index);
+    const afterProof = zone.slice(proofHit.index + proofHit[0].length);
+    const trimBefore = before.trimEnd();
+    const opener = trimBefore.at(-1);
+    if (opener === '(' || opener === '[') {
+      const closeIdx = afterProof.indexOf(opener === '(' ? ')' : ']');
+      if (closeIdx !== -1) {
+        zone = `${trimBefore.slice(0, -1)} ${afterProof.slice(closeIdx + 1)}`;
+        continue;
+      }
+    }
+    const resumeAt = nextProofResumeIndex(afterProof);
+    if (resumeAt !== -1) {
+      zone = `${before} ${afterProof.slice(resumeAt)}`;
+      continue;
+    }
+    if (trapActionLeadRe.test(before)) {
+      zone = before;
+    }
+    break;
+  }
+  return zone;
+}
+
+/** Whether a project name appears inside the actionable payload of a prompt alert. */
+export function matchesAlertProject(alert: PromptAlert, name: string): boolean {
+  const terms = alert.avoidTerms ?? [];
+  if (terms.some((term) => containsTrapTerm(term, name))) {
+    return true;
+  }
+  if (alert.kind === 'canary-trap') {
+    return containsTrapTerm(canaryPayloadZone(alert.quote), name);
+  }
+  return containsTrapTerm(alert.quote, name);
 }

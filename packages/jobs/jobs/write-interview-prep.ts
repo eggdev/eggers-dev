@@ -3,14 +3,12 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { interviewPrepLimits, writeInterviewPrepJob } from '@repo/jobs/contract/interview-prep';
 import { withHiringManagerBasis } from '@repo/jobs/contract/interview-prep-grounding';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import { trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
 import {
   allAvoidTermsOf,
   scrubListingWithAlerts,
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
-import { containsTrapTerm, promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
-import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
 import { redactTrapTerms } from '@repo/jobs/contract/prompt-scrub';
 import { listingSnapshotOf, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
@@ -35,6 +33,7 @@ import {
 } from '@repo/jobs/service/interview-prep';
 import type { CheckedInterviewPrep } from '@repo/jobs/service/interview-prep';
 import {
+  matchesAlertProject,
   resumeGuardMismatch,
   resumeGuardSnapshotOf,
   sanitizeFitForResume,
@@ -71,41 +70,6 @@ function bankPrepVersionOf(
 }
 
 const prepTokens = 24_000;
-
-const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
-const trapActionLeadRe =
-  /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
-
-const proofCloseRe = /[,;–—]/u;
-
-function canaryPayloadZone(quote: string): string {
-  const proofHit = trapProofStartRe.exec(quote);
-  if (!proofHit) {
-    return quote;
-  }
-  const before = quote.slice(0, proofHit.index);
-  const afterProof = quote.slice(proofHit.index + proofHit[0].length);
-  const closeHit = proofCloseRe.exec(afterProof);
-  if (closeHit) {
-    return `${before} ${afterProof.slice(closeHit.index + 1)}`;
-  }
-  const actionHit = trapActionLeadRe.exec(afterProof);
-  if (actionHit) {
-    return `${before} ${afterProof.slice(actionHit.index)}`;
-  }
-  return trapActionLeadRe.test(before) ? before : quote;
-}
-
-function matchesAlertProject(alert: PromptAlert, name: string): boolean {
-  const terms = alert.avoidTerms ?? [];
-  if (terms.some((term) => containsTrapTerm(term, name))) {
-    return true;
-  }
-  if (alert.kind === 'canary-trap') {
-    return containsTrapTerm(canaryPayloadZone(alert.quote), name);
-  }
-  return containsTrapTerm(alert.quote, name);
-}
 
 type DraftPrepOutcome =
   | { readonly problem: FitProblem; readonly prep?: undefined }

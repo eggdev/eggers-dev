@@ -1,3 +1,5 @@
+import { flattenChatParentheticalHedges } from '@repo/chat/service/studio-polarity-cleft';
+
 /**
  * Clause splitting, subordinate/concessive frame classification, and plural
  * entity tracking for Studio chat polarity grounding.
@@ -284,18 +286,6 @@ function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
   }
   return out;
 }
-
-const chatParenHedgeExpr = String.raw`(?:as\s+(?:of\s+)?yet|as\s+of\s+now|so\s+far|for\s+now|for\s+the\s+time\s+being|to\s+date|until\s+now|up\s+to\s+now|at\s+(?:present|this\s+(?:point|stage|time|moment)|the\s+moment)|right\s+now|even\s+now|still|currently|presently|honestly|frankly|personally|officially|formally|technically|actually|really|in\s+fact|of\s+course|by\s+any\s+means|at\s+all)`;
-const chatParenHedgeRe = new RegExp(
-  String.raw`(?:,\s*(${chatParenHedgeExpr})\s*,|[–—]\s*(${chatParenHedgeExpr})\s*[–—]|\(\s*(${chatParenHedgeExpr})\s*\))`,
-  'giu',
-);
-
-const flattenChatParentheticalHedges = (text: string): string =>
-  text.replaceAll(
-    chatParenHedgeRe,
-    (_, a?: string, b?: string, c?: string) => ` ${a ?? b ?? c ?? ''} `,
-  );
 
 /** Splits `text` into comma-preserving polarity clauses without breaking coordinated lists. */
 export function splitClauses(text: string): ReadonlyArray<string> {

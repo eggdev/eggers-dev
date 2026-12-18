@@ -377,22 +377,3 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       : occ,
   );
 }
-
-const excludedChatNpWord =
-  '(?:i|we|you|they|he|she|is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell|cut|cuts)';
-const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-const chatSubjectNpWholeRe = new RegExp(
-  String.raw`^(?:(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+)?(?:(?!${excludedChatNpWord}\b)[a-z0-9'’-]+\s+){1,6}(?:team|teams|squad|squads|group|groups|org|orgs|organization|organizations|unit|units|division|divisions|dept|department|departments|crew|pod|pods|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)$`,
-  'iu',
-);
-const chatNpSingleModRe = new RegExp(String.raw`^(?!${excludedChatNpWord}\b)[a-z0-9'’-]+$`, 'iu');
-
-/** Strips subject NPs so noun modifiers like `my build team` are not misread as action verbs. */
-export function stripChatSubjectNpForVerbCheck(clause: string, inFrontedList = false): string {
-  const trimmed = clause.trim();
-  const body = trimmed.replace(chatNpLeadDetRe, '');
-  return ((body !== trimmed || inFrontedList) && chatNpSingleModRe.test(body)) ||
-    chatSubjectNpWholeRe.test(trimmed)
-    ? ''
-    : clause;
-}

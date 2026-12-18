@@ -1,4 +1,3 @@
-import { stripChatSubjectNpForVerbCheck } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   chatActionVerbRe,
@@ -17,6 +16,11 @@ import type {
   ChatStemSet,
   GroupedChatOccurrence,
 } from '@repo/chat/service/studio-metric-tails';
+import {
+  hasChatClauseActionVerb,
+  hasCompletedChatClauseVerb,
+  isBareChatFrontedScope,
+} from '@repo/chat/service/studio-metric-verbs';
 
 /**
  * Source-group conflict detection and claim-group compatibility checking
@@ -51,10 +55,8 @@ function recordChatStem(sum: ChatGroupSummary, s: string, target: Set<string>): 
   const k = chatQualKindOf(s);
   if (k === 'period') {
     sum.periods.add(s);
-  } else if (k === 'region') {
-    sum.regions.add(s);
   } else {
-    target.add(s);
+    (k === 'region' ? sum.regions : target).add(s);
   }
 }
 
@@ -134,18 +136,21 @@ const isChatInlineModifierPart = (part: ChatParsedPart): boolean =>
   !chatActionVerbRe.test(part.clause) &&
   !chatFiniteVerbRe.test(part.clause);
 
+const chatActionGlobalRe = new RegExp(chatActionVerbRe.source, 'giu');
+
 const isChatFrontedScopeClause = (
   part: ChatParsedPart,
   idx: number,
   nextFronted: boolean,
   scopePending: boolean,
+  frontedSepSeen: boolean,
 ): boolean =>
   part.occs.length === 0 &&
   part.stems.size > 0 &&
   !chatActionVerbRe.test(part.clause) &&
   !chatFiniteVerbRe.test(part.clause) &&
   (chatFrontedPrepClauseRe.test(part.clause) ||
-    ((idx === 0 || scopePending) && part.stems.size <= 3)) &&
+    isBareChatFrontedScope(part.clause, part.stems.size, idx, scopePending, frontedSepSeen)) &&
   nextFronted;
 
 const addChatStems = (target: Set<string>, src: ChatStemSet): void => {
@@ -161,16 +166,6 @@ const isSkippedEmptyChatDelim = (state: ChatScopeState, part: ChatParsedPart, ab
   part.clause.trim() === '' &&
   (chatEmptyDelimSepRe.test(part.sep) || chatCoordScopeSepRe.test(part.sep));
 
-const chatNonAuxFiniteRe =
-  /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
-const chatEndsWithAuxRe =
-  /\b(?:have|has|had|am|is|are|was|were|be|been|do|does|did|will|would|can|could|may|might|shall|should|must)$/iu;
-const chatPronounActionRe = /\b(?:i|we|they|he|she)\s+[a-z'’-]{3,}(?:ed|ing)\b/iu;
-const hasCompletedChatClauseVerb = (clause: string): boolean =>
-  chatPronounActionRe.test(clause) ||
-  (chatFiniteVerbRe.test(clause) &&
-    (chatNonAuxFiniteRe.test(clause) || !chatEndsWithAuxRe.test(clause.trim())));
-
 const canKeepChatFrontedGroup = (
   state: ChatScopeState,
   part: ChatParsedPart,
@@ -184,8 +179,8 @@ const canKeepChatFrontedGroup = (
     chatFrontedSepRe.test(nextSep)) &&
   (state.activeScope.size === 0 ||
     chatScopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
-  !chatActionVerbRe.test(stripChatSubjectNpForVerbCheck(part.clause, state.frontedSepSeen)) &&
-  !hasCompletedChatClauseVerb(part.clause) &&
+  !hasChatClauseActionVerb(part.clause, chatActionGlobalRe) &&
+  !hasCompletedChatClauseVerb(part.clause, chatFiniteVerbRe) &&
   (chatFrontedSepRe.test(part.sep) ||
     (state.frontedSepSeen && chatFrontedBridgeSepRe.test(part.sep)));
 
@@ -208,7 +203,13 @@ export function applyChatEmptyScopePart(
   if (absorbed) {
     return;
   }
-  const isFronted = isChatFrontedScopeClause(part, idx, nextFronted, state.scopePending);
+  const isFronted = isChatFrontedScopeClause(
+    part,
+    idx,
+    nextFronted,
+    state.scopePending,
+    state.frontedSepSeen,
+  );
   const chainedFronted = isFronted && state.scopePending && chatFrontedSepRe.test(part.sep);
   const keepFronted = canKeepChatFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
@@ -340,9 +341,7 @@ export function updateChatOccScope(
   if (frontedOcc) {
     const scope = frontedChatOccScopeStems(part, state.carry);
     if (state.scopePending) {
-      for (const s of scope) {
-        state.activeScope.add(s);
-      }
+      addChatStems(state.activeScope, scope);
     } else {
       state.activeScope = scope;
     }

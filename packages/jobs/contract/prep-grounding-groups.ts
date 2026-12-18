@@ -16,6 +16,7 @@ import type {
   SentenceScopeState,
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
+import { hasClauseActionVerb, npLeadDetRe } from '@repo/jobs/contract/prep-grounding-verbs';
 
 /**
  * Source-group conflict detection and claim-group compatibility checking
@@ -131,18 +132,22 @@ const isInlineModifierPart = (part: ParsedClause): boolean =>
   !metricActionVerbRe.test(part.clause) &&
   !finiteClauseVerbRe.test(part.clause);
 
+const metricActionGlobalRe = new RegExp(metricActionVerbRe.source, 'giu');
+
 const isFrontedScopeClause = (
   part: ParsedClause,
   idx: number,
   nextFronted: boolean,
   scopePending: boolean,
+  frontedSepSeen: boolean,
 ): boolean =>
   part.occs.length === 0 &&
   part.stems.size > 0 &&
   !metricActionVerbRe.test(part.clause) &&
   !finiteClauseVerbRe.test(part.clause) &&
   (frontedPrepClauseRe.test(part.clause) ||
-    ((idx === 0 || scopePending) && part.stems.size <= 3)) &&
+    ((idx === 0 || (scopePending && !frontedSepSeen && !npLeadDetRe.test(part.clause.trim()))) &&
+      part.stems.size <= 3)) &&
   nextFronted;
 
 const addStems = (target: Set<string>, src: StemSet): void => {
@@ -168,24 +173,6 @@ const hasCompletedClauseVerb = (clause: string): boolean =>
   (finiteClauseVerbRe.test(clause) &&
     (nonAuxFiniteRe.test(clause) || !endsWithAuxRe.test(clause.trim())));
 
-const excludedNpWord =
-  '(?:i|we|you|they|he|she|is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell|cut|cuts)';
-const npLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-const subjectNpWholeRe = new RegExp(
-  String.raw`^(?:(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+)?(?:(?!${excludedNpWord}\b)[a-z0-9'’-]+\s+){1,6}(?:team|teams|squad|squads|group|groups|org|orgs|organization|organizations|unit|units|division|divisions|dept|department|departments|crew|pod|pods|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)$`,
-  'iu',
-);
-const npSingleModRe = new RegExp(String.raw`^(?!${excludedNpWord}\b)[a-z0-9'’-]+$`, 'iu');
-
-function isSubjectNpClause(clause: string, inFrontedList: boolean): boolean {
-  const trimmed = clause.trim();
-  const body = trimmed.replace(npLeadDetRe, '');
-  return (
-    ((body !== trimmed || inFrontedList) && npSingleModRe.test(body)) ||
-    subjectNpWholeRe.test(trimmed)
-  );
-}
-
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
   part: ParsedClause,
@@ -196,7 +183,7 @@ const canKeepFrontedGroup = (
   (state.frontedGroupId >= 0 || state.scopePending) &&
   (part.stems.size === 0 || frontedBridgeSepRe.test(nextSep) || frontedSepRe.test(nextSep)) &&
   (state.activeScope.size === 0 || scopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
-  (isSubjectNpClause(part.clause, state.frontedSepSeen) || !metricActionVerbRe.test(part.clause)) &&
+  !hasClauseActionVerb(part.clause, metricActionGlobalRe) &&
   !hasCompletedClauseVerb(part.clause) &&
   (frontedSepRe.test(part.sep) || (state.frontedSepSeen && frontedBridgeSepRe.test(part.sep)));
 
@@ -219,7 +206,13 @@ export function applyEmptyScopePart(
   if (absorbed) {
     return;
   }
-  const isFronted = isFrontedScopeClause(part, idx, nextFronted, state.scopePending);
+  const isFronted = isFrontedScopeClause(
+    part,
+    idx,
+    nextFronted,
+    state.scopePending,
+    state.frontedSepSeen,
+  );
   const chainedFronted = isFronted && state.scopePending && frontedSepRe.test(part.sep);
   const keepFronted = canKeepFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;

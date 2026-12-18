@@ -6,6 +6,7 @@ import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import {
   createClauseNegMatcher,
   splitKeepingAdverbialYet,
+  trailingCopulaNegRe,
 } from '@repo/jobs/contract/prep-grounding-polarity';
 import type { NegMatcherSpec } from '@repo/jobs/contract/prep-grounding-polarity';
 import type { FitTechnology } from '@repo/jobs/repo/schema';
@@ -77,21 +78,15 @@ const paceBreakStartRe =
 const paceCoordConjRe = /^(?:and|or|nor)\b/iu;
 const paceNegationRe =
   /\b(?:no|not|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
-const optAdv = String.raw`(?:[a-z'’-]+ly\s+|(?:still|also|just|yet|almost|often|always|be|been)\s+)?`;
 const stickyImmediateNegRe =
   /\s*(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b/iuy;
-const optPaceHedge = String.raw`(?:(?:as\s+(?:of\s+)?yet|as\s+of\s+now|so\s+far|for\s+now|to\s+date|until\s+now|up\s+to\s+now|at\s+(?:present|this\s+(?:point|stage|time|moment)|the\s+moment)|right\s+now|even\s+now)\s+)?`;
-const trailingCopulaPaceGlobalRe = new RegExp(
-  String.raw`\b(?:(?:is|are|was|were|will|would|may|might|can|could|should|has|have|had|does|do|did)\s+${optPaceHedge}${optAdv}${optAdv}(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
-  'giu',
-);
 const paceSubordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
 const pacePositiveVerbGlobalRe =
   /\b(?:offer\w*|expect\w*|requir\w*|provid\w*|guarante\w*|support\w*|prefer\w*|want\w*|have|has|build\w*|run\w*|enjoy\w*|valu\w*)\b/giu;
 const paceNegSpec: NegMatcherSpec = {
   negRe: paceNegationRe,
-  trailRe: trailingCopulaPaceGlobalRe,
+  trailRe: trailingCopulaNegRe,
   subordRe: paceSubordinatorRe,
   maxWords: 4,
   stickyImmediateRe: stickyImmediateNegRe,

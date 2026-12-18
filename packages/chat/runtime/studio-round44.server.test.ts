@@ -105,6 +105,10 @@ const relMixedMsg =
   'My release and build team has also cut tail p99 latency to 28 ms at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions at Beta Cloud.';
 const relSingleMsg =
   'At Beta Cloud, my release and build team and I have also cut tail p99 latency from 150 ms to 46 ms across 6 regions.';
+const autoMixedMsg =
+  'My build automation and release team has also cut tail p99 latency to 28 ms at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions at Beta Cloud.';
+const autoSingleMsg =
+  'At Beta Cloud, my build automation and release team and I have also cut tail p99 latency from 150 ms to 46 ms across 6 regions.';
 const cutCostsMsg = 'At Acme Cloud, my team cut costs. I cut latency to 46 ms at Beta Cloud.';
 
 test('Round-44 coordinated-subject employer scopes reject mixed claims and keep single-employer team controls', async () => {
@@ -129,9 +133,15 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
   const buildBadClaim = 'At Beta Cloud — my build team and I cut tail p99 latency to 28 ms.';
   const relBadClaim =
     'At Beta Cloud — my release and build team and I cut tail p99 latency to 28 ms.';
+  const autoBadClaim =
+    'At Beta Cloud — my build automation and release team and I cut tail p99 latency to 28 ms.';
+  const autoCommaBad =
+    'At Beta Cloud — my build automation team, release engineering team, and I cut tail p99 latency to 28 ms.';
   expect(hasChatMetricMismatch(sreBadClaim, [sreMixedMsg])).toBe(true);
   expect(hasChatMetricMismatch(buildBadClaim, [buildMixedMsg])).toBe(true);
   expect(hasChatMetricMismatch(relBadClaim, [relMixedMsg])).toBe(true);
+  expect(hasChatMetricMismatch(autoBadClaim, [autoMixedMsg])).toBe(true);
+  expect(hasChatMetricMismatch(autoCommaBad, [autoMixedMsg])).toBe(true);
 
   const goodClaim = 'At Beta Cloud — my team and I have also cut tail p99 latency to 46 ms.';
   const asWellGoodClaim =
@@ -142,6 +152,8 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     'At Beta Cloud — my build team and I have also cut tail p99 latency to 46 ms.';
   const relGoodClaim =
     'At Beta Cloud — my release and build team and I have also cut tail p99 latency to 46 ms.';
+  const autoGoodClaim =
+    'At Beta Cloud — my build automation and release team and I cut tail p99 latency to 46 ms.';
   const cutCostsGoodClaim =
     'At Acme Cloud, my team cut costs, and I cut latency to 46 ms at Beta Cloud.';
   expect(hasChatMetricMismatch(goodClaim, [teamSingleMsg])).toBe(false);
@@ -149,6 +161,7 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
   expect(hasChatMetricMismatch(sreGoodClaim, [sreSingleMsg])).toBe(false);
   expect(hasChatMetricMismatch(buildGoodClaim, [buildSingleMsg])).toBe(false);
   expect(hasChatMetricMismatch(relGoodClaim, [relSingleMsg])).toBe(false);
+  expect(hasChatMetricMismatch(autoGoodClaim, [autoSingleMsg])).toBe(false);
   expect(hasChatMetricMismatch(cutCostsGoodClaim, [cutCostsMsg])).toBe(false);
 
   const rejectAll = [
@@ -156,6 +169,8 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     [sreMixedMsg, sreBadClaim, allFields(sreBadClaim)] as const,
     [buildMixedMsg, buildBadClaim, allFields(buildBadClaim)] as const,
     [relMixedMsg, relBadClaim, allFields(relBadClaim)] as const,
+    [autoMixedMsg, autoBadClaim, allFields(autoBadClaim)] as const,
+    [autoMixedMsg, autoCommaBad, allFields(autoCommaBad)] as const,
     [
       'I have not yet cut latency to 28 ms.',
       'I cut latency to 28 ms.',
@@ -201,6 +216,36 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
       'I prefer public companies.',
       { ...allFields('I prefer public companies.'), targetStages: ['public'] },
     ] as const,
+    [
+      'I have not, as of today, cut latency to 28 ms.',
+      'I cut latency to 28 ms.',
+      allFields('I cut latency to 28 ms.'),
+    ] as const,
+    [
+      'I am not, as of today, targeting public companies.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I used to prefer public companies, but I am not, as of today, targeting them.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I used to prefer early-stage startups, and I am not, as of today, targeting public companies.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I am not, as of Q4, targeting public companies.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I have not, as of 2026, cut latency to 28 ms.',
+      'I cut latency to 28 ms.',
+      allFields('I cut latency to 28 ms.'),
+    ] as const,
   ];
   const allowAll = [
     [teamSingleMsg, goodClaim, allFields(goodClaim)] as const,
@@ -208,7 +253,13 @@ test('Round-44 coordinated-subject employer scopes reject mixed claims and keep 
     [sreSingleMsg, sreGoodClaim, allFields(sreGoodClaim)] as const,
     [buildSingleMsg, buildGoodClaim, allFields(buildGoodClaim)] as const,
     [relSingleMsg, relGoodClaim, allFields(relGoodClaim)] as const,
+    [autoSingleMsg, autoGoodClaim, allFields(autoGoodClaim)] as const,
     [cutCostsMsg, cutCostsGoodClaim, allFields(cutCostsGoodClaim)] as const,
+    [
+      'I used to prefer early-stage startups, and I am not, as of today, targeting public companies.',
+      'I prefer early-stage startups.',
+      { ...allFields('I prefer early-stage startups.'), targetStages: ['early'] },
+    ] as const,
     [
       'I avoid early-stage startups, yet I prefer public companies.',
       'I prefer public companies.',
