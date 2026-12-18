@@ -258,7 +258,12 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
     state.prevHadOccs = absorbed || !qualOnly;
     if (!absorbed && !qualOnly) {
       if (cont && state.prevClauseStart >= 0) {
-        propagateContinuationTail(out, state.prevClauseStart, clauseStart);
+        propagateContinuationTail(
+          out,
+          state.prevClauseStart,
+          clauseStart,
+          clauseSubjectStemsOf(prefixBeforeFirstNum(part.clause)),
+        );
       } else {
         state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
       }
@@ -310,17 +315,16 @@ function scanCandStems(
   return { failed: false, shared, unbacked };
 }
 
+const relMatches = (candRel: string, srcRel: string): boolean =>
+  candRel === '' || candRel === srcRel || (candRel === 'at' && srcRel === 'to');
+
 function matchesSourceOccurrence(
   cand: NumberOccurrence,
   src: NumberOccurrence,
   allSrc: StemSet,
   strictSubjects: boolean,
 ): boolean {
-  if (
-    cand.digits !== src.digits ||
-    (cand.plus && !src.plus) ||
-    (cand.rel !== '' && cand.rel !== src.rel)
-  ) {
+  if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
     return false;
   }
   const srcUnits = new Set([...src.aliasPairs, ...src.nounPairs]);

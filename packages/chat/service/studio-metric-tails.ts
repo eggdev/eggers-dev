@@ -67,28 +67,6 @@ export function chatScopeForNonQualPart(
   return activeScope;
 }
 
-function chatCommaChainFeedsNextMetric(
-  parsed: ReadonlyArray<ChatParsedPart>,
-  idx: number,
-): boolean {
-  for (const next of parsed.slice(idx + 1)) {
-    if (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '') {
-      continue;
-    }
-    if (!/^[,:]$/u.test(next.sep)) {
-      return false;
-    }
-    if (
-      next.occs.some((o) => o.qualifier === undefined) ||
-      chatActionVerbRe.test(next.clause) ||
-      chatFiniteVerbRe.test(next.clause)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 const isChatFrontedScopeClause = (
   part: ChatParsedPart,
   idx: number,
@@ -105,66 +83,6 @@ const isChatFrontedScopeClause = (
 const chatTrailSepRe = /^[)\]]*(?:[,–—:/|]|-{1,2})$|^[)\]]+$/u;
 const chatContNumLeadRe =
   /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
-
-function chatTrailingModifierStems(
-  part: ChatParsedPart,
-  feedsNextMetric: boolean,
-  qualOnly: boolean,
-): ChatStemSet {
-  if ((part.occs.length > 0 && !qualOnly) || chatActionVerbRe.test(part.clause)) {
-    return new Set();
-  }
-  const parenSep = /[([]/u.test(part.sep);
-  const commaOrDashSep =
-    chatTrailSepRe.test(part.sep) &&
-    (chatContPrepLeadRe.test(part.clause) ||
-      qualOnly ||
-      (part.stems.size > 0 && part.stems.size <= 4 && !chatFiniteVerbRe.test(part.clause))) &&
-    !feedsNextMetric;
-  if (!parenSep && !commaOrDashSep) {
-    return new Set();
-  }
-  if (!qualOnly) {
-    return part.stems;
-  }
-  return new Set([
-    ...part.stems,
-    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
-  ]);
-}
-
-export function applyChatTrailingTail(
-  parsed: ReadonlyArray<ChatParsedPart>,
-  idx: number,
-  prevHadOccs: boolean,
-  prevClauseStart: number,
-  out: Array<ChatOccurrence>,
-): { readonly qualOnly: boolean; readonly absorbed: boolean } {
-  const part = parsed[idx];
-  const qualOnly =
-    part !== undefined && part.occs.length > 0 && part.occs.every((o) => o.qualifier !== undefined);
-  if (!part || !prevHadOccs || out.length === 0) {
-    return { qualOnly, absorbed: false };
-  }
-  const extra = chatTrailingModifierStems(
-    part,
-    chatCommaChainFeedsNextMetric(parsed, idx),
-    qualOnly,
-  );
-  if (extra.size === 0) {
-    return { qualOnly, absorbed: false };
-  }
-  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
-  let attached = false;
-  for (let k = start; k < out.length; k += 1) {
-    const occ = out[k];
-    if (occ && occ.qualifier === undefined) {
-      out[k] = { ...occ, tailStems: unionChatStems(occ.tailStems, extra) };
-      attached = true;
-    }
-  }
-  return { qualOnly, absorbed: attached };
-}
 
 const chatUnitTagsOf = (occ: ChatOccurrence): ReadonlyArray<string> =>
   [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
@@ -215,6 +133,7 @@ export function isChatMetricContinuation(
   prevHadOccs: boolean,
   out: ReadonlyArray<ChatOccurrence>,
   prevClauseStart: number,
+  forceCheckUnits = false,
 ): boolean {
   if (
     !prevHadOccs ||
@@ -233,17 +152,104 @@ export function isChatMetricContinuation(
       part,
       out,
       prevClauseStart,
-      !parenSep && !chatFrontedPrepClauseRe.test(part.clause),
+      forceCheckUnits || (!parenSep && !chatFrontedPrepClauseRe.test(part.clause)),
     )
   );
+}
+
+function chatCommaChainFeedsNextMetric(
+  parsed: ReadonlyArray<ChatParsedPart>,
+  idx: number,
+  out: ReadonlyArray<ChatOccurrence>,
+  prevClauseStart: number,
+): boolean {
+  for (const next of parsed.slice(idx + 1)) {
+    if (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '') {
+      continue;
+    }
+    if (!/^[,:]$/u.test(next.sep)) {
+      return false;
+    }
+    const hasActionOrFinite =
+      chatActionVerbRe.test(next.clause) || chatFiniteVerbRe.test(next.clause);
+    if (
+      hasActionOrFinite ||
+      (next.occs.some((o) => o.qualifier === undefined) &&
+        !isChatMetricContinuation(next, prevClauseStart >= 0, out, prevClauseStart, true))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function chatTrailingModifierStems(
+  part: ChatParsedPart,
+  feedsNextMetric: boolean,
+  qualOnly: boolean,
+): ChatStemSet {
+  if ((part.occs.length > 0 && !qualOnly) || chatActionVerbRe.test(part.clause)) {
+    return new Set();
+  }
+  const parenSep = /[([]/u.test(part.sep);
+  const commaOrDashSep =
+    chatTrailSepRe.test(part.sep) &&
+    (chatContPrepLeadRe.test(part.clause) ||
+      qualOnly ||
+      (part.stems.size > 0 && part.stems.size <= 4 && !chatFiniteVerbRe.test(part.clause))) &&
+    !feedsNextMetric;
+  if (!parenSep && !commaOrDashSep) {
+    return new Set();
+  }
+  if (!qualOnly) {
+    return part.stems;
+  }
+  return new Set([
+    ...part.stems,
+    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
+  ]);
+}
+
+export function applyChatTrailingTail(
+  parsed: ReadonlyArray<ChatParsedPart>,
+  idx: number,
+  prevHadOccs: boolean,
+  prevClauseStart: number,
+  out: Array<ChatOccurrence>,
+): { readonly qualOnly: boolean; readonly absorbed: boolean } {
+  const part = parsed[idx];
+  const qualOnly =
+    part !== undefined && part.occs.length > 0 && part.occs.every((o) => o.qualifier !== undefined);
+  if (!part || !prevHadOccs || out.length === 0) {
+    return { qualOnly, absorbed: false };
+  }
+  const extra = chatTrailingModifierStems(
+    part,
+    chatCommaChainFeedsNextMetric(parsed, idx, out, prevClauseStart),
+    qualOnly,
+  );
+  if (extra.size === 0) {
+    return { qualOnly, absorbed: false };
+  }
+  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
+  let attached = false;
+  for (let k = start; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      out[k] = { ...occ, tailStems: unionChatStems(occ.tailStems, extra) };
+      attached = true;
+    }
+  }
+  return { qualOnly, absorbed: attached };
 }
 
 export function propagateChatContinuationTail(
   out: Array<ChatOccurrence>,
   prevClauseStart: number,
   clauseStart: number,
+  prefixStems: ChatStemSet = new Set(),
 ): void {
-  let tail: ChatStemSet = new Set();
+  let tail: ChatStemSet = prefixStems;
   for (let k = clauseStart; k < out.length; k += 1) {
     const occ = out[k];
     if (occ && occ.qualifier === undefined) {

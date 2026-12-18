@@ -63,25 +63,6 @@ export function scopeForNonQualPart(activeScope: StemSet, partStems: StemSet): S
   return activeScope;
 }
 
-function commaChainFeedsNextMetric(parsed: ReadonlyArray<ParsedClause>, idx: number): boolean {
-  for (const next of parsed.slice(idx + 1)) {
-    if (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '') {
-      continue;
-    }
-    if (!/^[,:]$/u.test(next.sep)) {
-      return false;
-    }
-    if (
-      next.occs.some((o) => o.qualifier === undefined) ||
-      metricActionVerbRe.test(next.clause) ||
-      finiteClauseVerbRe.test(next.clause)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 const isFrontedScopeClause = (
   part: ParsedClause,
   idx: number,
@@ -98,64 +79,6 @@ const isFrontedScopeClause = (
 const trailSepRe = /^[)\]]*(?:[,–—:/|]|-{1,2})$|^[)\]]+$/u;
 const contNumLeadRe =
   /^\s*(?:(?:all|both|every|each|total|about|around|approx(?:imately)?|nearly|almost|roughly|over|under|up\s+to|at\s+least|at\s+most|more\s+than|less\s+than)\s+)?\d/iu;
-
-function trailingModifierStems(
-  part: ParsedClause,
-  feedsNextMetric: boolean,
-  qualOnly: boolean,
-): StemSet {
-  if ((part.occs.length > 0 && !qualOnly) || metricActionVerbRe.test(part.clause)) {
-    return new Set();
-  }
-  const parenSep = /[([]/u.test(part.sep);
-  const commaOrDashSep =
-    trailSepRe.test(part.sep) &&
-    (contPrepLeadRe.test(part.clause) ||
-      qualOnly ||
-      (part.stems.size > 0 && part.stems.size <= 4 && !finiteClauseVerbRe.test(part.clause))) &&
-    !feedsNextMetric;
-  if (!parenSep && !commaOrDashSep) {
-    return new Set();
-  }
-  if (!qualOnly) {
-    return part.stems;
-  }
-  return new Set([
-    ...part.stems,
-    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
-  ]);
-}
-
-export function applyTrailingTail(
-  parsed: ReadonlyArray<ParsedClause>,
-  idx: number,
-  prevHadOccs: boolean,
-  prevClauseStart: number,
-  out: Array<NumberOccurrence>,
-): { readonly qualOnly: boolean; readonly absorbed: boolean } {
-  const part = parsed[idx];
-  const qualOnly =
-    part !== undefined &&
-    part.occs.length > 0 &&
-    part.occs.every((occ) => occ.qualifier !== undefined);
-  if (!part || !prevHadOccs || out.length === 0) {
-    return { qualOnly, absorbed: false };
-  }
-  const extra = trailingModifierStems(part, commaChainFeedsNextMetric(parsed, idx), qualOnly);
-  if (extra.size === 0) {
-    return { qualOnly, absorbed: false };
-  }
-  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
-  let attached = false;
-  for (let k = start; k < out.length; k += 1) {
-    const occ = out[k];
-    if (occ && occ.qualifier === undefined) {
-      out[k] = { ...occ, tailStems: unionStems(occ.tailStems, extra) };
-      attached = true;
-    }
-  }
-  return { qualOnly, absorbed: attached };
-}
 
 const unitTagsOf = (occ: NumberOccurrence): ReadonlyArray<string> =>
   [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
@@ -206,6 +129,7 @@ export function isMetricContinuation(
   prevHadOccs: boolean,
   out: ReadonlyArray<NumberOccurrence>,
   prevClauseStart: number,
+  forceCheckUnits = false,
 ): boolean {
   if (
     !prevHadOccs ||
@@ -224,17 +148,106 @@ export function isMetricContinuation(
       part,
       out,
       prevClauseStart,
-      !parenSep && !frontedPrepClauseRe.test(part.clause),
+      forceCheckUnits || (!parenSep && !frontedPrepClauseRe.test(part.clause)),
     )
   );
+}
+
+function commaChainFeedsNextMetric(
+  parsed: ReadonlyArray<ParsedClause>,
+  idx: number,
+  out: ReadonlyArray<NumberOccurrence>,
+  prevClauseStart: number,
+): boolean {
+  for (const next of parsed.slice(idx + 1)) {
+    if (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '') {
+      continue;
+    }
+    if (!/^[,:]$/u.test(next.sep)) {
+      return false;
+    }
+    const hasActionOrFinite =
+      metricActionVerbRe.test(next.clause) || finiteClauseVerbRe.test(next.clause);
+    if (
+      hasActionOrFinite ||
+      (next.occs.some((o) => o.qualifier === undefined) &&
+        !isMetricContinuation(next, prevClauseStart >= 0, out, prevClauseStart, true))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function trailingModifierStems(
+  part: ParsedClause,
+  feedsNextMetric: boolean,
+  qualOnly: boolean,
+): StemSet {
+  if ((part.occs.length > 0 && !qualOnly) || metricActionVerbRe.test(part.clause)) {
+    return new Set();
+  }
+  const parenSep = /[([]/u.test(part.sep);
+  const commaOrDashSep =
+    trailSepRe.test(part.sep) &&
+    (contPrepLeadRe.test(part.clause) ||
+      qualOnly ||
+      (part.stems.size > 0 && part.stems.size <= 4 && !finiteClauseVerbRe.test(part.clause))) &&
+    !feedsNextMetric;
+  if (!parenSep && !commaOrDashSep) {
+    return new Set();
+  }
+  if (!qualOnly) {
+    return part.stems;
+  }
+  return new Set([
+    ...part.stems,
+    ...part.occs.flatMap((occ) => (occ.qualifier ? [occ.qualifier] : [])),
+  ]);
+}
+
+export function applyTrailingTail(
+  parsed: ReadonlyArray<ParsedClause>,
+  idx: number,
+  prevHadOccs: boolean,
+  prevClauseStart: number,
+  out: Array<NumberOccurrence>,
+): { readonly qualOnly: boolean; readonly absorbed: boolean } {
+  const part = parsed[idx];
+  const qualOnly =
+    part !== undefined &&
+    part.occs.length > 0 &&
+    part.occs.every((occ) => occ.qualifier !== undefined);
+  if (!part || !prevHadOccs || out.length === 0) {
+    return { qualOnly, absorbed: false };
+  }
+  const extra = trailingModifierStems(
+    part,
+    commaChainFeedsNextMetric(parsed, idx, out, prevClauseStart),
+    qualOnly,
+  );
+  if (extra.size === 0) {
+    return { qualOnly, absorbed: false };
+  }
+  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
+  let attached = false;
+  for (let k = start; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
+      out[k] = { ...occ, tailStems: unionStems(occ.tailStems, extra) };
+      attached = true;
+    }
+  }
+  return { qualOnly, absorbed: attached };
 }
 
 export function propagateContinuationTail(
   out: Array<NumberOccurrence>,
   prevClauseStart: number,
   clauseStart: number,
+  prefixStems: StemSet = new Set(),
 ): void {
-  let tail: StemSet = new Set();
+  let tail: StemSet = prefixStems;
   for (let k = clauseStart; k < out.length; k += 1) {
     const occ = out[k];
     if (occ && occ.qualifier === undefined) {

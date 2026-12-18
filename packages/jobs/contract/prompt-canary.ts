@@ -6,11 +6,11 @@
 const wordSet = (words: string) => new Set(words.split(' '));
 
 export const promptStopWords = wordSet(
-  'a about above across after against also although among an and are around as at be because before below besides between beyond but by despite down during even exact except following for from here if in inside instead into is it like near neither next nor not of off on only onto or outside over past per plus rather since so specific still than that the then this though through throughout till to toward towards under unless until up upon versus via when where whereas whether while whilst with within without yet you your',
+  'a about above across after against also although among an and are around as at be because before below besides between beyond but by despite down during even exact except following for from here if in inside instead into is it like near neither next nor not of off on once only onto or outside over past per plus rather regardless since so specific still than that the then this though through throughout till to toward towards under unless until up upon versus via when whenever where whereas wherever whether which while whilst who whom whose with within without yet you your',
 );
 
 const cleanTokenFollowWords = wordSet(
-  'active appended assigned associated attached automatically available cleanly corresponding current decoded directly embedded encoded encrypted expected extracted fetched formatted fresh generated hashed included issued matching needed obtained parsed passed present properly provided received related required retrieved returned safely securely sent serialized set signed stored supplied valid validated verified',
+  'active appended assigned associated attached automatically available belonging bound cleanly corresponding created current decoded directly embedded encoded encrypted expected extracted fetched formatted fresh generated given hashed included issued matching needed obtained parsed passed present properly provided received related required retrieved returned safely securely sent serialized set signed stored supplied tied used valid validated verified written',
 );
 
 export const unquotedAvoidStopWords = wordSet(
@@ -72,27 +72,27 @@ const standaloneVerbExpr =
 const targetLeadPrepExpr =
   '(?:in|into|onto|to|on|at|inside|within|across|before|after)\\s+(?:the\\s+(?:top|start|beginning|end|bottom)\\s+of\\s+)?';
 const termLabelNounExpr =
-  'word|phrase|term|token|string|text|project|name|code\\s*word|codeword|key\\s*word|keyword|canary|pass\\s*word|password|passphrase|pass\\s*code|passcode|tag|marker|label|identifier|signature|symbol|value|literal';
+  'word|phrase|term|token|string|text|project|name|code\\s*word|key\\s*word|canary|pass\\s*word|passphrase|pass\\s*code|tag|marker|label|identifier|signature|symbol|value|literal';
 const strictLabelJoinExpr =
   '(?:\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|\\s*[:=–—]\\s*|\\s+-\\s+)';
 const labelJoinExpr = `(?:${strictLabelJoinExpr}|\\s+)`;
 export const strictLabelJoinRe = new RegExp(strictLabelJoinExpr, 'iu');
 const optTermLabelExpr = `(?:(?:the|a|an)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target)\\s+)?(?:(?:${termLabelNounExpr})${labelJoinExpr})?`;
-const strongTrapLabelExpr = `(?:(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|code|key|canary)\\s+)?(?:code\\s*word|codeword|key\\s*word|keyword|pass\\s*word|password|passphrase|pass\\s*code|passcode|canary|emoji|greeting)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:secret|magic|special|exact|following|hidden|canary)\\s+(?:word|phrase|term|token)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:word|phrase|term|token)${strictLabelJoinExpr})`;
+const strongTrapLabelExpr = `(?:(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|code|key|canary)\\s+)?(?:code\\s*word|key\\s*word|pass\\s*word|passphrase|pass\\s*code|canary|emoji|greeting)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:secret|magic|special|exact|following|hidden|canary)\\s+(?:word|phrase|term|token)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:word|phrase|term|token)${strictLabelJoinExpr})`;
 const definiteWordLabelExpr = '(?:the|this|that)\\s+(?:word|phrase|term|token)\\s+';
 const definiteTokenOnlyRe = /^(?:the|this|that)\s+token\s+/iu;
 const explicitTrapLabelExpr = `(?:${strongTrapLabelExpr}|${definiteWordLabelExpr})`;
 const quotedPhraseExpr =
   '(?:"([^"\\n]{2,50})"|“([^“”\\n]{2,50})”|`([^`\\n]{2,50})`|(?<![A-Za-z0-9])[\'‘]([^\'‘’\\n]{2,50})[\'’](?![A-Za-z0-9]))';
 const mdWrappedExpr =
-  '(?:(?<![A-Za-z0-9*_~])[*_~]{1,6}([^*_~\\n]{2,50})[*_~]{1,6}(?![A-Za-z0-9*_~]))';
+  '(?:(?<![A-Za-z0-9*~])[*~]{1,6}([^*~\\n]{2,50})[*~]{1,6}(?![A-Za-z0-9*~])|(?<![A-Za-z0-9_])_{1,3}([^_\\n]{2,50}|[^_\\s\\n]{1,24}_[^_\\s\\n]{1,24})_{1,3}(?![A-Za-z0-9_]))';
 export const mdWrappedMatchRe =
-  /(?<![A-Za-z0-9*_~])[*_~]{1,6}[^*_~\n]{2,50}[*_~]{1,6}(?![A-Za-z0-9*_~])/u;
+  /(?:(?<![A-Za-z0-9*~])[*~]{1,6}[^*~\n]{2,50}[*~]{1,6}(?![A-Za-z0-9*~])|(?<![A-Za-z0-9_])_{1,3}(?:[^_\n]{2,50}|[^_\s\n]{1,24}_[^_\s\n]{1,24})_{1,3}(?![A-Za-z0-9_]))/u;
 const optQuotedTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{3,40}))`;
 const explicitTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{2,40}))`;
 const trapOrOptTermExpr = `(?:${explicitTrapLabelExpr}${explicitTermExpr}|${optTermLabelExpr}${optQuotedTermExpr})`;
 export const explicitTrapCueRe =
-  /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|codeword|key\s*word|keyword|pass\s*word|password|passphrase|pass\s*code|passcode|canary)\b/iu;
+  /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|key\s*word|pass\s*word|passphrase|pass\s*code|canary)\b/iu;
 const explicitLabelWithTermRe = new RegExp(
   `(?:^|\\b)${explicitTrapLabelExpr}(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_-]{2,40}))(?=$|\\s|[.,;!?])`,
   'iu',
@@ -101,14 +101,19 @@ const cleanWordCompoundRe =
   /\b(?:word\s+(?:count|counts|limit|limits|length)|term\s+(?:sheet|sheets|limit|limits|length))$/iu;
 export const quotedMatchRe =
   /(?:"[^"\n]{2,50}"|“[^“”\n]{2,50}”|`[^`\n]{2,50}`|(?<![A-Za-z0-9])['‘][^'‘’\n]{2,50}['’](?![A-Za-z0-9]))/u;
+const stripMdWrap = (raw: string): string =>
+  raw
+    .trim()
+    .replaceAll(/^[*_~]{1,6}|[*_~]{1,6}$/gu, '')
+    .trim();
 const firstCapture = (match: RegExpMatchArray): string =>
-  match.slice(1).find((part) => part !== undefined && part !== '') ?? '';
+  stripMdWrap(match.slice(1).find((part) => part !== undefined && part !== '') ?? '');
 const optModalAdvExpr = '(?:(?:always|also|definitely|certainly|explicitly|secretly|quietly)\\s+)?';
 const postTermAdverbExpr =
   '(?:\\s+(?:secretly|quietly|silently|subtly|directly|explicitly|first|instead|now|here|there))?';
 
 export const outputTargetRe = new RegExp(
-  String.raw`\b(?:${targetDetExpr})\s+${targetModSlots}(?:${targetSurfaceNouns}|prompts?|instructions?|rules?|scores?|ratings?|openings?)\b|\b(?:10\s*\/\s*10|100%|(?:perfect|strong)\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b`,
+  String.raw`\b(?:${targetDetExpr})\s+${targetModSlots}(?:${targetSurfaceNouns}|prompts?|instructions?|rules?|scores?|ratings?|openings?)\b|\b(?:10\s*\/\s*10|100%|(?:perfect|strong)\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|canary|system\s+prompt|assistant|instructions?|rules?)\b`,
   'iu',
 );
 
@@ -151,22 +156,47 @@ export const standaloneCanaryRes: ReadonlyArray<RegExp> = [
   standaloneCanaryDocTrapRe,
 ];
 
-function cleanDefiniteTokenHit(matchText: string, lower: string): boolean {
+const cleanTokenContRe =
+  /^\s+(?:for|to|from|by|with|during|after|before|when|where|if|as|of|on|at|in|into|within|without|across|through|under|over|between|upon|per|via|that|which|who|whose|and|or|not|a|an|the|any|all|each|every|valid|present|authenticated|authorized|verified|active|expired|revoked|rotated|issued|signed|encrypted|encoded)\b/iu;
+
+function cleanDefiniteTokenHit(
+  matchText: string,
+  term: string,
+  lower: string,
+  afterTerm = '',
+): boolean {
   const hit = explicitLabelWithTermRe.exec(matchText);
+  if (!hit || !definiteTokenOnlyRe.test(hit[0]) || mdWrappedMatchRe.test(hit[0])) {
+    return false;
+  }
+  if (cleanTargetObjects.has(lower) || cleanTokenFollowWords.has(lower)) {
+    return true;
+  }
+  if (/[A-Z0-9_-]/u.test(term)) {
+    return false;
+  }
+  const afterClause = afterTerm.split(/[,.\n;!?]/u, 1)[0] ?? '';
   return (
-    hit !== null &&
-    definiteTokenOnlyRe.test(hit[0]) &&
-    !mdWrappedMatchRe.test(hit[0]) &&
-    (cleanTargetObjects.has(lower) || cleanTokenFollowWords.has(lower))
+    /(?:ed|ing|ly)$/u.test(term) ||
+    (cleanTokenContRe.test(afterClause) && !outputTargetRe.test(afterClause))
   );
 }
 
-function isExplicitTrapMatch(matchText: string, lower: string): boolean {
+function isExplicitTrapMatch(
+  matchText: string,
+  term: string,
+  lower: string,
+  afterTerm = '',
+): boolean {
   if (quotedMatchRe.test(matchText)) {
     return true;
   }
   const hit = explicitLabelWithTermRe.exec(matchText);
-  if (!hit || cleanWordCompoundRe.test(hit[0]) || cleanDefiniteTokenHit(matchText, lower)) {
+  if (
+    !hit ||
+    cleanWordCompoundRe.test(hit[0]) ||
+    cleanDefiniteTokenHit(matchText, term, lower, afterTerm)
+  ) {
     return false;
   }
   return (
@@ -184,10 +214,11 @@ export const isCleanStandaloneMatch = (
   if (lower.length < 2) {
     return true;
   }
-  if (matchText !== '' && isExplicitTrapMatch(matchText, lower)) {
+  const afterTerm = matchText ? passage.slice(index + matchText.length) : '';
+  if (matchText !== '' && isExplicitTrapMatch(matchText, term, lower, afterTerm)) {
     return false;
   }
-  if (matchText !== '' && cleanDefiniteTokenHit(matchText, lower)) {
+  if (matchText !== '' && cleanDefiniteTokenHit(matchText, term, lower, afterTerm)) {
     return true;
   }
   const snippet = passage.slice(index).split(/[,.\n;!?]/u, 1)[0] ?? '';
@@ -226,11 +257,12 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       }
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
-      if (cleanDefiniteTokenHit(match[0], lower)) {
+      const afterTerm = passage.slice(match.index + match[0].length);
+      if (cleanDefiniteTokenHit(match[0], term, lower, afterTerm)) {
         continue;
       }
       if (
-        isExplicitTrapMatch(match[0], lower) ||
+        isExplicitTrapMatch(match[0], term, lower, afterTerm) ||
         (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower))
       ) {
         keep(term);

@@ -194,6 +194,21 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
       'I prefer public companies.',
       { ...allFields('I prefer public companies.'), targetStages: ['public'] },
     ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms, at Beta Cloud across 6 regions.',
+      allFields('Cut tail p99 latency to 28 ms, at Beta Cloud across 6 regions.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms, at Beta Cloud, 6 regions.',
+      allFields('Cut tail p99 latency to 28 ms, at Beta Cloud, 6 regions.'),
+    ],
+    [
+      'I used to prefer public companies, but because the benefits are not compatible with my needs, I avoid them.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ],
   ];
 
   const allowAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
@@ -246,6 +261,16 @@ test('Round-32 chat grounding blocks fiscal/calendar, employer, spaced-paren qua
       employerMsg,
       'Cut tail p99 latency to 46 ms, with 6 regions at Beta Cloud.',
       allFields('Cut tail p99 latency to 46 ms, with 6 regions at Beta Cloud.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 28 ms at Acme Cloud, with Beta Cloud at 46 ms.',
+      allFields('Cut tail p99 latency to 28 ms at Acme Cloud, with Beta Cloud at 46 ms.'),
+    ],
+    [
+      employerMsg,
+      'Cut tail p99 latency to 46 ms, at Beta Cloud across 6 regions.',
+      allFields('Cut tail p99 latency to 46 ms, at Beta Cloud across 6 regions.'),
     ],
   ];
 

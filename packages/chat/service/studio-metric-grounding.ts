@@ -25,6 +25,8 @@ import type { ChatParsedPart, ChatScopeState } from '@repo/chat/service/studio-m
 const clauseSplitRe =
   /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|\s+[&|]\s+|\s+\+\s+(?![\d$€£¥])|\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
+const prefixBeforeFirstNum = (clause: string): string =>
+  clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 /** Extracts signed numeric tokens from chat text while leaving binary ranges unsigned. */
 export const chatNumbersIn = (text: string): ReadonlyArray<string> => {
@@ -207,7 +209,12 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
     state.prevHadOccs = absorbed || !qualOnly;
     if (!absorbed && !qualOnly) {
       if (cont && state.prevClauseStart >= 0) {
-        propagateChatContinuationTail(out, state.prevClauseStart, clauseStart);
+        propagateChatContinuationTail(
+          out,
+          state.prevClauseStart,
+          clauseStart,
+          subjectStemsOf(prefixBeforeFirstNum(part.clause)),
+        );
       } else {
         state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
       }
@@ -254,16 +261,15 @@ function scanCandStems(stems: StemSet, srcAll: StemSet, otherNumSubjects: StemSe
   return { failed: false, shared, unbacked };
 }
 
+const relMatches = (candRel: string, srcRel: string): boolean =>
+  candRel === '' || candRel === srcRel || (candRel === 'at' && srcRel === 'to');
+
 function matchesChatOccurrence(
   cand: ChatOccurrence,
   src: ChatOccurrence,
   otherNumSubjects: StemSet,
 ): boolean {
-  if (
-    cand.digits !== src.digits ||
-    (cand.plus && !src.plus) ||
-    (cand.rel !== '' && cand.rel !== src.rel)
-  ) {
+  if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
     return false;
   }
   const srcUnits = new Set([...src.aliasPairs, ...src.nounPairs]);
