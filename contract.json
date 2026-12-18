@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "98ef17babc04519e",
+  "digest": "8fb1d191830859b5",
   "since": "bf418be6a7a1cf6a",
   "breaks": [],
   "records": [
@@ -446,6 +446,14 @@
                 "kind": "string",
                 "min": 0,
                 "max": 700
+              },
+              "basis": {
+                "kind": "optional",
+                "of": {
+                  "kind": "string",
+                  "min": 0,
+                  "max": 16
+                }
               },
               "factIds": {
                 "kind": "list",

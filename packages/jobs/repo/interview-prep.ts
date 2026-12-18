@@ -30,6 +30,7 @@ function recordOf(row: InterviewPrepRow): InterviewPrep {
       answer: item.answer,
       factIds: [...item.factIds],
       gap: item.gap ?? '',
+      ...(item.basis ? { basis: item.basis } : {}),
     })),
     hiringManagerNote: row.hiringManagerNote,
     hiringManagerFactIds: [...row.hiringManagerFactIds],

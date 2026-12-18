@@ -1,6 +1,7 @@
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { interviewPrepLimits, writeInterviewPrepJob } from '@repo/jobs/contract/interview-prep';
+import { withHiringManagerBasis } from '@repo/jobs/contract/interview-prep-grounding';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import {
   allAvoidTermsOf,
@@ -118,7 +119,6 @@ function draftInterviewPrepOutcome(params: {
           fit: cleanFit,
           hiringContext,
           contacts,
-          avoidTerms,
         }),
         schema: interviewPrepAnswerSchema,
         decode: decodeInterviewPrepAnswer,
@@ -261,7 +261,7 @@ export const writeInterviewPrep = defineJob(
                       questions: [...fresh.questions],
                       hiringManagerNote: fresh.hiringManagerNote,
                       hiringManagerFactIds: [...fresh.hiringManagerFactIds],
-                      bankVersion,
+                      bankVersion: withHiringManagerBasis(bankVersion, fresh.hiringManagerBasis),
                     }
                   : {}),
                 state: fresh ? 'ready' : 'failed',

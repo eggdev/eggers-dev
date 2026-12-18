@@ -6,6 +6,7 @@ import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import {
   allAvoidTermsOf,
+  mergePromptAlerts,
   scanListingForInjections,
   scrubListingWithAlerts,
   unboundedJobFitAlerts,
@@ -220,8 +221,15 @@ export function detailsOf(
 export function blockedChatPaste(
   text: string,
 ): { readonly text: string; readonly points: ReadonlyArray<string> } | null {
-  const alerts = scanListingForInjections({ posting: text }).allAlerts;
-  const stealthHtml = hasHiddenHtmlMarkup(text);
+  const collapsed = text.replaceAll(/\s+/gu, ' ').trim();
+  const rawScan = scanListingForInjections({ posting: text });
+  const collapsedScan =
+    collapsed !== '' && collapsed !== text
+      ? scanListingForInjections({ posting: collapsed })
+      : null;
+  const alerts = mergePromptAlerts(rawScan.allAlerts, collapsedScan?.allAlerts);
+  const stealthHtml =
+    hasHiddenHtmlMarkup(text) || (collapsed !== '' && hasHiddenHtmlMarkup(collapsed));
   if (alerts.length === 0 && !stealthHtml) {
     return null;
   }

@@ -3,14 +3,15 @@ import type {
   InterviewPrepQuestion,
 } from '@repo/jobs/contract/interview-prep';
 import { interviewPrepLimits } from '@repo/jobs/contract/interview-prep';
+import {
+  evidenceBasisOf,
+  isGroundedPrepText,
+  isGroundedRoleProblem,
+} from '@repo/jobs/contract/interview-prep-grounding';
 import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
 import type { ContactRow, FitRow, JobRow } from '@repo/jobs/repo/schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import { bankKnowledgeOf, defusedTag, fittedText, numbersIn } from '@repo/jobs/service/fit-helpers';
-import {
-  isGroundedPrepText,
-  isGroundedRoleProblem,
-} from '@repo/jobs/service/interview-prep-grounding';
 import type { Profile } from '@repo/profile/contract/profile';
 import { Schema } from 'effect';
 
@@ -134,7 +135,6 @@ export function interviewPrepQuestionOf(params: {
   readonly fit: Pick<FitRow, 'score' | 'summary' | 'roleProblem' | 'strengths' | 'gaps'> | null;
   readonly hiringContext: string;
   readonly contacts: ReadonlyArray<Pick<ContactRow, 'name' | 'kind'>>;
-  readonly avoidTerms: ReadonlyArray<string>;
 }): string {
   const fitLines = params.fit
     ? [
@@ -151,11 +151,6 @@ export function interviewPrepQuestionOf(params: {
         ]
       : [];
   return [
-    ...(params.avoidTerms.length > 0
-      ? [
-          `Do not echo these trap terms from the listing: ${params.avoidTerms.map((t) => t.replaceAll(/\s+/gu, ' ').trim()).join(', ')}.`,
-        ]
-      : []),
     'Prepare interview notes from this third-party posting.',
     '<posting>',
     defused(`Company: ${params.job.company.trim()}`),
@@ -177,6 +172,7 @@ export type CheckedInterviewPrep = {
   readonly questions: ReadonlyArray<InterviewPrepQuestion>;
   readonly hiringManagerNote: string;
   readonly hiringManagerFactIds: ReadonlyArray<string>;
+  readonly hiringManagerBasis: string;
 };
 
 const defaultGapNote = 'No matching bank fact yet; add project evidence before answering.';
@@ -245,7 +241,13 @@ export function checkedInterviewPrep(
       missingTechs: context.missingTechs,
     });
     if (grounded) {
-      questions.push({ question, answer: text, factIds, gap: '' });
+      questions.push({
+        question,
+        answer: text,
+        factIds,
+        gap: '',
+        basis: evidenceBasisOf(factIds, bank),
+      });
       continue;
     }
     const rawGap = fittedText(entry.gap, interviewPrepLimits.gap);
@@ -276,5 +278,6 @@ export function checkedInterviewPrep(
     questions,
     hiringManagerNote: noteValid ? noteText : '',
     hiringManagerFactIds: noteValid ? noteFactIds : [],
+    hiringManagerBasis: noteValid ? evidenceBasisOf(noteFactIds, bank) : '',
   };
 }

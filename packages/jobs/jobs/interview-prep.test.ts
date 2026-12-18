@@ -120,6 +120,7 @@ test('interview prep enforces Hard Invariant 4, marks gaps when unbacked, auto-q
       answer: 'Cut tail p99 latency from 120 ms to 28 ms across 4 regions.',
       factIds: ['f1'],
       gap: '',
+      basis: expect.any(String),
     },
     {
       question: 'How would you handle 999 shards in Terraform?',

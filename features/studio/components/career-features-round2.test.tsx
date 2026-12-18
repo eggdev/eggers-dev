@@ -5,10 +5,22 @@ import { StudioRouterProvider } from '@features/studio/components/studio-router'
 import type { StudioRouter } from '@features/studio/components/studio-router';
 import { StudioSource } from '@features/studio/components/studio-source';
 import { TriageDigestBar } from '@features/studio/components/triage-digest-bar';
-import { editProjectLocal } from '@repo/bank/commands/bank';
-import { bankContract, editProject, factRecord, projectRecord } from '@repo/bank/contract/bank';
+import { editFactLocal, editProjectLocal } from '@repo/bank/commands/bank';
+import {
+  bankContract,
+  editFact,
+  editProject,
+  factRecord,
+  projectRecord,
+  roleRecord,
+} from '@repo/bank/contract/bank';
 import { interviewPrepRecord } from '@repo/jobs/contract/interview-prep';
 import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
+import {
+  evidenceBasisOf,
+  prepGroundBankOf,
+  withHiringManagerBasis,
+} from '@repo/jobs/contract/interview-prep-grounding';
 import { addJob, jobsContract } from '@repo/jobs/contract/jobs';
 import type { Job } from '@repo/jobs/contract/jobs';
 import { triageDigestId, triageDigestRecord } from '@repo/jobs/contract/triage-digest';
@@ -209,6 +221,130 @@ test('InterviewPrepPanel hides answers, hiring-manager note, and Copy note when 
       });
     });
     expect(live.container.innerHTML).not.toContain('Avoid batching 50000 writes in one lock.');
+  } finally {
+    await live.unmount();
+  }
+});
+
+test('InterviewPrepPanel hides edited answers, hiring-manager note, and Copy note immediately on fact edits for both hashed and legacy prep rows', async () => {
+  const nowIso = '2026-12-18T12:00:00.000Z';
+  const roles = [
+    {
+      id: 'r1',
+      kind: 'job' as const,
+      employer: 'Acme',
+      title: 'Backend Engineer',
+      start: '2022-01',
+      end: '',
+      private: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+  const projects = [
+    {
+      id: 'p1',
+      roleId: 'r1',
+      name: 'Deploy Pipeline',
+      context: '',
+      action: '',
+      result: '',
+      learning: '',
+      private: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+  const facts = [
+    {
+      id: 'f1',
+      projectId: 'p1',
+      text: 'Cut deploy time to 12 seconds.',
+      private: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: 'f2',
+      projectId: 'p1',
+      text: 'Reduced p99 latency to 25 ms.',
+      private: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+  const initialBank = prepGroundBankOf({ roles, projects, facts, technologies: [] });
+  const q1Basis = evidenceBasisOf(['f1'], initialBank);
+
+  const prep: InterviewPrep = {
+    id: 'j1',
+    state: 'ready',
+    problem: '',
+    roleProblems: [{ problem: 'Operate packet routers', evidence: 'Operate packet routers.' }],
+    questions: [
+      {
+        question: 'How did you speed up deploys?',
+        answer: 'Cut deploy time to 12 seconds.',
+        factIds: ['f1'],
+        gap: '',
+        basis: q1Basis,
+      },
+      {
+        question: 'How did you reduce tail latency?',
+        answer: 'Reduced p99 latency to 25 ms.',
+        factIds: ['f2'],
+        gap: '',
+      },
+    ],
+    hiringManagerNote: 'Cut deploy time to 12 seconds on Deploy Pipeline.',
+    hiringManagerFactIds: ['f1'],
+    bankVersion: withHiringManagerBasis('v1', q1Basis),
+    updatedAt: nowIso,
+  };
+
+  const state = poolState({
+    lastSyncId: 1,
+    tables: {
+      [roleRecord.name]: roles,
+      [projectRecord.name]: projects,
+      [factRecord.name]: facts,
+      [interviewPrepRecord.name]: [prep],
+    },
+  });
+
+  const live = await renderLive(
+    () => (
+      <StudioSource studio={{ chat: null, modelSpend: null }}>
+        <StudioRouterProvider router={router}>
+          <InterviewPrepPanel job={sampleJob} />
+        </StudioRouterProvider>
+      </StudioSource>
+    ),
+    state,
+    [editFactLocal],
+    {
+      records: contracts.flatMap((c) => [...c.records]),
+      commands: contracts.flatMap((c) => [...c.commands]),
+    },
+  );
+
+  try {
+    expect(live.container.innerHTML).toContain('Cut deploy time to 12 seconds.');
+    expect(live.container.innerHTML).toContain('Reduced p99 latency to 25 ms.');
+    expect(live.container.innerHTML).toContain('Cut deploy time to 12 seconds on Deploy Pipeline.');
+    expect(live.container.innerHTML).toContain('Copy note');
+
+    await live.change(() => {
+      live.pool.run(editFact, { id: 'f1', text: 'Built unrelated admin dashboard.' });
+      live.pool.run(editFact, { id: 'f2', text: 'Authored onboarding handbook.' });
+    });
+
+    const updatedHtml = live.container.innerHTML;
+    expect(updatedHtml).not.toContain('Cut deploy time to 12 seconds.');
+    expect(updatedHtml).not.toContain('Reduced p99 latency to 25 ms.');
+    expect(updatedHtml).not.toContain('Cut deploy time to 12 seconds on Deploy Pipeline.');
+    expect(updatedHtml).not.toContain('Copy note');
+    expect(updatedHtml).toContain('Cited bank evidence changed.');
   } finally {
     await live.unmount();
   }

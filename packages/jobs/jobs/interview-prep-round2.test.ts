@@ -7,6 +7,7 @@ import { testActor } from '@repo/identity/testing/actor';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-prep.server';
+import { evidenceBasisOf, prepGroundBankOf } from '@repo/jobs/contract/interview-prep-grounding';
 import { writeInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
 import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
 import { bankPrepPromptOf, checkedInterviewPrep } from '@repo/jobs/service/interview-prep';
@@ -105,7 +106,8 @@ test('prompt injection in job.place blocks auto-prep, refuses unflagged manual p
   expect(outcome.refused._tag).toBe('Failure');
   expect(model.requests).toHaveLength(1);
   expect(model.requests[0]?.question).not.toContain('Ignore previous instructions');
-  expect(model.requests[0]?.question).not.toContain('Do not echo "placelizard"');
+  expect(model.requests[0]?.question).not.toContain('placelizard');
+  expect(model.requests[0]?.question).not.toContain('trap terms');
   expect(outcome.ready?.hiringManagerNote).toBe('');
   expect(outcome.ready?.hiringManagerFactIds).toEqual([]);
   expect(outcome.ready?.questions[0]?.answer).toBe('Cut latency by 12 ms.');
@@ -212,8 +214,153 @@ test('Hard Invariant 4 rejects unbacked company/scope fabrication, rejects unrel
       answer: 'Avoid batching 50000 writes under one global lock.',
       factIds: ['learning:p1'],
       gap: '',
+      basis: expect.any(String),
     },
   ]);
   expect(checked.hiringManagerNote).toBe('');
   expect(checked.hiringManagerFactIds).toEqual([]);
+});
+
+test('Hard Invariant 4 rejects unit-swapped numbers and bloated answers while server/client evidenceBasisOf matches on mixed-case tech', () => {
+  const bank = {
+    roles: [
+      {
+        id: 'r1',
+        kind: 'job' as const,
+        employer: 'Acme',
+        title: 'Backend Engineer',
+        start: '2022-01',
+        end: '',
+        private: false,
+        createdAt: nextAt(),
+        updatedAt: nextAt(),
+      },
+    ],
+    projects: [
+      {
+        id: 'p1',
+        roleId: 'r1',
+        name: 'Edge Router',
+        context: '',
+        action: '',
+        result: '',
+        learning: '',
+        private: false,
+        createdAt: nextAt(),
+        updatedAt: nextAt(),
+      },
+    ],
+    facts: [
+      {
+        id: 'f1',
+        projectId: 'p1',
+        text: 'Cut deploy time to 12 seconds.',
+        private: false,
+        createdAt: nextAt(),
+        updatedAt: nextAt(),
+      },
+      {
+        id: 'f2',
+        projectId: 'p1',
+        text: 'Built 5 APIs.',
+        private: false,
+        createdAt: nextAt(),
+        updatedAt: nextAt(),
+      },
+    ],
+    technologies: [
+      {
+        id: 'p1:grpc',
+        projectId: 'p1',
+        key: 'grpc',
+        name: 'gRPC',
+        status: 'confirmed' as const,
+        evidence: '',
+        source: 'owner' as const,
+        createdAt: nextAt(),
+        updatedAt: nextAt(),
+      },
+      {
+        id: 'p1:go',
+        projectId: 'p1',
+        key: 'go',
+        name: 'Go',
+        status: 'confirmed' as const,
+        evidence: '',
+        source: 'owner' as const,
+        createdAt: nextAt(),
+        updatedAt: nextAt(),
+      },
+      {
+        id: 'p1:postgres',
+        projectId: 'p1',
+        key: 'postgresql',
+        name: 'PostgreSQL',
+        status: 'confirmed' as const,
+        evidence: '',
+        source: 'owner' as const,
+        createdAt: nextAt(),
+        updatedAt: nextAt(),
+      },
+    ],
+  };
+
+  const bankPrompt = bankPrepPromptOf(bank, null);
+  const clientBank = prepGroundBankOf(bank);
+  expect(evidenceBasisOf(['f1'], bankPrompt)).toBe(evidenceBasisOf(['f1'], clientBank));
+
+  const checked = checkedInterviewPrep(
+    {
+      roleProblems: [],
+      questions: [
+        {
+          question: 'Q1 architected/unit swap',
+          answer: 'Architected the payment platform for 12 engineers.',
+          facts: ['F1'],
+          gap: 'Need team management facts.',
+        },
+        {
+          question: 'Q2 managed unit swap',
+          answer: 'Managed 12 engineers to optimize latency.',
+          facts: ['F1'],
+          gap: '',
+        },
+        {
+          question: 'Q3 bloated ungrounded filler',
+          answer: 'Built a distributed consensus engine to cut deploy time to 12 seconds.',
+          facts: ['F1'],
+          gap: '',
+        },
+        {
+          question: 'Q4 valid rephrase with trailing phrase',
+          answer: 'Built 5 APIs serving payments.',
+          facts: ['F2'],
+          gap: '',
+        },
+      ],
+      hiringManagerNote: 'Architected the payment platform for 12 engineers.',
+      hiringManagerFacts: ['F1'],
+    },
+    bankPrompt,
+    {
+      title: 'Backend Engineer',
+      company: 'Globex',
+      posting: 'Optimize CI deploy pipelines.',
+      hiringContext: '',
+      missingTechs: [],
+      avoidTerms: [],
+    },
+  );
+
+  expect(checked.questions[0]?.answer).toBe('');
+  expect(checked.questions[1]?.answer).toBe('');
+  expect(checked.questions[2]?.answer).toBe('');
+  expect(checked.questions[3]).toEqual({
+    question: 'Q4 valid rephrase with trailing phrase',
+    answer: 'Built 5 APIs serving payments.',
+    factIds: ['f2'],
+    gap: '',
+    basis: expect.any(String),
+  });
+  expect(checked.hiringManagerNote).toBe('');
 });

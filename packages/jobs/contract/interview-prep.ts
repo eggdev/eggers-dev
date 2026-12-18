@@ -35,6 +35,7 @@ export const interviewPrepQuestionField = shape({
   answer: text({ max: interviewPrepLimits.answer }),
   factIds: list('string'),
   gap: optional(text({ max: interviewPrepLimits.gap })),
+  basis: optional(text({ max: 16 })),
 });
 
 export const interviewPrepRecord = record('InterviewPrep', {

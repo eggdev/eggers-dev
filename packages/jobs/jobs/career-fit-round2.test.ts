@@ -12,6 +12,7 @@ import { rateJobServer } from '@repo/jobs/commands/rate-job.server';
 import { saveResumeSnapshotServer } from '@repo/jobs/commands/save-resume-snapshot.server';
 import { setStageServer } from '@repo/jobs/commands/set-stage.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
+import { noPreferences } from '@repo/jobs/contract/preferences';
 import { resumeText } from '@repo/jobs/contract/resume-document';
 import { snapshotDocumentOf } from '@repo/jobs/contract/resume-snapshots';
 import { checkModel, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
@@ -19,6 +20,7 @@ import { writeResumes } from '@repo/jobs/jobs/write-resume';
 import { saveBoardSnapshot } from '@repo/jobs/repo/board-openings';
 import { companyHiringContextOf } from '@repo/jobs/repo/company-context';
 import { findResume } from '@repo/jobs/repo/resumes';
+import { bankPromptOf, checkedFit } from '@repo/jobs/service/fit';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
 import { fakeModel } from '@repo/model/testing/model';
 import { editProfileServer } from '@repo/profile/commands/edit-profile.server';
@@ -265,4 +267,38 @@ test('saveResumeSnapshotServer refuses while writing without moving updatedAt, A
   expect(out.liveText).toContain('• Cut queue lag by 40 percent.');
   expect(out.liveText).not.toContain('Grace Hopper');
   expect(out.liveText).not.toContain('Rebuilt unrelated dashboard tiles');
+});
+
+test('checkedFit rejects ungrounded roleProblem inventions with or without numbers on a clean posting', () => {
+  const prompt = bankPromptOf(
+    { roles: [], projects: [], facts: [], technologies: [] },
+    noPreferences,
+  );
+  const withNumbers = checkedFit(
+    {
+      score: 7,
+      recommendation: 'Maybe',
+      summary: 'Relevant engineering background.',
+      roleProblem: 'Rebuild legacy billing COBOL monolith across regions with 24/7 on-call.',
+      strengths: [],
+      gaps: [],
+    },
+    prompt,
+    'Scale Raft storage clusters cleanly.',
+  );
+  expect(withNumbers.roleProblem).toBe('');
+
+  const withoutNumbers = checkedFit(
+    {
+      score: 7,
+      recommendation: 'Maybe',
+      summary: 'Relevant engineering background.',
+      roleProblem: 'Rebuild legacy billing monolith across regions.',
+      strengths: [],
+      gaps: [],
+    },
+    prompt,
+    'Scale Raft storage clusters cleanly.',
+  );
+  expect(withoutNumbers.roleProblem).toBe('');
 });

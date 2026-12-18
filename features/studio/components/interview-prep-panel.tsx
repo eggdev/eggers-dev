@@ -1,162 +1,57 @@
-import { fitProblemText } from '@features/studio/components/fit-parts';
+import {
+  CitedFactList,
+  PrepStatus,
+  buildEvidenceMap,
+  supportStateOf,
+} from '@features/studio/components/interview-prep-parts';
+import type { PrepGrounding } from '@features/studio/components/interview-prep-parts';
 import { SectionTitle } from '@features/studio/components/parts';
 import { shareText } from '@features/studio/components/share-text';
-import { useStudioRouter } from '@features/studio/components/studio-router';
-import { useBudgetUsedUp } from '@features/studio/components/studio-source';
-import { studioPaths } from '@features/studio/gate';
-import { factRecord, projectRecord } from '@repo/bank/contract/bank';
+import { factRecord, projectRecord, roleRecord, technologyRecord } from '@repo/bank/contract/bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import { interviewPrepLimits, writeInterviewPrep } from '@repo/jobs/contract/interview-prep';
 import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
+import {
+  hiringManagerBasisFromVersion,
+  prepGroundBankOf,
+} from '@repo/jobs/contract/interview-prep-grounding';
 import type { Job } from '@repo/jobs/contract/jobs';
-import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
+import {
+  allAvoidTermsOf,
+  hasJobAlerts,
+  unboundedJobFitAlerts,
+} from '@repo/jobs/contract/prompt-guard';
 import { useFit, useInterviewPrep, useModelConnected } from '@repo/jobs/ui/use-jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
 import { usePendingCommand, useRecords } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 
-type CitedEvidence = {
-  readonly id: string;
-  readonly projectId: string;
-  readonly text: string;
-  readonly kind: 'fact' | 'learning';
-};
-
-const isLiveSupported = (
-  factIds: ReadonlyArray<string>,
-  evidenceMap: ReadonlyMap<string, CitedEvidence>,
-): boolean => factIds.length > 0 && factIds.every((id) => evidenceMap.has(id));
-
-function PrepStatus({
-  prep,
-  connected,
-  flagged,
-  hasEvidence,
-  stalled,
-}: {
-  readonly prep: InterviewPrep | undefined;
-  readonly connected: boolean;
-  readonly flagged: boolean;
-  readonly hasEvidence: boolean;
-  readonly stalled: boolean;
-}) {
-  const budgetUsedUp = useBudgetUsedUp();
-  const ready =
-    prep !== undefined &&
-    (prep.roleProblems.length > 0 || prep.questions.length > 0 || prep.hiringManagerNote !== '');
-  if (!connected) {
-    return (
-      <Text variant="caption" tone="muted">
-        Interview prep needs the studio model, which is not connected.
-      </Text>
-    );
-  }
-  if (!hasEvidence) {
-    return (
-      <Text variant="caption" tone="muted">
-        Add facts or learning lessons to your knowledge bank first so interview answers stay
-        grounded.
-      </Text>
-    );
-  }
-  if (stalled) {
-    return (
-      <Text role="alert" variant="caption" tone="danger">
-        {`Previous interview prep run stalled after 5 minutes. Regenerate to try again.${ready ? ' The previous notes stay below until ready.' : ''}`}
-      </Text>
-    );
-  }
-  if (prep?.state === 'writing') {
-    return (
-      <Text role="status" variant="caption">
-        {`Preparing interview notes…${ready ? ' The previous notes stay below until ready.' : ''}`}
-      </Text>
-    );
-  }
-  if (prep?.state === 'failed' && prep.problem !== '') {
-    const problemCopy =
-      flagged && prep.problem === 'refused'
-        ? 'Automatic interview prep is blocked because this listing raised a prompt-injection alert.'
-        : fitProblemText(prep.problem, budgetUsedUp);
-    return (
-      <Text role="alert" variant="caption" tone="danger">
-        {`Could not prepare interview notes. ${problemCopy}`}
-      </Text>
-    );
-  }
-  if (flagged && !prep) {
-    return (
-      <Text variant="caption" tone="danger">
-        Auto-prep is disabled for flagged listings. Choose “Prepare around alert” to draft prep from
-        scrubbed listing text and bank facts only.
-      </Text>
-    );
-  }
-  if (!prep) {
-    return (
-      <Text variant="caption" tone="muted">
-        Drafts three role problems, up to six bank-backed Q&As (flagging missing bank evidence), and
-        a short hiring-manager note. Moving a clean job to Interviewing prepares this automatically.
-      </Text>
-    );
-  }
-  return null;
-}
-
-function CitedFactList({
-  factIds,
-  evidenceMap,
-}: {
-  readonly factIds: ReadonlyArray<string>;
-  readonly evidenceMap: ReadonlyMap<string, CitedEvidence>;
-}) {
-  const { Link } = useStudioRouter();
-  const cited = factIds.flatMap((id) => {
-    const item = evidenceMap.get(id);
-    return item ? [item] : [];
-  });
-  if (cited.length === 0) {
-    return null;
-  }
-  return (
-    <View className="gap-1.5 border-l-2 border-line pl-3">
-      {cited.map((item) => (
-        <View key={item.id} className="gap-0.5">
-          <Text variant="caption" tone="muted" className="text-pretty">
-            {item.kind === 'learning' ? `Learning: ${item.text}` : item.text}
-          </Text>
-          <Link href={studioPaths.project(item.projectId)}>
-            <Button size="compact" variant="quiet" className="self-start">
-              {item.kind === 'learning' ? 'Open lesson in bank' : 'Open fact in bank'}
-            </Button>
-          </Link>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 function HiringManagerNoteCard({
   note,
   factIds,
-  evidenceMap,
+  storedBasis,
+  grounding,
 }: {
   readonly note: string;
   readonly factIds: ReadonlyArray<string>;
-  readonly evidenceMap: ReadonlyMap<string, CitedEvidence>;
+  readonly storedBasis: string;
+  readonly grounding: PrepGrounding;
 }) {
   const [copied, setCopied] = useState('');
   if (!note) {
     return null;
   }
-  if (!isLiveSupported(factIds, evidenceMap)) {
+  const support = supportStateOf(note, factIds, storedBasis, grounding);
+  if (support !== 'supported') {
     return (
       <View className="gap-1 rounded-surface border border-line bg-surface-raised p-3.5">
         <Text variant="label">Hiring manager note</Text>
         <Text variant="caption" tone="danger" className="text-pretty">
-          Cited bank evidence was removed. Regenerate interview prep to refresh this note.
+          {support === 'removed'
+            ? 'Cited bank evidence was removed. Regenerate interview prep to refresh this note.'
+            : 'Cited bank evidence changed. Regenerate interview prep to refresh this note.'}
         </Text>
       </View>
     );
@@ -189,7 +84,7 @@ function HiringManagerNoteCard({
           {copied}
         </Text>
       ) : null}
-      <CitedFactList factIds={factIds} evidenceMap={evidenceMap} />
+      <CitedFactList factIds={factIds} evidenceMap={grounding.evidenceMap} />
     </View>
   );
 }
@@ -197,13 +92,15 @@ function HiringManagerNoteCard({
 function QuestionAnswerBody({
   answer,
   factIds,
+  storedBasis,
   gap,
-  evidenceMap,
+  grounding,
 }: {
   readonly answer: string;
   readonly factIds: ReadonlyArray<string>;
+  readonly storedBasis: string;
   readonly gap: string;
-  readonly evidenceMap: ReadonlyMap<string, CitedEvidence>;
+  readonly grounding: PrepGrounding;
 }) {
   if (!answer) {
     return (
@@ -212,10 +109,13 @@ function QuestionAnswerBody({
       </Text>
     );
   }
-  if (!isLiveSupported(factIds, evidenceMap)) {
+  const support = supportStateOf(answer, factIds, storedBasis, grounding);
+  if (support !== 'supported') {
     return (
       <Text variant="caption" tone="danger" className="text-pretty">
-        Cited bank evidence was removed. Regenerate interview prep to refresh this answer.
+        {support === 'removed'
+          ? 'Cited bank evidence was removed. Regenerate interview prep to refresh this answer.'
+          : 'Cited bank evidence changed. Regenerate interview prep to refresh this answer.'}
       </Text>
     );
   }
@@ -224,17 +124,17 @@ function QuestionAnswerBody({
       <Text variant="caption" selectable className="text-pretty">
         {answer}
       </Text>
-      <CitedFactList factIds={factIds} evidenceMap={evidenceMap} />
+      <CitedFactList factIds={factIds} evidenceMap={grounding.evidenceMap} />
     </>
   );
 }
 
 function PrepContent({
   prep,
-  evidenceMap,
+  grounding,
 }: {
   readonly prep: InterviewPrep;
-  readonly evidenceMap: ReadonlyMap<string, CitedEvidence>;
+  readonly grounding: PrepGrounding;
 }) {
   const hasContent =
     prep.roleProblems.length > 0 || prep.questions.length > 0 || prep.hiringManagerNote !== '';
@@ -277,8 +177,9 @@ function PrepContent({
               <QuestionAnswerBody
                 answer={item.answer}
                 factIds={item.factIds}
+                storedBasis={item.basis ?? ''}
                 gap={item.gap ?? ''}
-                evidenceMap={evidenceMap}
+                grounding={grounding}
               />
             </View>
           ))}
@@ -287,7 +188,8 @@ function PrepContent({
       <HiringManagerNoteCard
         note={prep.hiringManagerNote}
         factIds={prep.hiringManagerFactIds}
-        evidenceMap={evidenceMap}
+        storedBasis={hiringManagerBasisFromVersion(prep.bankVersion)}
+        grounding={grounding}
       />
     </View>
   );
@@ -305,27 +207,20 @@ export function InterviewPrepPanel({ job }: { readonly job: Job }) {
   const prep = useInterviewPrep(job.id);
   const fit = useFit(job.id);
   const connected = useModelConnected() !== false;
+  const roles = useRecords(roleRecord);
   const facts = useRecords(factRecord);
   const projects = useRecords(projectRecord);
-  const evidenceMap = new Map<string, CitedEvidence>();
-  for (const fact of facts) {
-    if (fact.text.trim() !== '') {
-      evidenceMap.set(fact.id, {
-        id: fact.id,
-        projectId: fact.projectId,
-        text: fact.text,
-        kind: 'fact',
-      });
-    }
-  }
-  for (const project of projects) {
-    const learning = project.learning.trim();
-    if (learning !== '') {
-      const id = `learning:${project.id}`;
-      evidenceMap.set(id, { id, projectId: project.id, text: learning, kind: 'learning' });
-    }
-  }
+  const technologies = useRecords(technologyRecord);
+  const evidenceMap = buildEvidenceMap(facts, projects);
   const hasEvidence = evidenceMap.size > 0;
+  const grounding: PrepGrounding = {
+    evidenceMap,
+    bank: prepGroundBankOf({ roles, projects, facts, technologies }),
+    missingTechs: (fit?.technologies ?? [])
+      .filter((tech) => tech.count === 0)
+      .map((tech) => tech.name),
+    avoidTerms: allAvoidTermsOf(unboundedJobFitAlerts(job, fit)),
+  };
   const generate = usePendingCommand(writeInterviewPrep);
   const flagged = hasJobAlerts(job, fit);
   const now = useDisplayClock();
@@ -364,7 +259,7 @@ export function InterviewPrepPanel({ job }: { readonly job: Job }) {
           {generate.refused.reason}
         </Text>
       ) : null}
-      {prep ? <PrepContent prep={prep} evidenceMap={evidenceMap} /> : null}
+      {prep ? <PrepContent prep={prep} grounding={grounding} /> : null}
     </View>
   );
 }

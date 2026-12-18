@@ -71,6 +71,14 @@ export type RawUpdates = Schema.Schema.Type<typeof updatesAnswerShape>;
 
 const interviewOpeningTurn = 'interview me to fill gaps in my knowledge bank and career direction.';
 
+/** Filters out empty strings and the automatic interview opener so model writes require real owner speech. */
+export function filterOwnerSaid(said: ReadonlyArray<string>): ReadonlyArray<string> {
+  return said.filter((line) => {
+    const norm = line.trim().toLowerCase();
+    return norm !== '' && norm !== interviewOpeningTurn;
+  });
+}
+
 const stopwords = new Set([
   'a',
   'an',
@@ -155,7 +163,7 @@ function stem(word: string): string {
   return lower;
 }
 
-function contentStemsOf(text: string): ReadonlyArray<string> {
+export function contentStemsOf(text: string): ReadonlyArray<string> {
   const out: Array<string> = [];
   const seen = new Set<string>();
   for (const match of text.toLowerCase().matchAll(/[\p{L}\p{N}]{2,}/gu)) {
@@ -179,7 +187,7 @@ function standsInSources(word: string, source: string): boolean {
   );
 }
 
-function hasProperOrMarkedLeak(value: string, ownerText: string): boolean {
+export function hasProperOrMarkedLeak(value: string, ownerText: string): boolean {
   for (const match of value.matchAll(
     /[\p{L}\p{N}][\p{L}\p{N}.+#/&'’-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu,
   )) {
@@ -198,10 +206,9 @@ function hasProperOrMarkedLeak(value: string, ownerText: string): boolean {
   return false;
 }
 
-function groundedInOwner(
+export function groundedInOwner(
   value: string,
   ownerSaid: ReadonlyArray<string>,
-  untrustedStems: ReadonlySet<string>,
   backed: (text: string, sources: ReadonlyArray<string>) => boolean,
 ): boolean {
   if (ownerSaid.length === 0 || !backed(value, ownerSaid)) {
@@ -216,46 +223,36 @@ function groundedInOwner(
     return false;
   }
   const saidStems = new Set(ownerSaid.flatMap(contentStemsOf));
-  let shared = 0;
-  for (const token of valueStems) {
-    if (saidStems.has(token)) {
-      shared += 1;
-    } else if (untrustedStems.has(token)) {
-      return false;
-    }
-  }
-  const requiredMin = Math.min(2, valueStems.length);
-  return shared >= requiredMin && shared / valueStems.length >= 0.45;
+  return valueStems.every((token) => saidStems.has(token));
 }
 
 const cleanSingle = (
   raw: string | undefined,
   max: number,
   ownerSaid: ReadonlyArray<string>,
-  untrustedStems: ReadonlySet<string>,
   backed: (text: string, sources: ReadonlyArray<string>) => boolean,
 ): string | undefined => {
   const value = (raw ?? '').replaceAll(/\s+/gu, ' ').trim().slice(0, max).trim();
-  if (!value || !groundedInOwner(value, ownerSaid, untrustedStems, backed)) {
+  if (!value || !groundedInOwner(value, ownerSaid, backed)) {
     return undefined;
   }
   return value;
 };
 
 const stageCueMatchers: Readonly<Record<ChatCompanyStage, RegExp>> = {
-  seed: /\b(?:pre[-\s]?seed|seed(?:\s+stage)?|founding)\b/iu,
+  seed: /\b(?:pre[-\s]?seed|seed(?:\s+stage)?|founding\s+(?:engineer|role|team|compan(?:y|ies)))\b/iu,
   early: /\b(?:early[-\s]?stage|series\s+[ab]\b|startup)\b/iu,
   growth:
     /\b(?:growth[-\s]?stage|series\s+[c-f]\b|scale[-\s]?up|mid[-\s]?stage|late[-\s]?stage)\b/iu,
   public:
-    /\b(?:public(?:\s+compan(?:y|ies))?|established|big\s+tech|enterprise|post[-\s]?ipo|large\s+compan(?:y|ies))\b/iu,
+    /\b(?:public(?:ly)?\s+(?:traded|listed|compan(?:y|ies)|markets?|enterprises?)|established\s+(?:compan(?:y|ies)|enterprises?|orgs?)|big\s+tech|post[-\s]?ipo|large\s+compan(?:y|ies))\b/iu,
 };
 
 function priorityMentioned(priority: ChatCareerPriority, ownerText: string): boolean {
   switch (priority) {
     case 'work': {
       const stripped = ownerText.replaceAll(
-        /\b(?:how\s+i\s+work|work[-\s]?(?:life|pace)|work\s+(?:at|for|on|with))\b/giu,
+        /\b(?:how\s+i\s+work|work[-\s]?(?:life|pace)|work\s+(?:at|for|on|with)|remote\s+work)\b/giu,
         ' ',
       );
       return /\b(?:the\s+work|interesting\s+work|meaningful\s+work|priorit\w*(?:\s+\w+){0,4}\s+work|work\s+(?:over|first|above|and|matters)|mission|craft|technical\s+problems|work\s+problems)\b/iu.test(
@@ -269,10 +266,10 @@ function priorityMentioned(priority: ChatCareerPriority, ownerText: string): boo
     }
     case 'growth': {
       const stripped = ownerText.replaceAll(
-        /\bgrowth(?:[-\s]?stage|\s+(?:compan(?:y|ies)|startups?|teams?|roles?|phase|round))\b/giu,
+        /\b(?:(?:machine|deep|reinforcement|supervised|unsupervised|transfer)\s+learning|learning\s+(?:rates?|models?|pipelines?|systems?|algorithms?|infra(?:structure)?)|growth(?:[-\s]?stage|\s+(?:compan(?:y|ies)|startups?|teams?|roles?|phase|round|engineering|marketing|product|metrics?|rate|hacker)))\b/giu,
         ' ',
       );
-      return /\b(?:career\s+growth|personal\s+growth|skill\s+growth|growth|learning|learn|advancement|mentorship|promotion|level(?:ing)?\s+up)\b/iu.test(
+      return /\b(?:(?:career|personal|skill|professional)\s+growth|room\s+(?:for|to)\s+(?:grow|growth|learn)|(?:prioriti[sz]\w*|focus(?:ing)?|care|valu(?:e|ing)|want(?:ing)?|need(?:ing)?)\s+(?:\w+\s+){0,3}(?:growth|learning)|(?:growth|learning)\s+(?:opportunit\w*|over|first|above|matters?|and\s+(?:mentorship|work|balance|impact))|advancement|mentorship|promotion|level(?:ing)?\s+up)\b/iu.test(
         stripped,
       );
     }
@@ -309,45 +306,26 @@ export function sanitizeStudioUpdates(
   raw: RawUpdates,
   said: ReadonlyArray<string>,
   backed: (text: string, sources: ReadonlyArray<string>) => boolean,
-  untrustedTexts: ReadonlyArray<string> = [],
 ): StudioProfileUpdates | undefined {
-  const ownerSaid = said.filter((line) => {
-    const norm = line.trim().toLowerCase();
-    return norm !== '' && norm !== interviewOpeningTurn;
-  });
+  const ownerSaid = filterOwnerSaid(said);
   if (!raw || ownerSaid.length === 0) {
     return undefined;
   }
   const ownerText = ownerSaid.join('\n');
-  const untrustedStems = new Set(untrustedTexts.flatMap(contentStemsOf));
-  const howIWork = cleanSingle(
-    raw.howIWork,
-    studioUpdateLimits.howIWork,
-    ownerSaid,
-    untrustedStems,
-    backed,
-  );
+  const howIWork = cleanSingle(raw.howIWork, studioUpdateLimits.howIWork, ownerSaid, backed);
   const targetProblems = cleanSingle(
     raw.targetProblems,
     studioUpdateLimits.targetProblems,
     ownerSaid,
-    untrustedStems,
     backed,
   );
   const careerDirection = cleanSingle(
     raw.careerDirection,
     studioUpdateLimits.careerDirection,
     ownerSaid,
-    untrustedStems,
     backed,
   );
-  const workPace = cleanSingle(
-    raw.workPace,
-    studioUpdateLimits.workPace,
-    ownerSaid,
-    untrustedStems,
-    backed,
-  );
+  const workPace = cleanSingle(raw.workPace, studioUpdateLimits.workPace, ownerSaid, backed);
   const targetStages: ReadonlyArray<ChatCompanyStage> | undefined = cleanEnumList(
     raw.targetStages,
     chatCompanyStages,

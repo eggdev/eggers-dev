@@ -1,10 +1,15 @@
 import { expect, test } from 'bun:test';
 
+import { addFactServer } from '@repo/bank/commands/add-fact.server';
+import { addProjectServer } from '@repo/bank/commands/add-project.server';
+import { addRoleServer } from '@repo/bank/commands/add-role.server';
 import { studioChatLimits } from '@repo/chat/contract/chat';
 import { askStudioRoute } from '@repo/chat/runtime/routes.server';
 import { ChatTest } from '@repo/chat/testing/chat';
+import { testActor } from '@repo/identity/testing/actor';
 import type { Model } from '@repo/model/service/model';
 import { fakeModel } from '@repo/model/testing/model';
+import { Database } from '@repo/sync/service/database';
 import { Effect, Layer } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
@@ -32,7 +37,7 @@ function postStudio(body: unknown) {
 
 function run<A, E>(
   model: Layer.Layer<Model>,
-  effect: Effect.Effect<A, E, Model | Layer.Success<ReturnType<typeof ChatTest>>>,
+  effect: Effect.Effect<A, E, Model | Database | Layer.Success<ReturnType<typeof ChatTest>>>,
 ) {
   return Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(ChatTest(), model))));
 }
@@ -94,4 +99,76 @@ test('studio route accepts interview mode, returns validated updates, and refuse
   );
   expect(tooMany.status).toBe(400);
   expect(model.requests).toHaveLength(1);
+});
+
+test('HTTP /studio/chat drops fabricated Globex add/correct/updates on automatic interview opener and false public/growth cues', async () => {
+  const at = '2026-12-18T10:00:00.000Z';
+  const model = fakeModel();
+  model.answer(
+    {
+      json: {
+        reply: 'Tell me about your projects.',
+        add: [{ project: 'P1', text: 'Built Globex checkout engine.' }],
+        correct: [{ fact: 'F1', text: 'Cut Globex failed payments to 0.2%.' }],
+        job: { title: '', company: '' },
+        updates: { howIWork: 'I build Globex pipelines.', targetStages: ['public'] },
+      },
+    },
+    {
+      json: {
+        reply: 'What else do you build?',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: { targetStages: ['public'], priorities: ['growth'] },
+      },
+    },
+  );
+
+  const result = await run(
+    model.layer,
+    Effect.gen(function* () {
+      const ctx = { db: yield* Database, actor: testActor };
+      yield* addRoleServer.run(
+        { id: 'r1', employer: 'Quill', title: 'Engineer', start: '2022-01', at },
+        ctx,
+      );
+      yield* addProjectServer.run({ id: 'p1', roleId: 'r1', name: 'Payments', at }, ctx);
+      yield* addFactServer.run(
+        { id: 'f1', projectId: 'p1', text: 'Failed payments fell to 0.6%.', at },
+        ctx,
+      );
+
+      const openerRes = yield* postStudio({
+        mode: 'interview',
+        message: 'Interview me to fill gaps in my knowledge bank and career direction.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
+      const techCueRes = yield* postStudio({
+        mode: 'interview',
+        message: 'I maintain public APIs and machine learning systems.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
+      return { openerRes, techCueRes };
+    }),
+  );
+
+  expect(result.openerRes.status).toBe(200);
+  expect(result.openerRes.body).toEqual({
+    reply: 'Tell me about your projects.',
+    add: [],
+    correct: [],
+    job: null,
+  });
+  expect(result.techCueRes.status).toBe(200);
+  expect(result.techCueRes.body).toEqual({
+    reply: 'What else do you build?',
+    add: [],
+    correct: [],
+    job: null,
+  });
 });

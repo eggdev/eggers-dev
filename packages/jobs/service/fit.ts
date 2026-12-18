@@ -3,6 +3,7 @@ import type { Certification, Education } from '@repo/bank/contract/credentials';
 import { careerDirectionLinesOf } from '@repo/jobs/contract/career-direction';
 import { fitCheckLimits, gapTypes, gradeOf } from '@repo/jobs/contract/fit-checks';
 import type { FitChecks, GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
+import { isGroundedProblemStatement } from '@repo/jobs/contract/interview-prep-grounding';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
@@ -260,13 +261,11 @@ export function checkedFit(
       strength.factIds.flatMap((id) => numbersIn(bank.factTextOf.get(id) ?? '')),
     ),
   ]);
-  const problemNumbers = new Set([
-    ...postingNumbers,
-    ...numbersIn(hiringContext),
-    ...studio.texts.flatMap(numbersIn),
-  ]);
   const rawProblem = fitted(answer.roleProblem ?? '', fitCheckLimits.roleProblem);
-  const roleProblem = numbersIn(rawProblem).every((number) => problemNumbers.has(number))
+  const roleProblem = isGroundedProblemStatement({
+    problem: rawProblem,
+    postingSources: [posting, hiringContext, ...studio.texts],
+  })
     ? rawProblem
     : '';
   const summary = fitted(answer.summary, jobsLimits.fitSummary);

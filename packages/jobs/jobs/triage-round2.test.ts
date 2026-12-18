@@ -236,3 +236,69 @@ test('evaluateTriage differentiates opposite company stage and work pace prefere
   expect(oppositeStageOnly.score).toBeLessThan(aligned.score);
   expect(oppositeStageOnly.recommendation).toBe('Maybe');
 });
+
+test('evaluateTriage reads negated intense pace as sustainable and handles hyphenated 40-hour vs 60-hour workweeks', () => {
+  const sweChoice: DecisionResult = {
+    model: 'multilingual',
+    usage: { inputTokens: 20, outputTokens: 0 },
+    answers: {
+      job_family: {
+        type: 'choice',
+        choice: 'software_engineering',
+        confidence: 0.75,
+        answerConfidence: 0.75,
+        probabilities: { software_engineering: 0.75, other: 0.25 },
+      },
+    },
+  };
+  const targets = targetFamiliesOf(sweChoice);
+  if (!targets) {
+    throw new Error('Expected targets.');
+  }
+  const emptyBank: BankRecords = { roles: [], projects: [], facts: [], technologies: [] };
+  const at = new Date('2026-12-18T12:00:00.000Z');
+  const prefs = { ...noPreferences, workPace: 'Sustainable 40-hour workweek' };
+
+  const noWeekends = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Steady engineering team with a 40-hour workweek. No weekends required.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  expect(noWeekends.gaps).toEqual([]);
+  expect(noWeekends.recommendation).toBe('Apply');
+  expect(noWeekends.score).toBe(9);
+
+  const negatedCalm = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Fast-moving org; not a 40-hour workweek.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  expect(negatedCalm.score).toBe(8);
+
+  const intense = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'High-growth team expecting a 60-hour workweek.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  expect(intense.gaps).toContain('Work pace signals conflict with your preferred work pace.');
+  expect(intense.recommendation).toBe('Maybe');
+  expect(intense.score).toBe(6);
+});

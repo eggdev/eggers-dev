@@ -4,7 +4,10 @@ import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
+import { backed, checkedAdditions, checkedCorrections } from '@repo/chat/service/studio-facts';
 import {
+  contentStemsOf,
+  filterOwnerSaid,
   interviewChatInstructions,
   sanitizeStudioUpdates,
   updatesAnswerShape,
@@ -242,27 +245,6 @@ export function studioChatRequest(
   };
 }
 
-/** A fact text that the bank takes: trimmed, on one line, and within the limit. */
-const factTextOf = (text: string) => {
-  const one = text.replaceAll(/\s+/gu, ' ').trim();
-  return one !== '' && one.length <= bankLimits.fact ? one : undefined;
-};
-
-/**
- * The numbers in a text, such as 40 and 2.5, without separators of
- * thousands. It reads numbers as `numbersIn` of the fit rating in
- * `packages/jobs/service/fit.ts` does, which that package keeps private.
- */
-function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d+(?:[.,]\d+)*/gu)].map((match) => match[0].replaceAll(',', ''));
-}
-
-/** Whether each number of a fact stands in one of the texts that may back it. */
-const backed = (fact: string, sources: ReadonlyArray<string>) => {
-  const known = new Set(sources.flatMap(numbersIn));
-  return numbersIn(fact).every((number) => known.has(number));
-};
-
 /**
  * The answer that the studio gets: the reply, each addition to a project the
  * bank holds, and each correction of a fact the bank holds. An ID that the
@@ -278,44 +260,30 @@ export function checkedAnswer(
   answer: ModelAnswer,
   message: StudioMessage,
 ): StudioAnswer {
-  const said = [message.message, ...message.turns.map((turn) => turn.said)];
-  const seen = new Set<string>();
-  const add = answer.add.flatMap((item) => {
-    const project = prompt.projectOf.get(item.project.replaceAll(/[[\]]/gu, '').trim());
-    const text = factTextOf(item.text);
-    const key = `${project?.id}:${text?.toLowerCase()}`;
-    if (!project || !text || seen.has(key) || !backed(text, said)) {
-      return [];
-    }
-    seen.add(key);
-    return [{ projectId: project.id, projectName: project.name.trim() || 'untitled', text }];
-  });
-  const correct = answer.correct.flatMap((item) => {
-    const found = prompt.factOf.get(item.fact.replaceAll(/[[\]]/gu, '').trim());
-    const text = factTextOf(item.text);
-    const before = found?.fact.text.trim() ?? '';
-    if (
-      !found ||
-      !text ||
-      text === before ||
-      seen.has(found.fact.id) ||
-      !backed(text, [...said, before])
-    ) {
-      return [];
-    }
-    seen.add(found.fact.id);
-    return [{ factId: found.fact.id, projectName: found.projectName, before, text }];
-  });
-  const title = answer.job.title.trim().slice(0, 300);
-  const company = answer.job.company.trim().slice(0, 200);
-  const posting = title !== '' || company !== '';
+  const rawSaid = [message.message, ...message.turns.map((turn) => turn.said)];
+  const ownerSaid = filterOwnerSaid(rawSaid);
   const untrustedTexts = [
     ...message.jobs.flatMap((job) => [job.title, job.company]),
     ...message.details.flatMap((job) => [job.title, job.company, job.place, job.posting, job.fit]),
   ];
+  const ctx = {
+    projectOf: prompt.projectOf,
+    factOf: prompt.factOf,
+    ownerSaid,
+    ownerText: ownerSaid.join('\n'),
+    saidStems: new Set(ownerSaid.flatMap(contentStemsOf)),
+    untrustedStems: new Set(untrustedTexts.flatMap(contentStemsOf)),
+    interviewMode: message.mode === 'interview',
+    seen: new Set<string>(),
+  };
+  const add = checkedAdditions(ctx, answer.add);
+  const correct = checkedCorrections(ctx, answer.correct);
+  const title = answer.job.title.trim().slice(0, 300);
+  const company = answer.job.company.trim().slice(0, 200);
+  const posting = title !== '' || company !== '';
   const updates = posting
     ? undefined
-    : sanitizeStudioUpdates(answer.updates ?? null, said, backed, untrustedTexts);
+    : sanitizeStudioUpdates(answer.updates ?? null, rawSaid, backed);
   return {
     reply: answer.reply.trim(),
     // A posting is a job to keep, so its words never become facts or profile updates.
