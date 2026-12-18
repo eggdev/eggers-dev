@@ -9,10 +9,10 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 export const metricActionVerbRe =
   /\b(?:cut(?:s|ting)?|reduc(?:e|ed|es|ing)|lower(?:ed|s|ing)?|drop(?:ped|s|ping)?|decreas(?:e|ed|es|ing)|shrink(?:s|ing)?|shrank|shrunk|minim(?:ize|ized|es|ing)|eliminat(?:e|ed|es|ing)|slash(?:ed|es|ing)?|halv(?:e|ed|es|ing)|fell|fall(?:s|en|ing)?|increas(?:e|ed|es|ing)|rais(?:e|ed|es|ing)|grow(?:s|n|ing)?|grew|boost(?:ed|s|ing)?|expand(?:ed|s|ing)?|maxim(?:ize|ized|es|ing)|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|achiev(?:e|ed|es|ing)|sav(?:e|ed|es|ing)|improv(?:e|ed|es|ing)|optim(?:ize|ized|es|ing)|scal(?:e|ed|es|ing)|handl(?:e|ed|es|ing)|process(?:ed|es|ing)?|ran|run(?:s|ning)?|serv(?:e|ed|es|ing)|reach(?:ed|es|ing)?|deliv(?:er|ered|ering)|maintain(?:ed|s|ing)?|manag(?:e|ed|s|ing)|led|drove|driv(?:e|en|es|ing)|creat(?:e|ed|es|ing)|add(?:ed|s|ing)?|remov(?:e|ed|es|ing)|fix(?:ed|es|ing)?|mov(?:e|ed|es|ing)|built|build(?:s|ing)?|ship(?:ped|s|ping)?|kept|keep(?:s|ing)?|caus(?:e|ed|es|ing)|prevent(?:ed|s|ing)?|avoid(?:ed|s|ing)?)\b/iu;
 
-const frontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
+export const frontedPrepClauseRe = /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;
 const contPrepLeadRe =
   /^\s*(?:in|for|at|during|across|within|on|from|under|over|with|via|using|through|throughout|spanning|covering|supporting|including|totaling|totalling|among|between|per|by)\b/iu;
-const finiteClauseVerbRe =
+export const finiteClauseVerbRe =
   /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
 
 export type StemSet = ReadonlySet<string>;
@@ -28,6 +28,10 @@ export type GroupedOccurrence = NumberOccurrence & {
   readonly groupId: number;
 };
 
+export type MutableGroupedOccurrence = Omit<GroupedOccurrence, 'tailStems'> & {
+  readonly tailStems: Set<string>;
+};
+
 export type SentenceScopeState = {
   carry: StemSet;
   carryIsPrep: boolean;
@@ -38,6 +42,10 @@ export type SentenceScopeState = {
   prevHadOccs: boolean;
   prevClauseStart: number;
   curGroupId: number;
+  frontedGroupId: number;
+  chainClauseStart: number;
+  chainUntil: number;
+  chainVal: boolean;
 };
 
 export function unionStems(a: StemSet, b: StemSet): StemSet {
@@ -54,7 +62,7 @@ export function qualKindOf(tok: string): '' | 'period' | 'region' {
   return isQualifierStem(tok) || /\d/u.test(tok) ? 'period' : 'region';
 }
 
-export function scopeForNonQualPart(activeScope: StemSet, partStems: StemSet): StemSet {
+export const scopeForNonQualPart = (activeScope: StemSet, partStems: StemSet): StemSet => {
   if (activeScope.size === 0) {
     return activeScope;
   }
@@ -66,20 +74,7 @@ export function scopeForNonQualPart(activeScope: StemSet, partStems: StemSet): S
     }
   }
   return activeScope;
-}
-
-const isFrontedScopeClause = (
-  part: ParsedClause,
-  idx: number,
-  nextNonEmpty: ParsedClause | undefined,
-): boolean =>
-  part.occs.length === 0 &&
-  part.stems.size > 0 &&
-  !metricActionVerbRe.test(part.clause) &&
-  !finiteClauseVerbRe.test(part.clause) &&
-  (frontedPrepClauseRe.test(part.clause) || (idx === 0 && part.stems.size <= 3)) &&
-  nextNonEmpty !== undefined &&
-  /^[,:]$/u.test(nextNonEmpty.sep);
+};
 
 const trailSepRe = /^[)\]]*(?:[,–—:/|]|-{1,2})$|^[)\]]+$/u;
 const contNumLeadRe =
@@ -87,6 +82,19 @@ const contNumLeadRe =
 
 export const unitTagsOf = (occ: NumberOccurrence): ReadonlyArray<string> =>
   [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
+
+const hasUnqualifiedTail = (
+  out: ReadonlyArray<NumberOccurrence>,
+  prevClauseStart: number,
+): boolean => {
+  for (let k = Math.max(0, prevClauseStart); k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined && occ.tailStems.size > 0) {
+      return true;
+    }
+  }
+  return false;
+};
 
 function hasQualOrUnitConflict(
   part: ParsedClause,
@@ -96,11 +104,17 @@ function hasQualOrUnitConflict(
 ): boolean {
   const prevQuals = new Set<string>();
   const prevUnits = new Set<string>();
-  for (const occ of out.slice(Math.max(0, prevClauseStart))) {
-    if (occ.qualifier !== undefined) {
+  for (let k = Math.max(0, prevClauseStart); k < out.length; k += 1) {
+    const occ = out[k];
+    if (!occ || occ.qualifier !== undefined) {
       continue;
     }
-    for (const s of [...occ.subjectStems, ...occ.tailStems]) {
+    for (const s of occ.subjectStems) {
+      if (qualKindOf(s) !== '') {
+        prevQuals.add(s);
+      }
+    }
+    for (const s of occ.tailStems) {
       if (qualKindOf(s) !== '') {
         prevQuals.add(s);
       }
@@ -129,8 +143,18 @@ function hasQualOrUnitConflict(
   );
 }
 
-const rangeToLeadRe = /^\s*(?:down\s+to|up\s+to|to)\b/iu;
-const rangeFromLeadRe = /^\s*from\b/iu;
+const rangeNounExpr =
+  '(?:(?:a|an|the)\\s+)?(?:cut|drop|reduction|decrease|decline|fall|dip|improvement|change|move|shift|swing|jump|gain|boost|rise|increase|spike|delta|savings?)';
+const rangePartExpr =
+  'reduced|lowered|dropped|decreased|slashed|brought|moved|coming|going|falling|dropping|shrinking|rising|growing|climbing|jumping|improving';
+const rangeToLeadRe = new RegExp(
+  `^\\s*(?:(?:${rangeNounExpr}|${rangePartExpr})\\s+)?(?:down\\s+to|up\\s+to|to)\\b`,
+  'iu',
+);
+const rangeFromLeadRe = new RegExp(
+  `^\\s*(?:(?:${rangeNounExpr}|down|up|${rangePartExpr})\\s+)?from\\b`,
+  'iu',
+);
 const coordScopeSepRe =
   /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|plus|alongside)$/iu;
 const scopePrepBeforeNumRe =
@@ -143,20 +167,28 @@ function isRangeContinuation(
   out: ReadonlyArray<NumberOccurrence>,
   prevClauseStart: number,
 ): boolean {
-  const prevOccs = out
-    .slice(Math.max(0, prevClauseStart))
-    .filter((occ) => occ.qualifier === undefined);
-  const curOccs = part.occs.filter((occ) => occ.qualifier === undefined);
-  const prevHasFrom = prevOccs.some((o) => o.rel === 'from');
-  const prevHasTo = prevOccs.some((o) => o.rel === 'to');
-  const curHasFrom = curOccs.some((o) => o.rel === 'from');
-  const curHasTo = curOccs.some((o) => o.rel === 'to');
+  let prevHasFrom = false;
+  let prevHasTo = false;
+  let prevAllowsFrom = false;
+  for (let k = Math.max(0, prevClauseStart); k < out.length; k += 1) {
+    const occ = out[k];
+    if (!occ || occ.qualifier !== undefined) {
+      continue;
+    }
+    if (occ.rel === 'from') {
+      prevHasFrom = true;
+    } else if (occ.rel === 'to') {
+      prevHasTo = true;
+      prevAllowsFrom = true;
+    } else if (occ.rel === 'at' || occ.rel === '') {
+      prevAllowsFrom = true;
+    }
+  }
+  const curHasFrom = part.occs.some((o) => o.qualifier === undefined && o.rel === 'from');
+  const curHasTo = part.occs.some((o) => o.qualifier === undefined && o.rel === 'to');
   return (
     (rangeToLeadRe.test(part.clause) && prevHasFrom && !prevHasTo && !curHasFrom) ||
-    (rangeFromLeadRe.test(part.clause) &&
-      !prevHasFrom &&
-      !curHasTo &&
-      prevOccs.some((o) => o.rel === 'to' || o.rel === 'at' || o.rel === ''))
+    (rangeFromLeadRe.test(part.clause) && !prevHasFrom && !curHasTo && prevAllowsFrom)
   );
 }
 
@@ -171,17 +203,18 @@ export function isMetricContinuation(
     !prevHadOccs ||
     prevClauseStart < 0 ||
     (!/^[,()[\]–—:/|-]+$/u.test(part.sep) && !coordScopeSepRe.test(part.sep)) ||
-    metricActionVerbRe.test(part.clause) ||
     finiteClauseVerbRe.test(part.clause)
   ) {
     return false;
   }
-  const parenSep = /[([]/u.test(part.sep);
   const rangeCont = isRangeContinuation(part, out, prevClauseStart);
-  const prevHasTail = out
-    .slice(Math.max(0, prevClauseStart))
-    .some((occ) => occ.qualifier === undefined && occ.tailStems.size > 0);
-  const scopePrepLead = prevHasTail && scopePrepBeforeNumRe.test(prefixBeforeNum(part.clause));
+  if (!rangeCont && metricActionVerbRe.test(part.clause)) {
+    return false;
+  }
+  const parenSep = /[([]/u.test(part.sep);
+  const scopePrepLead =
+    hasUnqualifiedTail(out, prevClauseStart) &&
+    scopePrepBeforeNumRe.test(prefixBeforeNum(part.clause));
   const hasLead =
     parenSep ||
     rangeCont ||
@@ -197,26 +230,36 @@ function commaChainFeedsNextMetric(
   parsed: ReadonlyArray<ParsedClause>,
   idx: number,
   out: ReadonlyArray<NumberOccurrence>,
-  prevClauseStart: number,
+  state: SentenceScopeState,
 ): boolean {
-  for (const next of parsed.slice(idx + 1)) {
-    if (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '') {
+  if (idx < state.chainUntil && state.chainClauseStart === state.prevClauseStart) {
+    return state.chainVal;
+  }
+  let result = false;
+  let k = idx + 1;
+  for (; k < parsed.length; k += 1) {
+    const next = parsed[k];
+    if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
     if (!/^[,:]$/u.test(next.sep)) {
-      return false;
+      break;
     }
     const hasActionOrFinite =
       metricActionVerbRe.test(next.clause) || finiteClauseVerbRe.test(next.clause);
     if (
       hasActionOrFinite ||
       (next.occs.some((o) => o.qualifier === undefined) &&
-        !isMetricContinuation(next, prevClauseStart >= 0, out, prevClauseStart, true))
+        !isMetricContinuation(next, state.prevClauseStart >= 0, out, state.prevClauseStart, true))
     ) {
-      return true;
+      result = true;
+      break;
     }
   }
-  return false;
+  state.chainClauseStart = state.prevClauseStart;
+  state.chainUntil = k;
+  state.chainVal = result;
+  return result;
 }
 
 function trailingModifierStems(
@@ -255,25 +298,22 @@ function trailingModifierStems(
 export function applyTrailingTail(
   parsed: ReadonlyArray<ParsedClause>,
   idx: number,
-  prevHadOccs: boolean,
-  prevClauseStart: number,
-  out: Array<NumberOccurrence>,
+  state: SentenceScopeState,
+  out: ReadonlyArray<MutableGroupedOccurrence>,
 ): { readonly qualOnly: boolean; readonly absorbed: boolean } {
   const part = parsed[idx];
   const qualOnly =
     part !== undefined &&
     part.occs.length > 0 &&
     part.occs.every((occ) => occ.qualifier !== undefined);
-  if (!part || !prevHadOccs || out.length === 0) {
+  if (!part || !state.prevHadOccs || out.length === 0) {
     return { qualOnly, absorbed: false };
   }
-  const start = Math.max(0, prevClauseStart >= 0 ? prevClauseStart : out.length - 1);
-  const prevHasTail = out
-    .slice(start)
-    .some((occ) => occ.qualifier === undefined && occ.tailStems.size > 0);
+  const start = Math.max(0, state.prevClauseStart >= 0 ? state.prevClauseStart : out.length - 1);
+  const prevHasTail = hasUnqualifiedTail(out, start);
   const extra = trailingModifierStems(
     part,
-    commaChainFeedsNextMetric(parsed, idx, out, prevClauseStart),
+    commaChainFeedsNextMetric(parsed, idx, out, state),
     qualOnly,
     prevHasTail,
   );
@@ -281,43 +321,40 @@ export function applyTrailingTail(
     return { qualOnly, absorbed: false };
   }
   let attached = false;
+  let qualsChanged = false;
   for (let k = start; k < out.length; k += 1) {
     const occ = out[k];
     if (occ && occ.qualifier === undefined) {
-      out[k] = { ...occ, tailStems: unionStems(occ.tailStems, extra) };
       attached = true;
+      for (const s of extra) {
+        if (!occ.tailStems.has(s)) {
+          occ.tailStems.add(s);
+          if (qualKindOf(s) !== '') {
+            qualsChanged = true;
+          }
+        }
+      }
     }
+  }
+  if (!prevHasTail || qualsChanged) {
+    state.chainUntil = -1;
   }
   return { qualOnly, absorbed: attached };
 }
 
-export function assignGroupId(
-  state: SentenceScopeState,
-  absorbed: boolean,
-  qualOnly: boolean,
-  cont: boolean,
-  groupSeq: { next: number },
-): number {
-  const reuse = qualOnly
-    ? state.curGroupId >= 0
-    : cont && state.prevClauseStart >= 0 && state.curGroupId >= 0;
-  if (!absorbed && !reuse) {
-    state.curGroupId = groupSeq.next++;
-  }
-  return state.curGroupId >= 0 ? state.curGroupId : groupSeq.next++;
-}
-
 export function propagateContinuationTail(
-  out: Array<NumberOccurrence>,
+  out: ReadonlyArray<MutableGroupedOccurrence>,
   prevClauseStart: number,
   clauseStart: number,
   prefixStems: StemSet = new Set(),
 ): void {
-  let tail: StemSet = prefixStems;
+  const tail = new Set<string>(prefixStems);
   for (let k = clauseStart; k < out.length; k += 1) {
     const occ = out[k];
     if (occ && occ.qualifier === undefined) {
-      tail = unionStems(tail, occ.tailStems);
+      for (const s of occ.tailStems) {
+        tail.add(s);
+      }
     }
   }
   if (tail.size === 0) {
@@ -326,45 +363,9 @@ export function propagateContinuationTail(
   for (let k = Math.max(0, prevClauseStart); k < clauseStart; k += 1) {
     const occ = out[k];
     if (occ && occ.qualifier === undefined) {
-      out[k] = { ...occ, tailStems: unionStems(occ.tailStems, tail) };
+      for (const s of tail) {
+        occ.tailStems.add(s);
+      }
     }
-  }
-}
-
-export function applyEmptyScopePart(
-  state: SentenceScopeState,
-  part: ParsedClause,
-  idx: number,
-  nextNonEmpty: ParsedClause | undefined,
-  absorbed: boolean,
-): void {
-  if (
-    !absorbed &&
-    state.prevHadOccs &&
-    part.stems.size === 0 &&
-    part.clause.trim() === '' &&
-    trailSepRe.test(part.sep)
-  ) {
-    return;
-  }
-  state.prevHadOccs = absorbed;
-  if (absorbed) {
-    return;
-  }
-  state.prevClauseStart = -1;
-  state.curGroupId = -1;
-  state.carry = new Set([...state.carry, ...part.stems]);
-  state.carryIsPrep ||=
-    frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
-  state.sentenceSubjects = part.stems.size > 0 ? state.carry : state.sentenceSubjects;
-  if (isFrontedScopeClause(part, idx, nextNonEmpty)) {
-    state.activeScope =
-      state.scopePending && /^[,:]$/u.test(part.sep)
-        ? unionStems(state.activeScope, part.stems)
-        : part.stems;
-    state.scopePending = true;
-  } else if (part.stems.size > 0) {
-    state.activeScope = new Set();
-    state.scopePending = false;
   }
 }

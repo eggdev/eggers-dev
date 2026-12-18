@@ -110,16 +110,18 @@ const paceListHeadNounRe =
 const paceAdverbAfterNounRe =
   /^(?:often|always|usually|still|really|also|just|only|never|rarely|typically|generally|normally|commonly|frequently|mostly|largely|actually|certainly|definitely|truly|clearly|simply|merely|already|currently|recently|increasingly|traditionally|historically)$/iu;
 
+const nextTwoPaceWordsRe = /\s*(\S+)(?:\s+(\S+))?/uy;
+
 function stripPaceHeadNounRelativeTail(text: string): string {
   for (const nounHit of text.matchAll(paceListHeadNounRe)) {
     const end = nounHit.index + nounHit[0].length;
-    const afterNoun = text.slice(end).trim();
-    if (afterNoun === '') {
+    nextTwoPaceWordsRe.lastIndex = end;
+    const nextWords = nextTwoPaceWordsRe.exec(text);
+    const firstAfter = nextWords?.[1] ?? '';
+    if (firstAfter === '') {
       continue;
     }
-    const words = afterNoun.split(/\s+/u);
-    const firstAfter = words[0] ?? '';
-    const secondAfter = words[1] ?? '';
+    const secondAfter = nextWords?.[2] ?? '';
     if (
       /^(?:and|or|nor)$/iu.test(firstAfter) ||
       paceFiniteVerbRe.test(firstAfter) ||

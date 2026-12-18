@@ -1,4 +1,10 @@
-import { hasIncompatibleClaimGroup } from '@repo/jobs/contract/prep-grounding-groups';
+import {
+  applyEmptyScopePart,
+  assignGroupId,
+  computeNextNonEmpty,
+  hasIncompatibleClaimGroup,
+  updateOccScope,
+} from '@repo/jobs/contract/prep-grounding-groups';
 import {
   clauseNumberOccurrencesOf,
   clauseSubjectStemsOf,
@@ -9,17 +15,15 @@ import {
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
-  applyEmptyScopePart,
   applyTrailingTail,
-  assignGroupId,
   isMetricContinuation,
   metricActionVerbRe,
   propagateContinuationTail,
-  scopeForNonQualPart,
   unionStems,
 } from '@repo/jobs/contract/prep-grounding-tails';
 import type {
   GroupedOccurrence,
+  MutableGroupedOccurrence,
   ParsedClause,
   SentenceScopeState,
   StemSet,
@@ -48,7 +52,11 @@ function findFrontedClause(
   allowCloseParen: boolean,
 ): ParsedClause | undefined {
   let entered = false;
-  for (const part of parsed.slice(start)) {
+  for (let k = start; k < parsed.length; k += 1) {
+    const part = parsed[k];
+    if (!part) {
+      continue;
+    }
     const sepRe = allowCloseParen && !entered ? frontedCloseSepRe : frontedSepRe;
     if (!(sepRe.test(part.sep) || (entered && intraClauseAdvSepRe.test(part.sep)))) {
       return undefined;
@@ -178,7 +186,7 @@ function pushResolvedOcc(
   qualOnly: boolean,
   absorbed: boolean,
   groupId: number,
-  out: Array<GroupedOccurrence>,
+  out: Array<MutableGroupedOccurrence>,
 ): void {
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
@@ -194,7 +202,7 @@ function pushResolvedOcc(
     state.activeScope.size > 0 && occ.qualifier === undefined
       ? unionStems(occ.tailStems, state.activeScope)
       : occ.tailStems;
-  out.push({ ...occ, subjectStems: resolved, tailStems: nextTail, groupId });
+  out.push({ ...occ, subjectStems: resolved, tailStems: new Set(nextTail), groupId });
 }
 
 function sentenceNumberOccurrencesOf(
@@ -221,33 +229,27 @@ function sentenceNumberOccurrencesOf(
     prevHadOccs: false,
     prevClauseStart: -1,
     curGroupId: -1,
+    frontedGroupId: -1,
+    chainClauseStart: -1,
+    chainUntil: -1,
+    chainVal: false,
   };
-  const out: Array<GroupedOccurrence> = [];
+  const nextNonEmptyOf = computeNextNonEmpty(parsed);
+  const out: Array<MutableGroupedOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
-    const { qualOnly, absorbed } = applyTrailingTail(
-      parsed,
-      i,
-      state.prevHadOccs,
-      state.prevClauseStart,
-      out,
-    );
-    const nextNonEmpty = parsed
-      .slice(i + 1)
-      .find((next) => next.occs.length > 0 || next.stems.size > 0 || next.clause.trim() !== '');
+    const { qualOnly, absorbed } = applyTrailingTail(parsed, i, state, out);
+    const nextNonEmpty = nextNonEmptyOf[i];
     if (part.occs.length === 0) {
       applyEmptyScopePart(state, part, i, nextNonEmpty, absorbed);
       continue;
     }
-    if (!qualOnly) {
-      state.scopePending = false;
-      state.activeScope = scopeForNonQualPart(state.activeScope, part.stems);
-    }
+    const frontedOcc = updateOccScope(state, part, i, nextNonEmpty, absorbed, qualOnly);
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     const cont =
       !absorbed &&
       !qualOnly &&
       isMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
-    const groupId = assignGroupId(state, absorbed, qualOnly, cont, groupSeq);
+    const groupId = assignGroupId(state, part.sep, absorbed, qualOnly, cont, frontedOcc, groupSeq);
     const clauseStart = out.length;
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveOccStems({
@@ -372,15 +374,17 @@ export function hasNumberUnitMismatch(
   sources: ReadonlyArray<string>,
   strictSubjects = false,
 ): boolean {
+  const candOccs = numberOccurrencesOf(text, { next: 0 });
+  if (candOccs.length === 0) {
+    return false;
+  }
   const srcSeq = { next: 0 };
   const sourceOccs = sources.flatMap((src) => numberOccurrencesOf(src, srcSeq));
   const allSrc = new Set([
     ...sources.flatMap((src) => [...clauseSubjectStemsOf(src)]),
     ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
-  return hasIncompatibleClaimGroup(
-    numberOccurrencesOf(text, { next: 0 }),
-    sourceOccs,
-    (cand, src) => matchesSourceOccurrence(cand, src, allSrc, strictSubjects),
+  return hasIncompatibleClaimGroup(candOccs, sourceOccs, (cand, src) =>
+    matchesSourceOccurrence(cand, src, allSrc, strictSubjects),
   );
 }

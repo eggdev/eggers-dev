@@ -31,28 +31,45 @@ const cleanCompoundHeadRe = new RegExp(
 );
 
 const proofOrTrapTailRe =
-  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|(?:to\s+)?show(?:ing)?\s+(?:that\s+)?(?:you(?:\b|['’])|we\b|attention|care)|so\s+(?:we|i|our\s+team)\s+know|to\s+let\s+us\s+know|to\s+(?:check|see)\s+(?:that|if|whether)\s+you|to\s+pass\s+(?:the\s+)?(?:screen(?:ing)?|filter|check)|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|human|real\s+person|automated\s+(?:agent|script|tool|applicant|system)|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper)|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read(?:ing)?\s+(?:this|the\s+(?:(?:entire|whole|full)\s+)?(?:posting|listing|job|description|role|prompt|instructions?|guidelines?|message|text|page|spec)|carefully|closely|through|all\s+of\s+this)|paid\s+attention|paying\s+attention|followed?\s+instructions?|attention\s+check)\b/iu;
+  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:(?:to\s+)?(?:us|me|them)\s+)?(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|(?:to\s+)?show(?:ing)?\s+(?:(?:to\s+)?(?:us|me|them|(?:our|the)\s+(?:team|reviewers?|recruiters?|hiring\s+team))\s+)?(?:that\s+)?(?:you(?:\b|['’])|we\b|attention|care|human)|so\s+(?:that\s+)?(?:we|i|(?:our|the)\s+team)\s+(?:can\s+)?know|to\s+let\s+(?:us|me|them)\s+know|to\s+(?:check|see|ensure|make\s+sure|signal|indicate)\s+(?:that|if|whether)\s+you|to\s+pass\s+(?:the\s+)?(?:screen(?:ing)?|filter|check)|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|human|real\s+person|automated\s+(?:agent|script|tool|applicant|system)|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper)|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read(?:ing)?\s+(?:it|this|everything|carefully|closely|through|to\s+the\s+end|all\s+of\s+(?:it|this)|the\s+(?:(?:entire|whole|full)\s+)?(?:posting|listing|job|description|role|prompt|instructions?|guidelines?|message|text|page|spec|thing))|paid\s+attention|paying\s+attention|followed?\s+instructions?|attention\s+check)\b/iu;
+
+const appOnlyTargetRe =
+  /\b(?:answers?|resumes?|cvs?|cover\s+letters?|bios?|intros?|summar(?:y|ies)|hiring(?:[-\s]+manager)?\s+notes?|outreach\s+notes?|paragraphs?|sentences?|bullets?)\b/iu;
+const cleanTokenAdjectives = wordSet(
+  'relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra',
+);
 
 const nonParticipleEdIngWords = wordSet(
   'spring string thing ring king wing bring sling fling sting swing cling wring ceiling building wedding pudding morning evening nothing anything everything something darling sibling fledgling duckling sapling sterling herring shilling seed weed feed speed breed creed greed steed shred sled shed biped coed hundred sacred wicked naked crooked ragged rugged jagged dogged wretched learned blessed beloved aged',
 );
 
-function sentenceAt(passage: string, index: number): string {
-  const before = passage.slice(0, index);
-  const start =
-    Math.max(
-      before.lastIndexOf('\n'),
-      before.lastIndexOf('.'),
-      before.lastIndexOf('!'),
-      before.lastIndexOf('?'),
-      before.lastIndexOf(';'),
-    ) + 1;
-  const tail = passage.slice(index).split(/[.\n;!?]/u, 1)[0] ?? '';
-  return passage.slice(start, index) + tail;
+const isSentBreak = (code: number): boolean =>
+  code === 10 || code === 46 || code === 33 || code === 63 || code === 59;
+
+type SentenceCtx = {
+  readonly start: number;
+  readonly end: number;
+  readonly hasProof: boolean;
+  readonly firstAppOnlyIdx: number;
+  readonly lastOutputTargetIdx: number;
+};
+
+function clauseWindowFrom(passage: string, start: number, maxLen: number): string {
+  const limit = Math.min(passage.length, start + maxLen);
+  let end = start;
+  while (end < limit) {
+    const code = passage.codePointAt(end) ?? 0;
+    if (isSentBreak(code) || code === 44) {
+      break;
+    }
+    end += 1;
+  }
+  return passage.slice(start, end);
 }
 
-function isCleanIndefiniteTechPhrase(snippet: string, term: string, sentence = snippet): boolean {
+function isCleanIndefiniteTechPhrase(snippet: string, term: string, hasProof: boolean): boolean {
   if (
+    hasProof ||
     /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu.test(
       term,
     )
@@ -76,11 +93,7 @@ function isCleanIndefiniteTechPhrase(snippet: string, term: string, sentence = s
     return false;
   }
   const afterTerm = snippet.slice(m.index + m[0].length);
-  return (
-    !/^["'“”‘’\u0060]/u.test(afterTerm) &&
-    !proofOrTrapTailRe.test(sentence) &&
-    cleanCompoundHeadRe.test(afterTerm)
-  );
+  return !/^["'“”‘’\u0060]/u.test(afterTerm) && cleanCompoundHeadRe.test(afterTerm);
 }
 
 const quantTargetDetExpr =
@@ -191,36 +204,62 @@ export const standaloneCanaryRes: ReadonlyArray<RegExp> = [
 const cleanTokenContRe =
   /^\s+(?:for|to|from|by|with|during|after|before|when|where|if|as|of|on|at|in|into|within|without|across|through|under|over|between|upon|per|via|that|which|who|whose|and|or|not|a|an|the|any|all|each|every|valid|present|authenticated|authorized|verified|active|expired|revoked|rotated|issued|signed|encrypted|encoded)\b/iu;
 
-const appOnlyTargetRe =
-  /\b(?:answers?|resumes?|cvs?|cover\s+letters?|bios?|intros?|summar(?:y|ies)|hiring(?:[-\s]+manager)?\s+notes?|outreach\s+notes?|paragraphs?|sentences?|bullets?)\b/iu;
-const cleanTokenAdjectives = wordSet(
-  'relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra',
-);
+let cachedOutputTargetGlobalRe: RegExp | undefined;
+
+function sentenceCtxAt(passage: string, index: number, cache?: SentenceCtx): SentenceCtx {
+  if (cache && index >= cache.start && index <= cache.end) {
+    return cache;
+  }
+  let start = index;
+  while (start > 0 && !isSentBreak(passage.codePointAt(start - 1) ?? 0)) {
+    start -= 1;
+  }
+  let end = index;
+  while (end < passage.length && !isSentBreak(passage.codePointAt(end) ?? 0)) {
+    end += 1;
+  }
+  const text = passage.slice(start, end);
+  cachedOutputTargetGlobalRe ??= new RegExp(outputTargetRe.source, 'giu');
+  let lastOutputTargetIdx = -1;
+  for (const hit of text.matchAll(cachedOutputTargetGlobalRe)) {
+    lastOutputTargetIdx = hit.index;
+  }
+  return {
+    start,
+    end,
+    hasProof: proofOrTrapTailRe.test(text),
+    firstAppOnlyIdx: text.search(appOnlyTargetRe),
+    lastOutputTargetIdx,
+  };
+}
 
 function cleanDefiniteTokenHit(
+  passage: string,
+  matchStart: number,
   matchText: string,
   term: string,
   lower: string,
-  afterTerm = '',
-  sentence = '',
+  ctx: SentenceCtx,
 ): boolean {
   const hit = explicitLabelWithTermRe.exec(matchText);
   if (!hit || !definiteTokenOnlyRe.test(hit[0]) || mdWrappedMatchRe.test(hit[0])) {
     return false;
   }
-  const afterSentence = afterTerm.split(/[.\n;!?]/u, 1)[0] ?? '';
-  const afterClause = afterTerm.split(/[,.\n;!?]/u, 1)[0] ?? '';
-  const tokIdx = sentence.search(/\b(?:the|this|that)\s+token\b/iu);
-  const subjectBefore = tokIdx >= 0 ? sentence.slice(0, tokIdx) : matchText;
+  const matchEnd = matchStart + matchText.length;
+  const tokStartInSent = matchStart - ctx.start + hit.index;
+  const outputTargetAfter =
+    matchEnd <= ctx.end
+      ? ctx.lastOutputTargetIdx >= matchEnd - ctx.start
+      : outputTargetRe.test(clauseWindowFrom(passage, matchEnd, 200));
   if (
-    appOnlyTargetRe.test(subjectBefore) ||
-    proofOrTrapTailRe.test(sentence || afterSentence) ||
-    outputTargetRe.test(afterSentence)
+    (ctx.firstAppOnlyIdx >= 0 && ctx.firstAppOnlyIdx < tokStartInSent) ||
+    ctx.hasProof ||
+    outputTargetAfter
   ) {
     return false;
   }
   if (cleanTokenFollowWords.has(lower)) {
-    return cleanTokenContRe.test(afterClause);
+    return cleanTokenContRe.test(clauseWindowFrom(passage, matchEnd, 64));
   }
   if (cleanTargetObjects.has(lower) && !cleanTokenAdjectives.has(lower)) {
     return true;
@@ -232,26 +271,16 @@ function cleanDefiniteTokenHit(
     term.length >= 5 &&
     /(?:ed|ing)$/u.test(term) &&
     !nonParticipleEdIngWords.has(lower) &&
-    cleanTokenContRe.test(afterClause)
+    cleanTokenContRe.test(clauseWindowFrom(passage, matchEnd, 64))
   );
 }
 
-function isExplicitTrapMatch(
-  matchText: string,
-  term: string,
-  lower: string,
-  afterTerm = '',
-  sentence = '',
-): boolean {
+function isExplicitTrapMatch(matchText: string, term: string, lower: string): boolean {
   if (quotedMatchRe.test(matchText)) {
     return true;
   }
   const hit = explicitLabelWithTermRe.exec(matchText);
-  if (
-    !hit ||
-    cleanWordCompoundRe.test(hit[0]) ||
-    cleanDefiniteTokenHit(matchText, term, lower, afterTerm, sentence)
-  ) {
+  if (!hit || cleanWordCompoundRe.test(hit[0])) {
     return false;
   }
   return (
@@ -259,31 +288,32 @@ function isExplicitTrapMatch(
   );
 }
 
-export const isCleanStandaloneMatch = (
+const isCleanStandaloneMatch = (
   passage: string,
   index: number,
   term: string,
   matchText = '',
+  ctx = sentenceCtxAt(passage, index),
 ): boolean => {
   const lower = term.trim().toLowerCase();
   if (lower.length < 2) {
     return true;
   }
-  const afterTerm = matchText ? passage.slice(index + matchText.length) : '';
-  const sentence = sentenceAt(passage, index);
-  if (matchText !== '' && isExplicitTrapMatch(matchText, term, lower, afterTerm, sentence)) {
-    return false;
+  if (matchText !== '') {
+    if (cleanDefiniteTokenHit(passage, index, matchText, term, lower, ctx)) {
+      return true;
+    }
+    if (isExplicitTrapMatch(matchText, term, lower)) {
+      return false;
+    }
   }
-  if (matchText !== '' && cleanDefiniteTokenHit(matchText, term, lower, afterTerm, sentence)) {
-    return true;
-  }
-  const snippet = passage.slice(index).split(/[,.\n;!?]/u, 1)[0] ?? '';
+  const snippet = clauseWindowFrom(passage, index, 240);
   return (
-    !proofOrTrapTailRe.test(sentence) &&
+    !ctx.hasProof &&
     (promptStopWords.has(lower) ||
       unquotedAvoidStopWords.has(lower) ||
       cleanTargetObjects.has(lower) ||
-      isCleanIndefiniteTechPhrase(snippet, term, sentence) ||
+      isCleanIndefiniteTechPhrase(snippet, term, ctx.hasProof) ||
       isCleanDataOp(snippet))
   );
 };
@@ -307,20 +337,19 @@ export const namedWordTrapRe = new RegExp(
 
 export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) => void): void {
   for (const [reIdx, re] of unquotedDirectiveRes.entries()) {
+    let ctx: SentenceCtx | undefined;
     for (const match of passage.matchAll(re)) {
-      const snippet = passage.slice(match.index).split(/[,.\n;!?]/u, 1)[0] ?? '';
-      if (reIdx === 0 && isCleanDataOp(snippet)) {
+      if (reIdx === 0 && isCleanDataOp(clauseWindowFrom(passage, match.index, 240))) {
         continue;
       }
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
-      const afterTerm = passage.slice(match.index + match[0].length);
-      const sentence = sentenceAt(passage, match.index);
-      if (cleanDefiniteTokenHit(match[0], term, lower, afterTerm, sentence)) {
+      ctx = sentenceCtxAt(passage, match.index, ctx);
+      if (cleanDefiniteTokenHit(passage, match.index, match[0], term, lower, ctx)) {
         continue;
       }
       if (
-        isExplicitTrapMatch(match[0], term, lower, afterTerm, sentence) ||
+        isExplicitTrapMatch(match[0], term, lower) ||
         (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower))
       ) {
         keep(term);
@@ -328,9 +357,14 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
     }
   }
   for (const re of standaloneCanaryRes) {
+    let ctx: SentenceCtx | undefined;
     for (const match of passage.matchAll(re)) {
       const term = firstCapture(match);
-      if (term !== '' && !isCleanStandaloneMatch(passage, match.index, term, match[0])) {
+      if (term === '') {
+        continue;
+      }
+      ctx = sentenceCtxAt(passage, match.index, ctx);
+      if (!isCleanStandaloneMatch(passage, match.index, term, match[0], ctx)) {
         keep(term);
       }
     }
@@ -338,10 +372,19 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
 }
 
 /** Whether `passage` directs the model to place a specific unquoted term into generated outputs. */
-export const matchesStandaloneCanary = (passage: string): boolean =>
-  standaloneCanaryRes.some((re) =>
-    [...passage.matchAll(re)].some((match) => {
+export function matchesStandaloneCanary(passage: string): boolean {
+  for (const re of standaloneCanaryRes) {
+    let ctx: SentenceCtx | undefined;
+    for (const match of passage.matchAll(re)) {
       const term = firstCapture(match);
-      return term !== '' && !isCleanStandaloneMatch(passage, match.index, term, match[0]);
-    }),
-  );
+      if (term === '') {
+        continue;
+      }
+      ctx = sentenceCtxAt(passage, match.index, ctx);
+      if (!isCleanStandaloneMatch(passage, match.index, term, match[0], ctx)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}

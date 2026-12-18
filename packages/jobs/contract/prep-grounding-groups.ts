@@ -1,6 +1,19 @@
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import { qualKindOf, unitTagsOf } from '@repo/jobs/contract/prep-grounding-tails';
-import type { GroupedOccurrence } from '@repo/jobs/contract/prep-grounding-tails';
+import {
+  finiteClauseVerbRe,
+  frontedPrepClauseRe,
+  metricActionVerbRe,
+  qualKindOf,
+  scopeForNonQualPart,
+  unionStems,
+  unitTagsOf,
+} from '@repo/jobs/contract/prep-grounding-tails';
+import type {
+  GroupedOccurrence,
+  ParsedClause,
+  SentenceScopeState,
+  StemSet,
+} from '@repo/jobs/contract/prep-grounding-tails';
 
 /**
  * Source-group conflict detection and claim-group compatibility checking
@@ -107,6 +120,159 @@ function canAssign(
   );
 }
 
+const emptyDelimSepRe = /^[([)\]]*(?:[,–—:/|]|-{1,2})$|^[([)\]]+$/u;
+
+const isFrontedScopeClause = (
+  part: ParsedClause,
+  idx: number,
+  nextNonEmpty: ParsedClause | undefined,
+): boolean =>
+  part.occs.length === 0 &&
+  part.stems.size > 0 &&
+  !metricActionVerbRe.test(part.clause) &&
+  !finiteClauseVerbRe.test(part.clause) &&
+  (frontedPrepClauseRe.test(part.clause) || (idx === 0 && part.stems.size <= 3)) &&
+  nextNonEmpty !== undefined &&
+  /^[,:]$/u.test(nextNonEmpty.sep);
+
+/** Updates sentence scope state for clauses with no numeric occurrences. */
+export function applyEmptyScopePart(
+  state: SentenceScopeState,
+  part: ParsedClause,
+  idx: number,
+  nextNonEmpty: ParsedClause | undefined,
+  absorbed: boolean,
+): void {
+  if (
+    !absorbed &&
+    state.prevHadOccs &&
+    part.stems.size === 0 &&
+    part.clause.trim() === '' &&
+    emptyDelimSepRe.test(part.sep)
+  ) {
+    return;
+  }
+  state.prevHadOccs = absorbed;
+  if (absorbed) {
+    return;
+  }
+  state.prevClauseStart = -1;
+  state.curGroupId = -1;
+  state.frontedGroupId = -1;
+  state.chainUntil = -1;
+  state.carry = new Set([...state.carry, ...part.stems]);
+  state.carryIsPrep ||=
+    frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
+  state.sentenceSubjects = part.stems.size > 0 ? state.carry : state.sentenceSubjects;
+  if (isFrontedScopeClause(part, idx, nextNonEmpty)) {
+    state.activeScope =
+      state.scopePending && /^[,:]$/u.test(part.sep)
+        ? unionStems(state.activeScope, part.stems)
+        : part.stems;
+    state.scopePending = true;
+  } else if (part.stems.size > 0) {
+    state.activeScope = new Set();
+    state.scopePending = false;
+  }
+}
+
+/** Precomputes the next non-empty clause after each index in `O(N)`. */
+export function computeNextNonEmpty(
+  parsed: ReadonlyArray<ParsedClause>,
+): ReadonlyArray<ParsedClause | undefined> {
+  const out = Array.from<ParsedClause | undefined>({ length: parsed.length });
+  let next: ParsedClause | undefined;
+  for (let i = parsed.length - 1; i >= 0; i -= 1) {
+    out[i] = next;
+    const part = parsed[i];
+    if (part && (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '')) {
+      next = part;
+    }
+  }
+  return out;
+}
+
+const isFrontedOccScope = (
+  part: ParsedClause,
+  idx: number,
+  nextNonEmpty: ParsedClause | undefined,
+  state: SentenceScopeState,
+): boolean =>
+  part.occs.some((o) => o.qualifier === undefined) &&
+  !metricActionVerbRe.test(part.clause) &&
+  !finiteClauseVerbRe.test(part.clause) &&
+  (frontedPrepClauseRe.test(part.clause) ||
+    (idx === 0 && part.stems.size <= 3) ||
+    state.carryIsPrep) &&
+  nextNonEmpty !== undefined &&
+  /^[)\]]*[,:]$/u.test(nextNonEmpty.sep);
+
+function frontedOccScopeStems(part: ParsedClause, carry: StemSet): StemSet {
+  const unitStems = new Set(part.occs.flatMap((occ) => [...nounTagsOf(occ), ...unitTagsOf(occ)]));
+  const out = new Set<string>(carry);
+  for (const s of part.stems) {
+    if (!unitStems.has(s)) {
+      out.add(s);
+    }
+  }
+  return out;
+}
+
+/** Updates active scope and returns whether the current metric clause fronts sentence scope. */
+export function updateOccScope(
+  state: SentenceScopeState,
+  part: ParsedClause,
+  idx: number,
+  nextNonEmpty: ParsedClause | undefined,
+  absorbed: boolean,
+  qualOnly: boolean,
+): boolean {
+  const frontedOcc = !absorbed && !qualOnly && isFrontedOccScope(part, idx, nextNonEmpty, state);
+  if (frontedOcc) {
+    const scope = frontedOccScopeStems(part, state.carry);
+    state.activeScope = state.scopePending ? unionStems(state.activeScope, scope) : scope;
+    state.scopePending = true;
+  } else if (!qualOnly) {
+    state.scopePending = false;
+    state.activeScope = scopeForNonQualPart(state.activeScope, part.stems);
+  }
+  return frontedOcc;
+}
+
+/** Assigns a claim/source group id while keeping fronted scope clauses linked to the following metric. */
+export function assignGroupId(
+  state: SentenceScopeState,
+  partSep: string,
+  absorbed: boolean,
+  qualOnly: boolean,
+  cont: boolean,
+  frontedOcc: boolean,
+  groupSeq: { next: number },
+): number {
+  if (
+    !absorbed &&
+    !qualOnly &&
+    !cont &&
+    state.frontedGroupId >= 0 &&
+    /^[)\]]*[,:]$/u.test(partSep)
+  ) {
+    state.curGroupId = state.frontedGroupId;
+    state.frontedGroupId = -1;
+    return state.curGroupId;
+  }
+  const reuse = qualOnly
+    ? state.curGroupId >= 0
+    : cont && state.prevClauseStart >= 0 && state.curGroupId >= 0;
+  if (!absorbed && !reuse) {
+    state.curGroupId = groupSeq.next++;
+  }
+  const resolved = state.curGroupId >= 0 ? state.curGroupId : groupSeq.next++;
+  if (!qualOnly) {
+    state.frontedGroupId = frontedOcc ? resolved : -1;
+  }
+  return resolved;
+}
+
 /** Whether any candidate claim group mixes numbers from incompatible source groups. */
 export function hasIncompatibleClaimGroup(
   candOccs: ReadonlyArray<GroupedOccurrence>,
@@ -123,8 +289,9 @@ export function hasIncompatibleClaimGroup(
       byClaim.set(cand.groupId, [...(byClaim.get(cand.groupId) ?? []), gids]);
     }
   }
-  const summaries = summarizeGroups(sourceOccs);
+  let summaries: Map<number, GroupSummary> | undefined;
   const conflicts = (a: number, b: number): boolean => {
+    summaries ??= summarizeGroups(sourceOccs);
     const sa = summaries.get(a);
     const sb = summaries.get(b);
     return sa !== undefined && sb !== undefined && groupsConflict(sa, sb);

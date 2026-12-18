@@ -28,16 +28,18 @@ const listHeadNounRe =
 const adverbAfterNounRe =
   /^(?:often|always|usually|still|really|also|just|only|never|rarely|typically|generally|normally|commonly|frequently|mostly|largely|actually|certainly|definitely|truly|clearly|simply|merely|already|currently|recently|increasingly|traditionally|historically)$/iu;
 
+const nextTwoWordsRe = /\s*(\S+)(?:\s+(\S+))?/uy;
+
 function stripHeadNounRelativeTail(text: string): string {
   for (const nounHit of text.matchAll(listHeadNounRe)) {
     const end = nounHit.index + nounHit[0].length;
-    const afterNoun = text.slice(end).trim();
-    if (afterNoun === '') {
+    nextTwoWordsRe.lastIndex = end;
+    const nextWords = nextTwoWordsRe.exec(text);
+    const firstAfter = nextWords?.[1] ?? '';
+    if (firstAfter === '') {
       continue;
     }
-    const words = afterNoun.split(/\s+/u);
-    const firstAfter = words[0] ?? '';
-    const secondAfter = words[1] ?? '';
+    const secondAfter = nextWords?.[2] ?? '';
     if (
       /^(?:and|or|nor)$/iu.test(firstAfter) ||
       finiteClauseVerbRe.test(firstAfter) ||
@@ -181,14 +183,12 @@ const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
 const ownerExpObjExpr =
   "(?:me|us|(?:my|our)\\s+(?!(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|clients|customers|founders|managers|engineers|developers|candidates|recruiters|friends|colleagues|coworkers|peers)\\b)[a-z'’-]+)";
 const freeRelBlocked =
-  'companies|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|remote|hybrid|on-?site|early|growth|mid|late|seed|series|public|established|agencies|consulting|weekends?|benefits?|perks?|salaries|hours|days|offices?|schedules?|cultures?|environments?|offers?';
-const freeRelMidWord = `(?:(?!(?:${freeRelBlocked})\\b)[a-z'’-]+\\s+)`;
+  'companies|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|remote|hybrid|on-?site|in-?office|early|growth|mid|late|pre-?seed|seed|series|public|established|agencies|consulting|weekends?|benefits?|perks?|salaries|hours|days|offices?|schedules?|cultures?|environments?|offers?|friends|colleagues|coworkers|peers|clients|customers|founders|managers|engineers|developers|candidates|recruiters';
+const freeRelWord = `(?:(?!(?:${freeRelBlocked})\\b)[a-z'’-]+)`;
+const freeRelIntro =
+  '(?:what|how|(?:something|anything|everything|nothing|(?:the\\s+)?(?:ones?|things?|kind|type|sort|level|quality)|a\\s+thing)(?:\\s+(?:that|which))?)';
 const impersonalMidWord = `(?:(?!(?:i|we|${freeRelBlocked})\\b)[a-z'’-]+\\s+)`;
-const freeRelTailSlot =
-  '(?:\\s+(?:now|right\\s+now|today|lately|nowadays|these\\s+days|anymore|at\\s+all|at\\s+this\\s+(?:stage|point)|in\\s+(?:a|an|the|my|our)\\s+(?:role|job|career|life|stage)|for\\s+(?:now|me|us)|[a-z]{3,}ly))?';
-const freeRelVerbExpr =
-  'need(?:s|ed|ing)?|want(?:s|ed|ing)?|expect(?:s|ed|ing)?|valu(?:e|es|ed|ing)|prefer(?:s|red|ring)?|seek(?:s|ing)?|sought|requir(?:e|es|ed|ing)|prioriti[sz](?:e|es|ed|ing)|lik(?:e|es|ed)|lov(?:e|es|ed)|car(?:e|es|ed|ing)\\s+(?:about|for)|look(?:s|ed|ing)?\\s+for|aim(?:s|ed|ing)?\\s+for|hop(?:e|es|ed|ing)\\s+for|go(?:es|ing)?\\s+for|ask(?:s|ed|ing)?\\s+for|wait(?:s|ed|ing)?\\s+for|settl(?:e|es|ed|ing)\\s+for|count(?:s|ed|ing)?\\s+on|rel(?:y|ies|ied|ying)\\s+on|accept(?:s|ed|ing)?|h(?:ave|as|ad)\\s+in\\s+mind|after';
-const ownerFreeRelExpr = `what\\s+(?:(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+(?:${freeRelMidWord}){0,4}(?:${freeRelVerbExpr})|(?:${impersonalMidWord}){0,3}(?:work(?:s|ed)?|matter(?:s|ed)?|fit(?:s|ted)?|suit(?:s|ed)?|mak(?:e|es|ing)\\s+sense|made\\s+sense)(?:\\s+(?:${impersonalMidWord}){0,2}(?:for|to)\\s+${ownerExpObjExpr})?)${freeRelTailSlot}|how\\s+(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+(?:${freeRelMidWord}){0,4}(?:work|live|operate)${freeRelTailSlot}`;
+const ownerFreeRelExpr = `${freeRelIntro}\\s+(?:i|we)(?:['’](?:m|re|ve|d|ll))?(?:\\s+${freeRelWord}){1,7}|what\\s+(?:${impersonalMidWord}){0,3}(?:work(?:s|ed)?|matter(?:s|ed)?|fit(?:s|ted)?|suit(?:s|ed)?|mak(?:e|es|ing)\\s+sense|made\\s+sense)(?:\\s+(?:${impersonalMidWord}){0,2}(?:for|to)\\s+${ownerExpObjExpr})?`;
 const expTargetExpr = `(?:${ownerExpObjExpr}|${ownerFreeRelExpr})`;
 const ownerExpPrepRe = new RegExp(
   String.raw`\b(?:(?:for|to|from|with|suit(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|meet(?:s|ing)?|met|satisf(?:y|ies|ied|ying)|align(?:s|ed|ing)?\s+with|work(?:s|ed|ing)?\s+for|appeal(?:s|ed|ing)?\s+to|matter(?:s|ed)?\s+to)\s+${expTargetExpr}|${ownerFreeRelExpr})\b`,

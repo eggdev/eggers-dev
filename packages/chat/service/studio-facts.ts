@@ -20,11 +20,12 @@ const factTextOf = (text: string) => {
 
 /** Whether each number of a fact stands in one of the texts that may back it. */
 export const backed = (fact: string, sources: ReadonlyArray<string>) => {
+  const needed = chatNumbersIn(fact);
+  if (needed.length === 0) {
+    return true;
+  }
   const known = new Set(sources.flatMap(chatNumbersIn));
-  return (
-    chatNumbersIn(fact).every((number) => known.has(number)) &&
-    !hasChatMetricMismatch(fact, sources)
-  );
+  return needed.every((number) => known.has(number)) && !hasChatMetricMismatch(fact, sources);
 };
 
 function hasUntrustedStem(
