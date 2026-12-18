@@ -189,6 +189,36 @@ test('Round-50 chat grounding blocks parenthesized subjects, calendar-date paren
       'At Beta /my team and I cut latency to 28 ms.',
       allFields('At Beta /my team and I cut latency to 28 ms.'),
     ] as const,
+    [
+      'I have not — as of 2026-05-01T14:30:00.000Z — cut latency to 28 ms.',
+      'I cut latency to 28 ms.',
+      allFields('I cut latency to 28 ms.'),
+    ] as const,
+    [
+      'I have not — as of Jan. 1, 2026 at noon — cut latency to 28 ms.',
+      'I cut latency to 28 ms.',
+      allFields('I cut latency to 28 ms.'),
+    ] as const,
+    [
+      'My team cut latency to 28 ms at Acme. I cut latency to 46 ms at Beta.',
+      'At Beta|my team and I cut latency to 28 ms.',
+      allFields('At Beta|my team and I cut latency to 28 ms.'),
+    ] as const,
+    [
+      'My team cut latency to 28 ms at Acme. I cut latency to 46 ms at Beta.',
+      'At Beta/(my team and I) cut latency to 28 ms.',
+      allFields('At Beta/(my team and I) cut latency to 28 ms.'),
+    ] as const,
+    [
+      'I used to prefer public companies, but I have ruled public companies and large startups out.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
+    [
+      'I prefer early-stage companies, and I have ruled public companies out.',
+      'I prefer public companies.',
+      { ...allFields('I prefer public companies.'), targetStages: ['public'] },
+    ] as const,
   ];
   const allowAll = [
     [autoSingleMsg, goodParen, allFields(goodParen)] as const,
@@ -201,6 +231,11 @@ test('Round-50 chat grounding blocks parenthesized subjects, calendar-date paren
       'I prefer early-stage startups, and I have ruled public companies out.',
       'I prefer early-stage startups.',
       { ...allFields('I prefer early-stage startups.'), targetStages: ['early'] },
+    ] as const,
+    [
+      'I prefer early-stage companies, and I have ruled public companies out.',
+      'I prefer early-stage companies.',
+      { ...allFields('I prefer early-stage companies.'), targetStages: ['early'] },
     ] as const,
   ];
 

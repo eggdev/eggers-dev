@@ -45,7 +45,7 @@ export type ChatScopeState = {
   chainVal: boolean;
 };
 
-export const chatFrontedSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})$/u;
+export const chatFrontedSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$/u;
 
 export const chatFrontedPrepClauseRe =
   /^\s*(?:in|for|at|during|across|within|on|from|under|over)\b/iu;

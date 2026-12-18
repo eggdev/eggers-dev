@@ -43,12 +43,12 @@ export function stemChatWord(word: string): string {
 
 const chatAnaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
 const chatOptGap2 = "(?:[a-z'’-]+\\s+){0,2}";
-const chatOptGap4 = "(?:[a-z'’-]+\\s+){0,4}";
+const chatOptGap8 = "(?:[a-z'’-]+\\s+){0,8}";
 const chatDirectRejectExpr =
   'avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|dislike(?:s|d|ing)?|hate(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|exclud(?:e|es|ed|ing)|deprioriti[sz](?:e|es|ed|ing)|ditch(?:es|ed|ing)?|abandon(?:s|ed|ing)?|forgo(?:es|ing)?|forwent|forgone|spurn(?:s|ed|ing)?|nix(?:es|ed|ing)?|veto(?:es|ed|ing)?';
 const chatPhrasalPreExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap2}on|opt(?:s|ed|ing)?\\s+${chatOptGap2}out\\s+of|steer(?:s|ed|ing)?\\s+${chatOptGap2}clear\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap2}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap2}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off|burn(?:ed|t)\\s+out\\s+(?:on|from|by)|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+out)`;
 const chatPhrasalPostExpr = `(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing))\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out|pass(?:es|ed|ing)?\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?(?:up|over)|turn(?:s|ed|ing)?\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?down|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?aside|(?:leav(?:e|es|ing)|left)\\s+${chatAnaphorExpr}\\s+(?:[a-z'’-]+\\s+)?out`;
-const chatPhrasalAnyExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap4}(?:on|up|over)|turn(?:s|ed|ing)?\\s+${chatOptGap4}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+${chatOptGap4}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${chatOptGap4}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${chatOptGap4}aside|(?:leav(?:e|es|ing)|left)\\s+${chatOptGap4}out|steer(?:s|ed|ing)?\\s+${chatOptGap4}clear\\s+of|opt(?:s|ed|ing)?\\s+${chatOptGap4}out\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap4}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap4}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off)`;
+const chatPhrasalAnyExpr = `(?:pass(?:es|ed|ing)?\\s+${chatOptGap8}(?:on|up|over)|turn(?:s|ed|ing)?\\s+${chatOptGap8}down|(?:rul(?:e|es|ed|ing)|(?:filter|screen|weed|count)(?:s|ed|ing)?|phas(?:e|es|ed|ing)|clos(?:e|es|ed|ing))\\s+${chatOptGap8}out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing|ten)|wrote|stri(?:ke|kes|king)|struck|scratch(?:es|ed|ing)?)\\s+${chatOptGap8}off|(?:cast(?:s|ing)?|set(?:s|ting)?|put(?:s|ting)?)\\s+${chatOptGap8}aside|(?:leav(?:e|es|ing)|left)\\s+${chatOptGap8}out|steer(?:s|ed|ing)?\\s+${chatOptGap8}clear\\s+of|opt(?:s|ed|ing)?\\s+${chatOptGap8}out\\s+of|(?:stay|walk|step|back)(?:s|ed|ing)?\\s+${chatOptGap8}away\\s+from|mov(?:e|es|ed|ing)\\s+(?:${chatOptGap8}away\\s+from|on\\s+from|past)|(?:giv(?:e|es|en|ing)|gave)\\s+up\\s+on|sw(?:ear(?:s|ing)?|ore|orn)\\s+off)`;
 
 const chatCessativeVerbExpr =
   '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
@@ -199,12 +199,16 @@ const isAnaphoricReversal = (seg: string): boolean =>
       reversalSignalRe.test(seg) &&
       clauseTopicStemsOf(seg).length === 0));
 
+const genericEntityHeadRe =
+  /^(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|environments?|agenc(?:y|ies)|consultanc(?:y|ies)|projects?|systems?|products?|services?|clients?|customers?|markets?|industr(?:y|ies))$/iu;
+
 function recordClauseTokens(
   seg: string,
   positive: Set<string>,
   negated: Set<string>,
 ): Array<string> {
-  const clausePos: Array<string> = [];
+  const posEntries: Array<{ readonly token: string; readonly stemmed: string }> = [];
+  const negEntries: Array<{ readonly token: string; readonly stemmed: string }> = [];
   const norm = normalizeChatRelativePeriods(seg);
   let isNegated: ((start: number, end: number) => boolean) | undefined;
   for (const match of norm.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
@@ -215,14 +219,31 @@ function recordClauseTokens(
     const stemmed = stemChatWord(token);
     isNegated ??= createSegmentNegChecker(norm);
     if (isNegated(match.index, match.index + token.length)) {
-      negated.add(stemmed);
-      positive.delete(stemmed);
+      negEntries.push({ token, stemmed });
     } else {
-      positive.add(stemmed);
+      posEntries.push({ token, stemmed });
+    }
+  }
+  const posHasSpecific = posEntries.some(
+    (e) => isPolarityTopicToken(e.token) && !genericEntityHeadRe.test(e.token),
+  );
+  const negHasSpecific = negEntries.some(
+    (e) => isPolarityTopicToken(e.token) && !genericEntityHeadRe.test(e.token),
+  );
+  const clausePos: Array<string> = [];
+  for (const { token, stemmed } of negEntries) {
+    negated.add(stemmed);
+    if (!(negHasSpecific && genericEntityHeadRe.test(token))) {
+      positive.delete(stemmed);
+    }
+  }
+  for (const { token, stemmed } of posEntries) {
+    positive.add(stemmed);
+    if (!(posHasSpecific && genericEntityHeadRe.test(token))) {
       negated.delete(stemmed);
-      if (isPolarityTopicToken(token)) {
-        clausePos.push(stemmed);
-      }
+    }
+    if (isPolarityTopicToken(token)) {
+      clausePos.push(stemmed);
     }
   }
   return clausePos;

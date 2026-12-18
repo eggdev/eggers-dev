@@ -208,7 +208,8 @@ export function isGroundedRoleProblem(params: {
   if (
     !numbersIn(evidence).every((n) => postingNumbers.has(n)) ||
     hasNumberUnitMismatch(evidence, postingSources) ||
-    claimProblem(evidence, postingSources) !== null
+    claimProblem(evidence, postingSources) !== null ||
+    hasPolarityOrDirectionConflict(evidence, postingSources, topicStemsOf)
   ) {
     return false;
   }

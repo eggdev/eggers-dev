@@ -27,7 +27,7 @@ const chatParenSepRe = /^[()[\]]+$/u;
 export const isChatFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
   chatFrontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || chatParenSepRe.test(sep)));
 
-const chatFrontedSepReCheck = /^[)\]]*(?:[,:–—|/]|-{1,2})$/u;
+const chatFrontedSepReCheck = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$/u;
 
 /** Whether `part` is followed by a fronted-scope delimiter, enclosed scope close, or inline modifier. */
 export const isChatFrontedFollow = (

@@ -54,7 +54,7 @@ export type SentenceScopeState = {
   chainVal: boolean;
 };
 
-export const frontedSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})$/u;
+export const frontedSepRe = /^[)\]]*(?:[,:–—|/]|-{1,2})[([]*$/u;
 
 export function unionStems(a: StemSet, b: StemSet): StemSet {
   if (b.size === 0) {
