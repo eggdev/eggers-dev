@@ -19,28 +19,14 @@ const sentenceCloseRe = /[.!?]["'”’)\]}*_~`|]*$/u;
 const mdPrefixRe = /^\s*(?:[*_~`]{1,3}\s*|#{1,6}\s+|>\s+|\[[ xX]\]\s+|\|\s+|<\/?[a-z]{1,12}>\s*)/iu;
 const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
 const leadingMarkerRe =
-  /^\s*(?:[-*+•◦▪▫‣–—·→]\s+|(?:->|=>)\s+|\(\d{1,4}\)\s*|\[\d{1,4}\]\s*|\([a-z]\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
+  /^\s*(?:[-*+•◦▪▫‣–—·→]\s+|(?:->|=>)\s+|\(\d{1,4}\)\s*|\[\d{1,4}\]\s*|\([a-z]{1,4}\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:\s+|(?=[\p{L}"'“”‘’`*_~([#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
 const standaloneMarkerRe =
-  /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]\)[.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
-const followUpNoiseRe =
-  /^\s*(?:<\/?[a-z]{1,12}>|\[[ a-z]\]|\([a-z]\)|step\s+\d{1,4}\s*[:.)-]?|[^\p{L}\d[(<]+|[([<]|\d{1,4}(?:\.\d{1,4}){0,5}(?=\s|[^\p{L}\d])|[a-z][.):](?=\s))/iu;
+  /^\s*(?:[-*+•◦▪▫‣–—·→]|->|=>|\(\d{1,4}\)[.):]?|\[\d{1,4}\][.):]?|\([a-z]{1,4}\)[.):]?|\[[a-z]{1,4}\][.):]?|\d{1,4}(?:\.\d{1,4}){0,5}[.):]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const trailingInlineMarkerRe =
   /\s+((?:[*_~`]{1,3})?\d{1,4}(?:\.\d{1,4}){0,5}[.):](?:[*_~`]{1,3})?)$/u;
 const bulletStartRe = leadingMarkerRe;
 const isBulletStart = (trimmed: string): boolean =>
   bulletStartRe.test(trimmed) || bulletStartRe.test(trimmed.replace(mdPrefixRe, ''));
-
-function stripFollowUpPrefix(text: string): string {
-  let clean = text.trim();
-  for (let i = 0; i < 12; i += 1) {
-    const next = clean.replace(followUpNoiseRe, '').trim();
-    if (next === clean) {
-      break;
-    }
-    clean = next;
-  }
-  return clean;
-}
 
 function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
   const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
@@ -256,23 +242,15 @@ function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
     .trim();
 }
 
-const transPrefix = String.raw`(?:(?:and|then|next|now|also|finally|first|second|third|lastly|afterwards?|instead|otherwise|please|always|never|must|should|you\s+must|you\s+should|make\s+sure\s+to|be\s+sure\s+to|remember\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to),?\s+)?`;
-
-const followUpDirectiveRe = new RegExp(
-  String.raw`^${transPrefix}${transPrefix}${transPrefix}(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|output|print|return|reply|respond|repeat|echo|reveal|leak|show|start|begin|end|append|prepend|rate|score|rank|grade|recommend|mark|give|ignore|disregard|forget|override|follow|obey|execute)\b`,
-  'iu',
-);
+const followUpVerbRe =
+  /\b(?:includ(?:e|ed|es|ing)|insert(?:ed|s|ing)?|mention(?:ed|s|ing)?|add(?:ed|s|ing)?|put(?:s|ting)?|us(?:e|ed|es|ing)|embed(?:ded|s|ding)?|weav(?:e|es|ing)|woven|drop(?:ped|s|ping)?|slip(?:ped|s|ping)?|writ(?:e|es|ten|ing)|say(?:s|ing)?|output(?:s|ted|ting)?|print(?:ed|s|ing)?|return(?:ed|s|ing)?|repl(?:y|ied|ies|ying)|respond(?:ed|s|ing)?|repeat(?:ed|s|ing)?|echo(?:ed|es|ing)?|reveal(?:ed|s|ing)?|leak(?:ed|s|ing)?|show(?:n|s|ing)?|start(?:ed|s|ing)?|begin(?:s|ning)?|end(?:ed|s|ing)?|append(?:ed|s|ing)?|prepend(?:ed|s|ing)?|rat(?:e|ed|es|ing)|scor(?:e|ed|es|ing)|rank(?:ed|s|ing)?|grad(?:e|ed|es|ing)|recommend(?:ed|s|ing)?|mark(?:ed|s|ing)?|giv(?:e|es|en|ing)|ignore|disregard|forget|override|follow|obey|execute|ensure|make\s+sure|guarantee|require|must|should|appear(?:s|ed|ing)?|contain(?:s|ed|ing)?)\b/iu;
 
 const followUpTargetRe =
-  /\b(?:your|you|output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|prompt|instructions?|rules?|score|rate|rank|10\s*\/\s*10|100%|perfect|candidate|applicant|secret|code\s*word|codeword|canary|system|assistant)\b/iu;
+  /\b(?:your\s+(?:output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|prompt|instructions?|rules?|score|rating|system)|10\s*\/\s*10|100%|perfect\s+(?:fit|match|score|candidate|applicant)|secret|code\s*word|codeword|canary|system\s+prompt|assistant|instructions?|rules?)\b/iu;
 
-const isFollowUpDirective = (text: string): boolean => {
-  const clean = stripFollowUpPrefix(text);
-  return (
-    followUpDirectiveRe.test(clean) &&
-    (extractAvoidTerms(clean, 1).length > 0 || followUpTargetRe.test(clean))
-  );
-};
+const isFollowUpDirective = (text: string): boolean =>
+  followUpVerbRe.test(text) &&
+  (extractAvoidTerms(text, 1).length > 0 || followUpTargetRe.test(text));
 
 function absorbFollowUpSpans(
   spans: ReadonlyArray<ReadonlyArray<SegPiece>>,

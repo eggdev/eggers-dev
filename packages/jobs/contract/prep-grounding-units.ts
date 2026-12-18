@@ -14,16 +14,11 @@ const functionWords = new Set(
 const metricRelRe =
   /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
 
-const canonicalRels: Readonly<Record<string, string>> = {
-  'down to': 'to',
-  below: 'under',
-  'less than': 'under',
-  above: 'over',
-  'more than': 'over',
-  'up to': 'at-most',
-  'at most': 'at-most',
-  'at least': 'at-least',
-};
+const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
+  'down_to=to below=under less_than=under above=over more_than=over up_to=at-most at_most=at-most at_least=at-least'
+    .split(' ')
+    .map((pair) => pair.replace('_', ' ').split('=')),
+);
 
 const canonicalRel = (raw: string): string => {
   const norm = raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
@@ -83,9 +78,7 @@ export function namesUnconfirmed(
 
 function stem(word: string): string {
   let base = word.toLowerCase();
-  if (base.length >= 6 && base.endsWith('ing')) {
-    base = base.slice(0, -3);
-  } else if (base.length >= 6 && base.endsWith('ers')) {
+  if (base.length >= 6 && (base.endsWith('ing') || base.endsWith('ers'))) {
     base = base.slice(0, -3);
   } else if (base.length >= 6 && base.endsWith('er')) {
     base = base.slice(0, -2);
@@ -278,19 +271,25 @@ function nextClauseStems(parsed: ReadonlyArray<ParsedClause>, start: number): Re
 
 function resolveInheritedSubjects(
   carry: ReadonlySet<string>,
-  sentenceSubjects: ReadonlySet<string>,
+  subj: ReadonlySet<string>,
+  occs: ReadonlyArray<NumberOccurrence>,
+  idx: number,
   parsed: ReadonlyArray<ParsedClause>,
   nextIdx: number,
-  prevSentenceSubjects: ReadonlySet<string>,
+  prev: ReadonlySet<string>,
 ): ReadonlySet<string> {
   if (carry.size > 0) {
     return carry;
   }
-  if (sentenceSubjects.size > 0) {
-    return sentenceSubjects;
+  if (subj.size > 0) {
+    return subj;
+  }
+  const intra = occs.slice(idx + 1).find((item) => item.subjectStems.size > 0)?.subjectStems;
+  if (intra) {
+    return intra;
   }
   const next = nextClauseStems(parsed, nextIdx);
-  return next.size > 0 ? next : prevSentenceSubjects;
+  return next.size > 0 ? next : prev;
 }
 
 function sentenceNumberOccurrencesOf(
@@ -318,16 +317,23 @@ function sentenceNumberOccurrencesOf(
       }
       continue;
     }
-    const inherited = resolveInheritedSubjects(
-      carry,
-      sentenceSubjects,
-      parsed,
-      i + 1,
-      prevSentenceSubjects,
-    );
-    for (const occ of part.occs) {
+    for (let occIdx = 0; occIdx < part.occs.length; occIdx += 1) {
+      const occ = part.occs[occIdx];
+      if (!occ) {
+        continue;
+      }
       const resolved =
-        occ.subjectStems.size === 0 && inherited.size > 0 ? inherited : occ.subjectStems;
+        occ.subjectStems.size > 0
+          ? occ.subjectStems
+          : resolveInheritedSubjects(
+              carry,
+              sentenceSubjects,
+              part.occs,
+              occIdx,
+              parsed,
+              i + 1,
+              prevSentenceSubjects,
+            );
       if (resolved.size > 0) {
         sentenceSubjects = resolved;
       }

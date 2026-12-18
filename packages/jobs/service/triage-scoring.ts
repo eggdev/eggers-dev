@@ -106,30 +106,30 @@ const paceFiniteVerbRe =
 const paceContactRelRe =
   /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
 const paceListHeadNounRe =
-  /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/iu;
+  /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/giu;
 const paceAdverbAfterNounRe =
   /^(?:often|always|usually|still|really|also|just|only|never|rarely|typically|generally|normally|commonly|frequently|mostly|largely|actually|certainly|definitely|truly|clearly|simply|merely|already|currently|recently|increasingly|traditionally|historically)$/iu;
 
-function stripPaceRelativeTail(text: string): string {
-  const withoutDetRel = text.split(paceContactRelRe, 1)[0] ?? text;
-  const nounHit = paceListHeadNounRe.exec(withoutDetRel);
-  if (!nounHit) {
-    return withoutDetRel;
+function stripPaceHeadNounRelativeTail(text: string): string {
+  for (const nounHit of text.matchAll(paceListHeadNounRe)) {
+    const end = nounHit.index + nounHit[0].length;
+    const afterNoun = text.slice(end).trim();
+    if (afterNoun === '') {
+      continue;
+    }
+    const words = afterNoun.split(/\s+/u);
+    const firstAfter = words[0] ?? '';
+    const secondAfter = words[1] ?? '';
+    if (
+      /^(?:and|or|nor)$/iu.test(firstAfter) ||
+      paceFiniteVerbRe.test(firstAfter) ||
+      (paceAdverbAfterNounRe.test(firstAfter) && paceFiniteVerbRe.test(secondAfter))
+    ) {
+      continue;
+    }
+    return text.slice(0, end);
   }
-  const afterNoun = withoutDetRel.slice(nounHit.index + nounHit[0].length).trim();
-  if (afterNoun === '') {
-    return withoutDetRel;
-  }
-  const words = afterNoun.split(/\s+/u);
-  const firstAfter = words[0] ?? '';
-  const secondAfter = words[1] ?? '';
-  if (
-    paceFiniteVerbRe.test(firstAfter) ||
-    (paceAdverbAfterNounRe.test(firstAfter) && paceFiniteVerbRe.test(secondAfter))
-  ) {
-    return withoutDetRel;
-  }
-  return withoutDetRel.slice(0, nounHit.index + nounHit[0].length);
+  return text;
 }
 
 function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number {
@@ -139,21 +139,22 @@ function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number 
   for (let j = start + 1; j < parts.length; j += 1) {
     const next = parts[j] ?? '';
     const headPart = next.split(paceListTailBreakRe, 1)[0]?.trim() ?? next;
-    if (paceCoordConjRe.test(headPart)) {
-      return paceBreakStartRe.test(headPart.replace(paceCoordConjRe, '').trim()) ? end : j;
+    const cleanHead = stripPaceHeadNounRelativeTail(headPart);
+    if (paceCoordConjRe.test(cleanHead)) {
+      return paceBreakStartRe.test(cleanHead.replace(paceCoordConjRe, '').trim()) ? end : j;
     }
-    if (paceBreakStartRe.test(headPart)) {
+    if (paceBreakStartRe.test(cleanHead)) {
       return end;
     }
-    const inline = headPart.match(paceInlineCoordRe);
+    const inline = cleanHead.match(paceInlineCoordRe);
     if (inline) {
-      const beforeConj = headPart.slice(0, inline.index ?? 0);
+      const beforeConj = cleanHead.slice(0, inline.index ?? 0);
       const afterConj = (inline[1] ?? '').trim();
       if (!paceFiniteVerbRe.test(beforeConj)) {
         return paceBreakStartRe.test(afterConj) ? end : j;
       }
     }
-    const bareHead = stripPaceRelativeTail(headPart);
+    const bareHead = cleanHead.split(paceContactRelRe, 1)[0] ?? cleanHead;
     if (hasNeg && !paceFiniteVerbRe.test(bareHead)) {
       end = j;
     }

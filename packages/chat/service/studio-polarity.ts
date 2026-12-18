@@ -42,13 +42,13 @@ const coordConjStartRe = /^(?:and|or|nor)\b/iu;
 const inlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
 
 const negListVerbRe =
-  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?)\b|\b(?:don['’]t|do\s+not|never|not)\s+(?:want\w*|prefer\w*|like\w*|love\w*|seek\w*|need\w*|target\w*)\b/iu;
+  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|uninterested|opposed|against|stay(?:s|ed|ing)?\s+away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+out|steer(?:s|ed|ing)?\s+clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little)\s+[a-z'’-]+\s+(?:in|for|to|on|at)\b/iu;
 
 const finiteClauseVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|am|prefer\w*|want\w*|likes|liked|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
 
 const negationCueRe =
-  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
+  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|uninterested|opposed|against|stay(?:s|ed|ing)?\s+away\s+from|pass(?:es|ed|ing)?\s+on|rule(?:s|d|ing)?\s+out|steer(?:s|ed|ing)?\s+clear\s+of|filter(?:s|ed|ing)?\s+out|opt(?:s|ed|ing)?\s+out\s+of|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
 
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 
@@ -75,30 +75,30 @@ const cleftNegAttitudeRe = new RegExp(
 const contactRelRe =
   /\s+(?:i|we|you|they|he|she|my|our|your|their|his|her|the|some|most|many|people|everyone|someone)\b/iu;
 const listHeadNounRe =
-  /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/iu;
+  /\b(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|workweeks?|schedules?|environments?|shops?|places?|outfits?|groups?|brands?|vendors?|studios?|agencies?|labs?|ventures?|corporations?|gigs?)\b/giu;
 const adverbAfterNounRe =
   /^(?:often|always|usually|still|really|also|just|only|never|rarely|typically|generally|normally|commonly|frequently|mostly|largely|actually|certainly|definitely|truly|clearly|simply|merely|already|currently|recently|increasingly|traditionally|historically)$/iu;
 
-function stripRelativeTail(text: string): string {
-  const withoutDetRel = text.split(contactRelRe, 1)[0] ?? text;
-  const nounHit = listHeadNounRe.exec(withoutDetRel);
-  if (!nounHit) {
-    return withoutDetRel;
+function stripHeadNounRelativeTail(text: string): string {
+  for (const nounHit of text.matchAll(listHeadNounRe)) {
+    const end = nounHit.index + nounHit[0].length;
+    const afterNoun = text.slice(end).trim();
+    if (afterNoun === '') {
+      continue;
+    }
+    const words = afterNoun.split(/\s+/u);
+    const firstAfter = words[0] ?? '';
+    const secondAfter = words[1] ?? '';
+    if (
+      /^(?:and|or|nor)$/iu.test(firstAfter) ||
+      finiteClauseVerbRe.test(firstAfter) ||
+      (adverbAfterNounRe.test(firstAfter) && finiteClauseVerbRe.test(secondAfter))
+    ) {
+      continue;
+    }
+    return text.slice(0, end);
   }
-  const afterNoun = withoutDetRel.slice(nounHit.index + nounHit[0].length).trim();
-  if (afterNoun === '') {
-    return withoutDetRel;
-  }
-  const words = afterNoun.split(/\s+/u);
-  const firstAfter = words[0] ?? '';
-  const secondAfter = words[1] ?? '';
-  if (
-    finiteClauseVerbRe.test(firstAfter) ||
-    (adverbAfterNounRe.test(firstAfter) && finiteClauseVerbRe.test(secondAfter))
-  ) {
-    return withoutDetRel;
-  }
-  return withoutDetRel.slice(0, nounHit.index + nounHit[0].length);
+  return text;
 }
 
 function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
@@ -108,22 +108,23 @@ function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   for (let j = start + 1; j < parts.length; j += 1) {
     const next = parts[j] ?? '';
     const headPart = next.split(listTailBreakRe, 1)[0]?.trim() ?? next;
-    if (coordConjStartRe.test(headPart)) {
-      const rest = headPart.replace(coordConjStartRe, '').trim();
+    const cleanHead = stripHeadNounRelativeTail(headPart);
+    if (coordConjStartRe.test(cleanHead)) {
+      const rest = cleanHead.replace(coordConjStartRe, '').trim();
       return clauseBreakStartRe.test(rest) ? groupEnd : j;
     }
-    if (clauseBreakStartRe.test(headPart)) {
+    if (clauseBreakStartRe.test(cleanHead)) {
       return groupEnd;
     }
-    const inline = headPart.match(inlineCoordRe);
+    const inline = cleanHead.match(inlineCoordRe);
     if (inline) {
-      const beforeConj = headPart.slice(0, inline.index ?? 0);
+      const beforeConj = cleanHead.slice(0, inline.index ?? 0);
       const coordTail = (inline[1] ?? '').trim();
       if (!finiteClauseVerbRe.test(beforeConj)) {
         return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
       }
     }
-    const bareHead = stripRelativeTail(headPart);
+    const bareHead = cleanHead.split(contactRelRe, 1)[0] ?? cleanHead;
     if (hasNegVerb && !finiteClauseVerbRe.test(bareHead)) {
       groupEnd = j;
     }
