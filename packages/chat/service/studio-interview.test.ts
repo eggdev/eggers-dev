@@ -259,6 +259,8 @@ test('checkedAnswer enforces owner-stem grounding, polarity preservation, and op
   for (const msg of [
     'I avoid early-stage, growth-stage, and public companies.',
     'I avoid early-stage, growth-stage and public companies.',
+    'I avoid early-stage, growth-stage and public companies because I have better options.',
+    'I avoid early-stage, growth-stage and public companies that have slow releases.',
   ]) {
     const commaListAvoid = checkedAnswer(
       prompt,

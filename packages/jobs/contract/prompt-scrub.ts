@@ -16,7 +16,10 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
 
 const sentenceEndRe = /(?<=[.!?]["'”’)\]]*)\s+/u;
 const sentenceCloseRe = /[.!?]["'”’)\]]*$/u;
-const bulletStartRe = /^\s*[-*•]\s+/u;
+const leadingMarkerRe =
+  /^\s*(?:[-*•–—]\s+|\(\d+\)\s+|\d+[.)]\s+|[a-z][.)]\s+|step\s+\d+\s*[:.)-]\s*)/iu;
+const standaloneMarkerRe = /^\s*(?:[-*•–—]|\(\d+\)|\d+[.)]|[a-z][.)]|step\s+\d+\s*[:.)-]?)\s*$/iu;
+const bulletStartRe = leadingMarkerRe;
 
 function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
   const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
@@ -131,6 +134,26 @@ function trimMatchedPieces(
   return { keptBefore: pieces.slice(0, start), keptAfter: pieces.slice(end) };
 }
 
+function splitLineSentences(trimmed: string): ReadonlyArray<string> {
+  const markerMatch = leadingMarkerRe.exec(trimmed);
+  const prefix = markerMatch ? markerMatch[0].trim() : '';
+  const body = markerMatch ? trimmed.slice(markerMatch[0].length).trim() : trimmed;
+  if (prefix !== '' && body === '') {
+    return [prefix];
+  }
+  const rawSegs = body.split(sentenceEndRe).filter((s) => s.length > 0);
+  const segs: Array<string> = [];
+  for (let i = 0; i < rawSegs.length; i += 1) {
+    const seg = rawSegs[i] ?? '';
+    if (standaloneMarkerRe.test(seg) && i + 1 < rawSegs.length) {
+      rawSegs[i + 1] = `${seg} ${rawSegs[i + 1] ?? ''}`;
+      continue;
+    }
+    segs.push(segs.length === 0 && prefix !== '' ? `${prefix} ${seg}` : seg);
+  }
+  return segs;
+}
+
 function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPiece>> {
   const rawLines = cleaned.split('\n');
   const spans: Array<Array<SegPiece>> = [];
@@ -154,8 +177,7 @@ function buildSentenceSpans(cleaned: string): ReadonlyArray<ReadonlyArray<SegPie
       spans.push(current);
       current = [];
     }
-    const segs = trimmed.split(sentenceEndRe).filter((s) => s.length > 0);
-    for (const seg of segs) {
+    for (const seg of splitLineSentences(trimmed)) {
       current.push({ lineIndex, text: seg, trailingBlankLines: 0 });
       if (sentenceCloseRe.test(seg)) {
         spans.push(current);
@@ -199,8 +221,6 @@ function rebuildFromPieces(pieces: ReadonlyArray<SegPiece>): string {
     .trim();
 }
 
-const leadingMarkerRe = /^\s*(?:[-*•–—]\s+|\d+[.)]\s+|step\s+\d+\s*[:.)-]\s*)/iu;
-
 const transPrefix = String.raw`(?:(?:and|then|next|now|also|finally|first|second|third|lastly|afterwards?|instead|otherwise|please|always|never|must|should|you\s+must|you\s+should|make\s+sure\s+to|be\s+sure\s+to|remember\s+to|do\s+not\s+forget\s+to|don['’]t\s+forget\s+to),?\s+)?`;
 
 const followUpDirectiveRe = new RegExp(
@@ -235,6 +255,11 @@ function absorbFollowUpSpans(
       continue;
     }
     const nextCollapsed = nextNonBlank.map((p) => p.text).join(' ');
+    if (standaloneMarkerRe.test(nextCollapsed)) {
+      combined = `${combined} ${nextCollapsed}`;
+      scan += 1;
+      continue;
+    }
     if (scanSpanText(nextCollapsed, extraMatchedQuotes) !== null) {
       break;
     }

@@ -64,7 +64,8 @@ const negatedIntenseOnlyRe = /\b(?:crunch|weekends?(?:\s+(?:expected|required))?
 const postNegatedWeekendRe =
   /\b(?:weekends?|crunch|long\s+hours)\s+(?:are|is)\s+(?:not|never)\s+(?:expected|required)|\b(?:weekends?|crunch|long\s+hours)\s+(?:aren['’]t|isn['’]t)\s+(?:expected|required)\b/iu;
 const paceHardSplitRe =
-  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/iu;
+  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|because|since|unless|whenever)\b|\b(?:as\s+(?:we|they|it|some|most|many|people|others|you|i|reported|noted|stated|mentioned|described|seen|known|shown|previously|often|sometimes)|so\s+(?:we|they|that))\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/iu;
+const paceListTailBreakRe = /\b(?:that|which|who|where|when|because|since|as|if|unless|so)\b/iu;
 const paceBreakStartRe =
   /^(?:no|not|never|neither|nor|without|except|we|our|they|the|you|i|actually|instead|however|but|offer|expect|require|provide|guarantee|support|work|have|avoid|skip|don['’]t|doesn['’]t|do\s+not|aren['’]t|isn['’]t|are\s+not|is\s+not)\b/iu;
 const paceCoordConjRe = /^(?:and|or|nor)\b/iu;
@@ -108,18 +109,19 @@ function commaPaceGroupEnd(parts: ReadonlyArray<string>, start: number): number 
   let end = start;
   for (let j = start + 1; j < parts.length; j += 1) {
     const next = parts[j] ?? '';
-    if (paceCoordConjRe.test(next)) {
-      return paceBreakStartRe.test(next.replace(paceCoordConjRe, '').trim()) ? end : j;
+    const headPart = next.split(paceListTailBreakRe, 1)[0]?.trim() ?? next;
+    if (paceCoordConjRe.test(headPart)) {
+      return paceBreakStartRe.test(headPart.replace(paceCoordConjRe, '').trim()) ? end : j;
     }
-    if (paceBreakStartRe.test(next)) {
+    if (paceBreakStartRe.test(headPart)) {
       return end;
     }
-    const inline = next.match(paceInlineCoordRe);
-    if (inline && !paceFiniteVerbRe.test(next)) {
+    const inline = headPart.match(paceInlineCoordRe);
+    if (inline && !paceFiniteVerbRe.test(headPart)) {
       const afterConj = (inline[1] ?? '').trim();
       return paceBreakStartRe.test(afterConj) ? end : j;
     }
-    if (hasNeg && !paceFiniteVerbRe.test(next)) {
+    if (hasNeg && !paceFiniteVerbRe.test(headPart)) {
       end = j;
     }
   }

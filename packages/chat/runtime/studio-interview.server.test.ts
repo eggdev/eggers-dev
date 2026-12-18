@@ -244,7 +244,7 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
 
 test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated stage avoidance in both modes', async () => {
   const model = fakeModel();
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     model.answer({
       json: {
         reply: 'Understood.',
@@ -323,6 +323,21 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
         jobs: [],
         details: [],
       });
+      const defaultSubAvoid = yield* postStudio({
+        message:
+          'I avoid early-stage, growth-stage and public companies because I have better options.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
+      const interviewSubAvoid = yield* postStudio({
+        mode: 'interview',
+        message:
+          'I avoid early-stage, growth-stage and public companies because I have better options.',
+        turns: [],
+        jobs: [],
+        details: [],
+      });
       return {
         defaultTrailing,
         interviewTrailing,
@@ -330,6 +345,8 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
         defaultCleft,
         interviewCleft,
         nonOxfordAvoid,
+        defaultSubAvoid,
+        interviewSubAvoid,
       };
     }),
   );
@@ -341,6 +358,8 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
     result.defaultCleft,
     result.interviewCleft,
     result.nonOxfordAvoid,
+    result.defaultSubAvoid,
+    result.interviewSubAvoid,
   ]) {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({

@@ -30,7 +30,9 @@ export function stemChatWord(word: string): string {
 }
 
 const hardSplitNoCommaRe =
-  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|because|since|unless|whenever|wherever)\b|\b(?:as\s+(?:i|we|they|it|some|most|many|people|others)|so\s+(?:i|we|they|that))\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
+
+const listTailBreakRe = /\b(?:that|which|who|where|when|because|since|as|if|unless|so)\b/iu;
 
 const clauseBreakStartRe =
   /^(?:not|no|never|neither|nor|without|except|rather|instead|i|we|my|our|it|that|this|they|there|actually|only|still|also|want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|oppose\w*|don['’]t|do\s+not)\b/iu;
@@ -75,19 +77,20 @@ function commaGroupEnd(parts: ReadonlyArray<string>, start: number): number {
   let groupEnd = start;
   for (let j = start + 1; j < parts.length; j += 1) {
     const next = parts[j] ?? '';
-    if (coordConjStartRe.test(next)) {
-      const rest = next.replace(coordConjStartRe, '').trim();
+    const headPart = next.split(listTailBreakRe, 1)[0]?.trim() ?? next;
+    if (coordConjStartRe.test(headPart)) {
+      const rest = headPart.replace(coordConjStartRe, '').trim();
       return clauseBreakStartRe.test(rest) ? groupEnd : j;
     }
-    if (clauseBreakStartRe.test(next)) {
+    if (clauseBreakStartRe.test(headPart)) {
       return groupEnd;
     }
-    const inline = next.match(inlineCoordRe);
-    if (inline && !finiteClauseVerbRe.test(next)) {
+    const inline = headPart.match(inlineCoordRe);
+    if (inline && !finiteClauseVerbRe.test(headPart)) {
       const coordTail = (inline[1] ?? '').trim();
       return clauseBreakStartRe.test(coordTail) ? groupEnd : j;
     }
-    if (hasNegVerb && !finiteClauseVerbRe.test(next)) {
+    if (hasNegVerb && !finiteClauseVerbRe.test(headPart)) {
       groupEnd = j;
     }
   }

@@ -239,7 +239,8 @@ type NumberOccurrence = {
   readonly subjectStems: ReadonlySet<string>;
 };
 
-const numberClauseSplitRe = /[.!?;,\n–—]+|\b(?:and|but|however|while|whereas|as|then)\b/iu;
+const numberClauseSplitRe =
+  /(?:(?<!\d)[.,]|[.,](?!\d)|[!?;–—\n])+|\b(?:and|but|however|though|although|while|whereas|yet|then|as|because|since|when|after|before|until|once|so|despite|instead\s+of|rather\s+than)\b/iu;
 
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
@@ -290,6 +291,16 @@ function collectTailUnits(
   }
 }
 
+function rightTailEnd(clauseText: string, afterNumIdx: number, nextMatchIdx: number): number {
+  const span = clauseText.slice(afterNumIdx, nextMatchIdx);
+  for (const wordMatch of span.matchAll(/[a-zA-Z]{2,}/gu)) {
+    if (clauseBoundaryWords.has(wordMatch[0].toLowerCase())) {
+      return afterNumIdx + wordMatch.index;
+    }
+  }
+  return nextMatchIdx;
+}
+
 function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccurrence> {
   const matches = [
     ...clauseText.matchAll(/(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(%|[a-zA-Z]+)?(?![\p{L}\p{N}])/gu),
@@ -308,7 +319,9 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
     const rel = relMatch?.[1] ? canonicalRel(relMatch[1]) : '';
     const prev = matches[idx - 1];
     const winStart = prev ? prev.index + prev[0].length : 0;
-    const winEnd = matches[idx + 1]?.index ?? clauseText.length;
+    const afterNumIdx = match.index + match[0].length;
+    const nextMatchIdx = matches[idx + 1]?.index ?? clauseText.length;
+    const winEnd = rightTailEnd(clauseText, afterNumIdx, nextMatchIdx);
     const subjectStems = clauseSubjectStemsOf(clauseText.slice(winStart, winEnd));
     const aliasPairs: Array<string> = [];
     const nounPairs: Array<string> = [];
@@ -321,12 +334,7 @@ function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccu
     } else if (attached !== '') {
       continue;
     }
-    collectTailUnits(
-      clauseText.slice(match.index + match[0].length),
-      digits,
-      aliasPairs,
-      nounPairs,
-    );
+    collectTailUnits(clauseText.slice(afterNumIdx), digits, aliasPairs, nounPairs);
     occurrences.push({ digits, rel, aliasPairs, nounPairs, subjectStems });
   }
   return occurrences;
