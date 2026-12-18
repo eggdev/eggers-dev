@@ -45,20 +45,33 @@ export function isAdverbialYet(text: string, index: number): boolean {
   );
 }
 
+const parenHedgeExpr = String.raw`(?:as\s+(?:of\s+)?yet|as\s+of\s+now|so\s+far|for\s+now|for\s+the\s+time\s+being|to\s+date|until\s+now|up\s+to\s+now|at\s+(?:present|this\s+(?:point|stage|time|moment)|the\s+moment)|right\s+now|even\s+now|still|currently|presently|honestly|frankly|personally|officially|formally|technically|actually|really|in\s+fact|of\s+course|by\s+any\s+means|at\s+all)`;
+const parenHedgeRe = new RegExp(
+  String.raw`(?:,\s*(${parenHedgeExpr})\s*,|[–—]\s*(${parenHedgeExpr})\s*[–—]|\(\s*(${parenHedgeExpr})\s*\))`,
+  'giu',
+);
+
+export const flattenParentheticalHedges = (text: string): string =>
+  text.replaceAll(
+    parenHedgeRe,
+    (_, a?: string, b?: string, c?: string) => ` ${a ?? b ?? c ?? ''} `,
+  );
+
 export function splitKeepingAdverbialYet(text: string, delimGlobalRe: RegExp): Array<string> {
+  const normalized = flattenParentheticalHedges(text);
   const out: Array<string> = [];
   let pos = 0;
-  for (const m of text.matchAll(delimGlobalRe)) {
+  for (const m of normalized.matchAll(delimGlobalRe)) {
     if (m[0].length === 0 && m.index === pos) {
       continue;
     }
-    if (/^yet$/iu.test(m[0]) && isAdverbialYet(text, m.index)) {
+    if (/^yet$/iu.test(m[0]) && isAdverbialYet(normalized, m.index)) {
       continue;
     }
-    out.push(text.slice(pos, m.index));
+    out.push(normalized.slice(pos, m.index));
     pos = m.index + m[0].length;
   }
-  out.push(text.slice(pos));
+  out.push(normalized.slice(pos));
   return out;
 }
 
@@ -85,7 +98,7 @@ export const increaseDirRe =
   /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
 
 const trailingCopulaNegRe =
-  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:not|never|rarely|hardly|no\s+longer)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b/giu;
+  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/giu;
 
 const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;

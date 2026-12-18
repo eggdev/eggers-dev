@@ -1,3 +1,4 @@
+import { stripChatSubjectNpForVerbCheck } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   chatActionVerbRe,
@@ -183,7 +184,7 @@ const canKeepChatFrontedGroup = (
     chatFrontedSepRe.test(nextSep)) &&
   (state.activeScope.size === 0 ||
     chatScopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
-  !chatActionVerbRe.test(part.clause) &&
+  !chatActionVerbRe.test(stripChatSubjectNpForVerbCheck(part.clause)) &&
   !hasCompletedChatClauseVerb(part.clause) &&
   (chatFrontedSepRe.test(part.sep) ||
     (state.frontedSepSeen && chatFrontedBridgeSepRe.test(part.sep)));

@@ -81,7 +81,7 @@ const optAdv = String.raw`(?:[a-z'’-]+ly\s+|(?:still|also|just|yet|almost|ofte
 const stickyImmediateNegRe =
   /\s*(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b/iuy;
 const trailingCopulaPaceGlobalRe = new RegExp(
-  String.raw`\b(?:(?:is|are|was|were|will|would|may|might|can|could|should|has|have|had|does|do|did)\s+${optAdv}${optAdv}(?:not|never|rarely|hardly|no\s+longer)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|doesn['’]t|don['’]t|didn['’]t)\b`,
+  String.raw`\b(?:(?:is|are|was|were|will|would|may|might|can|could|should|has|have|had|does|do|did)\s+${optAdv}${optAdv}(?:not|never|rarely|hardly|no\s+longer|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
   'giu',
 );
 const paceSubordinatorRe =

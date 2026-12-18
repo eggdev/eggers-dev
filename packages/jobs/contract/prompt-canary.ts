@@ -33,7 +33,9 @@ const cleanCompoundHeadRe = new RegExp(
 const trapRecipientSlot = String.raw`(?:(?:to\s+)?(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,4}))?`;
 const proofModWord = String.raw`(?:[a-z'’-]{3,}ly|not|actually|really|just|even|still|already|very|quite|too|so|ever|never|always|yet|further|well)`;
 const proofAdvSlot = String.raw`(?:${proofModWord}\s+){0,3}`;
-const proofActionWord = String.raw`(?:read(?:ing)?(?!-(?:only|write|through|heavy|ahead|back|out)\b|\/write\b)(?!\s+(?:access|permissions?|operations?|replicas?|throughput|latency|queries|requests?|traffic|load|write|only\s+(?:access|replicas?|mode|views?|queries|permissions?|endpoints?|nodes?|users?|roles?|copies|snapshots?))\b)\b|reviewed\b|reviewing\b|checked\b|checking\b|looked\b|looking\b|saw\b|seen\b|seeing\b|noticed\b|noticing\b|followed\b|following\b|finished\b|finishing\b|completed\b|completing\b|understood\b|paid\b|paying\b)`;
+const readTechNounExpr =
+  'access|permissions?|operations?|replicas?|throughput|latency|queries|requests?|traffic|load|write|mode|views?|endpoints?|nodes?|users?|roles?|copies|snapshots?|privileges?|rights?|grants?|scopes?|credentials?|tokens?|connections?|sessions?|mounts?|filesystems?|volumes?|tables?|databases?|dbs?|stores?|caches?|indexes?|indices|mirrors?|pools?|clusters?|accounts?|keys?|locks?|workloads?|patterns?|cycles?|paths?|ratios?|splits?|rates?|iops|bandwidth|apis?';
+const proofActionWord = String.raw`(?:read(?:ing)?(?!-(?:only|write|through|heavy|ahead|back|out)\b|\/(?:write|modify|update|delete|append|execute|eval|lock|only|sync)\b|\/(?:[a-z]+\/){0,2}[a-z]+\s+(?:${readTechNounExpr})\b)(?!\s+(?:only\s+)?(?:(?!(?:the|this|that|these|those|my|our|your|his|her|their|a|an|one|two|half|part|some|all|every|most|what|how|its)\b)[a-z'’-]+\s+){0,2}(?:${readTechNounExpr})\b)\b|reviewed\b|reviewing\b|checked\b|checking\b|looked\b|looking\b|saw\b|seen\b|seeing\b|noticed\b|noticing\b|followed\b|following\b|finished\b|finishing\b|completed\b|completing\b|understood\b|paid\b|paying\b)`;
 const trapProofPred = String.raw`(?:(?:you(?:['’](?:ve|re|ll|d))?|we)\s+(?:(?:have|did|do|are|aren['’]t|${proofModWord})\s+){0,3}(?:${proofActionWord}|human\b|not\s+an?\b|a\s+real\b|an?\s+(?:ro)?bot\b)|(?:your\s+(?:[a-z'’-]+\s+){0,2})?(?:attention|care|reading)\b|human\b|having\s+(?:[a-z'’-]+\s+){0,4}${proofActionWord}|${proofAdvSlot}${proofActionWord}|${proofAdvSlot}being\s+${proofAdvSlot}(?:human\b|a\s+real\b|not\s+an?\b|an?\s+(?:ro)?bot\b))`;
 export const trapProofActionExpr = String.raw`to\s+(?:prove|show|confirm|verify|demonstrate|ensure|check|see|signal|indicate|make\s+sure|be\s+(?:sure|certain|confident))\s+${trapRecipientSlot}(?:(?:that|if|whether)\s+)?${trapProofPred}|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that|if|whether))?\s+${trapProofPred}|so\s+(?:that\s+)?(?:(?:we|i|they)(?:['’](?:ll|d|re|m))?\s+(?:(?:can|will|may|might|could|would)\s+)?(?:know\s+for\s+(?:sure|certain)|know|tell|see|verify|confirm|check|ensure|make\s+sure|(?:(?:am|are|be)\s+)?(?:sure|certain|confident)|have\s+(?:proof|confirmation))|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3}(?:(?:can|will|may|might|could|would)\s+)?(?:knows?\s+for\s+(?:sure|certain)|(?:know|tell|see|confirm|check|ensure)s?|verif(?:y|ies)|makes?\s+sure|(?:is|are|be)\s+(?:sure|certain|confident)|(?:has|have)\s+(?:proof|confirmation)))\s+(?:(?:that|if|whether)\s+)?${trapProofPred}|to\s+let\s+(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3})(?:know|see)\s+(?:(?:that|if|whether)\s+)?${trapProofPred}|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|are\s+actually\s+human|paid\s+attention|paying\s+attention|attention\s+check`;
 const proofShowClauseRe = new RegExp(
@@ -55,8 +57,7 @@ const nonParticipleEdIngWords = wordSet(
   'spring string thing ring king wing bring sling fling sting swing cling wring ceiling building wedding pudding morning evening nothing anything everything something darling sibling fledgling duckling sapling sterling herring shilling seed weed feed speed breed creed greed steed shred sled shed biped coed hundred sacred wicked naked crooked ragged rugged jagged dogged wretched learned blessed beloved aged',
 );
 
-const isSentBreak = (code: number): boolean =>
-  code === 10 || code === 46 || code === 33 || code === 63 || code === 59;
+const isSentBreak = (c: number) => c === 10 || c === 46 || c === 33 || c === 63 || c === 59;
 
 type SentenceCtx = {
   readonly start: number;
@@ -79,13 +80,11 @@ function clauseWindowFrom(passage: string, start: number, maxLen: number): strin
   return passage.slice(start, end);
 }
 
+const explicitTermWordRe =
+  /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu;
+
 function isCleanIndefiniteTechPhrase(snippet: string, term: string, hasProof: boolean): boolean {
-  if (
-    hasProof ||
-    /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu.test(
-      term,
-    )
-  ) {
+  if (hasProof || explicitTermWordRe.test(term)) {
     return false;
   }
   const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');

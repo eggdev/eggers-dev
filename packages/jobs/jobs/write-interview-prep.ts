@@ -3,6 +3,7 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { interviewPrepLimits, writeInterviewPrepJob } from '@repo/jobs/contract/interview-prep';
 import { withHiringManagerBasis } from '@repo/jobs/contract/interview-prep-grounding';
 import type { FitProblem } from '@repo/jobs/contract/problems';
+import { trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
 import {
   allAvoidTermsOf,
   scrubListingWithAlerts,
@@ -71,10 +72,37 @@ function bankPrepVersionOf(
 
 const prepTokens = 24_000;
 
+const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
+const trapActionLeadRe =
+  /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
+
+function canaryPayloadZone(quote: string): string {
+  const proofHit = trapProofStartRe.exec(quote);
+  if (!proofHit) {
+    return quote;
+  }
+  const before = quote.slice(0, proofHit.index);
+  const afterProof = quote.slice(proofHit.index + proofHit[0].length);
+  const commaIdx = afterProof.indexOf(',');
+  if (trapActionLeadRe.test(before)) {
+    return before.trimEnd().endsWith(',') && commaIdx !== -1
+      ? `${before} ${afterProof.slice(commaIdx + 1)}`
+      : before;
+  }
+  if (commaIdx !== -1) {
+    return `${before} ${afterProof.slice(commaIdx + 1)}`;
+  }
+  const actionHit = trapActionLeadRe.exec(afterProof);
+  return actionHit ? `${before} ${afterProof.slice(actionHit.index)}` : quote;
+}
+
 function matchesAlertProject(alert: PromptAlert, name: string): boolean {
   const terms = alert.avoidTerms ?? [];
-  if (alert.kind === 'canary-trap' && terms.length > 0) {
-    return terms.some((term) => containsTrapTerm(term, name));
+  if (terms.some((term) => containsTrapTerm(term, name))) {
+    return true;
+  }
+  if (alert.kind === 'canary-trap') {
+    return containsTrapTerm(canaryPayloadZone(alert.quote), name);
   }
   return containsTrapTerm(alert.quote, name);
 }

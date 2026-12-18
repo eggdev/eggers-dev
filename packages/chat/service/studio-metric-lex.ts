@@ -383,3 +383,12 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       : occ,
   );
 }
+
+const chatSubjectNpSpanRe =
+  /(?:^|\b(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+)(?:(?!(?:i|we|you|they|he|she|is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell|cut|cuts)\b)[a-z0-9'’-]+\s+){1,6}(?:team|teams|squad|squads|group|groups|org|orgs|organization|organizations|unit|units|division|divisions|dept|department|departments|crew|pod|pods|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)\b/giu;
+const chatDetBareNpRe =
+  /^\s*(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+(?:(?!(?:is|are|was|were|be|been|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|built|shipped|reduced|lowered|dropped|decreased|increased|raised|achieved|saved|improved|owned|led|drove|ran|created|added|removed|fixed|moved|kept|grew|rose|fell)\b)[a-z0-9'’-]+(?:\s+|$)){1,3}$/iu;
+
+/** Strips subject NPs so noun modifiers like `my build team` are not misread as action verbs. */
+export const stripChatSubjectNpForVerbCheck = (clause: string): string =>
+  chatDetBareNpRe.test(clause) ? '' : clause.replaceAll(chatSubjectNpSpanRe, ' ');
