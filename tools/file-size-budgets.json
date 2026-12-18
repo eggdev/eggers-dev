@@ -10,8 +10,8 @@
       "reason": "The one contract of the bank package. defineContract lists every record, command and route of the package in this file, and each declaration keeps its doc beside it; credentials, suggestions, technologies, role kinds and agent stats already live in their own files."
     },
     "packages/jobs/contract/jobs.ts": {
-      "lines": 430,
-      "reason": "The one contract of the jobs package. defineContract lists every record, command and job of the package in this file, and each declaration keeps its doc beside it; the source and application declarations already live in their own files."
+      "lines": 455,
+      "reason": "The one contract of the jobs package. defineContract lists every record, command and job of the package in this file, and each declaration keeps its doc beside it; applications, sources, career-direction, resume-snapshots, interview-prep and triage-digest already live in their own files."
     }
   }
 }

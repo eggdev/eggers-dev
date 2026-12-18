@@ -17,8 +17,8 @@ import { dismissedAmong } from '@repo/jobs/repo/dismissed';
 import { findFit, fitChange, saveFit } from '@repo/jobs/repo/fits';
 import { jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
 import type { JobRow, SourceRow } from '@repo/jobs/repo/schema';
-import { saveScreenedBatch } from '@repo/jobs/repo/screened';
 import { findSource, jobKeysOf, saveSource, sourceChange } from '@repo/jobs/repo/sources';
+import { saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
 import type { KeepPosting, Posting } from '@repo/jobs/service/postings';
 import { Database } from '@repo/sync/service/database';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -165,6 +165,7 @@ export function screenFound(
         place: item.place,
         posting: item.posting,
         department: item.department,
+        url: item.url,
         workplace: item.workplace,
         employment: item.employment,
         pay: item.pay,
@@ -262,9 +263,8 @@ export function commitFound(
       added += partAdded;
     }
     if (screening.screenedRows.length > 0) {
-      const noChanges: Array<Change> = [];
       yield* commitAsSystem(organizationId, `${key}:screened`, (tx) =>
-        saveScreenedBatch(tx, screening.screenedRows).pipe(Effect.as(noChanges)),
+        saveScreenedAndRefreshDigest(tx, organizationId, screening.screenedRows, at),
       );
     }
     return added;

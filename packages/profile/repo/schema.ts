@@ -16,6 +16,7 @@ export const profiles = sqliteTable(
     name: text('name').notNull().default(''),
     headline: text('headline').notNull().default(''),
     pitch: text('pitch').notNull().default(''),
+    howIWork: text('how_i_work').notNull().default(''),
     voice: text('voice').notNull().default(''),
     email: text('email').notNull().default(''),
     phone: text('phone').notNull().default(''),

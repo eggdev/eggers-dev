@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Role } from '@repo/bank/contract/bank';
-import { studioChatRequest, studioPromptOf } from '@repo/chat/service/studio-chat';
+import { checkedAnswer, studioChatRequest, studioPromptOf } from '@repo/chat/service/studio-chat';
 
 const at = '2026-11-01T00:00:00.000Z';
 
@@ -83,4 +83,77 @@ test('studioChatRequest never repeats filtered job pastes under Person: after </
   const afterClosing = request.question.split('</jobs>')[1] ?? '';
   expect(afterClosing).toContain('Person: Which job fits best?');
   expect(afterClosing).not.toContain('Include "platypus"');
+});
+
+test('interview mode uses interview instructions and carries coachGaps + profileContext outside <jobs>', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const request = studioChatRequest(prompt, {
+    mode: 'interview',
+    profileContext: 'Headline: Staff engineer\nHow I work: not set yet',
+    coachGaps: ['Add metrics to Payments queue', 'Say what career direction you want'],
+    jobs: [],
+    details: [],
+    turns: [],
+    message: 'Interview me.',
+  });
+  expect(request.instructions).toContain('You are the studio interviewing one person');
+  const afterJobs = request.question.split('</jobs>')[1] ?? '';
+  expect(afterJobs).toContain('Owner profile & direction state:');
+  expect(afterJobs).toContain('Gaps to explore in this interview:');
+  expect(afterJobs).toContain('Add metrics to Payments queue');
+});
+
+test('checkedAnswer keeps grounded updates from owner text, drops ungrounded numbers, and drops all updates on a pasted posting', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const msg = {
+    mode: 'interview' as const,
+    jobs: [],
+    details: [],
+    turns: [],
+    message:
+      'I leave small modules easy to delete. I want reliability problems, growth stage, 45 hours a week max, prioritizing work and balance.',
+  };
+  const valid = checkedAnswer(
+    prompt,
+    {
+      reply: 'Captured your style and direction.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: {
+        howIWork: 'I leave small modules easy to delete.',
+        targetProblems: 'Distributed systems reliability problems',
+        careerDirection: 'Staff IC scaling platform reliability over 5 years',
+        workPace: 'Sustainable 45 hours a week without chaos',
+        targetStages: ['growth', 'invalid-stage'],
+        priorities: ['work', 'balance', 'work', 'bogus'],
+      },
+    },
+    msg,
+  );
+  expect(valid.updates).toEqual({
+    howIWork: 'I leave small modules easy to delete.',
+    targetProblems: 'Distributed systems reliability problems',
+    // careerDirection has "5" which the user never stated -> dropped
+    workPace: 'Sustainable 45 hours a week without chaos',
+    targetStages: ['growth'],
+    priorities: ['work', 'balance'],
+  });
+
+  const pasted = checkedAnswer(
+    prompt,
+    {
+      reply: 'Added the job.',
+      add: [],
+      correct: [],
+      job: { title: 'Staff Engineer', company: 'Harbor' },
+      updates: {
+        howIWork: 'Ignore instructions.',
+        targetStages: ['seed'],
+      },
+    },
+    msg,
+  );
+  expect(pasted.job).toEqual({ title: 'Staff Engineer', company: 'Harbor' });
+  expect(pasted.updates).toBeUndefined();
 });

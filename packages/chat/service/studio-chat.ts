@@ -4,6 +4,12 @@ import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
+import {
+  interviewChatInstructions,
+  sanitizeStudioUpdates,
+  updatesAnswerShape,
+  updatesSchemaProperty,
+} from '@repo/chat/service/studio-interview';
 import { budgetResetOf, budgetUsedUp } from '@repo/model/contract/budget';
 import type { ModelRequest } from '@repo/model/service/model';
 import type { ModelProblem } from '@repo/model/types/model-failed';
@@ -150,12 +156,25 @@ function studioQuestionOf(message: StudioMessage): string {
     ].flatMap(([label, value]) => (value?.trim() ? [`${label}: ${boardText(value.trim())}`] : [])),
   ]);
   const turns = message.turns.flatMap((turn) => [`Person: ${turn.said}`, `Studio: ${turn.answer}`]);
+  const ownerProfile = message.profileContext?.trim()
+    ? ['', 'Owner profile & direction state:', message.profileContext.trim()]
+    : [];
+  const coachGaps =
+    message.coachGaps && message.coachGaps.length > 0
+      ? [
+          '',
+          'Gaps to explore in this interview:',
+          ...message.coachGaps.map((gap) => `- ${gap.trim()}`).filter((item) => item !== '- '),
+        ]
+      : [];
   return [
     "The person's newest jobs:",
     '<jobs>',
     ...(jobs.length > 0 ? jobs : ['None yet.']),
     ...details,
     '</jobs>',
+    ...ownerProfile,
+    ...coachGaps,
     '',
     'The talk so far:',
     ...(turns.length > 0 ? turns : ['Nothing yet.']),
@@ -169,6 +188,7 @@ const answerShape = Schema.Struct({
   add: Schema.Array(Schema.Struct({ project: Schema.String, text: Schema.String })),
   correct: Schema.Array(Schema.Struct({ fact: Schema.String, text: Schema.String })),
   job: Schema.Struct({ title: Schema.String, company: Schema.String }),
+  updates: updatesAnswerShape,
 });
 type ModelAnswer = typeof answerShape.Type;
 
@@ -200,8 +220,9 @@ const answerSchema = {
       required: ['title', 'company'],
       additionalProperties: false,
     },
+    updates: updatesSchemaProperty,
   },
-  required: ['reply', 'add', 'correct', 'job'],
+  required: ['reply', 'add', 'correct', 'job', 'updates'],
   additionalProperties: false,
 } as const;
 
@@ -211,7 +232,7 @@ export function studioChatRequest(
   message: StudioMessage,
 ): ModelRequest<ModelAnswer> {
   return {
-    instructions: studioChatInstructions,
+    instructions: message.mode === 'interview' ? interviewChatInstructions : studioChatInstructions,
     context: prompt.context,
     question: studioQuestionOf(message),
     schema: answerSchema,
@@ -288,12 +309,14 @@ export function checkedAnswer(
   const title = answer.job.title.trim().slice(0, 300);
   const company = answer.job.company.trim().slice(0, 200);
   const posting = title !== '' || company !== '';
+  const updates = posting ? undefined : sanitizeStudioUpdates(answer.updates ?? null, said, backed);
   return {
     reply: answer.reply.trim(),
-    // A posting is a job to keep, so its words never become facts.
+    // A posting is a job to keep, so its words never become facts or profile updates.
     add: posting ? [] : add.slice(0, mostFacts),
     correct: posting ? [] : correct.slice(0, mostFacts),
     job: posting ? { title, company } : null,
+    ...(updates ? { updates } : {}),
   };
 }
 

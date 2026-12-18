@@ -28,7 +28,7 @@ import {
   watchingOrganizations,
 } from '@repo/jobs/repo/jobs';
 import type { CompanyRow } from '@repo/jobs/repo/schema';
-import { saveScreenedBatch } from '@repo/jobs/repo/screened';
+import { saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
 import { JobBoards } from '@repo/jobs/service/job-boards';
 import { BoardUnread } from '@repo/jobs/types/board-unread';
 import { Database } from '@repo/sync/service/database';
@@ -174,7 +174,12 @@ function readAndCommit(
         !hasRunBudget(yield* currentBudgetMs(runBudget), runBudget));
     yield* commitPart(company, `${key}:done`, (tx, current) =>
       Effect.gen(function* () {
-        yield* saveScreenedBatch(tx, screening.screenedRows);
+        const digestChanges = yield* saveScreenedAndRefreshDigest(
+          tx,
+          current.organizationId,
+          screening.screenedRows,
+          readAt,
+        );
         const snapshot = yield* saveBoardSnapshot(tx, {
           organizationId: current.organizationId,
           board,
@@ -183,7 +188,11 @@ function readAndCommit(
           openings: activePostings,
           at: readAt,
         });
-        const next = [companyChange(yield* saveCompany(tx, parts.read(current))), ...snapshot];
+        const next = [
+          companyChange(yield* saveCompany(tx, parts.read(current))),
+          ...snapshot,
+          ...digestChanges,
+        ];
         if (incomplete) {
           yield* enqueueMorePull(outbox, tx, current.organizationId, current.id, run);
         }

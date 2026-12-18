@@ -9,8 +9,9 @@ import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { undismissPosting } from '@repo/jobs/repo/dismissed';
 import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import { unscreenPosting } from '@repo/jobs/repo/screened';
+import { unscreenByUrl, unscreenPosting } from '@repo/jobs/repo/screened';
 import { jobKeysOf } from '@repo/jobs/repo/sources';
+import { refreshTriageDigest } from '@repo/jobs/repo/triage-digest';
 import { extractPastedHtml } from '@repo/jobs/service/html-stealth';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -82,6 +83,26 @@ function cleanedAddedFields(raw: {
   return { typed, promptAlerts, shouldRate };
 }
 
+function clearScreenedAndRefreshDigest(
+  db: DrizzleDatabase,
+  organizationId: string,
+  postingKey: string,
+  url: string,
+  now: Date,
+) {
+  return Effect.gen(function* () {
+    let unscreened = false;
+    if (postingKey !== '') {
+      yield* undismissPosting(db, organizationId, postingKey);
+      unscreened = yield* unscreenPosting(db, organizationId, postingKey);
+    }
+    if (!unscreened && url !== '') {
+      unscreened = yield* unscreenByUrl(db, organizationId, url);
+    }
+    return unscreened ? yield* refreshTriageDigest(db, organizationId, now) : [];
+  });
+}
+
 /**
  * Adds a job by hand. A link to one posting on a supported board makes a job
  * that the server reads after the commit; any other job holds what the owner
@@ -109,21 +130,25 @@ export const addJobServer = serverChange(addJob, {
         return yield* refuse('invalid-value', 'Type the title or the company of the job.');
       }
       const postingKey = read ? postingKeyOf(board, board.postingId) : '';
-      if (postingKey !== '') {
-        if (
-          yield* holdsPosting(
-            db,
-            organizationId,
-            { ...typed, postingKey },
-            Boolean(readUrl && input.matchByName),
-          )
-        ) {
-          return yield* refuse('invalid-value', 'This job is in your list already.');
-        }
-        yield* undismissPosting(db, organizationId, postingKey);
-        yield* unscreenPosting(db, organizationId, postingKey);
+      if (
+        postingKey !== '' &&
+        (yield* holdsPosting(
+          db,
+          organizationId,
+          { ...typed, postingKey },
+          Boolean(readUrl && input.matchByName),
+        ))
+      ) {
+        return yield* refuse('invalid-value', 'This job is in your list already.');
       }
       const now = new Date(yield* Clock.currentTimeMillis);
+      const digestChanges = yield* clearScreenedAndRefreshDigest(
+        db,
+        organizationId,
+        postingKey,
+        url,
+        now,
+      );
       const row = yield* saveJob(db, {
         ...unappliedJob,
         id: input.id,
@@ -162,6 +187,6 @@ export const addJobServer = serverChange(addJob, {
           },
         );
       }
-      return [jobChange(row)];
+      return [jobChange(row), ...digestChanges];
     }),
 });

@@ -10,7 +10,8 @@ import {
 } from '@repo/jobs/contract/prompt-guard';
 import { generalResumeId, resumeLimits, writeResumeJob } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
-import { groundingOf } from '@repo/jobs/contract/resume-grounding';
+import { normalized } from '@repo/jobs/contract/resume-claims';
+import { basisOf, groundingOf } from '@repo/jobs/contract/resume-grounding';
 import { commitWriteResult, resumeSourcesOf, versionOf } from '@repo/jobs/jobs/write-resume-commit';
 import { findFit, pointsOfRow } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
@@ -127,11 +128,13 @@ const writtenLines = (
         rating: fit
           ? JSON.stringify({
               score: fit.score,
+              ...(fit.roleProblem ? { roleProblem: fit.roleProblem } : {}),
               strengths: fit.strengths.map((strength) => strength.text),
             })
           : '',
         headline: profile.headline,
         pitch: profile.pitch,
+        howIWork: profile.howIWork ?? '',
         ...careerOf(bank),
         credentials: credentialsOf(bank),
         bullets,
@@ -141,7 +144,21 @@ const writtenLines = (
       grounding,
       profile,
     );
-    return { problem: '' as const, lines: [...summary, ...bullets] };
+    const howIWork = normalized(profile.howIWork ?? '');
+    const workLine =
+      howIWork &&
+      summary.length < resumeLimits.summary &&
+      !summary.some((line) => normalized(line.text) === howIWork)
+        ? [
+            {
+              part: 'Summary' as const,
+              text: howIWork,
+              factIds: [],
+              basis: basisOf(grounding.sourcesOf({ part: 'Summary', factIds: [] }) ?? []),
+            },
+          ]
+        : [];
+    return { problem: '' as const, lines: [...summary, ...workLine, ...bullets] };
   });
 
 /**
@@ -206,7 +223,7 @@ const failedOutcome = (
 function draftWriteOutcome(
   modelConnected: boolean,
   bank: BankRecords,
-  profile: { readonly headline: string; readonly pitch: string },
+  profile: ResumeProfile,
   general: boolean,
   job: JobRow | null,
   fit: Fit | null,
@@ -369,6 +386,7 @@ export function queueResume(
           state: 'writing',
           problem: '',
           lines: current?.lines ?? [],
+          snapshots: current?.snapshots ?? [],
           bankVersion: current?.bankVersion ?? '',
           updatedAt: new Date(now),
         }),

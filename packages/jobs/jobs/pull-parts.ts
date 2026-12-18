@@ -1,4 +1,4 @@
-import { postingKeyOf } from '@repo/jobs/contract/boards';
+import { postingKeyOf, postingUrlOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobIndexOf } from '@repo/jobs/contract/dedupe';
 import { suits } from '@repo/jobs/contract/preferences';
@@ -74,6 +74,50 @@ type CommitPart = {
   readonly write: PartWrite;
 };
 
+function updatedHeldJob(
+  job: JobRow,
+  company: CompanyRow,
+  fields: ReturnType<typeof boardFields>,
+  posting: Posting,
+  at: Date,
+): JobRow | null {
+  const follows = job.source === 'pull' || job.source === 'catalog';
+  const companyId = follows ? company.id : job.companyId;
+  const name = follows ? company.name : job.company;
+  const source = follows ? 'pull' : job.source;
+  const promptAlerts = reconcilePromptAlerts(
+    job.promptAlerts,
+    {
+      company: name,
+      title: fields.title,
+      department: fields.department,
+      posting: fields.posting,
+    },
+    posting.stealthAlerts ?? [],
+    job.posting !== fields.posting,
+  );
+  const alertsChanged = JSON.stringify(job.promptAlerts) !== JSON.stringify(promptAlerts);
+  if (
+    !changes(job, fields, companyId) &&
+    name === job.company &&
+    source === job.source &&
+    !alertsChanged
+  ) {
+    return null;
+  }
+  return {
+    ...job,
+    ...fields,
+    company: name,
+    companyId,
+    source,
+    listed: true,
+    repostCount: job.listed ? job.repostCount : job.repostCount + 1,
+    promptAlerts: [...promptAlerts],
+    updatedAt: at,
+  };
+}
+
 /**
  * Writes the postings of one part of a read:
  *
@@ -105,41 +149,9 @@ function writePostings(
       const fields = boardFields(posting, company.boardUrl);
       const job = held.get(key);
       if (job) {
-        // A job added from a link keeps its own company name; a pulled one follows the watched
-        // company, and so does a catalog job once its company is watched.
-        const follows = job.source === 'pull' || job.source === 'catalog';
-        const companyId = follows ? company.id : job.companyId;
-        const name = follows ? company.name : job.company;
-        const source = follows ? 'pull' : job.source;
-        const promptAlerts = reconcilePromptAlerts(
-          job.promptAlerts,
-          {
-            company: name,
-            title: fields.title,
-            department: fields.department,
-            posting: fields.posting,
-          },
-          posting.stealthAlerts ?? [],
-          job.posting !== fields.posting,
-        );
-        const alertsChanged = JSON.stringify(job.promptAlerts) !== JSON.stringify(promptAlerts);
-        if (
-          changes(job, fields, companyId) ||
-          name !== job.company ||
-          source !== job.source ||
-          alertsChanged
-        ) {
-          const row = {
-            ...job,
-            ...fields,
-            company: name,
-            companyId,
-            source,
-            listed: true,
-            promptAlerts: [...promptAlerts],
-            updatedAt: at,
-          };
-          written.push(jobChange(yield* saveJob(db, row)));
+        const nextRow = updatedHeldJob(job, company, fields, posting, at);
+        if (nextRow) {
+          written.push(jobChange(yield* saveJob(db, nextRow)));
         }
       } else if (
         suits({ ...posting, company: company.name }, preferences) &&
@@ -257,6 +269,7 @@ export function newCandidatesForPull(
         place: posting.place,
         posting: posting.posting,
         department: posting.department,
+        url: posting.url || postingUrlOf(board, posting.postingId),
         workplace: posting.workplace,
         employment: posting.employment,
         pay: posting.pay,

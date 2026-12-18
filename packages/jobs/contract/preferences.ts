@@ -1,4 +1,10 @@
 import type { Workplace } from '@repo/jobs/contract/applications';
+import {
+  cleanPriorities,
+  cleanStages,
+  emptyCareerDirection,
+} from '@repo/jobs/contract/career-direction';
+import type { CareerPriority, CompanyStage } from '@repo/jobs/contract/career-direction';
 import type { PayCurrency } from '@repo/jobs/contract/hard-stops';
 import type { Preferences } from '@repo/jobs/contract/jobs';
 
@@ -23,6 +29,11 @@ export type PreferenceLists = Pick<
   readonly payFloor: number;
   readonly payCurrency: PayCurrency;
   readonly workplaces: ReadonlyArray<Workplace>;
+  readonly targetProblems: string;
+  readonly careerDirection: string;
+  readonly workPace: string;
+  readonly targetStages: ReadonlyArray<CompanyStage>;
+  readonly priorities: ReadonlyArray<CareerPriority>;
 };
 
 /** The preferences before the owner sets any: every posting suits, and nothing is a stop. */
@@ -37,6 +48,7 @@ export const noPreferences: PreferenceLists = {
   payFloor: 0,
   payCurrency: 'USD',
   workplaces: [],
+  ...emptyCareerDirection,
 };
 
 /** The preferences of a record or a row, with each hard stop that is not set read as none. */
@@ -48,6 +60,11 @@ export function preferenceListsOf(
         readonly payFloor?: number | null;
         readonly payCurrency?: PayCurrency | null;
         readonly workplaces?: ReadonlyArray<Workplace> | null;
+        readonly targetProblems?: string | null;
+        readonly careerDirection?: string | null;
+        readonly workPace?: string | null;
+        readonly targetStages?: ReadonlyArray<CompanyStage> | null;
+        readonly priorities?: ReadonlyArray<CareerPriority> | null;
       })
     | null
     | undefined,
@@ -66,6 +83,11 @@ export function preferenceListsOf(
     payFloor: stored.payFloor ?? 0,
     payCurrency: stored.payCurrency ?? 'USD',
     workplaces: stored.workplaces ?? [],
+    targetProblems: stored.targetProblems ?? '',
+    careerDirection: stored.careerDirection ?? '',
+    workPace: stored.workPace ?? '',
+    targetStages: cleanStages(stored.targetStages ?? []),
+    priorities: cleanPriorities(stored.priorities ?? []),
   };
 }
 
@@ -166,5 +188,10 @@ export function editedPreferences(
     payFloor: pick('payFloor'),
     payCurrency: pick('payCurrency'),
     workplaces: pick('workplaces'),
+    targetProblems: pick('targetProblems'),
+    careerDirection: pick('careerDirection'),
+    workPace: pick('workPace'),
+    targetStages: cleanStages(pick('targetStages')),
+    priorities: cleanPriorities(pick('priorities')),
   };
 }

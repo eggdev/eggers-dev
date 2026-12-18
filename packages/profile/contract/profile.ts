@@ -21,6 +21,7 @@ export const profileLimits = {
   name: 120,
   headline: 160,
   pitch: 2000,
+  howIWork: 220,
   voice: 4000,
   email: 254,
   phone: 40,
@@ -51,6 +52,10 @@ const profileFields = {
   links: list(link),
 };
 
+const optionalAboutFields = {
+  howIWork: optional(text({ max: profileLimits.howIWork })),
+};
+
 /** The text fields of "Search and sharing": what search engines and link previews show. */
 const searchFields = {
   searchTitle: text({ max: profileLimits.searchTitle }),
@@ -75,6 +80,7 @@ export const profileRecord = record('Profile', {
   fields: {
     id: 'string',
     ...profileFields,
+    ...optionalAboutFields,
     searchTitle: optional(searchFields.searchTitle),
     searchDescription: optional(searchFields.searchDescription),
     previewImage: optional(searchFields.previewImage),
@@ -114,6 +120,7 @@ export function emptyProfile(updatedAt: string): Profile {
     name: '',
     headline: '',
     pitch: '',
+    howIWork: '',
     voice: '',
     email: '',
     phone: '',
@@ -130,6 +137,7 @@ export function emptyProfile(updatedAt: string): Profile {
 /** The text fields of the profile, which the edit command may change one at a time. */
 export type ProfileTextField =
   | Exclude<keyof typeof profileFields, 'links'>
+  | keyof typeof optionalAboutFields
   | keyof typeof searchFields;
 
 /**
@@ -143,6 +151,7 @@ export const editProfile = command('profile/edit', {
     name: optional(profileFields.name),
     headline: optional(profileFields.headline),
     pitch: optional(profileFields.pitch),
+    ...optionalAboutFields,
     voice: optional(profileFields.voice),
     email: optional(profileFields.email),
     phone: optional(profileFields.phone),

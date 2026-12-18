@@ -1,14 +1,8 @@
 import { bankVersionOf } from '@repo/bank/contract/tree';
 import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
-import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import {
-  allAvoidTermsOf,
-  reconcilePromptAlerts,
-  scrubListingWithAlerts,
-} from '@repo/jobs/contract/prompt-guard';
+import { allAvoidTermsOf } from '@repo/jobs/contract/prompt-guard';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import { isAllInjectionPosting } from '@repo/jobs/jobs/job-alerts';
 import {
   budgetClockMillis,
   canStartBatch,
@@ -16,16 +10,22 @@ import {
   timedDecideBatch,
 } from '@repo/jobs/jobs/screen-budget';
 import type { ScreenOptions } from '@repo/jobs/jobs/screen-budget';
+import {
+  dedupeCandidates,
+  prepareCandidates,
+  screenedMeta,
+  splitDeterministicSpam,
+} from '@repo/jobs/jobs/screen-prepare';
+import type { PreparedCandidate } from '@repo/jobs/jobs/screen-prepare';
 import { findPreferences } from '@repo/jobs/repo/jobs';
-import type { FitRow, JobRow, ScreenedRow } from '@repo/jobs/repo/schema';
-import { findScreenedAmong } from '@repo/jobs/repo/screened';
+import type { FitRow, JobRow } from '@repo/jobs/repo/schema';
+import { findScreenedAmong, screenedRowOf } from '@repo/jobs/repo/screened';
+import type { ScreenedRow } from '@repo/jobs/repo/triage-schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { hardStopsOf } from '@repo/jobs/service/hard-stops';
 import { sanitizeFitForResume } from '@repo/jobs/service/prompt-guard';
 import {
   careerProfileOf,
   evaluateTriage,
-  postingContentHash,
   postingStateOf,
   quickFitRowOf,
   targetFamiliesOf,
@@ -54,6 +54,7 @@ export type TriageCandidate = {
   readonly place: string;
   readonly posting: string;
   readonly department: string;
+  readonly url?: string;
   readonly workplace: JobRow['workplace'];
   readonly employment: string;
   readonly pay: string;
@@ -73,106 +74,6 @@ export const emptyScreening: ScreeningOutcome = {
   quickFits: new Map<string, FitRow>(),
   screenedRows: [],
 };
-
-type CleanCandidate = {
-  readonly candidate: TriageCandidate;
-  readonly promptAlerts: ReadonlyArray<PromptAlert>;
-};
-
-type PreparedCandidate = {
-  readonly candidate: TriageCandidate;
-  readonly scrubbed: Pick<
-    TriageCandidate,
-    'company' | 'title' | 'place' | 'posting' | 'department' | 'workplace' | 'employment' | 'pay'
-  >;
-  readonly promptAlerts: ReadonlyArray<PromptAlert>;
-  readonly contentHash: string;
-};
-
-function dedupeCandidates(candidates: ReadonlyArray<TriageCandidate>): Array<TriageCandidate> {
-  const unique: Array<TriageCandidate> = [];
-  const seenKeys = new Set<string>();
-  for (const candidate of candidates) {
-    if (!seenKeys.has(candidate.postingKey)) {
-      seenKeys.add(candidate.postingKey);
-      unique.push(candidate);
-    }
-  }
-  return unique;
-}
-
-function splitDeterministicSpam(
-  organizationId: string,
-  unique: ReadonlyArray<TriageCandidate>,
-  at: Date,
-) {
-  const rejectedKeys = new Set<string>();
-  const screenedRows: Array<ScreenedRow> = [];
-  const clean: Array<CleanCandidate> = [];
-  for (const candidate of unique) {
-    const promptAlerts = reconcilePromptAlerts(
-      [],
-      {
-        company: candidate.company,
-        title: candidate.title,
-        department: candidate.department,
-        posting: candidate.posting,
-      },
-      candidate.stealthAlerts ?? [],
-    );
-    if (isAllInjectionPosting({ ...candidate, promptAlerts })) {
-      rejectedKeys.add(candidate.postingKey);
-      screenedRows.push({
-        organizationId,
-        postingKey: candidate.postingKey,
-        contentHash: postingContentHash(candidate),
-        profileVersion: 'deterministic',
-        decision: 'reject',
-        score: 1,
-        confidence: 100,
-        screenedAt: at,
-      });
-    } else {
-      clean.push({ candidate, promptAlerts });
-    }
-  }
-  return { rejectedKeys, screenedRows, clean };
-}
-
-function prepareCandidates(params: {
-  readonly clean: ReadonlyArray<CleanCandidate>;
-  readonly cached: ReadonlyMap<string, ScreenedRow>;
-  readonly preferences: PreferenceLists;
-  readonly profileVersion: string;
-  readonly rejectedKeys: Set<string>;
-}) {
-  const toScreen: Array<PreparedCandidate> = [];
-
-  for (const { candidate, promptAlerts } of params.clean) {
-    const cleaned = scrubListingWithAlerts(candidate, promptAlerts);
-    const scrubbed = { ...candidate, ...cleaned };
-    if (hardStopsOf(scrubbed, params.preferences).length > 0) {
-      // Keep hard-stopped postings so `rateNewJobs` records explicit Skip · hard stop.
-      continue;
-    }
-
-    const contentHash = postingContentHash(scrubbed);
-    const hit = params.cached.get(candidate.postingKey);
-    if (
-      hit &&
-      hit.decision === 'reject' &&
-      hit.contentHash === contentHash &&
-      hit.profileVersion === params.profileVersion
-    ) {
-      params.rejectedKeys.add(candidate.postingKey);
-      continue;
-    }
-
-    toScreen.push({ candidate, scrubbed, promptAlerts, contentHash });
-  }
-
-  return toScreen;
-}
 
 type VerdictContext = {
   readonly organizationId: string;
@@ -197,16 +98,19 @@ function recordChunkVerdicts(
       continue;
     }
     const verdict = evaluateTriage(result, ctx.targetFamilies, item.scrubbed, ctx.bank, ctx.at);
-    ctx.screenedRows.push({
-      organizationId: ctx.organizationId,
-      postingKey: item.candidate.postingKey,
-      contentHash: item.contentHash,
-      profileVersion: ctx.profileVersion,
-      decision: verdict.keep ? 'keep' : 'reject',
-      score: verdict.score,
-      confidence: verdict.confidence,
-      screenedAt: ctx.at,
-    });
+    ctx.screenedRows.push(
+      screenedRowOf({
+        organizationId: ctx.organizationId,
+        postingKey: item.candidate.postingKey,
+        contentHash: item.contentHash,
+        profileVersion: ctx.profileVersion,
+        decision: verdict.keep ? 'keep' : 'reject',
+        score: verdict.score,
+        confidence: verdict.confidence,
+        screenedAt: ctx.at,
+        ...screenedMeta(item.candidate, item.promptAlerts, item.scrubbed),
+      }),
+    );
     if (verdict.keep) {
       const rawFit = quickFitRowOf(
         ctx.organizationId,

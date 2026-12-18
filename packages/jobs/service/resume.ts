@@ -47,8 +47,12 @@ Bad: "Cut deploy time by 80% for 12 teams". No fact says 80% or 12 teams.`;
 export const resumeInstructions = bulletInstructionsOf(false);
 export const generalResumeInstructions = bulletInstructionsOf(true);
 
-/** The profile fields that a resume reads: the headline and pitch feed the summary. */
-export type ResumeProfile = { readonly headline: string; readonly pitch: string };
+/** The profile fields that a resume reads: headline, pitch, and how-I-work feed the summary. */
+export type ResumeProfile = {
+  readonly headline: string;
+  readonly pitch: string;
+  readonly howIWork?: string;
+};
 
 /** One line the writer gave, with its facts as bank IDs. */
 export type Draft = {
@@ -252,6 +256,7 @@ export function fallbackOf(
     const text = [
       ...summarySentencesOf(profile.headline),
       ...summarySentencesOf(profile.pitch),
+      ...(profile.howIWork?.trim() ? summarySentencesOf(profile.howIWork) : []),
     ].find(
       (candidate) =>
         !used.has(candidate) && lengthProblem(candidate, { words: 30, characters: 220 }) === null,

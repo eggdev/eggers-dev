@@ -1,6 +1,7 @@
 import { isSideRole } from '@repo/bank/contract/role-kind';
 import { findTechnologies } from '@repo/bank/contract/technologies';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
+import { careerPriorityLabels, companyStageLabels } from '@repo/jobs/contract/career-direction';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
@@ -138,6 +139,36 @@ function validFamily(value: string): JobFamily | null {
   return familySet.has(value) ? (jobFamilies.find((item) => item === value) ?? null) : null;
 }
 
+function careerStateOf(params: {
+  readonly targetTitles: ReadonlyArray<string>;
+  readonly roleTitles: ReadonlyArray<string>;
+  readonly headline: string;
+  readonly pitch: string;
+  readonly targetProblems: string;
+  readonly direction: string;
+  readonly pace: string;
+  readonly stages: ReadonlyArray<keyof typeof companyStageLabels>;
+  readonly priorities: ReadonlyArray<keyof typeof careerPriorityLabels>;
+  readonly techNames: ReadonlyArray<string>;
+}): Readonly<Record<string, string>> {
+  return {
+    ...(params.targetTitles.length > 0 ? { target_titles: params.targetTitles.join(', ') } : {}),
+    ...(params.roleTitles.length > 0 ? { roles: params.roleTitles.join(', ') } : {}),
+    ...(params.headline ? { headline: params.headline } : {}),
+    ...(params.pitch && params.pitch !== params.headline ? { pitch: params.pitch } : {}),
+    ...(params.targetProblems ? { target_problems: params.targetProblems } : {}),
+    ...(params.direction ? { direction: params.direction } : {}),
+    ...(params.pace ? { pace: params.pace } : {}),
+    ...(params.stages.length > 0
+      ? { stages: params.stages.map((s) => companyStageLabels[s]).join(', ') }
+      : {}),
+    ...(params.priorities.length > 0
+      ? { priorities: params.priorities.map((p) => careerPriorityLabels[p]).join(', ') }
+      : {}),
+    ...(params.techNames.length > 0 ? { technologies: params.techNames.join(', ') } : {}),
+  };
+}
+
 /**
  * Extracts the owner's concise structured career profile for Laya triage.
  * Returns `null` when neither preferences nor bank/profile express any direction,
@@ -148,34 +179,27 @@ export function careerProfileOf(
   preferences: PreferenceLists,
   profile: Pick<Profile, 'headline' | 'pitch'> | null | undefined,
 ): CareerProfile | null {
-  const targetTitles = uniqueNonEmpty(preferences.titleWords).slice(0, maxTargetTitles);
   const careerRoles = bank.roles.filter((role) => !isSideRole(role));
   const roleSource = careerRoles.length > 0 ? careerRoles : bank.roles;
-  const roleTitles = uniqueNonEmpty(roleSource.map((role) => role.title)).slice(0, maxProfileRoles);
   const headline = clip(profile?.headline ?? '', 160);
   const pitch = clip(profile?.pitch ?? '', 300);
-  const techNames = technologiesOf(bank.projects, bank.roles, bank.technologies)
-    .slice(0, maxProfileTechnologies)
-    .map((tech) => tech.name);
-
-  if (
-    targetTitles.length === 0 &&
-    roleTitles.length === 0 &&
-    headline === '' &&
-    pitch === '' &&
-    techNames.length === 0
-  ) {
+  const state = careerStateOf({
+    targetTitles: uniqueNonEmpty(preferences.titleWords).slice(0, maxTargetTitles),
+    roleTitles: uniqueNonEmpty(roleSource.map((role) => role.title)).slice(0, maxProfileRoles),
+    headline,
+    pitch,
+    targetProblems: clip(preferences.targetProblems, 200),
+    direction: clip(preferences.careerDirection, 160),
+    pace: clip(preferences.workPace, 160),
+    stages: preferences.targetStages,
+    priorities: preferences.priorities,
+    techNames: technologiesOf(bank.projects, bank.roles, bank.technologies)
+      .slice(0, maxProfileTechnologies)
+      .map((tech) => tech.name),
+  });
+  if (Object.keys(state).length === 0) {
     return null;
   }
-
-  const state: Readonly<Record<string, string>> = {
-    ...(targetTitles.length > 0 ? { target_titles: targetTitles.join(', ') } : {}),
-    ...(roleTitles.length > 0 ? { roles: roleTitles.join(', ') } : {}),
-    ...(headline === '' ? {} : { headline }),
-    ...(pitch !== '' && pitch !== headline ? { pitch } : {}),
-    ...(techNames.length > 0 ? { technologies: techNames.join(', ') } : {}),
-  };
-
   const version = fnv1aHex(
     JSON.stringify({
       schema: triageSchemaVersion,
@@ -185,7 +209,6 @@ export function careerProfileOf(
       preferences: preferenceListsOf(preferences),
     }),
   );
-
   return { state, version };
 }
 
@@ -365,6 +388,8 @@ export function quickFitRowOf(
     skills: [],
     level: verdict.level,
     gapTypes: verdict.gapTypes,
+    roleProblem: '',
+    hiringContext: '',
     depth: 'quick',
     confidence: verdict.confidence,
     bankVersion,

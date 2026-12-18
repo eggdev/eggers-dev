@@ -74,8 +74,8 @@ export function verifiedModelAlerts(
   return mergePromptAlerts(out);
 }
 
-const cleanSummary = (summary: string, avoidTerms: ReadonlyArray<string>): string =>
-  summary
+const cleanSummary = (summary: string | undefined, avoidTerms: ReadonlyArray<string>): string =>
+  (summary ?? '')
     .split('\n')
     .map((line) =>
       line
@@ -114,6 +114,8 @@ export function sanitizeCheckedFit(fit: CheckedFit, avoidTerms: ReadonlyArray<st
     ...fit,
     grade: gradeOf(qualifications),
     summary: cleanSummary(fit.summary, avoidTerms),
+    roleProblem: cleanSummary(fit.roleProblem, avoidTerms),
+    hiringContext: cleanSummary(fit.hiringContext, avoidTerms),
     strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
     qualifications,
     duties: fit.duties.filter((item) => isCleanFitText(item.text, avoidTerms)),
@@ -130,6 +132,8 @@ export function sanitizeFitForResume(fit: FitRow, avoidTerms: ReadonlyArray<stri
   return {
     ...fit,
     summary: cleanSummary(fit.summary, avoidTerms),
+    roleProblem: cleanSummary(fit.roleProblem, avoidTerms),
+    hiringContext: cleanSummary(fit.hiringContext, avoidTerms),
     strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
     qualifications: fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms)),
     gaps: cleanedGaps.gaps,
@@ -150,6 +154,23 @@ export type ResumeGuardSnapshot = {
   readonly hasAlerts: boolean;
 };
 
+function fitTextHashOf(fit: FitRow | null | undefined): string {
+  if (!fit) {
+    return '';
+  }
+  return JSON.stringify([
+    fit.summary,
+    fit.roleProblem,
+    fit.hiringContext,
+    fit.strengths,
+    fit.qualifications,
+    fit.gaps,
+    fit.skills,
+    fit.technologies,
+    fit.stops,
+  ]);
+}
+
 /**
  * Captures the exact job/fit revisions and complete unbounded alert/trap-term
  * sets so commit-time verification catches changes even past display caps.
@@ -163,15 +184,7 @@ export function resumeGuardSnapshotOf(
     listingKey: `${job.title}\0${job.company}\0${job.posting}`,
     fitState: fit?.state ?? '',
     fitRatedAt: fit?.ratedAt?.getTime() ?? null,
-    fitTextHash: JSON.stringify([
-      fit?.summary ?? '',
-      fit?.strengths ?? [],
-      fit?.qualifications ?? [],
-      fit?.gaps ?? [],
-      fit?.skills ?? [],
-      fit?.technologies ?? [],
-      fit?.stops ?? [],
-    ]),
+    fitTextHash: fitTextHashOf(fit),
     alertKeys: new Set(alerts.map((alert) => promptAlertKey(alert))),
     avoidTerms: new Set(allAvoidTermsOf(alerts).map((term) => term.toLowerCase())),
     hasAlerts: alerts.length > 0,
@@ -183,9 +196,11 @@ export function resumeGuardMismatch(
   start: ResumeGuardSnapshot,
   commit: ResumeGuardSnapshot,
   allowFlagged: boolean,
+  options?: { readonly requireRatedFit?: boolean },
 ): boolean {
+  const requireRatedFit = options?.requireRatedFit ?? true;
   if (
-    commit.fitState !== 'rated' ||
+    (requireRatedFit ? commit.fitState !== 'rated' : start.fitState !== commit.fitState) ||
     start.listingKey !== commit.listingKey ||
     start.fitRatedAt !== commit.fitRatedAt ||
     start.fitTextHash !== commit.fitTextHash ||

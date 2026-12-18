@@ -16,9 +16,15 @@ import {
 import { pullBoardsJob, readBoardOpenings } from '@repo/jobs/contract/board-openings';
 import { searchBoardOpenings } from '@repo/jobs/contract/board-search';
 import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
+import { careerDirectionFields } from '@repo/jobs/contract/career-direction';
 import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
 import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
 import { hardStopFields } from '@repo/jobs/contract/hard-stops';
+import {
+  interviewPrepRecord,
+  writeInterviewPrep,
+  writeInterviewPrepJob,
+} from '@repo/jobs/contract/interview-prep';
 import {
   editLinkedIn,
   linkedinRecord,
@@ -28,7 +34,13 @@ import {
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { promptAlertsField } from '@repo/jobs/contract/prompt-guard';
 import { readPublicResume } from '@repo/jobs/contract/public-resume';
-import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
+import {
+  editResume,
+  resumeRecord,
+  saveResumeSnapshot,
+  writeResume,
+  writeResumeJob,
+} from '@repo/jobs/contract/resume';
 import {
   readCatalogJob,
   readHackerNewsJob,
@@ -37,6 +49,7 @@ import {
   sourceIds,
   sourceRecord,
 } from '@repo/jobs/contract/sources';
+import { triageDigestRecord } from '@repo/jobs/contract/triage-digest';
 import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
@@ -126,6 +139,7 @@ export const preferencesRecord = record('JobPreferences', {
     remote: 'boolean',
     leftOut: words,
     ...hardStopFields,
+    ...careerDirectionFields,
     updatedAt: 'string',
   },
   groups: [organizationGroup.ofScope],
@@ -163,6 +177,7 @@ export const jobRecord = record('Job', {
     companyId: 'string',
     stage,
     listed: 'boolean',
+    repostCount: optional('integer'),
     readState: oneOf('done', 'reading', 'failed'),
     readProblem: problem,
     foundAt: 'string',
@@ -280,6 +295,7 @@ export const editPreferences = command('jobs/edit-preferences', {
     remote: 'boolean?',
     leftOut: optional(words),
     ...hardStopFields,
+    ...careerDirectionFields,
     at: 'now',
   },
   waits: 'local',
@@ -378,8 +394,10 @@ export const jobsContract = defineContract('jobs', {
     fitStatusRecord,
     resumeRecord,
     linkedinRecord,
+    interviewPrepRecord,
     contactRecord,
     sourceRecord,
+    triageDigestRecord,
     boardSummaryRecord,
     boardIndexRecord,
   ],
@@ -397,8 +415,10 @@ export const jobsContract = defineContract('jobs', {
     rateJob,
     writeResume,
     editResume,
+    saveResumeSnapshot,
     writeLinkedIn,
     editLinkedIn,
+    writeInterviewPrep,
     editApplication,
     addContact,
     editContact,
@@ -415,6 +435,7 @@ export const jobsContract = defineContract('jobs', {
     checkModelJob,
     writeResumeJob,
     writeLinkedInJob,
+    writeInterviewPrepJob,
     readCatalogJob,
     readHackerNewsJob,
     readXJob,

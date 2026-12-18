@@ -36,6 +36,11 @@ test('a watched company, its preferences and a job become rows and come back the
     payFloor: 90_000,
     payCurrency: 'NOK',
     workplaces: ['Remote', 'Hybrid'],
+    targetProblems: 'Distributed consistency and latency bugs',
+    careerDirection: 'Staff platform systems',
+    workPace: 'Sustainable hours',
+    targetStages: ['seed', 'early'],
+    priorities: ['work', 'money', 'balance', 'growth'],
     updatedAt: at,
   };
   const job: Job = {
@@ -51,6 +56,7 @@ test('a watched company, its preferences and a job become rows and come back the
     companyId: '',
     stage: 'Interviewing',
     listed: false,
+    repostCount: 2,
     readState: 'failed',
     readProblem: 'no-answer',
     foundAt: at,
@@ -102,6 +108,7 @@ test('a job that a client read before the application fields comes back empty an
   };
   expect(jobToRecord(jobToRow(bare, 'org-a'))).toEqual({
     ...bare,
+    repostCount: 0,
     foundBy: '',
     postedAt: '',
     closesAt: '',

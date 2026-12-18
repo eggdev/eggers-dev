@@ -23,6 +23,10 @@ export type ResumePart = (typeof resumeParts)[number];
 /** The parts that the writer may give an experience bullet. */
 export const bulletParts = ['Context', 'Action', 'Result'] as const;
 
+/** Why an immutable resume snapshot was saved. */
+export const resumeSnapshotReasons = ['applied', 'rewrite', 'manual'] as const;
+export type ResumeSnapshotReason = (typeof resumeSnapshotReasons)[number];
+
 /**
  * The longest resume line, the most bullets and summary lines one resume
  * holds, and how long a run may stay `writing` before it counts as stopped
@@ -34,6 +38,7 @@ export const resumeLimits = {
   summary: 3,
   reason: 300,
   basis: 16,
+  snapshots: 8,
   stoppedAfterMs: 5 * 60 * 1000,
 } as const;
 
@@ -62,6 +67,14 @@ export const resumeLineField = shape({
   basis: optional(text({ max: resumeLimits.basis })),
 });
 
+export const resumeSnapshotField = shape({
+  version: 'integer',
+  reason: oneOf(...resumeSnapshotReasons),
+  savedAt: 'string',
+  bankVersion: 'string',
+  lines: list(resumeLineField),
+});
+
 /**
  * A resume, with the job ID or the reserved general resume ID. Only the server writes it:
  * the outbox from the posting, the fit rating, the profile and the bank, and
@@ -77,11 +90,13 @@ export const resumeRecord = record('Resume', {
     problem: oneOf(...fitProblems),
     lines: list(resumeLineField),
     bankVersion: 'string',
+    snapshots: optional(list(resumeSnapshotField)),
     updatedAt: 'string',
   },
   groups: [organizationGroup.ofScope],
 });
 export type Resume = RowOf<typeof resumeRecord>;
+export type ResumeSnapshot = NonNullable<Resume['snapshots']>[number];
 
 /** One line as the server stores it. */
 export type ResumeLine = {
@@ -122,6 +137,14 @@ export const editResume = command('jobs/edit-resume', {
     factIds: optional(list('string')),
     at: 'now',
   },
+  waits: 'server',
+  access: 'organization',
+  refuses: ['invalid-value'],
+});
+
+/** Saves an immutable snapshot of the job's current resume lines immediately. */
+export const saveResumeSnapshot = command('jobs/save-resume-snapshot', {
+  input: { id: 'string', at: 'now' },
   waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],
