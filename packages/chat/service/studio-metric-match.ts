@@ -1,4 +1,12 @@
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
+import {
+  chatSharesAny,
+  hasMandatoryChatListConflict,
+  pushArr,
+  reduceChatGidLists,
+  sortedUnique,
+} from '@repo/chat/service/studio-metric-reduce';
+import type { ChatGidList, ChatGroupSummary } from '@repo/chat/service/studio-metric-reduce';
 import { chatQualKindOf, chatUnitTagsOf } from '@repo/chat/service/studio-metric-tails';
 import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tails';
 
@@ -7,37 +15,14 @@ import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tai
  * metrics so repeated claims scale linearly without quadratic rescans.
  */
 
-type ChatMetricSig = {
-  readonly digits: string;
-  readonly rel: string;
-  readonly units: Set<string>;
-  readonly nouns: Set<string>;
-  readonly subjects: Set<string>;
-};
-
-type ChatGroupSummary = {
-  readonly id: number;
-  readonly all: Set<string>;
-  readonly tails: Set<string>;
-  readonly periods: Set<string>;
-  readonly regions: Set<string>;
-  readonly metrics: Array<ChatMetricSig>;
-};
-
 type UniqueChatSrc = {
   readonly sample: GroupedChatOccurrence;
   readonly groupIds: Array<number>;
   readonly groupIdSet: Set<number>;
 };
 
-const chatSharesAny = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
-  [...a].some((s) => b.has(s));
-
 const chatNounTagsOf = (occ: ChatOccurrence): Array<string> =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
-
-const sortedUnique = (xs: Iterable<string>): string => [...new Set(xs)].toSorted().join('\u0001');
-
 const chatOccSig = (occ: GroupedChatOccurrence): string =>
   `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedUnique(occ.aliasPairs)}\0${sortedUnique(occ.nounPairs)}\0${sortedUnique(occ.subjectStems)}\0${sortedUnique(occ.tailStems)}`;
 
@@ -46,8 +31,10 @@ function recordChatStem(sum: ChatGroupSummary, s: string, target: Set<string>): 
   const k = chatQualKindOf(s);
   if (k === 'period') {
     sum.periods.add(s);
+  } else if (k === 'region') {
+    sum.regions.add(s);
   } else {
-    (k === 'region' ? sum.regions : target).add(s);
+    target.add(s);
   }
 }
 
@@ -56,15 +43,18 @@ function summarizeChatGroups(
 ): Map<number, ChatGroupSummary> {
   const map = new Map<number, ChatGroupSummary>();
   for (const occ of occs) {
-    const sum = map.get(occ.groupId) ?? {
-      id: occ.groupId,
-      all: new Set(),
-      tails: new Set(),
-      periods: new Set(),
-      regions: new Set(),
-      metrics: [],
-    };
-    map.set(occ.groupId, sum);
+    let sum = map.get(occ.groupId);
+    if (!sum) {
+      sum = {
+        id: occ.groupId,
+        all: new Set(),
+        tails: new Set(),
+        periods: new Set(),
+        regions: new Set(),
+        metrics: [],
+      };
+      map.set(occ.groupId, sum);
+    }
     if (occ.qualifier !== undefined) {
       recordChatStem(sum, occ.qualifier, new Set());
       continue;
@@ -102,34 +92,23 @@ const chatGroupsConflict = (a: ChatGroupSummary, b: ChatGroupSummary): boolean =
       ),
     ));
 
-function canAssignChat(
+const canAssignChat = (
   lists: ReadonlyArray<ReadonlyArray<number>>,
   idx: number,
   chosen: ReadonlyArray<number>,
   conflicts: (a: number, b: number) => boolean,
-): boolean {
-  if (idx >= lists.length) {
-    return true;
-  }
-  return (lists[idx] ?? []).some(
+): boolean =>
+  idx >= lists.length ||
+  (lists[idx] ?? []).some(
     (gid) =>
       !chosen.some((prev) => conflicts(prev, gid)) &&
       canAssignChat(lists, idx + 1, [...chosen, gid], conflicts),
   );
-}
 
 function indexUniqueChatSources(sourceOccs: ReadonlyArray<GroupedChatOccurrence>) {
   const bySig = new Map<string, UniqueChatSrc>();
   const emptyByDigits = new Map<string, Array<UniqueChatSrc>>();
   const byDigitStem = new Map<string, Array<UniqueChatSrc>>();
-  const pushTo = (map: Map<string, Array<UniqueChatSrc>>, key: string, val: UniqueChatSrc) => {
-    const arr = map.get(key);
-    if (arr) {
-      arr.push(val);
-    } else {
-      map.set(key, [val]);
-    }
-  };
   for (const src of sourceOccs) {
     const sig = chatOccSig(src);
     const existing = bySig.get(sig);
@@ -147,17 +126,14 @@ function indexUniqueChatSources(sourceOccs: ReadonlyArray<GroupedChatOccurrence>
     };
     bySig.set(sig, entry);
     if (src.subjectStems.size === 0 && src.tailStems.size === 0) {
-      pushTo(emptyByDigits, src.digits, entry);
+      pushArr(emptyByDigits, src.digits, entry);
       continue;
     }
     const seen = new Set<string>();
-    for (const s of src.subjectStems) {
-      seen.add(s);
-      pushTo(byDigitStem, `${src.digits}\0${s}`, entry);
-    }
-    for (const s of src.tailStems) {
+    for (const s of [...src.subjectStems, ...src.tailStems]) {
       if (!seen.has(s)) {
-        pushTo(byDigitStem, `${src.digits}\0${s}`, entry);
+        seen.add(s);
+        pushArr(byDigitStem, `${src.digits}\0${s}`, entry);
       }
     }
   }
@@ -172,59 +148,46 @@ function bucketForChatCandidate(
 ): ReadonlyArray<UniqueChatSrc> {
   let sawKnown = false;
   let smallest: ReadonlyArray<UniqueChatSrc> | undefined;
-  const consider = (s: string) => {
+  for (const s of [...cand.subjectStems, ...cand.tailStems]) {
     if (!knownStems.has(s)) {
-      return;
+      continue;
     }
     sawKnown = true;
     const bucket = byDigitStem.get(`${cand.digits}\0${s}`);
     if (!bucket) {
-      smallest = [];
-    } else if (!smallest || bucket.length < smallest.length) {
+      return [];
+    }
+    if (!smallest || bucket.length < smallest.length) {
       smallest = bucket;
-    }
-  };
-  for (const s of cand.subjectStems) {
-    consider(s);
-    if (smallest?.length === 0) {
-      return [];
-    }
-  }
-  for (const s of cand.tailStems) {
-    consider(s);
-    if (smallest?.length === 0) {
-      return [];
     }
   }
   return sawKnown ? (smallest ?? []) : (emptyByDigits.get(cand.digits) ?? []);
 }
 
-function buildChatGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueChatSrc>>) {
-  return entries.map((srcs) => {
-    const ids: Array<number> = [];
+function buildChatGidLists(
+  entries: ReadonlyArray<ReadonlyArray<UniqueChatSrc>>,
+): Array<ChatGidList> {
+  const out: Array<ChatGidList> = [];
+  for (const srcs of entries) {
     const set = new Set<number>();
     for (const u of srcs) {
       for (const gid of u.groupIds) {
-        if (!set.has(gid)) {
-          set.add(gid);
-          ids.push(gid);
-        }
+        set.add(gid);
       }
     }
-    return { ids, set };
-  });
+    out.push({ ids: [...set], set });
+  }
+  return out;
 }
 
-function hasCommonChatGid(
-  lists: ReadonlyArray<{ readonly ids: Array<number>; readonly set: Set<number> }>,
-) {
-  let minIdx = 0;
-  for (let i = 1; i < lists.length; i += 1) {
-    if ((lists[i]?.ids.length ?? 0) < (lists[minIdx]?.ids.length ?? 0)) {
-      minIdx = i;
+function hasCommonChatGid(lists: ReadonlyArray<ChatGidList>): boolean {
+  let minList = lists[0];
+  for (const list of lists) {
+    if (minList && list.ids.length < minList.ids.length) {
+      minList = list;
     }
   }
-  return (lists[minIdx]?.ids ?? []).some((gid) => lists.every((l) => l.set.has(gid)));
+  return minList ? minList.ids.some((gid) => lists.every((l) => l.set.has(gid))) : false;
 }
 
 /** Whether any candidate chat claim group mixes numbers from incompatible source groups. */
@@ -258,15 +221,9 @@ export function hasIncompatibleChatClaimGroup(
       seen = new Set();
       seenByClaim.set(cand.groupId, seen);
     }
-    if (seen.has(sig)) {
-      continue;
-    }
-    seen.add(sig);
-    const list = byClaim.get(cand.groupId);
-    if (list) {
-      list.push(matched);
-    } else {
-      byClaim.set(cand.groupId, [matched]);
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      pushArr(byClaim, cand.groupId, matched);
     }
   }
   let summaries: Map<number, ChatGroupSummary> | undefined;
@@ -277,9 +234,7 @@ export function hasIncompatibleChatClaimGroup(
     if (cached !== undefined) {
       return cached;
     }
-    summaries ??= summarizeChatGroups(sourceOccs);
-    const sa = summaries.get(a);
-    const sb = summaries.get(b);
+    const [sa, sb] = [summaries?.get(a), summaries?.get(b)];
     const res = sa !== undefined && sb !== undefined && chatGroupsConflict(sa, sb);
     conflictCache.set(key, res);
     return res;
@@ -292,10 +247,12 @@ export function hasIncompatibleChatClaimGroup(
     if (hasCommonChatGid(gidLists)) {
       continue;
     }
-    const raw = gidLists.map((l) => l.ids);
+    summaries ??= summarizeChatGroups(sourceOccs);
+    const reduced = reduceChatGidLists(gidLists, summaries);
+    const raw = reduced.map((l) => l.ids);
     const ok =
       raw.length <= 8
-        ? canAssignChat(raw, 0, [], conflicts)
+        ? !hasMandatoryChatListConflict(reduced, summaries) && canAssignChat(raw, 0, [], conflicts)
         : !raw.some((l1, i) =>
             raw.slice(i + 1).some((l2) => l1.every((g1) => l2.every((g2) => conflicts(g1, g2)))),
           );

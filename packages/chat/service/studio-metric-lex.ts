@@ -14,14 +14,18 @@ const twoCharStopWords = wordSet(
   'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb ll mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up ve vs we wk yr',
 );
 const metricRelRe =
-  /(?:\b(down\s+to|up\s+to|(?:no\s+|not\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)|(?<![!=<>])(!==|===|<=|>=|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|(?<![<-])(<)|(?<![>-])(>)|([≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]))\s*$/iu;
+  /(?:\b(down\s+to|up\s+to|(?:(?:no|not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+or\s+(?:below|under|above|over)|at\s+least|at\s+most|(?:(?:not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?exceeding|beyond|short\s+of|approx(?:imately)?|about|roughly|around|nearly|almost|circa|by|to|from|under|below|over|above|within|at)|(?<![!=<>])(!==|===|<=|>=|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|(?<![<-])(<)|(?<![>-])(>)|([≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]))\s*$/iu;
 const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
-  'down_to:to below:under less_than:under <:under above:over more_than:over >:over up_to:at-most at_most:at-most no_more_than:at-most not_more_than:at-most no_greater_than:at-most not_greater_than:at-most no_higher_than:at-most not_higher_than:at-most <=:at-most ≤:at-most ≦:at-most ≲:at-most at_least:at-least no_less_than:at-least not_less_than:at-least no_fewer_than:at-least not_fewer_than:at-least no_lower_than:at-least not_lower_than:at-least >=:at-least ≥:at-least ≧:at-least ≳:at-least !=:not-equal !==:not-equal <>:not-equal ≠:not-equal ≢:not-equal ==:equal ===:equal =:equal ≡:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx ±:plus-minus ∓:plus-minus'
+  'down_to:to below:under less_than:under lower_than:under fewer_than:under short_of:under <:under above:over more_than:over greater_than:over higher_than:over exceeding:over beyond:over >:over up_to:at-most at_most:at-most at_or_below:at-most at_or_under:at-most not_exceeding:at-most no_more_than:at-most not_more_than:at-most no_greater_than:at-most not_greater_than:at-most no_higher_than:at-most not_higher_than:at-most <=:at-most ≤:at-most ≦:at-most ≲:at-most at_least:at-least at_or_above:at-least at_or_over:at-least no_less_than:at-least not_less_than:at-least no_fewer_than:at-least not_fewer_than:at-least no_lower_than:at-least not_lower_than:at-least >=:at-least ≥:at-least ≧:at-least ≳:at-least !=:not-equal !==:not-equal <>:not-equal ≠:not-equal ≢:not-equal ==:equal ===:equal =:equal ≡:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx approx:approx approximately:approx about:approx roughly:approx around:approx nearly:approx almost:approx circa:approx ±:plus-minus ∓:plus-minus'
     .split(' ')
     .map((pair) => pair.replaceAll('_', ' ').split(':')),
 );
 const canonicalRel = (raw: string): string => {
-  const norm = raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
+  const norm = raw
+    .toLowerCase()
+    .replaceAll(/\s+/gu, ' ')
+    .replace(/^(?:isn|aren|wasn|weren)['’]t /u, 'not ')
+    .trim();
   return canonicalRels[norm] ?? norm;
 };
 const unitAliases = kvMap(
@@ -42,14 +46,14 @@ const rightTailVerbs = wordSet(
 const subjectExclusions = new Set([
   ...Object.keys(unitAliases),
   ...wordSet(
-    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting reduce reduced reduces reducing lower lowered lowers lowering drop dropped drops dropping decrease decreased decreases decreasing fell fall increase increased increases increasing raise raised raises raising grow grew grown growth boost boosted expand maximize rise rose spike double triple high slow long large build built ship shipped achieve achieved keep kept save saved improve improved optimize scale scaled handle handled process processed run ran serve served reach reached deliver delivered maintain maintained manage managed led drove drive bring brings bringing brought create created add added remove removed fix fixed move moved went got get make made take took hit stop stopped compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
+    'yes well sure okay ok around approx approximately roughly nearly almost circa down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting reduce reduced reduces reducing lower lowered lowers lowering drop dropped drops dropping decrease decreased decreases decreasing fell fall increase increased increases increasing raise raised raises raising grow grew grown growth boost boosted expand maximize rise rose spike double triple high slow long large build built ship shipped achieve achieved keep kept save saved improve improved optimize scale scaled handle handled process processed run ran serve served reach reached deliver delivered maintain maintained manage managed led drove drive bring brings bringing brought create created add added remove removed fix fixed move moved went got get make made take took hit stop stopped compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
   ),
 ]);
 const nonAdverbLy = wordSet(
   'anomaly assembly daily family hourly monopoly monthly quarterly rally reply supply weekly yearly',
 );
 const unarySignRe =
-  /(?<![\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
+  /(?<![\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]\s*([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
 const rangeLeftRe =
   /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
 
@@ -107,7 +111,14 @@ const isQualifierNumMatch = (match: RegExpExecArray, sign: string): boolean =>
     /^(?:[1-4]Q|[12]H)$/u.test(match[0]));
 
 export const stripListBullets = (text: string): string =>
-  text.replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '');
+  text
+    .replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '')
+    .replaceAll(/\bapprox\.(?=\s*(?:[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)/giu, 'approx')
+    .replaceAll(/\bplus(?:\s+or\s+|[-/])minus(?=\s*(?:[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)/giu, '±')
+    .replaceAll(
+      /\bat\s+or\s+(?:(below|under)|(above|over))(?=\s*(?:[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)/giu,
+      (_, lo) => (lo ? '≤' : '≥'),
+    );
 
 export function signOf(text: string, at: number, floor = 0): readonly ['' | '-' | '+', string] {
   const before = text.slice(floor, at);

@@ -15,7 +15,7 @@ import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-pol
  */
 
 const chatDirSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={4,}|&&+|\*{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!:)\/{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:(?:\?+|!+|<<|>>|\*\*|\/\/|&&|\|\||[<>+*/%^&|~@#\\:-])?=|===|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:[;,\n–—]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|={4,}|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:\?+|!+|<+|>+|\*+|\/+|&+|\|+|[+%^~@#\\:-]+)?=+|<=>|<>)(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:[;,\n–—]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
@@ -25,15 +25,24 @@ const dirCoordDelimRe =
 const dirCoordBreakRe =
   /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 
-const actionVerbLeadRe =
-  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:(?!(?:[a-z]*(?:size|prize|aize|seize))\b)[a-z]{3,}ize|analy[sz]e|cataly[sz]e|(?:visual|summar|categor|standard|normal|stabil|optim|priorit|synthes|character|synchron|parameter|token|serial|deserial|memo|sanit|anonym|contextual|operational|modular|container|canonical|material|parallel|vector|quant|final|initial|local|global|central|digit|modern|custom|personal|special|general|formal|organ|scrutin|item|emphas|util|real|recogn)ise|(?:quant|ver|class|clar|simpl|ident|spec|not|cert|qual|mod|cod|rect|just|rat|strat|un|ampl|magn|intens|divers|satisf|test|sign|typ|exempl|solid|fort|pur|null|fals|min|prett|string)ify|track|monitor|measure|benchmark|observe|audit|verify|inspect|review|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|guard|collect|capture|record|report|check|manage|operate|balance|display|show|surface|render|document|explain|describe|mention|highlight|debug|diagnose|triage|troubleshoot|explore|examine|predict|forecast|replay|recheck|retest|rerun|confirm|test|compare|contrast|correlate|calculate|calibrate|compute|tabulate|gauge|investigate|estimate|simulate|annotate|isolate|instrument|aggregate|derive|reconcile|oversee|supervise)\b/iu;
+const advLeadExpr =
+  '(?:(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\\b)[a-z]{3,}ly\\s+)?';
+const unambiguousActionVerbRe = new RegExp(
+  String.raw`^\s*${advLeadExpr}(?:(?!(?:[a-z]*(?:size|prize|aize|seize))\b)[a-z]{3,}ize|analy[sz]e|cataly[sz]e|(?!(?:[a-z]*(?:wise|noise|poise|praise|chaise|malaise|valise|sunrise|demise|premise|promise|surprise|exercise|enterprise|franchise|merchandise|expertise|paradise|treatise|tortoise|porpoise|turquoise|precise|concise|cruise|guise|size|prize))\b)[a-z]{3,}ise|(?!(?:spotify|shopify|netlify|passify)\b)[a-z]{2,}ify|track|observe|verify|inspect|evaluate|assess|validate|ensure|keep|maintain|preserve|sustain|protect|collect|manage|operate|explain|describe|mention|diagnose|troubleshoot|explore|examine|predict|recheck|retest|rerun|confirm|compare|correlate|calculate|calibrate|compute|tabulate|investigate|simulate|annotate|isolate|derive|reconcile|oversee|supervise)\b`,
+  'iu',
+);
+const nounVerbActionRe = new RegExp(
+  String.raw`^\s*${advLeadExpr}(?:monitor|test|record|display|report|trace|log|profile|graph|map|chart|plot|study|probe|model|sample|measure|benchmark|audit|review|watch|check|balance|show|surface|render|document|forecast|replay|triage|debug|aggregate|estimate|guard|hold|highlight|contrast|gauge|instrument|capture|cache|query|index|scan|ping|poll|stream|filter|sort|rank|score|tag|label|flag|mark|note|print|dump|export|import|fetch|store|save|archive|mirror|sync|diff|lint|parse|alert|project|group|list|schedule|trigger|route|proxy|relay|publish|emit|ingest|count)\b`,
+  'iu',
+);
+const lowerLeadRe = /^\s*[a-z]/u;
 const cmpOpExpr =
-  '(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅±]|(?:up|down)\\s+to|(?:at|no)\\s+(?:most|least)|(?:no\\s+|not\\s+)?(?:more|less|fewer|greater|higher|lower)\\s+than|under|below|over|above|approx(?:imately)?|about|around|roughly|nearly|almost)';
+  '(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\\s+to|(?:at|no)\\s+(?:most|least)|at\\s+or\\s+(?:below|under|above|over)|(?:no\\s+|not\\s+)?(?:more|less|fewer|greater|higher|lower)\\s+than|(?:not\\s+)?exceeding|beyond|short\\s+of|under|below|over|above|within|approx(?:imately)?\\.?|about|around|roughly|nearly|almost|circa|plus(?:\\s+or\\s+|[-/])minus)';
 const signedNumExpr = '(?:[-+−]\\s*(?:[$€£¥]\\s*)?|[$€£¥]\\s*(?:[-+−]\\s*)?)?\\d';
 const metricLabelSepRe = /^(?:[:—–=([-]+|->|=>|::|:=)$/u;
 const metricLabelValRe = new RegExp(`^\\s*(?:${cmpOpExpr}\\s*)?${signedNumExpr}`, 'iu');
 const inlineMetricLabelRe = new RegExp(
-  String.raw`(?:[:—–=([]|(?<=\s)-)\s*(?:${cmpOpExpr}\s*)?${signedNumExpr}|(?<![<>+*/%^&|~!?@#\\=:-])(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅])\s*${signedNumExpr}`,
+  String.raw`(?:[:—–=([]|(?<=\s)-)\s*(?:${cmpOpExpr}\s*)?${signedNumExpr}|(?<![<>+*/%^&|~!?@#\\=:-])(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓])\s*${signedNumExpr}`,
   'iu',
 );
 const nonActionLeadRe =
@@ -104,11 +113,12 @@ function emitMixedCues(
 function recordNoCueSeg(
   seg: string,
   lastDir: Dir | undefined,
+  coordNeutral: boolean,
   tokenize: TokFn,
   out: Array<DirClause>,
   neutralKeys: Set<string> | undefined,
   isMetricLabel: boolean,
-): Dir | undefined {
+): { readonly lastDir: Dir | undefined; readonly inNeutral: boolean } {
   if (lastDir !== undefined && !dirCoordBreakRe.test(seg)) {
     const toks = tokenize(seg);
     const targets = new Set(toks);
@@ -121,23 +131,29 @@ function recordNoCueSeg(
         isNonAction: isMetricLabel || nonActionLeadRe.test(seg),
       });
     }
-    return lastDir;
+    return { lastDir, inNeutral: false };
   }
   if (seg.trim() === '') {
-    return lastDir;
+    return { lastDir, inNeutral: coordNeutral };
   }
-  if (neutralKeys && !isMetricLabel) {
+  if (!isMetricLabel) {
     const hasSubjPron = subjPronLeadRe.test(seg);
     const normSeg = hasSubjPron ? seg.replace(subjPronLeadRe, '') : seg;
-    if (!nonActionLeadRe.test(normSeg) && (hasSubjPron || actionVerbLeadRe.test(normSeg))) {
+    const isVerbLead =
+      !nonActionLeadRe.test(normSeg) &&
+      (hasSubjPron ||
+        unambiguousActionVerbRe.test(normSeg) ||
+        ((coordNeutral || lowerLeadRe.test(normSeg)) && nounVerbActionRe.test(normSeg)));
+    if (isVerbLead) {
       const toks = tokenize(normSeg);
       const targets = new Set(toks);
       if (toks[0] && targets.size > 0) {
-        neutralKeys.add(nKeyOf(toks[0], targets));
+        neutralKeys?.add(nKeyOf(toks[0], targets));
       }
+      return { lastDir: undefined, inNeutral: true };
     }
   }
-  return undefined;
+  return { lastDir: undefined, inNeutral: false };
 }
 
 function dirClausesOf(
@@ -149,12 +165,14 @@ function dirClausesOf(
   for (const text of texts) {
     const parts = splitChatDelimKeepingAdverbialYet(text, chatDirSplitGlobalRe);
     let lastDir: Dir | undefined;
+    let inNeutral = false;
     for (let p = 0; p < parts.length; p += 2) {
       const seg = parts[p] ?? '';
       const sep = p > 0 ? (parts[p - 1] ?? '').trim() : '';
       const coordCont = sep !== '' && dirCoordDelimRe.test(sep);
       if (sep !== '' && !coordCont) {
         lastDir = undefined;
+        inNeutral = false;
       }
       const cues = cuesInSegment(seg);
       if (cues.length === 0) {
@@ -162,7 +180,15 @@ function dirClausesOf(
         const isMetricLabel =
           inlineMetricLabelRe.test(seg) ||
           (metricLabelSepRe.test(nextSep) && metricLabelValRe.test(parts[p + 2] ?? ''));
-        lastDir = recordNoCueSeg(seg, lastDir, tokenize, out, neutralKeys, isMetricLabel);
+        ({ lastDir, inNeutral } = recordNoCueSeg(
+          seg,
+          lastDir,
+          inNeutral && coordCont,
+          tokenize,
+          out,
+          neutralKeys,
+          isMetricLabel,
+        ));
         continue;
       }
       const hasInc = cues.some((cue) => cue.dir === 'increase');
@@ -178,6 +204,7 @@ function dirClausesOf(
         });
       }
       lastDir = cues.at(-1)?.dir;
+      inNeutral = false;
     }
   }
   return out;

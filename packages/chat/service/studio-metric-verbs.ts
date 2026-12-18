@@ -21,7 +21,7 @@ const pastFiniteActionRe =
 
 const chatSepAtomOf = (extra = '') =>
   String.raw`[${extra},:/|•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012-\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|->?|=>`;
-const chatSepOpRun = String.raw`(?:<<|>>|\*\*|\/\/|&&|\|\||\?+|!+|[<>+*/%^&|~@#\\:-])?=+|<=>|<>|<-+>?|&&+|[#@^\\_]+|>+|<+|≫+|≪+|~+|\*+|\++|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+`;
+const chatSepOpRun = String.raw`(?:<+|>+|\*+|\/+|&+|\|+|\?+|!+|[+%^~@#\\:-]+)?=+|<=>|<>|<-+>?|&&+|[#@^\\_]+|>+|<+|≫+|≪+|~+|\*+|\++|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+`;
 const chatSepRun = String.raw`(?:(?:${chatSepAtomOf()})+|${chatSepOpRun})`;
 const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
 export const chatFrontedSepRe = new RegExp(String.raw`^[)\]]*${chatSepRun}[([]*$`, 'u');

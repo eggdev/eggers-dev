@@ -1,4 +1,12 @@
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
+import {
+  hasMandatoryListConflict,
+  pushArr,
+  reduceGidLists,
+  sharesAny,
+  sortedUnique,
+} from '@repo/jobs/contract/prep-grounding-reduce';
+import type { GidList, GroupSummary } from '@repo/jobs/contract/prep-grounding-reduce';
 import { qualKindOf, unitTagsOf } from '@repo/jobs/contract/prep-grounding-tails';
 import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-grounding-tails';
 
@@ -7,37 +15,14 @@ import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-ground
  * scale linearly without quadratic candidate-by-source or prefix rescans.
  */
 
-type MetricSig = {
-  readonly digits: string;
-  readonly rel: string;
-  readonly units: Set<string>;
-  readonly nouns: Set<string>;
-  readonly subjects: Set<string>;
-};
-
-type GroupSummary = {
-  readonly id: number;
-  readonly all: Set<string>;
-  readonly tails: Set<string>;
-  readonly periods: Set<string>;
-  readonly regions: Set<string>;
-  readonly metrics: Array<MetricSig>;
-};
-
 type UniqueSrc = {
   readonly sample: GroupedOccurrence;
   readonly groupIds: Array<number>;
   readonly groupIdSet: Set<number>;
 };
 
-const sharesAny = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
-  [...a].some((s) => b.has(s));
-
 const nounTagsOf = (occ: NumberOccurrence): Array<string> =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
-
-const sortedUnique = (xs: Iterable<string>): string => [...new Set(xs)].toSorted().join('\u0001');
-
 const occSig = (occ: GroupedOccurrence): string =>
   `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedUnique(occ.aliasPairs)}\0${sortedUnique(occ.nounPairs)}\0${sortedUnique(occ.subjectStems)}\0${sortedUnique(occ.tailStems)}`;
 
@@ -56,15 +41,18 @@ function recordStem(sum: GroupSummary, s: string, target: Set<string>): void {
 function summarizeGroups(occs: ReadonlyArray<GroupedOccurrence>): Map<number, GroupSummary> {
   const map = new Map<number, GroupSummary>();
   for (const occ of occs) {
-    const sum = map.get(occ.groupId) ?? {
-      id: occ.groupId,
-      all: new Set(),
-      tails: new Set(),
-      periods: new Set(),
-      regions: new Set(),
-      metrics: [],
-    };
-    map.set(occ.groupId, sum);
+    let sum = map.get(occ.groupId);
+    if (!sum) {
+      sum = {
+        id: occ.groupId,
+        all: new Set(),
+        tails: new Set(),
+        periods: new Set(),
+        regions: new Set(),
+        metrics: [],
+      };
+      map.set(occ.groupId, sum);
+    }
     if (occ.qualifier !== undefined) {
       recordStem(sum, occ.qualifier, new Set());
       continue;
@@ -102,34 +90,23 @@ const groupsConflict = (a: GroupSummary, b: GroupSummary): boolean =>
       ),
     ));
 
-function canAssign(
+const canAssign = (
   lists: ReadonlyArray<ReadonlyArray<number>>,
   idx: number,
   chosen: ReadonlyArray<number>,
   conflicts: (a: number, b: number) => boolean,
-): boolean {
-  if (idx >= lists.length) {
-    return true;
-  }
-  return (lists[idx] ?? []).some(
+): boolean =>
+  idx >= lists.length ||
+  (lists[idx] ?? []).some(
     (gid) =>
       !chosen.some((prev) => conflicts(prev, gid)) &&
       canAssign(lists, idx + 1, [...chosen, gid], conflicts),
   );
-}
 
 function indexUniqueSources(sourceOccs: ReadonlyArray<GroupedOccurrence>) {
   const bySig = new Map<string, UniqueSrc>();
   const emptyByDigits = new Map<string, Array<UniqueSrc>>();
   const byDigitStem = new Map<string, Array<UniqueSrc>>();
-  const pushTo = (map: Map<string, Array<UniqueSrc>>, key: string, val: UniqueSrc) => {
-    const arr = map.get(key);
-    if (arr) {
-      arr.push(val);
-    } else {
-      map.set(key, [val]);
-    }
-  };
   for (const src of sourceOccs) {
     const sig = occSig(src);
     const existing = bySig.get(sig);
@@ -147,17 +124,14 @@ function indexUniqueSources(sourceOccs: ReadonlyArray<GroupedOccurrence>) {
     };
     bySig.set(sig, entry);
     if (src.subjectStems.size === 0 && src.tailStems.size === 0) {
-      pushTo(emptyByDigits, src.digits, entry);
+      pushArr(emptyByDigits, src.digits, entry);
       continue;
     }
     const seen = new Set<string>();
-    for (const s of src.subjectStems) {
-      seen.add(s);
-      pushTo(byDigitStem, `${src.digits}\0${s}`, entry);
-    }
-    for (const s of src.tailStems) {
+    for (const s of [...src.subjectStems, ...src.tailStems]) {
       if (!seen.has(s)) {
-        pushTo(byDigitStem, `${src.digits}\0${s}`, entry);
+        seen.add(s);
+        pushArr(byDigitStem, `${src.digits}\0${s}`, entry);
       }
     }
   }
@@ -172,66 +146,52 @@ function bucketForCandidate(
 ): ReadonlyArray<UniqueSrc> {
   let sawKnown = false;
   let smallest: ReadonlyArray<UniqueSrc> | undefined;
-  const consider = (s: string) => {
+  for (const s of [...cand.subjectStems, ...cand.tailStems]) {
     if (!knownStems.has(s)) {
-      return;
+      continue;
     }
     sawKnown = true;
     const bucket = byDigitStem.get(`${cand.digits}\0${s}`);
     if (!bucket) {
-      smallest = [];
-    } else if (!smallest || bucket.length < smallest.length) {
+      return [];
+    }
+    if (!smallest || bucket.length < smallest.length) {
       smallest = bucket;
-    }
-  };
-  for (const s of cand.subjectStems) {
-    consider(s);
-    if (smallest?.length === 0) {
-      return [];
-    }
-  }
-  for (const s of cand.tailStems) {
-    consider(s);
-    if (smallest?.length === 0) {
-      return [];
     }
   }
   return sawKnown ? (smallest ?? []) : (emptyByDigits.get(cand.digits) ?? []);
 }
 
-function buildGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueSrc>>) {
-  return entries.map((srcs) => {
-    const ids: Array<number> = [];
+function buildGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueSrc>>): Array<GidList> {
+  const out: Array<GidList> = [];
+  for (const srcs of entries) {
     const set = new Set<number>();
     for (const u of srcs) {
       for (const gid of u.groupIds) {
-        if (!set.has(gid)) {
-          set.add(gid);
-          ids.push(gid);
-        }
+        set.add(gid);
       }
     }
-    return { ids, set };
-  });
+    out.push({ ids: [...set], set });
+  }
+  return out;
 }
 
-function hasCommonGid(
-  lists: ReadonlyArray<{ readonly ids: Array<number>; readonly set: Set<number> }>,
-) {
-  let minIdx = 0;
-  for (let i = 1; i < lists.length; i += 1) {
-    if ((lists[i]?.ids.length ?? 0) < (lists[minIdx]?.ids.length ?? 0)) {
-      minIdx = i;
+function hasCommonGid(lists: ReadonlyArray<GidList>): boolean {
+  let minList = lists[0];
+  for (const list of lists) {
+    if (minList && list.ids.length < minList.ids.length) {
+      minList = list;
     }
   }
-  return (lists[minIdx]?.ids ?? []).some((gid) => lists.every((l) => l.set.has(gid)));
+  return minList ? minList.ids.some((gid) => lists.every((l) => l.set.has(gid))) : false;
 }
 
-/** Whether candidate relation `c` is compatible with source relation `s`. */
 const boundRels = new Set(
   'under over at-most at-least not-equal approx plus-minus within'.split(' '),
 );
-export const relMatches = (c: string, s: string): boolean =>
+
+/** Whether candidate relation `c` is compatible with source relation `s`. */
+export const relMatches = (c: string, s: string) =>
   (c === '' && !boundRels.has(s)) ||
   c === s ||
   (c === 'at' && s === 'to') ||
@@ -243,9 +203,7 @@ export function nextIntraStems(
   cur: { i: number },
   idx: number,
 ): StemSet | undefined {
-  if (cur.i <= idx) {
-    cur.i = idx + 1;
-  }
+  cur.i = Math.max(cur.i, idx + 1);
   while (cur.i < occs.length && occs[cur.i]?.subjectStems.size === 0) {
     cur.i += 1;
   }
@@ -283,15 +241,9 @@ export function hasIncompatibleClaimGroup(
       seen = new Set();
       seenByClaim.set(cand.groupId, seen);
     }
-    if (seen.has(sig)) {
-      continue;
-    }
-    seen.add(sig);
-    const list = byClaim.get(cand.groupId);
-    if (list) {
-      list.push(matched);
-    } else {
-      byClaim.set(cand.groupId, [matched]);
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      pushArr(byClaim, cand.groupId, matched);
     }
   }
   let summaries: Map<number, GroupSummary> | undefined;
@@ -302,9 +254,7 @@ export function hasIncompatibleClaimGroup(
     if (cached !== undefined) {
       return cached;
     }
-    summaries ??= summarizeGroups(sourceOccs);
-    const sa = summaries.get(a);
-    const sb = summaries.get(b);
+    const [sa, sb] = [summaries?.get(a), summaries?.get(b)];
     const res = sa !== undefined && sb !== undefined && groupsConflict(sa, sb);
     conflictCache.set(key, res);
     return res;
@@ -317,10 +267,12 @@ export function hasIncompatibleClaimGroup(
     if (hasCommonGid(gidLists)) {
       continue;
     }
-    const raw = gidLists.map((l) => l.ids);
+    summaries ??= summarizeGroups(sourceOccs);
+    const reduced = reduceGidLists(gidLists, summaries);
+    const raw = reduced.map((l) => l.ids);
     const ok =
       raw.length <= 8
-        ? canAssign(raw, 0, [], conflicts)
+        ? !hasMandatoryListConflict(reduced, summaries) && canAssign(raw, 0, [], conflicts)
         : !raw.some((l1, i) =>
             raw.slice(i + 1).some((l2) => l1.every((g1) => l2.every((g2) => conflicts(g1, g2)))),
           );

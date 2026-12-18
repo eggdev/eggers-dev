@@ -19,6 +19,7 @@ import {
 } from '@repo/chat/service/studio-polarity-frame';
 import type { FrameClauseChecks } from '@repo/chat/service/studio-polarity-frame';
 import {
+  chatCmpNegGuard,
   collectMatchHeadStems,
   genericEntityHeadRe,
   isQualifiedGenericHead,
@@ -35,10 +36,16 @@ export const chatStopwords = wordSet(
 );
 
 const chatStemRules: ReadonlyArray<readonly [number, string, string]> =
-  '6:ing: 5:ed: 5:ies:y 5:es: 4:s:'.split(' ').map((entry) => {
-    const [min, suf, rep = ''] = entry.split(':');
-    return [Number(min), suf ?? '', rep] as const;
-  });
+  '6:ing: 5:ed: 5:ies:y 5:es: 4:s:'
+    .split(' ')
+    .map(
+      (entry) =>
+        [
+          Number(entry.split(':')[0]),
+          entry.split(':')[1] ?? '',
+          entry.split(':')[2] ?? '',
+        ] as const,
+    );
 
 export function stemChatWord(word: string): string {
   const lower = word.toLowerCase();
@@ -60,22 +67,19 @@ const chatCessativeVerbExpr =
   '(?:stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\\s+up)\\s+(?:targeting|seeking|considering|joining|applying\\s+to|picking|choosing|pursuing|wanting|preferring|liking|exploring|entertaining)';
 
 const negationCueRe = new RegExp(
-  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not(?!\s+(?:more|less|fewer|greater|higher|lower)\s+than\s+[-+−$€£¥]?\d)|never|neither|nor|without|zero|none|yet\s+to|${chatDirectRejectExpr}|${chatCessativeVerbExpr}|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|${chatPhrasalAnyExpr}|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b`,
+  String.raw`\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|not${chatCmpNegGuard}|never|neither|nor|without|zero|none|yet\s+to|${chatDirectRejectExpr}|${chatCessativeVerbExpr}|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|except(?:ing)?|done\s+with|finished\s+with|through\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|${chatPhrasalAnyExpr}|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|haven['’]t|hasn['’]t|hadn['’]t)\b|\b(?:no(?!\s+(?:more|less|fewer|greater|higher|lower|worse|better|later|earlier|longer|shorter|larger|smaller|faster|slower)\s+than\b)|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b`,
   'iu',
 );
-
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
 const negationCueGlobalRe = new RegExp(negationCueRe.source, 'giu');
-
-const trailingCopulaNegRe =
-  /\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not|never|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
-
+const trailingCopulaNegRe = new RegExp(
+  String.raw`\b(?:(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|does|do|did)\s+(?:(?!(?:and|or|but|that|which|who|when|where|because|since|if|unless|while)\b)[a-z0-9/'’-]+\s+){0,5}(?:not${chatCmpNegGuard}|never|rarely|hardly|no\s+longer(?!\s+than\b)|yet\s+to)|(?:isn|aren|wasn|weren)['’]t${chatCmpNegGuard}|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|doesn['’]t|don['’]t|didn['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b`,
+  'iu',
+);
 const subordinatorRe =
   /\b(?:that|which|who|whom|whose|where|when|because|since|so|if|unless|until|before|after)\b/iu;
-
 const positivePrefVerbRe =
   /\b(?:prefer(?:s|red|ring)?|want(?:s|ed|ing)?|like(?:s|d)?|love(?:s|d)?|enjoy(?:s|ed|ing)?|seek(?:s|ing)?|need(?:s|ed|ing)?|prioriti[sz](?:e|es|ed|ing)|focus(?:es|ed|ing)?|valu(?:e|es|ed|ing)|target(?:s|ed|ing)?)\b/iu;
-
 const trailingCopulaNegGlobalRe = new RegExp(trailingCopulaNegRe.source, 'giu');
 const positivePrefVerbGlobalRe = new RegExp(positivePrefVerbRe.source, 'giu');
 const andOrGlobalRe = /\b(?:and|or)\b/giu;
@@ -191,28 +195,25 @@ const intransitiveNotInterestedRe =
   /\b(?:(?:not|no\s+longer|never)\s+(?:[a-z'’-]+\s+)?(?:interested|keen)|uninterested|disinterested|(?:no|zero)\s+(?:[a-z'’-]+\s+)?interest)\b(?!\s+in\s+(?!(?:it|them|that|those|these)\b))/iu;
 
 const frameChecksOf = (seg: string): FrameClauseChecks => {
-  const trimmed = seg.trim();
+  const t = seg.trim();
   return {
-    hasPositivePref: positivePrefVerbRe.test(stripOwnerExperiencer(trimmed)),
-    hasFiniteVerb: finiteClauseVerbRe.test(trimmed),
-    hasNegation: negationCueRe.test(trimmed),
-    hasCancelledNeg: negatedNegVerbRe.test(trimmed) || cleftDoubleNegRe.test(trimmed),
+    hasPositivePref: positivePrefVerbRe.test(stripOwnerExperiencer(t)),
+    hasFiniteVerb: finiteClauseVerbRe.test(t),
+    hasNegation: negationCueRe.test(t),
+    hasCancelledNeg: negatedNegVerbRe.test(t) || cleftDoubleNegRe.test(t),
   };
 };
-
-const hasUnnegatedCue = (seg: string): boolean =>
+const hasUnnegatedCue = (seg: string) =>
   negationCueRe.test(maskCancelledNeg(seg)) &&
   !cleftDoubleNegRe.test(seg) &&
   !nonReversalNegRe.test(seg);
-
-const isAnaphoricReversal = (seg: string): boolean =>
+const isAnaphoricReversal = (seg: string) =>
   hasUnnegatedCue(seg) &&
   (anaphoricNegObjectRe.test(seg) ||
     intransitiveNotInterestedRe.test(seg) ||
     (!/\d/u.test(seg.replaceAll(/\b(?:19|20)\d{2}\b/gu, '')) &&
       reversalSignalRe.test(seg) &&
       clauseTopicStemsOf(seg).length === 0));
-
 const isNegToken = (tok: string): boolean => negationWordRe.test(tok);
 
 function recordClauseTokens(seg: string, positive: Set<string>, negated: Set<string>) {

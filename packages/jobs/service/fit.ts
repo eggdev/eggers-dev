@@ -7,15 +7,10 @@ import { isGroundedProblemStatement } from '@repo/jobs/contract/interview-prep-g
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
+import { numbersIn } from '@repo/jobs/contract/prep-grounding-lex';
 import type { FitStrength, FitTechnology, JobRow } from '@repo/jobs/repo/schema';
 import type { FitAnswer } from '@repo/jobs/service/fit-answer';
-import {
-  bankKnowledgeOf,
-  defusedTag,
-  fittedText,
-  listOf,
-  numbersIn,
-} from '@repo/jobs/service/fit-helpers';
+import { bankKnowledgeOf, defusedTag, fittedText, listOf } from '@repo/jobs/service/fit-helpers';
 import {
   namesUnconfirmed,
   skillEvidenceOf,

@@ -8,10 +8,11 @@ import {
   isGroundedPrepText,
   isGroundedRoleProblem,
 } from '@repo/jobs/contract/interview-prep-grounding';
+import { numbersIn } from '@repo/jobs/contract/prep-grounding-lex';
 import { isCleanFitText } from '@repo/jobs/contract/prompt-rules';
 import type { ContactRow, FitRow, JobRow } from '@repo/jobs/repo/schema';
 import type { BankRecords } from '@repo/jobs/service/fit';
-import { bankKnowledgeOf, defusedTag, fittedText, numbersIn } from '@repo/jobs/service/fit-helpers';
+import { bankKnowledgeOf, defusedTag, fittedText } from '@repo/jobs/service/fit-helpers';
 import type { Profile } from '@repo/profile/contract/profile';
 import { Schema } from 'effect';
 

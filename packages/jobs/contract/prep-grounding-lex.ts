@@ -8,15 +8,12 @@ import { checkedNames, findTechnologies } from '@repo/bank/contract/technologies
 const wordSet = (words: string) => new Set(words.split(' '));
 const kvMap = (raw: string): Readonly<Record<string, string>> =>
   Object.fromEntries(raw.split(' ').map((pair) => pair.replaceAll('_', ' ').split('=')));
-
 export const functionWords = wordSet(
   'about across actually after all also and are as basically because been before being between both but can could compared contrast did during each for frankly from had has have honestly how into its okay onto opposed our relative since some such sure than that the their them then there they through use used using versus very via was were well what when where whereas which while will with would yes you your',
 );
-
 const twoCharStopWords = wordSet(
   'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb ll mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up ve vs we wk yr',
 );
-
 export const inflationTerms: ReadonlyArray<RegExp> = [
   ...'founded ceo cto cfo coo executive division department patented architected managed hired mentored supervised directed spearheaded oversaw pioneered invented orchestrated'
     .split(' ')
@@ -38,10 +35,9 @@ export const namesUnconfirmed = (
   );
 
 const stemRules: ReadonlyArray<readonly [number, string, string]> =
-  '6:ing: 6:ers: 6:er: 5:ed: 5:ies:y 5:es: 4:s:'.split(' ').map((e) => {
-    const [m, s, r = ''] = e.split(':');
-    return [Number(m), s ?? '', r] as const;
-  });
+  '6:ing: 6:ers: 6:er: 5:ed: 5:ies:y 5:es: 4:s:'
+    .split(' ')
+    .map((e) => [Number(e.split(':')[0]), e.split(':')[1] ?? '', e.split(':')[2] ?? ''] as const);
 
 /** Normalizes an English word token into a coarse morphological stem. */
 export function stem(word: string): string {
@@ -69,10 +65,7 @@ const relPeriodUnitAliases = kvMap(
 const relPeriodStemRe =
   /^(?:this|last|next|earlier|recent|first|second|third|fourth|final)-(?:(?:fiscal|calendar)-)?(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])$/u;
 
-function extractRelativePeriods(text: string): {
-  readonly stripped: string;
-  readonly periodStems: ReadonlyArray<string>;
-} {
+function extractRelativePeriods(text: string) {
   const periodStems: Array<string> = [];
   const stripped = text.replace(relPeriodRe, (_, m: string, k: string | undefined, u: string) => {
     const mod = relPeriodModAliases[m.toLowerCase()] ?? m.toLowerCase();
@@ -101,7 +94,7 @@ export const isQualifierNumMatch = (match: RegExpExecArray, sign: string): boole
     /^(?:[1-4]Q|[12]H)$/u.test(match[0]));
 
 /** Normalized topic stems of `text`, preserving digits and short country/period qualifiers (`US`, `UK`). */
-export function topicStemsOf(text: string): ReadonlyArray<string> {
+export const topicStemsOf = (text: string): ReadonlyArray<string> => {
   const { stripped, periodStems } = extractRelativePeriods(text);
   const stems: Array<string> = [...periodStems];
   for (const [raw] of stripped.matchAll(/[\p{L}\p{N}]+/gu)) {
@@ -113,26 +106,33 @@ export function topicStemsOf(text: string): ReadonlyArray<string> {
     }
   }
   return [...new Set(stems)];
-}
-
+};
 /** Counts shared and total topic stems between `candidate` and `sources`. */
 export function sharedStemStats(candidate: string, sources: ReadonlyArray<string>) {
-  const candidateStems = topicStemsOf(candidate);
-  const sourceSet = new Set(sources.flatMap(topicStemsOf));
-  const shared = candidateStems.filter((token) => sourceSet.has(token)).length;
-  return { shared, total: candidateStems.length, sourceCount: sourceSet.size };
+  const cand = topicStemsOf(candidate);
+  const srcSet = new Set(sources.flatMap(topicStemsOf));
+  return {
+    shared: cand.filter((t) => srcSet.has(t)).length,
+    total: cand.length,
+    sourceCount: srcSet.size,
+  };
 }
 
 const metricRelRe =
-  /(?:\b(down\s+to|up\s+to|(?:no\s+|not\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)|(?<![!=<>])(!==|===|<=|>=|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|(?<![<-])(<)|(?<![>-])(>)|([≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]))\s*$/iu;
+  /(?:\b(down\s+to|up\s+to|(?:(?:no|not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+or\s+(?:below|under|above|over)|at\s+least|at\s+most|(?:(?:not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?exceeding|beyond|short\s+of|approx(?:imately)?|about|roughly|around|nearly|almost|circa|by|to|from|under|below|over|above|within|at)|(?<![!=<>])(!==|===|<=|>=|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|(?<![<-])(<)|(?<![>-])(>)|([≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]))\s*$/iu;
 const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
-  'down_to:to below:under less_than:under <:under above:over more_than:over >:over up_to:at-most at_most:at-most no_more_than:at-most not_more_than:at-most no_greater_than:at-most not_greater_than:at-most no_higher_than:at-most not_higher_than:at-most <=:at-most ≤:at-most ≦:at-most ≲:at-most at_least:at-least no_less_than:at-least not_less_than:at-least no_fewer_than:at-least not_fewer_than:at-least no_lower_than:at-least not_lower_than:at-least >=:at-least ≥:at-least ≧:at-least ≳:at-least !=:not-equal !==:not-equal <>:not-equal ≠:not-equal ≢:not-equal ==:equal ===:equal =:equal ≡:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx ±:plus-minus ∓:plus-minus'
+  'down_to:to below:under less_than:under lower_than:under fewer_than:under short_of:under <:under above:over more_than:over greater_than:over higher_than:over exceeding:over beyond:over >:over up_to:at-most at_most:at-most at_or_below:at-most at_or_under:at-most not_exceeding:at-most no_more_than:at-most not_more_than:at-most no_greater_than:at-most not_greater_than:at-most no_higher_than:at-most not_higher_than:at-most <=:at-most ≤:at-most ≦:at-most ≲:at-most at_least:at-least at_or_above:at-least at_or_over:at-least no_less_than:at-least not_less_than:at-least no_fewer_than:at-least not_fewer_than:at-least no_lower_than:at-least not_lower_than:at-least >=:at-least ≥:at-least ≧:at-least ≳:at-least !=:not-equal !==:not-equal <>:not-equal ≠:not-equal ≢:not-equal ==:equal ===:equal =:equal ≡:equal ~:approx ≈:approx ∼:approx ≃:approx ≅:approx approx:approx approximately:approx about:approx roughly:approx around:approx nearly:approx almost:approx circa:approx ±:plus-minus ∓:plus-minus'
     .split(' ')
     .map((pair) => pair.replaceAll('_', ' ').split(':')),
 );
-const canonicalRel = (raw: string): string =>
-  canonicalRels[raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim()] ??
-  raw.toLowerCase().replaceAll(/\s+/gu, ' ').trim();
+const canonicalRel = (raw: string): string => {
+  const norm = raw
+    .toLowerCase()
+    .replaceAll(/\s+/gu, ' ')
+    .replace(/^(?:isn|aren|wasn|weren)['’]t /u, 'not ')
+    .trim();
+  return canonicalRels[norm] ?? norm;
+};
 const unitAliases = kvMap(
   '%=% percent=% pct=% percentage=% ms=ms millisecond=ms milliseconds=ms s=sec sec=sec secs=sec second=sec seconds=sec min=min mins=min minute=min minutes=min h=hr hr=hr hrs=hr hour=hr hours=hr d=day day=day days=day wk=week wks=week week=week weeks=week mo=month mos=month month=month months=month yr=year yrs=year year=year years=year k=k thousand=k m=m mm=m million=m b=b bn=b billion=b x=x bp=bps bps=bps',
 );
@@ -145,26 +145,36 @@ const hardBoundaryWords = wordSet(
   'by with to via using through after before without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby also furthermore moreover additionally meanwhile simultaneously concurrently',
 );
 const clauseBoundaryWords = new Set([...scopePrepWords, ...hardBoundaryWords]);
+const isSignNum = '(?=\\s*(?:[-+−~≈$€£¥]\\s*(?:[$€£¥+−-]\\s*)?)?\\d)';
 const unarySignRe =
-  /(?<![\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
+  /(?<![\p{L}\p{N})%−-])(?:([-−+])\s*[$€£¥]?|[$€£¥]\s*([-−+])\s*|(negative|minus)\s+[$€£¥]?)$/iu;
 const rangeLeftRe =
   /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
-const isRangeSep = (raw: string, head: string, seg: string) =>
-  (raw === '-' || raw === '+') &&
-  /\s/u.test(seg.slice(seg.indexOf(raw) + 1)) &&
-  rangeLeftRe.test(head);
 const signOf = (text: string, at: number, floor = 0): readonly ['' | '-' | '+', string] => {
   const before = text.slice(floor, at);
   const hit = unarySignRe.exec(before);
   const raw = hit ? (hit[1] ?? hit[2] ?? hit[3] ?? '') : '';
   const head = hit ? before.slice(0, hit.index).trimEnd() : '';
-  if (!hit || isRangeSep(raw, head, hit[0])) {
-    return ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()];
-  }
-  return [raw === '+' ? '+' : '-', head];
+  const isRange =
+    (raw === '-' || raw === '+') &&
+    /\s/u.test((hit?.[0] ?? '').slice((hit?.[0] ?? '').indexOf(raw) + 1)) &&
+    rangeLeftRe.test(head);
+  return !hit || isRange
+    ? ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()]
+    : [raw === '+' ? '+' : '-', head];
 };
+const approxDotRe = new RegExp(String.raw`\bapprox\.${isSignNum}`, 'giu');
+const plusMinusWordRe = new RegExp(String.raw`\bplus(?:\s+or\s+|[-/])minus${isSignNum}`, 'giu');
+const atOrBoundRe = new RegExp(
+  String.raw`\bat\s+or\s+(?:(below|under)|(above|over))${isSignNum}`,
+  'giu',
+);
 export const stripListBullets = (text: string): string =>
-  text.replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '');
+  text
+    .replaceAll(/^[ \t]*[-+*][ \t]+/gmu, '')
+    .replaceAll(approxDotRe, 'approx')
+    .replaceAll(plusMinusWordRe, '±')
+    .replaceAll(atOrBoundRe, (_, lo) => (lo ? '≤' : '≥'));
 
 /** Every numeric token in `text`, stripped of thousands separators and preserving unary minus. */
 export const numbersIn = (text: string): ReadonlyArray<string> => {
@@ -191,21 +201,21 @@ const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
   ...wordSet(
-    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv bring brings bringing brought creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
+    'yes well sure okay ok around approx approximately roughly nearly almost circa down up more less least most under below over above abov within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv bring brings bringing brought creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
   ),
 ]);
 const nonAdverbLyStems = wordSet(
   'anomaly assembly daily family hourly monopoly monthly quarterly rally reply supply weekly yearly',
 );
-const isModifierAdverbStem = (tok: string) =>
-  tok.length >= 5 && tok.endsWith('ly') && !nonAdverbLyStems.has(tok);
 const rightTailVerbs = wordSet(
   'cutting reducing lowering dropping decreasing shrinking minimizing eliminating slashing halving increasing raising growing boosting expanding maximizing doubling tripling achieving saving improving optimizing delivering maintaining causing preventing avoiding removing fixing',
 );
-const isSubjectStem = (tok: string) =>
-  !/^\d/u.test(tok) && !unitSubjectExclusions.has(tok) && !isModifierAdverbStem(tok);
-export const clauseSubjectStemsOf = (clauseText: string): ReadonlySet<string> =>
-  new Set(topicStemsOf(clauseText).filter(isSubjectStem));
+const isSubjStem = (t: string) =>
+  !/^\d/u.test(t) &&
+  !unitSubjectExclusions.has(t) &&
+  !(t.length >= 5 && t.endsWith('ly') && !nonAdverbLyStems.has(t));
+export const clauseSubjectStemsOf = (text: string): ReadonlySet<string> =>
+  new Set(topicStemsOf(text).filter(isSubjStem));
 
 function collectTailUnits(
   tail: string,
@@ -248,29 +258,24 @@ function rightTailEnd(clauseText: string, afterNumIdx: number, nextMatchIdx: num
   return nextMatchIdx;
 }
 
-function extractScopeTailStems(
-  clauseText: string,
-  coreEnd: number,
-  nextMatchIdx: number,
-): ReadonlySet<string> {
+const emptyStems: ReadonlySet<string> = new Set();
+function extractScopeTailStems(clauseText: string, coreEnd: number, nextMatchIdx: number) {
   if (coreEnd >= nextMatchIdx) {
-    return new Set();
+    return emptyStems;
   }
   const rest = clauseText.slice(coreEnd, nextMatchIdx);
   const words = [...rest.matchAll(/[a-zA-Z]{2,}/gu)];
-  const first = words[0];
-  if (!first || !scopePrepWords.has(first[0].toLowerCase())) {
-    return new Set();
+  if (!words[0] || !scopePrepWords.has(words[0][0].toLowerCase())) {
+    return emptyStems;
   }
   const stop = words.find((w) => {
-    const lower = w[0].toLowerCase();
-    return hardBoundaryWords.has(lower) || rightTailVerbs.has(lower);
+    const low = w[0].toLowerCase();
+    return hardBoundaryWords.has(low) || rightTailVerbs.has(low);
   });
   return clauseSubjectStemsOf(stop ? rest.slice(0, stop.index) : rest);
 }
 
 const isDateJoiner = (between: string): boolean => /^\s*[-/]\s*$/u.test(between);
-
 type MatchMeta = {
   readonly match: RegExpExecArray;
   readonly sign: '' | '-' | '+';
@@ -278,60 +283,50 @@ type MatchMeta = {
   readonly qualifier: string | undefined;
 };
 
-function buildMatchStems(
-  clauseText: string,
-  meta: ReadonlyArray<MatchMeta>,
-  idx: number,
-): { readonly subjectStems: ReadonlySet<string>; readonly tailStems: ReadonlySet<string> } {
+function buildMatchStems(clauseText: string, meta: ReadonlyArray<MatchMeta>, idx: number) {
   const cur = meta[idx];
   if (!cur) {
-    return { subjectStems: new Set(), tailStems: new Set() };
+    return { subjectStems: emptyStems, tailStems: emptyStems };
   }
-  const prev = meta[idx - 1];
-  const next = meta[idx + 1];
-  const winStart = prev ? prev.match.index + prev.match[0].length : 0;
+  const [prev, next] = [meta[idx - 1], meta[idx + 1]];
   const after = cur.match.index + cur.match[0].length;
   const nextIdx = next ? next.match.index : clauseText.length;
   const winEnd = rightTailEnd(clauseText, after, nextIdx);
-  const stems = new Set(clauseSubjectStemsOf(clauseText.slice(winStart, winEnd)));
+  const stems = new Set(
+    clauseSubjectStemsOf(
+      clauseText.slice(prev ? prev.match.index + prev.match[0].length : 0, winEnd),
+    ),
+  );
   if (cur.qualifier !== undefined) {
     stems.delete(cur.qualifier);
-    return { subjectStems: stems, tailStems: new Set() };
+    return { subjectStems: stems, tailStems: emptyStems };
   }
   if (
-    prev?.qualifier !== undefined &&
+    prev?.qualifier &&
     !isDateJoiner(clauseText.slice(prev.match.index + prev.match[0].length, cur.match.index))
   ) {
     stems.add(prev.qualifier);
   }
-  if (next?.qualifier !== undefined && !isDateJoiner(clauseText.slice(after, next.match.index))) {
+  if (next?.qualifier && !isDateJoiner(clauseText.slice(after, next.match.index))) {
     stems.add(next.qualifier);
   }
-  const allowScopeTail = next === undefined || next.qualifier !== undefined;
   return {
     subjectStems: stems,
-    tailStems: allowScopeTail ? extractScopeTailStems(clauseText, winEnd, nextIdx) : new Set(),
+    tailStems:
+      !next || next.qualifier ? extractScopeTailStems(clauseText, winEnd, nextIdx) : emptyStems,
   };
 }
 
-const emptyStems: ReadonlySet<string> = new Set();
-const mergeTail = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> =>
+const mergeTail = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
   b.size === 0 ? a : new Set([...a, ...b]);
-
-const trailingAfterLastQual = (
-  clauseText: string,
-  lastMeta: MatchMeta | undefined,
-): ReadonlySet<string> => {
-  if (!lastMeta?.qualifier) {
-    return emptyStems;
-  }
-  const start = rightTailEnd(
-    clauseText,
-    lastMeta.match.index + lastMeta.match[0].length,
-    clauseText.length,
-  );
-  return extractScopeTailStems(clauseText, start, clauseText.length);
-};
+const trailingAfterLastQual = (clauseText: string, last: MatchMeta | undefined) =>
+  last?.qualifier
+    ? extractScopeTailStems(
+        clauseText,
+        rightTailEnd(clauseText, last.match.index + last.match[0].length, clauseText.length),
+        clauseText.length,
+      )
+    : emptyStems;
 
 export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<NumberOccurrence> {
   const matches = [
@@ -357,16 +352,22 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
     const nounPairs: Array<string> = [];
     if (attachedUnit) {
       aliasPairs.push(`${digits}|${attachedUnit}`);
-    } else if (attached !== '' && cur.qualifier === undefined) {
+    } else if (attached !== '' && !cur.qualifier) {
       aliasPairs.push(`${digits}|${stem(attached)}`);
     }
     if (
-      cur.qualifier === undefined &&
-      (attached === '' || (attachedUnit !== undefined && unitScaleAliases.has(attachedUnit)))
+      !cur.qualifier &&
+      (attached === '' || (attachedUnit && unitScaleAliases.has(attachedUnit)))
     ) {
-      const after = cur.match.index + cur.match[0].length;
-      const nextIdx = meta[idx + 1]?.match.index ?? clauseText.length;
-      collectTailUnits(clauseText.slice(after, nextIdx), digits, aliasPairs, nounPairs);
+      collectTailUnits(
+        clauseText.slice(
+          cur.match.index + cur.match[0].length,
+          meta[idx + 1]?.match.index ?? clauseText.length,
+        ),
+        digits,
+        aliasPairs,
+        nounPairs,
+      );
     }
     return {
       digits,
@@ -394,4 +395,4 @@ export function clauseNumberOccurrencesOf(clauseText: string): ReadonlyArray<Num
 }
 
 export const numberClauseSplitRe =
-  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}|={4,}|&&+|\*{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!:)\/{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:(?:\?+|!+|<<|>>|\*\*|\/\/|&&|\|\||[<>+*/%^&|~@#\\:-])?=|===|==|!==|<=>|<>))(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*[$€£¥+-]?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
+  /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?<!>)>{2,}(?![>=])|(?<!<)<{2,}(?![<=])|≫{2,}|≪{2,}|(?<!~)~{2,}(?![~=])|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]{2,}(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|={4,}|(?<!&)&{2,}(?![&=])|(?<!\*)\*{2,}(?!\*|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<![:/])\/{2,}(?!\/|\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<-{2,}>?|<-+>|<-+(?!\s*[$€£¥]?\d)|(?:(?<![<>+*/%^&|~!?@#\\=:-])(?:\?+|!+|<+|>+|\*+|\/+|&+|\|+|[+%^~@#\\:-]+)?=+|<=>|<>)(?!\s*(?:=|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|(?:(?<!\d)(?:[.,]|:(?!=))|(?<=\d)(?:[.,]|:(?!=))(?!\d)|[;–—()[\]\n]|\|(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;

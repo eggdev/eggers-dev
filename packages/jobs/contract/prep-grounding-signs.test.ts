@@ -7,7 +7,6 @@ import {
 } from '@repo/jobs/contract/interview-prep-grounding';
 import { numbersIn } from '@repo/jobs/contract/prep-grounding-lex';
 import { hasNumberUnitMismatch } from '@repo/jobs/contract/prep-grounding-units';
-import { numbersIn as fitNumbersIn } from '@repo/jobs/service/fit-helpers';
 
 const ts = '2026-12-18T16:00:00.000Z';
 const meta = { private: false, createdAt: ts, updatedAt: ts };
@@ -131,13 +130,11 @@ test('signed metrics reject sign flips across units, problem statements, and pre
     expect(checkPrep(cand, src)).toBe(true);
   }
 
-  for (const fn of [numbersIn, fitNumbersIn]) {
-    expect(fn('- 3+ years running queues\n+ 5% SLA')).toEqual(['3', '5']);
-    expect(fn('+ 5 years building APIs')).toEqual(['5']);
-    expect(fn('-12bps spread')).toEqual(['-12']);
-    expect(fn('10bps - 12bps')).toEqual(['10', '12']);
-    expect(fn('10µs - 12µs')).toEqual(['10', '12']);
-  }
+  expect(numbersIn('- 3+ years running queues\n+ 5% SLA')).toEqual(['3', '5']);
+  expect(numbersIn('+ 5 years building APIs')).toEqual(['5']);
+  expect(numbersIn('-12bps spread')).toEqual(['-12']);
+  expect(numbersIn('10bps - 12bps')).toEqual(['10', '12']);
+  expect(numbersIn('10µs - 12µs')).toEqual(['10', '12']);
   expect(hasNumberUnitMismatch('3+ years running queues', ['- 3+ years running queues'])).toBe(
     false,
   );
