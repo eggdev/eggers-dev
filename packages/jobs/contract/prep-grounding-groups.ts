@@ -158,16 +158,27 @@ const isSkippedEmptyDelim = (state: SentenceScopeState, part: ParsedClause, abso
   part.clause.trim() === '' &&
   (emptyDelimSepRe.test(part.sep) || coordScopeSepRe.test(part.sep));
 
+const nonAuxFiniteRe =
+  /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
+const endsWithAuxRe =
+  /\b(?:have|has|had|am|is|are|was|were|be|been|do|does|did|will|would|can|could|may|might|shall|should|must)$/iu;
+const intraAdvOnlyRe =
+  /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
+const hasCompletedFiniteVerb = (clause: string): boolean =>
+  finiteClauseVerbRe.test(clause) &&
+  (nonAuxFiniteRe.test(clause) || !endsWithAuxRe.test(clause.trim()));
+
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
   part: ParsedClause,
   isFronted: boolean,
+  nextSep: string,
 ): boolean =>
   !isFronted &&
-  state.frontedGroupId >= 0 &&
-  part.stems.size === 0 &&
+  (state.frontedGroupId >= 0 || state.scopePending) &&
+  (part.stems.size === 0 || (intraAdvOnlyRe.test(nextSep) && part.stems.size <= 3)) &&
   !metricActionVerbRe.test(part.clause) &&
-  !finiteClauseVerbRe.test(part.clause) &&
+  !hasCompletedFiniteVerb(part.clause) &&
   (frontedSepRe.test(part.sep) || (state.frontedSepSeen && frontedBridgeSepRe.test(part.sep)));
 
 /** Updates sentence scope state for clauses with no numeric occurrences. */
@@ -177,6 +188,7 @@ export function applyEmptyScopePart(
   idx: number,
   nextFronted: boolean,
   absorbed: boolean,
+  nextSep = '',
 ): void {
   if (isSkippedEmptyDelim(state, part, absorbed)) {
     if (state.frontedGroupId >= 0 && frontedSepRe.test(part.sep)) {
@@ -190,7 +202,7 @@ export function applyEmptyScopePart(
   }
   const isFronted = isFrontedScopeClause(part, idx, nextFronted, state.scopePending);
   const chainedFronted = isFronted && state.scopePending && frontedSepRe.test(part.sep);
-  const keepFronted = canKeepFrontedGroup(state, part, isFronted);
+  const keepFronted = canKeepFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
@@ -208,7 +220,7 @@ export function applyEmptyScopePart(
     state.activeScope = chainedFronted ? state.activeScope : new Set();
     addStems(state.activeScope, part.stems);
     state.scopePending = true;
-  } else if (part.stems.size > 0) {
+  } else if (part.stems.size > 0 && !keepFronted) {
     state.activeScope = new Set();
     state.scopePending = false;
   }

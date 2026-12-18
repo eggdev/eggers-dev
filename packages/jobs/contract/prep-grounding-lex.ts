@@ -14,7 +14,7 @@ export const functionWords = wordSet(
 );
 
 const twoCharStopWords = wordSet(
-  'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up vs we wk yr',
+  'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb ll mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up ve vs we wk yr',
 );
 
 export const inflationTerms: ReadonlyArray<RegExp> = [
@@ -188,7 +188,7 @@ const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
   ...wordSet(
-    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
+    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus this cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv bring brings bringing brought creat add remov fix mov went got gett mad mak took tak hit hitting hitt stop stopping stopp compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
   ),
 ]);
 const nonAdverbLyStems = wordSet(

@@ -165,13 +165,9 @@ function pushResolvedChatOcc(
   out.push({ ...occ, subjectStems: resolved, tailStems: new Set(nextTail), groupId });
 }
 
-function chatSentenceOccurrencesOf(
-  sentence: string,
-  prevSentenceSubjects: StemSet,
-  groupSeq: { next: number },
-) {
+function parseChatSentence(sentence: string): Array<ChatParsedPart> {
   const rawParts = sentence.split(clauseSplitRe);
-  const parsed: Array<ChatParsedPart> = rawParts
+  return rawParts
     .filter((_, idx) => idx % 2 === 0)
     .map((clause, p) => ({
       clause,
@@ -179,6 +175,44 @@ function chatSentenceOccurrencesOf(
       occs: clauseOccurrencesOf(clause),
       stems: subjectStemsOf(clause),
     }));
+}
+
+function finishChatPart(
+  state: ChatScopeState,
+  out: ReadonlyArray<MutableGroupedChatOccurrence>,
+  part: ChatParsedPart,
+  clauseStart: number,
+  qualOnly: boolean,
+  absorbed: boolean,
+  cont: boolean,
+): void {
+  state.prevHadOccs = absorbed || !qualOnly;
+  if (!absorbed && !qualOnly) {
+    if (cont && state.prevClauseStart >= 0) {
+      propagateChatContinuationTail(
+        out,
+        state.prevClauseStart,
+        clauseStart,
+        subjectStemsOf(prefixBeforeFirstNum(part.clause)),
+      );
+    } else {
+      state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
+    }
+  }
+  if (!qualOnly) {
+    state.carry = new Set();
+    state.carrySealed = false;
+    state.carryIsPrep = false;
+    state.yearCarry = new Set();
+  }
+}
+
+function chatSentenceOccurrencesOf(
+  sentence: string,
+  prevSentenceSubjects: StemSet,
+  groupSeq: { next: number },
+) {
+  const parsed = parseChatSentence(sentence);
   const state: ChatScopeState = {
     carry: new Set(),
     carrySealed: false,
@@ -202,7 +236,7 @@ function chatSentenceOccurrencesOf(
     const { qualOnly, absorbed } = applyChatTrailingTail(parsed, i, state, out);
     const nextFronted = frontedFollow[i] ?? false;
     if (part.occs.length === 0) {
-      applyChatEmptyScopePart(state, part, i, nextFronted, absorbed);
+      applyChatEmptyScopePart(state, part, i, nextFronted, absorbed, parsed[i + 1]?.sep ?? '');
       continue;
     }
     const frontedOcc = updateChatOccScope(state, part, i, nextFronted, absorbed, qualOnly);
@@ -241,25 +275,7 @@ function chatSentenceOccurrencesOf(
       });
       pushResolvedChatOcc(state, occ, resolved, qualOnly, absorbed, groupId, out);
     }
-    state.prevHadOccs = absorbed || !qualOnly;
-    if (!absorbed && !qualOnly) {
-      if (cont && state.prevClauseStart >= 0) {
-        propagateChatContinuationTail(
-          out,
-          state.prevClauseStart,
-          clauseStart,
-          subjectStemsOf(prefixBeforeFirstNum(part.clause)),
-        );
-      } else {
-        state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
-      }
-    }
-    if (!qualOnly) {
-      state.carry = new Set();
-      state.carrySealed = false;
-      state.carryIsPrep = false;
-      state.yearCarry = new Set();
-    }
+    finishChatPart(state, out, part, clauseStart, qualOnly, absorbed, cont);
   }
   const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };

@@ -11,7 +11,7 @@ const stopWords = wordSet(
   'about across after all also and are as at be been before being between both but can could did during each for from had has have he her his how in into is it its more my of on or our per prefer she since some such than that the their them then there they this those to use used using very via want was we were what when where which while who whom whose why will with would you your',
 );
 const twoCharStopWords = wordSet(
-  'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up vs we wk yr',
+  'am an as at be by bp do eg et ex gb go he hi hr hz ie if in is it kb ll mb me mo mr ms my no ns of oh ok on or pb pm re so tb to up ve vs we wk yr',
 );
 const metricRelRe =
   /\b(down\s+to|up\s+to|more\s+than|less\s+than|at\s+least|at\s+most|by|to|from|under|below|over|above|within|at)\s*$/iu;
@@ -40,7 +40,7 @@ const rightTailVerbs = wordSet(
 const subjectExclusions = new Set([
   ...Object.keys(unitAliases),
   ...wordSet(
-    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting reduce reduced reduces reducing lower lowered lowers lowering drop dropped drops dropping decrease decreased decreases decreasing fell fall increase increased increases increasing raise raised raises raising grow grew grown growth boost boosted expand maximize rise rose spike double triple high slow long large build built ship shipped achieve achieved keep kept save saved improve improved optimize scale scaled handle handled process processed run ran serve served reach reached deliver delivered maintain maintained manage managed led drove drive create created add added remove removed fix fixed move moved went got get make made take took hit stop stopped compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
+    'yes well sure okay ok around approx approximately roughly nearly almost down up more less least most under below over above within now just only even still already later further today yesterday earlier soon always often seldom never ever here there once twice first second third last next then ago negative minus cut cuts cutting reduce reduced reduces reducing lower lowered lowers lowering drop dropped drops dropping decrease decreased decreases decreasing fell fall increase increased increases increasing raise raised raises raising grow grew grown growth boost boosted expand maximize rise rose spike double triple high slow long large build built ship shipped achieve achieved keep kept save saved improve improved optimize scale scaled handle handled process processed run ran serve served reach reached deliver delivered maintain maintained manage managed led drove drive bring brings bringing brought create created add added remove removed fix fixed move moved went got get make made take took hit stop stopped compare compared compares comparing compar contrast contrasted contrasting oppos oppose opposed relative versus',
   ),
 ]);
 const nonAdverbLy = wordSet(

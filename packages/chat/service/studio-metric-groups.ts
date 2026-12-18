@@ -160,16 +160,27 @@ const isSkippedEmptyChatDelim = (state: ChatScopeState, part: ChatParsedPart, ab
   part.clause.trim() === '' &&
   (chatEmptyDelimSepRe.test(part.sep) || chatCoordScopeSepRe.test(part.sep));
 
+const chatNonAuxFiniteRe =
+  /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
+const chatEndsWithAuxRe =
+  /\b(?:have|has|had|am|is|are|was|were|be|been|do|does|did|will|would|can|could|may|might|shall|should|must)$/iu;
+const chatIntraAdvOnlyRe =
+  /^(?:also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
+const hasCompletedChatFiniteVerb = (clause: string): boolean =>
+  chatFiniteVerbRe.test(clause) &&
+  (chatNonAuxFiniteRe.test(clause) || !chatEndsWithAuxRe.test(clause.trim()));
+
 const canKeepChatFrontedGroup = (
   state: ChatScopeState,
   part: ChatParsedPart,
   isFronted: boolean,
+  nextSep: string,
 ): boolean =>
   !isFronted &&
-  state.frontedGroupId >= 0 &&
-  part.stems.size === 0 &&
+  (state.frontedGroupId >= 0 || state.scopePending) &&
+  (part.stems.size === 0 || (chatIntraAdvOnlyRe.test(nextSep) && part.stems.size <= 3)) &&
   !chatActionVerbRe.test(part.clause) &&
-  !chatFiniteVerbRe.test(part.clause) &&
+  !hasCompletedChatFiniteVerb(part.clause) &&
   (chatFrontedSepRe.test(part.sep) ||
     (state.frontedSepSeen && chatFrontedBridgeSepRe.test(part.sep)));
 
@@ -180,6 +191,7 @@ export function applyChatEmptyScopePart(
   idx: number,
   nextFronted: boolean,
   absorbed: boolean,
+  nextSep = '',
 ): void {
   if (isSkippedEmptyChatDelim(state, part, absorbed)) {
     if (state.frontedGroupId >= 0 && chatFrontedSepRe.test(part.sep)) {
@@ -193,7 +205,7 @@ export function applyChatEmptyScopePart(
   }
   const isFronted = isChatFrontedScopeClause(part, idx, nextFronted, state.scopePending);
   const chainedFronted = isFronted && state.scopePending && chatFrontedSepRe.test(part.sep);
-  const keepFronted = canKeepChatFrontedGroup(state, part, isFronted);
+  const keepFronted = canKeepChatFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
@@ -213,7 +225,7 @@ export function applyChatEmptyScopePart(
     state.activeScope = chainedFronted ? state.activeScope : new Set();
     addChatStems(state.activeScope, part.stems);
     state.scopePending = true;
-  } else if (part.stems.size > 0) {
+  } else if (part.stems.size > 0 && !keepFronted) {
     state.activeScope = new Set();
     state.scopePending = false;
   }

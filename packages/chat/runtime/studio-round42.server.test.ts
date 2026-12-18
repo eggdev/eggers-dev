@@ -90,8 +90,14 @@ const unitPrompt = studioPromptOf({
 
 const mixedEmployerMsg =
   'I cut tail p99 latency to 28 ms at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions at Beta Cloud.';
+const auxHaveMixedMsg =
+  'I have also cut tail p99 latency to 28 ms at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions at Beta Cloud.';
+const dropBringMixedMsg =
+  'At Acme Cloud, I cut tail p99 latency to 28 ms. At Beta Cloud, I had a latency drop bringing latency down from 150 ms to 46 ms across 6 regions.';
 const singleEmployerMsg =
   'At Acme Cloud, I also cut tail p99 latency from 150 ms to 28 ms across 6 regions. At Beta Cloud, I reduced latency to 46 ms across 4 regions.';
+const dropBringSingleMsg =
+  'At Acme Cloud, I cut tail p99 latency from 150 ms to 28 ms across 6 regions, a latency drop bringing latency down. At Beta Cloud, I reduced latency to 46 ms across 4 regions.';
 
 test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversals, and scales linearly on repeated clefts', async () => {
   const badMixed = [
@@ -104,6 +110,14 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
   ];
   for (const claim of badMixed) {
     expect(hasChatMetricMismatch(claim, [mixedEmployerMsg])).toBe(true);
+  }
+  for (const claim of [
+    'Cut tail p99 latency to 28 ms, a latency drop from 150 ms.',
+    'Cut tail p99 latency to 28 ms, bringing latency down from 150 ms.',
+  ]) {
+    expect(hasChatMetricMismatch(claim, [singleEmployerMsg])).toBe(false);
+    expect(hasChatMetricMismatch(claim, [dropBringSingleMsg])).toBe(false);
+    expect(hasChatMetricMismatch(claim, [dropBringMixedMsg])).toBe(true);
   }
   const goodSingle = [
     'Across 6 regions — I also cut tail p99 latency to 28 ms.',
@@ -148,6 +162,26 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
 
   const rejectAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
     ...badMixed.map((c) => [mixedEmployerMsg, c, allFields(c)] as const),
+    [
+      auxHaveMixedMsg,
+      'Across 6 regions — I have also cut tail p99 latency to 28 ms.',
+      allFields('Across 6 regions — I have also cut tail p99 latency to 28 ms.'),
+    ],
+    [
+      auxHaveMixedMsg,
+      "Across 6 regions — I've also cut tail p99 latency to 28 ms.",
+      allFields("Across 6 regions — I've also cut tail p99 latency to 28 ms."),
+    ],
+    [
+      dropBringMixedMsg,
+      'Cut tail p99 latency to 28 ms, a latency drop from 150 ms.',
+      allFields('Cut tail p99 latency to 28 ms, a latency drop from 150 ms.'),
+    ],
+    [
+      dropBringMixedMsg,
+      'Cut tail p99 latency to 28 ms, bringing latency down from 150 ms.',
+      allFields('Cut tail p99 latency to 28 ms, bringing latency down from 150 ms.'),
+    ],
     ...badReversals.map(
       (turn) =>
         [
@@ -164,6 +198,16 @@ test('Round-42 chat grounding blocks mixed metrics, enforces coordinated reversa
 
   const allowAll: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
     ...goodSingle.map((c) => [singleEmployerMsg, c, allFields(c)] as const),
+    [
+      dropBringSingleMsg,
+      'Cut tail p99 latency to 28 ms, a latency drop from 150 ms.',
+      allFields('Cut tail p99 latency to 28 ms, a latency drop from 150 ms.'),
+    ],
+    [
+      dropBringSingleMsg,
+      'Cut tail p99 latency to 28 ms, bringing latency down from 150 ms.',
+      allFields('Cut tail p99 latency to 28 ms, bringing latency down from 150 ms.'),
+    ],
     [
       goodReversalCtrl,
       'I prefer public companies.',

@@ -248,7 +248,7 @@ function sentenceNumberOccurrencesOf(
     const { qualOnly, absorbed } = applyTrailingTail(parsed, i, state, out);
     const nextFronted = frontedFollow[i] ?? false;
     if (part.occs.length === 0) {
-      applyEmptyScopePart(state, part, i, nextFronted, absorbed);
+      applyEmptyScopePart(state, part, i, nextFronted, absorbed, parsed[i + 1]?.sep ?? '');
       continue;
     }
     const frontedOcc = updateOccScope(state, part, i, nextFronted, absorbed, qualOnly);
