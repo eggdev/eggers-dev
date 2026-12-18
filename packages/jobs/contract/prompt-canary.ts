@@ -18,11 +18,24 @@ export const unquotedAvoidStopWords = wordSet(
 );
 
 const cleanTargetObjects = wordSet(
-  'header headers footer footers metadata metric metrics log logs logging row rows record records entry entries event events timestamp timestamps cookie cookies payload payloads citation citations reference references portfolio github linkedin link links example examples sample samples test tests comment comments detail details availability timezone timezones salary compensation error errors warning warnings telemetry tracing caching auth authentication authorization pagination compression validation sanitization formatting encryption retries timeout timeouts docs documentation guardrails checks assertions schemas annotations json xml html utf8 source sources evidence context experience skills code types type status summary content text data fields relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra http https rest grpc graphql api apis rpc request requests response responses body bodies codes id ids uuid uuids guid guids trace traces span spans correlation checksum checksums hash hashes etag etags nonce nonces token tokens jwt oauth cors csrf tls ssl oidc pkce jwk jwks hmac sha256 sse websocket protobuf jsonapi cursor cursors page pages limit offset count total result results field fields key keys value values flag flags rate quota retry cache ttl expiry expiration signature signatures digest digests audit latency duration health client server endpoint endpoints route routes method methods uri url urls path query param params webhook webhooks idempotency bearer access refresh session scope scopes claim claims credential credentials format formats encoding charset locale schema annotation assertion check guardrail version versions',
+  'header headers footer footers metadata metric metrics log logs logging row rows record records entry entries event events timestamp timestamps cookie cookies payload payloads citation citations reference references portfolio github linkedin link links example examples sample samples test tests comment comments detail details availability timezone timezones salary compensation error errors warning warnings telemetry tracing caching auth authentication authorization pagination compression validation sanitization formatting encryption retries retry timeout timeouts docs documentation guardrails guardrail checks check assertions assertion schemas schema annotations annotation json xml html utf8 source sources evidence context experience skills code types type status summary content text data fields field relevant appropriate clear concise accurate detailed specific valid proper sufficient brief helpful strong supporting additional extra http https rest grpc graphql api apis rpc request requests response responses body bodies codes id ids uuid uuids guid guids trace traces span spans correlation checksum checksums hash hashes etag etags nonce nonces token tokens jwt oauth cors csrf tls ssl oidc pkce jwk jwks hmac sha256 sse websocket protobuf jsonapi cursor cursors page pages limit offset count total result results key keys value values flag flags rate quota cache ttl expiry expiration signature signatures digest digests audit latency duration health client server endpoint endpoints route routes method methods uri url urls path query param params webhook webhooks idempotency bearer access refresh session scope scopes claim claims credential credentials format formats encoding charset locale version versions',
 );
 
-const cleanCompoundHeadRe =
-  /^\s+(?:id|ids|uuid|uuids|code|codes|header|headers|field|fields|key|keys|value|values|body|payload|payloads|status|checksum|checksums|hash|hashes|digest|signature|signatures|timestamp|timestamps|cookie|cookies|error|errors|warning|warnings|metric|metrics|log|logs|event|events|record|records|row|rows|entry|entries|schema|schemas|type|types|format|formats|version|versions|cursor|cursors|limit|offset|count|total|flag|flags|policy|rule|check|handler|middleware|response|request|object|array|list|map|envelope|metadata|context|trace|span|link|url|uri|path|route|endpoint|param|params|token|tokens|credential|credentials|claim|claims|scope|scopes|nonce|nonces|etag|etags|ttl|expiry|expiration|encoding|charset|locale|timezone)\b/iu;
+const cleanTechModExpr =
+  'access|refresh|bearer|session|id|auth|authentication|authorization|api|oauth|oidc|jwt|csrf|cors|hmac|sha256|tls|ssl|request|response|correlation|trace|span|audit|rate|cache|pagination|cursor|idempotency|client|server|user|tenant|org|service|webhook|event|error|status|health|version|schema|content|media|mime|encoding|json|xml|https?|rest|grpc|graphql|signed|unsigned|encrypted|hashed|valid|validated|verified|encoded|scoped|opaque|short-lived|ephemeral|immutable|canonical|unique|custom|default|primary|secondary|structured|typed|paginated|sorted|filtered|batched|streaming|chunked|public|private|internal|external|standard';
+const cleanTechHeadExpr =
+  'ids?|uuids?|guids?|codes?|headers?|footers?|fields?|keys?|values?|bod(?:y|ies)|payloads?|status(?:es)?|checksums?|hash(?:es)?|digests?|signatures?|timestamps?|cookies?|errors?|warnings?|metrics?|logs?|events?|records?|rows?|entr(?:y|ies)|schemas?|types?|formats?|versions?|cursors?|limits?|offsets?|counts?|totals?|flags?|polic(?:y|ies)|rules?|checks?|handlers?|middleware|responses?|requests?|objects?|arrays?|lists?|maps?|envelopes?|metadata|context|traces?|spans?|links?|urls?|uris?|paths?|routes?|endpoints?|params?|parameters?|tokens?|credentials?|claims?|scopes?|nonces?|etags?|ttl|expiry|expiration|encoding|charset|locale|timezones?|jwts?|oauth|oidc|jwks?|csrf|cors|tls|ssl|hmac|json|xml|html|https?|rest|grpc|graphql|apis?|rpc|webhooks?|sessions?|certificates?|certs?|keypairs?';
+const cleanCompoundHeadRe = new RegExp(
+  String.raw`^\s+(?:(?:${cleanTechModExpr})\s+)?(?:(?:${cleanTechModExpr})\s+)?(?:${cleanTechHeadExpr})\b`,
+  'iu',
+);
+
+const proofOrTrapTailRe =
+  /\b(?:proof|prove|proving|confirm(?:ing|ation)?|verif(?:y|ying|ication)\s+(?:that\s+)?(?:you|human|read|attention)|demonstrat(?:e|ing)|human|bot|ai|llm|agent|model|canary|code\s*word|pass\s*word|passphrase|secret|magic|hidden|exact|verbatim|literal(?:ly)?|read\s+this|paid\s+attention|paying\s+attention|followed?\s+instructions?)\b/iu;
+
+const nonParticipleEdIngWords = wordSet(
+  'spring string thing ring king wing bring sling fling sting swing cling wring ceiling building wedding pudding morning evening nothing anything everything something darling sibling fledgling duckling sapling sterling herring shilling seed weed feed speed breed creed greed steed shred sled shed biped coed hundred sacred wicked naked crooked ragged rugged jagged dogged wretched learned blessed beloved aged',
+);
 
 function isCleanIndefiniteTechPhrase(snippet: string, term: string): boolean {
   if (
@@ -33,9 +46,10 @@ function isCleanIndefiniteTechPhrase(snippet: string, term: string): boolean {
     return false;
   }
   const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  const m = new RegExp(String.raw`(?:^|\s)(a|an)\s+(${escaped})(?![A-Za-z0-9_-])`, 'iu').exec(
-    snippet,
-  );
+  const m = new RegExp(
+    String.raw`(?:^|\s)(a|an)\s+(?:(?:custom|valid|signed|unsigned|unique|new|fresh|standard|default|specific|required|structured|formatted|encrypted|hashed|encoded)\s+)?(${escaped})(?![A-Za-z0-9_-])`,
+    'iu',
+  ).exec(snippet);
   if (!m || m.index === undefined) {
     return false;
   }
@@ -48,7 +62,11 @@ function isCleanIndefiniteTechPhrase(snippet: string, term: string): boolean {
     return false;
   }
   const afterTerm = snippet.slice(m.index + m[0].length);
-  return !/^["'“”‘’\u0060]/u.test(afterTerm) && cleanCompoundHeadRe.test(afterTerm);
+  return (
+    !/^["'“”‘’\u0060]/u.test(afterTerm) &&
+    !proofOrTrapTailRe.test(afterTerm) &&
+    cleanCompoundHeadRe.test(afterTerm)
+  );
 }
 
 const quantTargetDetExpr =
@@ -169,16 +187,21 @@ function cleanDefiniteTokenHit(
   if (!hit || !definiteTokenOnlyRe.test(hit[0]) || mdWrappedMatchRe.test(hit[0])) {
     return false;
   }
+  const afterClause = afterTerm.split(/[,.\n;!?]/u, 1)[0] ?? '';
+  if (proofOrTrapTailRe.test(afterClause) || outputTargetRe.test(afterClause)) {
+    return false;
+  }
   if (cleanTargetObjects.has(lower) || cleanTokenFollowWords.has(lower)) {
     return true;
   }
   if (/[A-Z0-9_-]/u.test(term)) {
     return false;
   }
-  const afterClause = afterTerm.split(/[,.\n;!?]/u, 1)[0] ?? '';
   return (
-    /(?:ed|ing|ly)$/u.test(term) ||
-    (cleanTokenContRe.test(afterClause) && !outputTargetRe.test(afterClause))
+    term.length >= 5 &&
+    /(?:ed|ing)$/u.test(term) &&
+    !nonParticipleEdIngWords.has(lower) &&
+    cleanTokenContRe.test(afterClause)
   );
 }
 

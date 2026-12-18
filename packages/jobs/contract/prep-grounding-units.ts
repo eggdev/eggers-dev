@@ -1,3 +1,4 @@
+import { hasIncompatibleClaimGroup } from '@repo/jobs/contract/prep-grounding-groups';
 import {
   clauseNumberOccurrencesOf,
   clauseSubjectStemsOf,
@@ -10,6 +11,7 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   applyEmptyScopePart,
   applyTrailingTail,
+  assignGroupId,
   isMetricContinuation,
   metricActionVerbRe,
   propagateContinuationTail,
@@ -17,6 +19,7 @@ import {
   unionStems,
 } from '@repo/jobs/contract/prep-grounding-tails';
 import type {
+  GroupedOccurrence,
   ParsedClause,
   SentenceScopeState,
   StemSet,
@@ -174,7 +177,8 @@ function pushResolvedOcc(
   resolved: StemSet,
   qualOnly: boolean,
   absorbed: boolean,
-  out: Array<NumberOccurrence>,
+  groupId: number,
+  out: Array<GroupedOccurrence>,
 ): void {
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
@@ -190,11 +194,14 @@ function pushResolvedOcc(
     state.activeScope.size > 0 && occ.qualifier === undefined
       ? unionStems(occ.tailStems, state.activeScope)
       : occ.tailStems;
-  const unchanged = resolved === occ.subjectStems && nextTail === occ.tailStems;
-  out.push(unchanged ? occ : { ...occ, subjectStems: resolved, tailStems: nextTail });
+  out.push({ ...occ, subjectStems: resolved, tailStems: nextTail, groupId });
 }
 
-function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
+function sentenceNumberOccurrencesOf(
+  sentence: string,
+  prevSentenceSubjects: StemSet,
+  groupSeq: { next: number },
+) {
   const rawParts = sentence.split(numberClauseSplitRe);
   const parsed: Array<ParsedClause> = rawParts
     .filter((_, idx) => idx % 2 === 0)
@@ -213,8 +220,9 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
     sentenceSubjects: new Set(),
     prevHadOccs: false,
     prevClauseStart: -1,
+    curGroupId: -1,
   };
-  const out: Array<NumberOccurrence> = [];
+  const out: Array<GroupedOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
     const { qualOnly, absorbed } = applyTrailingTail(
       parsed,
@@ -239,6 +247,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
       !absorbed &&
       !qualOnly &&
       isMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
+    const groupId = assignGroupId(state, absorbed, qualOnly, cont, groupSeq);
     const clauseStart = out.length;
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveOccStems({
@@ -253,7 +262,7 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
         sentenceSubjects: state.sentenceSubjects,
         prevSentenceSubjects,
       });
-      pushResolvedOcc(state, occ, resolved, qualOnly, absorbed, out);
+      pushResolvedOcc(state, occ, resolved, qualOnly, absorbed, groupId, out);
     }
     state.prevHadOccs = absorbed || !qualOnly;
     if (!absorbed && !qualOnly) {
@@ -278,12 +287,15 @@ function sentenceNumberOccurrencesOf(sentence: string, prevSentenceSubjects: Ste
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
 
-function numberOccurrencesOf(text: string): ReadonlyArray<NumberOccurrence> {
+function numberOccurrencesOf(
+  text: string,
+  groupSeq: { next: number },
+): ReadonlyArray<GroupedOccurrence> {
   let prev: StemSet = new Set();
   return stripListBullets(text)
     .split(sentenceSplitRe)
     .flatMap((sentence) => {
-      const result = sentenceNumberOccurrencesOf(sentence, prev);
+      const result = sentenceNumberOccurrencesOf(sentence, prev, groupSeq);
       prev = result.nextPrev;
       return result.occs;
     });
@@ -360,12 +372,15 @@ export function hasNumberUnitMismatch(
   sources: ReadonlyArray<string>,
   strictSubjects = false,
 ): boolean {
-  const sourceOccs = sources.flatMap(numberOccurrencesOf);
+  const srcSeq = { next: 0 };
+  const sourceOccs = sources.flatMap((src) => numberOccurrencesOf(src, srcSeq));
   const allSrc = new Set([
     ...sources.flatMap((src) => [...clauseSubjectStemsOf(src)]),
     ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
-  return numberOccurrencesOf(text).some(
-    (cand) => !sourceOccs.some((src) => matchesSourceOccurrence(cand, src, allSrc, strictSubjects)),
+  return hasIncompatibleClaimGroup(
+    numberOccurrencesOf(text, { next: 0 }),
+    sourceOccs,
+    (cand, src) => matchesSourceOccurrence(cand, src, allSrc, strictSubjects),
   );
 }

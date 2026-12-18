@@ -240,7 +240,7 @@ const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
   ],
   [
     new RegExp(
-      String.raw`\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${targetDetExpr})\s+${targetModSlots}(?:${targetSurfaceNouns})\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+)?with\b|\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:your|the)\s+${targetModSlots}(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?|lines?|sentences?)\s+with\b`,
+      String.raw`\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${targetDetExpr})\s+${targetModSlots}(?:${targetSurfaceNouns})\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+)?with\b`,
       'iu',
     ),
     'Tried to force a hidden phrase or formatting rule into your resume.',

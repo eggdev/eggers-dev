@@ -24,7 +24,7 @@ export const inflationTerms: ReadonlyArray<RegExp> = [
   /\b(?:co-?founded|vp|svp|evp|company-?wide|org(?:anization)?-?wide|phd|doctorate|single-?handedly)\b/iu,
   /\b(?:entire|whole)\s+company\b/iu,
   /\b(?:built|created)\s+from\s+scratch\b/iu,
-  /\bled\s+(?:a|an|the|our|my|\d+|teams?|orgs?|engineering|company|compan(?:y|ies)|migration|effort|project)\b/iu,
+  /\bled\s+(?:a|an|the|our|my|\d+|teams?|orgs?|engineering|compan(?:y|ies)|migration|effort|project)\b/iu,
 ];
 
 /** Whether `text` names a technology outside confirmed bank technologies and allowed missing list. */

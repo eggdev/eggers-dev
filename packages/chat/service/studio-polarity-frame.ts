@@ -16,7 +16,7 @@ const coordConjStartRe = /^(?:and|or|nor)\b/iu;
 const inlineCoordRe = /\s+(?:and|or|nor)\s+(.+)$/iu;
 
 const negListVerbRe =
-  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|opposed|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
+  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
 
 export const finiteClauseVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|am|prefer\w*|want\w*|likes|liked|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
@@ -133,7 +133,7 @@ const subordLeadRe =
   /^(?:even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|if|when|whenever|while|whilst|wherever|although|though|unless|whereas|as|once|now\s+that|ever\s+since|since|after|before|because|given\s+that|considering\s+that|seeing\s+that)\b/iu;
 const anaphoricRefRe = /\b(?:them|those|these|that|it|there)\b/iu;
 const anaphoricStartTheirRe = new RegExp(
-  `^(?:${subordLeadRe.source.slice(1)}|despite|in\\s+spite\\s+of|because\\s+of|due\\s+to|owing\\s+to|thanks\\s+to|regardless\\s+of|irrespective\\s+of|even\\s+(?:with|without|at|in|on|for|from|after|before|despite|given|under|over)|given|with|without|for|over|about|aside\\s+from|apart\\s+from|except\\s+for|beyond|under|from)\\s+(?:their|they)\\b`,
+  `^(?:${subordLeadRe.source.slice(1)}|despite|in\\s+spite\\s+of|because\\s+of|due\\s+to|owing\\s+to|thanks\\s+to|regardless\\s+of|irrespective\\s+of|even\\s+(?:with|without|at|in|on|for|from|despite|given|under|over)|given|with|without|for|over|about|aside\\s+from|apart\\s+from|except\\s+for|beyond|under|from)\\s+(?:their|they)\\b`,
   'iu',
 );
 const concessiveLeadRe =
@@ -159,10 +159,16 @@ const nonAttrPluralNounRe =
 const ownerAnyRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
 const ownerExpObjExpr =
   "(?:me|us|(?:my|our)\\s+(?!(?:companies|startups|firms|orgs|organizations|enterprises|employers|businesses|teams|roles|jobs|positions|clients|customers|founders|managers|engineers|developers|candidates|recruiters|friends|colleagues|coworkers|peers)\\b)[a-z'’-]+)";
+const ownerFreeRelExpr =
+  "what\\s+(?:(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+(?:(?:am|are|have\\s+been|would|will)\\s+)?(?:need(?:s|ed|ing)?|want(?:s|ed|ing)?|expect(?:s|ed|ing)?|valu(?:e|ed|ing)|prefer(?:s|red)?|seek(?:s|ing)?|requir(?:e|ed|ing)|prioriti[sz](?:e|ed|ing)|like|love|care\\s+about|look(?:ing)?\\s+for|aim(?:ing)?\\s+for|hop(?:e|ing)\\s+for|go(?:ing)?\\s+for|after)|(?:work(?:s|ed)?|matter(?:s|ed)?|fit(?:s|ted)?|suit(?:s|ed)?|mak(?:e|es)\\s+sense)(?:\\s+(?:(?:best|well|most)\\s+)?(?:for|to)\\s+(?:me|us|(?:my|our)\\s+[a-z'’-]+))?)|how\\s+(?:i|we)(?:['’](?:m|re|ve|d|ll))?\\s+(?:work|live|operate|(?:want|like)\\s+to\\s+work)";
+const expTargetExpr = `(?:${ownerExpObjExpr}|${ownerFreeRelExpr})`;
 const ownerExpPrepRe = new RegExp(
-  String.raw`\b(?:(?:for|to|from|with)\s+${ownerExpObjExpr}|(?:suit(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|meet(?:s|ing)?|met|satisf(?:y|ies|ied|ying)|align(?:s|ed|ing)?\s+with|work(?:s|ed|ing)?\s+for|appeal(?:s|ed|ing)?\s+to|matter(?:s|ed)?\s+to)\s+${ownerExpObjExpr})\b`,
+  String.raw`\b(?:(?:for|to|from|with|suit(?:s|ed|ing)?|fit(?:s|ted|ting)?|match(?:es|ed|ing)?|meet(?:s|ing)?|met|satisf(?:y|ies|ied|ying)|align(?:s|ed|ing)?\s+with|work(?:s|ed|ing)?\s+for|appeal(?:s|ed|ing)?\s+to|matter(?:s|ed)?\s+to)\s+${expTargetExpr}|${ownerFreeRelExpr})\b`,
   'giu',
 );
+
+export const stripOwnerExperiencer = (text: string): string => text.replaceAll(ownerExpPrepRe, ' ');
+
 const externalModRe = /\b(?:external|outside|third-?party|independent|freelance|agency)\b/iu;
 
 const bareDefiniteRoleSubordRe = new RegExp(
@@ -174,7 +180,7 @@ const ownerPronounRe = /\b(?:i|we)\b/iu;
 
 const isSubordEmployerAttrOnly = (trimmed: string): boolean =>
   subordLeadRe.test(trimmed) &&
-  !ownerAnyRefRe.test(trimmed.replace(ownerExpPrepRe, ' ')) &&
+  !ownerAnyRefRe.test(stripOwnerExperiencer(trimmed)) &&
   !careerTopicSubjectLeadRe.test(trimmed) &&
   !externalModRe.test(trimmed) &&
   !nonAttrPluralNounRe.test(trimmed) &&
@@ -191,7 +197,11 @@ const hasFrameNegation = (
   checks: FrameClauseChecks,
   frameExempt: boolean,
 ): boolean =>
-  checks.hasNegation && !(frameExempt && (checks.hasCancelledNeg || !ownerPronounRe.test(trimmed)));
+  checks.hasNegation &&
+  !(
+    frameExempt &&
+    (checks.hasCancelledNeg || !ownerPronounRe.test(stripOwnerExperiencer(trimmed)))
+  );
 
 const isTopicIntroFrame = (trimmed: string): boolean =>
   topicSwitchIntroRe.test(trimmed) ||
@@ -217,7 +227,7 @@ export function isFrameClause(seg: string, checks: FrameClauseChecks): boolean {
   const frameExempt = isFrameExempt(trimmed, checks.hasPositivePref);
   if (
     words.length === 0 ||
-    words.length > 14 ||
+    words.length > 18 ||
     (!frameExempt && isTopicIntroFrame(trimmed)) ||
     (checks.hasPositivePref && !frameExempt) ||
     hasFrameNegation(trimmed, checks, frameExempt)

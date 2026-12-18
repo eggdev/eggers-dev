@@ -1,3 +1,4 @@
+import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-groups';
 import {
   clauseOccurrencesOf,
   isQualifierStem,
@@ -10,12 +11,17 @@ import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   applyChatEmptyScopePart,
   applyChatTrailingTail,
+  assignChatGroupId,
   chatScopeForNonQualPart,
   isChatMetricContinuation,
   propagateChatContinuationTail,
   unionChatStems,
 } from '@repo/chat/service/studio-metric-tails';
-import type { ChatParsedPart, ChatScopeState } from '@repo/chat/service/studio-metric-tails';
+import type {
+  ChatParsedPart,
+  ChatScopeState,
+  GroupedChatOccurrence,
+} from '@repo/chat/service/studio-metric-tails';
 
 /**
  * Sentence-level qualifier resolution and clause-scoped metric-to-subject
@@ -122,7 +128,8 @@ function pushResolvedChatOcc(
   resolved: StemSet,
   qualOnly: boolean,
   absorbed: boolean,
-  out: Array<ChatOccurrence>,
+  groupId: number,
+  out: Array<GroupedChatOccurrence>,
 ): void {
   if (!absorbed) {
     if (occ.qualifier !== undefined) {
@@ -138,11 +145,14 @@ function pushResolvedChatOcc(
     state.activeScope.size > 0 && occ.qualifier === undefined
       ? unionChatStems(occ.tailStems, state.activeScope)
       : occ.tailStems;
-  const unchanged = resolved === occ.subjectStems && nextTail === occ.tailStems;
-  out.push(unchanged ? occ : { ...occ, subjectStems: resolved, tailStems: nextTail });
+  out.push({ ...occ, subjectStems: resolved, tailStems: nextTail, groupId });
 }
 
-function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemSet) {
+function chatSentenceOccurrencesOf(
+  sentence: string,
+  prevSentenceSubjects: StemSet,
+  groupSeq: { next: number },
+) {
   const rawParts = sentence.split(clauseSplitRe);
   const parsed: Array<ChatParsedPart> = rawParts
     .filter((_, idx) => idx % 2 === 0)
@@ -161,8 +171,9 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
     sentenceSubjects: new Set(),
     prevHadOccs: false,
     prevClauseStart: -1,
+    curGroupId: -1,
   };
-  const out: Array<ChatOccurrence> = [];
+  const out: Array<GroupedChatOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
     const { qualOnly, absorbed } = applyChatTrailingTail(
       parsed,
@@ -189,6 +200,7 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
       !absorbed &&
       !qualOnly &&
       isChatMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
+    const groupId = assignChatGroupId(state, absorbed, qualOnly, cont, groupSeq);
     const clauseStart = out.length;
     for (const [occIdx, occ] of part.occs.entries()) {
       const resolved = resolveChatOccStems({
@@ -204,7 +216,7 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
         sentenceSubjects: state.sentenceSubjects,
         prevSentenceSubjects,
       });
-      pushResolvedChatOcc(state, occ, resolved, qualOnly, absorbed, out);
+      pushResolvedChatOcc(state, occ, resolved, qualOnly, absorbed, groupId, out);
     }
     state.prevHadOccs = absorbed || !qualOnly;
     if (!absorbed && !qualOnly) {
@@ -229,12 +241,15 @@ function chatSentenceOccurrencesOf(sentence: string, prevSentenceSubjects: StemS
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
 
-function numberOccurrencesOf(text: string): ReadonlyArray<ChatOccurrence> {
+function numberOccurrencesOf(
+  text: string,
+  groupSeq: { next: number },
+): ReadonlyArray<GroupedChatOccurrence> {
   let prev: StemSet = new Set();
   return stripListBullets(text)
     .split(sentenceSplitRe)
     .flatMap((sentence) => {
-      const result = chatSentenceOccurrencesOf(sentence, prev);
+      const result = chatSentenceOccurrencesOf(sentence, prev, groupSeq);
       prev = result.nextPrev;
       return result.occs;
     });
@@ -299,11 +314,14 @@ function matchesChatOccurrence(
 
 /** Whether `candidate` binds any number to the wrong sign, unit, relation, or subject in `sources`. */
 export function hasChatMetricMismatch(candidate: string, sources: ReadonlyArray<string>): boolean {
-  const sourceOccs = sources.flatMap(numberOccurrencesOf);
+  const srcSeq = { next: 0 };
+  const sourceOccs = sources.flatMap((src) => numberOccurrencesOf(src, srcSeq));
   const otherNumSubjects = new Set(
     sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   );
-  return numberOccurrencesOf(candidate).some(
-    (cand) => !sourceOccs.some((src) => matchesChatOccurrence(cand, src, otherNumSubjects)),
+  return hasIncompatibleChatClaimGroup(
+    numberOccurrencesOf(candidate, { next: 0 }),
+    sourceOccs,
+    (cand, src) => matchesChatOccurrence(cand, src, otherNumSubjects),
   );
 }
