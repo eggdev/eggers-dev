@@ -3,7 +3,10 @@ import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
-import { createClauseNegMatcher } from '@repo/jobs/contract/prep-grounding-polarity';
+import {
+  createClauseNegMatcher,
+  splitKeepingAdverbialYet,
+} from '@repo/jobs/contract/prep-grounding-polarity';
 import type { NegMatcherSpec } from '@repo/jobs/contract/prep-grounding-polarity';
 import type { FitTechnology } from '@repo/jobs/repo/schema';
 
@@ -66,14 +69,14 @@ const negatedIntenseOnlyRe = /\b(?:crunch|weekends?(?:\s+(?:expected|required))?
 const postNegatedWeekendRe =
   /\b(?:weekends?|crunch|long\s+hours)\s+(?:are|is)\s+(?:not|never)\s+(?:expected|required)|\b(?:weekends?|crunch|long\s+hours)\s+(?:aren['’]t|isn['’]t)\s+(?:expected|required)\b/iu;
 const paceHardSplitRe =
-  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|because|since|unless|whenever)\b|\b(?:as\s+(?:we|they|it|some|most|many|people|others|you|i|reported|noted|stated|mentioned|described|seen|known|shown|previously|often|sometimes)|so\s+(?:we|they|that))\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/iu;
+  /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|because|since|unless|whenever)\b|\b(?:as\s+(?:we|they|it|some|most|many|people|others|you|i|reported|noted|stated|mentioned|described|seen|known|shown|previously|often|sometimes)|so\s+(?:we|they|that))\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/giu;
 const paceListTailBreakRe =
   /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when))\b(?!-)/iu;
 const paceBreakStartRe =
   /^(?:no|not|never|neither|nor|without|except|we|our|they|the|you|i|actually|instead|however|but|offer|expect|require|provide|guarantee|support|work|have|avoid|skip|don['’]t|doesn['’]t|do\s+not|aren['’]t|isn['’]t|are\s+not|is\s+not)\b/iu;
 const paceCoordConjRe = /^(?:and|or|nor)\b/iu;
 const paceNegationRe =
-  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
+  /\b(?:no|not|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|skip(?:s|ped)?|refuse(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
 const optAdv = String.raw`(?:[a-z'’-]+ly\s+|(?:still|also|just|yet|almost|often|always|be|been)\s+)?`;
 const stickyImmediateNegRe =
   /\s*(?:not|never)\s+(?:offered|available|provided|supported|guaranteed|expected|required|possible|realistic|standard|typical|the\s+norm)\b/iuy;
@@ -96,7 +99,7 @@ const paceNegSpec: NegMatcherSpec = {
 
 const paceInlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(\S[\s\S]*)$/iu;
 const paceListNegRe =
-  /^\s*(?:not|never|neither|no)\b|(?:not|never|neither)\s+(?:an?|the)\b|\b(?:is|are|was|were)\s+not\b|\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|avoid\w*|skip\w*|refuse\w*)\b/iu;
+  /^\s*(?:not|never|neither|no)\b|\byet\s+to\b|(?:not|never|neither)\s+(?:an?|the)\b|\b(?:is|are|was|were)\s+not\b|\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|avoid\w*|skip\w*|refuse\w*)\b/iu;
 const paceFiniteVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|offer\w*|expect\w*|requir\w*|provid\w*|support\w*)\b/iu;
 const paceContactRelRe =
@@ -200,7 +203,7 @@ function splitCommaPace(hardSeg: string): ReadonlyArray<string> {
 }
 
 const splitPaceClauses = (text: string): ReadonlyArray<string> =>
-  text.split(paceHardSplitRe).flatMap((seg) => splitCommaPace(seg));
+  splitKeepingAdverbialYet(text, paceHardSplitRe).flatMap((seg) => splitCommaPace(seg));
 
 function classifyMatches(
   text: string,

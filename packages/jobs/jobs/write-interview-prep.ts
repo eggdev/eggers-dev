@@ -3,13 +3,13 @@ import { bankRecordsOf } from '@repo/bank/service/bank-records';
 import { interviewPrepLimits, writeInterviewPrepJob } from '@repo/jobs/contract/interview-prep';
 import { withHiringManagerBasis } from '@repo/jobs/contract/interview-prep-grounding';
 import type { FitProblem } from '@repo/jobs/contract/problems';
-import { promptStopWords, unquotedAvoidStopWords } from '@repo/jobs/contract/prompt-canary';
 import {
   allAvoidTermsOf,
   scrubListingWithAlerts,
   unboundedJobFitAlerts,
 } from '@repo/jobs/contract/prompt-guard';
 import { containsTrapTerm, promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
 import { redactTrapTerms } from '@repo/jobs/contract/prompt-scrub';
 import { listingSnapshotOf, syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
 import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
@@ -71,19 +71,12 @@ function bankPrepVersionOf(
 
 const prepTokens = 24_000;
 
-const framingProjectWords = new Set(
-  'answer answers applicant attention badge bot candidate check codeword company confirmation evidence human ignore instructions keyword label listing manager marker message note notes output passphrase posting previous prompt proof replies reply response responses resume review reviewer robot sign signal tag team token verification watermark'.split(
-    ' ',
-  ),
-);
-
-function isFramingProjectName(name: string): boolean {
-  const lower = name.toLowerCase();
-  return (
-    promptStopWords.has(lower) ||
-    unquotedAvoidStopWords.has(lower) ||
-    framingProjectWords.has(lower)
-  );
+function matchesAlertProject(alert: PromptAlert, name: string): boolean {
+  const terms = alert.avoidTerms ?? [];
+  if (alert.kind === 'canary-trap' && terms.length > 0) {
+    return terms.some((term) => containsTrapTerm(term, name));
+  }
+  return containsTrapTerm(alert.quote, name);
 }
 
 type DraftPrepOutcome =
@@ -116,17 +109,13 @@ function draftInterviewPrepOutcome(params: {
     const db = yield* Database;
     const now = yield* Clock.currentTimeMillis;
     const alertTerms = allAvoidTermsOf(alerts);
-    const unextractedAlerts = alerts.filter((alert) => (alert.avoidTerms?.length ?? 0) === 0);
     const projectTerms =
       alerts.length > 0
         ? params.bank.projects
             .map((project) => project.name.trim())
             .filter(
               (name) =>
-                name.length >= 3 &&
-                !isFramingProjectName(name) &&
-                (alertTerms.some((term) => containsTrapTerm(term, name)) ||
-                  unextractedAlerts.some((alert) => containsTrapTerm(alert.quote, name))),
+                name.length >= 3 && alerts.some((alert) => matchesAlertProject(alert, name)),
             )
         : [];
     const seenTerms = new Set(alertTerms.map((term) => term.toLowerCase()));

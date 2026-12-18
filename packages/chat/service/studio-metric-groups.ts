@@ -179,8 +179,10 @@ const canKeepChatFrontedGroup = (
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
   (part.stems.size === 0 ||
-    ((chatFrontedBridgeSepRe.test(nextSep) || chatFrontedSepRe.test(nextSep)) &&
-      part.stems.size <= 3)) &&
+    chatFrontedBridgeSepRe.test(nextSep) ||
+    chatFrontedSepRe.test(nextSep)) &&
+  (state.activeScope.size === 0 ||
+    chatScopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
   !chatActionVerbRe.test(part.clause) &&
   !hasCompletedChatClauseVerb(part.clause) &&
   (chatFrontedSepRe.test(part.sep) ||

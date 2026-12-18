@@ -27,6 +27,7 @@ import type {
   GroupedChatOccurrence,
   MutableGroupedChatOccurrence,
 } from '@repo/chat/service/studio-metric-tails';
+import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-polarity-frame';
 
 /**
  * Sentence-level qualifier resolution and clause-scoped metric-to-subject
@@ -34,7 +35,7 @@ import type {
  */
 
 const clauseSplitRe =
-  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|(?<!\s)\s+[&|]\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/iu;
+  /((?:(?<!\d)[.,:]|[.,:](?!\d)|[!?;–—()[\]\n]|--)+|(?<!\s)\s+[&|]\s+|(?<!\s)\s+\+\s+(?![\d$€£¥])|(?<!\s)\s+\/\s+|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
 const sentenceSplitRe = /(?:(?<!\d)\.(?!\d)|[!\n?])+/u;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
@@ -166,7 +167,7 @@ function pushResolvedChatOcc(
 }
 
 function parseChatSentence(sentence: string): Array<ChatParsedPart> {
-  const rawParts = sentence.split(clauseSplitRe);
+  const rawParts = splitChatDelimKeepingAdverbialYet(sentence, clauseSplitRe);
   return rawParts
     .filter((_, idx) => idx % 2 === 0)
     .map((clause, p) => ({

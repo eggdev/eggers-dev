@@ -16,7 +16,7 @@ const coordConjStartRe = /^(?:and|or|nor)\b/iu;
 const inlineCoordRe = /(?<!\s)\s+(?:and|or|nor)\s+(\S[\s\S]*)$/iu;
 
 const negListVerbRe =
-  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
+  /\b(?:yet\s+to|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d)?|dislike(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|dismiss(?:es|ed|ing)?|eschew(?:s|ed|ing)?|shun(?:s|ned|ning)?|boycott(?:s|ed|ing)?|uninterested|disinterested|against|averse|reluctant|hesitant|unwilling|lack(?:s|ed|ing)?|hardly|barely|scarcely|rarely|seldom|exclud(?:e|ed|es|ing)|except(?:ing)?|done\s+with|tired\s+of|sick\s+of|fed\s+up\s+with|burn(?:ed|t)\s+out\s+(?:on|from|by)|(?:stay|walk)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?away\s+from|pass(?:es|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?(?:on|up|over)|turn(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?down|(?:rule|filter|screen|weed)(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?out|(?:cross(?:es|ed|ing)?|writ(?:e|es|ing)|wrote)\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?off|steer(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?(?:[a-z'’-]+\s+)?clear\s+of|opt(?:s|ed|ing)?\s+(?:[a-z'’-]+\s+)?out\s+of|neither|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|not|never|no\s+longer)\b|\b(?:no|zero|little|none)\b[^,]{1,48}\b(?:in|for|to|on|at|of|toward|towards|about|regarding|with)\b|\b(?:i|we|have|has|had|want(?:s|ed)?|seek(?:s|ing)?|need(?:s|ed)?|feel(?:s)?|hold(?:s)?|take(?:s)?|accept(?:s)?|consider(?:s)?|join(?:s)?|entertain(?:s)?)\b[^,]{0,24}\b(?:no|zero|little)\b|^(?:no|zero)\s+(?:early|seed|pre-?seed|series|growth|late|public|private|big|large|small|legacy|enterprise|agency|consulting)\b/iu;
 
 export const finiteClauseVerbRe =
   /\b(?:is|are|was|were|will|would|can|could|may|might|should|has|have|had|am|prefer\w*|want\w*|likes|liked|love\w*|need\w*|seek\w*|valu\w*)\b/iu;
@@ -171,6 +171,61 @@ export const stripOwnerExperiencer = (text: string): string => text.replaceAll(o
 
 const leadingCoordWordRe = /^(?:and|or)\b/iu;
 const commaGlobalRe = /,/gu;
+const chatAdvYetAfterRe = /^\s*(?:$|[.,;:!?)\]"'”’]|to\b)/iu;
+const chatAdvYetPrepAfterRe =
+  /^\s*(?:in|on|at|for|with|by|from|across|under|over|as|of|during|within)\b/iu;
+const chatAdvYetDelimRe = /[.!?;,\n–—]/gu;
+const chatAdvYetBreakBeforeRe = /(?:[,;–—]\s*|\band\s+)$/iu;
+const chatAdvYetNegWordRe =
+  /\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
+const chatAdvYetBeforeEndRe =
+  /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less)){0,2}\s*$/iu;
+
+function isChatAdverbialYet(text: string, index: number): boolean {
+  const before = text.slice(0, index);
+  if (chatAdvYetBreakBeforeRe.test(before)) {
+    return false;
+  }
+  const after = text.slice(index + 3);
+  if (chatAdvYetAfterRe.test(after)) {
+    return true;
+  }
+  const windowStart = Math.max(0, index - 80);
+  const windowBefore = text.slice(windowStart, index);
+  let lastDelim = -1;
+  for (const hit of windowBefore.matchAll(chatAdvYetDelimRe)) {
+    lastDelim = hit.index;
+  }
+  const prior = windowBefore.slice(lastDelim + 1);
+  if (prior.trim() === '') {
+    return false;
+  }
+  return (
+    chatAdvYetBeforeEndRe.test(prior) ||
+    (chatAdvYetPrepAfterRe.test(after) && chatAdvYetNegWordRe.test(prior))
+  );
+}
+
+/** Splits `sentence` preserving delimiters while keeping adverbial `yet` inside its clause. */
+export function splitChatDelimKeepingAdverbialYet(
+  text: string,
+  delimGlobalRe: RegExp,
+): Array<string> {
+  const out: Array<string> = [];
+  let pos = 0;
+  for (const m of text.matchAll(delimGlobalRe)) {
+    if (m[0].length === 0 && m.index === pos) {
+      continue;
+    }
+    if (/^yet$/iu.test(m[0].trim()) && isChatAdverbialYet(text, m.index)) {
+      continue;
+    }
+    out.push(text.slice(pos, m.index), m[0]);
+    pos = m.index + m[0].length;
+  }
+  out.push(text.slice(pos));
+  return out;
+}
 
 function splitRespectingExpSpans(
   text: string,
@@ -186,6 +241,9 @@ function splitRespectingExpSpans(
   let sIdx = 0;
   for (const m of text.matchAll(delimRe)) {
     if (m[0].length === 0 && m.index === pos) {
+      continue;
+    }
+    if (/^yet$/iu.test(m[0]) && isChatAdverbialYet(text, m.index)) {
       continue;
     }
     while (sIdx < expSpans.length && (expSpans[sIdx]?.end ?? 0) <= m.index) {

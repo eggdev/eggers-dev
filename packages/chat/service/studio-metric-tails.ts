@@ -141,7 +141,7 @@ function hasChatQualOrUnitConflict(
 }
 
 export const chatFrontedBridgeSepRe =
-  /^(?:and|or|nor|&|\+|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|besides|also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
+  /^(?:and|or|nor|&|\+|\/|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|besides|also|then|still|even|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)$/iu;
 const chatRangeToRelRe = /\b(?:down\s+to|up\s+to|to)\b/iu;
 const chatRangeFromRelRe = /\bfrom\b/iu;
 const chatRangeWordExpr =
@@ -151,7 +151,7 @@ const chatRangeWordGlobalRe = new RegExp(chatRangeWordExpr, 'giu');
 const chatRangeAdvGlobalRe =
   /\b(?!(?:early|daily|weekly|monthly|yearly|quarterly)\b)[a-z'’-]+ly\b/giu;
 export const chatCoordScopeSepRe =
-  /^(?:and|or|&|\+|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|also|additionally|furthermore|moreover|besides)$/iu;
+  /^(?:and|or|&|\+|\/|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|plus|alongside|also|additionally|furthermore|moreover|besides)$/iu;
 const chatScopePrepBeforeNumRe =
   /\b(?:across|in|at|on|for|over|under|with|within|through|throughout|via|using|per|among|between|during)\s*$/iu;
 const chatPrefixBeforeNum = (clause: string): string =>

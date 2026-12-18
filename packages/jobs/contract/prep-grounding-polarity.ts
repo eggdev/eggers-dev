@@ -4,12 +4,80 @@
  */
 
 const metricClauseSplitRe =
-  /[.!?;,\n–—]+|(?<!\s)\s+[&+|-]\s+|(?<!\s)\s+\/\s+|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/iu;
+  /[.!?;,\n–—]+|(?<!\s)\s+[&+|-]\s+|(?<!\s)\s+\/\s+|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const metricNegationSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/iu;
+  /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/giu;
 const negationCueRe =
-  /\b(?:no|not|never|neither|nor|without|zero|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/iu;
+  /\b(?:no|not|never|neither|nor|without|zero|yet\s+to|avoid(?:s|ed|ing)?|dislike(?:s|d)?|hate(?:s|d)?|refuse(?:s|d)?|reject(?:s|ed)?|skip(?:s|ped)?|oppose(?:s|d)?|don['’]t|doesn['’]t|didn['’]t|won['’]t|can['’]t|cannot|shouldn['’]t|wouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
 const negationWordRe = new RegExp(`^(?:${negationCueRe.source.replaceAll('\\b', '')})$`, 'iu');
+
+const advYetAfterRe = /^\s*(?:$|[.,;:!?)\]"'”’]|to\b)/iu;
+const advYetPrepAfterRe =
+  /^\s*(?:in|on|at|for|with|by|from|across|under|over|as|of|during|within)\b/iu;
+const advYetClauseDelimRe = /[.!?;,\n–—]/gu;
+const advYetBreakBeforeRe = /(?:[,;–—]\s*|\band\s+)$/iu;
+const advYetNegWordRe =
+  /\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|shouldn['’]t|couldn['’]t|mustn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t)\b/iu;
+const advYetBeforeEndRe =
+  /(?:\b(?:not|never|nor|neither|cannot|hardly|barely|scarcely|without|as|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|should)|n['’]t)(?:\s+(?:[a-z'’-]{3,}ly|even|just|quite|still|really|fully|actually|only|ever|very|so|too|almost|nearly|truly|more|less)){0,2}\s*$/iu;
+
+export function isAdverbialYet(text: string, index: number): boolean {
+  const before = text.slice(0, index);
+  if (advYetBreakBeforeRe.test(before)) {
+    return false;
+  }
+  const after = text.slice(index + 3);
+  if (advYetAfterRe.test(after)) {
+    return true;
+  }
+  const windowStart = Math.max(0, index - 80);
+  const windowBefore = text.slice(windowStart, index);
+  let lastDelim = -1;
+  for (const hit of windowBefore.matchAll(advYetClauseDelimRe)) {
+    lastDelim = hit.index;
+  }
+  const prior = windowBefore.slice(lastDelim + 1);
+  if (prior.trim() === '') {
+    return false;
+  }
+  return (
+    advYetBeforeEndRe.test(prior) || (advYetPrepAfterRe.test(after) && advYetNegWordRe.test(prior))
+  );
+}
+
+export function splitKeepingAdverbialYet(text: string, delimGlobalRe: RegExp): Array<string> {
+  const out: Array<string> = [];
+  let pos = 0;
+  for (const m of text.matchAll(delimGlobalRe)) {
+    if (m[0].length === 0 && m.index === pos) {
+      continue;
+    }
+    if (/^yet$/iu.test(m[0]) && isAdverbialYet(text, m.index)) {
+      continue;
+    }
+    out.push(text.slice(pos, m.index));
+    pos = m.index + m[0].length;
+  }
+  out.push(text.slice(pos));
+  return out;
+}
+
+export function splitDelimKeepingAdverbialYet(text: string, delimGlobalRe: RegExp): Array<string> {
+  const out: Array<string> = [];
+  let pos = 0;
+  for (const m of text.matchAll(delimGlobalRe)) {
+    if (m[0].length === 0 && m.index === pos) {
+      continue;
+    }
+    if (/^yet$/iu.test(m[0].trim()) && isAdverbialYet(text, m.index)) {
+      continue;
+    }
+    out.push(text.slice(pos, m.index), m[0]);
+    pos = m.index + m[0].length;
+  }
+  out.push(text.slice(pos));
+  return out;
+}
 
 export const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
@@ -158,7 +226,7 @@ function polarityStemsOf(
     maxWords: 8,
   };
   for (const text of texts) {
-    for (const seg of text.toLowerCase().split(metricNegationSplitRe)) {
+    for (const seg of splitKeepingAdverbialYet(text.toLowerCase(), metricNegationSplitRe)) {
       let isNegated: ((start: number, end: number) => boolean) | undefined;
       for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
         const token = match[0];
@@ -200,7 +268,7 @@ function dirClausesOf(
 ): ReadonlyArray<DirClause> {
   const out: Array<DirClause> = [];
   for (const text of texts) {
-    for (const seg of text.split(metricClauseSplitRe)) {
+    for (const seg of splitKeepingAdverbialYet(text, metricClauseSplitRe)) {
       const cues = cuesInSegment(seg);
       if (cues.length === 0) {
         continue;

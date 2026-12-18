@@ -14,6 +14,7 @@ import {
   stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
+import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-polarity';
 import {
   applyTrailingTail,
   frontedSepRe,
@@ -30,6 +31,8 @@ import type {
   SentenceScopeState,
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
+
+const splitNumRe = new RegExp(numberClauseSplitRe.source, 'giu');
 
 /**
  * Sentence-level qualifier/subject resolution and metric-to-subject matching
@@ -216,7 +219,7 @@ function sentenceNumberOccurrencesOf(
   prevSentenceSubjects: StemSet,
   groupSeq: { next: number },
 ) {
-  const rawParts = sentence.split(numberClauseSplitRe);
+  const rawParts = splitDelimKeepingAdverbialYet(sentence, splitNumRe);
   const parsed: Array<ParsedClause> = rawParts
     .filter((_, idx) => idx % 2 === 0)
     .map((clause, p) => ({

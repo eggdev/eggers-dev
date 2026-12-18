@@ -176,8 +176,8 @@ const canKeepFrontedGroup = (
 ): boolean =>
   !isFronted &&
   (state.frontedGroupId >= 0 || state.scopePending) &&
-  (part.stems.size === 0 ||
-    ((frontedBridgeSepRe.test(nextSep) || frontedSepRe.test(nextSep)) && part.stems.size <= 3)) &&
+  (part.stems.size === 0 || frontedBridgeSepRe.test(nextSep) || frontedSepRe.test(nextSep)) &&
+  (state.activeScope.size === 0 || scopeForNonQualPart(state.activeScope, part.stems).size > 0) &&
   !metricActionVerbRe.test(part.clause) &&
   !hasCompletedClauseVerb(part.clause) &&
   (frontedSepRe.test(part.sep) || (state.frontedSepSeen && frontedBridgeSepRe.test(part.sep)));
