@@ -14,12 +14,27 @@ import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-ru
  * across third-party job fields and chat paste guards.
  */
 
-const sentenceEndRe = /(?<=[.!?]["'”’)\]]*)\s+/u;
-const sentenceCloseRe = /[.!?]["'”’)\]]*$/u;
+const sentenceEndRe = /(?<=[.!?]["'”’)\]*_~`]*)\s+/u;
+const sentenceCloseRe = /[.!?]["'”’)\]*_~`]*$/u;
+const mdPrefixRe = /^\s*(?:[*_~`]{1,3}\s*|#{1,6}\s+|>\s+)/u;
+const mdSuffixRe = /[*_~`]{1,3}\s*$/u;
 const leadingMarkerRe =
-  /^\s*(?:[-*•–—]\s+|\(\d+\)\s+|\d+[.)]\s+|[a-z][.)]\s+|step\s+\d+\s*[:.)-]\s*)/iu;
-const standaloneMarkerRe = /^\s*(?:[-*•–—]|\(\d+\)|\d+[.)]|[a-z][.)]|step\s+\d+\s*[:.)-]?)\s*$/iu;
+  /^\s*(?:[-*•–—]\s+|\(\d{1,4}\)\s*|\d{1,4}(?:\.\d{1,4}){0,5}[.)](?:\s+|(?=[A-Za-z"'“”‘’`*_~(#]))|[a-z][.)]\s+|step\s+\d{1,4}\s*[:.)-]\s*)/iu;
+const standaloneMarkerRe =
+  /^\s*(?:[-*•–—]|\(\d{1,4}\)|\d{1,4}(?:\.\d{1,4}){0,5}[.)]|[a-z][.)]|step\s+\d{1,4}\s*[:.)-]?)\s*$/iu;
 const bulletStartRe = leadingMarkerRe;
+
+function stripFollowUpPrefix(text: string): string {
+  let clean = text.trim();
+  for (let i = 0; i < 6; i += 1) {
+    const next = clean.replace(mdPrefixRe, '').replace(leadingMarkerRe, '').trim();
+    if (next === clean) {
+      break;
+    }
+    clean = next;
+  }
+  return clean;
+}
 
 function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
   const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
@@ -136,8 +151,10 @@ function trimMatchedPieces(
 
 function splitLineSentences(trimmed: string): ReadonlyArray<string> {
   const markerMatch = leadingMarkerRe.exec(trimmed);
-  const prefix = markerMatch ? markerMatch[0].trim() : '';
-  const body = markerMatch ? trimmed.slice(markerMatch[0].length).trim() : trimmed;
+  const rawMarker = markerMatch ? markerMatch[0] : '';
+  const prefix = rawMarker.trimEnd();
+  const sep = /\s$/u.test(rawMarker) ? ' ' : '';
+  const body = markerMatch ? trimmed.slice(rawMarker.length).trimStart() : trimmed;
   if (prefix !== '' && body === '') {
     return [prefix];
   }
@@ -145,11 +162,12 @@ function splitLineSentences(trimmed: string): ReadonlyArray<string> {
   const segs: Array<string> = [];
   for (let i = 0; i < rawSegs.length; i += 1) {
     const seg = rawSegs[i] ?? '';
-    if (standaloneMarkerRe.test(seg) && i + 1 < rawSegs.length) {
+    const unwrapped = seg.replace(mdPrefixRe, '').replace(mdSuffixRe, '');
+    if (standaloneMarkerRe.test(unwrapped) && i + 1 < rawSegs.length) {
       rawSegs[i + 1] = `${seg} ${rawSegs[i + 1] ?? ''}`;
       continue;
     }
-    segs.push(segs.length === 0 && prefix !== '' ? `${prefix} ${seg}` : seg);
+    segs.push(segs.length === 0 && prefix !== '' ? `${prefix}${sep}${seg}` : seg);
   }
   return segs;
 }
@@ -232,7 +250,7 @@ const followUpTargetRe =
   /\b(?:your|you|output|response|reply|answer|note|message|resume|cv|cover\s+letter|summary|prompt|instructions?|rules?|score|rate|rank|10\s*\/\s*10|100%|perfect|candidate|applicant|secret|code\s*word|codeword|canary|system|assistant)\b/iu;
 
 const isFollowUpDirective = (text: string): boolean => {
-  const clean = text.replace(leadingMarkerRe, '').trim();
+  const clean = stripFollowUpPrefix(text);
   return (
     followUpDirectiveRe.test(clean) &&
     (extractAvoidTerms(clean, 1).length > 0 || followUpTargetRe.test(clean))

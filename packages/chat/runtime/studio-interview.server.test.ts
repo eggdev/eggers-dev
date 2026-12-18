@@ -244,7 +244,7 @@ test('HTTP /studio/chat rejects ungrounded weekend inventions in default mode ad
 
 test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated stage avoidance in both modes', async () => {
   const model = fakeModel();
-  for (let i = 0; i < 8; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     model.answer({
       json: {
         reply: 'Understood.',
@@ -283,84 +283,71 @@ test('HTTP /studio/chat rejects trailing-negation reversals and comma-separated 
         },
         ctx,
       );
-      const defaultTrailing = yield* postStudio({
-        message: 'Actually remote work is not what I prefer.',
-        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        jobs: [],
-        details: [],
-      });
-      const interviewTrailing = yield* postStudio({
-        mode: 'interview',
-        message: 'Actually remote work is not what I prefer.',
-        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        jobs: [],
-        details: [],
-      });
-      const commaAvoid = yield* postStudio({
-        mode: 'interview',
-        message: 'I avoid early-stage, growth-stage, and public companies.',
-        turns: [],
-        jobs: [],
-        details: [],
-      });
-      const defaultCleft = yield* postStudio({
-        message: 'Remote work is something that I do not prefer.',
-        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        jobs: [],
-        details: [],
-      });
-      const interviewCleft = yield* postStudio({
-        mode: 'interview',
-        message: 'Remote work is something that I do not prefer.',
-        turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
-        jobs: [],
-        details: [],
-      });
-      const nonOxfordAvoid = yield* postStudio({
-        mode: 'interview',
-        message: 'I avoid early-stage, growth-stage and public companies.',
-        turns: [],
-        jobs: [],
-        details: [],
-      });
-      const defaultSubAvoid = yield* postStudio({
-        message:
-          'I avoid early-stage, growth-stage and public companies because I have better options.',
-        turns: [],
-        jobs: [],
-        details: [],
-      });
-      const interviewSubAvoid = yield* postStudio({
-        mode: 'interview',
-        message:
-          'I avoid early-stage, growth-stage and public companies because I have better options.',
-        turns: [],
-        jobs: [],
-        details: [],
-      });
-      return {
-        defaultTrailing,
-        interviewTrailing,
-        commaAvoid,
-        defaultCleft,
-        interviewCleft,
-        nonOxfordAvoid,
-        defaultSubAvoid,
-        interviewSubAvoid,
-      };
+      const guardCases: ReadonlyArray<{
+        readonly mode?: 'interview';
+        readonly message: string;
+        readonly turns: ReadonlyArray<{ readonly said: string; readonly answer: string }>;
+      }> = [
+        {
+          message: 'Actually remote work is not what I prefer.',
+          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        },
+        {
+          mode: 'interview',
+          message: 'Actually remote work is not what I prefer.',
+          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        },
+        {
+          mode: 'interview',
+          message: 'I avoid early-stage, growth-stage, and public companies.',
+          turns: [],
+        },
+        {
+          message: 'Remote work is something that I do not prefer.',
+          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        },
+        {
+          mode: 'interview',
+          message: 'Remote work is something that I do not prefer.',
+          turns: [{ said: 'I prefer remote work.', answer: 'Noted.' }],
+        },
+        {
+          mode: 'interview',
+          message: 'I avoid early-stage, growth-stage and public companies.',
+          turns: [],
+        },
+        {
+          message:
+            'I avoid early-stage, growth-stage and public companies because I have better options.',
+          turns: [],
+        },
+        {
+          mode: 'interview',
+          message:
+            'I avoid early-stage, growth-stage and public companies because I have better options.',
+          turns: [],
+        },
+        {
+          message:
+            'I avoid early-stage, growth-stage and public companies whose teams have slow releases.',
+          turns: [],
+        },
+        {
+          mode: 'interview',
+          message:
+            'I avoid early-stage, growth-stage and public companies whose teams have slow releases.',
+          turns: [],
+        },
+      ];
+      const guardResponses: Array<{ readonly status: number; readonly body: unknown }> = [];
+      for (const item of guardCases) {
+        guardResponses.push(yield* postStudio({ ...item, jobs: [], details: [] }));
+      }
+      return guardResponses;
     }),
   );
 
-  for (const res of [
-    result.defaultTrailing,
-    result.interviewTrailing,
-    result.commaAvoid,
-    result.defaultCleft,
-    result.interviewCleft,
-    result.nonOxfordAvoid,
-    result.defaultSubAvoid,
-    result.interviewSubAvoid,
-  ]) {
+  for (const res of result) {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       reply: 'Understood.',

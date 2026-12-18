@@ -32,7 +32,8 @@ export function stemChatWord(word: string): string {
 const hardSplitNoCommaRe =
   /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|because|since|unless|whenever|wherever)\b|\b(?:as\s+(?:i|we|they|it|some|most|many|people|others)|so\s+(?:i|we|they|that))\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)|\bor\s+(?=(?:i|we|my|our|not|no|never)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not)\b)/iu;
 
-const listTailBreakRe = /\b(?:that|which|who|where|when|because|since|as|if|unless|so)\b/iu;
+const listTailBreakRe =
+  /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when))\b(?!-)/iu;
 
 const clauseBreakStartRe =
   /^(?:not|no|never|neither|nor|without|except|rather|instead|i|we|my|our|it|that|this|they|there|actually|only|still|also|want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|oppose\w*|don['’]t|do\s+not)\b/iu;

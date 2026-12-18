@@ -131,34 +131,11 @@ const unitConnectors = new Set([
   'around',
 ]);
 
-const clauseBoundaryWords = new Set([
-  'in',
-  'on',
-  'at',
-  'by',
-  'for',
-  'from',
-  'with',
-  'to',
-  'via',
-  'under',
-  'over',
-  'across',
-  'using',
-  'through',
-  'after',
-  'before',
-  'during',
-  'without',
-  'than',
-  'into',
-  'onto',
-  'that',
-  'which',
-  'while',
-  'when',
-  'where',
-]);
+const clauseBoundaryWords = new Set(
+  'in on at by for from with to via under over across using through after before during without than into onto that which while when where whilst alongside plus versus vs or nor besides except including excluding minus between among against toward towards together coupled combined accompanied wherein whereby'.split(
+    ' ',
+  ),
+);
 
 /** Every numeric token in `text`, stripped of thousands separators. */
 export function numbersIn(text: string): ReadonlyArray<string> {
@@ -240,15 +217,21 @@ type NumberOccurrence = {
 };
 
 const numberClauseSplitRe =
-  /(?:(?<!\d)[.,]|[.,](?!\d)|[!?;–—\n])+|\b(?:and|but|however|though|although|while|whereas|yet|then|as|because|since|when|after|before|until|once|so|despite|instead\s+of|rather\s+than)\b/iu;
+  /(?:(?<!\d)[.,]|[.,](?!\d)|[!?;–—()\n])+|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|whenever|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|instead\s+of|rather\s+than)\b/iu;
 
 const unitSubjectExclusions = new Set([
   ...Object.keys(unitAliases).map((k) => stem(k)),
   ...Object.keys(unitAliases),
-  ...'down up more less least most under below over above within cut cuts cuttings reduc reduct lower drop decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship achiev kept keep sav improv optim scal handl process ran run serv reach deliv maintain manag led drove driv creat add remov fix mov went got mad mak took tak'.split(
+  ...'down up more less least most under below over above within cut cuts cutting cutt reduc reduct lower drop drops dropping dropp decreas shrink shrank shrunk minim elimin slash halv fell fall fast short small increas rais grow grew grown growth boost expand maxim ris rose spik doubl tripl high slow long larg built build ship shipping shipp achiev kept keep sav improv optim scal handl process ran run running runn serv reach deliv maintain manag led drove driv creat add remov fix mov went got getting gett mad mak took tak hit hitting hitt stop stopping stopp'.split(
     ' ',
   ),
 ]);
+
+const rightTailVerbs = new Set(
+  'cutting reducing lowering dropping decreasing shrinking minimizing eliminating slashing halving increasing raising growing boosting expanding maximizing doubling tripling achieving saving improving optimizing delivering maintaining causing preventing avoiding removing fixing'.split(
+    ' ',
+  ),
+);
 
 function clauseSubjectStemsOf(clauseText: string): ReadonlySet<string> {
   const stems = new Set<string>();
@@ -294,7 +277,8 @@ function collectTailUnits(
 function rightTailEnd(clauseText: string, afterNumIdx: number, nextMatchIdx: number): number {
   const span = clauseText.slice(afterNumIdx, nextMatchIdx);
   for (const wordMatch of span.matchAll(/[a-zA-Z]{2,}/gu)) {
-    if (clauseBoundaryWords.has(wordMatch[0].toLowerCase())) {
+    const lower = wordMatch[0].toLowerCase();
+    if (clauseBoundaryWords.has(lower) || rightTailVerbs.has(lower)) {
       return afterNumIdx + wordMatch.index;
     }
   }

@@ -4,7 +4,7 @@
  */
 
 const metricClauseSplitRe =
-  /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whereas|yet|then|as|because|since|when|after|before|until|once|so|despite|instead\s+of|rather\s+than)\b/iu;
+  /[.!?;,\n–—]+|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|instead\s+of|rather\s+than)\b/iu;
 const metricNegationSplitRe =
   /[.!?;,\n–—]+|\b(?:but|however|though|although|while|whereas|yet)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|don['’]t|do\s+not|never)\b)/iu;
 const negationCueRe =

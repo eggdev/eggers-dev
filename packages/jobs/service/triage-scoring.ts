@@ -65,7 +65,8 @@ const postNegatedWeekendRe =
   /\b(?:weekends?|crunch|long\s+hours)\s+(?:are|is)\s+(?:not|never)\s+(?:expected|required)|\b(?:weekends?|crunch|long\s+hours)\s+(?:aren['’]t|isn['’]t)\s+(?:expected|required)\b/iu;
 const paceHardSplitRe =
   /[.!?;–—\n]+|\b(?:but|however|though|although|while|whereas|yet|because|since|unless|whenever)\b|\b(?:as\s+(?:we|they|it|some|most|many|people|others|you|i|reported|noted|stated|mentioned|described|seen|known|shown|previously|often|sometimes)|so\s+(?:we|they|that))\b|\band\s+(?=(?:we|our|they|the|you|i|a|no|never|not)\b|(?:offer|expect|require|provide|guarantee|support|work|have)\b)/iu;
-const paceListTailBreakRe = /\b(?:that|which|who|where|when|because|since|as|if|unless|so)\b/iu;
+const paceListTailBreakRe =
+  /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when))\b(?!-)/iu;
 const paceBreakStartRe =
   /^(?:no|not|never|neither|nor|without|except|we|our|they|the|you|i|actually|instead|however|but|offer|expect|require|provide|guarantee|support|work|have|avoid|skip|don['’]t|doesn['’]t|do\s+not|aren['’]t|isn['’]t|are\s+not|is\s+not)\b/iu;
 const paceCoordConjRe = /^(?:and|or|nor)\b/iu;
