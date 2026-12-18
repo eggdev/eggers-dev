@@ -18,7 +18,11 @@ const clockTailExpr =
 const weekdayExpr =
   '(?:mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thurs?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
 const dayTailExpr = `(?:(?:earlier|later)\\s+)?(?:today|tonight|yesterday|tomorrow|on\\s+${weekdayExpr}(?:\\s+(?:morning|afternoon|evening|night))?|(?:this|that|last|next)(?:\\s+past)?\\s+(?:morning|afternoon|evening|night|day|week|month|year|${weekdayExpr})|in\\s+the\\s+(?:morning|afternoon|evening))`;
-const timeZoneTailExpr = `(?:\\s+${clockTailExpr})?(?:\\s+${tzExpr})?(?:\\s+${clockTailExpr}){0,2}(?:\\s+${dayTailExpr})?`;
+const timeZoneTailExpr = `(?:\\s+${clockTailExpr})?(?:\\s+${tzExpr})?(?:\\s+(?:${clockTailExpr}|${dayTailExpr})){0,3}`;
+const dateTimeTailOnlyContRe = new RegExp(
+  `^(?:${clockTailExpr}|${dayTailExpr}|${tzExpr})(?:\\s+(?:${clockTailExpr}|${dayTailExpr}|${tzExpr})){0,2}$`,
+  'iu',
+);
 const clockMarkerRe = new RegExp(
   `:\\d{2}|\\d\\s*(?:[ap]\\.?m\\.?|\\b(?:utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|bst|ist|jst|kst|aest|aedt|acst|awst|nzst|nzdt|sgt|hkt|ast|adt|akst|akdt|hst|wat|cat|eat|wet|west|eet|eest|et|ct|mt|pt)\\b)|\\b${namedTimeExpr}\\b|\\bo['’]clock\\b`,
   'iu',
@@ -71,6 +75,7 @@ export const isDateTimeCont = (seg: string, hasMetricUnit: boolean): boolean => 
   }
   return (
     yearDateContRe.test(clean) ||
+    dateTimeTailOnlyContRe.test(clean) ||
     (clockMarkerRe.test(stripTzDots(seg)) && clockOnlyContRe.test(clean))
   );
 };

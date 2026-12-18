@@ -15,7 +15,7 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
  */
 
 const metricClauseSplitGlobalRe =
-  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|[>≫~](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?<!\s)\s+\*+\s+(?!\d|[-+−~≈$€£¥]\s*\d)|(?:[.!?;,\n–—|]|(?![°©®™¦\u2190-\u21FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u2900-\u297F])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&\s+|(?<!\s)\s+\++\s+(?![\d$€£¥])|(?<!\s)(?:\s+\/\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|>{2,}|<{2,}|≫{2,}|≪{2,}|~{2,}|(?<!\s)\s+(?:[<>+*/^&|~!:-]?=+|<-+>?|&&+|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*\d)|[>≫~](?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d))|<(?!\s*(?:=|\d|[-+−~≈$€£¥]\s*\d)|\/?[a-z])|(?:[.?;,\n–—]|\|(?!=)|!(?!=)|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|-[->]|=>)+|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
 const decreaseDirRe =
   /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
 const increaseDirRe =
@@ -25,6 +25,9 @@ const dirCoordDelimRe =
 const dirCoordBreakRe =
   /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 
+const neutralActionLeadRe =
+  /^\s*(?:(?:[a-z]{3,}ly)\s+)?(?:track|monitor|measure|benchmark|observe|audit|verify|inspect|review|analy[sz]e|evaluate|assess|validate|ensure|watch|keep|maintain|preserve|sustain|hold|protect|collect|capture|record|report|log|profile|check|support|manage|handle|operate|stabilize|balance|display|surface|chart|graph|document|triage|diagnose|debug)\b/iu;
+
 type TokFn = (text: string) => ReadonlyArray<string>;
 type DirCue = { readonly dir: Dir; readonly start: number; readonly end: number };
 type DirClause = {
@@ -32,10 +35,23 @@ type DirClause = {
   readonly targets: ReadonlySet<string>;
   readonly inherited?: boolean;
   readonly firstTok?: string;
+  readonly isNeutralAction?: boolean;
 };
 
 const nKeyOf = (first: string | undefined, s: ReadonlySet<string>): string =>
   first ? `${first}\0${keyOf(s)}` : '';
+const isNeutralExempt = (
+  firstTok: string | undefined,
+  targets: ReadonlySet<string>,
+  isNeutralAction: boolean | undefined,
+  proj: ReadonlyArray<string>,
+  inc: DirIndex,
+  dec: DirIndex,
+): boolean =>
+  Boolean(isNeutralAction && firstTok) &&
+  proj.length < targets.size &&
+  !inc.byToken.has(firstTok ?? '') &&
+  !dec.byToken.has(firstTok ?? '');
 const cuesInSegment = (seg: string): ReadonlyArray<DirCue> =>
   [
     ...[...seg.matchAll(increaseDirRe)].map((m) => ({
@@ -83,14 +99,20 @@ function recordNoCueSeg(
     const toks = tokenize(seg);
     const targets = new Set(toks);
     if (targets.size > 0) {
-      out.push({ dir: lastDir, targets, inherited: true, firstTok: toks[0] });
+      out.push({
+        dir: lastDir,
+        targets,
+        inherited: true,
+        firstTok: toks[0],
+        isNeutralAction: neutralActionLeadRe.test(seg),
+      });
     }
     return lastDir;
   }
   if (seg.trim() === '') {
     return lastDir;
   }
-  if (neutralKeys) {
+  if (neutralKeys && neutralActionLeadRe.test(seg)) {
     const toks = tokenize(seg);
     const targets = new Set(toks);
     if (toks[0] && targets.size > 0) {
@@ -179,7 +201,7 @@ function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
   for (const src of inheritedSrcs) {
     const proj = projOf(src.targets, inc, dec);
     if (proj.length > 0 && hasOppConflict(src.dir, true, proj, inc, dec, preCache)) {
-      if (src.firstTok) {
+      if (isNeutralExempt(src.firstTok, src.targets, src.isNeutralAction, proj, inc, dec)) {
         neutralKeys.add(nKeyOf(src.firstTok, src.targets));
       }
     } else {
@@ -214,7 +236,11 @@ function isCandConflict(
   if (proj.length === 0) {
     return !cand.inherited;
   }
-  if (cand.inherited && cand.firstTok && neutralKeys.has(nKeyOf(cand.firstTok, cand.targets))) {
+  if (
+    cand.inherited &&
+    isNeutralExempt(cand.firstTok, cand.targets, cand.isNeutralAction, proj, inc, dec) &&
+    neutralKeys.has(nKeyOf(cand.firstTok, cand.targets))
+  ) {
     return false;
   }
   const memoKey = `${cand.dir}\0${cand.inherited ? '1' : '0'}\0${proj.join('\0')}`;
