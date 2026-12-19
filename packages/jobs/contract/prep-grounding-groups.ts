@@ -4,7 +4,7 @@ import {
   isAllGenericAgentStems,
   isParenAsideClause,
   parenEmployerScopeOf,
-} from '@repo/jobs/contract/prep-grounding-rel';
+} from '@repo/jobs/contract/prep-grounding-paren-scope';
 import {
   coordScopeSepRe,
   finiteClauseVerbRe,

@@ -4,10 +4,9 @@ import {
   createCandMatchCache,
   createExactHashState,
   hasSingletonMatch,
-  occSigOf,
-  srcExactKeyOf,
 } from '@repo/jobs/contract/prep-grounding-hash';
-import type { BucketIndex, ExactHashState } from '@repo/jobs/contract/prep-grounding-hash';
+import { collectCandStemScope, indexUniqueSources } from '@repo/jobs/contract/prep-grounding-index';
+import type { UniqueSrc } from '@repo/jobs/contract/prep-grounding-index';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   hasMandatoryListConflict,
@@ -16,7 +15,6 @@ import {
   sharesAny,
 } from '@repo/jobs/contract/prep-grounding-reduce';
 import type { GidList, GroupSummary } from '@repo/jobs/contract/prep-grounding-reduce';
-import { occHasAnyStem } from '@repo/jobs/contract/prep-grounding-rel';
 import { qualKindOf, unitTagsOf } from '@repo/jobs/contract/prep-grounding-tails';
 import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-grounding-tails';
 
@@ -24,12 +22,6 @@ import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-ground
  * Deduplicated, indexed claim-group compatibility checking so repeated metrics
  * scale linearly without quadratic candidate-by-source or prefix rescans.
  */
-
-type UniqueSrc = {
-  readonly sample: GroupedOccurrence;
-  readonly groupIds: Array<number>;
-  readonly groupIdSet: Set<number>;
-};
 
 const nounTagsOf = (occ: NumberOccurrence): Array<string> =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
@@ -125,100 +117,6 @@ const canAssign = (
       canAssign(lists, idx + 1, [...chosen, gid], conflicts),
   );
 
-type SrcIndex = BucketIndex<UniqueSrc>;
-
-const countBigExtraUses = (
-  sourceOccs: ReadonlyArray<GroupedOccurrence>,
-  candDigits: ReadonlySet<string>,
-): Map<StemSet, number> => {
-  const uses = new Map<StemSet, number>();
-  for (const src of sourceOccs) {
-    if (candDigits.has(src.digits) && src.extraTail && src.extraTail.size > 32) {
-      uses.set(src.extraTail, (uses.get(src.extraTail) ?? 0) + 1);
-    }
-  }
-  return uses;
-};
-
-const shouldInlineExtra = (extra: StemSet | undefined, bigUses: ReadonlyMap<StemSet, number>) =>
-  extra !== undefined && extra.size > 0 && (extra.size <= 32 || (bigUses.get(extra) ?? 0) <= 16);
-
-function indexUniqueSources(
-  sourceOccs: ReadonlyArray<GroupedOccurrence>,
-  extraSigCache: Map<StemSet, string>,
-  candDigits: ReadonlySet<string>,
-  hashState: ExactHashState,
-): SrcIndex {
-  const bySig = new Map<string, UniqueSrc>();
-  const emptyByDigits = new Map<string, Array<UniqueSrc>>();
-  const byDigitOwnStem = new Map<string, Array<UniqueSrc>>();
-  const extraBySetAndDigit = new Map<StemSet, Map<string, Array<UniqueSrc>>>();
-  const extraSetsByStem = new Map<string, Array<StemSet>>();
-  const extraSetsByDigit = new Map<string, Array<StemSet>>();
-  const exactByDigitHash = new Map<string, Array<UniqueSrc>>();
-  const seenExtraSets = new Set<StemSet>();
-  const bigExtraUses = countBigExtraUses(sourceOccs, candDigits);
-  for (const src of sourceOccs) {
-    if (!candDigits.has(src.digits)) {
-      continue;
-    }
-    const sig = occSigOf(src, extraSigCache);
-    const existing = bySig.get(sig);
-    if (existing) {
-      if (!existing.groupIdSet.has(src.groupId)) {
-        existing.groupIdSet.add(src.groupId);
-        existing.groupIds.push(src.groupId);
-      }
-      continue;
-    }
-    const entry: UniqueSrc = {
-      sample: src,
-      groupIds: [src.groupId],
-      groupIdSet: new Set([src.groupId]),
-    };
-    bySig.set(sig, entry);
-    if (!occHasAnyStem(src)) {
-      pushArr(emptyByDigits, src.digits, entry);
-      continue;
-    }
-    pushArr(exactByDigitHash, srcExactKeyOf(src, hashState), entry);
-    const inlineExtra = shouldInlineExtra(src.extraTail, bigExtraUses);
-    for (const s of new Set([
-      ...src.subjectStems,
-      ...src.tailStems,
-      ...(inlineExtra && src.extraTail ? src.extraTail : []),
-    ])) {
-      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
-    }
-    if (!inlineExtra && src.extraTail && src.extraTail.size > 0) {
-      let byDigit = extraBySetAndDigit.get(src.extraTail);
-      if (!byDigit) {
-        byDigit = new Map();
-        extraBySetAndDigit.set(src.extraTail, byDigit);
-      }
-      if (!byDigit.has(src.digits)) {
-        pushArr(extraSetsByDigit, src.digits, src.extraTail);
-      }
-      pushArr(byDigit, src.digits, entry);
-      if (!seenExtraSets.has(src.extraTail)) {
-        seenExtraSets.add(src.extraTail);
-        for (const s of src.extraTail) {
-          pushArr(extraSetsByStem, s, src.extraTail);
-        }
-      }
-    }
-  }
-  return {
-    emptyByDigits,
-    byDigitOwnStem,
-    extraBySetAndDigit,
-    extraSetsByStem,
-    extraSetsByDigit,
-    exactByDigitHash,
-    countCache: new Map(),
-  };
-}
-
 function buildGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueSrc>>): Array<GidList> {
   const out: Array<GidList> = [];
   for (const srcs of entries) {
@@ -291,7 +189,7 @@ export function hasIncompatibleClaimGroup(
   const index = indexUniqueSources(
     sourceOccs,
     new Map<StemSet, string>(),
-    new Set(candOccs.map((c) => c.digits)),
+    collectCandStemScope(candOccs),
     hashState,
   );
   const repCacheByDigit = new Map<string, Map<ReadonlySet<string>, string | undefined>>();

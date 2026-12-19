@@ -223,8 +223,13 @@ const optCopulaAdv = `(?:${boundAdvWordExpr}\\s+){0,2}`;
 const thresholdVerbExpr =
   '(?:exceed(?:s|ed|ing)?|cross(?:es|ed|ing)?|breach(?:es|ed|ing)?|surpass(?:es|ed|ing)?|pass(?:es|ed|ing)?|top(?:s|ped|ping)?|reach(?:es|ed|ing)?|hit(?:s|ting)?|break(?:s|ing)?|broke|broken|beat(?:s|ing)?|clear(?:s|ed|ing)?|violat(?:e|es|ed|ing)|outstrip(?:s|ped|ping)?|outgrow(?:s|n|ing)?|outgrew)';
 const dirNegExceedExpr = String.raw`(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might)\s+)?(?:not(?:\s+ever)?(?:\s+to)?|never(?:\s+to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?:\s+ever)?)\s+(?:${boundAdvWordExpr}\s+)?${thresholdVerbExpr}`;
+const boundValNounExpr =
+  '(?:(?:a|an|any|the)\\s+)?(?:value|level|point|number|figure|rate|threshold|limit|amount|reading|metric|mark)';
+const cmpLeadWordExpr =
+  '(?:no|not|never|more|less|fewer|greater|higher|lower|further|farther|at|up|down|over|under|above|below|beyond|past|within|in\\s+excess\\s+of|north\\s+of|south\\s+of|ahead\\s+of|short\\s+of|approx|about|around|roughly|nearly|almost|circa|an?\\s+estimated|[<>≤≥≦≧~≈∼≃≅])';
+const cmpFollowLeadExpr = String.raw`(?:(?:${boundAdvWordExpr}\s+){0,2}${cmpLeadWordExpr}|${boundValNounExpr}\s+(?:${boundAdvWordExpr}\s+){0,2}${cmpLeadWordExpr})`;
 const singleCmpStickyRe = new RegExp(
-  String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\s+(?:to|past|above|over|below|under|beyond)\b|(?:at|no)\s+(?:most|least)\b|at\s+or\s+(?:below|under|above|over)\b|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower|further|farther)\s+than\b|${dirNegExceedExpr}\b|${thresholdVerbExpr}\b|beyond\b|past\b|to(?=\s+(?:(?:no|not|never|more|less|fewer|greater|higher|lower|further|farther|at|up|down|over|under|above|below|beyond|past|within|approx|about|around|roughly|nearly|almost|circa|an?\s+estimated|[<>≤≥≦≧~≈∼≃≅])))\b|(?:north|south|ahead)\s+of\b|short\s+of\b|under\b|below\b|over\b|above\b|within\b|${dirApproxExpr}(?:\s+equal\s+to)?\b|equal\s+to\b|plus(?:\s+or\s+|\s*[-/–—]\s*)minus\b|${boundAdvWordExpr}\b)\s*`,
+  String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\s+(?:to|past|above|over|below|under|beyond)\b|(?:at|no)\s+(?:most|least)\b|at\s+or\s+(?:below|under|above|over)\b|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower|further|farther)\s+than\b|${dirNegExceedExpr}\b|${thresholdVerbExpr}\b|in\s+excess\s+of\b|beyond\b|past\b|to(?=\s+${cmpFollowLeadExpr})\b|${boundValNounExpr}(?=\s+(?:${boundAdvWordExpr}\s+){0,2}${cmpLeadWordExpr})\b|(?:north|south|ahead)\s+of\b|short\s+of\b|under\b|below\b|over\b|above\b|within\b|${dirApproxExpr}(?:\s+equal\s+to)?\b|equal\s+to\b|plus(?:\s+or\s+|\s*[-/–—]\s*)minus\b|${boundAdvWordExpr}\b)\s*`,
   'iyu',
 );
 const signedNumStickyRe =

@@ -21,6 +21,10 @@ import {
 } from '@repo/jobs/contract/prep-grounding-match';
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
 import {
+  collapseMetricFreeParens,
+  parenEmployerScopeOf,
+} from '@repo/jobs/contract/prep-grounding-paren-scope';
+import {
   allOwnIn,
   computeClauseInParen,
   createExtraPairCache,
@@ -28,7 +32,6 @@ import {
   mergeScan,
   occHasAnyStem,
   occHasStem,
-  parenEmployerScopeOf,
   scanExtra,
   splitSentencesKeepingParens,
   stripListBullets,
@@ -214,18 +217,17 @@ function sentenceNumberOccurrencesOf(
     seps,
     occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
   );
-  const parsed: Array<ParsedClause> = clauses.map((clause, p) => {
-    const isParen = inParen[p] ?? false;
-    const hasMetric = parenHasMetric[p] ?? false;
-    const emp = isParen && !hasMetric ? parenEmployerScopeOf(clause) : undefined;
-    return {
-      clause,
-      sep: seps[p] ?? '',
-      inParen: isParen,
-      parenHasMetric: hasMetric,
-      occs: occsList[p] ?? [],
-      stems: clauseSubjectStemsOf(emp ?? clause),
-    };
+  const parsed: Array<ParsedClause> = collapseMetricFreeParens(
+    rawParts,
+    clauses,
+    seps,
+    occsList,
+    inParen,
+    parenHasMetric,
+  ).map((part) => {
+    const emp =
+      part.inParen && !part.parenHasMetric ? parenEmployerScopeOf(part.clause) : undefined;
+    return { ...part, stems: clauseSubjectStemsOf(emp ?? part.clause) };
   });
   const state: SentenceScopeState = createScopeState();
   const frontedFollow = computeFrontedFollow(parsed);

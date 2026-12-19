@@ -3,7 +3,7 @@ import {
   chatParenEmployerScopeOf,
   isAllGenericChatAgentStems,
   isChatParenAsideClause,
-} from '@repo/chat/service/studio-metric-rel';
+} from '@repo/chat/service/studio-metric-paren';
 import {
   chatActionVerbRe,
   chatCoordScopeSepRe,

@@ -24,6 +24,7 @@ import {
   collectMatchHeadStems,
   genericEntityHeadRe,
   isQualifiedGenericHead,
+  normalizeChatPrepCompounds,
   recordChatPolarityMatches,
 } from '@repo/chat/service/studio-polarity-heads';
 
@@ -232,7 +233,7 @@ export function polarityStemsOf(
   let lastPositivePlural = false;
   let lastPluralPositiveStems: Array<string> = [];
   for (const text of texts) {
-    for (const seg of splitClauses(text.toLowerCase())) {
+    for (const seg of splitClauses(normalizeChatPrepCompounds(text.toLowerCase()))) {
       if (isAnaphoricReversal(seg)) {
         const usePlural =
           pluralAnaphorRe.test(seg) && !lastPositivePlural && lastPluralPositiveStems.length > 0;

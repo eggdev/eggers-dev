@@ -2,7 +2,9 @@ import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
 import {
   genericEntityHeadRe,
   isPrepQualifiedGenericHead,
+  normalizePrepCompounds,
   prepCmpNegGuard,
+  prepCompoundStemRe,
   prepExceedNegGuard,
 } from '@repo/jobs/contract/prep-grounding-heads';
 import {
@@ -20,7 +22,7 @@ import {
  */
 
 const metricNegationSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|yet)\b|(?<!\blive(?:\s+[a-z'’-]{1,20}){0,3}\s+)\bhowever\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
+  /[.!?;,\n–—]+|\b(?:but|yet)\b|(?<!\blive(?:\s+[a-z'’\u2010\u2011-]{1,20}){0,4}\s+)\bhowever(?![-\u2010\u2011])\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
 const prepPronounStopRe =
   /^(?:i|we|you|they|he|she|me|us|my|our|your|their|it|its|them|this|that|these|those|and|or|but|the|an|to|of|in|on|at|for|by|with|from|as)$/iu;
 const phrasalGap = (stop: string) =>
@@ -151,26 +153,6 @@ export function createClauseNegMatcher(
 const prepHyphenRe = /[-\u2010\u2011]/u;
 const prepCompoundTokenRe = /[\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6}/gu;
 const prepWsOnlyRe = /^\s+$/u;
-const compoundLeadPrepRe = /^(?:on|in|off|at|by|up|out|to|as)$/iu;
-
-const seedPrepAdjacency = (
-  token: string,
-  start: number,
-  end: number,
-  expandCompounds: boolean,
-  checkNeg: (start: number, end: number) => boolean,
-  st: { prevNegStem: string; prevNegEnd: number; prevPosStem: string; prevPosEnd: number },
-): void => {
-  if (!expandCompounds || !compoundLeadPrepRe.test(token)) {
-    return;
-  }
-  const low = token.toLowerCase();
-  if (checkNeg(start, end)) {
-    Object.assign(st, { prevNegStem: low, prevNegEnd: end, prevPosStem: '' });
-  } else {
-    Object.assign(st, { prevPosStem: low, prevPosEnd: end, prevNegStem: '' });
-  }
-};
 
 const stemPrepPolarityToken = (
   token: string,
@@ -189,7 +171,11 @@ const stemPrepPolarityToken = (
     }
     return s ?? part.toLowerCase();
   });
-  return parts.length === 0 ? undefined : { main: joined.join('-'), parts };
+  const main = joined.join('-');
+  if (parts.length === 0) {
+    return undefined;
+  }
+  return prepCompoundStemRe.test(main) ? { main, parts: [] } : { main, parts };
 };
 
 function recordPairAdjacency(
@@ -265,14 +251,10 @@ function recordPrepClauseTokens(
     const token = match[0];
     const end = match.index + token.length;
     if (token.length < 2 || prepPronounStopRe.test(token) || negationWordRe.test(token)) {
-      if (token.length >= 2 && prepPronounStopRe.test(token) && !negationWordRe.test(token)) {
-        seedPrepAdjacency(token, match.index, end, expandCompounds, checkNeg, st);
-      }
       continue;
     }
     const stemmed = stemPrepPolarityToken(token, tokenize);
     if (!stemmed) {
-      seedPrepAdjacency(token, match.index, end, expandCompounds, checkNeg, st);
       continue;
     }
     const { main, parts } = stemmed;
@@ -332,7 +314,10 @@ function polarityStemsOf(
   let lastPositivePlural = false;
   let lastPluralPositiveStems: Array<string> = [];
   for (const text of texts) {
-    for (const seg of splitKeepingAdverbialYet(text.toLowerCase(), metricNegationSplitRe)) {
+    for (const seg of splitKeepingAdverbialYet(
+      normalizePrepCompounds(text.toLowerCase()),
+      metricNegationSplitRe,
+    )) {
       if (seg.trim() === '') {
         continue;
       }
@@ -373,6 +358,21 @@ function polarityStemsOf(
   return { positive, negated };
 }
 
+const hasConflictingPrepCompound = (
+  cand: ReadonlySet<string>,
+  srcPos: ReadonlySet<string>,
+  srcNeg: ReadonlySet<string>,
+): boolean => {
+  const allSrc = [...srcPos, ...srcNeg];
+  return [...cand].some((tok) => {
+    if (!prepCompoundStemRe.test(tok) || srcPos.has(tok) || srcNeg.has(tok)) {
+      return false;
+    }
+    const base = tok.slice(tok.lastIndexOf('-') + 1);
+    return allSrc.some((s) => s === base || s.endsWith(`-${base}`));
+  });
+};
+
 /** Whether `candidate` binds a direction to the wrong target metric or flips negation polarity. */
 export function hasPolarityOrDirectionConflict(
   candidate: string,
@@ -384,15 +384,10 @@ export function hasPolarityOrDirectionConflict(
   }
   const candPol = polarityStemsOf([candidate], tokenize, false);
   const srcPol = polarityStemsOf(sources, tokenize, true);
-  for (const token of candPol.positive) {
-    if (srcPol.negated.has(token) && !srcPol.positive.has(token)) {
-      return true;
-    }
-  }
-  for (const token of candPol.negated) {
-    if (srcPol.positive.has(token) && !srcPol.negated.has(token)) {
-      return true;
-    }
-  }
-  return false;
+  return (
+    hasConflictingPrepCompound(candPol.positive, srcPol.positive, srcPol.negated) ||
+    hasConflictingPrepCompound(candPol.negated, srcPol.positive, srcPol.negated) ||
+    [...candPol.positive].some((t) => srcPol.negated.has(t) && !srcPol.positive.has(t)) ||
+    [...candPol.negated].some((t) => srcPol.positive.has(t) && !srcPol.negated.has(t))
+  );
 }

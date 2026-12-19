@@ -15,10 +15,13 @@ import {
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-match';
 import {
+  chatParenEmployerScopeOf,
+  collapseChatMetricFreeParens,
+} from '@repo/chat/service/studio-metric-paren';
+import {
   allChatOwnIn,
   chatOccHasAnyStem,
   chatOccHasStem,
-  chatParenEmployerScopeOf,
   computeChatClauseInParen,
   createChatExtraPairCache,
   getChatExtraPairStats,
@@ -179,18 +182,17 @@ function parseChatSentence(sentence: string): Array<ChatParsedPart> {
     seps,
     occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
   );
-  return clauses.map((clause, p) => {
-    const isParen = inParen[p] ?? false;
-    const hasMetric = parenHasMetric[p] ?? false;
-    const emp = isParen && !hasMetric ? chatParenEmployerScopeOf(clause) : undefined;
-    return {
-      clause,
-      sep: seps[p] ?? '',
-      inParen: isParen,
-      parenHasMetric: hasMetric,
-      occs: occsList[p] ?? [],
-      stems: subjectStemsOf(emp ?? clause),
-    };
+  return collapseChatMetricFreeParens(
+    rawParts,
+    clauses,
+    seps,
+    occsList,
+    inParen,
+    parenHasMetric,
+  ).map((part) => {
+    const emp =
+      part.inParen && !part.parenHasMetric ? chatParenEmployerScopeOf(part.clause) : undefined;
+    return { ...part, stems: subjectStemsOf(emp ?? part.clause) };
   });
 }
 

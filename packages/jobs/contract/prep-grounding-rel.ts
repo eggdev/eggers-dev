@@ -287,63 +287,6 @@ export function getExtraPairStats(
   return stats;
 }
 
-const genericAgentStemRe =
-  /^(?:analyst|architect|colleagu|colleague|cowork|crew|department|dept|dev|develop|devop|director|division|engin|group|guild|lead|manag|memb|ops|org|organization|partn|peer|peopl|people|pod|scientist|squad|sre|staff|team|unit)$/iu;
-
-/** Whether `stems` is non-empty and consists solely of generic agent/team nouns. */
-export const isAllGenericAgentStems = (stems: ReadonlySet<string>): boolean =>
-  stems.size > 0 && [...stems].every((s) => genericAgentStemRe.test(s));
-
-const parenRoleHeadExpr =
-  '(?:[Tt]eams?|[Ss]quads?|[Gg]roups?|[Oo]rgs?|[Oo]rganizations?|[Uu]nits?|[Dd]ivisions?|[Dd]epts?|[Dd]epartments?|[Cc]rews?|[Pp]ods?|[Gg]uild|[Ss]taff|[Ee]ngineers?|[Dd]evelopers?|[Aa]rchitects?|[Ll]eads?|[Mm]anagers?|[Dd]irectors?|[Ff]ounders?|[Pp]artners?|[Cc]olleagues?|[Pp]eers?|[Cc]oworkers?|[Mm]embers?|[Aa]nalysts?|[Ss]cientists?|[Rr]esearchers?|[Dd]esigners?|SREs?|sres?|[Oo]ps|[Dd]ev[Oo]ps)';
-const parenBlockedCapExpr =
-  'The|My|Our|An?|This|That|These|Those|Their|His|Her|On|In|For|With|At|Within|As|Leading|Managing|Joining|And|Or|Nor|But|Yet|So|We|You|They|He|She|It|Who|Which|Where|When|While|Also|Still|Not|Never|Teams?|Squads?|Groups?|Orgs?|Organizations?|Units?|Divisions?|Depts?|Departments?|Crews?|Pods?|Guild|Staff|Engineers?|Developers?|Architects?|Leads?|Managers?|Directors?|Founders?|Partners?|Colleagues?|Peers?|Coworkers?|Members?|Analysts?|Scientists?|Researchers?|Designers?|SREs?|Ops|DevOps';
-const parenCapTokExpr = String.raw`(?:(?!(?:${parenBlockedCapExpr})\b)[A-Z][\p{L}\p{N}'’.-]{1,30})`;
-const parenLeadPrepExpr =
-  '(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]t|[Ww]ithin|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining)';
-const parenDetExpr = '(?:[Tt]he|[Mm]y|[Oo]ur|[Aa]n?|[Tt]his|[Tt]hat|[Tt]heir|[Hh]is|[Hh]er)';
-const parenEmpRoleRe = new RegExp(
-  String.raw`^\s*(?:${parenLeadPrepExpr}\s+)?(?:${parenDetExpr}\s+)?(${parenCapTokExpr}(?:\s+(?:${parenCapTokExpr}|&)){0,4})(?:\s+[a-z0-9'’-]{1,24}){0,4}\s+${parenRoleHeadExpr}\s*$`,
-  'u',
-);
-const parenCapDetEmpRe = new RegExp(
-  String.raw`^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]t|[Ww]ithin)\s+)?[Tt]he\s+(${parenCapTokExpr}(?:\s+(?:${parenCapTokExpr}|&)){0,4})\s*$`,
-  'u',
-);
-
-/** Extracts the capitalized employer span from a team/role or determiner-led parenthetical scope. */
-export const parenEmployerScopeOf = (clause: string): string | undefined =>
-  (parenEmpRoleRe.exec(clause) ?? parenCapDetEmpRe.exec(clause))?.[1]?.trim();
-
-const parenRoleAsideRe = new RegExp(
-  String.raw`^\s*(?:${parenLeadPrepExpr}\s+)?${parenDetExpr}\s+(?:[a-z0-9'’-]+\s+){0,5}${parenRoleHeadExpr}\s*$`,
-  'u',
-);
-const parenLeadDetRe = /^\s*(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-
-/** Whether a parenthetical clause is a non-scope role/agent aside rather than an employer/region scope. */
-export const isParenAsideClause = (
-  clause: string,
-  stems: ReadonlySet<string>,
-  isPrep: boolean,
-  scopePending: boolean,
-  prevHadOccs: boolean,
-): boolean => {
-  if (parenEmployerScopeOf(clause) !== undefined && !prevHadOccs) {
-    return false;
-  }
-  return (
-    parenRoleAsideRe.test(clause) ||
-    (scopePending && isAllGenericAgentStems(stems)) ||
-    (!isPrep &&
-      (prevHadOccs ||
-        stems.size === 0 ||
-        stems.size > 3 ||
-        isAllGenericAgentStems(stems) ||
-        parenLeadDetRe.test(clause)))
-  );
-};
-
 const ownHas = (occ: StemOcc, s: string): boolean =>
   occ.subjectStems.has(s) || occ.tailStems.has(s);
 

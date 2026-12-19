@@ -260,7 +260,7 @@ export function avoidTermProblem(
 
 const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
 const trapActionLeadRe =
-  /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep)\b/iu;
+  /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep|provide|submit|enter|type|spell|send|quote|recite|share)\b/iu;
 const proofCloseRe =
   /(?:(?![.'’%_&-])\p{P}|\p{S}|\n)|(?<!\p{L})['’]|\.(?=\s|$)|-{2,}|[-=]>|(?<=\s)-|-(?=\s)/u;
 const proofTailIntroRe =

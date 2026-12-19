@@ -10,7 +10,16 @@ export const chatCmpNegGuard = String.raw`(?!\s+(?:(?:more|less|fewer|greater|hi
 export const chatExceedNegGuard = String.raw`(?!\s+${chatExceedTail})`;
 
 export const genericEntityHeadRe =
-  /^(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|environments?|agenc(?:y|ies)|consultanc(?:y|ies)|projects?|systems?|products?|services?|clients?|customers?|markets?|industr(?:y|ies))$/iu;
+  /^(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|environments?|agenc(?:y|ies)|consultanc(?:y|ies)|projects?|systems?|products?|services?|clients?|customers?|markets?|industr(?:y|ies)|interviews?|meetings?|calls?|visits?|sessions?|rounds?|loops?|contracts?|shifts?|schedules?)$/iu;
+
+const prepCompoundNormRe =
+  /\b(?:(on|off)[\s\u2010\u2011-]+(site|call|line|prem(?:ise)?|campus|shore|grid|duty|stage)|(in|out(?:\s+of)?)[\s\u2010\u2011-]+(office|house|person|network|scope|bounds?|band)|(up|out)[\s\u2010\u2011-]+(front))\b/giu;
+export const normalizeChatPrepCompounds = (text: string): string =>
+  text.replaceAll(prepCompoundNormRe, (m) =>
+    m.toLowerCase().replaceAll(/[\s\u2010\u2011]+/gu, '-'),
+  );
+const prepCompoundStemRe =
+  /^(?:(?:on|off)-(?:sit|site|call|lin|line|prem|premis|premise|campu|campus|shor|shore|grid|duti|duty|stag|stage)|(?:in|out(?:-of)?)-(?:offic|office|hous|house|person|network|scop|scope|bound|bounds|band)|(?:up|out)-front)$/iu;
 
 const nonSpecificModRe =
   /^(?:all|any|every|each|some|no|none|zero|such|single|entire|whole|other|another|few|several|various|certain|remaining|additional|further|more|extra|actual|real|possible|potential|available|existing|new|current|future|upcoming|next|open|active|individual|separate|specific|particular|given|those|these|that|this|the|my|our|their|your|its)$/iu;
@@ -35,6 +44,10 @@ const policyObjNounRe = new RegExp(
   String.raw`^(?:(?:and|or)\s+)?${policyModPrefix}(?:hours?|polic(?:y|ies)|rules?|regulations?|restrictions?|constraints?|limitations?|limits?|requirements?|mandates?|expectations?|conditions?|arrangements?|agreements?|contracts?|clauses?|terms?|guidelines?|standards?|practices?|conventions?|norms?|processes?|procedures?|protocols?|checklists?|templates?|critiques?|approvals?|sign-?offs?|gates?|freezes?|committees?|boards?|councils?|panels?|tiers?|levels?|bands?|caps?|quotas?|targets?|audits?|reviews?|inspections?|checks?|reports?|rotations?|shifts?|schedules?|days?|nights?|weekends?|holidays?|vacations?|leaves?|breaks?|periods?|blocks?|slots?|windows?|queues?|escalations?|on-?calls?|pagers?|duties|obligations?|responsibilities|specs?|specifications?|docs?|documents?|documentation|manuals?|handbooks?|playbooks?|runbooks?|logs?|books?|guides?|letters?|deadlines?|timelines?|milestones?|deliverables?|budgets?|allowances?|stipends?|subsidies|rates?|fees?|fines?|penalties|deductions?|cuts?|layoffs?|benefits?|perks?|compensation|pay|salary|salaries|wages?|equity|bonuses?|pto|rto|office|commutes?|travel|attendance|presence|visibility|monitoring|surveillance|tracking|metrics?|kpis?|bureaucracy|politics|meetings?|stand-?ups?|calls?|emails?|work|culture|environments?|loads?|places?|flexibility|autonomy|accommodations?|support|care|rights?|permissions?|access|ownership|controls?|oversight|governance|compliance|security|privacy|secrets?|bans?|blocks?|locks?|overtime|coding|interviews?|interviewing|screens?|screening|exercises?|challenges?|assessments?|exams?|rounds?|loops?|sessions?|assignments?|whiteboarding|evaluations?|rubrics?|scores?|scoring|ratings?|rankings?|calibration|pips?|syncs?|check-?ins?|sprints?|pair(?:ing)?|debugging|troubleshooting|workshops?|retros?|retrospectives?|ceremonies|off-?sites?|bootcamps?|hackathons?|clinics?|seminars?|webinars?|tutorials?|demos?|demonstrations?|presentations?|pitches?|walkthroughs?|showcases?|town-?halls?|all-?hands|brown-?bags?|lunch-?and-?learns?|trainings?|courses?|orientations?|onboardings?|failures?|outages?|incidents?|breakages?|regressions?|bottlenecks?|delays?|slowdowns?|downtime|flakes?|flakiness|errors?|bugs?|defects?|issues?|warnings?|crashes?|panics?|hangs?|stalls?|timeouts?|backlogs?|debt|bloat|churn|overhead|friction|toil|latenc(?:y|ies)|wait-?times?|times?)${npEndLookahead}`,
   'iu',
 );
+const coordPolicyObjNounRe = new RegExp(
+  String.raw`^(?:and|or)\s+${policyModPrefix}(?:automation|dashboards?|notes?|pipelines?|workflows?|tooling|tools?|scripts?|systems?|infra(?:structure)?|configs?|configurations?|artifacts?|packages?|bundles?|releases?|deployments?|rollouts?|builds?|tests?|suites?|checks?|jobs?|tasks?|stages?|steps?|envs?|environments?)${npEndLookahead}`,
+  'iu',
+);
 const vpCompoundNounRe = new RegExp(
   String.raw`^(?:run\s+(?:books?|sheets?|times?|rates?|downs?|ways?|arounds?|offs?|throughs?|logs?|schedules?|cycles?|windows?)|write\s+ups?|take\s+(?:homes?|aways?)|ship\s+(?:dates?|windows?|schedules?|cycles?|gates?|freezes?)|look\s+ups?|go\s+lives?)${npEndLookahead}`,
   'iu',
@@ -44,13 +57,16 @@ const vpUnambiguousVerbRe =
 const vpNounVerbRe =
   /^(?:work|design|architect|plan|build|code|start|launch|found|scale|research|study|support|partner|travel|focus|target|lead|volunteer|contract|tutor|coach|blog|podcast|stream|trade|practice|offer|host|play|farm|rest|charge|bill|film|record|edit|hack|leave|commute|care|value|move|step|walk|stop|aim|help|rent|craft|deploy|direct|patent|test|monitor|review|audit|benchmark|profile|document|measure|instrument)$/iu;
 const liveLeadModRe =
-  /^(?:(?:just|right|well|very|quite|pretty|fairly|rather|so|too|almost|nearly|mostly|mainly|largely|partly|halfway|partway|way|far|strictly|solely|exclusively|entirely|completely|totally|even|still|now|already|back|full-?time|part-?time|solo|freelance|independently|remotely|privately|permanently|temporarily|seasonally|locally|globally|happily|quietly|simply|freely|comfortably|frugally|modestly|peacefully|lightly|cheaply)\s+){1,3}/iu;
-const distNumExpr =
-  '(?:\\d+|(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a(?:\\s+few)?|few|several|many)\\s+)?(?:hundreds?|thousands?|dozens?)(?:\\s+of)?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\\s]+(?:one|two|three|four|five|six|seven|eight|nine))?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine|a\\s+(?:few|couple(?:\\s+of)?|dozen|hundred)|few|several|many|half\\s+an?|an?)';
+  /^(?:(?:just|right|well|very|quite|pretty|fairly|rather|so|too|almost|nearly|mostly|mainly|largely|partly|halfway|partway|way|far|strictly|solely|exclusively|entirely|completely|totally|even|still|now|already|back|(?:full|part)[-\u2010\u2011\s]?time|solo|freelance|independently|remotely|privately|permanently|temporarily|seasonally|locally|globally|happily|quietly|simply|freely|comfortably|frugally|modestly|peacefully|lightly|cheaply)\s+){1,3}/iu;
+const distApproxPrefix =
+  '(?:(?:about|around|approx\\.?|approximately|roughly|nearly|almost|over|under|at\\s+least|at\\s+most|more\\s+than|less\\s+than)\\s+)?';
+const distSmallExpr =
+  '(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\\s]+(?:one|two|three|four|five|six|seven|eight|nine))?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine)';
+const distNumExpr = `${distApproxPrefix}(?:\\d+|(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a(?:\\s+few)?|few|several|many)\\s+)?(?:hundreds?|thousands?|dozens?)(?:\\s+of|(?:\\s+and)?\\s+${distSmallExpr})?|${distSmallExpr}|a\\s+(?:few|couple(?:\\s+of)?|dozen|hundred)|few|several|many|half\\s+an?|an?)`;
 const liveMannerEnd =
-  '(?=$|[.,!?;)\\]\\n]|\\s+(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|abroad|overseas|here|there|downtown|now|today|forever|indefinitely|and|or)\\b)';
+  '(?=$|[.,!?;)\\]\\n]|\\s+(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|abroad|overseas|here|there|downtown|now|today|forever|indefinitely|where(?:ver)?(?![-\\u2010\\u2011])|whenever(?![-\\u2010\\u2011])|however(?![-\\u2010\\u2011])|and|or)\\b)';
 const liveIntransFollowRe = new RegExp(
-  String.raw`^(?:(?:in|on|at|up|down|out)(?![-\u2010\u2011])\b|off(?:[-\u2010\u2011]grid\b|(?![-\u2010\u2011])\b)|near(?:er|by)?\b|by\b|with(?:out)?\b|from\b|outside\b|inside\b|within\b|under\b|over\b|above\b|below\b|beyond\b|through(?:out)?\b|across\b|around\b|along\b|beside\b|between\b|behind\b|past\b|toward(?:s)?\b|into\b|onto\b|for\b|as\b|like\b|where(?:ver)?\b|whenever\b|however\b|well\b|better\b|longer\b|more\b|less\b|simply\b|frugally\b|comfortably\b|quietly\b|freely\b|cheaply\b|lightly\b|modestly\b|peacefully\b|happily\b|abroad\b|overseas\b|globally\b|locally\b|here\b|there\b|somewhere\b|anywhere\b|elsewhere\b|nowhere\b|downtown\b|uptown\b|stateside\b|north\b|south\b|east\b|west\b|indoors\b|outdoors\b|offshore\b|onshore\b|year[-\u2010\u2011]round\b|(?:alone|apart|together|solo|(?:full|part)[-\u2010\u2011]?time|freelance)${liveMannerEnd}|life\b|close(?:r)?(?=$|[.,!?;)\]\n]|\s+(?:to|by|in|at|near|together|and|or)\b)|next(?=\s+(?:to|door)\b)|(?:far(?:ther)?|further)(?=$|[.,!?;)\]\n]|\s+(?:from|away|off|out|north|south|east|west|and|or)\b)|away(?=$|[.,!?;)\]\n]|\s+(?:from|in|at|and|or)\b)|free(?=$|[.,!?;)\]\n]|\s+(?:of|from|in|at|and|or)\b)|[a-z]{2,}[-\u2010\u2011\s]+free${liveMannerEnd}|(?:${distNumExpr}\s+)?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|miles?|km|kilometers?|kilometres?|meters?|metres?|yards?|feet|blocks?|steps?|doors?|floors?|stops?|streets?|houses?|towns?|cities|states?|countries|timezones?|time\s+zones?)\s+(?:from|away(?:\s+from)?|off|outside|down|up|past|near|east|west|north|south)\b|(?:paycheck\s+to\s+paycheck|hand\s+to\s+mouth|(?:day|week|month|year|season|coast|place|city)\s+to\s+(?:day|week|month|year|season|coast|place|city))\b|home(?=$|[.,!?;)\]\n]|\s+(?:in|with|near|alone|and|or)\b))`,
+  String.raw`^(?:(?:in|on|at|up|down|out)(?![-\u2010\u2011])\b|(?:on|off)[-\u2010\u2011](?:site|campus|grid)${liveMannerEnd}|off(?:[-\u2010\u2011]grid\b|(?![-\u2010\u2011])\b)|near(?:er|by)?\b|by\b|with(?:out)?\b|from\b|outside\b|inside\b|within\b|under\b|over\b|above\b|below\b|beyond\b|through(?:out)?\b|across\b|around\b|along\b|beside\b|between\b|behind\b|past\b|toward(?:s)?\b|into\b|onto\b|for\b|as\b|like\b|where(?:ver)?(?![-\u2010\u2011])\b|whenever(?![-\u2010\u2011])\b|however(?![-\u2010\u2011])\b|well\b|better\b|longer\b|more\b|less\b|simply\b|frugally\b|comfortably\b|quietly\b|freely\b|cheaply\b|lightly\b|modestly\b|peacefully\b|happily\b|abroad\b|overseas\b|globally\b|locally\b|here\b|there\b|somewhere\b|anywhere\b|elsewhere\b|nowhere\b|downtown\b|uptown\b|stateside\b|north\b|south\b|east\b|west\b|indoors\b|outdoors\b|offshore\b|onshore\b|year[-\u2010\u2011]round\b|(?:alone|apart|together|solo|(?:full|part)[-\u2010\u2011\s]?time|freelance)${liveMannerEnd}|life\b|close(?:r)?(?=$|[.,!?;)\]\n]|\s+(?:to|by|in|at|near|together|and|or)\b)|next(?=\s+(?:to|door)\b)|(?:far(?:ther)?|further)(?=$|[.,!?;)\]\n]|\s+(?:from|away|off|out|north|south|east|west|and|or)\b)|away(?=$|[.,!?;)\]\n]|\s+(?:from|in|at|and|or)\b)|free(?=$|[.,!?;)\]\n]|\s+(?:of|from|in|at|and|or)\b)|[a-z]{2,}[-\u2010\u2011\s]+free${liveMannerEnd}|(?:${distNumExpr}\s+)?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|miles?|km|kilometers?|kilometres?|meters?|metres?|yards?|feet|blocks?|steps?|doors?|floors?|stops?|streets?|houses?|towns?|cities|states?|countries|timezones?|time\s+zones?)\s+(?:from|away(?:\s+from)?|off|outside|down|up|past|near|east|west|north|south)\b|(?:paycheck\s+to\s+paycheck|hand\s+to\s+mouth|(?:day|week|month|year|season|coast|place|city)\s+to\s+(?:day|week|month|year|season|coast|place|city))\b|home(?=$|[.,!?;)\]\n]|\s+(?:in|with|near|alone|and|or)\b))`,
   'iu',
 );
 const vpActivePastRe =
@@ -98,7 +114,9 @@ function isCoordinatedVp(afterCoord: string): boolean {
   if (vpNounVerbRe.test(w1)) {
     return (
       rest !== '' &&
-      (vpInfVerbRe.test(rest) || vpCompFollowRe.test(rest) || !policyObjNounRe.test(rest))
+      (vpInfVerbRe.test(rest) ||
+        vpCompFollowRe.test(rest) ||
+        (!policyObjNounRe.test(rest) && !coordPolicyObjNounRe.test(rest)))
     );
   }
   if (vpActivePastRe.test(w1)) {
@@ -205,7 +223,7 @@ const hasRestrictivePostMod = (after: string): boolean => {
   }
   return plainRestrictivePostModRe.test(after);
 };
-const prevWordRe = /([\p{L}\p{N}]+)\s*$/u;
+const prevWordRe = /([\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6})\s*$/u;
 
 /** Whether a generic head noun at `[start, end]` is narrowed by a specific pre- or post-modifier. */
 export const isQualifiedGenericHead = (
@@ -245,27 +263,6 @@ const wsOnlyRe = /^\s+$/u;
 
 type StemParts = { readonly main: string; readonly parts: ReadonlyArray<string> };
 
-const compoundLeadPrepRe = /^(?:on|in|off|at|by|up|out|to|as)$/iu;
-
-const seedChatPrepAdjacency = (
-  token: string,
-  start: number,
-  end: number,
-  expandCompounds: boolean,
-  isNegated: (start: number, end: number) => boolean,
-  st: { prevNegStem: string; prevNegEnd: number; prevPosStem: string; prevPosEnd: number },
-): void => {
-  if (!expandCompounds || !compoundLeadPrepRe.test(token)) {
-    return;
-  }
-  const low = token.toLowerCase();
-  if (isNegated(start, end)) {
-    Object.assign(st, { prevNegStem: low, prevNegEnd: end, prevPosStem: '' });
-  } else {
-    Object.assign(st, { prevPosStem: low, prevPosEnd: end, prevNegStem: '' });
-  }
-};
-
 const stemChatCompound = (
   token: string,
   stem: (word: string) => string,
@@ -275,8 +272,12 @@ const stemChatCompound = (
     return { main: stem(token), parts: [] };
   }
   const all = token.split(hyphenRe);
+  const main = all.map(stem).join('-');
+  if (prepCompoundStemRe.test(main)) {
+    return { main, parts: [] };
+  }
   const parts = all.filter((p) => p.length >= 2 && !isStop(p)).map(stem);
-  return { main: all.map(stem).join('-'), parts };
+  return { main, parts };
 };
 
 function recordChatPairAdjacency(
@@ -354,9 +355,6 @@ export function recordChatPolarityMatches(
     const token = match[0];
     const end = match.index + token.length;
     if (token.length < 2 || opts.isStop(token) || opts.isNegToken(token)) {
-      if (token.length >= 2 && opts.isStop(token) && !opts.isNegToken(token)) {
-        seedChatPrepAdjacency(token, match.index, end, expandCompounds, opts.isNegated, st);
-      }
       continue;
     }
     const { main, parts } = stemChatCompound(token, opts.stem, opts.isStop);
