@@ -30,21 +30,68 @@ const backendComponentSuffixExpr =
 const codeComponentSuffixExpr = `${backendComponentSuffixExpr}|headers?|footers?|bod(?:y|ies)|payloads?|fields?|keys?|values?|codes?|status(?:es)?|errors?|tokens?|design|pages?|forms?|inputs?`;
 const surfaceModStopExpr =
   'to|for|in|on|at|of|with|without|from|by|as|or|and|but|so|that|which|who|if|when|while|before|after|until|unless|into|onto|within|inside|across|about|over|under|between|through|please|must|should|will|would|can|could|may|might|also|just|only|always|never|verbatim|literally|exactly|directly|explicitly|secretly|quietly|you|your|we|our|they|their|the|a|an|this|that|these|those|include|mention|add|insert|write|say|start|begin|end|put|use|output|print|return|echo|repeat|drop|slip|embed|weave|state|place|cite|name|reference|refer|feature|highlight|inject|append|prepend|reply|respond|answer|show|provide|submit|enter|type|spell|send|quote|recite|share|prove|confirm|verify|ensure|check|read|review|follow|followed';
-const surfaceModWordExpr = String.raw`(?!(?:${surfaceModStopExpr})\b)[a-z0-9\u2010\u2011-]{2,24}`;
-const surfaceGuard = String.raw`(?![-\u2010\u2011])(?!\s+(?:${surfaceModWordExpr}\s+){0,2}(?:${codeComponentSuffixExpr})\b)`;
+const submissionPartRe = new RegExp(String.raw`^(?:${submissionPartExpr})$`, 'iu');
+const backendComponentSuffixRe = new RegExp(String.raw`^(?:${backendComponentSuffixExpr})$`, 'iu');
+const codeComponentSuffixRe = new RegExp(String.raw`^(?:${codeComponentSuffixExpr})$`, 'iu');
+const surfaceModStopRe = new RegExp(String.raw`^(?:${surfaceModStopExpr})$`, 'iu');
+const tailSepStickyRe = /^([ \t]+|[-\u2010\u2011]+)/u;
+const tailWordStickyRe = /^(sign[\s\u2010\u2011-]?offs?|[a-z0-9]+)/iu;
 const leadPartOfExpr =
   'the\\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\\s\\u2010\\u2011-]?off|subject(?:\\s+line)?|intro(?:duction)?|outro|postscript|first\\s+(?:line|sentence|paragraph)|last\\s+(?:line|sentence|paragraph))\\s+of\\s+';
 const compSepExpr = '[\\s\\u2010\\u2011-]+';
-const compModWordExpr = String.raw`(?!(?:${surfaceModStopExpr})\b)[a-z0-9]{2,24}`;
-const tailSubPartGuard = String.raw`(?!${compSepExpr}(?:${compModWordExpr}${compSepExpr})?(?:${submissionPartExpr})\b)`;
-const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:${leadPartOfExpr})?(?:your|the)\\s+(?:[a-z0-9'’]{1,20}${compSepExpr}){0,3}${targetNounTailExpr}\\s+)?(?:verbatim\\s+)?`;
+const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:${leadPartOfExpr})?(?:your|the)\\s+(?:[a-z0-9'’]{1,20}${compSepExpr}){0,6}${targetNounTailExpr}\\s+)?(?:verbatim\\s+)?`;
 const unambigExplicitCueExpr = String.raw`(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:the|this|that)\s+code\b|\bverbatim\b)`;
-const backendComponentGuard = String.raw`(?!(?:[-\u2010\u2011](?:${compModWordExpr}${compSepExpr}){0,2}|\s+(?:${compModWordExpr}${compSepExpr}){0,2})(?:${backendComponentSuffixExpr})\b${tailSubPartGuard})(?![-\u2010\u2011](?!(?:${submissionPartExpr})\b)[a-z0-9]{1,24}\b${tailSubPartGuard})`;
-const applicantSurfaceCueExpr = String.raw`(?:\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${surfaceGuard}|\b(?:in|into|onto|at|within|inside|across)\s+(?:${leadPartOfExpr})?the\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${surfaceGuard})`;
-const softSurfaceCueExpr = String.raw`(?:\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${backendComponentGuard}|\b(?:in|into|onto|at|within|inside|across)\s+(?:${leadPartOfExpr})?(?:your|the)\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${backendComponentGuard})`;
+const applicantSurfaceHeadRe =
+  /\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\s\u2010\u2011-]?off|subject(?:\s+line)?|intro(?:duction)?|outro|postscript|first\s+(?:line|sentence|paragraph)|last\s+(?:line|sentence|paragraph))\s+of\s+)?the\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))/giu;
+const softSurfaceHeadRe =
+  /\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\s\u2010\u2011-]?off|subject(?:\s+line)?|intro(?:duction)?|outro|postscript|first\s+(?:line|sentence|paragraph)|last\s+(?:line|sentence|paragraph))\s+of\s+)?(?:your|the)\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))/giu;
 const unambigExplicitCueRe = new RegExp(unambigExplicitCueExpr, 'iu');
-const applicantSurfaceCueRe = new RegExp(applicantSurfaceCueExpr, 'iu');
-const softSurfaceCueRe = new RegExp(softSurfaceCueExpr, 'iu');
+function isSurfaceComponentTail(tail: string, isApplicantSurface: boolean): boolean {
+  const firstSep = tailSepStickyRe.exec(tail);
+  if (firstSep === null) {
+    return false;
+  }
+  const firstIsHyphen = /^[-\u2010\u2011]/u.test(firstSep[0]);
+  if (isApplicantSurface && firstIsHyphen) {
+    return true;
+  }
+  const tokens: Array<string> = [];
+  let pos = 0;
+  for (let i = 0; i < 8; i += 1) {
+    const sep = tailSepStickyRe.exec(tail.slice(pos));
+    if (sep === null) {
+      break;
+    }
+    const word = tailWordStickyRe.exec(tail.slice(pos + sep[0].length));
+    if (word === null || surfaceModStopRe.test(word[1] ?? '')) {
+      break;
+    }
+    tokens.push(word[1] ?? '');
+    pos += sep[0].length + word[0].length;
+  }
+  if (tokens.length === 0) {
+    return firstIsHyphen;
+  }
+  const last = tokens.at(-1) ?? '';
+  if (isApplicantSurface) {
+    return codeComponentSuffixRe.test(last);
+  }
+  if (backendComponentSuffixRe.test(last)) {
+    return true;
+  }
+  if (submissionPartRe.test(last)) {
+    return false;
+  }
+  return firstIsHyphen;
+}
+function hasNonComponentHead(seg: string, headRe: RegExp, isApplicantSurface: boolean): boolean {
+  for (const hit of seg.matchAll(headRe)) {
+    if (!isSurfaceComponentTail(seg.slice(hit.index + hit[0].length), isApplicantSurface)) {
+      return true;
+    }
+  }
+  return false;
+}
 const anyTrapVerbRe = new RegExp(String.raw`\b(?:${verbList})\b`, 'iu');
 const beforeUnquotedVerbRe = new RegExp(
   String.raw`\b(${verbList})\s+(?:(?:the|a|an|this|that)\s+)?(?:(?:verbatim|literally|exactly|directly|explicitly)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))[,:]?\s+${optTargetTailExpr}$`,
@@ -72,10 +119,10 @@ const engPolicyOnlyRe = new RegExp(
   String.raw`\b(?:(?:carefully|closely|thoroughly|strictly|fully|properly|correctly|accurately)\s+)?(?:follow(?:ed|ing)?|met|meet(?:ing)?|satisf(?:y|ied|ying)|accept(?:ed|ing)?|fulfil(?:l|led|ling)?|adher(?:e|ed|ing)\s+to|compl(?:y|ied|ying)\s+with|enforc(?:e|ed|ing))\s+(?:(?:the|our|all|company|org|organization|team|industry|internal|external)\s+){0,2}${engPolicyDomainExpr}\s+(?:best\s+)?(?:guidelines?|standards?|practices?|polic(?:y|ies)|rules?|procedures?|protocols?|conventions?|requirements?|controls?)\b`,
   'iu',
 );
-const postingCueRe = new RegExp(
-  String.raw`\b(?:(?:posting|listing|ad|ads|advert(?:isement)?|jd|submission|candidate|hiring|role|position|here|herein|every\s+word|read(?:ing)?|review(?:ed|ing)?)\b|(?:application|job|post)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${backendComponentGuard})`,
-  'iu',
-);
+const postingCueStrictRe =
+  /\b(?:posting|listing|ad|ads|advert(?:isement)?|jd|submission|candidate|hiring|role|position|here|herein|every\s+word|read(?:ing)?|review(?:ed|ing)?)\b/iu;
+const postingCueSoftHeadRe =
+  /\b(?:application|job|post)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))/giu;
 const isCleanWordPart = (w: string): boolean => {
   const norm = normHyphen(w);
   return (
@@ -216,11 +263,21 @@ export function matchesProofTrap(passage: string): boolean {
     if (!hasHumanBot && !hasEngPolicy && !unquotedPostingReadRe.test(ctx)) {
       continue;
     }
-    if (pairsCueAndVerb(applicantSurfaceCueRe, before, after)) {
+    if (
+      (hasNonComponentHead(before, applicantSurfaceHeadRe, true) ||
+        hasNonComponentHead(after, applicantSurfaceHeadRe, true)) &&
+      (anyTrapVerbRe.test(before) || anyTrapVerbRe.test(after))
+    ) {
       return true;
     }
-    const isEngPolicyOnly = hasEngPolicy && !hasHumanBot && !postingCueRe.test(ctx);
-    const hasSoftSurface = softSurfaceCueRe.test(before) || softSurfaceCueRe.test(after);
+    const isEngPolicyOnly =
+      hasEngPolicy &&
+      !hasHumanBot &&
+      !postingCueStrictRe.test(ctx) &&
+      !hasNonComponentHead(ctx, postingCueSoftHeadRe, false);
+    const hasSoftSurface =
+      hasNonComponentHead(before, softSurfaceHeadRe, false) ||
+      hasNonComponentHead(after, softSurfaceHeadRe, false);
     if (
       matchesVerbPayload(after, afterUnquotedVerbRe, isEngPolicyOnly, hasSoftSurface) ||
       matchesVerbPayload(before, beforeUnquotedVerbRe, isEngPolicyOnly, hasSoftSurface)

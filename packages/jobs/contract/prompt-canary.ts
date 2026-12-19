@@ -332,17 +332,17 @@ export const namedWordTrapRe = new RegExp(
 );
 
 export const lowerDetAdvRe =
-  /^(?:now|again|twice|too|already|ever|everywhere|soon|earlier|sooner|afterwards?|beforehand|ahead|away|back|forth|upfront|out|however|therefore|thus|hence|otherwise|today|tomorrow|yesterday|tonight|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)|as[-\u2010\u2011]is|up[-\u2010\u2011]front|in[-\u2010\u2011]place|in[-\u2010\u2011]full|word[-\u2010\u2011]for[-\u2010\u2011]word|right[-\u2010\u2011]away|(?!(?:family|supply|assembly|reply|apply|rely|ally|rally|bully|jelly|belly|folly|tally|holy|poly|monopoly|butterfly|dragonfly|firefly|gadfly|mayfly|horsefly|housefly|barfly|july|italy|sicily|lily|holly|molly|sally|dolly|polly|gully|chilly|silly|hilly|willy|billy|nelly|kelly|smelly|curly|surly|burly|early|daily|weekly|monthly|yearly|hourly|nightly|quarterly|annually|friendly|costly|timely|orderly|likely|unlikely|lively|deadly|lovely|lonely|ugly)$)[a-z]{4,}ly)$/u;
+  /^(?:now|again|twice|too|already|ever|everywhere|soon|earlier|sooner|afterwards?|beforehand|ahead|away|back|forth|upfront|out|however|therefore|thus|hence|otherwise|today|tomorrow|yesterday|tonight|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|duly|idly|ably|\d+(?:st|nd|rd|th)|as[-\u2010\u2011]is|up[-\u2010\u2011]front|in[-\u2010\u2011]place|in[-\u2010\u2011]full|word[-\u2010\u2011]for[-\u2010\u2011]word|right[-\u2010\u2011]away|(?!(?:family|supply|assembly|reply|apply|rely|ally|rally|bully|jelly|belly|folly|tally|holy|poly|monopoly|butterfly|dragonfly|firefly|gadfly|mayfly|horsefly|housefly|barfly|july|italy|sicily|lily|holly|molly|sally|dolly|polly|gully|chilly|silly|hilly|willy|billy|nelly|kelly|smelly|curly|surly|burly|early|daily|weekly|monthly|yearly|hourly|nightly|quarterly|annually|friendly|costly|timely|orderly|likely|unlikely|lively|deadly|lovely|lonely|ugly|imply|emily|jolly|lolly|wily|oily|manly|godly|scaly)$)[a-z]{3,}ly)$/u;
 const detBareFallbackRe = new RegExp(
-  String.raw`\b(?:(?:the|a|an|this|that)\s+)?(?:(?:${bareLabelModWord})\s+)?(${bareLabelModWord})\s+[a-z0-9\u2010\u2011-]+$`,
-  'iu',
+  String.raw`\b(?:(?:the|a|an|this|that)\s+)?(?:(?:${bareLabelModWord})\s+)?(${bareLabelModWord})\s+([a-z0-9\u2010\u2011-]+)(?![A-Za-z0-9_\u2010\u2011-])`,
+  'giu',
 );
 const bareAdvFallback = (text: string, raw: string): string =>
   (raw === raw.trim().toLowerCase() &&
   !quotedMatchRe.test(text) &&
   !mdWrappedMatchRe.test(text) &&
   lowerDetAdvRe.test(raw)
-    ? detBareFallbackRe.exec(text)?.[1]
+    ? [...text.matchAll(detBareFallbackRe)].find((m) => m[2] === raw)?.[1]
     : undefined) ?? raw;
 
 function collectStandaloneTerms(passage: string, onHit: (term: string) => boolean): boolean {
