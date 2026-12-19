@@ -3,8 +3,10 @@
  * for Studio chat polarity and stage/priority hypernym reversal checks.
  */
 
-export const chatCmpNegGuard = String.raw`(?!\s+(?:(?:more|less|fewer|greater|higher|lower)\s+than|exceed(?:ing)?)\s+(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+|[~≈∼≃≅]\s*)?(?:[-+−$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)`;
-export const chatExceedNegGuard = String.raw`(?!\s+exceed\s+(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa)\s+|[~≈∼≃≅]\s*)?(?:[-+−$€£¥]\s*(?:[$€£¥+−-]\s*)?)?\d)`;
+const chatCmpNumTail =
+  '(?:(?:(?:about|around|approx\\.?|approximately|roughly|nearly|almost|circa|(?:an\\s+)?estimated(?:\\s+(?:at|to\\s+be))?)\\s+|[~≈∼≃≅]\\s*){0,2})(?:(?:negative|minus)\\s+(?:[$€£¥]\\s*)?|[-+−$€£¥]\\s*(?:[$€£¥+−-]\\s*)?)?\\d';
+export const chatCmpNegGuard = String.raw`(?!\s+(?:(?:more|less|fewer|greater|higher|lower)\s+than|(?:to\s+)?exceed(?:ing)?)\s+${chatCmpNumTail})`;
+export const chatExceedNegGuard = String.raw`(?!\s+exceed\s+${chatCmpNumTail})`;
 
 export const genericEntityHeadRe =
   /^(?:compan(?:y|ies)|startups?|firms?|orgs?|organizations?|enterprises?|employers?|businesses?|teams?|roles?|jobs?|positions?|workplaces?|cultures?|environments?|agenc(?:y|ies)|consultanc(?:y|ies)|projects?|systems?|products?|services?|clients?|customers?|markets?|industr(?:y|ies))$/iu;
@@ -14,17 +16,20 @@ const nonSpecificModRe =
 const univModExpr =
   '(?:given|single|other|possible|conceivable|imaginable|foreseeable|such|real|actual|plausible|thinkable|reasonable|potential|further|additional|known)';
 const clauseStopRe =
-  /^(?:\s*$|\s*[.,!?;)\]\n]|\s+(?:and|or|but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b)/iu;
+  /^(?:\s*$|\s*[.,!?;)\]\n]|\s+(?:but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b|\s+(?:and|or)\s+(?:i|we|you|they|he|she|it|there|my|our|their|that|this|these|those|not|no|never|also|still|prefer|want|like|love|avoid|skip|target|seek|focus|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should|must|(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|isn|aren|wasn|weren|haven|hasn|hadn)['’]t)\b)/iu;
 const exceptLeadWithRe =
   /^\s*with(?:\s+[a-z'’-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b/iu;
 const exceptLeadWithoutRe =
   /^\s*without(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b/iu;
 const exceptPartExpr =
   '(?:allowed|granted|made|offered|given|permitted|available|tolerated|considered|accepted|entertained|honou?red|extended|approved|recogni[sz]ed|acknowledged|applicable|applied|possible)';
+const exceptOptAdv = '(?:(?:ever|whatsoever|at\\s+all)\\s+)?';
+const exceptInf = `(?:(?:to\\s+${exceptOptAdv}be|being)\\s+${exceptOptAdv})?`;
 const exceptPassiveRe = new RegExp(
-  String.raw`^(?:\s+|,\s*)(?:(?:to\s+be|being)\s+(?:ever\s+)?)?${exceptPartExpr}(?:\s+(?:or|and)\s+${exceptPartExpr})?\b`,
+  String.raw`^(?:\s+|,\s*)${exceptOptAdv}${exceptInf}${exceptPartExpr}\b`,
   'iu',
 );
+const exceptCoordRe = /^(?:\s+|,\s*)(?:and|or)\b/iu;
 const univTargetRe = new RegExp(
   String.raw`^(?:\s+|,\s*)(?:(?:for|to)\s+(?:anyone|anybody|everyone|everybody|me|us|any\s+(?:${univModExpr}\s+){0,2}(?:reason|case|situation|circumstance|one|company|employer|role|team|person|individual))|to\s+(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach))\b`,
   'iu',
@@ -40,13 +45,22 @@ const underLeadRe = new RegExp(
 const plainRestrictivePostModRe =
   /^\s*(?:that|which|who|where|with(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|without(?!\s+(?!(?:early|family|daily|weekly|monthly|yearly|supply|assembly)\s*$)[a-z'’-]{3,}ly\s*$)|offering|requiring|using|having|above|over|under|below)\b/iu;
 
+const matchUnivAtom = (slice: string): RegExpExecArray | null =>
+  exceptPassiveRe.exec(slice) ?? univAdvUnitRe.exec(slice) ?? univTargetRe.exec(slice);
+
 function isUniversalExceptTail(rest: string): boolean {
   let pos = 0;
   while (pos <= rest.length) {
     const slice = rest.slice(pos);
-    const m = exceptPassiveRe.exec(slice) ?? univAdvUnitRe.exec(slice) ?? univTargetRe.exec(slice);
+    const m = matchUnivAtom(slice);
     if (m) {
       pos += m[0].length;
+      continue;
+    }
+    const c = pos > 0 ? exceptCoordRe.exec(slice) : null;
+    const m2 = c ? matchUnivAtom(slice.slice(c[0].length)) : null;
+    if (c && m2) {
+      pos += c[0].length + m2[0].length;
       continue;
     }
     return clauseStopRe.test(slice);
