@@ -17,17 +17,21 @@ import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   hasIncompatibleClaimGroup,
   nextIntraStems,
-  occAllStemsIn,
-  occHasAnyStem,
-  occHasStem,
   relMatches,
 } from '@repo/jobs/contract/prep-grounding-match';
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
 import {
+  allOwnIn,
   computeClauseInParen,
+  getExtraPairStats,
+  mergeScan,
+  occHasAnyStem,
+  occHasStem,
+  scanExtra,
   splitSentencesKeepingParens,
   stripListBullets,
 } from '@repo/jobs/contract/prep-grounding-rel';
+import type { ExtraPairCache, StemScan } from '@repo/jobs/contract/prep-grounding-rel';
 import {
   applyTrailingTail,
   intraAdvSepRe,
@@ -202,12 +206,17 @@ function sentenceNumberOccurrencesOf(
   const rawParts = splitDelimKeepingAdverbialYet(sentence, splitNumRe);
   const clauses = rawParts.filter((_, idx) => idx % 2 === 0);
   const seps = clauses.map((_, p) => (p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : ''));
-  const inParens = computeClauseInParen(seps);
+  const occsList = clauses.map(clauseNumberOccurrencesOf);
+  const { inParen, parenHasMetric } = computeClauseInParen(
+    seps,
+    occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
+  );
   const parsed: Array<ParsedClause> = clauses.map((clause, p) => ({
     clause,
     sep: seps[p] ?? '',
-    inParen: inParens[p] ?? false,
-    occs: clauseNumberOccurrencesOf(clause),
+    inParen: inParen[p] ?? false,
+    parenHasMetric: parenHasMetric[p] ?? false,
+    occs: occsList[p] ?? [],
     stems: clauseSubjectStemsOf(clause),
   }));
   const state: SentenceScopeState = createScopeState();
@@ -283,12 +292,6 @@ function numberOccurrencesOf(
   });
 }
 
-type StemScan = {
-  readonly failed: boolean;
-  readonly shared: boolean;
-  readonly unbacked: boolean;
-};
-
 function scanCandStems(
   stems: StemSet,
   src: GroupedOccurrence,
@@ -309,12 +312,6 @@ function scanCandStems(
   return { failed: false, shared, unbacked };
 }
 
-const mergeScan = (a: StemScan, b: StemScan): StemScan => ({
-  failed: a.failed || b.failed,
-  shared: a.shared || b.shared,
-  unbacked: a.unbacked || b.unbacked,
-});
-
 const unitsAndRelMatch = (cand: GroupedOccurrence, src: GroupedOccurrence): boolean => {
   if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
     return false;
@@ -331,6 +328,7 @@ function matchesSourceOccurrence(
   src: GroupedOccurrence,
   allSrc: StemSet,
   strictSubjects: boolean,
+  extraCache: ExtraPairCache,
 ): boolean {
   if (!unitsAndRelMatch(cand, src)) {
     return false;
@@ -346,14 +344,20 @@ function matchesSourceOccurrence(
       ![...cand.subjectStems].some((item) => allSrc.has(item))
     );
   }
-  let res = scanCandStems(cand.subjectStems, src, allSrc, strictSubjects);
-  if (!res.failed) {
-    res = mergeScan(res, scanCandStems(cand.tailStems, src, allSrc, false));
+  let res = mergeScan(
+    scanCandStems(cand.subjectStems, src, allSrc, strictSubjects),
+    scanCandStems(cand.tailStems, src, allSrc, false),
+  );
+  if (res.failed) {
+    return false;
   }
-  if (!res.failed && cand.extraTail) {
-    res = mergeScan(res, scanCandStems(cand.extraTail, src, allSrc, false));
-  }
-  return !res.failed && res.shared && (!res.unbacked || occAllStemsIn(src, cand));
+  const stats = getExtraPairStats(extraCache, cand.extraTail, src.extraTail, allSrc);
+  res = mergeScan(res, scanExtra(src, stats));
+  return (
+    !res.failed &&
+    res.shared &&
+    (!res.unbacked || allOwnIn(src, cand, stats.srcExtraNotInCandExtra))
+  );
 }
 
 /** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */
@@ -373,7 +377,8 @@ export function hasNumberUnitMismatch(
     ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
   collectExtraTailStems(sourceOccs, allSrc);
+  const extraCache: ExtraPairCache = new Map();
   return hasIncompatibleClaimGroup(candOccs, sourceOccs, allSrc, (cand, src) =>
-    matchesSourceOccurrence(cand, src, allSrc, strictSubjects),
+    matchesSourceOccurrence(cand, src, allSrc, strictSubjects, extraCache),
   );
 }

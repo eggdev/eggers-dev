@@ -162,22 +162,175 @@ export function splitSentencesKeepingParens(text: string): Array<string> {
   return out;
 }
 
-/** Precomputes which clause indices lie inside balanced `(...)` or `[...]` separators in `O(N)`. */
-export function computeClauseInParen(seps: ReadonlyArray<string>): ReadonlyArray<boolean> {
-  const out = Array.from<boolean>({ length: seps.length }).fill(false);
-  const stack: Array<number> = [];
+/** Precomputes which clauses lie inside balanced `(...)`/`[...]` and whether that span holds a metric. */
+export function computeClauseInParen(
+  seps: ReadonlyArray<string>,
+  clauseHasMetric: ReadonlyArray<boolean>,
+): { readonly inParen: ReadonlyArray<boolean>; readonly parenHasMetric: ReadonlyArray<boolean> } {
+  const inParen = Array.from<boolean>({ length: seps.length }).fill(false);
+  const parenHasMetric = Array.from<boolean>({ length: seps.length }).fill(false);
+  const stack: Array<{ readonly idx: number; hasMetric: boolean }> = [];
+  const closeFrame = (end: number): void => {
+    const frame = stack.pop();
+    if (!frame) {
+      return;
+    }
+    const parent = stack.at(-1);
+    if (parent) {
+      parent.hasMetric ||= frame.hasMetric;
+      return;
+    }
+    inParen.fill(true, frame.idx, end);
+    if (frame.hasMetric) {
+      parenHasMetric.fill(true, frame.idx, end);
+    }
+  };
   for (let i = 0; i < seps.length; i += 1) {
-    const sep = seps[i] ?? '';
-    for (const ch of sep) {
+    for (const ch of seps[i] ?? '') {
       if (ch === '(' || ch === '[') {
-        stack.push(i);
-      } else if ((ch === ')' || ch === ']') && stack.length > 0) {
-        const open = stack.pop();
-        if (open !== undefined && stack.length === 0) {
-          out.fill(true, open, i);
-        }
+        stack.push({ idx: i, hasMetric: false });
+      } else if (ch === ')' || ch === ']') {
+        closeFrame(i);
+      }
+    }
+    const top = stack.at(-1);
+    if (top && clauseHasMetric[i]) {
+      top.hasMetric = true;
+    }
+  }
+  return { inParen, parenHasMetric };
+}
+
+export type StemOcc = {
+  readonly subjectStems: ReadonlySet<string>;
+  readonly tailStems: ReadonlySet<string>;
+  readonly extraTail?: ReadonlySet<string>;
+};
+
+export type StemScan = {
+  readonly failed: boolean;
+  readonly shared: boolean;
+  readonly unbacked: boolean;
+};
+
+export const occHasStem = (occ: StemOcc, s: string): boolean =>
+  occ.subjectStems.has(s) || occ.tailStems.has(s) || Boolean(occ.extraTail?.has(s));
+
+export const occHasAnyStem = (occ: StemOcc): boolean =>
+  occ.subjectStems.size > 0 || occ.tailStems.size > 0 || (occ.extraTail?.size ?? 0) > 0;
+
+export const mergeScan = (a: StemScan, b: StemScan): StemScan => ({
+  failed: a.failed || b.failed,
+  shared: a.shared || b.shared,
+  unbacked: a.unbacked || b.unbacked,
+});
+
+export type ExtraPairStats = {
+  readonly sharedWithSrcExtra: boolean;
+  readonly unbacked: boolean;
+  readonly knownNotInSrcExtra: ReadonlyArray<string>;
+  readonly srcExtraNotInCandExtra: ReadonlyArray<string>;
+};
+
+export type ExtraPairCache = Map<ReadonlySet<string>, Map<ReadonlySet<string>, ExtraPairStats>>;
+
+const emptyExtraSet: ReadonlySet<string> = new Set();
+
+/** Computes and caches pairwise `extraTail` containment stats once per unique set pair. */
+export function getExtraPairStats(
+  cache: ExtraPairCache,
+  candExtra: ReadonlySet<string> | undefined,
+  srcExtra: ReadonlySet<string> | undefined,
+  knownStems: ReadonlySet<string>,
+): ExtraPairStats {
+  const c = candExtra && candExtra.size > 0 ? candExtra : emptyExtraSet;
+  const s = srcExtra && srcExtra.size > 0 ? srcExtra : emptyExtraSet;
+  let inner = cache.get(c);
+  const hit = inner?.get(s);
+  if (hit) {
+    return hit;
+  }
+  let sharedWithSrcExtra = false;
+  let unbacked = false;
+  const knownNotInSrcExtra: Array<string> = [];
+  for (const item of c) {
+    if (s.has(item)) {
+      sharedWithSrcExtra = true;
+    } else if (knownStems.has(item)) {
+      knownNotInSrcExtra.push(item);
+    } else {
+      unbacked = true;
+    }
+  }
+  const srcExtraNotInCandExtra: Array<string> = [];
+  for (const item of s) {
+    if (!c.has(item)) {
+      srcExtraNotInCandExtra.push(item);
+    }
+  }
+  const stats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra, srcExtraNotInCandExtra };
+  if (!inner) {
+    inner = new Map();
+    cache.set(c, inner);
+  }
+  inner.set(s, stats);
+  return stats;
+}
+
+/** Picks and caches the rarest known stem in `extra` across `extraSetsByStem`. */
+export function getExtraRep(
+  extra: ReadonlySet<string>,
+  knownStems: ReadonlySet<string>,
+  extraSetsByStem: ReadonlyMap<string, ReadonlyArray<ReadonlySet<string>>>,
+  repCache: Map<ReadonlySet<string>, string | undefined>,
+): string | undefined {
+  if (repCache.has(extra)) {
+    return repCache.get(extra);
+  }
+  let best: string | undefined;
+  let bestLen = Number.POSITIVE_INFINITY;
+  for (const s of extra) {
+    if (!knownStems.has(s)) {
+      continue;
+    }
+    const len = extraSetsByStem.get(s)?.length ?? 0;
+    if (len < bestLen) {
+      best = s;
+      bestLen = len;
+      if (len === 0) {
+        break;
       }
     }
   }
-  return out;
+  repCache.set(extra, best);
+  return best;
+}
+
+const ownHas = (occ: StemOcc, s: string): boolean =>
+  occ.subjectStems.has(s) || occ.tailStems.has(s);
+
+/** Checks whether all source stems (including `extraTail`) are covered by `cand`. */
+export const allOwnIn = (
+  src: StemOcc,
+  cand: StemOcc,
+  missingExtra: ReadonlyArray<string>,
+): boolean =>
+  missingExtra.length <= cand.subjectStems.size + cand.tailStems.size &&
+  [...src.subjectStems].every((s) => occHasStem(cand, s)) &&
+  [...src.tailStems].every((s) => occHasStem(cand, s)) &&
+  missingExtra.every((s) => ownHas(cand, s));
+
+/** Validates cached `extraTail` mismatches against `src`'s own `subjectStems`/`tailStems`. */
+export function scanExtra(src: StemOcc, stats: ExtraPairStats): StemScan {
+  if (stats.knownNotInSrcExtra.length > src.subjectStems.size + src.tailStems.size) {
+    return { failed: true, shared: false, unbacked: false };
+  }
+  let shared = stats.sharedWithSrcExtra;
+  for (const item of stats.knownNotInSrcExtra) {
+    if (!ownHas(src, item)) {
+      return { failed: true, shared: false, unbacked: false };
+    }
+    shared = true;
+  }
+  return { failed: false, shared, unbacked: stats.unbacked };
 }

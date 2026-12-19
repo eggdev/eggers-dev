@@ -61,9 +61,10 @@ const chatContrastSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
 
 const isChatInlineModifierPart = (part: ChatParsedPart): boolean =>
-  ((part.inParen && !chatParenBreakSepRe.test(part.sep)) || /^[([]/u.test(part.sep)) &&
-  !chatActionVerbRe.test(part.clause) &&
-  !chatFiniteVerbRe.test(part.clause);
+  (part.inParen && !part.parenHasMetric) ||
+  (((part.inParen && !chatParenBreakSepRe.test(part.sep)) || /^[([]/u.test(part.sep)) &&
+    !chatActionVerbRe.test(part.clause) &&
+    !chatFiniteVerbRe.test(part.clause));
 
 const chatActionGlobalRe = new RegExp(chatActionVerbRe.source, 'giu');
 
@@ -118,6 +119,36 @@ const canKeepChatFrontedGroup = (
   !hasCompletedChatClauseVerb(part.clause, chatFiniteVerbRe) &&
   isChatFrontedSepLink(part.sep, chatFrontedBridgeSepRe, state.frontedSepSeen);
 
+const isPreservedChatParenAside = (state: ChatScopeState, part: ChatParsedPart): boolean =>
+  part.inParen &&
+  !part.parenHasMetric &&
+  (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending);
+
+const applyChatEmptyCarry = (
+  state: ChatScopeState,
+  part: ChatParsedPart,
+  isFronted: boolean,
+  chainedFronted: boolean,
+  keepFronted: boolean,
+): void => {
+  if (part.stems.size > 0) {
+    state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
+    state.carrySealed = false;
+    addChatStems(state.carry, part.stems);
+    state.sentenceSubjects = state.carry;
+  }
+  state.carryIsPrep ||=
+    chatFrontedPrepClauseRe.test(part.clause) && !chatActionVerbRe.test(part.clause);
+  if (isFronted) {
+    state.activeScope = chainedFronted ? state.activeScope : new Set();
+    addChatStems(state.activeScope, part.stems);
+    state.scopePending = true;
+  } else if (part.stems.size > 0 && !keepFronted) {
+    state.activeScope = new Set();
+    state.scopePending = false;
+  }
+};
+
 /** Updates chat sentence scope state for clauses with no numeric occurrences. */
 export function applyChatEmptyScopePart(
   state: ChatScopeState,
@@ -131,6 +162,9 @@ export function applyChatEmptyScopePart(
     if (state.frontedGroupId >= 0 && chatFrontedSepRe.test(part.sep)) {
       state.frontedSepSeen = true;
     }
+    return;
+  }
+  if (!absorbed && isPreservedChatParenAside(state, part)) {
     return;
   }
   state.prevHadOccs = absorbed;
@@ -154,22 +188,7 @@ export function applyChatEmptyScopePart(
     ? state.frontedSepSeen || chatFrontedOpenSepRe.test(part.sep)
     : false;
   state.chainUntil = [-1, -1];
-  if (part.stems.size > 0) {
-    state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
-    state.carrySealed = false;
-    addChatStems(state.carry, part.stems);
-    state.sentenceSubjects = state.carry;
-  }
-  state.carryIsPrep ||=
-    chatFrontedPrepClauseRe.test(part.clause) && !chatActionVerbRe.test(part.clause);
-  if (isFronted) {
-    state.activeScope = chainedFronted ? state.activeScope : new Set();
-    addChatStems(state.activeScope, part.stems);
-    state.scopePending = true;
-  } else if (part.stems.size > 0 && !keepFronted) {
-    state.activeScope = new Set();
-    state.scopePending = false;
-  }
+  applyChatEmptyCarry(state, part, isFronted, chainedFronted, keepFronted);
 }
 
 const advanceChatEmptyFollow = (
@@ -181,11 +200,13 @@ const advanceChatEmptyFollow = (
     follow.closedParen = false;
   } else if (/^[)\]]+$/u.test(part.sep)) {
     follow.closedParen = true;
-  } else if (chatContrastSepRe.test(part.sep)) {
-    follow.sawDelim = false;
-    follow.closedParen = false;
-  } else if (!/^[;.!?\s]+$/u.test(part.sep) && !part.inParen) {
-    follow.closedParen = false;
+  } else if (!(part.inParen && !part.parenHasMetric)) {
+    if (chatContrastSepRe.test(part.sep)) {
+      follow.sawDelim = false;
+      follow.closedParen = false;
+    } else if (!/^[;.!?\s]+$/u.test(part.sep) && !part.inParen) {
+      follow.closedParen = false;
+    }
   }
 };
 

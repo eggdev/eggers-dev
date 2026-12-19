@@ -7,6 +7,7 @@ import {
   sortedUnique,
 } from '@repo/jobs/contract/prep-grounding-reduce';
 import type { GidList, GroupSummary } from '@repo/jobs/contract/prep-grounding-reduce';
+import { getExtraRep, occHasAnyStem } from '@repo/jobs/contract/prep-grounding-rel';
 import { qualKindOf, unitTagsOf } from '@repo/jobs/contract/prep-grounding-tails';
 import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-grounding-tails';
 
@@ -20,33 +21,6 @@ type UniqueSrc = {
   readonly groupIds: Array<number>;
   readonly groupIdSet: Set<number>;
 };
-
-export const occHasStem = (occ: GroupedOccurrence, s: string): boolean =>
-  occ.subjectStems.has(s) || occ.tailStems.has(s) || Boolean(occ.extraTail?.has(s));
-
-export const occHasAnyStem = (occ: GroupedOccurrence): boolean =>
-  occ.subjectStems.size > 0 || occ.tailStems.size > 0 || (occ.extraTail?.size ?? 0) > 0;
-
-export function occAllStemsIn(occ: GroupedOccurrence, target: GroupedOccurrence): boolean {
-  for (const s of occ.subjectStems) {
-    if (!occHasStem(target, s)) {
-      return false;
-    }
-  }
-  for (const s of occ.tailStems) {
-    if (!occHasStem(target, s)) {
-      return false;
-    }
-  }
-  if (occ.extraTail) {
-    for (const s of occ.extraTail) {
-      if (!occHasStem(target, s)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
 
 const nounTagsOf = (occ: NumberOccurrence): Array<string> =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
@@ -153,35 +127,28 @@ const canAssign = (
       canAssign(lists, idx + 1, [...chosen, gid], conflicts),
   );
 
-function visitOccStems(occ: GroupedOccurrence, visit: (s: string) => boolean): boolean {
-  for (const s of occ.subjectStems) {
-    if (!visit(s)) {
-      return false;
-    }
-  }
-  for (const s of occ.tailStems) {
-    if (!visit(s)) {
-      return false;
-    }
-  }
-  if (occ.extraTail) {
-    for (const s of occ.extraTail) {
-      if (!visit(s)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
+type SrcIndex = {
+  readonly emptyByDigits: Map<string, Array<UniqueSrc>>;
+  readonly byDigitOwnStem: Map<string, Array<UniqueSrc>>;
+  readonly extraBySetAndDigit: Map<StemSet, Map<string, Array<UniqueSrc>>>;
+  readonly extraSetsByStem: Map<string, Array<StemSet>>;
+};
 
 function indexUniqueSources(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
   extraSigCache: Map<StemSet, string>,
-) {
+  candDigits: ReadonlySet<string>,
+): SrcIndex {
   const bySig = new Map<string, UniqueSrc>();
   const emptyByDigits = new Map<string, Array<UniqueSrc>>();
-  const byDigitStem = new Map<string, Array<UniqueSrc>>();
+  const byDigitOwnStem = new Map<string, Array<UniqueSrc>>();
+  const extraBySetAndDigit = new Map<StemSet, Map<string, Array<UniqueSrc>>>();
+  const extraSetsByStem = new Map<string, Array<StemSet>>();
+  const seenExtraSets = new Set<StemSet>();
   for (const src of sourceOccs) {
+    if (!candDigits.has(src.digits)) {
+      continue;
+    }
     const sig = occSig(src, extraSigCache);
     const existing = bySig.get(sig);
     if (existing) {
@@ -202,43 +169,98 @@ function indexUniqueSources(
       continue;
     }
     const seen = new Set<string>();
-    visitOccStems(src, (s) => {
+    for (const s of [...src.subjectStems, ...src.tailStems]) {
       if (!seen.has(s)) {
         seen.add(s);
-        pushArr(byDigitStem, `${src.digits}\0${s}`, entry);
+        pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
       }
-      return true;
-    });
+    }
+    if (src.extraTail && src.extraTail.size > 0) {
+      let byDigit = extraBySetAndDigit.get(src.extraTail);
+      if (!byDigit) {
+        byDigit = new Map();
+        extraBySetAndDigit.set(src.extraTail, byDigit);
+      }
+      pushArr(byDigit, src.digits, entry);
+      if (!seenExtraSets.has(src.extraTail)) {
+        seenExtraSets.add(src.extraTail);
+        for (const s of src.extraTail) {
+          pushArr(extraSetsByStem, s, src.extraTail);
+        }
+      }
+    }
   }
-  return { emptyByDigits, byDigitStem };
+  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem };
+}
+
+const countBucket = (index: SrcIndex, digits: string, stem: string): number => {
+  let count = index.byDigitOwnStem.get(`${digits}\0${stem}`)?.length ?? 0;
+  for (const set of index.extraSetsByStem.get(stem) ?? []) {
+    count += index.extraBySetAndDigit.get(set)?.get(digits)?.length ?? 0;
+  }
+  return count;
+};
+
+function materializeBucket(index: SrcIndex, digits: string, stem: string): Array<UniqueSrc> {
+  const arrays: Array<Array<UniqueSrc>> = [];
+  const own = index.byDigitOwnStem.get(`${digits}\0${stem}`);
+  if (own && own.length > 0) {
+    arrays.push(own);
+  }
+  for (const set of index.extraSetsByStem.get(stem) ?? []) {
+    const arr = index.extraBySetAndDigit.get(set)?.get(digits);
+    if (arr && arr.length > 0) {
+      arrays.push(arr);
+    }
+  }
+  if (arrays.length === 0) {
+    return [];
+  }
+  if (arrays.length === 1) {
+    return arrays[0] ?? [];
+  }
+  const seen = new Set<UniqueSrc>();
+  for (const arr of arrays) {
+    for (const u of arr) {
+      seen.add(u);
+    }
+  }
+  return [...seen];
 }
 
 function bucketForCandidate(
   cand: GroupedOccurrence,
   knownStems: ReadonlySet<string>,
-  emptyByDigits: ReadonlyMap<string, ReadonlyArray<UniqueSrc>>,
-  byDigitStem: ReadonlyMap<string, ReadonlyArray<UniqueSrc>>,
+  index: SrcIndex,
+  repCache: Map<StemSet, string | undefined>,
 ): ReadonlyArray<UniqueSrc> {
-  let sawKnown = false;
-  let smallest: ReadonlyArray<UniqueSrc> | undefined;
-  const ok = visitOccStems(cand, (s) => {
-    if (!knownStems.has(s)) {
-      return true;
-    }
-    sawKnown = true;
-    const bucket = byDigitStem.get(`${cand.digits}\0${s}`);
-    if (!bucket) {
+  let bestStem: string | undefined;
+  let bestCount = Number.POSITIVE_INFINITY;
+  const check = (s: string): boolean => {
+    const count = countBucket(index, cand.digits, s);
+    if (count === 0) {
       return false;
     }
-    if (!smallest || bucket.length < smallest.length) {
-      smallest = bucket;
+    if (count < bestCount) {
+      bestStem = s;
+      bestCount = count;
     }
     return true;
-  });
-  if (!ok) {
-    return [];
+  };
+  for (const s of [...cand.subjectStems, ...cand.tailStems]) {
+    if (knownStems.has(s) && !check(s)) {
+      return [];
+    }
   }
-  return sawKnown ? (smallest ?? []) : (emptyByDigits.get(cand.digits) ?? []);
+  if (cand.extraTail && cand.extraTail.size > 0) {
+    const rep = getExtraRep(cand.extraTail, knownStems, index.extraSetsByStem, repCache);
+    if (rep !== undefined && !check(rep)) {
+      return [];
+    }
+  }
+  return bestStem === undefined
+    ? (index.emptyByDigits.get(cand.digits) ?? [])
+    : materializeBucket(index, cand.digits, bestStem);
 }
 
 function buildGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueSrc>>): Array<GidList> {
@@ -299,7 +321,9 @@ export function hasIncompatibleClaimGroup(
   matches: (cand: GroupedOccurrence, src: GroupedOccurrence) => boolean,
 ): boolean {
   const extraSigCache = new Map<StemSet, string>();
-  const { emptyByDigits, byDigitStem } = indexUniqueSources(sourceOccs, extraSigCache);
+  const candDigits = new Set(candOccs.map((c) => c.digits));
+  const index = indexUniqueSources(sourceOccs, extraSigCache, candDigits);
+  const repCache = new Map<StemSet, string | undefined>();
   const matchCache = new Map<string, ReadonlyArray<UniqueSrc>>();
   const byClaim = new Map<number, Array<ReadonlyArray<UniqueSrc>>>();
   const seenByClaim = new Map<number, Set<string>>();
@@ -307,7 +331,7 @@ export function hasIncompatibleClaimGroup(
     const sig = occSig(cand, extraSigCache);
     let matched = matchCache.get(sig);
     if (!matched) {
-      matched = bucketForCandidate(cand, knownStems, emptyByDigits, byDigitStem).filter((u) =>
+      matched = bucketForCandidate(cand, knownStems, index, repCache).filter((u) =>
         matches(cand, u.sample),
       );
       matchCache.set(sig, matched);

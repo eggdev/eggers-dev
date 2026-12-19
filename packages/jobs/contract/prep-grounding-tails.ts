@@ -35,6 +35,7 @@ export type ParsedClause = {
   readonly clause: string;
   readonly sep: string;
   readonly inParen: boolean;
+  readonly parenHasMetric: boolean;
   readonly occs: ReadonlyArray<NumberOccurrence>;
   readonly stems: StemSet;
 };

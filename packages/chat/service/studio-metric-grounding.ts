@@ -13,18 +13,20 @@ import {
   subjectStemsOf,
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
+import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-match';
 import {
-  chatOccAllStemsIn,
+  allChatOwnIn,
   chatOccHasAnyStem,
   chatOccHasStem,
-  hasIncompatibleChatClaimGroup,
-} from '@repo/chat/service/studio-metric-match';
-import {
   computeChatClauseInParen,
+  getChatExtraPairStats,
+  mergeChatScan,
+  scanChatExtra,
   signOf,
   splitChatSentencesKeepingParens,
   stripListBullets,
 } from '@repo/chat/service/studio-metric-rel';
+import type { ChatExtraPairCache, ChatStemScan } from '@repo/chat/service/studio-metric-rel';
 import {
   applyChatTrailingTail,
   isChatMetricContinuation,
@@ -169,12 +171,17 @@ function parseChatSentence(sentence: string): Array<ChatParsedPart> {
   const rawParts = splitChatDelimKeepingAdverbialYet(sentence, clauseSplitRe);
   const clauses = rawParts.filter((_, idx) => idx % 2 === 0);
   const seps = clauses.map((_, p) => (p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : ''));
-  const inParens = computeChatClauseInParen(seps);
+  const occsList = clauses.map(clauseOccurrencesOf);
+  const { inParen, parenHasMetric } = computeChatClauseInParen(
+    seps,
+    occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
+  );
   return clauses.map((clause, p) => ({
     clause,
     sep: seps[p] ?? '',
-    inParen: inParens[p] ?? false,
-    occs: clauseOccurrencesOf(clause),
+    inParen: inParen[p] ?? false,
+    parenHasMetric: parenHasMetric[p] ?? false,
+    occs: occsList[p] ?? [],
     stems: subjectStemsOf(clause),
   }));
 }
@@ -286,17 +293,11 @@ function numberOccurrencesOf(
   });
 }
 
-type StemScan = {
-  readonly failed: boolean;
-  readonly shared: boolean;
-  readonly unbacked: boolean;
-};
-
 function scanCandStems(
   stems: StemSet,
   src: GroupedChatOccurrence,
   otherNumSubjects: StemSet,
-): StemScan {
+): ChatStemScan {
   let shared = false;
   let unbacked = false;
   for (const item of stems) {
@@ -311,12 +312,6 @@ function scanCandStems(
   return { failed: false, shared, unbacked };
 }
 
-const mergeChatScan = (a: StemScan, b: StemScan): StemScan => ({
-  failed: a.failed || b.failed,
-  shared: a.shared || b.shared,
-  unbacked: a.unbacked || b.unbacked,
-});
-
 const boundRels = new Set(
   'under over at-most at-least approx-under approx-over approx-at-most approx-at-least not-equal approx plus-minus within'.split(
     ' ',
@@ -328,19 +323,23 @@ const relMatches = (c: string, s: string): boolean =>
   (c === 'at' && s === 'to') ||
   (c === 'equal' && s === '');
 
-function matchesChatOccurrence(
-  cand: GroupedChatOccurrence,
-  src: GroupedChatOccurrence,
-  otherNumSubjects: StemSet,
-): boolean {
+const chatUnitsAndRelMatch = (cand: GroupedChatOccurrence, src: GroupedChatOccurrence): boolean => {
   if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
     return false;
   }
   const srcUnits = new Set([...src.aliasPairs, ...src.nounPairs]);
-  if (
-    cand.aliasPairs.some((p) => !srcUnits.has(p)) ||
-    (cand.nounPairs.length > 0 && !cand.nounPairs.some((p) => srcUnits.has(p)))
-  ) {
+  return (
+    !cand.aliasPairs.some((p) => !srcUnits.has(p)) &&
+    (cand.nounPairs.length === 0 || cand.nounPairs.some((p) => srcUnits.has(p)))
+  );
+};
+function matchesChatOccurrence(
+  cand: GroupedChatOccurrence,
+  src: GroupedChatOccurrence,
+  otherNumSubjects: StemSet,
+  extraCache: ChatExtraPairCache,
+): boolean {
+  if (!chatUnitsAndRelMatch(cand, src)) {
     return false;
   }
   if (!chatOccHasAnyStem(cand)) {
@@ -353,14 +352,20 @@ function matchesChatOccurrence(
       ![...cand.subjectStems].some((item) => otherNumSubjects.has(item))
     );
   }
-  let res = scanCandStems(cand.subjectStems, src, otherNumSubjects);
-  if (!res.failed) {
-    res = mergeChatScan(res, scanCandStems(cand.tailStems, src, otherNumSubjects));
+  let res = mergeChatScan(
+    scanCandStems(cand.subjectStems, src, otherNumSubjects),
+    scanCandStems(cand.tailStems, src, otherNumSubjects),
+  );
+  if (res.failed) {
+    return false;
   }
-  if (!res.failed && cand.extraTail) {
-    res = mergeChatScan(res, scanCandStems(cand.extraTail, src, otherNumSubjects));
-  }
-  return !res.failed && res.shared && (!res.unbacked || chatOccAllStemsIn(src, cand));
+  const stats = getChatExtraPairStats(extraCache, cand.extraTail, src.extraTail, otherNumSubjects);
+  res = mergeChatScan(res, scanChatExtra(src, stats));
+  return (
+    !res.failed &&
+    res.shared &&
+    (!res.unbacked || allChatOwnIn(src, cand, stats.srcExtraNotInCandExtra))
+  );
 }
 
 /** Whether `candidate` binds any number to the wrong sign, unit, relation, or subject in `sources`. */
@@ -375,7 +380,8 @@ export function hasChatMetricMismatch(candidate: string, sources: ReadonlyArray<
     sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   );
   collectExtraChatTailStems(sourceOccs, otherNumSubjects);
+  const extraCache: ChatExtraPairCache = new Map();
   return hasIncompatibleChatClaimGroup(candOccs, sourceOccs, otherNumSubjects, (cand, src) =>
-    matchesChatOccurrence(cand, src, otherNumSubjects),
+    matchesChatOccurrence(cand, src, otherNumSubjects, extraCache),
   );
 }

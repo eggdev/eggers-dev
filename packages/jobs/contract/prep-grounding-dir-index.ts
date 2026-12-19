@@ -232,11 +232,15 @@ const passiveBoundExpr =
   '(?:kept|held|maintained|capped(?:\\s+at)?|limited(?:\\s+to)?|bounded(?:\\s+by)?|restricted(?:\\s+to)?|set(?:\\s+(?:to|at))?|fixed(?:\\s+at)?|pinned(?:\\s+(?:to|at))?|targeted(?:\\s+at)?|measured(?:\\s+at)?|recorded(?:\\s+at)?|reported(?:\\s+at)?|observed(?:\\s+at)?)';
 const pureModalExpr =
   "(?:(?:must|should|shall|will|would|can|could|may|might)(?:\\s+(?:not|never))?|cannot|(?:mustn|shouldn|wouldn|couldn|won|can)['’]t)";
-const semiModalExpr = `(?:(?:has|have|had|needs?|needed|ought|aims?|aimed|tends?|tended|continues?|continued)\\s+${optCopulaAdv}to|(?:(?:is|are|was|were)(?:\\s+(?:not|never))?|(?:isn|aren|wasn|weren)['’]t)\\s+${optCopulaAdv}(?:expected|required|supposed|meant|designed|configured|intended|scheduled|set|guaranteed|bound|going|projected|slated|likely|unlikely|able|unable|allowed|permitted|forced|obligated)\\s+to)`;
-const modalLeadExpr = `(?:${pureModalExpr}\\s+${optCopulaAdv}(?:(?:have|need|continue)\\s+${optCopulaAdv}to\\s+${optCopulaAdv})?|${semiModalExpr}\\s+${optCopulaAdv})`;
-const beFiniteExpr = `(?:(?:is|are|was|were)(?:\\s+(?:not|never))?|(?:isn|aren|wasn|weren)['’]t)(?:\\s+${optCopulaAdv}(?:staying|remaining|going|(?:being\\s+${optCopulaAdv})?${passiveBoundExpr}))?`;
+const optNotNever = '(?:(?:not|never)\\s+)?';
+const doAuxLead = "(?:(?:(?:does|did|do)(?:\\s+(?:not|never))?|(?:doesn|didn|don)['’]t)\\s+)?";
+const beAuxLead = "(?:(?:is|are|was|were)(?:\\s+(?:not|never))?|(?:isn|aren|wasn|weren)['’]t)";
+const semiModalExpr = `(?:${doAuxLead}(?:has|have|had|needs?|needed|ought|oughtn['’]t|aims?|aimed|tends?|tended|continues?|continued)\\s+${optNotNever}${optCopulaAdv}to|${beAuxLead}\\s+${optCopulaAdv}(?:expected|required|supposed|meant|designed|configured|intended|scheduled|set|guaranteed|bound|going|projected|slated|likely|unlikely|able|unable|allowed|permitted|forced|obligated)\\s+${optNotNever}${optCopulaAdv}to)`;
+const modalLeadExpr = `(?:${pureModalExpr}(?:\\s+${optCopulaAdv}(?:have|need|continue)\\s+${optNotNever}${optCopulaAdv}to)?|${semiModalExpr})`;
+const copulaStateExpr = `(?:be(?:\\s+${optCopulaAdv}(?:being\\s+${optCopulaAdv})?${passiveBoundExpr})?|stay|remain|go)`;
+const beFiniteExpr = `${beAuxLead}(?:\\s+${optCopulaAdv}(?:staying|remaining|going|(?:being\\s+${optCopulaAdv})?${passiveBoundExpr}))?`;
 const haveBeenExpr = `(?:(?:has|have|had)(?:\\s+(?:not|never))?|(?:hasn|haven|hadn)['’]t)\\s+${optCopulaAdv}been(?:\\s+${optCopulaAdv}(?:staying|remaining|going|${passiveBoundExpr}))?`;
-const labelCopulaExpr = `(?:${modalLeadExpr}?(?:be(?:\\s+${optCopulaAdv}(?:being\\s+${optCopulaAdv})?${passiveBoundExpr})?|stay|remain|go)|${beFiniteExpr}|${haveBeenExpr}|${optCopulaAdv}(?:stays|stayed|remains|remained|goes|went))`;
+const labelCopulaExpr = `(?:${modalLeadExpr}(?:\\s+${optCopulaAdv}${copulaStateExpr})?|${copulaStateExpr}|${beFiniteExpr}|${haveBeenExpr}|${optCopulaAdv}(?:stays|stayed|remains|remained|goes|went))`;
 const labelCopulaStickyRe = new RegExp(String.raw`${labelCopulaExpr}\s+`, 'iyu');
 const labelPrefixStickyRe = /\s*(?:(?:[:—–=([-]|->|=>)\s*){0,4}/uy;
 const inlineLeadRe = new RegExp(

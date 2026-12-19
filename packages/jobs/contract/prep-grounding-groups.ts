@@ -62,9 +62,10 @@ const contrastSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
 
 const isInlineModifierPart = (part: ParsedClause): boolean =>
-  ((part.inParen && !parenBreakSepRe.test(part.sep)) || /^[([]/u.test(part.sep)) &&
-  !metricActionVerbRe.test(part.clause) &&
-  !finiteClauseVerbRe.test(part.clause);
+  (part.inParen && !part.parenHasMetric) ||
+  (((part.inParen && !parenBreakSepRe.test(part.sep)) || /^[([]/u.test(part.sep)) &&
+    !metricActionVerbRe.test(part.clause) &&
+    !finiteClauseVerbRe.test(part.clause));
 
 const metricActionGlobalRe = new RegExp(metricActionVerbRe.source, 'giu');
 
@@ -122,6 +123,36 @@ const canKeepFrontedGroup = (
   !hasCompletedClauseVerb(part.clause, finiteClauseVerbRe) &&
   isFrontedSepLink(part.sep, frontedBridgeSepRe, state.frontedSepSeen);
 
+const isPreservedParenAside = (state: SentenceScopeState, part: ParsedClause): boolean =>
+  part.inParen &&
+  !part.parenHasMetric &&
+  (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending);
+
+const applyEmptyCarry = (
+  state: SentenceScopeState,
+  part: ParsedClause,
+  isFronted: boolean,
+  chainedFronted: boolean,
+  keepFronted: boolean,
+): void => {
+  if (part.stems.size > 0) {
+    state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
+    state.carrySealed = false;
+    addStems(state.carry, part.stems);
+    state.sentenceSubjects = state.carry;
+  }
+  state.carryIsPrep ||=
+    frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
+  if (isFronted) {
+    state.activeScope = chainedFronted ? state.activeScope : new Set();
+    addStems(state.activeScope, part.stems);
+    state.scopePending = true;
+  } else if (part.stems.size > 0 && !keepFronted) {
+    state.activeScope = new Set();
+    state.scopePending = false;
+  }
+};
+
 /** Updates sentence scope state for clauses with no numeric occurrences. */
 export function applyEmptyScopePart(
   state: SentenceScopeState,
@@ -135,6 +166,9 @@ export function applyEmptyScopePart(
     if (state.frontedGroupId >= 0 && frontedSepRe.test(part.sep)) {
       state.frontedSepSeen = true;
     }
+    return;
+  }
+  if (!absorbed && isPreservedParenAside(state, part)) {
     return;
   }
   state.prevHadOccs = absorbed;
@@ -158,22 +192,7 @@ export function applyEmptyScopePart(
     ? state.frontedSepSeen || frontedOpenSepRe.test(part.sep)
     : false;
   state.chainUntil = [-1, -1];
-  if (part.stems.size > 0) {
-    state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
-    state.carrySealed = false;
-    addStems(state.carry, part.stems);
-    state.sentenceSubjects = state.carry;
-  }
-  state.carryIsPrep ||=
-    frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
-  if (isFronted) {
-    state.activeScope = chainedFronted ? state.activeScope : new Set();
-    addStems(state.activeScope, part.stems);
-    state.scopePending = true;
-  } else if (part.stems.size > 0 && !keepFronted) {
-    state.activeScope = new Set();
-    state.scopePending = false;
-  }
+  applyEmptyCarry(state, part, isFronted, chainedFronted, keepFronted);
 }
 
 const closeParenSepRe = /^[)\]]+$/u;
@@ -184,17 +203,20 @@ const advanceEmptyFollowState = (
   sep: string,
   state: { sawDelim: boolean; closedParen: boolean },
   inParen: boolean,
+  parenHasMetric: boolean,
 ): void => {
   if (frontedSepRe.test(sep) || (state.closedParen && openParenSepRe.test(sep))) {
     state.sawDelim = true;
     state.closedParen = false;
   } else if (closeParenSepRe.test(sep)) {
     state.closedParen = true;
-  } else if (contrastSepRe.test(sep)) {
-    state.sawDelim = false;
-    state.closedParen = false;
-  } else if (!emptyPunctSepRe.test(sep) && !inParen) {
-    state.closedParen = false;
+  } else if (!(inParen && !parenHasMetric)) {
+    if (contrastSepRe.test(sep)) {
+      state.sawDelim = false;
+      state.closedParen = false;
+    } else if (!emptyPunctSepRe.test(sep) && !inParen) {
+      state.closedParen = false;
+    }
   }
 };
 
@@ -227,7 +249,7 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
       follow.sawDelim = false;
       follow.closedParen = closeParenSepRe.test(part.sep);
     } else {
-      advanceEmptyFollowState(part.sep, follow, part.inParen);
+      advanceEmptyFollowState(part.sep, follow, part.inParen, part.parenHasMetric);
     }
   }
   return out;

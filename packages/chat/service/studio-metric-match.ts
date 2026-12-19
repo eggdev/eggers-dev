@@ -7,6 +7,7 @@ import {
   sortedUnique,
 } from '@repo/chat/service/studio-metric-reduce';
 import type { ChatGidList, ChatGroupSummary } from '@repo/chat/service/studio-metric-reduce';
+import { chatOccHasAnyStem, getChatExtraRep } from '@repo/chat/service/studio-metric-rel';
 import { chatQualKindOf, chatUnitTagsOf } from '@repo/chat/service/studio-metric-tails';
 import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tails';
 
@@ -20,36 +21,6 @@ type UniqueChatSrc = {
   readonly groupIds: Array<number>;
   readonly groupIdSet: Set<number>;
 };
-
-export const chatOccHasStem = (occ: GroupedChatOccurrence, s: string): boolean =>
-  occ.subjectStems.has(s) || occ.tailStems.has(s) || Boolean(occ.extraTail?.has(s));
-
-export const chatOccHasAnyStem = (occ: GroupedChatOccurrence): boolean =>
-  occ.subjectStems.size > 0 || occ.tailStems.size > 0 || (occ.extraTail?.size ?? 0) > 0;
-
-export function chatOccAllStemsIn(
-  occ: GroupedChatOccurrence,
-  target: GroupedChatOccurrence,
-): boolean {
-  for (const s of occ.subjectStems) {
-    if (!chatOccHasStem(target, s)) {
-      return false;
-    }
-  }
-  for (const s of occ.tailStems) {
-    if (!chatOccHasStem(target, s)) {
-      return false;
-    }
-  }
-  if (occ.extraTail) {
-    for (const s of occ.extraTail) {
-      if (!chatOccHasStem(target, s)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
 
 const chatNounTagsOf = (occ: ChatOccurrence): Array<string> =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
@@ -161,35 +132,28 @@ const canAssignChat = (
       canAssignChat(lists, idx + 1, [...chosen, gid], conflicts),
   );
 
-function visitChatOccStems(occ: GroupedChatOccurrence, visit: (s: string) => boolean): boolean {
-  for (const s of occ.subjectStems) {
-    if (!visit(s)) {
-      return false;
-    }
-  }
-  for (const s of occ.tailStems) {
-    if (!visit(s)) {
-      return false;
-    }
-  }
-  if (occ.extraTail) {
-    for (const s of occ.extraTail) {
-      if (!visit(s)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
+type ChatSrcIndex = {
+  readonly emptyByDigits: Map<string, Array<UniqueChatSrc>>;
+  readonly byDigitOwnStem: Map<string, Array<UniqueChatSrc>>;
+  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>;
+  readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
+};
 
 function indexUniqueChatSources(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
   extraSigCache: Map<ReadonlySet<string>, string>,
-) {
+  candDigits: ReadonlySet<string>,
+): ChatSrcIndex {
   const bySig = new Map<string, UniqueChatSrc>();
   const emptyByDigits = new Map<string, Array<UniqueChatSrc>>();
-  const byDigitStem = new Map<string, Array<UniqueChatSrc>>();
+  const byDigitOwnStem = new Map<string, Array<UniqueChatSrc>>();
+  const extraBySetAndDigit = new Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>();
+  const extraSetsByStem = new Map<string, Array<ReadonlySet<string>>>();
+  const seenExtraSets = new Set<ReadonlySet<string>>();
   for (const src of sourceOccs) {
+    if (!candDigits.has(src.digits)) {
+      continue;
+    }
     const sig = chatOccSig(src, extraSigCache);
     const existing = bySig.get(sig);
     if (existing) {
@@ -210,43 +174,102 @@ function indexUniqueChatSources(
       continue;
     }
     const seen = new Set<string>();
-    visitChatOccStems(src, (s) => {
+    for (const s of [...src.subjectStems, ...src.tailStems]) {
       if (!seen.has(s)) {
         seen.add(s);
-        pushArr(byDigitStem, `${src.digits}\0${s}`, entry);
+        pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
       }
-      return true;
-    });
+    }
+    if (src.extraTail && src.extraTail.size > 0) {
+      let byDigit = extraBySetAndDigit.get(src.extraTail);
+      if (!byDigit) {
+        byDigit = new Map();
+        extraBySetAndDigit.set(src.extraTail, byDigit);
+      }
+      pushArr(byDigit, src.digits, entry);
+      if (!seenExtraSets.has(src.extraTail)) {
+        seenExtraSets.add(src.extraTail);
+        for (const s of src.extraTail) {
+          pushArr(extraSetsByStem, s, src.extraTail);
+        }
+      }
+    }
   }
-  return { emptyByDigits, byDigitStem };
+  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem };
+}
+
+const countChatBucket = (index: ChatSrcIndex, digits: string, stem: string): number => {
+  let count = index.byDigitOwnStem.get(`${digits}\0${stem}`)?.length ?? 0;
+  for (const set of index.extraSetsByStem.get(stem) ?? []) {
+    count += index.extraBySetAndDigit.get(set)?.get(digits)?.length ?? 0;
+  }
+  return count;
+};
+
+function materializeChatBucket(
+  index: ChatSrcIndex,
+  digits: string,
+  stem: string,
+): Array<UniqueChatSrc> {
+  const arrays: Array<Array<UniqueChatSrc>> = [];
+  const own = index.byDigitOwnStem.get(`${digits}\0${stem}`);
+  if (own && own.length > 0) {
+    arrays.push(own);
+  }
+  for (const set of index.extraSetsByStem.get(stem) ?? []) {
+    const arr = index.extraBySetAndDigit.get(set)?.get(digits);
+    if (arr && arr.length > 0) {
+      arrays.push(arr);
+    }
+  }
+  if (arrays.length === 0) {
+    return [];
+  }
+  if (arrays.length === 1) {
+    return arrays[0] ?? [];
+  }
+  const seen = new Set<UniqueChatSrc>();
+  for (const arr of arrays) {
+    for (const u of arr) {
+      seen.add(u);
+    }
+  }
+  return [...seen];
 }
 
 function bucketForChatCandidate(
   cand: GroupedChatOccurrence,
   knownStems: ReadonlySet<string>,
-  emptyByDigits: ReadonlyMap<string, ReadonlyArray<UniqueChatSrc>>,
-  byDigitStem: ReadonlyMap<string, ReadonlyArray<UniqueChatSrc>>,
+  index: ChatSrcIndex,
+  repCache: Map<ReadonlySet<string>, string | undefined>,
 ): ReadonlyArray<UniqueChatSrc> {
-  let sawKnown = false;
-  let smallest: ReadonlyArray<UniqueChatSrc> | undefined;
-  const ok = visitChatOccStems(cand, (s) => {
-    if (!knownStems.has(s)) {
-      return true;
-    }
-    sawKnown = true;
-    const bucket = byDigitStem.get(`${cand.digits}\0${s}`);
-    if (!bucket) {
+  let bestStem: string | undefined;
+  let bestCount = Number.POSITIVE_INFINITY;
+  const check = (s: string): boolean => {
+    const count = countChatBucket(index, cand.digits, s);
+    if (count === 0) {
       return false;
     }
-    if (!smallest || bucket.length < smallest.length) {
-      smallest = bucket;
+    if (count < bestCount) {
+      bestStem = s;
+      bestCount = count;
     }
     return true;
-  });
-  if (!ok) {
-    return [];
+  };
+  for (const s of [...cand.subjectStems, ...cand.tailStems]) {
+    if (knownStems.has(s) && !check(s)) {
+      return [];
+    }
   }
-  return sawKnown ? (smallest ?? []) : (emptyByDigits.get(cand.digits) ?? []);
+  if (cand.extraTail && cand.extraTail.size > 0) {
+    const rep = getChatExtraRep(cand.extraTail, knownStems, index.extraSetsByStem, repCache);
+    if (rep !== undefined && !check(rep)) {
+      return [];
+    }
+  }
+  return bestStem === undefined
+    ? (index.emptyByDigits.get(cand.digits) ?? [])
+    : materializeChatBucket(index, cand.digits, bestStem);
 }
 
 function buildChatGidLists(
@@ -283,7 +306,9 @@ export function hasIncompatibleChatClaimGroup(
   matches: (cand: GroupedChatOccurrence, src: GroupedChatOccurrence) => boolean,
 ): boolean {
   const extraSigCache = new Map<ReadonlySet<string>, string>();
-  const { emptyByDigits, byDigitStem } = indexUniqueChatSources(sourceOccs, extraSigCache);
+  const candDigits = new Set(candOccs.map((c) => c.digits));
+  const index = indexUniqueChatSources(sourceOccs, extraSigCache, candDigits);
+  const repCache = new Map<ReadonlySet<string>, string | undefined>();
   const matchCache = new Map<string, ReadonlyArray<UniqueChatSrc>>();
   const byClaim = new Map<number, Array<ReadonlyArray<UniqueChatSrc>>>();
   const seenByClaim = new Map<number, Set<string>>();
@@ -291,7 +316,7 @@ export function hasIncompatibleChatClaimGroup(
     const sig = chatOccSig(cand, extraSigCache);
     let matched = matchCache.get(sig);
     if (!matched) {
-      matched = bucketForChatCandidate(cand, knownStems, emptyByDigits, byDigitStem).filter((u) =>
+      matched = bucketForChatCandidate(cand, knownStems, index, repCache).filter((u) =>
         matches(cand, u.sample),
       );
       matchCache.set(sig, matched);

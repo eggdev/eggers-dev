@@ -26,6 +26,7 @@ export type ChatParsedPart = {
   readonly clause: string;
   readonly sep: string;
   readonly inParen: boolean;
+  readonly parenHasMetric: boolean;
   readonly occs: ReadonlyArray<ChatOccurrence>;
   readonly stems: ChatStemSet;
 };

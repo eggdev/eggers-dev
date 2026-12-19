@@ -162,22 +162,178 @@ export function splitChatSentencesKeepingParens(text: string): Array<string> {
   return out;
 }
 
-/** Precomputes which chat clause indices lie inside balanced `(...)` or `[...]` separators in `O(N)`. */
-export function computeChatClauseInParen(seps: ReadonlyArray<string>): ReadonlyArray<boolean> {
-  const out = Array.from<boolean>({ length: seps.length }).fill(false);
-  const stack: Array<number> = [];
+/** Precomputes which chat clauses lie inside balanced `(...)`/`[...]` and whether that span holds a metric. */
+export function computeChatClauseInParen(
+  seps: ReadonlyArray<string>,
+  clauseHasMetric: ReadonlyArray<boolean>,
+): { readonly inParen: ReadonlyArray<boolean>; readonly parenHasMetric: ReadonlyArray<boolean> } {
+  const inParen = Array.from<boolean>({ length: seps.length }).fill(false);
+  const parenHasMetric = Array.from<boolean>({ length: seps.length }).fill(false);
+  const stack: Array<{ readonly idx: number; hasMetric: boolean }> = [];
+  const closeFrame = (end: number): void => {
+    const frame = stack.pop();
+    if (!frame) {
+      return;
+    }
+    const parent = stack.at(-1);
+    if (parent) {
+      parent.hasMetric ||= frame.hasMetric;
+      return;
+    }
+    inParen.fill(true, frame.idx, end);
+    if (frame.hasMetric) {
+      parenHasMetric.fill(true, frame.idx, end);
+    }
+  };
   for (let i = 0; i < seps.length; i += 1) {
-    const sep = seps[i] ?? '';
-    for (const ch of sep) {
+    for (const ch of seps[i] ?? '') {
       if (ch === '(' || ch === '[') {
-        stack.push(i);
-      } else if ((ch === ')' || ch === ']') && stack.length > 0) {
-        const open = stack.pop();
-        if (open !== undefined && stack.length === 0) {
-          out.fill(true, open, i);
-        }
+        stack.push({ idx: i, hasMetric: false });
+      } else if (ch === ')' || ch === ']') {
+        closeFrame(i);
+      }
+    }
+    const top = stack.at(-1);
+    if (top && clauseHasMetric[i]) {
+      top.hasMetric = true;
+    }
+  }
+  return { inParen, parenHasMetric };
+}
+
+export type ChatStemOcc = {
+  readonly subjectStems: ReadonlySet<string>;
+  readonly tailStems: ReadonlySet<string>;
+  readonly extraTail?: ReadonlySet<string>;
+};
+
+export type ChatStemScan = {
+  readonly failed: boolean;
+  readonly shared: boolean;
+  readonly unbacked: boolean;
+};
+
+export const chatOccHasStem = (occ: ChatStemOcc, s: string): boolean =>
+  occ.subjectStems.has(s) || occ.tailStems.has(s) || Boolean(occ.extraTail?.has(s));
+
+export const chatOccHasAnyStem = (occ: ChatStemOcc): boolean =>
+  occ.subjectStems.size > 0 || occ.tailStems.size > 0 || (occ.extraTail?.size ?? 0) > 0;
+
+export const mergeChatScan = (a: ChatStemScan, b: ChatStemScan): ChatStemScan => ({
+  failed: a.failed || b.failed,
+  shared: a.shared || b.shared,
+  unbacked: a.unbacked || b.unbacked,
+});
+
+export type ChatExtraPairStats = {
+  readonly sharedWithSrcExtra: boolean;
+  readonly unbacked: boolean;
+  readonly knownNotInSrcExtra: ReadonlyArray<string>;
+  readonly srcExtraNotInCandExtra: ReadonlyArray<string>;
+};
+
+export type ChatExtraPairCache = Map<
+  ReadonlySet<string>,
+  Map<ReadonlySet<string>, ChatExtraPairStats>
+>;
+
+const emptyChatExtraSet: ReadonlySet<string> = new Set();
+
+/** Computes and caches pairwise chat `extraTail` containment stats once per unique set pair. */
+export function getChatExtraPairStats(
+  cache: ChatExtraPairCache,
+  candExtra: ReadonlySet<string> | undefined,
+  srcExtra: ReadonlySet<string> | undefined,
+  knownStems: ReadonlySet<string>,
+): ChatExtraPairStats {
+  const c = candExtra && candExtra.size > 0 ? candExtra : emptyChatExtraSet;
+  const s = srcExtra && srcExtra.size > 0 ? srcExtra : emptyChatExtraSet;
+  let inner = cache.get(c);
+  const hit = inner?.get(s);
+  if (hit) {
+    return hit;
+  }
+  let sharedWithSrcExtra = false;
+  let unbacked = false;
+  const knownNotInSrcExtra: Array<string> = [];
+  for (const item of c) {
+    if (s.has(item)) {
+      sharedWithSrcExtra = true;
+    } else if (knownStems.has(item)) {
+      knownNotInSrcExtra.push(item);
+    } else {
+      unbacked = true;
+    }
+  }
+  const srcExtraNotInCandExtra: Array<string> = [];
+  for (const item of s) {
+    if (!c.has(item)) {
+      srcExtraNotInCandExtra.push(item);
+    }
+  }
+  const stats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra, srcExtraNotInCandExtra };
+  if (!inner) {
+    inner = new Map();
+    cache.set(c, inner);
+  }
+  inner.set(s, stats);
+  return stats;
+}
+
+/** Picks and caches the rarest known chat stem in `extra` across `extraSetsByStem`. */
+export function getChatExtraRep(
+  extra: ReadonlySet<string>,
+  knownStems: ReadonlySet<string>,
+  extraSetsByStem: ReadonlyMap<string, ReadonlyArray<ReadonlySet<string>>>,
+  repCache: Map<ReadonlySet<string>, string | undefined>,
+): string | undefined {
+  if (repCache.has(extra)) {
+    return repCache.get(extra);
+  }
+  let best: string | undefined;
+  let bestLen = Number.POSITIVE_INFINITY;
+  for (const s of extra) {
+    if (!knownStems.has(s)) {
+      continue;
+    }
+    const len = extraSetsByStem.get(s)?.length ?? 0;
+    if (len < bestLen) {
+      best = s;
+      bestLen = len;
+      if (len === 0) {
+        break;
       }
     }
   }
-  return out;
+  repCache.set(extra, best);
+  return best;
+}
+
+const chatOwnHas = (occ: ChatStemOcc, s: string): boolean =>
+  occ.subjectStems.has(s) || occ.tailStems.has(s);
+
+/** Checks whether all chat source stems (including `extraTail`) are covered by `cand`. */
+export const allChatOwnIn = (
+  src: ChatStemOcc,
+  cand: ChatStemOcc,
+  missingExtra: ReadonlyArray<string>,
+): boolean =>
+  missingExtra.length <= cand.subjectStems.size + cand.tailStems.size &&
+  [...src.subjectStems].every((s) => chatOccHasStem(cand, s)) &&
+  [...src.tailStems].every((s) => chatOccHasStem(cand, s)) &&
+  missingExtra.every((s) => chatOwnHas(cand, s));
+
+/** Validates cached chat `extraTail` mismatches against `src`'s own `subjectStems`/`tailStems`. */
+export function scanChatExtra(src: ChatStemOcc, stats: ChatExtraPairStats): ChatStemScan {
+  if (stats.knownNotInSrcExtra.length > src.subjectStems.size + src.tailStems.size) {
+    return { failed: true, shared: false, unbacked: false };
+  }
+  let shared = stats.sharedWithSrcExtra;
+  for (const item of stats.knownNotInSrcExtra) {
+    if (!chatOwnHas(src, item)) {
+      return { failed: true, shared: false, unbacked: false };
+    }
+    shared = true;
+  }
+  return { failed: false, shared, unbacked: stats.unbacked };
 }
