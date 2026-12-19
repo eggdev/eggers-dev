@@ -312,7 +312,11 @@ function isMetricLabelVal(val: string): boolean {
 }
 
 const postBoundClauseVerbRe =
-  /^(?:(?:negative|minus)\s+(?:[$€£¥]\s*)?|[-+−]\s*(?:[$€£¥]\s*)?|[$€£¥]\s*(?:[-+−]\s*)?)?\d+(?:[.,]\d+)?%?(?:(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))(?=$|[.,!?;)\]\n]|\s+(?:by|to|from|in|on|at|for|with|under|over|above|below|during|after|before|across|through|per|into|out|up|down|significantly|dramatically|sharply|rapidly|quickly|steadily|slightly|greatly|markedly|notably|substantially|considerably|fast|further|more|less)\b)|(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){0,4}\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|always|across|perhaps|sometimes|nowadays|series|species|status|plus|minus|thus|excess|access|ingress|egress|process|success|progress|address|business|class|loss|pass|cross|mass|gas|bias|alias|focus|nexus|campus|consensus|[a-z]+(?:less|ness|ous))\b)(?:[a-z]{2,}[^su\s]s|[a-z]+(?:ses|xes|zes|ches|shes|ies)|people|men|women|children|staff|personnel)\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))\b)/iu;
+  /^(?:(?:negative|minus)\s+(?:[$€£¥]\s*)?|[-+−]\s*(?:[$€£¥]\s*)?|[$€£¥]\s*(?:[-+−]\s*)?)?\d+(?:[.,]\d+)?%?(?:(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))(?=$|[.,!?;)\]\n]|\s+(?:by|to|from|in|on|at|for|with|under|over|above|below|during|after|before|across|through|per|into|out|up|down|significantly|dramatically|sharply|rapidly|quickly|steadily|slightly|greatly|markedly|notably|substantially|considerably|fast|further|more|less)\b)|(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){0,4}\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|always|across|perhaps|sometimes|nowadays|series|species|status|plus|minus|thus|excess|access|ingress|egress|process|success|progress|address|business|class|loss|pass|cross|mass|gas|bias|alias|focus|nexus|campus|consensus|redis|postgres|kubernetes|kinesis|databricks|jenkins|travis|windows|macos|ios|aws|gcs|dns|tls|https?|sqs|sns|rds|ecs|eks|ebs|ses|kms|nats|chaos|bios|chassis|debris|basis|crisis|axis|analysis|thesis|synthesis|diagnosis|hypothesis|[a-z]+(?:less|ness|ous))\b)((?:[a-z]{2,}[^su\s]s|[a-z]+(?:ses|xes|zes|ches|shes|ies)|people|men|women|children|staff|personnel))\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))\b)/iu;
+const isPostBoundClause = (slice: string): boolean => {
+  const m = postBoundClauseVerbRe.exec(slice);
+  return m !== null && (m[1] === undefined || !/[A-Z]/u.test(m[1]) || /[A-Z]s$/u.test(m[1]));
+};
 
 /** Returns character spans where a negated copula/motion bound governs a numeric comparison. */
 function scanNegBounds(text: string, maxIdx: number, onHit: (s: number, e: number) => boolean) {
@@ -344,7 +348,7 @@ export function boundSpanCrossingEnd(text: string, crossIdx: number): number {
   let hit = -1;
   if (/\d/u.test(text) && negTokenRe.test(text)) {
     scanNegBounds(text, crossIdx, (_s, e) => {
-      if (e > crossIdx && !postBoundClauseVerbRe.test(text.slice(e))) {
+      if (e > crossIdx && !isPostBoundClause(text.slice(e))) {
         hit = e;
         return true;
       }
@@ -382,18 +386,12 @@ export function computeMetricLabelTails(parts: ReadonlyArray<string>): Uint8Arra
   const hits = new Uint8Array(parts.length);
   let tailHit = false;
   for (let p = parts.length - 1; p >= 0; p -= 2) {
-    if (p + 2 < parts.length) {
-      const sep = (parts[p + 1] ?? '').trim();
-      const val = parts[p + 2] ?? '';
-      tailHit =
-        metricLabelSepRe.test(sep) &&
-        (isMetricLabelVal(val) || (tailHit && labelFillerRe.test(val)));
-    } else {
-      tailHit = false;
-    }
-    if (tailHit) {
-      hits[p] = 1;
-    }
+    const nextVal = p + 2 < parts.length ? (parts[p + 2] ?? '') : undefined;
+    tailHit =
+      nextVal !== undefined &&
+      metricLabelSepRe.test((parts[p + 1] ?? '').trim()) &&
+      (isMetricLabelVal(nextVal) || (tailHit && labelFillerRe.test(nextVal)));
+    hits[p] = tailHit ? 1 : 0;
   }
   return hits;
 }

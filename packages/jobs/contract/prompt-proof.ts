@@ -34,16 +34,17 @@ const trailingLocAdvRe =
   /^(?:above|below|here|there|herein|today|now|immediately|promptly|soon|first|last|next|instead)$/iu;
 const versionTagRe = /^v\d+(?:\.\d+)*$/iu;
 const strictPenultComponentRe =
-  /^(?:handlers?|middleware|parsers?|validators?|serializers?|deserializers?|formatters?|renderers?|encoders?|decoders?|compilers?|transpilers?|interpreters?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|pipelines?|modules?|components?|class(?:es)?|functions?|methods?|structs?|schemas?|caches?|dbs?|databases?|apis?|endpoints?|webhooks?|hooks?|plugins?|adapters?|wrappers?|prox(?:y|ies)|gateways?|drivers?|engines?|runtimes?|sdks?|clis?|linters?|lexers?|tokenizers?|daemons?|reducers?|selectors?|resolvers?|mappers?|builders?|sanitizers?|scanners?|verifiers?|loggers?|tracers?|profilers?|schedulers?|interceptors?|decorators?|latch(?:es)?|mesh(?:es)?|mutex(?:es)?|browsers?|ides?)$/iu;
+  /^(?:handlers?|middleware|parsers?|validators?|serializers?|deserializers?|formatters?|renderers?|encoders?|decoders?|compilers?|transpilers?|interpreters?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|pipelines?|modules?|components?|class(?:es)?|functions?|methods?|structs?|schemas?|caches?|dbs?|databases?|apis?|endpoints?|webhooks?|hooks?|plugins?|adapters?|wrappers?|prox(?:y|ies)|gateways?|drivers?|engines?|runtimes?|sdks?|clis?|linters?|lexers?|tokenizers?|daemons?|reducers?|selectors?|resolvers?|mappers?|builders?|sanitizers?|scanners?|verifiers?|loggers?|tracers?|profilers?|schedulers?|interceptors?|decorators?|latch(?:es)?|mesh(?:es)?|mutex(?:es)?|browsers?|ides?|asts?|dom|trees?|graphs?|clusters?)$/iu;
 const strictComponentChildRe =
-  /^(?:callbacks?|closures?|lambdas?|delegates?|traits?|promises?|futures?|extensions?|mixins?|shims?|polyfills?|impls?|iterators?|generators?|coroutines?|observables?|addons?|interpreters?|constructors?|destructors?|regex(?:es|ps?)?|grammars?|asts?|bytecode|macros?|directives?|annotations?|overrides?|presets?)$/iu;
-const codeNonSourcePreRe =
-  /^(?:access|referral|promo|promotional|invite|invitation|verification|confirmation|secret|canary|pass|coupon|discount|zip|postal|area|country|pin|short|tracking|reference|entry|unlock|magic|special|hidden|check|form|reply|response|answer|voucher|activation|claim|redemption|gift|bonus|partner|affiliate|campaign|registration|signup|sign-up|login|two-factor|2fa|mfa|otp|totp|recovery|backup|reset|confirm|verify)$/iu;
+  /^(?:callbacks?|closures?|lambdas?|delegates?|traits?|promises?|futures?|extensions?|mixins?|shims?|polyfills?|impls?|iterators?|generators?|coroutines?|observables?|addons?|interpreters?|constructors?|destructors?|regex(?:es|ps?)?|grammars?|asts?|bytecode|macros?|directives?|annotations?|overrides?|presets?|nodes?)$/iu;
+const codeSourcePreRe =
+  /^(?:source|backend|frontend|client|server|service|handler|parser|validator|middleware|router|controller|worker|queue|pipeline|module|component|library|sdk|cli|api|endpoint|webhook|plugin|adapter|wrapper|driver|engine|runtime|template|renderer|serializer|formatter|encoder|decoder|compiler|lexer|tokenizer|linter|test|spec|fixture|mock|migration|build|deploy|infra|helper|util|utility|script|tool|glue|boilerplate|legacy|production|prod|app|application|business|domain|core|shared|common|validation|parsing|routing|formatting|serialization|rendering|logging|tracing|monitoring|caching|queuing|indexing|hashing|signing|encryption|compression|encoding|decoding|networking|storage|database|db|sql|ui|ux|dom|css|html|async|sync|init|startup|boot|shutdown|cleanup|retry|backoff|state|event|stream|batch|cron|job|task|daemon|agent|proxy|gateway|bridge|connector|transformer|normalizer|sanitizer|scanner|verifier|monitor|logger|tracer|profiler|scheduler|interceptor|decorator|resolver|mapper|builder|factory|provider|browser|ide)$/iu;
 const submissionPartRe = new RegExp(String.raw`^(?:${submissionPartExpr})$`, 'iu');
 const backendComponentSuffixRe = new RegExp(String.raw`^(?:${backendComponentSuffixExpr})$`, 'iu');
 const codeComponentSuffixRe = new RegExp(String.raw`^(?:${codeComponentSuffixExpr})$`, 'iu');
 const tailSepStickyRe = /^([ \t]+|[-\u2010\u2011]+)/u;
-const tailWordStickyRe = /^(sign[\s\u2010\u2011-]?offs?|[a-z0-9]+)/iu;
+const tailWordStickyRe =
+  /^(sign[\s\u2010\u2011-]?offs?|[a-z]+[-\u2010\u2011](?:in|out|up|off)s?|[a-z0-9]+)/iu;
 const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:the\\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\\s\\u2010\\u2011-]?off|subject(?:\\s+line)?|intro(?:duction)?|outro|postscript|first\\s+(?:line|sentence|paragraph)|last\\s+(?:line|sentence|paragraph))\\s+of\\s+)?(?:your|the)\\s+(?:[a-z0-9'’]{1,20}[\\s\\u2010\\u2011-]+){0,6}${targetNounTailExpr}\\s+(?:(?:above|below|here|there|herein|today|now|immediately|promptly|soon|first|last|next|instead)\\s+)?)?(?:verbatim\\s+)?`;
 const applicantSurfaceHeadRe =
   /\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\s\u2010\u2011-]?off|subject(?:\s+line)?|intro(?:duction)?|outro|postscript|first\s+(?:line|sentence|paragraph)|last\s+(?:line|sentence|paragraph))\s+of\s+)?the\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))/giu;
@@ -102,8 +103,8 @@ function isSurfaceComponentTailFrom(
   if (isApplicantSurface) {
     return codeComponentSuffixRe.test(last);
   }
-  if (/^code$/iu.test(last) && codeNonSourcePreRe.test(tokens.at(-2) ?? '')) {
-    return false;
+  if (/^code$/iu.test(last)) {
+    return tokens.length === 1 || codeSourcePreRe.test(tokens.at(-2) ?? '');
   }
   if (backendComponentSuffixRe.test(last)) {
     return true;

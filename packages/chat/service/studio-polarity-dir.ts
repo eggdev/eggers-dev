@@ -98,31 +98,22 @@ type DirClause = {
 const nKeyOf = (first: string | undefined, s: ReadonlySet<string>): string =>
   first ? `${first}\0${keyOf(s)}` : '';
 const isNeutralExempt = (
-  firstTok: string | undefined,
-  targets: ReadonlySet<string>,
-  isNonAction: boolean | undefined,
+  c: DirClause,
   proj: ReadonlyArray<string>,
   inc: DirIndex,
   dec: DirIndex,
 ): boolean =>
-  Boolean(firstTok) &&
-  !isNonAction &&
-  proj.length < targets.size &&
-  !inc.byToken.has(firstTok ?? '') &&
-  !dec.byToken.has(firstTok ?? '');
+  Boolean(c.firstTok) &&
+  !c.isNonAction &&
+  proj.length < c.targets.size &&
+  !inc.byToken.has(c.firstTok ?? '') &&
+  !dec.byToken.has(c.firstTok ?? '');
+const cueHits = (seg: string, re: RegExp, dir: Dir): Array<DirCue> =>
+  [...seg.matchAll(re)].map((m) => ({ dir, start: m.index, end: m.index + m[0].length }));
 const cuesInSegment = (seg: string): ReadonlyArray<DirCue> =>
-  [
-    ...[...seg.matchAll(increaseDirRe)].map((m) => ({
-      dir: 'increase' as const,
-      start: m.index,
-      end: m.index + m[0].length,
-    })),
-    ...[...seg.matchAll(decreaseDirRe)].map((m) => ({
-      dir: 'decrease' as const,
-      start: m.index,
-      end: m.index + m[0].length,
-    })),
-  ].toSorted((a, b) => a.start - b.start);
+  [...cueHits(seg, increaseDirRe, 'increase'), ...cueHits(seg, decreaseDirRe, 'decrease')].toSorted(
+    (a, b) => a.start - b.start,
+  );
 
 function emitMixedCues(
   seg: string,
@@ -134,15 +125,13 @@ function emitMixedCues(
     (cue, i) => new Set(tokenize(seg.slice(cue.end, cues[i + 1]?.start ?? seg.length))),
   );
   for (const [i, cue] of cues.entries()) {
-    let targets = afterList[i] ?? new Set<string>();
+    const after = afterList[i] ?? new Set<string>();
     const nextEmpty = i + 1 < cues.length && (afterList[i + 1]?.size ?? 0) === 0;
-    if (targets.size === 0 || nextEmpty) {
-      const before = new Set(tokenize(seg.slice(i === 0 ? 0 : (cues[i - 1]?.end ?? 0), cue.start)));
-      if (targets.size === 0 || before.size > 0) {
-        targets = before;
-      }
-    }
-    out.push({ dir: cue.dir, targets });
+    const before =
+      after.size === 0 || nextEmpty
+        ? new Set(tokenize(seg.slice(i === 0 ? 0 : (cues[i - 1]?.end ?? 0), cue.start)))
+        : new Set<string>();
+    out.push({ dir: cue.dir, targets: after.size === 0 || before.size > 0 ? before : after });
   }
 }
 
@@ -192,6 +181,51 @@ function recordNoCueSeg(
   return { lastDir: undefined, inNeutral: false };
 }
 
+const negCueFastRe = /\b(?:not|never|cannot|no)\b|['’]t\b/iu;
+const cueNegPrefixRe =
+  /(?:\b(?:not|never|cannot|no(?:\s+longer)?)|['’]t)(?!\s+(?:only|just|merely|simply|solely)\b)\s+(?:(?:[a-z]{3,}ly|ever|even|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
+const cueNegOrBridgeRe = /^\s*(?:or|nor)\s+$/iu;
+function filterNegatedCues(
+  seg: string,
+  raw: ReadonlyArray<DirCue>,
+  spans: ReadonlyArray<readonly [number, number]>,
+): { readonly cues: ReadonlyArray<DirCue>; readonly cleanSeg: string } {
+  const hasNeg = negCueFastRe.test(seg);
+  if (spans.length === 0 && !hasNeg) {
+    return { cues: raw, cleanSeg: seg };
+  }
+  const cues: Array<DirCue> = [];
+  const masked: Array<readonly [number, number, boolean]> = [];
+  let last = -1;
+  for (const c of raw) {
+    const sp = spans.find(([s, e]) => c.start >= s && c.start < e);
+    const ws = Math.max(0, c.start - 48);
+    const dm = !sp && hasNeg ? cueNegPrefixRe.exec(seg.slice(ws, c.start)) : null;
+    if (sp) {
+      masked.push([sp[0], sp[1], false]);
+      last = c.end;
+    } else if (dm) {
+      masked.push([ws + dm.index, c.end, true]);
+      last = c.end;
+    } else if (hasNeg && last >= 0 && cueNegOrBridgeRe.test(seg.slice(last, c.start))) {
+      masked.push([last, c.end, true]);
+      last = c.end;
+    } else {
+      cues.push(c);
+    }
+  }
+  let cleanSeg = seg;
+  if (cues.length > 0) {
+    for (const [s, e, direct] of masked) {
+      const end = direct ? (cues.find((c) => c.start >= e)?.start ?? seg.length) : e;
+      if (end > s) {
+        cleanSeg = `${cleanSeg.slice(0, s)}${' '.repeat(end - s)}${cleanSeg.slice(end)}`;
+      }
+    }
+  }
+  return { cues, cleanSeg };
+}
+
 function dirClausesOf(
   texts: ReadonlyArray<string>,
   tokenize: TokFn,
@@ -216,11 +250,13 @@ function dirClausesOf(
       const rawCues = cuesInSegment(seg);
       const negSpans =
         rawCues.length > 0 && /\d/u.test(seg) ? chatNegatedCopulaBoundSpans(seg) : [];
-      const cues =
-        negSpans.length === 0
-          ? rawCues
-          : rawCues.filter((c) => !negSpans.some(([s, e]) => c.start >= s && c.start < e));
+      const { cues, cleanSeg } = filterNegatedCues(seg, rawCues, negSpans);
       if (cues.length === 0) {
+        if (rawCues.length > 0) {
+          lastDir = undefined;
+          inNeutral = false;
+          continue;
+        }
         const isMetricLabel = hasChatInlineMetricLabel(seg) || labelTails[p] === 1;
         ({ lastDir, inNeutral } = recordNoCueSeg(
           seg,
@@ -236,12 +272,12 @@ function dirClausesOf(
       const hasInc = cues.some((cue) => cue.dir === 'increase');
       const hasDec = cues.some((cue) => cue.dir === 'decrease');
       if (hasInc === hasDec) {
-        emitMixedCues(seg, cues, tokenize, out);
+        emitMixedCues(cleanSeg, cues, tokenize, out);
       } else {
         out.push({
           dir: hasInc ? 'increase' : 'decrease',
           targets: new Set(
-            tokenize(seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ')),
+            tokenize(cleanSeg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ')),
           ),
         });
       }
@@ -260,8 +296,7 @@ function hasOppConflict(
   dec: DirIndex,
   cache: UnmatchedMap,
 ): boolean {
-  const same = dir === 'increase' ? inc : dec;
-  const opp = dir === 'increase' ? dec : inc;
+  const [same, opp] = dir === 'increase' ? [inc, dec] : [dec, inc];
   const bestSame = bestOverlapOf(proj, same);
   if (!inherited && bestSame === 0) {
     return true;
@@ -293,7 +328,7 @@ function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
   for (const src of inheritedSrcs) {
     const proj = projOf(src.targets, inc, dec);
     if (proj.length > 0 && hasOppConflict(src.dir, true, proj, inc, dec, preCache)) {
-      if (isNeutralExempt(src.firstTok, src.targets, src.isNonAction, proj, inc, dec)) {
+      if (isNeutralExempt(src, proj, inc, dec)) {
         neutralKeys.add(nKeyOf(src.firstTok, src.targets));
       }
     } else {
@@ -301,10 +336,10 @@ function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
     }
   }
   if (accepted.length > 0) {
-    inc.overlapCache.clear();
-    inc.freqCache.clear();
-    dec.overlapCache.clear();
-    dec.freqCache.clear();
+    for (const idx of [inc, dec]) {
+      idx.overlapCache.clear();
+      idx.freqCache.clear();
+    }
     for (const src of accepted) {
       addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
     }
@@ -321,16 +356,13 @@ function isCandConflict(
   checked: Set<string>,
 ): boolean {
   const same = cand.dir === 'increase' ? inc : dec;
-  if (cand.targets.size === 0) {
-    return !cand.inherited && !same.hasAny;
-  }
-  const proj = projOf(cand.targets, inc, dec);
+  const proj = cand.targets.size === 0 ? [] : projOf(cand.targets, inc, dec);
   if (proj.length === 0) {
-    return !cand.inherited;
+    return !cand.inherited && (cand.targets.size > 0 || !same.hasAny);
   }
   if (
     cand.inherited &&
-    isNeutralExempt(cand.firstTok, cand.targets, cand.isNonAction, proj, inc, dec) &&
+    isNeutralExempt(cand, proj, inc, dec) &&
     neutralKeys.has(nKeyOf(cand.firstTok, cand.targets))
   ) {
     return false;
@@ -339,11 +371,11 @@ function isCandConflict(
   if (checked.has(memoKey)) {
     return false;
   }
-  if (hasOppConflict(cand.dir, cand.inherited, proj, inc, dec, cache)) {
-    return true;
+  const conflict = hasOppConflict(cand.dir, cand.inherited, proj, inc, dec, cache);
+  if (!conflict) {
+    checked.add(memoKey);
   }
-  checked.add(memoKey);
-  return false;
+  return conflict;
 }
 
 /** Whether `candidate` binds a direction to an unsupported, swapped, or smuggled target in chat. */
