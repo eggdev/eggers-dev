@@ -73,7 +73,7 @@ const distNumExpr = `${distApproxPrefix}(?:\\d+(?:[.,]\\d+)?|(?:(?:one|two|three
 const livePeriodUnit =
   '(?:years?|months?|weeks?|days?|hours?|nights?|times?|seasons?|summers?|winters?|springs?|falls?|autumns?|weekends?|weekdays?|life)';
 const liveMannerStopRe = new RegExp(
-  String.raw`^(?:$|[.,!?;)\]\n]|(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|during|throughout|over|across|after|before|between|around|beyond|past|now|today|forever|indefinitely|year[\s\u2010\u2011-]+round|where(?:ver)?|whenever|however|and|or|but|so|yet|if|unless|because|though|although)(?![-\u2010\u2011])\b|(?:all|most|half|part|much|some|every(?:\s+(?:other|single|second|third|fourth|fifth|${distNumExpr}))?|each)(?:\s+of)?(?:\s+(?:the|each|every|my|our|this|that))?\s+${livePeriodUnit}(?![-\u2010\u2011])\b|(?:once|twice|(?:${distNumExpr}\s+)?(?:days?|weeks?|months?|years?|hours?|nights?|times?))\s+(?:a|per|every|each|out\s+of(?:\s+(?:the|every|each))?|of\s+(?:the|every|each)|daily|weekly|monthly|yearly|annually|quarterly|biweekly|bimonthly|hourly|nightly|seasonally|straight|in\s+a\s+row|at\s+a\s+time)(?![-\u2010\u2011])\b)`,
+  String.raw`^(?:$|[.,!?;)\]\n]|(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|during|throughout|over|across|after|before|between|around|beyond|past|now|today|forever|indefinitely|year[\s\u2010\u2011-]+round|where(?:ver)?|whenever|however|and|or|but|so|yet|if|unless|because|though|although)(?![-\u2010\u2011])\b|(?:all|most|half|part|much|some|every(?:\s+(?:other|single|second|third|fourth|fifth|${distNumExpr}))?|each)(?:\s+of)?(?:\s+(?:the|a|an|each|every|my|our|this|that))?\s+${livePeriodUnit}(?![-\u2010\u2011])\b|${distNumExpr}\s+(?:days?|weeks?|months?|years?|hours?|nights?|seasons?|summers?|winters?)(?=$|[.,!?;)\]\n]|\s+(?:in|on|at|for|from|with|without|per|a|every|each|out\s+of|of|daily|weekly|monthly|yearly|annually|quarterly|biweekly|bimonthly|hourly|nightly|seasonally|straight|and|or|but|so|yet|while|until|since|during|before|after)(?![-\u2010\u2011])\b)|(?:once|twice|(?:${distNumExpr}\s+)?(?:days?|weeks?|months?|years?|hours?|nights?|times?))\s+(?:a|per|every|each|out\s+of(?:\s+(?:the|every|each))?|of\s+(?:the|every|each)|daily|weekly|monthly|yearly|annually|quarterly|biweekly|bimonthly|hourly|nightly|seasonally|straight|in\s+a\s+row|at\s+a\s+time)(?![-\u2010\u2011])\b)`,
   'iu',
 );
 const liveMannerEnd =
@@ -248,15 +248,19 @@ function isUniversalExceptTail(rest: string, initialQuant = false): boolean {
   return false;
 }
 
+const restoreRelPeriodRe =
+  /\b(this|last|next|earlier|recent|first|second|third|fourth|final)(?:fiscal|calendar)?(?:quarter|year|month|week|half|sprint|cycle|term|period|season|semester|decade|fy|q[1-4]|h[12])\s+(?=(?:(?:fiscal|calendar)\s+)?(?:quarters?|years?|months?|weeks?|hal(?:f|ves)|sprints?|cycles?|terms?|periods?|seasons?|semesters?|decades?|fy|q[1-4]|h[12])\b)/giu;
+
 const hasRestrictivePostMod = (after: string): boolean => {
-  const lead = exceptLeadWithRe.exec(after) ?? exceptLeadWithoutRe.exec(after);
+  const clean = after.replaceAll(restoreRelPeriodRe, '$1 ');
+  const lead = exceptLeadWithRe.exec(clean) ?? exceptLeadWithoutRe.exec(clean);
   if (lead) {
-    return !isUniversalExceptTail(after.slice(lead[0].length));
+    return !isUniversalExceptTail(clean.slice(lead[0].length));
   }
-  const ul = underLeadRe.exec(after);
+  const ul = underLeadRe.exec(clean);
   return ul
-    ? !isUniversalExceptTail(after.slice(ul[0].length), true)
-    : plainRestrictivePostModRe.test(after);
+    ? !isUniversalExceptTail(clean.slice(ul[0].length), true)
+    : plainRestrictivePostModRe.test(clean);
 };
 const prevWordRe = /([\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6})\s*$/u;
 

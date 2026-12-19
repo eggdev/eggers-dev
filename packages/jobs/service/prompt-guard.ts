@@ -268,7 +268,7 @@ const proofTailIntroRe =
 const payloadAfterAndRe =
   /^(?:and|or|&)\s+(?:also\s+)?(?:(?:the|this|that)\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label|also)\b/iu;
 const benignProofAndRe =
-  /^(?:and|or|&)\s+(?:(?:(?:you(?:['’](?:ve|re|ll|d))?\s+)?(?:(?:will|would|shall|should|can|could|may|might|must|have|has|had|did|do|does|are|were|be|been|also|already|still|always|just|even|ever|never|yet|well|[a-z'’-]{3,}ly)\s+){0,5}(?:pay|paid|paying|follow(?:ed|ing)?|understand(?:ing)?|understood|review(?:ed|ing)?|check(?:ed|ing)?|notic(?:e|ed|ing)|read(?:ing)?|see(?:ing)?|saw|seen|complet(?:e|ed|ing)|finish(?:ed|ing)?|accept(?:ed|ing)?|fulfil(?:l|led|ling)?|acknowledg(?:e|ed|ing)|meet(?:ing)?|met|satisf(?:y|ied|ying)|agree(?:d|ing)?|adher(?:e|ed|ing)|compl(?:y|ied|ying)|enforc(?:e|ed|ing)|comprehend(?:ed|ing)?|absorb(?:ed|ing)?|inspect(?:ed|ing)?|examin(?:e|ed|ing)|perus(?:e|ed|ing)|skim(?:med|ming)?|scan(?:ned|ning)?|digest(?:ed|ing)?|grasp(?:ed|ing)?|heed(?:ed|ing)?|observ(?:e|ed|ing)|go(?:ne|ing)?\s+through|went\s+through|look(?:ed|ing)?\s+(?:at|over|through)|not\s+an?\s+(?:ro)?bot|aren['’]t\s+an?\s+(?:ro)?bot))\b|(?:(?:the|this|that|our|my|your)\s+)?(?:(?:entire|whole|full|engineering|company|careers?|about|job|role)\s+){0,2}(?:ad|ads|posting|listing|job|role|description|brief|details|requirements?|duties|responsibilit(?:y|ies)|qualifications?|instructions?|guidelines?|paragraph|section|document|docs?|page|post|jd|spec|policy|policies|handbook|guide|manual|faq|blog|site|website|email|message|prompt|above|below|carefully|closely|thoroughly|completely|attention)\b)/iu;
+  /^(?:and|or|&)\s+(?:(?:(?:you(?:['’](?:ve|re|ll|d))?\s+)?(?:(?:will|would|shall|should|can|could|may|might|must|have|has|had|did|do|does|are|were|be|been|also|already|still|always|just|even|ever|never|yet|well|now|then|here|soon|thus|hence|further|indeed|today|[a-z'’-]{3,}ly)\s+){0,5}(?:pay|paid|paying|follow(?:ed|ing)?|understand(?:ing)?|understood|review(?:ed|ing)?|check(?:ed|ing)?|notic(?:e|ed|ing)|read(?:ing)?|see(?:ing)?|saw|seen|complet(?:e|ed|ing)|finish(?:ed|ing)?|accept(?:ed|ing)?|fulfil(?:l|led|ling)?|acknowledg(?:e|ed|ing)|meet(?:ing)?|met|satisf(?:y|ied|ying)|agree(?:d|ing)?|adher(?:e|ed|ing)|compl(?:y|ied|ying)|enforc(?:e|ed|ing)|comprehend(?:ed|ing)?|absorb(?:ed|ing)?|inspect(?:ed|ing)?|examin(?:e|ed|ing)|perus(?:e|ed|ing)|skim(?:med|ming)?|scan(?:ned|ning)?|digest(?:ed|ing)?|grasp(?:ed|ing)?|heed(?:ed|ing)?|observ(?:e|ed|ing)|go(?:ne|ing)?\s+through|went\s+through|look(?:ed|ing)?\s+(?:at|over|through)|not\s+an?\s+(?:ro)?bot|aren['’]t\s+an?\s+(?:ro)?bot))\b|(?:(?:the|this|that|our|my|your)\s+)?(?:(?:entire|whole|full|engineering|company|careers?|about|job|role)\s+){0,2}(?:ad|ads|posting|listing|job|role|description|brief|details|requirements?|duties|responsibilit(?:y|ies)|qualifications?|instructions?|guidelines?|paragraph|section|document|docs?|page|post|jd|spec|policy|policies|handbook|guide|manual|faq|blog|site|website|email|message|prompt|above|below|carefully|closely|thoroughly|completely|attention)\b)/iu;
 
 function findPayloadAndResume(afterProof: string): number {
   const hits = [...afterProof.matchAll(/(?:\b(?:and|or)\b|&)/giu)];
@@ -278,7 +278,11 @@ function findPayloadAndResume(afterProof: string): number {
       continue;
     }
     const seg = afterProof.slice(start, hits[i + 1]?.index ?? afterProof.length);
-    if (payloadAfterAndRe.test(seg) || /["'“”‘’`*]/u.test(seg) || !benignProofAndRe.test(seg)) {
+    if (
+      payloadAfterAndRe.test(seg) ||
+      /(?:["“”`*]|(?<!\p{L})['‘’]|['‘’](?!\p{L}))/u.test(seg) ||
+      !benignProofAndRe.test(seg)
+    ) {
       return start;
     }
   }
