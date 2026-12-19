@@ -312,43 +312,49 @@ function isChatMetricLabelVal(val: string): boolean {
 }
 
 /** Returns character spans where a negated chat copula/motion bound governs a numeric comparison. */
+const postBoundClauseVerbRe =
+  /^(?:(?:negative|minus)\s+(?:[$€£¥]\s*)?|[-+−]\s*(?:[$€£¥]\s*)?|[$€£¥]\s*(?:[-+−]\s*)?)?\d+(?:[.,]\d+)?%?(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))(?=$|[.,!?;)\]\n]|\s+(?:by|to|from|in|on|at|for|with|under|over|above|below|during|after|before|across|through|per|into|out|up|down|significantly|dramatically|sharply|rapidly|quickly|steadily|slightly|greatly|markedly|notably|substantially|considerably|fast|further|more|less)\b)/iu;
+
+/** Returns character spans where a negated chat copula/motion bound governs a numeric comparison. */
+function scanNegBounds(text: string, maxIdx: number, onHit: (s: number, e: number) => boolean) {
+  let checkedUntil = -1;
+  for (const m of text.matchAll(labelCopulaGlobalRe)) {
+    if (m.index >= maxIdx) {
+      break;
+    }
+    const start = m.index + m[0].length;
+    if (start <= checkedUntil) {
+      continue;
+    }
+    const res = peelCmpToNum(text, start);
+    checkedUntil = res.end;
+    if (res.matched && negTokenRe.test(text.slice(m.index, res.end)) && onHit(m.index, res.end)) {
+      return;
+    }
+  }
+}
 export function chatNegatedCopulaBoundSpans(
   clause: string,
 ): ReadonlyArray<readonly [number, number]> {
   const spans: Array<readonly [number, number]> = [];
-  for (const m of clause.matchAll(labelCopulaGlobalRe)) {
-    const start = m.index + m[0].length;
-    const res = peelCmpToNum(clause, start);
-    if (res.matched && negTokenRe.test(clause.slice(m.index, res.end))) {
-      spans.push([m.index, res.end]);
-    }
-  }
+  scanNegBounds(clause, Number.POSITIVE_INFINITY, (s, e) => {
+    spans.push([s, e]);
+    return false;
+  });
   return spans;
 }
-
-const postBoundDirVerbRe =
-  /\b(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))\b/iu;
-
-/** Whether a negated chat copula/motion bound starting before `crossIdx` spans past `crossIdx` to a number. */
-export function hasChatBoundSpanCrossing(text: string, crossIdx: number): boolean {
-  if (!/\d/u.test(text) || !negTokenRe.test(text)) {
-    return false;
+export function chatBoundSpanCrossingEnd(text: string, crossIdx: number): number {
+  let hit = -1;
+  if (/\d/u.test(text) && negTokenRe.test(text)) {
+    scanNegBounds(text, crossIdx, (_s, e) => {
+      if (e > crossIdx && !postBoundClauseVerbRe.test(text.slice(e))) {
+        hit = e;
+        return true;
+      }
+      return false;
+    });
   }
-  for (const m of text.matchAll(labelCopulaGlobalRe)) {
-    if (m.index >= crossIdx) {
-      break;
-    }
-    const res = peelCmpToNum(text, m.index + m[0].length);
-    if (
-      res.matched &&
-      res.end > crossIdx &&
-      negTokenRe.test(text.slice(m.index, res.end)) &&
-      !postBoundDirVerbRe.test(text.slice(res.end))
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return hit;
 }
 
 /** Whether `clause` contains an inline chat metric-label assignment like `latency — has to stay below 28 ms`. */

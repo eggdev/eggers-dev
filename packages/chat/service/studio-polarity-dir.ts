@@ -2,9 +2,9 @@ import { stripListBullets } from '@repo/chat/service/studio-metric-rel';
 import {
   addClauseToIndex,
   bestOverlapOf,
+  chatBoundSpanCrossingEnd,
   chatNegatedCopulaBoundSpans,
   computeChatMetricLabelTails,
-  hasChatBoundSpanCrossing,
   hasChatInlineMetricLabel,
   isSmuggledFrom,
   keyOf,
@@ -27,28 +27,38 @@ function rejoinBoundSoParts(parts: ReadonlyArray<string>): Array<string> {
   if (parts.length < 3) {
     return [...parts];
   }
-  const out: Array<string> = [parts[0] ?? ''];
+  const out: Array<string> = [];
+  let curChunks: Array<string> = [parts[0] ?? ''];
+  let tail = parts[0] ?? '';
   for (let p = 1; p + 1 < parts.length; p += 2) {
     const sep = parts[p] ?? '';
     const next = parts[p + 1] ?? '';
     if (boundBridgeSepRe.test(sep.trim())) {
-      const prev = out.at(-1) ?? '';
-      const cand1 = `${prev}${sep}${next}`;
-      if (hasChatBoundSpanCrossing(cand1, prev.length)) {
-        out[out.length - 1] = cand1;
+      const cand1 = `${tail}${sep}${next}`;
+      const end1 = chatBoundSpanCrossingEnd(cand1, tail.length);
+      if (end1 >= 0) {
+        curChunks.push(sep, next);
+        tail = cand1.slice(end1 + 1);
         continue;
       }
       if (p + 3 < parts.length && boundBridgeSepRe.test((parts[p + 2] ?? '').trim())) {
-        const cand2 = `${cand1}${parts[p + 2] ?? ''}${parts[p + 3] ?? ''}`;
-        if (hasChatBoundSpanCrossing(cand2, prev.length)) {
-          out[out.length - 1] = cand2;
+        const sep2 = parts[p + 2] ?? '';
+        const next2 = parts[p + 3] ?? '';
+        const cand2 = `${cand1}${sep2}${next2}`;
+        const end2 = chatBoundSpanCrossingEnd(cand2, tail.length);
+        if (end2 >= 0) {
+          curChunks.push(sep, next, sep2, next2);
+          tail = cand2.slice(end2 + 1);
           p += 2;
           continue;
         }
       }
     }
-    out.push(sep, next);
+    out.push(curChunks.length === 1 ? (curChunks[0] ?? '') : curChunks.join(''), sep);
+    curChunks = [next];
+    tail = next;
   }
+  out.push(curChunks.length === 1 ? (curChunks[0] ?? '') : curChunks.join(''));
   return out;
 }
 const decreaseDirRe =

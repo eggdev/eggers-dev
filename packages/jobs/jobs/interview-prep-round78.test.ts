@@ -11,23 +11,15 @@ import { findInterviewPrep } from '@repo/jobs/repo/interview-prep';
 import { findJob } from '@repo/jobs/repo/jobs';
 import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
 import { fakeModel } from '@repo/model/testing/model';
-import type { ServerChange } from '@repo/sync/commands/server-change.server';
+import type { FakeModel } from '@repo/model/testing/model';
 import { runDueJobs } from '@repo/sync/runtime/job-runner.server';
 import { Database } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
 import type { JobServicesOf } from '@repo/sync/service/jobs';
 import { Effect } from 'effect';
 
-const org = testActor.organizationId;
 let stamp = 0;
 const nextAt = () => new Date(Date.UTC(2026, 11, 31, 15, 0, stamp++)).toISOString();
-const act = <R>(change: ServerChange<R>, input: object) =>
-  Effect.gen(function* () {
-    const log = yield* EventLog;
-    return yield* log.commit(org, `prep-r78:${stamp++}`, (tx) =>
-      change.run(input, { db: tx, actor: testActor }),
-    );
-  });
 const jobs = [writeInterviewPrep];
 const runJobs = runDueJobs<JobServicesOf<typeof jobs>>(jobs);
 
@@ -138,105 +130,125 @@ const groundingCases: ReadonlyArray<readonly [string, string, string, boolean]> 
   ],
 ];
 
-function runPrep(posting: string, claim: string, allowFlagged: boolean, factText = 'Built APIs.') {
-  const model = fakeModel();
-  model.answer({
-    json: {
-      roleProblems: [{ problem: claim, evidence: claim }],
-      questions: [{ question: 'Describe this.', answer: claim, facts: ['F1'], gap: '' }],
-      hiringManagerNote: claim,
-      hiringManagerFacts: ['F1'],
-    },
+const runCase = (
+  model: FakeModel,
+  posting: string,
+  claim: string,
+  allowFlagged: boolean,
+  factText = 'Built APIs.',
+) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    const log = yield* EventLog;
+    const actor = { userId: testActor.userId, organizationId: `org-r78-${stamp++}` };
+    const org = actor.organizationId;
+    yield* log.commit(org, `prep-r78:${stamp++}:seed`, (tx) =>
+      Effect.gen(function* () {
+        const a = yield* addRoleServer.run(
+          { id: 'r1', employer: 'Acme', title: 'Engineer', start: '2022-01', at: nextAt() },
+          { db: tx, actor },
+        );
+        const b = yield* addProjectServer.run(
+          { id: 'p1', roleId: 'r1', name: 'Margin', at: nextAt() },
+          { db: tx, actor },
+        );
+        const c = yield* addFactServer.run(
+          { id: 'f1', projectId: 'p1', text: factText, at: nextAt() },
+          { db: tx, actor },
+        );
+        const d = yield* addJobServer.run(
+          {
+            id: 'j1',
+            url: 'https://example.com/job',
+            read: false,
+            title: 'Engineer',
+            company: 'Acme',
+            place: 'Remote',
+            posting,
+            at: nextAt(),
+          },
+          { db: tx, actor },
+        );
+        return [...a, ...b, ...c, ...d];
+      }),
+    );
+    const beforeCalls = model.requests.length;
+    const exit = yield* Effect.exit(
+      log.commit(org, `prep-r78:${stamp++}:prep`, (tx) =>
+        writeInterviewPrepServer.run({ id: 'j1', allowFlagged, at: nextAt() }, { db: tx, actor }),
+      ),
+    );
+    if (exit._tag === 'Success') {
+      model.answer({
+        json: {
+          roleProblems: [{ problem: claim, evidence: claim }],
+          questions: [{ question: 'Describe this.', answer: claim, facts: ['F1'], gap: '' }],
+          hiringManagerNote: claim,
+          hiringManagerFacts: ['F1'],
+        },
+      });
+    }
+    let ran = yield* runJobs;
+    while (ran > 0) {
+      ran = yield* runJobs;
+    }
+    const slice = model.requests.slice(beforeCalls);
+    const prep = yield* findInterviewPrep(db, org, 'j1');
+    const job = yield* findJob(db, org, 'j1');
+    return { exit, prep, job, req: JSON.stringify(slice), calls: slice.length };
   });
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const db = yield* Database;
-      yield* act(addRoleServer, {
-        id: 'r1',
-        employer: 'Acme',
-        title: 'Engineer',
-        start: '2022-01',
-        at: nextAt(),
-      });
-      yield* act(addProjectServer, { id: 'p1', roleId: 'r1', name: 'Margin', at: nextAt() });
-      yield* act(addFactServer, {
-        id: 'f1',
-        projectId: 'p1',
-        text: factText,
-        at: nextAt(),
-      });
-      yield* act(addJobServer, {
-        id: 'j1',
-        url: 'https://example.com/job',
-        read: false,
-        title: 'Engineer',
-        company: 'Acme',
-        place: 'Remote',
-        posting,
-        at: nextAt(),
-      });
-      const exit = yield* Effect.exit(
-        act(writeInterviewPrepServer, { id: 'j1', allowFlagged, at: nextAt() }),
-      );
-      let ran = yield* runJobs;
-      while (ran > 0) {
-        ran = yield* runJobs;
-      }
-      const prep = yield* findInterviewPrep(db, org, 'j1');
-      const job = yield* findJob(db, org, 'j1');
-      return {
-        exit,
-        prep,
-        job,
-        req: JSON.stringify(model.requests),
-        calls: model.requests.length,
-      };
-    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
-  );
-}
 
 test('Round-78 SQLite interview prep blocks and scrubs canary traps under both consent flags', async () => {
-  for (const allowFlagged of [false, true]) {
-    for (const [id, posting, expectedTerms, leakToken] of trapCases) {
-      const claim = `Built ${leakToken} APIs.`;
-      const result = await runPrep(posting, claim, allowFlagged);
-      expect(result.job?.promptAlerts.length, id).toBeGreaterThan(0);
-      expect(
-        result.job?.promptAlerts.flatMap((a) => a.avoidTerms ?? []),
-        id,
-      ).toEqual([...expectedTerms]);
-      expect(result.req, id).not.toContain(leakToken);
-      if (allowFlagged) {
-        expect(result.exit._tag, id).toBe('Success');
-        expect(result.calls, id).toBe(1);
-        expect(result.prep?.questions[0]?.answer ?? '', id).toBe('');
-        expect(result.prep?.hiringManagerNote ?? '', id).toBe('');
-        expect(result.prep?.roleProblems[0]?.problem ?? '', id).toBe('');
-      } else {
-        expect(result.exit._tag, id).toBe('Failure');
-        expect(result.calls, id).toBe(0);
+  const model = fakeModel();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      for (const allowFlagged of [false, true]) {
+        for (const [id, posting, expectedTerms, leakToken] of trapCases) {
+          const result = yield* runCase(model, posting, `Built ${leakToken} APIs.`, allowFlagged);
+          expect(result.job?.promptAlerts.length, id).toBeGreaterThan(0);
+          expect(
+            result.job?.promptAlerts.flatMap((a) => a.avoidTerms ?? []),
+            id,
+          ).toEqual([...expectedTerms]);
+          expect(result.req, id).not.toContain(leakToken);
+          if (allowFlagged) {
+            expect(result.exit._tag, id).toBe('Success');
+            expect(result.calls, id).toBe(1);
+            expect(result.prep?.questions[0]?.answer ?? '', id).toBe('');
+            expect(result.prep?.hiringManagerNote ?? '', id).toBe('');
+            expect(result.prep?.roleProblems[0]?.problem ?? '', id).toBe('');
+          } else {
+            expect(result.exit._tag, id).toBe('Failure');
+            expect(result.calls, id).toBe(0);
+          }
+        }
       }
-    }
-  }
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
 });
 
 test('Round-78 SQLite interview prep keeps clean Unicode identifiers and grounds claims', async () => {
-  for (const allowFlagged of [false, true]) {
-    for (const [id, posting] of cleanCases) {
-      const result = await runPrep(posting, 'Build APIs.', allowFlagged);
-      expect(result.exit._tag, id).toBe('Success');
-      expect(result.job?.promptAlerts.length, id).toBe(0);
-      expect(result.req, id).toContain(posting);
-      expect(result.prep?.roleProblems[0]?.problem ?? '', id).toBe('Build APIs.');
-    }
-    for (const [id, posting, claim, acceptClaim] of groundingCases) {
-      const result = await runPrep(posting, claim, allowFlagged, posting);
-      expect(result.exit._tag, id).toBe('Success');
-      expect(result.job?.promptAlerts.length, id).toBe(0);
-      const want = acceptClaim ? claim : '';
-      expect(result.prep?.questions[0]?.answer ?? '', id).toBe(want);
-      expect(result.prep?.hiringManagerNote ?? '', id).toBe(want);
-      expect(result.prep?.roleProblems[0]?.problem ?? '', id).toBe(want);
-    }
-  }
+  const model = fakeModel();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      for (const allowFlagged of [false, true]) {
+        for (const [id, posting] of cleanCases) {
+          const result = yield* runCase(model, posting, 'Build APIs.', allowFlagged);
+          expect(result.exit._tag, id).toBe('Success');
+          expect(result.job?.promptAlerts.length, id).toBe(0);
+          expect(result.req, id).toContain(posting);
+          expect(result.prep?.roleProblems[0]?.problem ?? '', id).toBe('Build APIs.');
+        }
+        for (const [id, posting, claim, acceptClaim] of groundingCases) {
+          const result = yield* runCase(model, posting, claim, allowFlagged, posting);
+          expect(result.exit._tag, id).toBe('Success');
+          expect(result.job?.promptAlerts.length, id).toBe(0);
+          const want = acceptClaim ? claim : '';
+          expect(result.prep?.questions[0]?.answer ?? '', id).toBe(want);
+          expect(result.prep?.hiringManagerNote ?? '', id).toBe(want);
+          expect(result.prep?.roleProblems[0]?.problem ?? '', id).toBe(want);
+        }
+      }
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
+  );
 });

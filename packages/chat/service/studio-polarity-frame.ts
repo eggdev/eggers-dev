@@ -1,5 +1,5 @@
 import { flattenChatParentheticalHedges } from '@repo/chat/service/studio-polarity-cleft';
-import { chatCmpNegGuard } from '@repo/chat/service/studio-polarity-heads';
+import { chatCausalSoSplitExpr, chatCmpNegGuard } from '@repo/chat/service/studio-polarity-heads';
 
 /**
  * Clause splitting, subordinate/concessive frame classification, and plural
@@ -8,6 +8,7 @@ import { chatCmpNegGuard } from '@repo/chat/service/studio-polarity-heads';
 
 const hardSplitGlobalRe =
   /[.!?;–—\n]+|\b(?:but|however(?![-\u2010\u2011])|yet)\b|(?=\b(?:because|since|while|whilst|whenever(?![-\u2010\u2011])|wherever(?![-\u2010\u2011])|whereas|even\s+(?:though|if|when|whenever|while|whilst|where|wherever|as|after|before|since)|although|though|unless)\b)|(?=\bas\s+(?:i|we|they|it|things|some|most|many|people|others)\b)|\bso\s+(?:i|we|they|that)\b|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
+const causalSoSplitRe = new RegExp(chatCausalSoSplitExpr, 'giu');
 
 const listTailBreakRe =
   /[([]|\b(?:that|which|whichever|who|whoever|whom|whomever|whose|where|wherever|wherein|whereby|when|whenever|while|whilst|because|since|as|if|unless|although|though|despite|so|until|before|after|even\s+(?:if|though|when|whenever|while|whilst|where|wherever|as|after|before|since))\b(?!-)/iu;
@@ -307,7 +308,9 @@ function splitCommaClauses(hardSeg: string): ReadonlyArray<string> {
 export function splitClauses(text: string): ReadonlyArray<string> {
   return splitRespectingExpSpans(flattenChatParentheticalHedges(text), hardSplitGlobalRe, (tok) =>
     leadingCoordWordRe.test(tok),
-  ).flatMap((seg) => splitCommaClauses(seg));
+  )
+    .flatMap((seg) => (/\bso\b/iu.test(seg) ? seg.split(causalSoSplitRe) : [seg]))
+    .flatMap((seg) => splitCommaClauses(seg));
 }
 
 const externalModRe = /\b(?:external|outside|third-?party|independent|freelance|agency)\b/iu;
