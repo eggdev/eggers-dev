@@ -181,6 +181,26 @@ function recordExtraBucket(
   }
 }
 
+function recordOwnStems(
+  src: GroupedOccurrence,
+  entry: UniqueSrc,
+  active: ReadonlyArray<string>,
+  inlineExtra: boolean,
+  byDigitOwnStem: Map<string, Array<UniqueSrc>>,
+  stemFreq: Map<string, number>,
+): void {
+  for (const s of new Set([
+    ...src.subjectStems,
+    ...src.tailStems,
+    ...(inlineExtra ? active : []),
+  ])) {
+    pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
+    if (inlineExtra || !src.extraTail?.has(s)) {
+      stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
+    }
+  }
+}
+
 /** Deduplicates sources first, filters `extraTail` to queried stems, then indexes buckets linearly. */
 export function indexUniqueSources(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
@@ -216,14 +236,7 @@ export function indexUniqueSources(
     const inlineExtra =
       active.length <= 64 ||
       (src.extraTail !== undefined && (bigUniqueUses.get(src.extraTail) ?? 0) <= 64);
-    for (const s of new Set([
-      ...src.subjectStems,
-      ...src.tailStems,
-      ...(inlineExtra ? active : []),
-    ])) {
-      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
-      stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
-    }
+    recordOwnStems(src, entry, active, inlineExtra, byDigitOwnStem, stemFreq);
     if (!inlineExtra) {
       recordExtraBucket(
         src,

@@ -147,8 +147,9 @@ export const mdWrappedMatchRe =
   /(?:(?<![A-Za-z0-9*~])[*~]{1,6}[^*~\n]{2,50}[*~]{1,6}(?![A-Za-z0-9*~])|(?<![A-Za-z0-9_])_{1,3}(?:[^_\n]{2,50}|[^_\s\n]{1,24}_[^_\s\n]{1,24})_{1,3}(?![A-Za-z0-9_]))/u;
 const optQuotedTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\u2010\\u2011-]{3,40}))`;
 const explicitTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\u2010\\u2011-]{2,40}))`;
-const trapOrOptTermExpr = `(?:${explicitTrapLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
-const directiveTermExpr = `(?:${explicitTrapLabelExpr}${preTermAdvExpr}${explicitTermExpr}|(?:(?:the|this|that)\\s+code${labelJoinExpr}${preTermAdvExpr}|${mandatoryPreTermAdvExpr})${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
+const directiveLabelExpr = `(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target|verbatim)\\s+){0,2}(?:${termLabelNounExpr}|emoji|greeting)${labelJoinExpr}`;
+const trapOrOptTermExpr = `(?:${preTermAdvExpr}${explicitTrapLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
+const directiveTermExpr = `(?:${preTermAdvExpr}${directiveLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${mandatoryPreTermAdvExpr}(?:(?:the|a|an|this|that)\\s+)?${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
 export const explicitTrapCueRe =
   /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|key\s*word|pass\s*word|passphrase|pass\s*code|canary)\b/iu;
 const explicitLabelWithTermRe = new RegExp(

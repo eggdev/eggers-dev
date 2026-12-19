@@ -19,9 +19,9 @@ const parenStopCapExpr =
 const parenCorpSuffixExpr =
   'Group|Systems|Labs|Corp\\.?|Inc\\.?|LLC|Ltd\\.?|Holdings|Ventures|Partners|Technologies|Solutions|Services|Digital|Networks|Media|Global|International|Industries|Enterprises|Software|Financial|Capital|Bank|Health|Bio|Robotics|Dynamics|Interactive|AI|ML';
 const parenBlockedCapExpr = `${parenStopCapExpr}|Teams?|Squads?|Groups?|Orgs?|Organizations?|Units?|Divisions?|Depts?|Departments?|Crews?|Pods?|Guild|Staff|Engineers?|Developers?|Architects?|Leads?|Managers?|Directors?|Founders?|Partners?|Colleagues?|Peers?|Coworkers?|Members?|Analysts?|Scientists?|Researchers?|Designers?|SREs?|Ops|DevOps|${parenRoleModCapExpr}`;
-const parenCapTokExpr = String.raw`(?:(?!(?:${parenBlockedCapExpr})\b)[A-Z][\p{L}\p{N}'’.-]{1,30})`;
-const parenCapContTokExpr = String.raw`(?:(?!(?:${parenStopCapExpr})\b)[A-Z][\p{L}\p{N}'’.-]{1,30})`;
-const parenEmpContTokExpr = String.raw`(?:(?!(?:${parenBlockedCapExpr})\b)[A-Z][\p{L}\p{N}'’.-]{1,30}|(?:${parenCorpSuffixExpr})\b)`;
+const parenCapTokExpr = String.raw`(?:(?!(?:${parenBlockedCapExpr})\b)[A-Z][\p{L}\p{N}'’.\u2010\u2011-]{1,30})`;
+const parenCapContTokExpr = String.raw`(?:(?!(?:${parenStopCapExpr})\b)[A-Z][\p{L}\p{N}'’.\u2010\u2011-]{1,30})`;
+const parenEmpContTokExpr = String.raw`(?:(?!(?:${parenBlockedCapExpr})\b)[A-Z][\p{L}\p{N}'’.\u2010\u2011-]{1,30}|(?:${parenCorpSuffixExpr})\b)`;
 const parenRoleModTok = String.raw`(?:[a-z0-9'’\u2010\u2011-]+|&|${parenRoleModCapExpr})`;
 const parenLeadPrepExpr =
   '(?:[Oo]n|[Ii]n|[Ff]or|[Ff]rom|[Ww]ith|[Aa]t|[Ww]ithin|[Ii]nside|[Uu]nder|[Aa]cross|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining|[Ff]ormerly|[Pp]reviously|[Cc]urrently|[Nn]ow|[Oo]riginally|[Ss]pecifically|[Nn]amely)';

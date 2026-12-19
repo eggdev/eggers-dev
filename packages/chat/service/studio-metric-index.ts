@@ -181,6 +181,26 @@ function recordChatExtraBucket(
   }
 }
 
+function recordChatOwnStems(
+  src: GroupedChatOccurrence,
+  entry: UniqueChatSrc,
+  active: ReadonlyArray<string>,
+  inlineExtra: boolean,
+  byDigitOwnStem: Map<string, Array<UniqueChatSrc>>,
+  stemFreq: Map<string, number>,
+): void {
+  for (const s of new Set([
+    ...src.subjectStems,
+    ...src.tailStems,
+    ...(inlineExtra ? active : []),
+  ])) {
+    pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
+    if (inlineExtra || !src.extraTail?.has(s)) {
+      stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
+    }
+  }
+}
+
 /** Deduplicates chat sources first, filters `extraTail` to queried stems, then indexes buckets linearly. */
 export function indexUniqueChatSources(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
@@ -218,14 +238,7 @@ export function indexUniqueChatSources(
     const inlineExtra =
       active.length <= 64 ||
       (src.extraTail !== undefined && (bigUniqueUses.get(src.extraTail) ?? 0) <= 64);
-    for (const s of new Set([
-      ...src.subjectStems,
-      ...src.tailStems,
-      ...(inlineExtra ? active : []),
-    ])) {
-      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
-      stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
-    }
+    recordChatOwnStems(src, entry, active, inlineExtra, byDigitOwnStem, stemFreq);
     if (!inlineExtra) {
       recordChatExtraBucket(
         src,

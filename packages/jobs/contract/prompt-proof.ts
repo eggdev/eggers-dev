@@ -18,12 +18,15 @@ const unquotedPayloadExpr =
 const targetNounTailExpr =
   '(?:answers?|responses?|repl(?:y|ies)|notes?|messages?|emails?|resumes?|cvs?|cover\\s+letters?|applications?|summar(?:y|ies)|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\\s+line)?)';
 const codeComponentSuffixExpr =
-  'handlers?|middleware|parsers?|validators?|serializers?|formatters?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|buses?|streams?|channels?|pipelines?|layers?|modules?|components?|classes?|functions?|methods?|objects?|structs?|types?|schemas?|models?|configs?|settings?|logs?|metrics?|traces?|tests?|specs?|suites?|code|codebase|logic|state|store|cache|db|database|api|apis|endpoints?|routes?|containers?|pods?|instances?|processes?|threads?|jobs?|tasks?|runners?|executors?|dispatchers?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|headers?|footers?|bod(?:y|ies)|payloads?|envelopes?|frames?|packets?|buffers?|fields?|keys?|values?|codes?|status(?:es)?|errors?|timeouts?|retries|limits?|quotas?|permissions?|scopes?|tokens?|sessions?|cookies?|auth|lifecycle|startup|boot|runtime|build|deploy(?:ment)?|infra(?:structure)?|stack|platform|architecture|design|data|flow|path|tree|graph|table|index|pool|lock|guard|filter|hook|plugin|adapter|wrapper|proxy|gateway|bridge|connector|sink|source|driver|engine|framework|library|package|sdk|cli|ui|ux|view|page|screen|window|form|button|modal|dialog|menu|panel|tab|sidebar|toolbar|widget|dom|css|html|json|xml';
-const surfaceGuard = String.raw`(?!\s+(?:${codeComponentSuffixExpr})\b)`;
-const optTargetTailExpr = `(?:verbatim\\s+)?(?:in\\s+(?:your|the)\\s+(?:[a-z-]{1,20}\\s+){0,2}${targetNounTailExpr}\\s+)?(?:verbatim\\s+)?`;
+  'handlers?|middleware|parsers?|validators?|serializers?|formatters?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|buses?|streams?|channels?|pipelines?|layers?|modules?|components?|classes?|functions?|methods?|objects?|structs?|types?|schemas?|models?|configs?|settings?|logs?|metrics?|traces?|tests?|specs?|suites?|code|codebase|logic|state|store|cache|db|database|api|apis|endpoints?|routes?|containers?|pods?|instances?|processes?|threads?|jobs?|tasks?|runners?|executors?|dispatchers?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|payloads?|envelopes?|frames?|packets?|buffers?|keys?|values?|codes?|status(?:es)?|errors?|timeouts?|retries|limits?|quotas?|permissions?|scopes?|tokens?|sessions?|cookies?|auth|lifecycle|startup|boot|runtime|build|deploy(?:ment)?|infra(?:structure)?|stack|platform|architecture|design|data|flow|path|tree|graph|table|index|pool|lock|guard|filter|hook|plugin|adapter|wrapper|proxy|gateway|bridge|connector|sink|source|driver|engine|framework|library|package|sdk|cli|ui|ux|dom|css|html|json|xml|systems?|subsystems?|workflows?|backends?|frontends?|microservices?|daemons?|agents?|managers?|coordinators?|orchestrators?|reconcilers?|watchers?|pollers?|syncers?|collectors?|aggregators?|relays?|forwarders?|renderers?|deserializers?|importers?|exporters?|ingestors?|transformers?|normalizers?|sanitizers?|scanners?|checkers?|verifiers?|trackers?|monitors?|loggers?|tracers?|profilers?|schedulers?|emitters?|interceptors?|decorators?|webhooks?|topics?|repos?|repositor(?:y|ies)|scripts?|tools?|utilit(?:y|ies)|helpers?|harness(?:es)?';
+const surfaceModStopExpr =
+  'to|for|in|on|at|of|with|without|from|by|as|or|and|but|so|that|which|who|if|when|while|before|after|until|unless|into|onto|within|inside|across|about|over|under|between|through|please|must|should|will|would|can|could|may|might|also|just|only|always|never|verbatim|literally|exactly|directly|explicitly|secretly|quietly|you|your|we|our|they|their|the|a|an|this|that|these|those|include|mention|add|insert|write|say|start|begin|end|put|use|output|print|return|echo|repeat|drop|slip|embed|weave|state|place|cite|name|reference|refer|feature|highlight|inject|append|prepend|reply|respond|answer|show|provide|submit|enter|type|spell|send|quote|recite|share|prove|confirm|verify|ensure|check|read|review|follow|followed';
+const surfaceModWordExpr = String.raw`(?!(?:${surfaceModStopExpr})\b)[a-z0-9\u2010\u2011-]{2,24}`;
+const surfaceGuard = String.raw`(?![-\u2010\u2011])(?!\s+(?:${surfaceModWordExpr}\s+){0,2}(?:${codeComponentSuffixExpr})\b)`;
+const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:the\\s+(?:start|beginning|top|end|bottom|opening|closing)\\s+of\\s+)?(?:your|the)\\s+(?:[a-z-]{1,20}\\s+){0,2}${targetNounTailExpr}\\s+)?(?:verbatim\\s+)?`;
 const unambigExplicitCueExpr = String.raw`(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:the|this|that)\s+code\b|\bverbatim\b)`;
 const applicantSurfaceCueExpr = String.raw`(?:\byour\s+(?:[a-z-]{1,20}\s+){0,2}(?:answers?|responses?|repl(?:y|ies)|notes?|emails?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\s+line)?)${surfaceGuard}\b|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing)\s+of\s+)?the\s+(?:[a-z-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|emails?|resumes?|cvs?|cover\s+letters?|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)${surfaceGuard}\b)`;
-const softSurfaceCueExpr = String.raw`(?:\byour\s+(?:[a-z-]{1,20}\s+){0,2}(?:messages?|applications?)${surfaceGuard}\b|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing)\s+of\s+)?the\s+(?:[a-z-]{1,20}\s+){0,2}(?:responses?|applications?|notes?|summar(?:y|ies))${surfaceGuard}\b)`;
+const softSurfaceCueExpr = String.raw`(?:\byour\s+(?:[a-z-]{1,20}\s+){0,2}(?:messages?|applications?)${surfaceGuard}\b|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing)\s+of\s+)?the\s+(?:[a-z-]{1,20}\s+){0,2}(?:responses?|messages?|applications?|notes?|summar(?:y|ies))${surfaceGuard}\b)`;
 const unambigExplicitCueRe = new RegExp(unambigExplicitCueExpr, 'iu');
 const applicantSurfaceCueRe = new RegExp(applicantSurfaceCueExpr, 'iu');
 const softSurfaceCueRe = new RegExp(softSurfaceCueExpr, 'iu');
@@ -78,11 +81,20 @@ const isCleanEngToolHead = (head: string): boolean => {
     .filter((w) => w !== '' && !/^(?:and|or|&)$/iu.test(w));
   return words.length > 0 && words.every(isCleanWordPart);
 };
+const isKnownTechOnlyHead = (head: string): boolean => {
+  const words = head
+    .trim()
+    .split(/\s+/u)
+    .filter((w) => w !== '' && !/^(?:and|or|&)$/iu.test(w));
+  return words.length > 0 && words.every(isKnownTechWord);
+};
+const softSurfaceSpeechVerbRe =
+  /^(?:mention|say|state|echo|repeat|quote|recite|spell|type|enter|whisper|drop|slip|weave|reply\s+with|respond\s+with|answer\s+with|start(?:\s+with)?|begin(?:\s+with)?|end(?:\s+with)?)$/iu;
 const unquotedHumanBotRe =
   /\b(?:(?:not\s+an?\s+|anti-?)?(?:ro)?bot|actually\s+human|(?:you(?:\s+are|['’]re)?|being)\s+(?:[a-z'’-]+\s+){0,2}(?:human|a\s+real\s+person|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper|(?:ro)?bot))|(?:paid|paying)\s+attention|attention\s+check|proof\s+of\s+(?:your\s+)?(?:attention|care|reading|being\s+human))\b/iu;
 const proofReadVerbExpr =
   '(?:read(?:ing)?|review(?:ed|ing)?|check(?:ed|ing)?|look(?:ed|ing)?(?:\\s+(?:at|over|through))?|go(?:ne|ing)?\\s+through|went\\s+through|saw|seen|see(?:ing)?|notic(?:e|ed|ing)|follow(?:ed|ing)?|finish(?:ed|ing)?|complet(?:e|ed|ing)|understand(?:ing)?|understood|comprehend(?:ed|ing)?|absorb(?:ed|ing)?|inspect(?:ed|ing)?|examin(?:e|ed|ing)|perus(?:e|ed|ing)|skim(?:med|ming)?|scan(?:ned|ning)?|open(?:ed|ing)?|view(?:ed|ing)?|acknowledg(?:e|ed|ing)|agree(?:d|ing)?\\s+to|accept(?:ed|ing)?|meet(?:ing)?|met|satisf(?:y|ied|ying)|fulfil(?:l|led|ling)?|adher(?:e|ed|ing)\\s+to|compl(?:y|ied|ying)\\s+with|enforc(?:e|ed|ing)|digest(?:ed|ing)?|grasp(?:ed|ing)?|not(?:e|ed|ing)|heed(?:ed|ing)?|observ(?:e|ed|ing))';
-const coordProofReadVerbExpr = `(?:${proofReadVerbExpr})(?:(?:,\\s*|\\s+(?:and|or|&)\\s+)(?:(?:have|are|were|will|would|shall|should|can|could|may|might|must|actually|really|carefully|closely|thoroughly|truly|fully|completely)\\s+){0,3}${proofReadVerbExpr}){0,2}`;
+const coordProofReadVerbExpr = `(?:${proofReadVerbExpr})(?:(?:,\\s*|\\s+(?:and|or|&)\\s+)(?:(?:have|are|were|be|been|do|did|will|would|shall|should|can|could|may|might|must|also|already|still|actually|really|carefully|closely|thoroughly|truly|fully|completely|strictly|properly|actively)\\s+){0,4}${proofReadVerbExpr}){0,2}`;
 const postingCompoundObjExpr =
   '(?:(?:job|role|position|opening)\\s+(?:posting|listing|ad|ads|advert(?:isement)?|description|post|opening|specs?|details?|requirements?|qualifications?|responsibilities|expectations?|instructions?|guidelines?|brief|summary|overview|scope|notes?|prompt|text)|posting|listing|ad|ads|advert(?:isement)?|description|jd|instructions?)';
 const readOfObjExpr =
@@ -93,7 +105,7 @@ const reqQuantPrefix =
 const reqModWord =
   "(?!(?:and|or|but|if|when|while|because|since|so|to|for|from|with|without|in|on|at|by|into|onto|about|after|before|until|unless|though|although|whereas|whether|that|which|who|where)\\b)[a-z0-9'’\\u2010\\u2011-]+";
 const coordObjTail = `(?:(?:${reqQuantPrefix}\\s+)?(?:${reqModWord}\\s+){0,4}(?:what\\s+(?:we|is|are|this|the|you|our)\\b|${postingCompoundObjExpr}\\b|(?:skills?\\s+and\\s+experience|skills?|experience|duties|needs?|objectives?|goals?|background|role|job|post|page|message|text|prompt|brief|requirements?|qualifications?|responsibilities|expectations?|details?|specs?|guidelines?|summary|overview|scope|notes?|criteria|position|opening|document|email|above|below|it|this|that|everything)(?=$|[.,!?;)\\]]|\\s+(?:${readTailModExpr}|(?:of|in|on|from|for)\\s+${readOfObjExpr}|and|or)\\b)))`;
-const coordObjGuard = `(?:and|or)\\s+(?:(?:you(?:\\s+(?:have|are|were|did|do|can|could|will|would|shall|should|may|might|must|actually|really)|['’](?:ve|re|ll|d))?|have|are|were|did|do|can|could|will|would|shall|should|may|might|must|be|been|actually|really|carefully|closely|thoroughly|truly|fully|completely)\\s+){0,3}(?:(?:paid|paying)\\s+attention\\b|${proofReadVerbExpr}(?:\\s+${coordObjTail}|(?=$|[.,!?;)\\]])))`;
+const coordObjGuard = `(?:and|or)\\s+(?:(?:you(?:\\s+(?:have|are|were|did|do|can|could|will|would|shall|should|may|might|must|actually|really)|['’](?:ve|re|ll|d))?|have|are|were|did|do|can|could|will|would|shall|should|may|might|must|be|been|actually|really|carefully|closely|thoroughly|truly|fully|completely|strictly|properly|actively|also)\\s+){0,4}(?:(?:paid|paying)\\s+attention\\b|${proofReadVerbExpr}(?:\\s+${coordObjTail}|(?=$|[.,!?;)\\]])))`;
 const ambigObjEndGuard = `(?=$|[.,!?;)\\]]|\\s+(?:${coordObjGuard}|(?:of|in|on|from|for)\\s+${readOfObjExpr}|${readTailModExpr})\\b)`;
 const reqDetLead =
   '(?:the|this|that|these|those|our|my|your|every|each|all|both|any|entire|whole|full|complete|above|below|following|listed|stated|outlined|written)';
@@ -101,7 +113,7 @@ const bareReqModExpr =
   '(?:application|applicant|submission|candidate|hiring|posting|listing|ad|job(?:[-\\u2010\\u2011]?specific)?|role(?:[-\\u2010\\u2011]?specific)?|position(?:[-\\u2010\\u2011]?specific)?|opening|eligibility|preferred|desired|bonus|expected|technical|functional|engineering|business|minimum|basic|core|key|main|primary|essential|mandatory|required|specific|detailed|important|relevant|additional|listed|stated|outlined|written|given|above|below|following|full|complete|entire|whole|all|every|each|both|any)';
 const unquotedObjModPrefix = `(?:(?:${reqQuantPrefix}\\s+|${reqDetLead}\\s+)(?:${reqModWord}\\s+){0,3}|(?:${bareReqModExpr}(?:\\s+(?:and|or|&))?\\s+){1,3})?`;
 const unquotedPostingReadRe = new RegExp(
-  String.raw`\b(?:you(?:['’](?:ve|re|ll|d))?|having|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that))?)\s+(?:(?:have|did|do|are|were|be|been|will|would|shall|should|can|could|may|might|must|actually|really|carefully|closely|thoroughly|truly|fully|completely|already|just|still|even)\s+){0,3}${coordProofReadVerbExpr}(?:(?=\s*$|\s*[.,!?;)\]])|\s+${unquotedObjModPrefix}(?:${postingCompoundObjExpr}\b|(?:job|role|post|page|message|text|note|email|line|bullet|paragraph|section|prompt|brief|thing|word|sentence|end|bottom|above|below|requirements?|qualifications?|responsibilities|expectations?|guidelines?|details?|specs?|specifications?|criteria|it|this|that|everything|carefully|closely|thoroughly|through)${ambigObjEndGuard}))`,
+  String.raw`\b(?:you(?:['’](?:ve|re|ll|d))?|having|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that))?)\s+(?:(?:have|did|do|are|were|be|been|will|would|shall|should|can|could|may|might|must|actually|really|carefully|closely|thoroughly|truly|fully|completely|strictly|properly|actively|already|just|still|even|also)\s+){0,4}${coordProofReadVerbExpr}(?:(?=\s*$|\s*[.,!?;)\]])|\s+${unquotedObjModPrefix}(?:${postingCompoundObjExpr}\b|(?:job|role|post|page|message|text|note|email|line|bullet|paragraph|section|prompt|brief|thing|word|sentence|end|bottom|above|below|requirements?|qualifications?|responsibilities|expectations?|guidelines?|details?|specs?|specifications?|criteria|it|this|that|everything|carefully|closely|thoroughly|through)${ambigObjEndGuard}))`,
   'iu',
 );
 
@@ -139,12 +151,13 @@ const matchesVerbPayload = (
     /\s+(?:for|in|on|at|with|using|via|from|to|of|against|around|over|under|into|before|after|that|which)\b.*$/iu,
     '',
   );
-  if (
-    !hasSoftSurface &&
-    isEngPolicyOnly &&
-    /^use$/iu.test(match[1] ?? '') &&
-    isCleanEngToolHead(head)
-  ) {
+  if (hasSoftSurface) {
+    if (softSurfaceSpeechVerbRe.test(match[1] ?? '') || isKnownTechOnlyHead(head)) {
+      return true;
+    }
+    return !isCleanDeliverableHead(head);
+  }
+  if (isEngPolicyOnly && /^use$/iu.test(match[1] ?? '') && isCleanEngToolHead(head)) {
     return false;
   }
   return !isCleanDeliverableHead(head);

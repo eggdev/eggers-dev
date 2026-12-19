@@ -32,9 +32,9 @@ const chatParenStopCap =
 const chatParenCorpSuffix =
   'Group|Systems|Labs|Corp\\.?|Inc\\.?|LLC|Ltd\\.?|Holdings|Ventures|Partners|Technologies|Solutions|Services|Digital|Networks|Media|Global|International|Industries|Enterprises|Software|Financial|Capital|Bank|Health|Bio|Robotics|Dynamics|Interactive|AI|ML';
 const chatParenBlockedCap = `${chatParenStopCap}|Teams?|Squads?|Groups?|Orgs?|Organizations?|Units?|Divisions?|Depts?|Departments?|Crews?|Pods?|Guild|Staff|Engineers?|Developers?|Architects?|Leads?|Managers?|Directors?|Founders?|Partners?|Colleagues?|Peers?|Coworkers?|Members?|Analysts?|Scientists?|Researchers?|Designers?|SREs?|Ops|DevOps|${chatParenRoleModCap}`;
-const chatParenCapTok = String.raw`(?:(?!(?:${chatParenBlockedCap})\b)[A-Z][\p{L}\p{N}'’.-]{1,30})`;
-const chatParenCapContTok = String.raw`(?:(?!(?:${chatParenStopCap})\b)[A-Z][\p{L}\p{N}'’.-]{1,30})`;
-const chatParenEmpContTok = String.raw`(?:(?!(?:${chatParenBlockedCap})\b)[A-Z][\p{L}\p{N}'’.-]{1,30}|(?:${chatParenCorpSuffix})\b)`;
+const chatParenCapTok = String.raw`(?:(?!(?:${chatParenBlockedCap})\b)[A-Z][\p{L}\p{N}'’.\u2010\u2011-]{1,30})`;
+const chatParenCapContTok = String.raw`(?:(?!(?:${chatParenStopCap})\b)[A-Z][\p{L}\p{N}'’.\u2010\u2011-]{1,30})`;
+const chatParenEmpContTok = String.raw`(?:(?!(?:${chatParenBlockedCap})\b)[A-Z][\p{L}\p{N}'’.\u2010\u2011-]{1,30}|(?:${chatParenCorpSuffix})\b)`;
 const chatParenRoleModTok = String.raw`(?:[a-z0-9'’\u2010\u2011-]+|&|${chatParenRoleModCap})`;
 const chatParenLeadPrep =
   '(?:[Oo]n|[Ii]n|[Ff]or|[Ff]rom|[Ww]ith|[Aa]t|[Ww]ithin|[Ii]nside|[Uu]nder|[Aa]cross|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining|[Ff]ormerly|[Pp]reviously|[Cc]urrently|[Nn]ow|[Oo]riginally|[Ss]pecifically|[Nn]amely)';
