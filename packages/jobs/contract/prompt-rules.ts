@@ -13,12 +13,9 @@ import {
   targetModSlots,
   targetSurfaceNouns,
 } from '@repo/jobs/contract/prompt-canary';
-import { matchesProofTrap } from '@repo/jobs/contract/prompt-proof';
+import { collectProofTailTerms, matchesProofTrap } from '@repo/jobs/contract/prompt-proof';
 
-/**
- * Pure deterministic pattern rules, canary term extraction and Unicode stealth
- * stripping for third-party job listings. All regexes avoid nested quantifiers.
- */
+/** Deterministic prompt-injection rules, canary extraction, and Unicode stealth stripping. */
 
 export const promptAlertKinds = [
   'hidden-html',
@@ -132,6 +129,7 @@ export function extractAvoidTerms(
   }
   if (includeUnquoted) {
     collectUnquotedAvoidTerms(passage, keep);
+    collectProofTailTerms(passage, keep);
   }
   for (const match of passage.matchAll(/([\u{1F300}-\u{1FAFF}])/gu)) {
     keep(match[1] ?? '');
