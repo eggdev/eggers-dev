@@ -95,8 +95,10 @@ const liveDurPartSeason = '(?:spring|summer|fall|autumn|winter)';
 const liveDurPartWeekday =
   '(?:monday|mon\\.?|tuesday|tues?\\.?|wednesday|wed\\.?|thursday|thurs?\\.?|friday|fri\\.?|saturday|sat\\.?|sunday|sun\\.?)';
 const liveDurPartSpan = `(?:(?:about|around|roughly|nearly|almost|over|under|at\\s+least|at\\s+most)\\s+)?(?:\\d+|${distSmallExpr}|a\\s+(?:few|couple(?:\\s+of)?)|few|several|half\\s+an?|an?)\\s+${liveDurUnitExpr}`;
-const liveDurTimeNoun = `(?:day|week|month|year|quarter|weekend|morning|afternoon|evening|night|${liveDurPartSeason}|${liveDurPartMonth}|${liveDurPartWeekday})`;
-const liveDurParticipleExpr = `(?:starting|beginning|ending|commencing|lasting|spanning|stretching|extending|continuing|effective|split|divided|spread|broken|spaced)\\s+${liveDurPartLeadAdv}(?:${liveDurPartSpan}|in|on|at|from|by|to|through|thru|until|till|after|before|between|among(?:st)?|throughout|across|over|into|around|this|next|last|every|each|today|tomorrow|tonight|now|immediately|shortly|soon|asap|the\\s+(?:(?:${liveDayOrdExpr}|last|final)(?:\\s+(?:of\\s+(?:${liveDurPartMonth}|(?:this|next|last|the|each|every)\\s+(?:month|year|quarter|week|${liveDurPartSeason}))|${liveDurTimeNoun})|(?=$|[.,!?;:\\)\\]\\n]|\\s+(?:in|on|at|for|from|to|through|until|till|after|before|and|or|but)\\b))|(?:end|start|beginning|middle)(?:\\s+of\\s+(?:(?:this|next|last|the|each|every)\\s+)?(?:${liveDurPartMonth}|${liveDurPartSeason}|week|month|year|quarter|q[1-4]|(?:19|20)\\d{2})|(?=$|[.,!?;:\\)\\]\\n]))|(?:(?:next|following|coming|upcoming)\\s+)?${liveDurTimeNoun})|(?:early|mid|late)(?:[-\\u2010\\u2011\\s]+(?:${liveDurPartSeason}|${liveDurPartMonth}|q[1-4]|(?:19|20)\\d{2}))?|${liveDurPartWeekday}|${liveDurPartSeason}|${liveDurPartMonth}|q[1-4]|\\d{4}[-\\u2010\\u2011/.]\\d{1,2}(?:[-\\u2010\\u2011/.]\\d{1,2})?|\\d{1,2}[-\\u2010\\u2011/.]\\d{1,2}(?:[-\\u2010\\u2011/.]\\d{2,4})?|(?:19|20)\\d{2}|\\d{1,2}(?:st|nd|rd|th)?(?=\\s+(?:${liveDurPartMonth}|of\\s+(?:${liveDurPartMonth}|(?:this|next|last|the)\\s+month))\\b|$|[.,!?;:\\)\\]\\n]))`;
+const liveDurTimeMod =
+  '(?:business|work(?:ing)?|trading|market|calendar|fiscal|academic|school|tax|billing|payroll|office|bank(?:ing)?|week|full|whole|entire|complete|partial|half|consecutive|remaining|following|next|coming|upcoming|new|open|regular|normal|standard|typical|early|mid|late)';
+const liveDurTimeNoun = `(?:days?|workdays?|weekdays?|weekends?|weeknights?|weeks?|months?|years?|quarters?|mornings?|afternoons?|evenings?|nights?|fortnights?|decades?|semesters?|trimesters?|seasons?|half(?=\\s+of\\b)|${liveDurPartSeason}|${liveDurPartMonth}|${liveDurPartWeekday})`;
+const liveDurParticipleExpr = `(?:starting|beginning|ending|commencing|lasting|spanning|stretching|extending|continuing|effective|split|divided|spread|broken|spaced)\\s+${liveDurPartLeadAdv}(?:${liveDurPartSpan}|in|on|at|from|by|to|through|thru|until|till|after|before|between|among(?:st)?|throughout|across|over|into|around|this|next|last|every|each|today|tomorrow|tonight|now|immediately|shortly|soon|asap|the\\s+(?:(?:${liveDayOrdExpr}|last|final)(?:\\s+(?:of\\s+(?:${liveDurPartMonth}|(?:this|next|last|the|each|every)\\s+(?:${liveDurTimeMod}\\s+){0,2}(?:month|year|quarter|week|${liveDurPartSeason}))|(?:${liveDurTimeMod}\\s+){0,2}${liveDurTimeNoun})|(?=$|[.,!?;:\\)\\]\\n]|\\s+(?:in|on|at|for|from|to|through|until|till|after|before|and|or|but)\\b))|(?:end|start|beginning|middle)(?:\\s+of\\s+(?:(?:this|next|last|the|each|every)\\s+)?(?:${liveDurTimeMod}\\s+){0,2}(?:${liveDurPartMonth}|${liveDurPartSeason}|week|month|year|quarter|q[1-4]|(?:19|20)\\d{2})|(?=$|[.,!?;:\\)\\]\\n]))|(?:${liveDurTimeMod}\\s+){0,2}${liveDurTimeNoun})|(?:early|mid|late)(?:[-\\u2010\\u2011\\s]+(?:${liveDurPartSeason}|${liveDurPartMonth}|q[1-4]|(?:19|20)\\d{2}))?|${liveDurPartWeekday}|${liveDurPartSeason}|${liveDurPartMonth}|q[1-4]|\\d{4}[-\\u2010\\u2011/.]\\d{1,2}(?:[-\\u2010\\u2011/.]\\d{1,2})?|\\d{1,2}[-\\u2010\\u2011/.]\\d{1,2}(?:[-\\u2010\\u2011/.]\\d{2,4})?|(?:19|20)\\d{2}|\\d{1,2}(?:st|nd|rd|th)?(?=\\s+(?:${liveDurPartMonth}|of\\s+(?:${liveDurPartMonth}|(?:this|next|last|the)\\s+month))\\b|$|[.,!?;:\\)\\]\\n]))`;
 const liveTimeRefEnd = `(?=$|[.,!?;:\\)\\]\\n]|\\s+(?:${liveTailPrepConjExpr}|${liveDurParticipleExpr}|to|per|straight|minimum|min|maximum|max|non[-\\u2010\\u2011]?stop|total|altogether|combined|apiece|plus)(?![-\\u2010\\u2011'’])\\b)(?![-\\u2010\\u2011'’])`;
 const liveTimeRefExpr = `(?:(?:the|a|an|every|each|any|my|our|this|that|next|last)\\s+)?(?:(?:${liveTimeModExpr})\\s+){0,2}(?:(?:${distNumExpr}\\s+)?${livePeriodUnit}|${liveCalendarExpr})${liveTimeRefEnd}`;
 const liveOfPeriodExpr = `of\\s+${liveTimeRefExpr}`;
@@ -313,10 +315,85 @@ export const isPrepQualifiedGenericHead = (
   return hasPre || hasPrepRestrictivePostMod(seg.slice(end));
 };
 
-const causalSoDegreeBlock =
-  '(?:many|much|few|little|far|long|late|early|often|well|hard|high|low|sure|interested|focused|concerned|keen|eager|happy|glad|excited|worried|tired|bored|busy|close|near|closely|deeply|strongly|heavily|greatly|badly|slightly|barely|narrowly|marginally|modestly|mildly|lightly|faintly|dramatically|drastically|sharply|steeply|wildly|hugely|massively|significantly|substantially|considerably|meaningfully|noticeably|markedly|appreciably|exceedingly|exceptionally|extremely|remarkably|decidedly|distinctly|terribly|awfully|horribly|incredibly|unbelievably|ridiculously|absurdly|insanely|crazy|super|extra|very|quite|really|pretty|fairly|rather|too|even)\\s+(?!more\\s+than\\b|less\\s+than\\b|fewer\\s+than\\b|greater\\s+than\\b|higher\\s+than\\b|lower\\s+than\\b|at\\s+least\\b|at\\s+most\\b|over\\b|under\\b|about\\b|around\\b|roughly\\b|nearly\\b|almost\\b|an?\\s+estimated\\b|\\d)';
-const causalSoToken =
-  "(?!(?:that|which|who|whom|whose|where|when|while|if|unless|because|since|until|before|after|though|although|and|or|but|so|under|with|within|without|during|across|through|against|despite)\\b)[a-z0-9'’$€£¥%.,\\u2010\\u2011+-]+";
+const causalSoWordRe = /\bso\b/giu;
+const causalSoHasRe = /\bso\b/iu;
+const causalSoLeftBlockRe =
+  /(?:['’](?:t|m|re|s|ve|ll|d)|\b(?:not|never|no|none|nothing|neither|nor|hardly|barely|scarcely|rarely|seldom|cannot|or|and|to|as|if|than|ever|only|just|even|still|quite|all|almost|nearly|really|truly|actually|less|more|too|very|do|did|does|done|doing|be|am|is|are|was|were|been|being|become(?:s|ing)?|became|feel(?:s|ing)?|felt|seem(?:s|ed|ing)?|appear(?:s|ed|ing)?|look(?:s|ed|ing)?|sound(?:s|ed|ing)?|taste(?:s|d|ing)?|smell(?:s|ed|t|ing)?|get(?:s|ting)?|got(?:ten)?|turn(?:s|ed|ing)?|stay(?:s|ed|ing)?|remain(?:s|ed|ing)?|prov(?:e|es|ed|en|ing)|keep(?:s|ing)?|kept|mak(?:e|es|ing)|made|render(?:s|ed|ing)?|leav(?:e|es|ing)|left|find(?:s|ing)?|found|consider(?:s|ed|ing)?|think(?:s|ing)?|thought|deem(?:s|ed|ing)?|act(?:s|ed|ing)?|behav(?:e|es|ed|ing)|want(?:s|ed|ing)?|need(?:s|ed|ing)?|hav(?:e|ing)|has|had|in|on|at|for|from|with|without|by|of|into|onto|over|under|through|across|about|after|before|during|between|among|against|toward(?:s)?|around|near|beyond|past|per|via|like|unlike|despite))$/iu;
+const causalSoDegComplRe = /^(?:[a-z0-9'’\u2010\u2011-]+\s+){1,4}(?:as\s+to|that)\b/iu;
+const causalSoPronLeadRe = /^(?:i|we|they|he|she|it|there)\b/iu;
+const causalSoFirstTokRe = /^[a-z'’\u2010\u2011-]+/iu;
+const causalSoManyTransRe =
+  /\b(?:want|need|have|has|had|get|got|gotten|give|gave|take|took|make|made|keep|kept|leave|left|find|found|see|saw|hire|ship|send|sent|spend|spent|add|drop|cut|reduce|increase|raise|lower|build|built|write|wrote|run|ran|use|join|meet|met|face|hit|reach|handle|serve|store|own|buy|bought|sell|sold|pay|paid|earn|cost|lose|lost|miss|skip|avoid|prefer|like|love|hate|dislike|expect|require|allow|permit|accept|support|consider|tolerate|create|cause|produce|generate|trigger|deploy|launch|delete|remove|block|reject|refuse|process|manage|lead|led|invite|interview|review|test|check|fix|open|close|start|stop|carry|hold|held|put|set|bring|brought|receive|collect|attract|recruit|retain)(?:s|es|ed|d|ing)?$/iu;
+const causalSoDegreeSuffixRe =
+  /^(?:(?!(?:handful|cupful|numerous|various|table|cable|finish|publish|polish|early|daily|weekly|monthly|yearly|quarterly|hourly|only|family|friendly|supply|assembly)$)[a-z]{3,}(?:less|ful|ous|able|ible|ish|ly))$/iu;
+const causalSoDegreeWordRe =
+  /^(?:much|little|few|far|long|late|early|often|well|hard|high|low|fast|slow|big|large|small|short|hot|cold|bad|good|loud|quiet|tight|loose|heavy|light|full|empty|close|near|poor|rich|weak|strong|quick|cheap|dear|tough|rough|strict|rigid|busy|tired|sure|clear|rare|dense|thin|thick|steep|flat|sharp|blunt|bright|dark|clean|dirty|messy|noisy|brittle|fragile|volatile|complex|simple|broad|narrow|intense|severe|extreme|urgent|critical|desperate|overloaded|overwhelmed|overworked|understaffed|underfunded|stressed|exhausted|bored|worried|excited|interested|focused|concerned|frustrated|stretched|swamped|burned|burnt|worn|rushed|crowded|bloated|congested|saturated|starved|throttled|broken|tangled|cluttered|fragmented|coupled|jammed|stalled|skewed|flawed|strained|drained|squeezed|cramped|complicated|convoluted|disorganized|misaligned|biased|scared|afraid|ashamed|annoyed|irritated|upset|angry|confused|puzzled|shocked|stunned|surprised|amazed|impressed|pleased|satisfied|dissatisfied|disappointed|discouraged|depressed|obsessed|fixated|addicted|convinced|persuaded|tempted|inclined|isolated|detached|disconnected|unprepared|untrained|outdated|packed|overwhelming|exhausting|draining|demanding|taxing|grueling|frustrating|confusing|misleading|alarming|concerning|worrying|annoying|boring|tiring|challenging|daunting|limiting|constraining|compelling|tempting|appealing|enticing|convincing|pressing|unforgiving|naive|complacent|impatient|reluctant|hesitant|tolerant|resistant|dependent|persistent|frequent|silent|violent|turbulent|chaotic|toxic|frantic|hectic|erratic|drastic|awkward|clunky|flaky|buggy|shaky|risky|costly|pricy|pricey|sloppy|choppy|jumpy|dull|stale|lean|sparse|scarce|lax|soft|plain|vague|slim|trim|crisp|terse|brief|curt|dry|warm|cool|mild|wild|calm|tame|bold|rash|fond|mad|sad|sore|sick|ill|pale|faint|dim|grim|bleak|dire|grave|stern|harsh|crude|raw|bare|spare|pure|sheer|stark|swift|brisk|prompt|tardy|rapid|wide|deep|shallow|tall|huge|vast|tiny|petty|slight|firm|stiff|smooth|smart|dumb|wise|sane|crazy|silly|odd|weird|strange|common|safe|free|shut|ready|able|unable|apt|prone|shy|wary|weary|leery|hungry|sorry|lucky|unlucky|lazy|dizzy|fuzzy|hasty|nasty|guilty|worthy|healthy|wealthy|clumsy|cranky|tricky|sticky|picky|touchy|pushy|greedy|needy|moody|gloomy|shady|sketchy|hefty|lofty|thrifty|faulty|filthy|lengthy|scary|dreary|blurry|behind|ahead|off|out|down|up|over|away|apart|astray|wrong|awry|amiss|very|quite|really|pretty|fairly|rather|too|even)$/iu;
+const causalSoStopWords =
+  'to|as|that|which|who|whom|whose|where|when|while|if|unless|because|since|until|before|after|though|although|and|or|but|so|how|whether|what|under|with|within|without|during|across|through|against|despite|for|from|in|on|at|by|of|into|onto|over|about';
+const causalSoTokChars = "[a-z0-9'’$€£¥%.,\\u2010\\u2011+-]+";
+const causalSoLeadTok = `(?:(?:all|both|half)\\s+the|a\\s+few|(?!(?:${causalSoStopWords})\\b)${causalSoTokChars})`;
+const causalSoMidTok = `(?!(?:${causalSoStopWords}|i|we|you|they|he|she|it|there|someone|somebody|anyone|anybody|everyone|everybody|nobody|nothing|the|my|our|your|his|her|its|their|this|these|those|a|an)\\b)${causalSoTokChars}`;
 const causalSoFiniteVerb =
   '(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed)|scal(?:es?|ed)|accelerat(?:es?|ed)|slow(?:s|ed)?|stabili[sz](?:es?|ed)|recover(?:s|ed)?|surg(?:es?|ed)|jump(?:s|ed)?|climb(?:s|ed)?|dip(?:s|ped)?|slip(?:s|ped)?|stay(?:s|ed)?|remain(?:s|ed)?|held|holds?|bec(?:ame|omes?)|kept|keeps?|work(?:s|ed)?|ran|runs?|succeed(?:s|ed)?|fail(?:s|ed)?|pass(?:es|ed)?|hit(?:s)?|reach(?:es|ed)?|exceed(?:s|ed)?|breach(?:es|ed)?|is|are|was|were|has|have|had|will|would|can|could|may|might|shall|should|must)';
-export const prepCausalSoSplitExpr = `(?<!\\b(?:not|never|no|hardly|barely|scarcely|or|to|as|ever|only|just|do|did|does|done|doing)\\s+)\\bso\\b(?=\\s+(?:(?:i|we|they|he|she|it|there|that)\\b|(?!${causalSoDegreeBlock})(?:${causalSoToken}\\s+){1,8}${causalSoFiniteVerb}\\b))`;
+const causalSoQuantAdv =
+  '(?:consistently|reliably|steadily|regularly|routinely|typically|normally|generally|usually|repeatedly|frequently|often|always|only|just|merely|roughly|approximately|approx\\.?|about|around|nearly|almost|well|far|slightly|barely|strictly|safely|comfortably|effectively|actually|really|eventually|ultimately|finally|quickly|rapidly|gradually|immediately|soon|then|now|still|also|even)';
+const causalSoQuantCmp =
+  '(?:(?:more|less|fewer|greater|higher|lower)\\s+than|at\\s+(?:least|most)|over|under|above|below|up\\s+to|an?\\s+estimated|estimated)';
+const causalSoQuantNum =
+  '(?:\\d+(?:[.,]\\d+)?%?|one|two|three|four|five|six|seven|eight|nine|ten|dozens?\\s+of|hundreds?\\s+of|thousands?\\s+of)';
+const causalSoQuantSubjRe = new RegExp(
+  String.raw`^(?:${causalSoQuantAdv}\s+){0,2}(?:${causalSoQuantCmp}\s+)?${causalSoQuantNum}(?:\s+${causalSoMidTok}){0,6}\s+${causalSoFiniteVerb}\b`,
+  'iu',
+);
+const causalSoNpVerbRe = new RegExp(
+  String.raw`^${causalSoLeadTok}(?:\s+${causalSoMidTok}){0,7}\s+${causalSoFiniteVerb}\b`,
+  'iu',
+);
+
+const isCausalSoSplit = (before: string, after: string): boolean => {
+  if (
+    before === '' ||
+    after === '' ||
+    causalSoLeftBlockRe.test(before) ||
+    causalSoDegComplRe.test(after)
+  ) {
+    return false;
+  }
+  if (causalSoPronLeadRe.test(after) || causalSoQuantSubjRe.test(after)) {
+    return true;
+  }
+  const firstTok = causalSoFirstTokRe.exec(after)?.[0] ?? '';
+  if (firstTok === '') {
+    return false;
+  }
+  if (/^many$/iu.test(firstTok)) {
+    return !causalSoManyTransRe.test(before) && causalSoNpVerbRe.test(after);
+  }
+  return (
+    !causalSoDegreeWordRe.test(firstTok) &&
+    !causalSoDegreeSuffixRe.test(firstTok) &&
+    causalSoNpVerbRe.test(after)
+  );
+};
+
+/** Splits a clause segment on causal `so` while leaving degree-result and negated `so` intact. */
+export function splitPrepCausalSo(seg: string): Array<string> {
+  if (!causalSoHasRe.test(seg)) {
+    return [seg];
+  }
+  const out: Array<string> = [];
+  let pos = 0;
+  for (const m of seg.matchAll(causalSoWordRe)) {
+    const before = seg.slice(Math.max(0, m.index - 48), m.index).trimEnd();
+    const after = seg.slice(m.index + 2, m.index + 160).trimStart();
+    if (isCausalSoSplit(before, after)) {
+      out.push(seg.slice(pos, m.index));
+      pos = m.index + 2;
+    }
+  }
+  if (pos === 0) {
+    return [seg];
+  }
+  out.push(seg.slice(pos));
+  return out;
+}

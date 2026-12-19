@@ -3,10 +3,10 @@ import {
   genericEntityHeadRe,
   isPrepQualifiedGenericHead,
   normalizePrepCompounds,
-  prepCausalSoSplitExpr,
   prepCmpNegGuard,
   prepCompoundStemRe,
   prepExceedNegGuard,
+  splitPrepCausalSo,
 } from '@repo/jobs/contract/prep-grounding-heads';
 import {
   isPrepAnaphoricReversal,
@@ -24,7 +24,6 @@ import {
 
 const metricNegationSplitRe =
   /[.!?;,\n–—]+|\b(?:but|yet)\b|(?<!\blive(?:\s{1,8}[a-z'’\u2010\u2011-]{1,20}){0,4}\s{1,8})\bhowever(?![-\u2010\u2011])\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
-const causalSoSplitRe = new RegExp(prepCausalSoSplitExpr, 'giu');
 const prepPronounStopRe =
   /^(?:i|we|you|they|he|she|me|us|my|our|your|their|it|its|them|this|that|these|those|and|or|but|the|an|to|of|in|on|at|for|by|with|from|as)$/iu;
 const phrasalGap = (stop: string) =>
@@ -319,7 +318,7 @@ function polarityStemsOf(
     for (const seg of splitKeepingAdverbialYet(
       normalizePrepCompounds(text.toLowerCase()),
       metricNegationSplitRe,
-    ).flatMap((s) => (/\bso\b/iu.test(s) ? s.split(causalSoSplitRe) : [s]))) {
+    ).flatMap(splitPrepCausalSo)) {
       if (seg.trim() === '') {
         continue;
       }

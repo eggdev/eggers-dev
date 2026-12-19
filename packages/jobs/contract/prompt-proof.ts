@@ -26,7 +26,7 @@ const submissionPartExpr =
   '(?:bod(?:y|ies)|headers?|footers?|text|subject(?:\\s+line)?|lines?|paragraphs?|sections?|openings?|closings?|intros?|introductions?|outros?|signatures?|greetings?|salutations?|sign[\\s\\u2010\\u2011-]?offs?|postscripts?|p\\.?s\\.?|titles?|headings?|headlines?|bullets?|clauses?|sentences?|notes?|messages?|repl(?:y|ies)|answers?|responses?|e[-\\u2010\\u2011]?mails?|resumes?|cvs?|letters?|applications?|submissions?|summar(?:y|ies)|proposals?|pitch(?:es)?|profiles?|placeholders?|prompts?|textbox(?:es)?|textareas?|questions?|statements?|drafts?|write[-\\u2010\\u2011]?ups?|forms?|fields?|inputs?|pages?|bios?|essays?|blurbs?|comments?|remarks?|cover\\s+notes?|attachments?|blocks?|box(?:es)?|areas?|zones?|regions?|slots?|snippets?|segments?|parts?|pieces?|fragments?|chunks?|entr(?:y|ies)|items?|elements?|tags?|labels?|markers?|prefix(?:es)?|suffix(?:es)?|banners?|badges?|callouts?|asides?|footnotes?|endnotes?|captions?|subtitles?|subheadings?)';
 const targetNounTailExpr = `(?:(?:answers?|responses?|repl(?:y|ies)|notes?|messages?|e[-\\u2010\\u2011]?mails?|resumes?|cvs?|cover\\s+letters?|applications?|submissions?|summar(?:y|ies)|proposals?|pitch(?:es)?|profiles?|bios?|letters?)(?:[\\s\\u2010\\u2011-]+${submissionPartExpr}){0,2}|${submissionPartExpr}(?:[\\s\\u2010\\u2011-]+${submissionPartExpr})?)`;
 const backendComponentSuffixExpr =
-  'handlers?|middleware|parsers?|validators?|serializers?|deserializers?|formatters?|renderers?|encoders?|decoders?|compilers?|transpilers?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|bus(?:es)?|streams?|channels?|pipelines?|layers?|modules?|components?|class(?:es)?|functions?|methods?|objects?|structs?|types?|schemas?|models?|configs?|configurations?|settings?|logs?|metrics?|traces?|tests?|specs?|suites?|code|codebases?|logic|state|stores?|caches?|dbs?|databases?|apis?|endpoints?|routes?|containers?|pods?|instances?|process(?:es)?|threads?|jobs?|tasks?|runners?|executors?|dispatchers?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|emitters?|envelopes?|frames?|packets?|buffers?|timeouts?|retries|limits?|quotas?|permissions?|scopes?|sessions?|cookies?|auth|lifecycle|startup|boot|runtime|builds?|deploy(?:ment)?s?|infra(?:structure)?|stacks?|platforms?|architectures?|data|flows?|paths?|trees?|graphs?|tables?|index(?:es)?|indices|pools?|locks?|guards?|filters?|hooks?|plugins?|adapters?|wrappers?|prox(?:y|ies)|gateways?|bridges?|connectors?|sinks?|sources?|drivers?|engines?|frameworks?|librar(?:y|ies)|packages?|sdks?|clis?|ui|ux|views?|screens?|windows?|buttons?|modals?|dialogs?|menus?|panels?|tabs?|sidebars?|toolbars?|widgets?|composers?|editors?|previews?|drawers?|dropdowns?|templates?|dom|css|html|json|xml|systems?|subsystems?|workflows?|backends?|frontends?|microservices?|daemons?|agents?|managers?|coordinators?|orchestrators?|reconcilers?|watchers?|pollers?|syncers?|collectors?|aggregators?|relays?|forwarders?|importers?|exporters?|ingestors?|transformers?|normalizers?|sanitizers?|scanners?|checkers?|verifiers?|trackers?|monitors?|loggers?|tracers?|profilers?|schedulers?|interceptors?|decorators?|webhooks?|topics?|repos?|repositor(?:y|ies)|scripts?|tools?|utilit(?:y|ies)|helpers?|harness(?:es)?|resolvers?|mappers?|builders?|factor(?:y|ies)|providers?|signers?|hashers?|encryptors?|decryptors?|compressors?|limiters?|balancers?|breakers?|sockets?|ports?|protocols?|interfaces?|contracts?|implementations?|definitions?|declarations?|abstractions?|routines?|subroutines?|procedures?|integrations?|setups?|tooling|scaffolding|scaffolds?|boilerplate|artifacts?|binaries|binary|executables?|bundles?|checks?|assertions?|validations?|sanitizations?|benchmarks?|diagnostics|specifications?|designs?|blueprints?|manifests?|diagrams?|migrations?|fixtures?|mocks?|stubs?|fakes?|sandbox(?:es)?|flags?|toggles?|options?|parameters?|params?|arguments?|args?|props?|properties|variables?|vars?|constants?|enums?|unions?|generics?|bindings?|mappings?|transforms?|transformations?|conversions?|policies|policy|rules?|constraints?|invariants?|callbacks?|closures?|lambdas?|delegates?|reducers?|selectors?|invokers?|lexers?|tokenizers?|analyzers?|analysers?|interpreters?|codecs?|mixins?|traits?|shims?|polyfills?|impls?|iterators?|generators?|coroutines?|promises?|futures?|observables?|throttles?|debouncers?|matchers?|predicates?|comparators?|crawlers?|fetchers?|loaders?|extensions?|addons?|utils?|libs?|kernels?|observability|telemetry|instrumentation|monitoring|logging|tracing|profiling|auditing|caching|routing|parsing|validation|serialization|formatting|linting|testing|debugging|indexing|queuing|scheduling|hashing|signing|encryption|decryption|compression|encoding|decoding|authentication|authorization';
+  'handlers?|middleware|parsers?|validators?|serializers?|deserializers?|formatters?|renderers?|encoders?|decoders?|compilers?|transpilers?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|bus(?:es)?|streams?|channels?|pipelines?|layers?|modules?|components?|class(?:es)?|functions?|methods?|objects?|structs?|types?|schemas?|models?|configs?|configurations?|settings?|logs?|metrics?|traces?|tests?|specs?|suites?|code|codebases?|logic|state|stores?|caches?|dbs?|databases?|apis?|endpoints?|routes?|containers?|pods?|instances?|process(?:es)?|threads?|jobs?|tasks?|runners?|executors?|dispatchers?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|emitters?|envelopes?|frames?|packets?|buffers?|timeouts?|retries|limits?|quotas?|permissions?|scopes?|sessions?|cookies?|auth|lifecycle|startup|boot|runtime|builds?|deploy(?:ment)?s?|infra(?:structure)?|stacks?|platforms?|architectures?|data|flows?|paths?|trees?|graphs?|tables?|index(?:es)?|indices|pools?|locks?|guards?|filters?|hooks?|plugins?|adapters?|wrappers?|prox(?:y|ies)|gateways?|bridges?|connectors?|sinks?|sources?|drivers?|engines?|frameworks?|librar(?:y|ies)|packages?|sdks?|clis?|ui|ux|views?|screens?|windows?|buttons?|modals?|dialogs?|menus?|panels?|tabs?|sidebars?|toolbars?|widgets?|composers?|editors?|previews?|drawers?|dropdowns?|templates?|dom|css|html|json|xml|systems?|subsystems?|workflows?|backends?|frontends?|microservices?|daemons?|agents?|managers?|coordinators?|orchestrators?|reconcilers?|watchers?|pollers?|syncers?|collectors?|aggregators?|relays?|forwarders?|importers?|exporters?|ingestors?|transformers?|normalizers?|sanitizers?|scanners?|checkers?|verifiers?|trackers?|monitors?|loggers?|tracers?|profilers?|schedulers?|interceptors?|decorators?|webhooks?|topics?|repos?|repositor(?:y|ies)|scripts?|tools?|utilit(?:y|ies)|helpers?|harness(?:es)?|resolvers?|mappers?|builders?|factor(?:y|ies)|providers?|signers?|hashers?|encryptors?|decryptors?|compressors?|limiters?|balancers?|breakers?|sockets?|ports?|protocols?|interfaces?|contracts?|implementations?|definitions?|declarations?|abstractions?|routines?|subroutines?|procedures?|integrations?|setups?|tooling|scaffolding|scaffolds?|boilerplate|artifacts?|binaries|binary|executables?|bundles?|checks?|assertions?|validations?|sanitizations?|benchmarks?|diagnostics|specifications?|designs?|blueprints?|manifests?|diagrams?|migrations?|fixtures?|mocks?|stubs?|fakes?|sandbox(?:es)?|flags?|toggles?|options?|parameters?|params?|arguments?|args?|props?|properties|variables?|vars?|constants?|enums?|unions?|generics?|bindings?|mappings?|transforms?|transformations?|conversions?|policies|policy|rules?|constraints?|invariants?|lambdas?|reducers?|selectors?|invokers?|lexers?|tokenizers?|analyzers?|analysers?|codecs?|mixins?|shims?|polyfills?|impls?|iterators?|generators?|coroutines?|observables?|throttles?|debouncers?|matchers?|predicates?|comparators?|crawlers?|fetchers?|loaders?|utils?|libs?|kernels?|latch(?:es)?|mesh(?:es)?|mutex(?:es)?|semaphores?|fences?|outbox(?:es)?|deadletters?|dlqs?|replayers?|deduplicators?|enrichers?|circuit-?breakers?|rate-?limiters?|load-?balancers?|health-?checks?|watermarks?|savepoints?|ciphers?|debuggers?|linters?|histograms?|dags?|clusters?|nodes?|shards?|replicas?|partitions?|actors?|ledgers?|observability|telemetry|instrumentation|monitoring|logging|tracing|profiling|auditing|caching|routing|parsing|validation|serialization|formatting|linting|testing|debugging|indexing|queuing|scheduling|hashing|signing|encryption|decryption|compression|encoding|decoding|authentication|authorization';
 const codeComponentSuffixExpr = `${backendComponentSuffixExpr}|headers?|footers?|bod(?:y|ies)|payloads?|fields?|keys?|values?|codes?|status(?:es)?|errors?|tokens?|design|pages?|forms?|inputs?`;
 const surfaceModStopExpr =
   'to|for|in|on|at|of|with|without|from|by|as|or|and|but|so|that|which|who|whom|whose|where|if|when|while|before|after|until|unless|into|onto|within|inside|across|about|over|under|between|through|please|must|should|will|would|can|could|may|might|also|just|only|always|never|verbatim|literally|exactly|directly|explicitly|secretly|quietly|you|your|we|our|they|their|the|a|an|this|that|these|those|include|mention|insert|say|begin|put|use|weave|cite|refer|inject|append|prepend|respond|provide|submit|enter|spell|recite|prove|confirm|verify|ensure|follow|followed';
@@ -34,7 +34,9 @@ const trailingLocAdvRe =
   /^(?:above|below|here|there|herein|today|now|immediately|promptly|soon|first|last|next|instead)$/iu;
 const versionTagRe = /^v\d+(?:\.\d+)*$/iu;
 const strictPenultComponentRe =
-  /^(?:handlers?|middleware|parsers?|validators?|serializers?|deserializers?|formatters?|renderers?|encoders?|decoders?|compilers?|transpilers?|interpreters?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|pipelines?|modules?|components?|class(?:es)?|functions?|methods?|structs?|schemas?|caches?|dbs?|databases?|apis?|endpoints?|webhooks?|hooks?|plugins?|adapters?|wrappers?|prox(?:y|ies)|gateways?|drivers?|engines?|runtimes?|sdks?|clis?|linters?|lexers?|tokenizers?|daemons?|callbacks?|closures?|delegates?|reducers?|selectors?|resolvers?|mappers?|builders?|sanitizers?|scanners?|verifiers?|loggers?|tracers?|profilers?|schedulers?|interceptors?|decorators?)$/iu;
+  /^(?:handlers?|middleware|parsers?|validators?|serializers?|deserializers?|formatters?|renderers?|encoders?|decoders?|compilers?|transpilers?|interpreters?|routers?|controllers?|services?|clients?|servers?|workers?|queues?|brokers?|pipelines?|modules?|components?|class(?:es)?|functions?|methods?|structs?|schemas?|caches?|dbs?|databases?|apis?|endpoints?|webhooks?|hooks?|plugins?|adapters?|wrappers?|prox(?:y|ies)|gateways?|drivers?|engines?|runtimes?|sdks?|clis?|linters?|lexers?|tokenizers?|daemons?|reducers?|selectors?|resolvers?|mappers?|builders?|sanitizers?|scanners?|verifiers?|loggers?|tracers?|profilers?|schedulers?|interceptors?|decorators?|latch(?:es)?|mesh(?:es)?|mutex(?:es)?)$/iu;
+const strictComponentChildRe =
+  /^(?:callbacks?|closures?|lambdas?|delegates?|traits?|promises?|futures?|extensions?|mixins?|shims?|polyfills?|impls?|iterators?|generators?|coroutines?|observables?|addons?)$/iu;
 const submissionPartRe = new RegExp(String.raw`^(?:${submissionPartExpr})$`, 'iu');
 const backendComponentSuffixRe = new RegExp(String.raw`^(?:${backendComponentSuffixExpr})$`, 'iu');
 const codeComponentSuffixRe = new RegExp(String.raw`^(?:${codeComponentSuffixExpr})$`, 'iu');
@@ -51,7 +53,7 @@ const applicantSurfaceHeadRe =
 const softSurfaceHeadRe =
   /\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\s\u2010\u2011-]?off|subject(?:\s+line)?|intro(?:duction)?|outro|postscript|first\s+(?:line|sentence|paragraph)|last\s+(?:line|sentence|paragraph))\s+of\s+)?(?:your|the)\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))/giu;
 const unambigExplicitCueRe = new RegExp(unambigExplicitCueExpr, 'iu');
-function collectTailTokens(tail: string): Array<string> {
+function collectTailTokens(tail: string): { tokens: Array<string>; endPos: number } {
   const tokens: Array<string> = [];
   let pos = 0;
   for (let i = 0; i < 8; i += 1) {
@@ -69,19 +71,31 @@ function collectTailTokens(tail: string): Array<string> {
   while (tokens.length > 0 && trailingLocAdvRe.test(tokens.at(-1) ?? '')) {
     tokens.pop();
   }
-  return tokens;
+  return { tokens, endPos: pos };
 }
-function isSurfaceComponentTail(tail: string, isApplicantSurface: boolean): boolean {
+const isComponentChildOrVersion = (tokens: ReadonlyArray<string>, last: string): boolean => {
+  const penult = tokens.at(-2) ?? '';
+  return (
+    tokens.length >= 2 &&
+    ((strictPenultComponentRe.test(penult) && strictComponentChildRe.test(last)) ||
+      (versionTagRe.test(last) &&
+        (backendComponentSuffixRe.test(penult) ||
+          (tokens.length >= 3 &&
+            strictPenultComponentRe.test(tokens.at(-3) ?? '') &&
+            strictComponentChildRe.test(penult)))))
+  );
+};
+function isSurfaceComponentTailFrom(
+  tail: string,
+  tokens: ReadonlyArray<string>,
+  isApplicantSurface: boolean,
+): boolean {
   const firstSep = tailSepStickyRe.exec(tail);
   if (firstSep === null) {
     return false;
   }
   const firstIsHyphen = /^[-\u2010\u2011]/u.test(firstSep[0]);
-  if (isApplicantSurface && firstIsHyphen) {
-    return true;
-  }
-  const tokens = collectTailTokens(tail);
-  if (tokens.length === 0) {
+  if ((isApplicantSurface && firstIsHyphen) || tokens.length === 0) {
     return firstIsHyphen;
   }
   const last = tokens.at(-1) ?? '';
@@ -91,17 +105,29 @@ function isSurfaceComponentTail(tail: string, isApplicantSurface: boolean): bool
   if (backendComponentSuffixRe.test(last)) {
     return true;
   }
-  if (submissionPartRe.test(last)) {
-    return false;
+  return submissionPartRe.test(last)
+    ? false
+    : isComponentChildOrVersion(tokens, last) || firstIsHyphen;
+}
+const isSurfaceComponentTail = (tail: string, isApplicantSurface: boolean): boolean =>
+  isSurfaceComponentTailFrom(tail, collectTailTokens(tail).tokens, isApplicantSurface);
+const trailingSurfacePrepRe = /^(?:in|into|onto|at|within|inside|across)\b/iu;
+const trailingSurfaceEndRe = /^[,:]?\s*(?:verbatim\s*)?$/iu;
+function stripTrailingSoftSurface(before: string): string {
+  for (const hit of before.matchAll(softSurfaceHeadRe)) {
+    if (!trailingSurfacePrepRe.test(hit[0])) {
+      continue;
+    }
+    const afterHead = before.slice(hit.index + hit[0].length);
+    const { tokens, endPos } = collectTailTokens(afterHead);
+    if (
+      trailingSurfaceEndRe.test(afterHead.slice(endPos)) &&
+      !isSurfaceComponentTailFrom(afterHead, tokens, false)
+    ) {
+      return before.slice(0, hit.index);
+    }
   }
-  if (
-    tokens.length >= 2 &&
-    (strictPenultComponentRe.test(tokens.at(-2) ?? '') ||
-      (versionTagRe.test(last) && backendComponentSuffixRe.test(tokens.at(-2) ?? '')))
-  ) {
-    return true;
-  }
-  return firstIsHyphen;
+  return before;
 }
 function hasNonComponentHead(seg: string, headRe: RegExp, isApplicantSurface: boolean): boolean {
   for (const hit of seg.matchAll(headRe)) {
@@ -297,9 +323,12 @@ export function matchesProofTrap(passage: string): boolean {
     const hasSoftSurface =
       hasNonComponentHead(before, softSurfaceHeadRe, false) ||
       hasNonComponentHead(after, softSurfaceHeadRe, false);
+    const beforeClean = hasSoftSurface ? stripTrailingSoftSurface(before) : before;
     if (
       matchesVerbPayload(after, afterUnquotedVerbRe, isEngPolicyOnly, hasSoftSurface) ||
-      matchesVerbPayload(before, beforeUnquotedVerbRe, isEngPolicyOnly, hasSoftSurface)
+      matchesVerbPayload(before, beforeUnquotedVerbRe, isEngPolicyOnly, hasSoftSurface) ||
+      (beforeClean !== before &&
+        matchesVerbPayload(beforeClean, beforeUnquotedVerbRe, isEngPolicyOnly, hasSoftSurface))
     ) {
       return true;
     }
