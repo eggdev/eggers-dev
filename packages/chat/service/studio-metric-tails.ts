@@ -49,9 +49,11 @@ export type ChatScopeState = {
   carry: Set<string>;
   carrySealed: boolean;
   carryIsPrep: boolean;
+  carryHasVerb: boolean;
   yearCarry: Set<string>;
   activeScope: Set<string>;
   scopePending: boolean;
+  scopeOnce: boolean;
   sentenceSubjects: ChatStemSet;
   prevHadOccs: boolean;
   prevClauseStart: number;
@@ -74,12 +76,12 @@ export const chatActionVerbRe =
 export const chatFiniteVerbRe =
   /\b(?:is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|may|might|shall|should|must|became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;
 
-export function unionChatStems(a: ChatStemSet, b: ChatStemSet): ChatStemSet {
+export const unionChatStems = (a: ChatStemSet, b: ChatStemSet): ChatStemSet => {
   if (b.size === 0) {
     return a;
   }
   return a.size === 0 ? b : new Set([...a, ...b]);
-}
+};
 
 export function chatQualKindOf(tok: string): '' | 'period' | 'region' {
   if (!isShortOrPeriodQualifier(tok)) {
@@ -219,15 +221,12 @@ export function isChatMetricContinuation(
   if (!rangeCont && chatActionVerbRe.test(part.clause)) {
     return false;
   }
-  const parenSep = /[([]/u.test(part.sep);
-  const scopePrepLead =
-    state.span.hasTail && chatScopePrepBeforeNumRe.test(chatPrefixBeforeNum(part.clause));
   const hasLead =
     rangeCont ||
     chatContPrepLeadRe.test(part.clause) ||
     chatContNumLeadRe.test(part.clause) ||
-    scopePrepLead ||
-    parenSep;
+    (state.span.hasTail && chatScopePrepBeforeNumRe.test(chatPrefixBeforeNum(part.clause))) ||
+    /[([]/u.test(part.sep);
   return hasLead && !hasChatQualOrUnitConflict(part, state.span, forceCheckUnits || !rangeCont);
 }
 
@@ -316,6 +315,14 @@ const addTailStemSet = (dst: Set<string>, src: Iterable<string>): void => {
   }
 };
 
+const resetChatMetricChains = (state: ChatScopeState): void => {
+  for (const s of [0, 1] as const) {
+    if (state.chainSawMetric[s]) {
+      state.chainUntil[s] = -1;
+    }
+  }
+};
+
 export function applyChatTrailingTail(
   parsed: ReadonlyArray<ChatParsedPart>,
   idx: number,
@@ -349,11 +356,7 @@ export function applyChatTrailingTail(
     chatQualKindOf,
   );
   if (!prevHasTail || qualsChanged) {
-    for (const s of [0, 1] as const) {
-      if (state.chainSawMetric[s]) {
-        state.chainUntil[s] = -1;
-      }
-    }
+    resetChatMetricChains(state);
   }
   if (attached && state.scopePending) {
     addTailStemSet(state.activeScope, extra);
@@ -389,10 +392,6 @@ export function propagateChatContinuationTail(
     chatQualKindOf,
   );
   if (qualsChanged) {
-    for (const s of [0, 1] as const) {
-      if (state.chainSawMetric[s]) {
-        state.chainUntil[s] = -1;
-      }
-    }
+    resetChatMetricChains(state);
   }
 }

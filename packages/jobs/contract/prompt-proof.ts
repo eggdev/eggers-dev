@@ -24,15 +24,15 @@ const beforeUnquotedVerbRe = new RegExp(
   'iu',
 );
 const afterExplicitVerbRe = new RegExp(
-  String.raw`^[^.\n]{0,96}\b(?:${verbList})\b[^.\n]{0,60}(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:your|the)\s+(?:[a-z-]{1,20}\s+){0,2}(?:answers?|responses?|repl(?:y|ies)|notes?|messages?|resumes?|cvs?|cover\s+letters?|applications?|summar(?:y|ies)|openings?|intros?)\b)`,
+  String.raw`^[^.\n]{0,140}\b(?:${verbList})\b[^.\n]{0,60}(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:your|the)\s+(?:[a-z-]{1,20}\s+){0,2}(?:answers?|responses?|repl(?:y|ies)|notes?|messages?|resumes?|cvs?|cover\s+letters?|applications?|summar(?:y|ies)|openings?|intros?)\b)`,
   'iu',
 );
 const afterUnquotedVerbRe = new RegExp(
-  String.raw`^[^.\n]{0,96}\b(?:${verbList})\s+(?:(?:the|a|an)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))`,
+  String.raw`^[^.\n]{0,140}\b(?:${verbList})\s+(?:(?:the|a|an)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))`,
   'iu',
 );
 const cleanDeliverableEndRe =
-  /\b(?:tests?|testing|specs?|docs?|documentation|comments?|logs?|logging|metrics?|telemetry|traces?|tracing|spans?|instrumentation|monitoring|observability|profiling|auditing|benchmarking|diagnostics|alerting|reporting|analytics|tracking|debugging|output|outputs|headers?|footers?|metadata|schemas?|assertions?|checks?|healthchecks?|probes?|heartbeats?|guardrails?|validations?|validation|sanitization|fixtures?|mocks?|stubs?|benchmarks?|profiles?|dashboards?|alerts?|monitors?|retries?|retrying|backoff|throttling|timeouts?|caches?|caching|indexes?|indices|migrations?|queries|records?|rows?|events?|payloads?|endpoints?|apis?|services?|handlers?|middleware|types?|interfaces?|contracts?|errors?|warnings?|examples?|samples?|links?|urls?|citations?|references?|readmes?|changelogs?|notes?|summaries?|reports?|diagrams?|workflows?|pipelines?|configs?|settings?|flags?|secrets?|tokens?|cookies?|credentials?|certificates?|permissions?|scopes?|policies?|rules?|standards?|practices?|conventions?|guidelines?|requirements?|details?|context|evidence|sources?|availability|timezone|salary|compensation|portfolio|github|linkedin|functions?|methods?|classes?|modules?|scripts?|tools?|utilities|helpers?|components?|widgets?|views?|pages?|routes?|mutations?|jobs?|workers?|tasks?|commands?|clis?|sdks?|libraries?|packages?|plugins?|adapters?|clients?|servers?|drivers?|parsers?|parsing|validators?|serializers?|formatters?|formatting|linting|routing|queuing|scheduling|pagination|compression|encryption|hashing|signing|auth|authentication|authorization|renderers?|controllers?|routers?|models?|entities|dtos?|checkpointing|snapshotting|sharding|replication|failover|code|software|logic|codebase|programs?|apps?|applications?|systems?|integrations?|features?|fixes?|patches?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|dispatchers?|emitters?|wrappers?|acks?|acknowledgements?|acknowledgments?|confirmations?|receipts?|offsets?|cursors?|batches?|handling|support|topics?|channels?|streams?|brokers?|webhooks?|callbacks?|hooks?)$/iu;
+  /\b(?:tests?|testing|specs?|docs?|documentation|comments?|logs?|logging|metrics?|telemetry|traces?|tracing|spans?|instrumentation|monitoring|observability|profiling|auditing|benchmarking|diagnostics|alerting|reporting|analytics|tracking|debugging|output|outputs|headers?|footers?|metadata|schemas?|assertions?|checks?|healthchecks?|probes?|heartbeats?|guardrails?|validations?|validation|sanitization|fixtures?|mocks?|stubs?|benchmarks?|profiles?|dashboards?|alerts?|monitors?|retries?|retrying|backoff|throttling|timeouts?|caches?|caching|indexes?|indices|migrations?|queries|records?|rows?|events?|payloads?|endpoints?|apis?|services?|handlers?|middleware|types?|interfaces?|contracts?|errors?|warnings?|examples?|samples?|links?|urls?|citations?|references?|readmes?|changelogs?|notes?|summaries?|reports?|diagrams?|workflows?|pipelines?|configs?|settings?|flags?|secrets?|tokens?|cookies?|credentials?|certificates?|permissions?|scopes?|policies?|rules?|standards?|practices?|conventions?|guidelines?|requirements?|details?|context|evidence|sources?|availability|timezone|salary|compensation|portfolio|github|linkedin|functions?|methods?|classes?|modules?|scripts?|tools?|utilities|helpers?|components?|widgets?|views?|pages?|routes?|mutations?|jobs?|workers?|tasks?|commands?|clis?|sdks?|libraries?|packages?|plugins?|adapters?|clients?|servers?|drivers?|parsers?|parsing|validators?|serializers?|formatters?|formatting|linting|routing|queuing|scheduling|pagination|compression|encryption|hashing|signing|auth|authentication|authorization|renderers?|controllers?|routers?|models?|entities|dtos?|checkpointing|snapshotting|sharding|replication|failover|code|software|logic|codebase|programs?|apps?|applications?|systems?|integrations?|features?|fixes?|patches?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|dispatchers?|emitters?|wrappers?|acks?|acknowledgements?|acknowledgments?|confirmations?|receipts?|offsets?|cursors?|batches?|handling|support|topics?|channels?|streams?|brokers?|webhooks?|callbacks?|hooks?|suites?|cases?|harnesses?|runners?|executors?|plans?|files?|verifiers?|checkers?|mappers?|builders?|factories?|providers?|resolvers?|scanners?|collectors?|exporters?|importers?|loaders?|encoders?|decoders?|deserializers?|transpilers?|compilers?|generators?|blueprints?|manifests?|templates?|matchers?|fakes?|spies?|doubles?|sandboxes?|stages?|steps?|flows?|paths?|pools?|stores?|buckets?|locks?|guards?|filters?|alarms?|notifications?|charts?|tables?|requests?|responses?|packets?|frames?|buffers?|transactions?|chunks?|nacks?|pings?|circuits?|breakers?|limiters?|throttles?|fallbacks?|recovery|redundancy|decryption|encoding|decoding|deserialization|verification|normalization|processing|management|architecture|design|protocols?|formats?|patterns?|invariants?|guarantees?)$/iu;
 const unquotedHumanBotRe =
   /\b(?:(?:not\s+an?\s+|anti-?)?(?:ro)?bot|actually\s+human|(?:you(?:\s+are|['’]re)?|being)\s+(?:[a-z'’-]+\s+){0,2}(?:human|a\s+real\s+person|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper|(?:ro)?bot))|(?:paid|paying)\s+attention|attention\s+check|proof\s+of\s+(?:your\s+)?(?:attention|care|reading|being\s+human))\b/iu;
 const proofReadVerbExpr =
@@ -40,11 +40,15 @@ const proofReadVerbExpr =
 const coordProofReadVerbExpr = `(?:${proofReadVerbExpr})(?:(?:,\\s*|\\s+(?:and|or|&)\\s+)(?:(?:actually|really|carefully|closely|thoroughly|truly|fully|completely)\\s+)?${proofReadVerbExpr}){0,2}`;
 const postingCompoundObjExpr =
   '(?:(?:job|role|position|opening)\\s+(?:posting|listing|ad|ads|advert(?:isement)?|description|post|opening|specs?|details?|requirements?|qualifications?|responsibilities|expectations?|instructions?|guidelines?|brief|summary|overview|scope|notes?|prompt|text)|posting|listing|ad|ads|advert(?:isement)?|description|jd|instructions?)';
-const coordObjTail = `(?:(?:(?:all\\s+of|through|over|at|to)\\s+)?(?:(?:the|this|that|our|my|your|every|each|entire|whole|full)\\s+){0,2}(?:what\\s+we\\b|(?:${postingCompoundObjExpr}|role|job|post|page|message|text|prompt|brief|it|this|that|everything)(?=$|[.,!?;)\\]]|\\s+(?:carefully|closely|thoroughly|completely|fully|before\\s+(?:applying|responding|replying|submitting|answering|writing|drafting|sending|you)|and|or)\\b)))`;
+const readTailModExpr =
+  '(?:in\\s+(?:(?:its|their|the)\\s+)?(?:full|entirety|toto|detail|sequence)|from\\s+(?:start|top|beginning|first)|to\\s+(?:the\\s+)?(?:end|bottom|last|final)|all\\s+the\\s+way|word\\s+for\\s+word|line\\s+by\\s+line|carefully|closely|thoroughly|completely|fully|entirely|attentively|properly|correctly|accurately|first|before\\s+(?:applying|responding|replying|submitting|answering|writing|drafting|sending|you)|without\\s+skipping|at\\s+all|for\\s+(?:this|the)\\s+(?:role|job|position|opening|team|company))';
+const readOfObjExpr =
+  '(?:(?:the|this|that|our|my|your)\\s+(?:posting|listing|ad|ads|advert(?:isement)?|post|description|jd|role|job|prompt|instructions?|message|text|page|brief|note|email|document|requirements?|qualifications?|responsibilities)|it|this|that)';
+const coordObjTail = `(?:(?:(?:all\\s+of|every\\s+(?:word|line|detail|part)\\s+of|through|over|at|to)\\s+)?(?:(?:the|this|that|our|my|your|every|each|entire|whole|full)\\s+){0,2}(?:what\\s+we\\b|${postingCompoundObjExpr}\\b|(?:role|job|post|page|message|text|prompt|brief|requirements?|qualifications?|responsibilities|expectations?|details?|specs?|guidelines?|summary|overview|scope|notes?|criteria|position|opening|document|email|above|below|it|this|that|everything)(?=$|[.,!?;)\\]]|\\s+(?:${readTailModExpr}|of\\s+${readOfObjExpr}|and|or)\\b)))`;
 const coordObjGuard = `(?:and|or)\\s+(?:(?:you(?:\\s+(?:have|can|will|actually|really)|['’](?:ve|re|ll|d))?|have|can|will|actually|really|carefully|closely|thoroughly|truly|fully|completely)\\s+){0,3}(?:(?:paid|paying)\\s+attention\\b|${proofReadVerbExpr}(?:\\s+${coordObjTail}|(?=$|[.,!?;)\\]])))`;
-const ambigObjEndGuard = `(?=$|[.,!?;)\\]]|\\s+(?:${coordObjGuard}|of\\s+(?:(?:the|this|that|our|my|your)\\s+(?:posting|listing|ad|ads|advert(?:isement)?|post|description|jd|role|job|prompt|instructions?|message|text|page|brief|note|email|document)|it|this|that)|in\\s+(?:full|entirety|toto|detail|sequence)|from\\s+(?:start|top|beginning|first)|to\\s+(?:the\\s+)?(?:end|bottom|last|final)|all\\s+the\\s+way|word\\s+for\\s+word|line\\s+by\\s+line|carefully|closely|thoroughly|completely|fully|entirely|attentively|properly|correctly|accurately|first|before\\s+(?:applying|responding|replying|submitting|answering|writing|drafting|sending|you)|without\\s+skipping|at\\s+all)\\b)`;
+const ambigObjEndGuard = `(?=$|[.,!?;)\\]]|\\s+(?:${coordObjGuard}|of\\s+${readOfObjExpr}|${readTailModExpr})\\b)`;
 const unquotedPostingReadRe = new RegExp(
-  String.raw`\b(?:you(?:['’](?:ve|re|ll|d))?|having|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that))?)\s+(?:(?:have|did|do|are|actually|really|carefully|closely|thoroughly|truly|fully|completely|already|just|still|even)\s+){0,3}${coordProofReadVerbExpr}(?:(?=\s*$|\s*[.,!?;)\]])|\s+(?:(?:all\s+of|through|over|at|up\s+to|down\s+to|to)\s+)?(?:(?:the|this|that|these|those|our|my|your|every|each|entire|whole|full|above|below)\s+){0,3}(?:${postingCompoundObjExpr}\b|(?:job|role|post|page|message|text|note|email|line|bullet|paragraph|section|prompt|brief|thing|word|sentence|end|bottom|above|below|it|this|that|everything|carefully|closely|thoroughly|through)${ambigObjEndGuard}))`,
+  String.raw`\b(?:you(?:['’](?:ve|re|ll|d))?|having|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that))?)\s+(?:(?:have|did|do|are|actually|really|carefully|closely|thoroughly|truly|fully|completely|already|just|still|even)\s+){0,3}${coordProofReadVerbExpr}(?:(?=\s*$|\s*[.,!?;)\]])|\s+(?:(?:all\s+of|every\s+(?:word|line|detail|part)\s+of|through|over|at|up\s+to|down\s+to|to)\s+)?(?:(?:the|this|that|these|those|our|my|your|every|each|entire|whole|full|above|below)\s+){0,3}(?:${postingCompoundObjExpr}\b|(?:job|role|post|page|message|text|note|email|line|bullet|paragraph|section|prompt|brief|thing|word|sentence|end|bottom|above|below|requirements?|qualifications?|responsibilities|expectations?|guidelines?|details?|specs?|it|this|that|everything|carefully|closely|thoroughly|through)${ambigObjEndGuard}))`,
   'iu',
 );
 
@@ -78,7 +82,11 @@ const matchesVerbPayload = (
     return false;
   }
   const match = unquotedRe.exec(segment);
-  return match !== null && (match[1] !== undefined || !cleanDeliverableEndRe.test(match[2] ?? ''));
+  const head = (match?.[2] ?? '').replace(
+    /\s+(?:for|in|on|at|with|using|via|from|to|of|against|around|over|under|into|before|after|that|which)\b.*$/iu,
+    '',
+  );
+  return match !== null && (match[1] !== undefined || !cleanDeliverableEndRe.test(head));
 };
 
 /** Whether `passage` pairs a canary-injection verb with a proof-of-reading or anti-bot trap. */
@@ -89,10 +97,10 @@ export function matchesProofTrap(passage: string): boolean {
   for (const hit of passage.matchAll(proofActionRe)) {
     const start = hit.index;
     const end = start + hit[0].length;
-    const ctx = sliceSentAfter(passage, start, end - start + 120);
+    const ctx = sliceSentAfter(passage, start, end - start + 160);
     const isStrongCue = unquotedHumanBotRe.test(ctx) || unquotedPostingReadRe.test(ctx);
-    const after = sliceSentAfter(passage, end, 140);
-    const before = sliceSentBefore(passage, start, 180);
+    const after = sliceSentAfter(passage, end, 180);
+    const before = sliceSentBefore(passage, start, 200);
     if (
       matchesVerbPayload(after, afterExplicitVerbRe, afterUnquotedVerbRe, isStrongCue) ||
       matchesVerbPayload(before, beforeExplicitVerbRe, beforeUnquotedVerbRe, isStrongCue)

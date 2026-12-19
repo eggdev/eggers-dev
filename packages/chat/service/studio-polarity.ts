@@ -33,7 +33,7 @@ import {
 
 const wordSet = (words: string) => new Set(words.split(' '));
 export const chatStopwords = wordSet(
-  'a across actually an and are as at basically be been but by can compared contrast could did do does during for frankly from had has have he her his honestly how in into is it its like looking may me might my of ok okay on onto or our per prefer relative she should sure that the their them these they this those through throughout to versus via vs want was we were well whereas will with within would yes you your',
+  'a across actually although an and are as at basically be been but by can compared contrast could did do does during for frankly from had has have he her his honestly how however in into is it its like looking may me might my of ok okay on onto or our per prefer relative she should sure that the their them these they this those though through throughout to versus via vs want was we were well whereas while whilst will with within would yes you your',
 );
 
 const chatStemRules: ReadonlyArray<readonly [number, string, string]> =

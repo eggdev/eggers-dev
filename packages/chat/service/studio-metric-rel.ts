@@ -232,14 +232,17 @@ export type ChatExtraPairStats = {
   readonly srcExtraNotInCandExtra: ReadonlyArray<string>;
 };
 
-export type ChatExtraPairCache = Map<
-  ReadonlySet<string>,
-  Map<ReadonlySet<string>, ChatExtraPairStats>
->;
+export type ChatExtraPairCache = {
+  readonly map: Map<ReadonlySet<string>, Map<ReadonlySet<string>, ChatExtraPairStats>>;
+  count: number;
+};
+
+export const createChatExtraPairCache = (): ChatExtraPairCache => ({ map: new Map(), count: 0 });
 
 const emptyChatExtraSet: ReadonlySet<string> = new Set();
+const maxChatExtraPairCacheSize = 4096;
 
-/** Computes and caches pairwise chat `extraTail` containment stats once per unique set pair. */
+/** Computes pairwise chat `extraTail` containment stats, bounding cache usage to large unique pairs. */
 export function getChatExtraPairStats(
   cache: ChatExtraPairCache,
   candExtra: ReadonlySet<string> | undefined,
@@ -248,7 +251,8 @@ export function getChatExtraPairStats(
 ): ChatExtraPairStats {
   const c = candExtra && candExtra.size > 0 ? candExtra : emptyChatExtraSet;
   const s = srcExtra && srcExtra.size > 0 ? srcExtra : emptyChatExtraSet;
-  let inner = cache.get(c);
+  const useCache = c.size + s.size > 16;
+  let inner = useCache ? cache.map.get(c) : undefined;
   const hit = inner?.get(s);
   if (hit) {
     return hit;
@@ -272,11 +276,14 @@ export function getChatExtraPairStats(
     }
   }
   const stats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra, srcExtraNotInCandExtra };
-  if (!inner) {
-    inner = new Map();
-    cache.set(c, inner);
+  if (useCache && cache.count < maxChatExtraPairCacheSize) {
+    if (!inner) {
+      inner = new Map();
+      cache.map.set(c, inner);
+    }
+    inner.set(s, stats);
+    cache.count += 1;
   }
-  inner.set(s, stats);
   return stats;
 }
 

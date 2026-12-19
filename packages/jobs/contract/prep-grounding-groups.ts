@@ -1,4 +1,4 @@
-import { isQualifierStem, isShortOrPeriodQualifier } from '@repo/jobs/contract/prep-grounding-lex';
+import { clauseSubjectStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   coordScopeSepRe,
@@ -34,9 +34,11 @@ export const createScopeState = (): SentenceScopeState => ({
   carry: new Set(),
   carrySealed: false,
   carryIsPrep: false,
+  carryHasVerb: false,
   yearCarry: new Set(),
   activeScope: new Set(),
   scopePending: false,
+  scopeOnce: false,
   sentenceSubjects: new Set(),
   prevHadOccs: false,
   prevClauseStart: -1,
@@ -123,10 +125,42 @@ const canKeepFrontedGroup = (
   !hasCompletedClauseVerb(part.clause, finiteClauseVerbRe) &&
   isFrontedSepLink(part.sep, frontedBridgeSepRe, state.frontedSepSeen);
 
-const isPreservedParenAside = (state: SentenceScopeState, part: ParsedClause): boolean =>
+const isPreservedParenAside = (state: SentenceScopeState, part: ParsedClause, hasVerb: boolean) =>
   part.inParen &&
   !part.parenHasMetric &&
-  (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending);
+  (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
+  (parenBreakSepRe.test(part.sep) || hasVerb || !frontedPrepClauseRe.test(part.clause));
+
+const clauseBreakSepRe =
+  /^(?:;|but|however|though|although|while|whilst|whereas|yet|and|or|nor|because|since|when|whenever|after|before|until|once|so|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|instead\s+of|rather\s+than)$/iu;
+const trailingScopePrepRe = /\b(?:at|in|for|across|during|within|on|from)\s+([^()[\]]+)$/iu;
+
+const tryTrailingScopePp = (
+  state: SentenceScopeState,
+  part: ParsedClause,
+  hasVerb: boolean,
+  nextSep: string,
+): boolean => {
+  if (
+    state.carryHasVerb ||
+    hasVerb ||
+    part.inParen ||
+    part.stems.size === 0 ||
+    !frontedBridgeSepRe.test(nextSep)
+  ) {
+    return false;
+  }
+  const tail = trailingScopePrepRe.exec(part.clause)?.[1];
+  const ppStems = tail ? clauseSubjectStemsOf(tail) : undefined;
+  if (!ppStems || ppStems.size === 0) {
+    return false;
+  }
+  state.activeScope = new Set(ppStems);
+  state.scopePending = true;
+  state.scopeOnce = true;
+  state.frontedSepSeen = true;
+  return true;
+};
 
 const applyEmptyCarry = (
   state: SentenceScopeState,
@@ -134,6 +168,9 @@ const applyEmptyCarry = (
   isFronted: boolean,
   chainedFronted: boolean,
   keepFronted: boolean,
+  hasVerb: boolean,
+  idx: number,
+  nextSep: string,
 ): void => {
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
@@ -141,15 +178,23 @@ const applyEmptyCarry = (
     addStems(state.carry, part.stems);
     state.sentenceSubjects = state.carry;
   }
-  state.carryIsPrep ||=
-    frontedPrepClauseRe.test(part.clause) && !metricActionVerbRe.test(part.clause);
+  state.carryIsPrep ||= frontedPrepClauseRe.test(part.clause) && !hasVerb;
   if (isFronted) {
     state.activeScope = chainedFronted ? state.activeScope : new Set();
     addStems(state.activeScope, part.stems);
     state.scopePending = true;
-  } else if (part.stems.size > 0 && !keepFronted) {
+    state.scopeOnce = chainedFronted ? state.scopeOnce : idx > 0 && part.inParen;
+  } else if (
+    !keepFronted &&
+    !tryTrailingScopePp(state, part, hasVerb, nextSep) &&
+    part.stems.size > 0
+  ) {
     state.activeScope = new Set();
     state.scopePending = false;
+    state.scopeOnce = false;
+  }
+  if (!part.inParen) {
+    state.carryHasVerb ||= hasVerb;
   }
 };
 
@@ -168,20 +213,22 @@ export function applyEmptyScopePart(
     }
     return;
   }
-  if (!absorbed && isPreservedParenAside(state, part)) {
+  if (!part.inParen && clauseBreakSepRe.test(part.sep)) {
+    state.carryHasVerb = false;
+  }
+  const hasVerb =
+    hasClauseActionVerb(part.clause, metricActionGlobalRe) ||
+    hasCompletedClauseVerb(part.clause, finiteClauseVerbRe);
+  if (!absorbed && isPreservedParenAside(state, part, hasVerb)) {
     return;
   }
   state.prevHadOccs = absorbed;
   if (absorbed) {
     return;
   }
-  const isFronted = isFrontedScopeClause(
-    part,
-    idx,
-    nextFronted,
-    state.scopePending,
-    state.frontedSepSeen,
-  );
+  const isFronted =
+    !(state.carryHasVerb && part.inParen) &&
+    isFrontedScopeClause(part, idx, nextFronted, state.scopePending, state.frontedSepSeen);
   const chainedFronted = isFronted && state.scopePending && frontedSepRe.test(part.sep);
   const keepFronted = canKeepFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
@@ -192,7 +239,7 @@ export function applyEmptyScopePart(
     ? state.frontedSepSeen || frontedOpenSepRe.test(part.sep)
     : false;
   state.chainUntil = [-1, -1];
-  applyEmptyCarry(state, part, isFronted, chainedFronted, keepFronted);
+  applyEmptyCarry(state, part, isFronted, chainedFronted, keepFronted, hasVerb, idx, nextSep);
 }
 
 const closeParenSepRe = /^[)\]]+$/u;
@@ -237,6 +284,7 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
           (part?.occs.length ?? 0) > 0,
           nextNonEmpty.sep,
           part?.inParen ?? false,
+          follow.closedParen,
         ) ||
         (isInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
     }
@@ -288,6 +336,7 @@ export function updateOccScope(
   nextFronted: boolean,
   absorbed: boolean,
   qualOnly: boolean,
+  cont = false,
 ): boolean {
   const frontedOcc = !absorbed && !qualOnly && isFrontedOccScope(part, idx, nextFronted, state);
   if (frontedOcc) {
@@ -296,55 +345,20 @@ export function updateOccScope(
       addStems(state.activeScope, scope);
     } else {
       state.activeScope = scope;
+      state.scopeOnce = false;
     }
     state.scopePending = true;
   } else if (!qualOnly) {
+    if (!state.scopePending && state.scopeOnce && !cont) {
+      state.activeScope = new Set();
+      state.scopeOnce = false;
+    }
     state.scopePending = false;
     state.activeScope = contrastSepRe.test(part.sep)
       ? new Set()
       : scopeForNonQualPart(state.activeScope, part.stems);
   }
   return frontedOcc;
-}
-
-const isStrictSub = (sub: StemSet, sup: StemSet): boolean =>
-  sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
-
-/** Expands qualified resolved stems with matching carry or previous-sentence qualifiers. */
-export function expandQualified(
-  res: StemSet,
-  carry: StemSet,
-  sent: StemSet,
-  prev: StemSet,
-): StemSet {
-  if (isStrictSub(res, carry)) {
-    return carry;
-  }
-  if (carry.size > 0 || sent.size > 0) {
-    return res;
-  }
-  if (isStrictSub(res, prev)) {
-    return prev;
-  }
-  if (
-    res.size > 0 &&
-    prev.size > 0 &&
-    [...prev].every(isQualifierStem) &&
-    ![...res].some(isQualifierStem)
-  ) {
-    return new Set([...prev, ...res]);
-  }
-  return res;
-}
-
-/** Merges non-qualifier head nouns from `base` or `fallback` when `resolved` holds only qualifiers. */
-export function mergeNonQualifiers(resolved: StemSet, base: StemSet, fallback?: StemSet): StemSet {
-  if (resolved.size === 0 || ![...resolved].every(isShortOrPeriodQualifier)) {
-    return resolved;
-  }
-  const srcBase = [...base].some((s) => !isShortOrPeriodQualifier(s)) ? base : (fallback ?? base);
-  const nouns = [...srcBase].filter((s) => !isShortOrPeriodQualifier(s));
-  return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
 }
 
 /** Assigns a claim/source group id while keeping fronted scope clauses linked to the following metric. */

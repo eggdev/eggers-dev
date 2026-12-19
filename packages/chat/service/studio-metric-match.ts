@@ -1,3 +1,10 @@
+import {
+  chatCandMatchInfoOf,
+  chatSrcExactKeyOf,
+  createChatCandMatchCache,
+  createChatExactHashState,
+} from '@repo/chat/service/studio-metric-hash';
+import type { ChatCandMatchInfo, ChatExactHashState } from '@repo/chat/service/studio-metric-hash';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   chatSharesAny,
@@ -137,18 +144,21 @@ type ChatSrcIndex = {
   readonly byDigitOwnStem: Map<string, Array<UniqueChatSrc>>;
   readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>;
   readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
+  readonly exactByDigitHash: Map<string, Array<UniqueChatSrc>>;
 };
 
 function indexUniqueChatSources(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
   extraSigCache: Map<ReadonlySet<string>, string>,
   candDigits: ReadonlySet<string>,
+  hashState: ChatExactHashState,
 ): ChatSrcIndex {
   const bySig = new Map<string, UniqueChatSrc>();
   const emptyByDigits = new Map<string, Array<UniqueChatSrc>>();
   const byDigitOwnStem = new Map<string, Array<UniqueChatSrc>>();
   const extraBySetAndDigit = new Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>();
   const extraSetsByStem = new Map<string, Array<ReadonlySet<string>>>();
+  const exactByDigitHash = new Map<string, Array<UniqueChatSrc>>();
   const seenExtraSets = new Set<ReadonlySet<string>>();
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
@@ -173,12 +183,9 @@ function indexUniqueChatSources(
       pushArr(emptyByDigits, src.digits, entry);
       continue;
     }
-    const seen = new Set<string>();
-    for (const s of [...src.subjectStems, ...src.tailStems]) {
-      if (!seen.has(s)) {
-        seen.add(s);
-        pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
-      }
+    pushArr(exactByDigitHash, chatSrcExactKeyOf(src, hashState), entry);
+    for (const s of new Set([...src.subjectStems, ...src.tailStems])) {
+      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
     }
     if (src.extraTail && src.extraTail.size > 0) {
       let byDigit = extraBySetAndDigit.get(src.extraTail);
@@ -195,7 +202,7 @@ function indexUniqueChatSources(
       }
     }
   }
-  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem };
+  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem, exactByDigitHash };
 }
 
 const countChatBucket = (index: ChatSrcIndex, digits: string, stem: string): number => {
@@ -239,10 +246,16 @@ function materializeChatBucket(
 
 function bucketForChatCandidate(
   cand: GroupedChatOccurrence,
+  candInfo: ChatCandMatchInfo,
   knownStems: ReadonlySet<string>,
   index: ChatSrcIndex,
   repCache: Map<ReadonlySet<string>, string | undefined>,
 ): ReadonlyArray<UniqueChatSrc> {
+  if (candInfo.hasUnbacked) {
+    return candInfo.knownSize === 0
+      ? (index.emptyByDigits.get(cand.digits) ?? [])
+      : (index.exactByDigitHash.get(candInfo.exactKey) ?? []);
+  }
   let bestStem: string | undefined;
   let bestCount = Number.POSITIVE_INFINITY;
   const check = (s: string): boolean => {
@@ -305,21 +318,26 @@ export function hasIncompatibleChatClaimGroup(
   knownStems: ReadonlySet<string>,
   matches: (cand: GroupedChatOccurrence, src: GroupedChatOccurrence) => boolean,
 ): boolean {
-  const extraSigCache = new Map<ReadonlySet<string>, string>();
-  const candDigits = new Set(candOccs.map((c) => c.digits));
-  const index = indexUniqueChatSources(sourceOccs, extraSigCache, candDigits);
+  const hashState = createChatExactHashState();
+  const candCache = createChatCandMatchCache();
+  const index = indexUniqueChatSources(
+    sourceOccs,
+    new Map<ReadonlySet<string>, string>(),
+    new Set(candOccs.map((c) => c.digits)),
+    hashState,
+  );
   const repCache = new Map<ReadonlySet<string>, string | undefined>();
   const matchCache = new Map<string, ReadonlyArray<UniqueChatSrc>>();
   const byClaim = new Map<number, Array<ReadonlyArray<UniqueChatSrc>>>();
   const seenByClaim = new Map<number, Set<string>>();
   for (const cand of candOccs) {
-    const sig = chatOccSig(cand, extraSigCache);
-    let matched = matchCache.get(sig);
+    const info = chatCandMatchInfoOf(cand, knownStems, hashState, candCache);
+    let matched = matchCache.get(info.sig);
     if (!matched) {
-      matched = bucketForChatCandidate(cand, knownStems, index, repCache).filter((u) =>
+      matched = bucketForChatCandidate(cand, info, knownStems, index, repCache).filter((u) =>
         matches(cand, u.sample),
       );
-      matchCache.set(sig, matched);
+      matchCache.set(info.sig, matched);
     }
     if (matched.length === 0) {
       return true;
@@ -332,8 +350,8 @@ export function hasIncompatibleChatClaimGroup(
       seen = new Set();
       seenByClaim.set(cand.groupId, seen);
     }
-    if (!seen.has(sig)) {
-      seen.add(sig);
+    if (!seen.has(info.sig)) {
+      seen.add(info.sig);
       pushArr(byClaim, cand.groupId, matched);
     }
   }

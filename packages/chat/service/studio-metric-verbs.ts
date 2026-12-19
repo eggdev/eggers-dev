@@ -62,12 +62,13 @@ export const isChatFrontedFollow = (
   nextSep: string,
   sawDelim: boolean,
   inlineNext: boolean,
+  closedParen = false,
 ): boolean =>
   sawDelim ||
   chatFrontedSepRe.test(nextSep) ||
   ((part?.occs.length ?? 0) === 0 &&
     (Boolean(part?.inParen) || /^[([]/u.test(part?.sep ?? '')) &&
-    /^[)\]]+$/u.test(nextSep)) ||
+    (closedParen || /^[)\]]+$/u.test(nextSep))) ||
   inlineNext;
 
 export const chatParenBreakSepRe =

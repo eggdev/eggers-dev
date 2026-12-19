@@ -55,9 +55,11 @@ export type SentenceScopeState = {
   carry: Set<string>;
   carrySealed: boolean;
   carryIsPrep: boolean;
+  carryHasVerb: boolean;
   yearCarry: Set<string>;
   activeScope: Set<string>;
   scopePending: boolean;
+  scopeOnce: boolean;
   sentenceSubjects: StemSet;
   prevHadOccs: boolean;
   prevClauseStart: number;

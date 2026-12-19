@@ -1,10 +1,17 @@
+import {
+  candMatchInfoOf,
+  createCandMatchCache,
+  createExactHashState,
+  occSigOf,
+  srcExactKeyOf,
+} from '@repo/jobs/contract/prep-grounding-hash';
+import type { CandMatchInfo, ExactHashState } from '@repo/jobs/contract/prep-grounding-hash';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   hasMandatoryListConflict,
   pushArr,
   reduceGidLists,
   sharesAny,
-  sortedUnique,
 } from '@repo/jobs/contract/prep-grounding-reduce';
 import type { GidList, GroupSummary } from '@repo/jobs/contract/prep-grounding-reduce';
 import { getExtraRep, occHasAnyStem } from '@repo/jobs/contract/prep-grounding-rel';
@@ -24,17 +31,6 @@ type UniqueSrc = {
 
 const nounTagsOf = (occ: NumberOccurrence): Array<string> =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
-const occSig = (occ: GroupedOccurrence, extraSigCache: Map<StemSet, string>): string => {
-  let extraSig = '';
-  if (occ.extraTail && occ.extraTail.size > 0) {
-    const hit = extraSigCache.get(occ.extraTail);
-    extraSig = hit ?? sortedUnique(occ.extraTail);
-    if (hit === undefined) {
-      extraSigCache.set(occ.extraTail, extraSig);
-    }
-  }
-  return `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedUnique(occ.aliasPairs)}\0${sortedUnique(occ.nounPairs)}\0${sortedUnique(occ.subjectStems)}\0${sortedUnique(occ.tailStems)}\0${extraSig}`;
-};
 
 function recordStem(sum: GroupSummary, s: string, target: Set<string>): void {
   sum.all.add(s);
@@ -132,24 +128,27 @@ type SrcIndex = {
   readonly byDigitOwnStem: Map<string, Array<UniqueSrc>>;
   readonly extraBySetAndDigit: Map<StemSet, Map<string, Array<UniqueSrc>>>;
   readonly extraSetsByStem: Map<string, Array<StemSet>>;
+  readonly exactByDigitHash: Map<string, Array<UniqueSrc>>;
 };
 
 function indexUniqueSources(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
   extraSigCache: Map<StemSet, string>,
   candDigits: ReadonlySet<string>,
+  hashState: ExactHashState,
 ): SrcIndex {
   const bySig = new Map<string, UniqueSrc>();
   const emptyByDigits = new Map<string, Array<UniqueSrc>>();
   const byDigitOwnStem = new Map<string, Array<UniqueSrc>>();
   const extraBySetAndDigit = new Map<StemSet, Map<string, Array<UniqueSrc>>>();
   const extraSetsByStem = new Map<string, Array<StemSet>>();
+  const exactByDigitHash = new Map<string, Array<UniqueSrc>>();
   const seenExtraSets = new Set<StemSet>();
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
       continue;
     }
-    const sig = occSig(src, extraSigCache);
+    const sig = occSigOf(src, extraSigCache);
     const existing = bySig.get(sig);
     if (existing) {
       if (!existing.groupIdSet.has(src.groupId)) {
@@ -168,12 +167,9 @@ function indexUniqueSources(
       pushArr(emptyByDigits, src.digits, entry);
       continue;
     }
-    const seen = new Set<string>();
-    for (const s of [...src.subjectStems, ...src.tailStems]) {
-      if (!seen.has(s)) {
-        seen.add(s);
-        pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
-      }
+    pushArr(exactByDigitHash, srcExactKeyOf(src, hashState), entry);
+    for (const s of new Set([...src.subjectStems, ...src.tailStems])) {
+      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
     }
     if (src.extraTail && src.extraTail.size > 0) {
       let byDigit = extraBySetAndDigit.get(src.extraTail);
@@ -190,7 +186,7 @@ function indexUniqueSources(
       }
     }
   }
-  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem };
+  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem, exactByDigitHash };
 }
 
 const countBucket = (index: SrcIndex, digits: string, stem: string): number => {
@@ -230,10 +226,16 @@ function materializeBucket(index: SrcIndex, digits: string, stem: string): Array
 
 function bucketForCandidate(
   cand: GroupedOccurrence,
+  candInfo: CandMatchInfo,
   knownStems: ReadonlySet<string>,
   index: SrcIndex,
   repCache: Map<StemSet, string | undefined>,
 ): ReadonlyArray<UniqueSrc> {
+  if (candInfo.hasUnbacked) {
+    return candInfo.knownSize === 0
+      ? (index.emptyByDigits.get(cand.digits) ?? [])
+      : (index.exactByDigitHash.get(candInfo.exactKey) ?? []);
+  }
   let bestStem: string | undefined;
   let bestCount = Number.POSITIVE_INFINITY;
   const check = (s: string): boolean => {
@@ -320,21 +322,26 @@ export function hasIncompatibleClaimGroup(
   knownStems: ReadonlySet<string>,
   matches: (cand: GroupedOccurrence, src: GroupedOccurrence) => boolean,
 ): boolean {
-  const extraSigCache = new Map<StemSet, string>();
-  const candDigits = new Set(candOccs.map((c) => c.digits));
-  const index = indexUniqueSources(sourceOccs, extraSigCache, candDigits);
+  const hashState = createExactHashState();
+  const candCache = createCandMatchCache();
+  const index = indexUniqueSources(
+    sourceOccs,
+    new Map<StemSet, string>(),
+    new Set(candOccs.map((c) => c.digits)),
+    hashState,
+  );
   const repCache = new Map<StemSet, string | undefined>();
   const matchCache = new Map<string, ReadonlyArray<UniqueSrc>>();
   const byClaim = new Map<number, Array<ReadonlyArray<UniqueSrc>>>();
   const seenByClaim = new Map<number, Set<string>>();
   for (const cand of candOccs) {
-    const sig = occSig(cand, extraSigCache);
-    let matched = matchCache.get(sig);
+    const info = candMatchInfoOf(cand, knownStems, hashState, candCache);
+    let matched = matchCache.get(info.sig);
     if (!matched) {
-      matched = bucketForCandidate(cand, knownStems, index, repCache).filter((u) =>
+      matched = bucketForCandidate(cand, info, knownStems, index, repCache).filter((u) =>
         matches(cand, u.sample),
       );
-      matchCache.set(sig, matched);
+      matchCache.set(info.sig, matched);
     }
     if (matched.length === 0) {
       return true;
@@ -347,8 +354,8 @@ export function hasIncompatibleClaimGroup(
       seen = new Set();
       seenByClaim.set(cand.groupId, seen);
     }
-    if (!seen.has(sig)) {
-      seen.add(sig);
+    if (!seen.has(info.sig)) {
+      seen.add(info.sig);
       pushArr(byClaim, cand.groupId, matched);
     }
   }

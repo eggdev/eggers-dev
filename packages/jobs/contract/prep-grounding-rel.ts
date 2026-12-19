@@ -232,11 +232,17 @@ export type ExtraPairStats = {
   readonly srcExtraNotInCandExtra: ReadonlyArray<string>;
 };
 
-export type ExtraPairCache = Map<ReadonlySet<string>, Map<ReadonlySet<string>, ExtraPairStats>>;
+export type ExtraPairCache = {
+  readonly map: Map<ReadonlySet<string>, Map<ReadonlySet<string>, ExtraPairStats>>;
+  count: number;
+};
+
+export const createExtraPairCache = (): ExtraPairCache => ({ map: new Map(), count: 0 });
 
 const emptyExtraSet: ReadonlySet<string> = new Set();
+const maxExtraPairCacheSize = 4096;
 
-/** Computes and caches pairwise `extraTail` containment stats once per unique set pair. */
+/** Computes pairwise `extraTail` containment stats, bounding cache usage to large unique pairs. */
 export function getExtraPairStats(
   cache: ExtraPairCache,
   candExtra: ReadonlySet<string> | undefined,
@@ -245,7 +251,8 @@ export function getExtraPairStats(
 ): ExtraPairStats {
   const c = candExtra && candExtra.size > 0 ? candExtra : emptyExtraSet;
   const s = srcExtra && srcExtra.size > 0 ? srcExtra : emptyExtraSet;
-  let inner = cache.get(c);
+  const useCache = c.size + s.size > 16;
+  let inner = useCache ? cache.map.get(c) : undefined;
   const hit = inner?.get(s);
   if (hit) {
     return hit;
@@ -269,11 +276,14 @@ export function getExtraPairStats(
     }
   }
   const stats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra, srcExtraNotInCandExtra };
-  if (!inner) {
-    inner = new Map();
-    cache.set(c, inner);
+  if (useCache && cache.count < maxExtraPairCacheSize) {
+    if (!inner) {
+      inner = new Map();
+      cache.map.set(c, inner);
+    }
+    inner.set(s, stats);
+    cache.count += 1;
   }
-  inner.set(s, stats);
   return stats;
 }
 

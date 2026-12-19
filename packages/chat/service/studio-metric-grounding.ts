@@ -3,13 +3,13 @@ import {
   assignChatGroupId,
   computeChatFrontedFollow,
   createChatScopeState,
-  expandChatQualified,
-  mergeChatNonQualifiers,
   updateChatOccScope,
 } from '@repo/chat/service/studio-metric-groups';
 import {
   clauseOccurrencesOf,
+  expandChatQualified,
   isQualifierStem,
+  mergeChatNonQualifiers,
   subjectStemsOf,
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
@@ -19,6 +19,7 @@ import {
   chatOccHasAnyStem,
   chatOccHasStem,
   computeChatClauseInParen,
+  createChatExtraPairCache,
   getChatExtraPairStats,
   mergeChatScan,
   scanChatExtra,
@@ -155,6 +156,7 @@ function pushResolvedChatOcc(
       state.carry = new Set();
       state.carrySealed = false;
       state.carryIsPrep = false;
+      state.carryHasVerb = false;
     }
   }
   if (resolved === state.carry) {
@@ -214,6 +216,7 @@ function finishChatPart(
     state.carry = new Set();
     state.carrySealed = false;
     state.carryIsPrep = false;
+    state.carryHasVerb = false;
     state.yearCarry = new Set();
   }
 }
@@ -234,14 +237,14 @@ function chatSentenceOccurrencesOf(
       applyChatEmptyScopePart(state, part, i, nextFronted, absorbed, parsed[i + 1]?.sep ?? '');
       continue;
     }
-    const frontedOcc = updateChatOccScope(state, part, i, nextFronted, absorbed, qualOnly);
+    const cont =
+      !absorbed && !qualOnly && isChatMetricContinuation(part, state, out, state.prevHadOccs);
+    const frontedOcc = updateChatOccScope(state, part, i, nextFronted, absorbed, qualOnly, cont);
     const nextPart = parsed[i + 1];
     const nextStems =
       qualOnly && nextPart && chatFrontedSepRe.test(nextPart.sep)
         ? nextPart.stems
         : new Set<string>();
-    const cont =
-      !absorbed && !qualOnly && isChatMetricContinuation(part, state, out, state.prevHadOccs);
     const groupId = assignChatGroupId(
       state,
       part.sep,
@@ -380,7 +383,7 @@ export function hasChatMetricMismatch(candidate: string, sources: ReadonlyArray<
     sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   );
   collectExtraChatTailStems(sourceOccs, otherNumSubjects);
-  const extraCache: ChatExtraPairCache = new Map();
+  const extraCache: ChatExtraPairCache = createChatExtraPairCache();
   return hasIncompatibleChatClaimGroup(candOccs, sourceOccs, otherNumSubjects, (cand, src) =>
     matchesChatOccurrence(cand, src, otherNumSubjects, extraCache),
   );

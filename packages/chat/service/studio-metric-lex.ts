@@ -346,3 +346,47 @@ export function clauseOccurrencesOf(clauseText: string): ReadonlyArray<ChatOccur
       : occ,
   );
 }
+
+const isStrictSubsetOf = (sub: ReadonlySet<string>, sup: ReadonlySet<string>): boolean =>
+  sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
+
+/** Expands qualified resolved chat stems with matching carry or previous-sentence qualifiers. */
+export function expandChatQualified(
+  res: ReadonlySet<string>,
+  carry: ReadonlySet<string>,
+  sent: ReadonlySet<string>,
+  prev: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (isStrictSubsetOf(res, carry)) {
+    return carry;
+  }
+  if (carry.size > 0 || sent.size > 0) {
+    return res;
+  }
+  if (isStrictSubsetOf(res, prev)) {
+    return prev;
+  }
+  if (
+    res.size > 0 &&
+    prev.size > 0 &&
+    [...prev].every(isQualifierStem) &&
+    ![...res].some(isQualifierStem)
+  ) {
+    return new Set([...prev, ...res]);
+  }
+  return res;
+}
+
+/** Merges non-qualifier chat head nouns from `base` or `fallback` when `resolved` holds only qualifiers. */
+export function mergeChatNonQualifiers(
+  resolved: ReadonlySet<string>,
+  base: ReadonlySet<string>,
+  fallback?: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (resolved.size === 0 || ![...resolved].every(isShortOrPeriodQualifier)) {
+    return resolved;
+  }
+  const srcBase = [...base].some((s) => !isShortOrPeriodQualifier(s)) ? base : (fallback ?? base);
+  const nouns = [...srcBase].filter((s) => !isShortOrPeriodQualifier(s));
+  return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
+}

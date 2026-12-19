@@ -1,4 +1,4 @@
-import { isQualifierStem, isShortOrPeriodQualifier } from '@repo/chat/service/studio-metric-lex';
+import { subjectStemsOf } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   chatActionVerbRe,
@@ -33,9 +33,11 @@ export const createChatScopeState = (): ChatScopeState => ({
   carry: new Set(),
   carrySealed: false,
   carryIsPrep: false,
+  carryHasVerb: false,
   yearCarry: new Set(),
   activeScope: new Set(),
   scopePending: false,
+  scopeOnce: false,
   sentenceSubjects: new Set(),
   prevHadOccs: false,
   prevClauseStart: -1,
@@ -119,10 +121,42 @@ const canKeepChatFrontedGroup = (
   !hasCompletedChatClauseVerb(part.clause, chatFiniteVerbRe) &&
   isChatFrontedSepLink(part.sep, chatFrontedBridgeSepRe, state.frontedSepSeen);
 
-const isPreservedChatParenAside = (state: ChatScopeState, part: ChatParsedPart): boolean =>
+const isPreservedChatParenAside = (state: ChatScopeState, part: ChatParsedPart, hasVerb: boolean) =>
   part.inParen &&
   !part.parenHasMetric &&
-  (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending);
+  (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
+  (chatParenBreakSepRe.test(part.sep) || hasVerb || !chatFrontedPrepClauseRe.test(part.clause));
+
+const chatClauseBreakSepRe =
+  /^(?:;|but|however|though|although|while|whilst|whereas|yet|and|or|nor|because|since|when|whenever|after|before|until|once|so|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|instead\s+of|rather\s+than)$/iu;
+const chatTrailingScopePrepRe = /\b(?:at|in|for|across|during|within|on|from)\s+([^()[\]]+)$/iu;
+
+const tryChatTrailingScopePp = (
+  state: ChatScopeState,
+  part: ChatParsedPart,
+  hasVerb: boolean,
+  nextSep: string,
+): boolean => {
+  if (
+    state.carryHasVerb ||
+    hasVerb ||
+    part.inParen ||
+    part.stems.size === 0 ||
+    !chatFrontedBridgeSepRe.test(nextSep)
+  ) {
+    return false;
+  }
+  const tail = chatTrailingScopePrepRe.exec(part.clause)?.[1];
+  const ppStems = tail ? subjectStemsOf(tail) : undefined;
+  if (!ppStems || ppStems.size === 0) {
+    return false;
+  }
+  state.activeScope = new Set(ppStems);
+  state.scopePending = true;
+  state.scopeOnce = true;
+  state.frontedSepSeen = true;
+  return true;
+};
 
 const applyChatEmptyCarry = (
   state: ChatScopeState,
@@ -130,6 +164,9 @@ const applyChatEmptyCarry = (
   isFronted: boolean,
   chainedFronted: boolean,
   keepFronted: boolean,
+  hasVerb: boolean,
+  idx: number,
+  nextSep: string,
 ): void => {
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
@@ -137,15 +174,23 @@ const applyChatEmptyCarry = (
     addChatStems(state.carry, part.stems);
     state.sentenceSubjects = state.carry;
   }
-  state.carryIsPrep ||=
-    chatFrontedPrepClauseRe.test(part.clause) && !chatActionVerbRe.test(part.clause);
+  state.carryIsPrep ||= chatFrontedPrepClauseRe.test(part.clause) && !hasVerb;
   if (isFronted) {
     state.activeScope = chainedFronted ? state.activeScope : new Set();
     addChatStems(state.activeScope, part.stems);
     state.scopePending = true;
-  } else if (part.stems.size > 0 && !keepFronted) {
+    state.scopeOnce = chainedFronted ? state.scopeOnce : idx > 0 && part.inParen;
+  } else if (
+    !keepFronted &&
+    !tryChatTrailingScopePp(state, part, hasVerb, nextSep) &&
+    part.stems.size > 0
+  ) {
     state.activeScope = new Set();
     state.scopePending = false;
+    state.scopeOnce = false;
+  }
+  if (!part.inParen) {
+    state.carryHasVerb ||= hasVerb;
   }
 };
 
@@ -164,20 +209,22 @@ export function applyChatEmptyScopePart(
     }
     return;
   }
-  if (!absorbed && isPreservedChatParenAside(state, part)) {
+  if (!part.inParen && chatClauseBreakSepRe.test(part.sep)) {
+    state.carryHasVerb = false;
+  }
+  const hasVerb =
+    hasChatClauseActionVerb(part.clause, chatActionGlobalRe) ||
+    hasCompletedChatClauseVerb(part.clause, chatFiniteVerbRe);
+  if (!absorbed && isPreservedChatParenAside(state, part, hasVerb)) {
     return;
   }
   state.prevHadOccs = absorbed;
   if (absorbed) {
     return;
   }
-  const isFronted = isChatFrontedScopeClause(
-    part,
-    idx,
-    nextFronted,
-    state.scopePending,
-    state.frontedSepSeen,
-  );
+  const isFronted =
+    !(state.carryHasVerb && part.inParen) &&
+    isChatFrontedScopeClause(part, idx, nextFronted, state.scopePending, state.frontedSepSeen);
   const chainedFronted = isFronted && state.scopePending && chatFrontedSepRe.test(part.sep);
   const keepFronted = canKeepChatFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
@@ -188,7 +235,7 @@ export function applyChatEmptyScopePart(
     ? state.frontedSepSeen || chatFrontedOpenSepRe.test(part.sep)
     : false;
   state.chainUntil = [-1, -1];
-  applyChatEmptyCarry(state, part, isFronted, chainedFronted, keepFronted);
+  applyChatEmptyCarry(state, part, isFronted, chainedFronted, keepFronted, hasVerb, idx, nextSep);
 }
 
 const advanceChatEmptyFollow = (
@@ -222,7 +269,13 @@ export function computeChatFrontedFollow(
     const part = parsed[i];
     if (nextNonEmpty !== undefined) {
       const inlineNext = isChatInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false);
-      out[i] = isChatFrontedFollow(part, nextNonEmpty.sep, follow.sawDelim, inlineNext);
+      out[i] = isChatFrontedFollow(
+        part,
+        nextNonEmpty.sep,
+        follow.sawDelim,
+        inlineNext,
+        follow.closedParen,
+      );
     }
     if (!part) {
       continue;
@@ -311,6 +364,7 @@ export function updateChatOccScope(
   nextFronted: boolean,
   absorbed: boolean,
   qualOnly: boolean,
+  cont = false,
 ): boolean {
   const frontedOcc = !absorbed && !qualOnly && isFrontedChatOccScope(part, idx, nextFronted, state);
   if (frontedOcc) {
@@ -319,57 +373,18 @@ export function updateChatOccScope(
       addChatStems(state.activeScope, scope);
     } else {
       state.activeScope = scope;
+      state.scopeOnce = false;
     }
     state.scopePending = true;
   } else if (!qualOnly) {
+    if (!state.scopePending && state.scopeOnce && !cont) {
+      state.activeScope = new Set();
+      state.scopeOnce = false;
+    }
     state.scopePending = false;
     state.activeScope = chatContrastSepRe.test(part.sep)
       ? new Set()
       : chatScopeForNonQualPart(state.activeScope, part.stems);
   }
   return frontedOcc;
-}
-
-const isStrictSubsetOf = (sub: ChatStemSet, sup: ChatStemSet): boolean =>
-  sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
-
-/** Expands qualified resolved chat stems with matching carry or previous-sentence qualifiers. */
-export function expandChatQualified(
-  res: ChatStemSet,
-  carry: ChatStemSet,
-  sent: ChatStemSet,
-  prev: ChatStemSet,
-): ChatStemSet {
-  if (isStrictSubsetOf(res, carry)) {
-    return carry;
-  }
-  if (carry.size > 0 || sent.size > 0) {
-    return res;
-  }
-  if (isStrictSubsetOf(res, prev)) {
-    return prev;
-  }
-  if (
-    res.size > 0 &&
-    prev.size > 0 &&
-    [...prev].every(isQualifierStem) &&
-    ![...res].some(isQualifierStem)
-  ) {
-    return new Set([...prev, ...res]);
-  }
-  return res;
-}
-
-/** Merges non-qualifier chat head nouns from `base` or `fallback` when `resolved` holds only qualifiers. */
-export function mergeChatNonQualifiers(
-  resolved: ChatStemSet,
-  base: ChatStemSet,
-  fallback?: ChatStemSet,
-): ChatStemSet {
-  if (resolved.size === 0 || ![...resolved].every(isShortOrPeriodQualifier)) {
-    return resolved;
-  }
-  const srcBase = [...base].some((s) => !isShortOrPeriodQualifier(s)) ? base : (fallback ?? base);
-  const nouns = [...srcBase].filter((s) => !isShortOrPeriodQualifier(s));
-  return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
 }

@@ -3,14 +3,14 @@ import {
   assignGroupId,
   computeFrontedFollow,
   createScopeState,
-  expandQualified,
-  mergeNonQualifiers,
   updateOccScope,
 } from '@repo/jobs/contract/prep-grounding-groups';
 import {
   clauseNumberOccurrencesOf,
   clauseSubjectStemsOf,
+  expandQualified,
   isQualifierStem,
+  mergeNonQualifiers,
   numberClauseSplitRe,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
@@ -23,6 +23,7 @@ import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-groundin
 import {
   allOwnIn,
   computeClauseInParen,
+  createExtraPairCache,
   getExtraPairStats,
   mergeScan,
   occHasAnyStem,
@@ -186,6 +187,7 @@ function pushResolvedOcc(
       state.carry = new Set();
       state.carrySealed = false;
       state.carryIsPrep = false;
+      state.carryHasVerb = false;
     }
   }
   if (resolved === state.carry) {
@@ -229,10 +231,10 @@ function sentenceNumberOccurrencesOf(
       applyEmptyScopePart(state, part, i, nextFronted, absorbed, parsed[i + 1]?.sep ?? '');
       continue;
     }
-    const frontedOcc = updateOccScope(state, part, i, nextFronted, absorbed, qualOnly);
-    const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     const cont =
       !absorbed && !qualOnly && isMetricContinuation(part, state, out, state.prevHadOccs);
+    const frontedOcc = updateOccScope(state, part, i, nextFronted, absorbed, qualOnly, cont);
+    const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     const groupId = assignGroupId(state, part.sep, absorbed, qualOnly, cont, frontedOcc, groupSeq);
     const clauseStart = out.length;
     const intraCur = { i: 0 };
@@ -270,6 +272,7 @@ function sentenceNumberOccurrencesOf(
       state.carry = new Set();
       state.carrySealed = false;
       state.carryIsPrep = false;
+      state.carryHasVerb = false;
       state.yearCarry = new Set();
     }
   }
@@ -377,7 +380,7 @@ export function hasNumberUnitMismatch(
     ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
   collectExtraTailStems(sourceOccs, allSrc);
-  const extraCache: ExtraPairCache = new Map();
+  const extraCache: ExtraPairCache = createExtraPairCache();
   return hasIncompatibleClaimGroup(candOccs, sourceOccs, allSrc, (cand, src) =>
     matchesSourceOccurrence(cand, src, allSrc, strictSubjects, extraCache),
   );

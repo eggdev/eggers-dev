@@ -54,7 +54,11 @@ export const isEnclosedFrontedClose = (
   partHasOccs: boolean,
   nextSep: string,
   partInParen = false,
-): boolean => !partHasOccs && (partInParen || /^[([]/u.test(partSep)) && /^[)\]]+$/u.test(nextSep);
+  closedParen = false,
+): boolean =>
+  !partHasOccs &&
+  (partInParen || /^[([]/u.test(partSep)) &&
+  (closedParen || /^[)\]]+$/u.test(nextSep));
 
 export const parenBreakSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than|but|however|though|although|while|whilst|yet|except)$/iu;
