@@ -232,6 +232,14 @@ export function splitChatDelimKeepingAdverbialYet(
   return out;
 }
 
+const liveRelBeforeRe = /\blive(?:\s+[a-z'’-]{1,20}){0,3}\s+$/iu;
+const liveRelAtRe = /^(?:wherever|whenever|however)\b/iu;
+const isLiveRelativeSplit = (text: string, idx: number, matchText: string): boolean =>
+  (matchText === ''
+    ? liveRelAtRe.test(text.slice(idx, idx + 12))
+    : /^however$/iu.test(matchText)) &&
+  liveRelBeforeRe.test(text.slice(Math.max(0, idx - 48), idx));
+
 function splitRespectingExpSpans(
   text: string,
   delimRe: RegExp,
@@ -248,7 +256,10 @@ function splitRespectingExpSpans(
     if (m[0].length === 0 && m.index === pos) {
       continue;
     }
-    if (/^yet$/iu.test(m[0]) && isChatAdverbialYet(text, m.index)) {
+    if (
+      (/^yet$/iu.test(m[0]) && isChatAdverbialYet(text, m.index)) ||
+      isLiveRelativeSplit(text, m.index, m[0])
+    ) {
       continue;
     }
     while (sIdx < expSpans.length && (expSpans[sIdx]?.end ?? 0) <= m.index) {

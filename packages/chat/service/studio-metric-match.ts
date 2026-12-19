@@ -143,6 +143,24 @@ const canAssignChat = (
 
 type ChatSrcIndex = ChatBucketIndex<UniqueChatSrc>;
 
+const countBigChatExtraUses = (
+  sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
+  candDigits: ReadonlySet<string>,
+): Map<ReadonlySet<string>, number> => {
+  const uses = new Map<ReadonlySet<string>, number>();
+  for (const src of sourceOccs) {
+    if (candDigits.has(src.digits) && src.extraTail && src.extraTail.size > 32) {
+      uses.set(src.extraTail, (uses.get(src.extraTail) ?? 0) + 1);
+    }
+  }
+  return uses;
+};
+
+const shouldInlineChatExtra = (
+  extra: ReadonlySet<string> | undefined,
+  bigUses: ReadonlyMap<ReadonlySet<string>, number>,
+) => extra !== undefined && extra.size > 0 && (extra.size <= 32 || (bigUses.get(extra) ?? 0) <= 16);
+
 function indexUniqueChatSources(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
   extraSigCache: Map<ReadonlySet<string>, string>,
@@ -157,6 +175,7 @@ function indexUniqueChatSources(
   const extraSetsByDigit = new Map<string, Array<ReadonlySet<string>>>();
   const exactByDigitHash = new Map<string, Array<UniqueChatSrc>>();
   const seenExtraSets = new Set<ReadonlySet<string>>();
+  const bigExtraUses = countBigChatExtraUses(sourceOccs, candDigits);
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
       continue;
@@ -181,10 +200,15 @@ function indexUniqueChatSources(
       continue;
     }
     pushArr(exactByDigitHash, chatSrcExactKeyOf(src, hashState), entry);
-    for (const s of new Set([...src.subjectStems, ...src.tailStems])) {
+    const inlineExtra = shouldInlineChatExtra(src.extraTail, bigExtraUses);
+    for (const s of new Set([
+      ...src.subjectStems,
+      ...src.tailStems,
+      ...(inlineExtra && src.extraTail ? src.extraTail : []),
+    ])) {
       pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
     }
-    if (src.extraTail && src.extraTail.size > 0) {
+    if (!inlineExtra && src.extraTail && src.extraTail.size > 0) {
       let byDigit = extraBySetAndDigit.get(src.extraTail);
       if (!byDigit) {
         byDigit = new Map();

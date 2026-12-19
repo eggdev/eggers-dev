@@ -1,6 +1,10 @@
 import { clauseSubjectStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import { isAllGenericAgentStems, isParenAsideClause } from '@repo/jobs/contract/prep-grounding-rel';
+import {
+  isAllGenericAgentStems,
+  isParenAsideClause,
+  parenEmployerScopeOf,
+} from '@repo/jobs/contract/prep-grounding-rel';
 import {
   coordScopeSepRe,
   finiteClauseVerbRe,
@@ -84,6 +88,7 @@ const isFrontedScopeClause = (
   part.stems.size > 0 &&
   !hasVerb &&
   (frontedPrepClauseRe.test(part.clause) ||
+    (part.inParen && !part.parenHasMetric && parenEmployerScopeOf(part.clause) !== undefined) ||
     isBareFrontedScope(
       part.clause,
       part.stems.size,
@@ -310,19 +315,12 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
   return out;
 }
 
-const isFrontedOccScope = (
-  part: ParsedClause,
-  idx: number,
-  nextFronted: boolean,
-  state: SentenceScopeState,
-): boolean =>
-  part.occs.some((o) => o.qualifier === undefined) &&
-  !metricActionVerbRe.test(part.clause) &&
-  !finiteClauseVerbRe.test(part.clause) &&
-  (frontedPrepClauseRe.test(part.clause) ||
-    (idx === 0 && part.stems.size <= 3) ||
-    state.carryIsPrep) &&
-  nextFronted;
+const isFrontedOccScope = (p: ParsedClause, i: number, nf: boolean, s: SentenceScopeState) =>
+  p.occs.some((o) => o.qualifier === undefined) &&
+  !metricActionVerbRe.test(p.clause) &&
+  !finiteClauseVerbRe.test(p.clause) &&
+  (frontedPrepClauseRe.test(p.clause) || (i === 0 && p.stems.size <= 3) || s.carryIsPrep) &&
+  nf;
 
 function frontedOccScopeStems(part: ParsedClause, carry: StemSet): Set<string> {
   const unitStems = new Set(part.occs.flatMap((occ) => [...nounTagsOf(occ), ...unitTagsOf(occ)]));
@@ -351,14 +349,12 @@ export function updateOccScope(
     if (state.scopePending) {
       addStems(state.activeScope, scope);
     } else {
-      state.activeScope = scope;
-      state.scopeOnce = false;
+      Object.assign(state, { activeScope: scope, scopeOnce: false });
     }
     state.scopePending = true;
   } else if (!qualOnly) {
     if (!state.scopePending && state.scopeOnce && !cont) {
-      state.activeScope = new Set();
-      state.scopeOnce = false;
+      Object.assign(state, { activeScope: new Set(), scopeOnce: false });
     }
     state.scopePending = false;
     state.activeScope = contrastSepRe.test(part.sep)

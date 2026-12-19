@@ -18,6 +18,7 @@ import {
   allChatOwnIn,
   chatOccHasAnyStem,
   chatOccHasStem,
+  chatParenEmployerScopeOf,
   computeChatClauseInParen,
   createChatExtraPairCache,
   getChatExtraPairStats,
@@ -178,14 +179,19 @@ function parseChatSentence(sentence: string): Array<ChatParsedPart> {
     seps,
     occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
   );
-  return clauses.map((clause, p) => ({
-    clause,
-    sep: seps[p] ?? '',
-    inParen: inParen[p] ?? false,
-    parenHasMetric: parenHasMetric[p] ?? false,
-    occs: occsList[p] ?? [],
-    stems: subjectStemsOf(clause),
-  }));
+  return clauses.map((clause, p) => {
+    const isParen = inParen[p] ?? false;
+    const hasMetric = parenHasMetric[p] ?? false;
+    const emp = isParen && !hasMetric ? chatParenEmployerScopeOf(clause) : undefined;
+    return {
+      clause,
+      sep: seps[p] ?? '',
+      inParen: isParen,
+      parenHasMetric: hasMetric,
+      occs: occsList[p] ?? [],
+      stems: subjectStemsOf(emp ?? clause),
+    };
+  });
 }
 
 function finishChatPart(

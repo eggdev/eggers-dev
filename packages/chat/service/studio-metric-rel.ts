@@ -111,7 +111,6 @@ const unarySignRe =
   /(?<![\p{L}\p{N})%−-])(?:([-−+])\s*(?:[$€£¥]\s*)?|[$€£¥]\s*([-−+])\s*|(negative|minus)\s+(?:[$€£¥]\s*)?)$/iu;
 const rangeLeftRe =
   /\d(?:[.,]\d+)?(?:%|(?:[℃℉]|°?[\p{L}]{1,6})|\s(?:k|m|mm|b|bn|ms|s|sec|secs|seconds?|min|mins|minutes?|h|hr|hrs|hours?|d|days?|wk|wks|weeks?|mo|mos|months?|yr|yrs|years?|x|bp|bps|kb|mb|gb|tb|pb|rps|qps|tps|us|ns|hz|khz|mhz|ghz))?$/iu;
-
 /** Extracts unary sign immediately preceding index `at` while leaving binary ranges unsigned. */
 export function signOf(text: string, at: number, floor = 0): readonly ['' | '-' | '+', string] {
   const before = text.slice(floor, at);
@@ -206,37 +205,30 @@ export type ChatStemOcc = {
   readonly tailStems: ReadonlySet<string>;
   readonly extraTail?: ReadonlySet<string>;
 };
-
 export type ChatStemScan = {
   readonly failed: boolean;
   readonly shared: boolean;
   readonly unbacked: boolean;
 };
-
 export const chatOccHasStem = (occ: ChatStemOcc, s: string): boolean =>
   occ.subjectStems.has(s) || occ.tailStems.has(s) || Boolean(occ.extraTail?.has(s));
-
 export const chatOccHasAnyStem = (occ: ChatStemOcc): boolean =>
   occ.subjectStems.size > 0 || occ.tailStems.size > 0 || (occ.extraTail?.size ?? 0) > 0;
-
 export const mergeChatScan = (a: ChatStemScan, b: ChatStemScan): ChatStemScan => ({
   failed: a.failed || b.failed,
   shared: a.shared || b.shared,
   unbacked: a.unbacked || b.unbacked,
 });
-
 export type ChatExtraPairStats = {
   readonly sharedWithSrcExtra: boolean;
   readonly unbacked: boolean;
   readonly knownNotInSrcExtra: ReadonlyArray<string>;
   readonly srcExtraNotInCandExtra: ReadonlyArray<string>;
 };
-
 export type ChatExtraPairCache = {
   readonly map: Map<ReadonlySet<string>, Map<ReadonlySet<string>, ChatExtraPairStats>>;
   count: number;
 };
-
 export const createChatExtraPairCache = (): ChatExtraPairCache => ({ map: new Map(), count: 0 });
 
 const emptyChatExtraSet: ReadonlySet<string> = new Set();
@@ -294,53 +286,75 @@ const genericChatAgentStemRe =
 export const isAllGenericChatAgentStems = (stems: ReadonlySet<string>): boolean =>
   stems.size > 0 && [...stems].every((s) => genericChatAgentStemRe.test(s));
 
-const chatParenRoleAsideRe =
-  /^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining|[Ww]ithin)\s+)?(?:[Tt]he|[Mm]y|[Oo]ur|[Aa]n?|[Tt]his|[Tt]hat|[Tt]heir|[Hh]is|[Hh]er)\s+(?:[a-z0-9'’-]+\s+){0,5}(?:teams?|squads?|groups?|orgs?|organizations?|units?|divisions?|depts?|departments?|crews?|pods?|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)\s*$/u;
+type ChatParenPart = {
+  readonly clause: string;
+  readonly stems: ReadonlySet<string>;
+  readonly inParen: boolean;
+  readonly parenHasMetric: boolean;
+};
+type ChatParenState = {
+  readonly scopePending: boolean;
+  readonly prevHadOccs: boolean;
+  readonly frontedGroupId: number;
+};
+const chatParenRoleHead =
+  '(?:[Tt]eams?|[Ss]quads?|[Gg]roups?|[Oo]rgs?|[Oo]rganizations?|[Uu]nits?|[Dd]ivisions?|[Dd]epts?|[Dd]epartments?|[Cc]rews?|[Pp]ods?|[Gg]uild|[Ss]taff|[Ee]ngineers?|[Dd]evelopers?|[Aa]rchitects?|[Ll]eads?|[Mm]anagers?|[Dd]irectors?|[Ff]ounders?|[Pp]artners?|[Cc]olleagues?|[Pp]eers?|[Cc]oworkers?|[Mm]embers?|[Aa]nalysts?|[Ss]cientists?|[Rr]esearchers?|[Dd]esigners?|SREs?|sres?|[Oo]ps|[Dd]ev[Oo]ps)';
+const chatParenCapTok =
+  "(?:(?!(?:The|My|Our|An?|This|That|These|Those|Their|His|Her|On|In|For|With|At|Within|As|Leading|Managing|Joining|And|Or|Nor|But|Yet|So|We|You|They|He|She|It|Who|Which|Where|When|While|Also|Still|Not|Never|Teams?|Squads?|Groups?|Orgs?|Organizations?|Units?|Divisions?|Depts?|Departments?|Crews?|Pods?|Guild|Staff|Engineers?|Developers?|Architects?|Leads?|Managers?|Directors?|Founders?|Partners?|Colleagues?|Peers?|Coworkers?|Members?|Analysts?|Scientists?|Researchers?|Designers?|SREs?|Ops|DevOps)\\b)[A-Z][\\p{L}\\p{N}'’.-]{1,30})";
+const chatParenEmpRoleRe = new RegExp(
+  String.raw`^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]t|[Ww]ithin|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining)\s+)?(?:(?:[Tt]he|[Mm]y|[Oo]ur|[Aa]n?|[Tt]his|[Tt]hat|[Tt]heir|[Hh]is|[Hh]er)\s+)?(${chatParenCapTok}(?:\s+(?:${chatParenCapTok}|&)){0,4})(?:\s+[a-z0-9'’-]{1,24}){0,4}\s+${chatParenRoleHead}\s*$`,
+  'u',
+);
+const chatParenCapDetEmpRe = new RegExp(
+  String.raw`^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]t|[Ww]ithin)\s+)?[Tt]he\s+(${chatParenCapTok}(?:\s+(?:${chatParenCapTok}|&)){0,4})\s*$`,
+  'u',
+);
+/** Extracts the capitalized employer span from a team/role or determiner-led chat parenthetical. */
+export const chatParenEmployerScopeOf = (clause: string): string | undefined =>
+  (chatParenEmpRoleRe.exec(clause) ?? chatParenCapDetEmpRe.exec(clause))?.[1]?.trim();
+const chatParenRoleAsideRe = new RegExp(
+  String.raw`^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]t|[Ww]ithin|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining)\s+)?(?:[Tt]he|[Mm]y|[Oo]ur|[Aa]n?|[Tt]his|[Tt]hat|[Tt]heir|[Hh]is|[Hh]er)\s+(?:[a-z0-9'’-]+\s+){0,5}${chatParenRoleHead}\s*$`,
+  'u',
+);
 const chatParenLeadDetRe = /^\s*(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-
 /** Whether a chat parenthetical clause is a non-scope role/agent aside rather than an employer/region scope. */
 export const isChatParenAsideClause = (
-  part: {
-    readonly clause: string;
-    readonly stems: ReadonlySet<string>;
-    readonly inParen: boolean;
-    readonly parenHasMetric: boolean;
-  },
-  state: {
-    readonly scopePending: boolean;
-    readonly prevHadOccs: boolean;
-    readonly frontedGroupId: number;
-  },
+  part: ChatParenPart,
+  state: ChatParenState,
   isPrep: boolean,
   hasVerb: boolean,
   isBreakSep: boolean,
-): boolean =>
-  part.inParen &&
-  !part.parenHasMetric &&
-  (chatParenRoleAsideRe.test(part.clause) ||
+): boolean => {
+  if (!part.inParen || part.parenHasMetric) {
+    return false;
+  }
+  const brk =
+    (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
+    (isBreakSep || hasVerb);
+  if (chatParenEmployerScopeOf(part.clause) && !state.prevHadOccs && !brk) {
+    return false;
+  }
+  return (
+    brk ||
+    chatParenRoleAsideRe.test(part.clause) ||
     (state.scopePending && isAllGenericChatAgentStems(part.stems)) ||
     (!isPrep &&
       (state.prevHadOccs ||
         part.stems.size === 0 ||
         part.stems.size > 3 ||
         isAllGenericChatAgentStems(part.stems) ||
-        chatParenLeadDetRe.test(part.clause))) ||
-    ((state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
-      (isBreakSep || hasVerb)));
+        chatParenLeadDetRe.test(part.clause)))
+  );
+};
 
 const chatOwnHas = (occ: ChatStemOcc, s: string): boolean =>
   occ.subjectStems.has(s) || occ.tailStems.has(s);
 
-/** Checks whether all chat source stems (including `extraTail`) are covered by `cand`. */
-export const allChatOwnIn = (
-  src: ChatStemOcc,
-  cand: ChatStemOcc,
-  missingExtra: ReadonlyArray<string>,
-): boolean =>
-  missingExtra.length <= cand.subjectStems.size + cand.tailStems.size &&
-  [...src.subjectStems].every((s) => chatOccHasStem(cand, s)) &&
-  [...src.tailStems].every((s) => chatOccHasStem(cand, s)) &&
-  missingExtra.every((s) => chatOwnHas(cand, s));
+export const allChatOwnIn = (s: ChatStemOcc, c: ChatStemOcc, miss: ReadonlyArray<string>) =>
+  miss.length <= c.subjectStems.size + c.tailStems.size &&
+  [...s.subjectStems].every((x) => chatOccHasStem(c, x)) &&
+  [...s.tailStems].every((x) => chatOccHasStem(c, x)) &&
+  miss.every((x) => chatOwnHas(c, x));
 
 /** Validates cached chat `extraTail` mismatches against `src`'s own `subjectStems`/`tailStems`. */
 export function scanChatExtra(src: ChatStemOcc, stats: ChatExtraPairStats): ChatStemScan {
@@ -356,14 +370,14 @@ export function scanChatExtra(src: ChatStemOcc, stats: ChatExtraPairStats): Chat
   }
   return { failed: false, shared, unbacked: stats.unbacked };
 }
-
+type ExtraIdx<T> = {
+  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
+  readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
+  readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
+};
 /** Visits non-empty chat extraTail buckets matching `(digits, stem)` using the smaller index list. */
 export function forChatExtraBucketMatches<T>(
-  index: {
-    readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
-    readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
-    readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
-  },
+  index: ExtraIdx<T>,
   digits: string,
   stem: string,
   visit: (arr: Array<T>) => void,

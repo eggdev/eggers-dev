@@ -28,6 +28,7 @@ import {
   mergeScan,
   occHasAnyStem,
   occHasStem,
+  parenEmployerScopeOf,
   scanExtra,
   splitSentencesKeepingParens,
   stripListBullets,
@@ -213,14 +214,19 @@ function sentenceNumberOccurrencesOf(
     seps,
     occsList.map((occs) => occs.some((o) => o.qualifier === undefined)),
   );
-  const parsed: Array<ParsedClause> = clauses.map((clause, p) => ({
-    clause,
-    sep: seps[p] ?? '',
-    inParen: inParen[p] ?? false,
-    parenHasMetric: parenHasMetric[p] ?? false,
-    occs: occsList[p] ?? [],
-    stems: clauseSubjectStemsOf(clause),
-  }));
+  const parsed: Array<ParsedClause> = clauses.map((clause, p) => {
+    const isParen = inParen[p] ?? false;
+    const hasMetric = parenHasMetric[p] ?? false;
+    const emp = isParen && !hasMetric ? parenEmployerScopeOf(clause) : undefined;
+    return {
+      clause,
+      sep: seps[p] ?? '',
+      inParen: isParen,
+      parenHasMetric: hasMetric,
+      occs: occsList[p] ?? [],
+      stems: clauseSubjectStemsOf(emp ?? clause),
+    };
+  });
   const state: SentenceScopeState = createScopeState();
   const frontedFollow = computeFrontedFollow(parsed);
   const out: Array<MutableGroupedOccurrence> = [];

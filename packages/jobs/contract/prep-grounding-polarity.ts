@@ -20,7 +20,7 @@ import {
  */
 
 const metricNegationSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|however|yet)\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
+  /[.!?;,\n–—]+|\b(?:but|yet)\b|(?<!\blive(?:\s+[a-z'’-]{1,20}){0,3}\s+)\bhowever\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
 const prepPronounStopRe =
   /^(?:i|we|you|they|he|she|me|us|my|our|your|their|it|its|them|this|that|these|those|and|or|but|the|an|to|of|in|on|at|for|by|with|from|as)$/iu;
 const phrasalGap = (stop: string) =>
@@ -151,6 +151,26 @@ export function createClauseNegMatcher(
 const prepHyphenRe = /[-\u2010\u2011]/u;
 const prepCompoundTokenRe = /[\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6}/gu;
 const prepWsOnlyRe = /^\s+$/u;
+const compoundLeadPrepRe = /^(?:on|in|off|at|by|up|out|to|as)$/iu;
+
+const seedPrepAdjacency = (
+  token: string,
+  start: number,
+  end: number,
+  expandCompounds: boolean,
+  checkNeg: (start: number, end: number) => boolean,
+  st: { prevNegStem: string; prevNegEnd: number; prevPosStem: string; prevPosEnd: number },
+): void => {
+  if (!expandCompounds || !compoundLeadPrepRe.test(token)) {
+    return;
+  }
+  const low = token.toLowerCase();
+  if (checkNeg(start, end)) {
+    Object.assign(st, { prevNegStem: low, prevNegEnd: end, prevPosStem: '' });
+  } else {
+    Object.assign(st, { prevPosStem: low, prevPosEnd: end, prevNegStem: '' });
+  }
+};
 
 const stemPrepPolarityToken = (
   token: string,
@@ -187,12 +207,15 @@ function recordPairAdjacency(
   clausePos: Array<string>,
 ): void {
   if (neg) {
-    if (!hasParts && st.prevNegStem && prepWsOnlyRe.test(seg.slice(st.prevNegEnd, matchIdx))) {
+    if (
+      expandCompounds &&
+      !hasParts &&
+      st.prevNegStem &&
+      prepWsOnlyRe.test(seg.slice(st.prevNegEnd, matchIdx))
+    ) {
       const pair = `${st.prevNegStem}-${main}`;
-      if (positive.has(pair) || negated.has(pair)) {
-        negated.add(pair);
-        positive.delete(pair);
-      }
+      negated.add(pair);
+      positive.delete(pair);
     }
     st.prevNegStem = hasParts ? '' : main;
     st.prevNegEnd = end;
@@ -226,7 +249,9 @@ function recordPrepClauseTokens(
 ): { readonly clausePos: Array<string>; readonly hasNegTopic: boolean } {
   const clausePos: Array<string> = [];
   let hasNegTopic = false;
-  let isNegated: ((start: number, end: number) => boolean) | undefined;
+  const negCache: { fn?: (start: number, end: number) => boolean } = {};
+  const checkNeg = (start: number, end: number) =>
+    (negCache.fn ??= createClauseNegMatcher(maskPrepCancelledNeg(seg), spec))(start, end);
   const st = { prevNegStem: '', prevNegEnd: -1, prevPosStem: '', prevPosEnd: -1 };
   const apply = (s: string, neg: boolean, keep: boolean): void => {
     const dst = neg ? negated : positive;
@@ -238,22 +263,25 @@ function recordPrepClauseTokens(
   };
   for (const match of seg.matchAll(prepCompoundTokenRe)) {
     const token = match[0];
+    const end = match.index + token.length;
     if (token.length < 2 || prepPronounStopRe.test(token) || negationWordRe.test(token)) {
+      if (token.length >= 2 && prepPronounStopRe.test(token) && !negationWordRe.test(token)) {
+        seedPrepAdjacency(token, match.index, end, expandCompounds, checkNeg, st);
+      }
       continue;
     }
     const stemmed = stemPrepPolarityToken(token, tokenize);
     if (!stemmed) {
+      seedPrepAdjacency(token, match.index, end, expandCompounds, checkNeg, st);
       continue;
     }
     const { main, parts } = stemmed;
-    const end = match.index + token.length;
     const keep =
       genericEntityHeadRe.test(token) &&
       isPrepQualifiedGenericHead(seg, match.index, end, isPrepTopicToken, (tok) =>
         negationWordRe.test(tok),
       );
-    isNegated ??= createClauseNegMatcher(maskPrepCancelledNeg(seg), spec);
-    const neg = isNegated(match.index, end);
+    const neg = checkNeg(match.index, end);
     const topicHit =
       isPrepTopicToken(token) ||
       (parts.length > 0 && token.split(prepHyphenRe).some(isPrepTopicToken));

@@ -127,6 +127,22 @@ const canAssign = (
 
 type SrcIndex = BucketIndex<UniqueSrc>;
 
+const countBigExtraUses = (
+  sourceOccs: ReadonlyArray<GroupedOccurrence>,
+  candDigits: ReadonlySet<string>,
+): Map<StemSet, number> => {
+  const uses = new Map<StemSet, number>();
+  for (const src of sourceOccs) {
+    if (candDigits.has(src.digits) && src.extraTail && src.extraTail.size > 32) {
+      uses.set(src.extraTail, (uses.get(src.extraTail) ?? 0) + 1);
+    }
+  }
+  return uses;
+};
+
+const shouldInlineExtra = (extra: StemSet | undefined, bigUses: ReadonlyMap<StemSet, number>) =>
+  extra !== undefined && extra.size > 0 && (extra.size <= 32 || (bigUses.get(extra) ?? 0) <= 16);
+
 function indexUniqueSources(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
   extraSigCache: Map<StemSet, string>,
@@ -141,6 +157,7 @@ function indexUniqueSources(
   const extraSetsByDigit = new Map<string, Array<StemSet>>();
   const exactByDigitHash = new Map<string, Array<UniqueSrc>>();
   const seenExtraSets = new Set<StemSet>();
+  const bigExtraUses = countBigExtraUses(sourceOccs, candDigits);
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
       continue;
@@ -165,10 +182,15 @@ function indexUniqueSources(
       continue;
     }
     pushArr(exactByDigitHash, srcExactKeyOf(src, hashState), entry);
-    for (const s of new Set([...src.subjectStems, ...src.tailStems])) {
+    const inlineExtra = shouldInlineExtra(src.extraTail, bigExtraUses);
+    for (const s of new Set([
+      ...src.subjectStems,
+      ...src.tailStems,
+      ...(inlineExtra && src.extraTail ? src.extraTail : []),
+    ])) {
       pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
     }
-    if (src.extraTail && src.extraTail.size > 0) {
+    if (!inlineExtra && src.extraTail && src.extraTail.size > 0) {
       let byDigit = extraBySetAndDigit.get(src.extraTail);
       if (!byDigit) {
         byDigit = new Map();

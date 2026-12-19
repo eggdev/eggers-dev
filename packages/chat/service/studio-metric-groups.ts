@@ -1,5 +1,6 @@
 import { subjectStemsOf } from '@repo/chat/service/studio-metric-lex';
 import {
+  chatParenEmployerScopeOf,
   isAllGenericChatAgentStems,
   isChatParenAsideClause,
 } from '@repo/chat/service/studio-metric-rel';
@@ -82,6 +83,7 @@ const isChatFrontedScopeClause = (
   part.stems.size > 0 &&
   !hasVerb &&
   (chatFrontedPrepClauseRe.test(part.clause) ||
+    (part.inParen && !part.parenHasMetric && chatParenEmployerScopeOf(part.clause) !== undefined) ||
     isBareChatFrontedScope(
       part.clause,
       part.stems.size,
@@ -381,14 +383,12 @@ export function updateChatOccScope(
     if (state.scopePending) {
       addChatStems(state.activeScope, scope);
     } else {
-      state.activeScope = scope;
-      state.scopeOnce = false;
+      Object.assign(state, { activeScope: scope, scopeOnce: false });
     }
     state.scopePending = true;
   } else if (!qualOnly) {
     if (!state.scopePending && state.scopeOnce && !cont) {
-      state.activeScope = new Set();
-      state.scopeOnce = false;
+      Object.assign(state, { activeScope: new Set(), scopeOnce: false });
     }
     state.scopePending = false;
     state.activeScope = chatContrastSepRe.test(part.sep)
