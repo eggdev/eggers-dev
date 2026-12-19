@@ -210,7 +210,7 @@ export function checkedInterviewPrep(
   const problemNumbers = new Set(postingSources.flatMap(numbersIn));
   const prepCache = new Map<string, boolean>();
   const isGroundedText = (text: string, factIds: ReadonlyArray<string>): boolean => {
-    const key = `${text}\0${factIds.join('\0')}`;
+    const key = JSON.stringify([text, factIds]);
     const cached = prepCache.get(key);
     if (cached !== undefined) {
       return cached;

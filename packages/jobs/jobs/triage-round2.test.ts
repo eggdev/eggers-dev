@@ -13,7 +13,7 @@ import { fakeModel } from '@repo/model/testing/model';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import { Database } from '@repo/sync/service/database';
 import { EventLog } from '@repo/sync/service/event-log';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 const org = testActor.organizationId;
 let stamp = 0;
@@ -29,14 +29,14 @@ function act<R>(change: ServerChange<R>, input: object) {
 }
 
 test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sweeps expire stale counts, and late rejects never overwrite newer keeps', async () => {
-  const t0 = new Date(Date.UTC(2026, 11, 18, 12, 0, 0));
-  const earlier = new Date(t0.getTime() - 5000);
-  const later25h = new Date(t0.getTime() + 25 * 60 * 60 * 1000);
   const sharedUrl = 'https://news.ycombinator.com/item?id=555';
 
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const db = yield* Database;
+      const t0 = new Date(yield* Clock.currentTimeMillis);
+      const earlier = new Date(t0.getTime() - 5000);
+      const later25h = new Date(t0.getTime() + 25 * 60 * 60 * 1000);
       // Seed: newer keep vs older late reject on 'hn:kept-1', empty-URL 'hn:no-url', and two shared-URL rows
       yield* saveScreenedAndRefreshDigest(
         db,

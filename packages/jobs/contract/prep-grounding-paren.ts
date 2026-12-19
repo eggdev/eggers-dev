@@ -11,7 +11,7 @@ import type { DelimHit } from '@repo/jobs/contract/prep-grounding-dates';
  * adverbial-`yet` splitting, and anaphoric reversal helpers for prep polarity.
  */
 
-const parenDelimRe = /,|—|–|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
+const parenDelimRe = /,|—|(?<!\p{L})–|–(?!\p{L})|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
 const asYetParenRe = /^as\s+(?:of\s+)?yet$/iu;
 const leftParenNegRe =
   /(?:\b(?:no(?:\s+longer)?|not|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|avoid(?:s|ed|ing)?|skip(?:s|ped)?|reject(?:s|ed)?|refuse(?:s|d)?|oppose(?:s|d)?|dislike(?:s|d)?|hate(?:s|d)?)|n['’]t)(?:\s+(?:yet|ever|even|still|really|actually|quite|fully|truly|once|longer|been|be|being|[a-z'’-]{3,}ly)){0,2}\s*$/iu;

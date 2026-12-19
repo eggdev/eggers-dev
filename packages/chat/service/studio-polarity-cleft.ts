@@ -16,7 +16,8 @@ export const relOrPronRe = /\b(?:that|which)\b|\b(?=(?:i|we)\b)/iu;
 const relOrPronSpanRe = /\b(?:(that|which)|(?:i|we))\b/giu;
 const cleftBreakInLeftRe =
   /\b(?:and|but|however|because|since|when|where|if|unless|until|before|after|so|while|whilst|though|although)\b/iu;
-const cleftBreakGlobalRe = /[.!?;,\n–—]+|\b(?:but|however|though|although|whereas)\b/giu;
+const cleftBreakGlobalRe =
+  /[.!?;,\n—]+|–{2,}|(?<!\p{L})–|–(?!\p{L})|\b(?:but|however|though|although|whereas)\b/giu;
 const cleftOwnerRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
 const cleftOwnerRefGlobalRe = /\b(?:i|we|me|us|my|our)\b/giu;
 export const cleftDoubleNegRe = /\b(?:don['’]t|do\s+not)\s+mind\b|\b(?:can['’]t|cannot)\s+wait\b/iu;
@@ -178,7 +179,7 @@ export function createCleftChecker(
   };
 }
 
-const chatParenDelimRe = /,|—|–|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
+const chatParenDelimRe = /,|—|(?<!\p{L})–|–(?!\p{L})|\(|\)|\[|\]|--|(?<=\s)-(?=\s)/gu;
 const chatAsYetParenRe = /^as\s+(?:of\s+)?yet$/iu;
 const leftChatParenNegRe =
   /(?:\b(?:no(?:\s+longer)?|not|never|nor|neither|cannot|hardly|barely|scarcely|rarely|seldom|without|avoid(?:s|ed|ing)?|skip(?:s|ped)?|reject(?:s|ed)?|refuse(?:s|d)?|oppose(?:s|d)?|dislike(?:s|d)?|hate(?:s|d)?)|n['’]t)(?:\s+(?:yet|ever|even|still|really|actually|quite|fully|truly|once|longer|been|be|being|[a-z'’-]{3,}ly)){0,2}\s*$/iu;
