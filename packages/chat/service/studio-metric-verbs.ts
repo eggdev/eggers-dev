@@ -383,6 +383,12 @@ export const isBareChatFrontedScope = (
   idx: number,
   scopePending: boolean,
   frontedSepSeen: boolean,
-): boolean =>
-  stemCount <= 3 &&
-  (idx === 0 || (scopePending && !frontedSepSeen && !chatNpLeadDetRe.test(clause.trim())));
+  nextSep = '',
+): boolean => {
+  const leadDet = chatNpLeadDetRe.test(clause.trim());
+  return (
+    stemCount <= 3 &&
+    ((idx === 0 && (!leadDet || chatFrontedSepRe.test(nextSep))) ||
+      (scopePending && !frontedSepSeen && !leadDet))
+  );
+};

@@ -108,6 +108,18 @@ test('Round-73 chat grounding enforces VP/NP, coord scopes, while controls, post
     rj(acmeBetaAnd, 'My team (at Beta Cloud) and I cut tail p99 latency to 28 ms.'),
     rj(acmeBetaAnd, 'My team at Beta Cloud and I cut tail p99 latency to 28 ms.'),
     rj(
+      acmeBetaAnd,
+      'At Beta Cloud (on the build team), my team and I cut tail p99 latency to 28 ms.',
+    ),
+    rj(
+      'My build automation and release team has also cut tail p99 latency to 28 ms in US at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions in US at Beta Cloud.',
+      'At Beta Cloud (in US) I cut tail p99 latency to 28 ms.',
+    ),
+    rj(
+      'My build automation and release team has also cut tail p99 latency to 28 ms in US at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions in US at Beta Cloud.',
+      'Beta Cloud (in US) I cut tail p99 latency to 28 ms.',
+    ),
+    rj(
       `${base} Track API latency — is required to not go above 28 ms.`,
       'Increase API throughput and track API latency.',
     ),

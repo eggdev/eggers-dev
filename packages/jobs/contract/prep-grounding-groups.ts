@@ -75,17 +75,22 @@ const isFrontedScopeClause = (
   part: ParsedClause,
   idx: number,
   nextFronted: boolean,
-  scopePending: boolean,
-  frontedSepSeen: boolean,
-): boolean =>
-  part.occs.length === 0 &&
-  part.stems.size > 0 &&
-  !metricActionVerbRe.test(part.clause) &&
-  !finiteClauseVerbRe.test(part.clause) &&
-  (frontedPrepClauseRe.test(part.clause) ||
-    ((idx === 0 || (scopePending && !frontedSepSeen && !npLeadDetRe.test(part.clause.trim()))) &&
-      part.stems.size <= 3)) &&
-  nextFronted;
+  state: SentenceScopeState,
+  nextSep: string,
+  hasVerb: boolean,
+): boolean => {
+  const leadDet = npLeadDetRe.test(part.clause.trim());
+  return (
+    part.occs.length === 0 &&
+    part.stems.size > 0 &&
+    !hasVerb &&
+    (frontedPrepClauseRe.test(part.clause) ||
+      (((idx === 0 && (!leadDet || frontedSepRe.test(nextSep))) ||
+        (state.scopePending && !state.frontedSepSeen && !leadDet)) &&
+        part.stems.size <= 3)) &&
+    nextFronted
+  );
+};
 
 const addStems = (target: Set<string>, src: StemSet): void => {
   for (const s of src) {
@@ -141,24 +146,22 @@ const tryTrailingScopePp = (
   hasVerb: boolean,
   nextSep: string,
 ): boolean => {
-  if (
-    state.carryHasVerb ||
-    hasVerb ||
-    part.inParen ||
-    part.stems.size === 0 ||
-    !frontedBridgeSepRe.test(nextSep)
-  ) {
+  if (state.carryHasVerb || hasVerb || part.inParen || part.stems.size === 0) {
     return false;
   }
-  const tail = trailingScopePrepRe.exec(part.clause)?.[1];
+  const tail = frontedBridgeSepRe.test(nextSep)
+    ? trailingScopePrepRe.exec(part.clause)?.[1]
+    : undefined;
   const ppStems = tail ? clauseSubjectStemsOf(tail) : undefined;
   if (!ppStems || ppStems.size === 0) {
     return false;
   }
-  state.activeScope = new Set(ppStems);
-  state.scopePending = true;
-  state.scopeOnce = true;
-  state.frontedSepSeen = true;
+  Object.assign(state, {
+    activeScope: new Set(ppStems),
+    scopePending: true,
+    scopeOnce: true,
+    frontedSepSeen: true,
+  });
   return true;
 };
 
@@ -189,9 +192,7 @@ const applyEmptyCarry = (
     !tryTrailingScopePp(state, part, hasVerb, nextSep) &&
     part.stems.size > 0
   ) {
-    state.activeScope = new Set();
-    state.scopePending = false;
-    state.scopeOnce = false;
+    Object.assign(state, { activeScope: new Set(), scopePending: false, scopeOnce: false });
   }
   if (!part.inParen) {
     state.carryHasVerb ||= hasVerb;
@@ -228,8 +229,9 @@ export function applyEmptyScopePart(
   }
   const isFronted =
     !(state.carryHasVerb && part.inParen) &&
-    isFrontedScopeClause(part, idx, nextFronted, state.scopePending, state.frontedSepSeen);
-  const chainedFronted = isFronted && state.scopePending && frontedSepRe.test(part.sep);
+    isFrontedScopeClause(part, idx, nextFronted, state, nextSep, hasVerb);
+  const chainedFronted =
+    isFronted && state.scopePending && (frontedSepRe.test(part.sep) || part.inParen);
   const keepFronted = canKeepFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
   resetSpanCache(state.span);

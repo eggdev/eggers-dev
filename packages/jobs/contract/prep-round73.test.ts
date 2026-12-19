@@ -95,11 +95,21 @@ test('Round-73 preserves employer scope inside coordinated subjects without cros
     for (const claim of [
       'My team (at Beta Cloud) and I cut tail p99 latency to 28 ms.',
       'My team at Beta Cloud and I cut tail p99 latency to 28 ms.',
+      'At Beta Cloud (on the build team), my team and I cut tail p99 latency to 28 ms.',
       'Across 6 regions (at Beta Cloud, while on the build team), my team and I cut tail p99 latency to 28 ms.',
       'Across 6 regions (while on the build team, at Beta Cloud), my team and I cut tail p99 latency to 28 ms.',
     ]) {
       expect(hasNumberUnitMismatch(claim, src)).toBe(true);
     }
+  }
+  const mixedUs = [
+    'My build automation and release team has also cut tail p99 latency to 28 ms in US at Acme Cloud, and I reduced latency from 150 ms to 46 ms across 6 regions in US at Beta Cloud.',
+  ];
+  for (const claim of [
+    'At Beta Cloud (in US) I cut tail p99 latency to 28 ms.',
+    'Beta Cloud (in US) I cut tail p99 latency to 28 ms.',
+  ]) {
+    expect(hasNumberUnitMismatch(claim, mixedUs)).toBe(true);
   }
 
   for (const claim of [

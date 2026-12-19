@@ -74,15 +74,22 @@ const isChatFrontedScopeClause = (
   part: ChatParsedPart,
   idx: number,
   nextFronted: boolean,
-  scopePending: boolean,
-  frontedSepSeen: boolean,
+  state: ChatScopeState,
+  nextSep: string,
+  hasVerb: boolean,
 ): boolean =>
   part.occs.length === 0 &&
   part.stems.size > 0 &&
-  !chatActionVerbRe.test(part.clause) &&
-  !chatFiniteVerbRe.test(part.clause) &&
+  !hasVerb &&
   (chatFrontedPrepClauseRe.test(part.clause) ||
-    isBareChatFrontedScope(part.clause, part.stems.size, idx, scopePending, frontedSepSeen)) &&
+    isBareChatFrontedScope(
+      part.clause,
+      part.stems.size,
+      idx,
+      state.scopePending,
+      state.frontedSepSeen,
+      nextSep,
+    )) &&
   nextFronted;
 
 const addChatStems = (target: Set<string>, src: ChatStemSet): void => {
@@ -137,24 +144,22 @@ const tryChatTrailingScopePp = (
   hasVerb: boolean,
   nextSep: string,
 ): boolean => {
-  if (
-    state.carryHasVerb ||
-    hasVerb ||
-    part.inParen ||
-    part.stems.size === 0 ||
-    !chatFrontedBridgeSepRe.test(nextSep)
-  ) {
+  if (state.carryHasVerb || hasVerb || part.inParen || part.stems.size === 0) {
     return false;
   }
-  const tail = chatTrailingScopePrepRe.exec(part.clause)?.[1];
+  const tail = chatFrontedBridgeSepRe.test(nextSep)
+    ? chatTrailingScopePrepRe.exec(part.clause)?.[1]
+    : undefined;
   const ppStems = tail ? subjectStemsOf(tail) : undefined;
   if (!ppStems || ppStems.size === 0) {
     return false;
   }
-  state.activeScope = new Set(ppStems);
-  state.scopePending = true;
-  state.scopeOnce = true;
-  state.frontedSepSeen = true;
+  Object.assign(state, {
+    activeScope: new Set(ppStems),
+    scopePending: true,
+    scopeOnce: true,
+    frontedSepSeen: true,
+  });
   return true;
 };
 
@@ -185,9 +190,7 @@ const applyChatEmptyCarry = (
     !tryChatTrailingScopePp(state, part, hasVerb, nextSep) &&
     part.stems.size > 0
   ) {
-    state.activeScope = new Set();
-    state.scopePending = false;
-    state.scopeOnce = false;
+    Object.assign(state, { activeScope: new Set(), scopePending: false, scopeOnce: false });
   }
   if (!part.inParen) {
     state.carryHasVerb ||= hasVerb;
@@ -224,8 +227,9 @@ export function applyChatEmptyScopePart(
   }
   const isFronted =
     !(state.carryHasVerb && part.inParen) &&
-    isChatFrontedScopeClause(part, idx, nextFronted, state.scopePending, state.frontedSepSeen);
-  const chainedFronted = isFronted && state.scopePending && chatFrontedSepRe.test(part.sep);
+    isChatFrontedScopeClause(part, idx, nextFronted, state, nextSep, hasVerb);
+  const chainedFronted =
+    isFronted && state.scopePending && (chatFrontedSepRe.test(part.sep) || part.inParen);
   const keepFronted = canKeepChatFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
   resetChatSpanCache(state.span);
