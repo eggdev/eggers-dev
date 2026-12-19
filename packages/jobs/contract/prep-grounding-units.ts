@@ -48,7 +48,7 @@ const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
 const sentenceSplitRe =
-  /(?<!\d)\.(?!\d)|\n|(?:(?<![<>+*/%^&|~!?@#\\=:-])|(?<=\d%))[?!]+(?![<>+*/%^&|~!?@#\\=:-])/u;
+  /(?<!\d)\.(?!\d)|\n|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])/u;
 const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;

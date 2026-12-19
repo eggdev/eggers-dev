@@ -19,10 +19,14 @@ const npBreakWordRe =
 const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
+const chatSepAtomClass =
+  ',:/|•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\\u2012-\\u2015\\u2190-\\u21FF\\u2280-\\u22FF\\u25A0-\\u27FF\\u2900-\\u297F\\u2B00-\\u2BFF';
 const chatSepAtomOf = (extra = '') =>
-  String.raw`[${extra},:/|•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012-\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|->?|=>`;
-const chatSepOpRun = String.raw`[<>+*/%^&|~!?@#\\:-]*=[<>+*/%^&|~!?@#\\=:-]*|<>|<-+>?|-{2,}>?|&&+|[#@^\\_]+|>+|<+|≫+|≪+|~+|\*+|\++|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+`;
-const chatSepRun = String.raw`(?:(?:${chatSepAtomOf()})+|${chatSepOpRun})`;
+  String.raw`[${extra}${chatSepAtomClass}]|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|->?|=>`;
+const chatSepOpAll = '<>+*/%^&|~!?@#\\\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-';
+const chatSepOpNonQmEx = '<>+*/%^&|~@#\\\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-';
+const chatSepOpRun = String.raw`[${chatSepOpNonQmEx}][${chatSepOpAll}]+|[?!]+[${chatSepOpNonQmEx}][${chatSepOpAll}]*|[=#@^\\_>≪≫<~*+≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+|[${chatSepAtomClass}]+`;
+const chatSepRun = String.raw`(?:${chatSepOpRun}|(?:${chatSepAtomOf()})+)`;
 const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
 export const chatFrontedSepRe = new RegExp(String.raw`^[)\]]*${chatSepRun}[([]*$`, 'u');
 export const chatFrontedOpenSepRe = new RegExp(
@@ -35,7 +39,7 @@ export const chatEmptyDelimSepRe = new RegExp(
   'u',
 );
 export const chatContSepRe = new RegExp(
-  String.raw`^(?:(?:${chatSepAtomOf('()[\\]')})+|${chatSepOpRun})$`,
+  String.raw`^(?:[()[\]]*(?:${chatSepOpRun})[()[\]]*|(?:${chatSepAtomOf('()[\\]')})+)$`,
   'u',
 );
 const chatParenSepRe = /^[()[\]]+$/u;

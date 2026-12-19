@@ -19,17 +19,21 @@ const npBreakWordRe =
 const pastFiniteActionRe =
   /^(?:cut|ran|led|drove|grew|fell|shrank|shrunk|built|kept|driven|grown|fallen)$/iu;
 
+const sepAtomClass =
+  ',:/|•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\\u2012-\\u2015\\u2190-\\u21FF\\u2280-\\u22FF\\u25A0-\\u27FF\\u2900-\\u297F\\u2B00-\\u2BFF';
 const sepAtomOf = (extra = '') =>
-  String.raw`[${extra},:/|•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012-\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|->?|=>`;
-const sepOpRun = String.raw`[<>+*/%^&|~!?@#\\:-]*=[<>+*/%^&|~!?@#\\=:-]*|<>|<-+>?|-{2,}>?|&&+|[#@^\\_]+|>+|<+|≫+|≪+|~+|\*+|\++|[≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+`;
-const sepRun = String.raw`(?:(?:${sepAtomOf()})+|${sepOpRun})`;
+  String.raw`[${extra}${sepAtomClass}]|(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}|(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}|->?|=>`;
+const sepOpAll = '<>+*/%^&|~!?@#\\\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-';
+const sepOpNonQmEx = '<>+*/%^&|~@#\\\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-';
+const sepOpRun = String.raw`[${sepOpNonQmEx}][${sepOpAll}]+|[?!]+[${sepOpNonQmEx}][${sepOpAll}]*|[=#@^\\_>≪≫<~*+≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+|[${sepAtomClass}]+`;
+const sepRun = String.raw`(?:${sepOpRun}|(?:${sepAtomOf()})+)`;
 export const npLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
 export const frontedSepRe = new RegExp(String.raw`^[)\]]*${sepRun}[([]*$`, 'u');
 export const frontedOpenSepRe = new RegExp(String.raw`^[)\]]*${sepRun}[([]*$|^[)\]]+[([]*$`, 'u');
 export const trailSepRe = new RegExp(String.raw`^[)\]]*${sepRun}$|^[)\]]+$`, 'u');
 export const emptyDelimSepRe = new RegExp(String.raw`^[([)\]]*${sepRun}[([]*$|^[([)\]]+$`, 'u');
 export const contDelimSepRe = new RegExp(
-  String.raw`^(?:(?:${sepAtomOf('()[\\]')})+|${sepOpRun})$`,
+  String.raw`^(?:[()[\]]*(?:${sepOpRun})[()[\]]*|(?:${sepAtomOf('()[\\]')})+)$`,
   'u',
 );
 export const parenSepRe = /^[()[\]]+$/u;

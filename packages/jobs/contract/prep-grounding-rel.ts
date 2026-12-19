@@ -7,10 +7,10 @@ const approxWordExpr =
   '(?:approx(?:imately)?|about|around|roughly|nearly|almost|circa|(?:an\\s+)?estimated(?:\\s+(?:at|to\\s+be))?)';
 const numHeadExpr =
   '(?:(?:negative|minus)\\s+(?:[$€£¥]\\s*)?|[-+−~≈$€£¥]\\s*(?:[$€£¥+−-]\\s*)?)?\\d';
-const isBoundNum = String.raw`(?=\s*(?::\s*|\(\s*)?(?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,2})${numHeadExpr})`;
-const approxOptExpr = String.raw`(?:\s*(?:[~≈∼≃≅]|\b${approxWordExpr}\b)){0,2}`;
+const isBoundNum = String.raw`(?=\s*(?::\s*|\(\s*)?(?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,3})${numHeadExpr})`;
+const approxOptExpr = String.raw`(?:\s*(?:[~≈∼≃≅]|\b${approxWordExpr}\b)){0,3}`;
 const negExceedExpr =
-  "(?:(?:(?:does|did|do|must|should|shall|will|would|can|could|may|might)\\s+)?not(?:\\s+to)?|cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn)['’]t|never)\\s+exceed(?:s|ed|ing)?";
+  "(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might)\\s+)?(?:not(?:\\s+ever)?(?:\\s+to)?|never(?:\\s+to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?:\\s+ever)?)\\s+exceed(?:s|ed|ing)?";
 const cmpLeadExpr = String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]|\b(?:(?:more|less|fewer|greater|higher|lower)\s+than|at\s+(?:least|most)|(?:up|down)\s+to|${negExceedExpr}|exceed(?:s|ed|ing)?|beyond|short\s+of|${approxWordExpr}(?:\s+equal\s+to)?|within|under|below|over|above))`;
 
 const listBulletRe = /^[ \t]*[-+*][ \t]+/gmu;
@@ -32,12 +32,12 @@ const cmpOrEqRe = new RegExp(
 );
 const cmpColonRe = new RegExp(String.raw`(${cmpLeadExpr})\s*:\s*${isBoundNum}`, 'giu');
 const cmpParenRe = new RegExp(
-  String.raw`(${cmpLeadExpr})\s*\(\s*((?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,2}${numHeadExpr})[^()]{0,30})\s*\)`,
+  String.raw`(${cmpLeadExpr})\s*\(\s*((?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,3}${numHeadExpr})[^()]{0,30})\s*\)`,
   'giu',
 );
 
 const metricRelRe = new RegExp(
-  String.raw`(?:\b((?:up\s+to|(?:(?:no|not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+or\s+(?:below|under|above|over)|at\s+least|at\s+most|${negExceedExpr}|exceed(?:s|ed|ing)?|beyond|short\s+of|under|below|over|above|within)${approxOptExpr})|\b(${approxWordExpr}\s+equal\s+to|equal\s+to|down\s+to|${approxWordExpr}|by|to|from|at)\b|(?<![!=<>])((?:<=|>=)${approxOptExpr})|(?<![<-])(<${approxOptExpr})|(?<![>-])(>${approxOptExpr})|([≤≥≦≧]${approxOptExpr})|(?<![!=<>])(!==|===|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|([≠≢~≈∼≃≅≡≲≳±∓]))\s*$`,
+  String.raw`(?:\b((?:up\s+to|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than|at\s+or\s+(?:below|under|above|over)|at\s+least|at\s+most|${negExceedExpr}|exceed(?:s|ed|ing)?|beyond|short\s+of|under|below|over|above|within)${approxOptExpr})|\b(${approxWordExpr}\s+equal\s+to|equal\s+to|down\s+to|${approxWordExpr}|by|to|from|at)\b|(?<![!=<>])((?:<=|>=)${approxOptExpr})|(?<![<-])(<${approxOptExpr})|(?<![>-])(>${approxOptExpr})|([≤≥≦≧]${approxOptExpr})|(?<![!=<>])(!==|===|!=|==|<>)|(?<![<>+*/%^&|~!?@#\\=-])(=)|([≠≢~≈∼≃≅≡≲≳±∓]))\s*$`,
   'iu',
 );
 
@@ -47,7 +47,7 @@ const canonicalRels: Readonly<Record<string, string>> = Object.fromEntries(
     .map((pair) => pair.replaceAll('_', ' ').split(':')),
 );
 const normNegExceedRe =
-  /^(?:(?:(?:does|did|do|must|should|shall|will|would|can|could|may|might) )?not(?: to)?|cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn)['’]t|never) exceed(?:s|ed|ing)?\b/u;
+  /^(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might) )?(?:not(?: ever)?(?: to)?|never(?: to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?: ever)?) exceed(?:s|ed|ing)?\b/u;
 const approxEqualRe =
   /^(?:approx(?:imately)?|about|around|roughly|nearly|almost|circa|(?:an )?estimated(?: (?:at|to be))?) equal to$/u;
 const estimatedRe = /^(?:an )?estimated(?: (?:at|to be))?$/u;
@@ -59,6 +59,7 @@ const canonicalRel = (raw: string): string => {
     .toLowerCase()
     .replaceAll(/\s+/gu, ' ')
     .replace(/^(?:isn|aren|wasn|weren)['’]t /u, 'not ')
+    .replace(/^never (?=(?:more|less|fewer|greater|higher|lower) than\b)/u, 'not ')
     .replace(normNegExceedRe, 'not exceeding')
     .trim();
   const direct = canonicalRels[norm];
