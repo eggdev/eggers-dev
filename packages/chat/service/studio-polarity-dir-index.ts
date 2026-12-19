@@ -220,22 +220,21 @@ const dirApproxExpr =
 const boundAdvCore =
   'strictly|well|far|safely|reliably|consistently|comfortably|permanently|continuously|tightly|firmly|steadily|directly|exactly|precisely|slightly|somewhat|minimally|comparatively|relatively|incrementally|excessively|unduly|dangerously|critically|extremely|exceedingly|exceptionally|remarkably|decidedly|distinctly|measurably|significantly|substantially|considerably|marginally|barely|narrowly|closely|much|very|quite|pretty|fairly|rather|really|truly|greatly|vastly|heavily|deeply|strongly|seriously|severely|materially|noticeably|markedly|meaningfully|dramatically|drastically|sharply|steeply|wildly|hugely|massively|notably|appreciably|modestly|moderately|mildly|lightly|faintly|hardly|scarcely|fractionally|nominally|virtually|practically|further|farther';
 const thresholdAdvExtra =
-  'rapidly|quickly|swiftly|abruptly|suddenly|gradually|slowly|easily|readily|cleanly|neatly|briefly|momentarily|temporarily';
+  'rapidly|quickly|swiftly|fast|abruptly|suddenly|gradually|slowly|easily|readily|cleanly|neatly|briefly|momentarily|temporarily|frequently|often|regularly|repeatedly|constantly|continually|persistently|habitually|chronically|rarely|seldom|infrequently|occasionally|sporadically|intermittently|periodically|gently|softly|widely|broadly|fully|wholly|completely|entirely|totally|utterly|thoroughly|loosely';
 const boundAdvTail =
   'just|right|only|merely|simply|purely|solely|always|routinely|typically|normally|generally|usually|still|currently|presently|effectively|essentially|ideally|way|any|ever|even|too|so';
-export const gradableBoundAdvExpr = `(?:${boundAdvCore}|${thresholdAdvExtra})`;
 const boundAdvWordExpr = `(?:${boundAdvCore}|${boundAdvTail})`;
 const cmpBoundAdvExpr = `(?:${boundAdvCore}|${thresholdAdvExtra}|${boundAdvTail})`;
 const optCopulaAdv = `(?:${boundAdvWordExpr}\\s+){0,2}`;
 const cmpDegreePhraseExpr =
   'an?\\s+(?:(?:very|quite|really|fairly|rather|pretty|so|too|super|extra|extremely|slightly|somewhat|relatively|vanishingly)\\s+)?(?:(?:tiny|small|slight|wee|teeny|modest|good|fair|great|whole|huge|massive|large|big|wide|narrow|thin|slim|significant|substantial|considerable|meaningful|noticeable|sizable|sizeable|incremental|appreciable)\\s+)?(?:little(?:\\s+bit)?|bit|tad|touch|hair|shade|fraction|amount|margin|degree|step|notch|deal|lot|ton|ways?)';
-export const thresholdVerbExpr =
+const thresholdVerbExpr =
   '(?:exceed(?:s|ed|ing)?|cross(?:es|ed|ing)?|breach(?:es|ed|ing)?|surpass(?:es|ed|ing)?|pass(?:es|ed|ing)?|top(?:s|ped|ping)?|reach(?:es|ed|ing)?|hit(?:s|ting)?|break(?:s|ing)?|broke|broken|beat(?:s|ing)?|clear(?:s|ed|ing)?|violat(?:e|es|ed|ing)|outstrip(?:s|ped|ping)?|outgrow(?:s|n|ing)?|outgrew)';
 const dirNegExceedExpr = String.raw`(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might)\s+)?(?:not(?:\s+ever)?(?:\s+to)?|never(?:\s+to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?:\s+ever)?)\s+(?:${cmpBoundAdvExpr}\s+)?${thresholdVerbExpr}`;
 const boundValNounExpr =
   '(?:(?:a|an|any|the)\\s+)?(?:(?:upper|lower|max(?:imum)?|min(?:imum)?|target|peak|average|mean|median|baseline|total|net|gross|raw|exact|nominal|effective|observed|measured|reported|expected|estimated|projected|allowable|allowed|acceptable|permissible|safe|hard|soft|critical|warning|alert|sla|slo|p\\d{2})\\s+){0,2}(?:values?|levels?|points?|numbers?|figures?|rates?|thresholds?|limits?|amounts?|readings?|metrics?|marks?|caps?|ceilings?|floors?|bounds?|boundar(?:y|ies)|max(?:imum)?s?|min(?:imum)?s?|highs?|lows?|targets?|averages?|means?|medians?|peaks?|baselines?|budgets?|quotas?|ranges?|anything|something|anywhere|somewhere)';
 const singleCmpStickyRe = new RegExp(
-  String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\s+(?:to|past|above|over|below|under|beyond)\b|(?:at|no)\s+(?:most|least)\b|(?:at|to|equal\s+to)\s+or(?=\s+[a-z<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓])|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower|further|farther)\s+than(?:\s+or\s+equal(?:\s+to)?)?\b|${cmpBoundAdvExpr}\b|${dirNegExceedExpr}\b|${thresholdVerbExpr}\b|in\s+excess\s+of\b|beyond\b|past\b|${boundValNounExpr}(?:\s+of|\s+(?:that|which)(?:\s+(?:is|are|was|were|has|have|had|does|did|do|will|would|shall|should|can|could|may|might|must)(?:\s+(?:be|have(?:\s+been)?|been))?)?)?\b|(?:north|south|ahead)\s+of\b|short\s+of\b|close\s+to\b|(?:under|below|over|above)(?:\s+or\s+equal(?:\s+to)?)?\b|within\b|${dirApproxExpr}(?:\s+equal\s+to)?\b|equal\s+to\b|equal(?:s|l?ed|l?ing)?\b|approach(?:es|ed|ing)?\b|near(?:s|ed|ing)?\b|plus(?:\s+or\s+|\s*[-/–—]\s*)minus\b|(?:to|at)\b|${cmpDegreePhraseExpr}\b)\s*`,
+  String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\s+(?:to|past|above|over|below|under|beyond)\b|(?:at|no)\s+(?:most|least)\b|(?:at|to|equal\s+to)\s+or(?=\s+[a-z<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓])|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower|further|farther)\s+than(?:\s+or\s+equal(?:\s+to)?)?\b|(?:(?:so|as)\s+)?(?:much|far|high|low|close|near)\s+as\b|${cmpBoundAdvExpr}\b|${dirNegExceedExpr}\b|${thresholdVerbExpr}\b|in\s+excess\s+of\b|beyond\b|past\b|${boundValNounExpr}(?:\s+of|\s+(?:that|which)(?:\s+(?:is|are|was|were|has|have|had|does|did|do|will|would|shall|should|can|could|may|might|must)(?:\s+(?:be|have(?:\s+been)?|been))?)?)?\b|(?:north|south|ahead)\s+of\b|short\s+of\b|close\s+to\b|(?:under|below|over|above)(?:\s+or\s+equal(?:\s+to)?)?\b|within\b|${dirApproxExpr}(?:\s+equal\s+to)?\b|equal\s+to\b|equal(?:s|l?ed|l?ing)?\b|approach(?:es|ed|ing)?\b|near(?:s|ed|ing)?\b|plus(?:\s+or\s+|\s*[-/–—]\s*)minus\b|(?:to|at)\b|${cmpDegreePhraseExpr}\b)\s*`,
   'iyu',
 );
 const signedNumStickyRe =
@@ -325,6 +324,31 @@ export function chatNegatedCopulaBoundSpans(
     }
   }
   return spans;
+}
+
+const postBoundDirVerbRe =
+  /\b(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))\b/iu;
+
+/** Whether a negated chat copula/motion bound starting before `crossIdx` spans past `crossIdx` to a number. */
+export function hasChatBoundSpanCrossing(text: string, crossIdx: number): boolean {
+  if (!/\d/u.test(text) || !negTokenRe.test(text)) {
+    return false;
+  }
+  for (const m of text.matchAll(labelCopulaGlobalRe)) {
+    if (m.index >= crossIdx) {
+      break;
+    }
+    const res = peelCmpToNum(text, m.index + m[0].length);
+    if (
+      res.matched &&
+      res.end > crossIdx &&
+      negTokenRe.test(text.slice(m.index, res.end)) &&
+      !postBoundDirVerbRe.test(text.slice(res.end))
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether `clause` contains an inline chat metric-label assignment like `latency — has to stay below 28 ms`. */
