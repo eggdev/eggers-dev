@@ -186,6 +186,7 @@ function recordOwnStems(
   entry: UniqueSrc,
   active: ReadonlyArray<string>,
   inlineExtra: boolean,
+  candAllStems: ReadonlySet<string>,
   byDigitOwnStem: Map<string, Array<UniqueSrc>>,
   stemFreq: Map<string, number>,
 ): void {
@@ -194,8 +195,8 @@ function recordOwnStems(
     ...src.tailStems,
     ...(inlineExtra ? active : []),
   ])) {
-    pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
-    if (inlineExtra || !src.extraTail?.has(s)) {
+    if (inlineExtra || !src.extraTail?.has(s) || !candAllStems.has(s)) {
+      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
     }
   }
@@ -236,7 +237,7 @@ export function indexUniqueSources(
     const inlineExtra =
       active.length <= 64 ||
       (src.extraTail !== undefined && (bigUniqueUses.get(src.extraTail) ?? 0) <= 64);
-    recordOwnStems(src, entry, active, inlineExtra, byDigitOwnStem, stemFreq);
+    recordOwnStems(src, entry, active, inlineExtra, scope.candAllStems, byDigitOwnStem, stemFreq);
     if (!inlineExtra) {
       recordExtraBucket(
         src,

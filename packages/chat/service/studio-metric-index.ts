@@ -186,6 +186,7 @@ function recordChatOwnStems(
   entry: UniqueChatSrc,
   active: ReadonlyArray<string>,
   inlineExtra: boolean,
+  candAllStems: ReadonlySet<string>,
   byDigitOwnStem: Map<string, Array<UniqueChatSrc>>,
   stemFreq: Map<string, number>,
 ): void {
@@ -194,8 +195,8 @@ function recordChatOwnStems(
     ...src.tailStems,
     ...(inlineExtra ? active : []),
   ])) {
-    pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
-    if (inlineExtra || !src.extraTail?.has(s)) {
+    if (inlineExtra || !src.extraTail?.has(s) || !candAllStems.has(s)) {
+      pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
       stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
     }
   }
@@ -238,7 +239,15 @@ export function indexUniqueChatSources(
     const inlineExtra =
       active.length <= 64 ||
       (src.extraTail !== undefined && (bigUniqueUses.get(src.extraTail) ?? 0) <= 64);
-    recordChatOwnStems(src, entry, active, inlineExtra, byDigitOwnStem, stemFreq);
+    recordChatOwnStems(
+      src,
+      entry,
+      active,
+      inlineExtra,
+      scope.candAllStems,
+      byDigitOwnStem,
+      stemFreq,
+    );
     if (!inlineExtra) {
       recordChatExtraBucket(
         src,

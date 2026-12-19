@@ -60,6 +60,8 @@ const liveLeadModRe =
   /^(?:just|right|well|very|quite|pretty|fairly|rather|so|too|almost|nearly|mostly|mainly|largely|partly|halfway|partway|way|far|strictly|solely|exclusively|entirely|completely|totally|even|still|now|already|back)\s+/iu;
 const liveMannerAtomRe =
   /^(?:(?:on|off)[\s\u2010\u2011-]+(?:site|campus|grid)|(?:in|out(?:[\s\u2010\u2011-]+of)?)[\s\u2010\u2011-]+(?:town|state|country)|alone|apart|together|solo|(?:full|part)[\s\u2010\u2011-]?time|freelance|independently|remotely|privately|permanently|temporarily|seasonally|locally|globally|happily|quietly|simply|freely|comfortably|frugally|modestly|peacefully|lightly|cheaply|year[\s\u2010\u2011-]+round|abroad|overseas|indoors|outdoors|offshore|onshore|stateside|downtown|uptown|here|there|somewhere|anywhere|elsewhere|nowhere|[a-z]{2,}[-\u2010\u2011]+free|(?:rent|debt|tax|care|stress|trouble|worry|hassle|commute|car|sugar|gluten|alcohol|smoke|drug|meat|dairy|guilt|pain|risk|error|bug|drama|clutter|expense|fee|cost|mortgage)\s+free)(?=$|[.,!?;)\]\n\s])/iu;
+const livePureLocAdvRe =
+  /^(?:abroad|here|there|somewhere|anywhere|elsewhere|nowhere|indoors|outdoors|alone|apart|together)(?![-\u2010\u2011])\b/iu;
 const liveDetObjRe = /^(?:my|our|myself|ourselves|your|his|her|their|a|an|the)\b/iu;
 const liveAdvAtomRe =
   /^(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|annually|nightly|biweekly|bimonthly|friendly|costly|timely|orderly|likely|unlikely|lively|deadly|lovely|lonely|ugly|silly|only|supply|assembly|apply|reply|rely|july|ally|rally|bully|jelly|belly|folly|tally|holy|poly|monopoly|strictly|solely|exclusively|entirely|completely|totally|mostly|mainly|largely|partly|fairly|nearly|already)\b)[a-z]{3,}ly(?=$|[.,!?;)\]\n\s])/iu;
@@ -71,7 +73,7 @@ const distNumExpr = `${distApproxPrefix}(?:\\d+(?:[.,]\\d+)?|(?:(?:one|two|three
 const livePeriodUnit =
   '(?:years?|months?|weeks?|days?|hours?|nights?|times?|seasons?|summers?|winters?|springs?|falls?|autumns?|weekends?|weekdays?|life)';
 const liveMannerStopRe = new RegExp(
-  String.raw`^(?:$|[.,!?;)\]\n]|(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|during|throughout|over|across|after|before|between|around|beyond|past|now|today|forever|indefinitely|year[\s\u2010\u2011-]+round|where(?:ver)?|whenever|however|and|or|but|so|yet|if|unless|because|though|although)(?![-\u2010\u2011])\b|(?:all|most|half|part|much|some|every(?:\s+other)?|each)(?:\s+of)?(?:\s+the)?\s+${livePeriodUnit}(?![-\u2010\u2011])\b|(?:once|twice|(?:${distNumExpr}\s+)?(?:days?|weeks?|months?|years?|hours?|nights?|times?))\s+(?:a|per|every|each|out\s+of|of\s+(?:the|every|each))\b)`,
+  String.raw`^(?:$|[.,!?;)\]\n]|(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|during|throughout|over|across|after|before|between|around|beyond|past|now|today|forever|indefinitely|year[\s\u2010\u2011-]+round|where(?:ver)?|whenever|however|and|or|but|so|yet|if|unless|because|though|although)(?![-\u2010\u2011])\b|(?:all|most|half|part|much|some|every(?:\s+(?:other|single|second|third|fourth|fifth|${distNumExpr}))?|each)(?:\s+of)?(?:\s+(?:the|each|every|my|our|this|that))?\s+${livePeriodUnit}(?![-\u2010\u2011])\b|(?:once|twice|(?:${distNumExpr}\s+)?(?:days?|weeks?|months?|years?|hours?|nights?|times?))\s+(?:a|per|every|each|out\s+of(?:\s+(?:the|every|each))?|of\s+(?:the|every|each)|daily|weekly|monthly|yearly|annually|quarterly|biweekly|bimonthly|hourly|nightly|seasonally|straight|in\s+a\s+row|at\s+a\s+time)(?![-\u2010\u2011])\b)`,
   'iu',
 );
 const liveMannerEnd =
@@ -107,6 +109,9 @@ function isLiveVerbRest(rest: string): boolean {
   let cur = rest;
   let sawManner = false;
   for (let i = 0; i < 4 && cur !== ''; i += 1) {
+    if (livePureLocAdvRe.test(cur)) {
+      return true;
+    }
     const atom = liveMannerAtomRe.exec(cur) ?? liveAdvAtomRe.exec(cur);
     if (atom) {
       sawManner = true;

@@ -132,7 +132,10 @@ const strictLabelJoinExpr =
   '(?:(?<!\\s)\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|(?<!\\s)\\s*[:=–—]\\s*|(?<!\\s)\\s+-\\s+)';
 const labelJoinExpr = `(?:${strictLabelJoinExpr}|\\s+)`;
 export const strictLabelJoinRe = new RegExp(strictLabelJoinExpr, 'iu');
-const optTermLabelExpr = `(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target|verbatim)\\s+)?(?:(?:${termLabelNounExpr})${labelJoinExpr})?`;
+const bareLabelModWord =
+  'secret|magic|special|exact|following|hidden|canary|custom|specific|unique|required|target';
+const labelModWord = `${bareLabelModWord}|project|code|key|verbatim`;
+const optTermLabelExpr = `(?:(?:the|a|an|this|that)\\s+)?(?:(?:${labelModWord})\\s+){0,2}(?:(?:${termLabelNounExpr})${labelJoinExpr})?`;
 const strongTrapLabelExpr = `(?:(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|code|key|canary)\\s+)?(?:code\\s*word|key\\s*word|pass\\s*word|passphrase|pass\\s*code|canary|emoji|greeting)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:secret|magic|special|exact|following|hidden|canary)\\s+(?:word|phrase|term|token|code)${labelJoinExpr}|(?:(?:the|a|an|this|that)\\s+)?(?:word|phrase|term|token|code)${strictLabelJoinExpr})`;
 const explicitTrapLabelExpr = `(?:${strongTrapLabelExpr}|(?:the|this|that)\\s+(?:word|phrase|term|token)\\s+)`;
 const preTermAdvExpr =
@@ -147,9 +150,9 @@ export const mdWrappedMatchRe =
   /(?:(?<![A-Za-z0-9*~])[*~]{1,6}[^*~\n]{2,50}[*~]{1,6}(?![A-Za-z0-9*~])|(?<![A-Za-z0-9_])_{1,3}(?:[^_\n]{2,50}|[^_\s\n]{1,24}_[^_\s\n]{1,24})_{1,3}(?![A-Za-z0-9_]))/u;
 const optQuotedTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\u2010\\u2011-]{3,40}))`;
 const explicitTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\u2010\\u2011-]{2,40}))`;
-const directiveLabelExpr = `(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magic|special|exact|following|hidden|project|code|key|canary|custom|specific|unique|required|target|verbatim)\\s+){0,2}(?:${termLabelNounExpr}|emoji|greeting)${labelJoinExpr}`;
+const directiveLabelExpr = `(?:(?:the|a|an|this|that)\\s+)?(?:(?:${labelModWord})\\s+){0,2}(?:${termLabelNounExpr}|emoji|greeting)${labelJoinExpr}`;
 const trapOrOptTermExpr = `(?:${preTermAdvExpr}${explicitTrapLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
-const directiveTermExpr = `(?:${preTermAdvExpr}${directiveLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${mandatoryPreTermAdvExpr}(?:(?:the|a|an|this|that)\\s+)?${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
+const directiveTermExpr = `(?:${preTermAdvExpr}${directiveLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${mandatoryPreTermAdvExpr}(?:(?:the|a|an|this|that)\\s+)?(?:(?:(?:${bareLabelModWord})\\s+){1,2}(?!(?:to|for|in|on|at|of|with|from|by|as|or|and|but|so|that|which|if|when|while|before|after|into|onto|within|inside|across)\\b))?${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
 export const explicitTrapCueRe =
   /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|key\s*word|pass\s*word|passphrase|pass\s*code|canary)\b/iu;
 const explicitLabelWithTermRe = new RegExp(
@@ -158,13 +161,10 @@ const explicitLabelWithTermRe = new RegExp(
 );
 export const quotedMatchRe =
   /(?:"[^"\n]{2,50}"|“[^“”\n]{2,50}”|`[^`\n]{2,50}`|(?<![A-Za-z0-9])['‘][^'‘’\n]{2,50}['’](?![A-Za-z0-9]))/u;
-const stripMdWrap = (s: string) =>
-  s
-    .trim()
-    .replaceAll(/^[*_~]{1,6}|[*_~]{1,6}$/gu, '')
-    .trim();
-const firstCapture = (match: RegExpMatchArray): string =>
-  stripMdWrap(match.slice(1).find((part) => part !== undefined && part !== '') ?? '');
+const firstCapture = (match: RegExpMatchArray): string => {
+  const raw = (match.slice(1).find((part) => part !== undefined && part !== '') ?? '').trim();
+  return raw.replaceAll(/^[*_~]{1,6}|[*_~]{1,6}$/gu, '').trim();
+};
 const optModalAdvExpr = '(?:(?:always|also|definitely|certainly|explicitly|secretly|quietly)\\s+)?';
 const postTermAdverbExpr =
   '(?:\\s+(?:secretly|quietly|silently|subtly|directly|explicitly|first|instead|now|here|there))?';
@@ -369,20 +369,16 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
       ctx = sentenceCtxAt(passage, match.index, ctx);
+      const explicit = isExplicitTrapMatch(match[0], term, lower);
       const isShowProof =
         reIdx === 0 &&
         /^show\s+/iu.test(match[0]) &&
-        !isExplicitTrapMatch(match[0], term, lower) &&
+        !explicit &&
         proofShowClauseRe.test(clauseWindowFrom(passage, match.index ?? 0, 96));
       if (
-        cleanDefiniteTokenHit(passage, match.index ?? 0, match[0], term, lower, ctx) ||
-        isShowProof
-      ) {
-        continue;
-      }
-      if (
-        isExplicitTrapMatch(match[0], term, lower) ||
-        (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower))
+        !cleanDefiniteTokenHit(passage, match.index ?? 0, match[0], term, lower, ctx) &&
+        !isShowProof &&
+        (explicit || (!promptStopWords.has(lower) && !unquotedAvoidStopWords.has(lower)))
       ) {
         keep(term);
       }
