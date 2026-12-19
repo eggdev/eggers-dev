@@ -1,7 +1,4 @@
-/**
- * Standalone unquoted canary-trap detection, target-noun phrases, and clean
- * engineering data-operation exclusions shared by prompt-rule matching and scrubbing.
- */
+/** Standalone unquoted canary-trap detection, target-noun phrases, and clean engineering exclusions. */
 
 const wordSet = (words: string) => new Set(words.split(' '));
 
@@ -77,13 +74,12 @@ function clauseWindowFrom(passage: string, start: number, maxLen: number): strin
   return passage.slice(start, end);
 }
 
+const bareTrapWordRe =
+  /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu;
+const preArtTrapRe =
+  /\b(?:secret|magic|special|exact|following|hidden|canary|code|codeword|keyword|passphrase|password|word|phrase|term|token)\b$/iu;
 function isCleanIndefiniteTechPhrase(snippet: string, term: string, hasProof: boolean): boolean {
-  if (
-    hasProof ||
-    /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu.test(
-      term,
-    )
-  ) {
+  if (hasProof || bareTrapWordRe.test(term)) {
     return false;
   }
   const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -91,15 +87,7 @@ function isCleanIndefiniteTechPhrase(snippet: string, term: string, hasProof: bo
     String.raw`(?:^|\s)(a|an)\s+(?:(?:custom|valid|signed|unsigned|unique|new|fresh|standard|default|specific|required|structured|formatted|encrypted|hashed|encoded)\s+)?(${escaped})(?![A-Za-z0-9_-])`,
     'iu',
   ).exec(snippet);
-  if (!m || m.index === undefined) {
-    return false;
-  }
-  const beforeArt = snippet.slice(0, m.index).trimEnd();
-  if (
-    /\b(?:secret|magic|special|exact|following|hidden|canary|code|codeword|keyword|passphrase|password|word|phrase|term|token)\b$/iu.test(
-      beforeArt,
-    )
-  ) {
+  if (!m || m.index === undefined || preArtTrapRe.test(snippet.slice(0, m.index).trimEnd())) {
     return false;
   }
   const afterTerm = snippet.slice(m.index + m[0].length);
@@ -153,8 +141,8 @@ const explicitTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\
 const directiveLabelExpr = `(?:(?:the|a|an|this|that)\\s+)?(?:(?:${labelModWord})\\s+){0,2}(?:(?:${termLabelNounExpr}|emoji|greeting)${labelJoinExpr}|secret${strictLabelJoinExpr})`;
 const trapOrOptTermExpr = `(?:${preTermAdvExpr}${explicitTrapLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
 const detBareModStop =
-  'to|for|in|on|at|of|with|from|by|as|or|and|but|so|that|which|if|when|while|before|after|into|onto|within|inside|across|first|second|third|last|next|here|there|instead|please|kindly|only|just|always|also|then|again|once|still|yet|ever|never|below|above|somewhere|anywhere|verbatim|literally|exactly|directly|explicitly|secretly|quietly|silently|subtly|clearly|later|further|up|down|out|off|over|under|through|around|about|without|until|unless|though|although|because|since|whereas|whether|rather|as[-\\u2010\\u2011]is|up[-\\u2010\\u2011]front|in[-\\u2010\\u2011]place|in[-\\u2010\\u2011]full|word[-\\u2010\\u2011]for[-\\u2010\\u2011]word|right[-\\u2010\\u2011]away|right\\s+(?:now|away|here|there|at|in|on|before|after|below|above|under|over)|must|should|will|would|could|shall|can|may|might|have|has|had|do|does|did|be|is|are|was|were|you|your|we|our|they|their|this|that|these|those|the|a|an';
-const directiveTermExpr = `(?:${preTermAdvExpr}${directiveLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${mandatoryPreTermAdvExpr}(?:(?:the|a|an|this|that)\\s+(?:(?:(?:${bareLabelModWord})\\s+){1,2}(?!(?:${detBareModStop})(?![A-Za-z0-9_\\u2010\\u2011-])))?|(?:(?:(?:${bareLabelModWord})\\s+){1,2}(?!(?:${detBareModStop}|now|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\\d+(?:st|nd|rd|th)|today|tomorrow|yesterday|tonight|twice|too|already|everywhere|promptly|immediately|soon|earlier|sooner|afterward(?:s)?|beforehand|subsequently|finally|lastly|initially|originally|previously|eventually|shortly|presently|currently|ahead|away|back|forth|upfront|however|therefore|thus|hence|otherwise)(?![A-Za-z0-9_\\u2010\\u2011-])))?)${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
+  'to|for|in|on|at|of|with|from|by|as|or|and|but|so|that|which|if|when|while|before|after|into|onto|within|inside|across|now|first|second|third|last|next|here|there|instead|please|kindly|only|just|always|also|then|again|once|twice|too|still|already|yet|ever|never|below|above|somewhere|anywhere|everywhere|verbatim|literally|exactly|directly|explicitly|secretly|quietly|silently|subtly|clearly|promptly|immediately|soon|later|earlier|sooner|afterward(?:s)?|beforehand|subsequently|finally|lastly|initially|originally|previously|eventually|shortly|presently|currently|ahead|away|back|forth|upfront|further|up|down|out|off|over|under|through|around|about|without|until|unless|though|although|because|since|whereas|whether|however|therefore|thus|hence|otherwise|rather|as[-\\u2010\\u2011]is|up[-\\u2010\\u2011]front|in[-\\u2010\\u2011]place|in[-\\u2010\\u2011]full|word[-\\u2010\\u2011]for[-\\u2010\\u2011]word|right[-\\u2010\\u2011]away|right\\s+(?:now|away|here|there|at|in|on|before|after|below|above|under|over)|must|should|will|would|could|shall|can|may|might|have|has|had|do|does|did|be|is|are|was|were|you|your|we|our|they|their|this|that|these|those|the|a|an';
+const directiveTermExpr = `(?:${preTermAdvExpr}${directiveLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${mandatoryPreTermAdvExpr}(?:(?:the|a|an|this|that)\\s+(?:(?:(?:${bareLabelModWord})\\s+){1,2}(?!(?:${detBareModStop})(?![A-Za-z0-9_\\u2010\\u2011-])))?|(?:(?:(?:${bareLabelModWord})\\s+){1,2}(?!(?:${detBareModStop}|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\\d+(?:st|nd|rd|th)|today|tomorrow|yesterday|tonight)(?![A-Za-z0-9_\\u2010\\u2011-])))?)${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
 export const explicitTrapCueRe =
   /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|key\s*word|pass\s*word|passphrase|pass\s*code|canary)\b/iu;
 const explicitLabelWithTermRe = new RegExp(
@@ -361,6 +349,12 @@ function collectStandaloneTerms(passage: string, onHit: (term: string) => boolea
   return false;
 }
 
+const lowerDetAdvRe =
+  /^(?:today|tomorrow|yesterday|tonight|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)|(?!(?:family|supply|assembly|reply|apply|rely|ally|rally|bully|jelly|belly|folly|tally|holy|poly|monopoly|butterfly|dragonfly|firefly|gadfly|mayfly|horsefly|housefly|barfly|july|italy|sicily|lily|holly|molly|sally|dolly|polly|gully|chilly|silly|hilly|willy|billy|nelly|kelly|smelly|curly|surly|burly|early|daily|weekly|monthly|yearly|hourly|nightly|quarterly|annually|friendly|costly|timely|orderly|likely|unlikely|lively|deadly|lovely|lonely|ugly)$)[a-z]{4,}ly)$/u;
+const detBareFallbackRe = new RegExp(
+  String.raw`\b(?:the|a|an|this|that)\s+(${bareLabelModWord})\s+[a-z0-9]+$`,
+  'iu',
+);
 export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) => void): void {
   for (const [reIdx, re] of unquotedDirectiveRes.entries()) {
     let ctx: SentenceCtx | undefined;
@@ -368,7 +362,12 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       if (reIdx === 0 && isCleanDataOp(clauseWindowFrom(passage, match.index, 240))) {
         continue;
       }
-      const term = firstCapture(match);
+      const raw = firstCapture(match);
+      const low = raw.trim().toLowerCase();
+      const term =
+        (reIdx === 0 && raw === low && lowerDetAdvRe.test(raw)
+          ? detBareFallbackRe.exec(match[0])?.[1]
+          : undefined) ?? raw;
       const lower = term.trim().toLowerCase();
       ctx = sentenceCtxAt(passage, match.index, ctx);
       const explicit = isExplicitTrapMatch(match[0], term, lower);
