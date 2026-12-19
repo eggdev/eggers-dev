@@ -131,7 +131,7 @@ export function signOf(text: string, at: number, floor = 0): readonly ['' | '-' 
 }
 
 const baseSentenceSplitRe =
-  /(?<!\d)\.(?!\d)|\n|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])/gu;
+  /(?<!\d)\.(?!\d)|(?<=\p{L}\d{1,12})\.(?!\d)|\n|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])/gu;
 
 /** Splits `text` on sentence boundaries while ignoring `.`, `?`, and `!` inside balanced `(...)` or `[...]`. */
 export function splitChatSentencesKeepingParens(text: string): Array<string> {
@@ -287,34 +287,12 @@ export function getChatExtraPairStats(
   return stats;
 }
 
-/** Picks and caches the rarest known chat stem in `extra` across `extraSetsByStem`. */
-export function getChatExtraRep(
-  extra: ReadonlySet<string>,
-  knownStems: ReadonlySet<string>,
-  extraSetsByStem: ReadonlyMap<string, ReadonlyArray<ReadonlySet<string>>>,
-  repCache: Map<ReadonlySet<string>, string | undefined>,
-): string | undefined {
-  if (repCache.has(extra)) {
-    return repCache.get(extra);
-  }
-  let best: string | undefined;
-  let bestLen = Number.POSITIVE_INFINITY;
-  for (const s of extra) {
-    if (!knownStems.has(s)) {
-      continue;
-    }
-    const len = extraSetsByStem.get(s)?.length ?? 0;
-    if (len < bestLen) {
-      best = s;
-      bestLen = len;
-      if (len === 0) {
-        break;
-      }
-    }
-  }
-  repCache.set(extra, best);
-  return best;
-}
+const genericChatAgentStemRe =
+  /^(?:analyst|architect|colleagu|colleague|cowork|crew|department|dept|dev|develop|devop|director|division|engin|group|guild|lead|manag|memb|ops|org|organization|partn|peer|peopl|people|pod|scientist|squad|sre|staff|team|unit)$/iu;
+
+/** Whether `stems` is non-empty and consists solely of generic agent/team nouns. */
+export const isAllGenericChatAgentStems = (stems: ReadonlySet<string>): boolean =>
+  stems.size > 0 && [...stems].every((s) => genericChatAgentStemRe.test(s));
 
 const chatOwnHas = (occ: ChatStemOcc, s: string): boolean =>
   occ.subjectStems.has(s) || occ.tailStems.has(s);

@@ -1,5 +1,6 @@
 import { clauseSubjectStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
+import { isAllGenericAgentStems } from '@repo/jobs/contract/prep-grounding-rel';
 import {
   coordScopeSepRe,
   finiteClauseVerbRe,
@@ -21,9 +22,9 @@ import {
   frontedSepRe,
   hasClauseActionVerb,
   hasCompletedClauseVerb,
+  isBareFrontedScope,
   isEnclosedFrontedClose,
   isFrontedSepLink,
-  npLeadDetRe,
   parenBreakSepRe,
   parenSepRe,
   resetSpanCache,
@@ -61,7 +62,7 @@ const nounTagsOf = (occ: NumberOccurrence): Array<string> =>
   occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
 
 const contrastSepRe =
-  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
+  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than|[.!?]+)$/iu;
 
 const isInlineModifierPart = (part: ParsedClause): boolean =>
   (part.inParen && !part.parenHasMetric) ||
@@ -78,19 +79,23 @@ const isFrontedScopeClause = (
   state: SentenceScopeState,
   nextSep: string,
   hasVerb: boolean,
-): boolean => {
-  const leadDet = npLeadDetRe.test(part.clause.trim());
-  return (
-    part.occs.length === 0 &&
-    part.stems.size > 0 &&
-    !hasVerb &&
-    (frontedPrepClauseRe.test(part.clause) ||
-      (((idx === 0 && (!leadDet || frontedSepRe.test(nextSep))) ||
-        (state.scopePending && !state.frontedSepSeen && !leadDet)) &&
-        part.stems.size <= 3)) &&
-    nextFronted
-  );
-};
+): boolean =>
+  part.occs.length === 0 &&
+  part.stems.size > 0 &&
+  !hasVerb &&
+  (frontedPrepClauseRe.test(part.clause) ||
+    isBareFrontedScope(
+      part.clause,
+      part.stems.size,
+      idx,
+      state.scopePending,
+      state.frontedSepSeen,
+      nextSep,
+      part.inParen,
+      part.parenHasMetric,
+      isAllGenericAgentStems(part.stems),
+    )) &&
+  nextFronted;
 
 const addStems = (target: Set<string>, src: StemSet): void => {
   for (const s of src) {
@@ -134,24 +139,31 @@ const isPreservedParenAside = (state: SentenceScopeState, part: ParsedClause, ha
   part.inParen &&
   !part.parenHasMetric &&
   (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
-  (parenBreakSepRe.test(part.sep) || hasVerb || !frontedPrepClauseRe.test(part.clause));
+  (parenBreakSepRe.test(part.sep) ||
+    hasVerb ||
+    !frontedPrepClauseRe.test(part.clause) ||
+    (state.scopePending && isAllGenericAgentStems(part.stems)));
 
+const closeParenSepRe = /^[)\]]+$/u;
+const openParenSepRe = /^[([]+$/u;
+const emptyPunctSepRe = /^[;.!?\s]+$/u;
 const clauseBreakSepRe =
   /^(?:;|but|however|though|although|while|whilst|whereas|yet|and|or|nor|because|since|when|whenever|after|before|until|once|so|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|instead\s+of|rather\s+than)$/iu;
 const trailingScopePrepRe = /\b(?:at|in|for|across|during|within|on|from)\s+([^()[\]]+)$/iu;
+
+const isPpLink = (sep: string, nf: boolean) =>
+  frontedBridgeSepRe.test(sep) || (/^[([]+$/u.test(sep) && nf);
 
 const tryTrailingScopePp = (
   state: SentenceScopeState,
   part: ParsedClause,
   hasVerb: boolean,
-  nextSep: string,
+  allowPp: boolean,
 ): boolean => {
-  if (state.carryHasVerb || hasVerb || part.inParen || part.stems.size === 0) {
+  if (!allowPp || state.carryHasVerb || hasVerb || part.inParen || part.stems.size === 0) {
     return false;
   }
-  const tail = frontedBridgeSepRe.test(nextSep)
-    ? trailingScopePrepRe.exec(part.clause)?.[1]
-    : undefined;
+  const tail = trailingScopePrepRe.exec(part.clause)?.[1];
   const ppStems = tail ? clauseSubjectStemsOf(tail) : undefined;
   if (!ppStems || ppStems.size === 0) {
     return false;
@@ -169,11 +181,11 @@ const applyEmptyCarry = (
   state: SentenceScopeState,
   part: ParsedClause,
   isFronted: boolean,
-  chainedFronted: boolean,
-  keepFronted: boolean,
+  chained: boolean,
+  keep: boolean,
   hasVerb: boolean,
   idx: number,
-  nextSep: string,
+  allowPp: boolean,
 ): void => {
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
@@ -183,15 +195,11 @@ const applyEmptyCarry = (
   }
   state.carryIsPrep ||= frontedPrepClauseRe.test(part.clause) && !hasVerb;
   if (isFronted) {
-    state.activeScope = chainedFronted ? state.activeScope : new Set();
+    state.activeScope = chained ? state.activeScope : new Set();
     addStems(state.activeScope, part.stems);
     state.scopePending = true;
-    state.scopeOnce = chainedFronted ? state.scopeOnce : idx > 0 && part.inParen;
-  } else if (
-    !keepFronted &&
-    !tryTrailingScopePp(state, part, hasVerb, nextSep) &&
-    part.stems.size > 0
-  ) {
+    state.scopeOnce = chained ? state.scopeOnce : idx > 0 && part.inParen;
+  } else if (!keep && !tryTrailingScopePp(state, part, hasVerb, allowPp) && part.stems.size > 0) {
     Object.assign(state, { activeScope: new Set(), scopePending: false, scopeOnce: false });
   }
   if (!part.inParen) {
@@ -237,34 +245,27 @@ export function applyEmptyScopePart(
   resetSpanCache(state.span);
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
-  state.frontedSepSeen = keepFronted
-    ? state.frontedSepSeen || frontedOpenSepRe.test(part.sep)
-    : false;
+  state.frontedSepSeen = keepFronted && (state.frontedSepSeen || frontedOpenSepRe.test(part.sep));
   state.chainUntil = [-1, -1];
-  applyEmptyCarry(state, part, isFronted, chainedFronted, keepFronted, hasVerb, idx, nextSep);
+  const ppOk = isPpLink(nextSep, nextFronted);
+  applyEmptyCarry(state, part, isFronted, chainedFronted, keepFronted, hasVerb, idx, ppOk);
 }
 
-const closeParenSepRe = /^[)\]]+$/u;
-const openParenSepRe = /^[([]+$/u;
-const emptyPunctSepRe = /^[;.!?\s]+$/u;
-
 const advanceEmptyFollowState = (
-  sep: string,
-  state: { sawDelim: boolean; closedParen: boolean },
-  inParen: boolean,
-  parenHasMetric: boolean,
+  part: ParsedClause,
+  follow: { sawDelim: boolean; closedParen: boolean },
 ): void => {
-  if (frontedSepRe.test(sep) || (state.closedParen && openParenSepRe.test(sep))) {
-    state.sawDelim = true;
-    state.closedParen = false;
-  } else if (closeParenSepRe.test(sep)) {
-    state.closedParen = true;
-  } else if (!(inParen && !parenHasMetric)) {
-    if (contrastSepRe.test(sep)) {
-      state.sawDelim = false;
-      state.closedParen = false;
-    } else if (!emptyPunctSepRe.test(sep) && !inParen) {
-      state.closedParen = false;
+  if (frontedSepRe.test(part.sep) || (follow.closedParen && openParenSepRe.test(part.sep))) {
+    follow.sawDelim = true;
+    follow.closedParen = false;
+  } else if (closeParenSepRe.test(part.sep)) {
+    follow.closedParen = true;
+  } else if (!(part.inParen && !part.parenHasMetric)) {
+    if (contrastSepRe.test(part.sep)) {
+      follow.sawDelim = false;
+      follow.closedParen = false;
+    } else if (!emptyPunctSepRe.test(part.sep) && !part.inParen) {
+      follow.closedParen = false;
     }
   }
 };
@@ -299,7 +300,7 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
       follow.sawDelim = false;
       follow.closedParen = closeParenSepRe.test(part.sep);
     } else {
-      advanceEmptyFollowState(part.sep, follow, part.inParen, part.parenHasMetric);
+      advanceEmptyFollowState(part, follow);
     }
   }
   return out;

@@ -362,3 +362,24 @@ export function hasClauseActionVerb(clause: string, actionGlobalRe: RegExp): boo
   }
   return false;
 }
+
+/** Whether an un-prepositioned clause can open or chain a bare fronted scope without seizing `my ...` NPs. */
+export const isBareFrontedScope = (
+  clause: string,
+  stemCount: number,
+  idx: number,
+  scopePending: boolean,
+  frontedSepSeen: boolean,
+  nextSep = '',
+  inParen = false,
+  parenHasMetric = false,
+  allGenericAgent = false,
+): boolean => {
+  const leadDet = npLeadDetRe.test(clause.trim());
+  return (
+    stemCount <= 3 &&
+    ((idx === 0 && (!leadDet || frontedSepRe.test(nextSep))) ||
+      (scopePending && !frontedSepSeen && !leadDet) ||
+      (inParen && !parenHasMetric && !leadDet && !allGenericAgent))
+  );
+};

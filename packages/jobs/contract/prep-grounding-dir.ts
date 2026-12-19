@@ -6,6 +6,7 @@ import {
   isSmuggledFrom,
   keyOf,
   makeIndex,
+  negatedCopulaBoundSpans,
   projOf,
 } from '@repo/jobs/contract/prep-grounding-dir-index';
 import type { Dir, DirIndex, UnmatchedMap } from '@repo/jobs/contract/prep-grounding-dir-index';
@@ -169,7 +170,12 @@ function dirClausesOf(
         lastDir = undefined;
         inNeutral = false;
       }
-      const cues = cuesInSegment(seg);
+      const rawCues = cuesInSegment(seg);
+      const negSpans = rawCues.length > 0 && /\d/u.test(seg) ? negatedCopulaBoundSpans(seg) : [];
+      const cues =
+        negSpans.length === 0
+          ? rawCues
+          : rawCues.filter((c) => !negSpans.some(([s, e]) => c.start >= s && c.start < e));
       if (cues.length === 0) {
         const isMetricLabel = hasInlineMetricLabel(seg) || labelTails[p] === 1;
         ({ lastDir, inNeutral } = recordNoCueSeg(

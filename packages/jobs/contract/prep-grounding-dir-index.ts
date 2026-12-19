@@ -218,17 +218,27 @@ export function isSmuggledFrom(
 const dirApproxExpr =
   '(?:approx(?:imately)?\\.?|about|around|roughly|nearly|almost|circa|(?:an\\s+)?estimated(?:\\s+(?:at|to\\s+be))?)';
 const boundAdvWordExpr =
-  '(?:strictly|well|far|just|right|always|safely|reliably|consistently|comfortably|permanently|continuously|tightly|firmly|steadily|directly|exactly|precisely|slightly|significantly|substantially|considerably|marginally|barely|narrowly|closely|routinely|typically|normally|generally|usually|still|currently|presently|effectively|essentially|ideally)';
+  '(?:strictly|well|far|just|right|always|safely|reliably|consistently|comfortably|permanently|continuously|tightly|firmly|steadily|directly|exactly|precisely|slightly|significantly|substantially|considerably|marginally|barely|narrowly|closely|routinely|typically|normally|generally|usually|still|currently|presently|effectively|essentially|ideally|much|way|any|ever|even|very|quite|too|so|pretty|fairly|rather|really|truly|greatly|vastly|heavily|deeply|strongly|seriously|severely|materially|noticeably|markedly|meaningfully|dramatically|drastically|sharply|steeply|wildly|hugely|massively|notably|appreciably|modestly|moderately|mildly|lightly|faintly|hardly|scarcely|fractionally|nominally|virtually|practically|further|farther)';
 const optCopulaAdv = `(?:${boundAdvWordExpr}\\s+){0,2}`;
-const dirNegExceedExpr = String.raw`(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might)\s+)?(?:not(?:\s+ever)?(?:\s+to)?|never(?:\s+to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?:\s+ever)?)\s+(?:${boundAdvWordExpr}\s+)?exceed(?:s|ed|ing)?`;
+const thresholdVerbExpr =
+  '(?:exceed(?:s|ed|ing)?|cross(?:es|ed|ing)?|breach(?:es|ed|ing)?|surpass(?:es|ed|ing)?|pass(?:es|ed|ing)?|top(?:s|ped|ping)?|reach(?:es|ed|ing)?|hit(?:s|ting)?|break(?:s|ing)?|broke|broken|beat(?:s|ing)?|clear(?:s|ed|ing)?|violat(?:e|es|ed|ing)|outstrip(?:s|ped|ping)?|outgrow(?:s|n|ing)?|outgrew)';
+const dirNegExceedExpr = String.raw`(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might)\s+)?(?:not(?:\s+ever)?(?:\s+to)?|never(?:\s+to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?:\s+ever)?)\s+(?:${boundAdvWordExpr}\s+)?${thresholdVerbExpr}`;
 const singleCmpStickyRe = new RegExp(
-  String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\s+to\b|(?:at|no)\s+(?:most|least)\b|at\s+or\s+(?:below|under|above|over)\b|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than\b|${dirNegExceedExpr}\b|exceed(?:s|ed|ing)?\b|beyond\b|short\s+of\b|under\b|below\b|over\b|above\b|within\b|${dirApproxExpr}(?:\s+equal\s+to)?\b|equal\s+to\b|plus(?:\s+or\s+|\s*[-/–—]\s*)minus\b|${boundAdvWordExpr}\b)\s*`,
+  String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\s+to\b|(?:at|no)\s+(?:most|least)\b|at\s+or\s+(?:below|under|above|over)\b|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than\b|${dirNegExceedExpr}\b|${thresholdVerbExpr}\b|beyond\b|short\s+of\b|under\b|below\b|over\b|above\b|within\b|${dirApproxExpr}(?:\s+equal\s+to)?\b|equal\s+to\b|plus(?:\s+or\s+|\s*[-/–—]\s*)minus\b|${boundAdvWordExpr}\b)\s*`,
   'iyu',
 );
 const signedNumStickyRe =
   /(?:(?:negative|minus)\s+(?:[$€£¥]\s*)?|[-+−]\s*(?:[$€£¥]\s*)?|[$€£¥]\s*(?:[-+−]\s*)?)?\d/iuy;
 const passiveBoundExpr =
-  '(?:kept|held|maintained|capped(?:\\s+at)?|limited(?:\\s+to)?|bounded(?:\\s+by)?|restricted(?:\\s+to)?|set(?:\\s+(?:to|at))?|fixed(?:\\s+at)?|pinned(?:\\s+(?:to|at))?|targeted(?:\\s+at)?|measured(?:\\s+at)?|recorded(?:\\s+at)?|reported(?:\\s+at)?|observed(?:\\s+at)?)';
+  '(?:kept|held|maintained|capped(?:\\s+at)?|limited(?:\\s+to)?|bounded(?:\\s+by)?|restricted(?:\\s+to)?|set(?:\\s+(?:to|at))?|fixed(?:\\s+at)?|pinned(?:\\s+(?:to|at))?|targeted(?:\\s+at)?|measured(?:\\s+at)?|recorded(?:\\s+at)?|reported(?:\\s+at)?|observed(?:\\s+at)?|allowed|permitted|let|pushed|driven|raised|lifted|lowered|dropped|reduced|cut|brought|moved|shifted|forced|squeezed|constrained(?:\\s+(?:to|by))?|clamped(?:\\s+(?:to|at))?|throttled(?:\\s+(?:to|at))?|locked(?:\\s+(?:to|at))?|tuned(?:\\s+(?:to|at))?|configured(?:\\s+(?:to|at))?|budgeted(?:\\s+(?:to|at))?|allocated(?:\\s+(?:to|at))?|expected|estimated(?:\\s+at)?|projected(?:\\s+at)?|forecast(?:ed)?(?:\\s+at)?|seen(?:\\s+at)?|found(?:\\s+(?:at|to\\s+be))?|gauged(?:\\s+at)?|benchmarked(?:\\s+at)?|timed(?:\\s+at)?|sized(?:\\s+at)?|priced(?:\\s+at)?|rated(?:\\s+at)?|scored(?:\\s+at)?|graded(?:\\s+at)?|ranked(?:\\s+at)?)';
+const boundMotionBase =
+  '(?:stay|remain|go|rise|climb|drop|fall|dip|drift|creep|spike|jump|surge|slip|sink|grow|shrink|move|shift|tick|edge|inch|push|shoot|soar|plunge|plummet|tumble|sit|stand|land|settle|hover|hold|keep|get|become|turn|run|average|peak)';
+const boundMotionProg =
+  '(?:staying|remaining|going|rising|climbing|dropping|falling|dipping|drifting|creeping|spiking|jumping|surging|slipping|sinking|growing|shrinking|moving|shifting|ticking|edging|inching|pushing|shooting|soaring|plunging|plummeting|tumbling|sitting|standing|landing|settling|hovering|holding|keeping|getting|becoming|turning|running|averaging|peaking)';
+const boundMotionFinite =
+  '(?:stays?|stayed|remains?|remained|go(?:es)?|went|rises?|risen|rose|climb(?:s|ed)?|drop(?:s|ped)?|fall(?:s|en)?|fell|dips?|dipped|drift(?:s|ed)?|creeps?|crept|spik(?:es?|ed)|jump(?:s|ed)?|surg(?:es?|ed)|slips?|slipped|sinks?|sank|sunk|grow(?:s|n)?|grew|shrinks?|shrank|shrunk|mov(?:es?|ed)|shift(?:s|ed)?|tick(?:s|ed)?|edg(?:es?|ed)|inch(?:es|ed)?|push(?:es|ed)?|shoots?|shot|soar(?:s|ed)?|plung(?:es?|ed)|plummet(?:s|ed)?|tumbl(?:es?|ed)|sits?|sat|stands?|stood|land(?:s|ed)?|settl(?:es?|ed)|hover(?:s|ed)?|holds?|held|keeps?|kept|gets?|got|gotten|become(?:s)?|became|turn(?:s|ed)?|runs?|ran|averag(?:es?|ed)|peak(?:s|ed)?)';
+const boundMotionPart =
+  '(?:stayed|remained|gone|risen|climbed|dropped|fallen|dipped|drifted|crept|spiked|jumped|surged|slipped|sunk|grown|shrunk|moved|shifted|ticked|edged|inched|pushed|shot|soared|plunged|plummeted|tumbled|sat|stood|landed|settled|hovered|held|kept|gotten|got|become|turned|run|averaged|peaked)';
 const optNegAdv = '(?:(?:not(?:\\s+ever)?|never|ever)\\s+)?';
 const pureModalExpr =
   "(?:(?:must|should|shall|will|would|can|could|may|might)(?:\\s+(?:not(?:\\s+ever)?|never))?|cannot(?:\\s+ever)?|(?:mustn|shouldn|wouldn|couldn|won|can)['’]t(?:\\s+ever)?)";
@@ -241,14 +251,16 @@ const semiParticipleExpr =
   '(?:expected|required|supposed|meant|designed|configured|intended|scheduled|set|guaranteed|bound|going|projected|slated|likely|unlikely|able|unable|allowed|permitted|forced|obligated)';
 const semiBeLead = `(?:${beAuxLead}|${haveBeenExprBase})`;
 const semiModalExpr = `(?:${doAuxLead}(?:has|have|had|needs?|needed|ought|oughtn['’]t(?:\\s+ever)?|aims?|aimed|tends?|tended|continues?|continued)\\s+${optNegAdv}${optCopulaAdv}to|${semiBeLead}\\s+${optCopulaAdv}${semiParticipleExpr}\\s+${optNegAdv}${optCopulaAdv}to)`;
-const modalLeadExpr = `(?:${pureModalExpr}(?:\\s+${optCopulaAdv}(?:be\\s+${optCopulaAdv}${semiParticipleExpr}|have|need|continue)\\s+${optNegAdv}${optCopulaAdv}to)?|${semiModalExpr})`;
-const copulaStateExpr = `(?:be(?:\\s+${optCopulaAdv}(?:being\\s+${optCopulaAdv})?${passiveBoundExpr})?|stay|remain|go)`;
-const beFiniteExpr = `${beAuxLead}(?:\\s+${optCopulaAdv}(?:staying|remaining|going|(?:being\\s+${optCopulaAdv})?${passiveBoundExpr}))?`;
-const haveBeenExpr = `${haveBeenExprBase}(?:\\s+${optCopulaAdv}(?:staying|remaining|going|${passiveBoundExpr}))?`;
-const stateFiniteExpr = `(?:${doAuxLead}${optNegAdv}${optCopulaAdv}(?:stays?|stayed|remains?|remained|go(?:es)?|went))`;
+const modalLeadExpr = `(?:${pureModalExpr}(?:\\s+${optCopulaAdv}(?:(?:be|have\\s+${optCopulaAdv}been)\\s+${optCopulaAdv}${semiParticipleExpr}|(?:have\\s+${optCopulaAdv})?(?:had|needed|continued|aimed|tended)|have|need|continue)\\s+${optNegAdv}${optCopulaAdv}to)?|${semiModalExpr})`;
+const copulaStateExpr = `(?:be(?:\\s+${optCopulaAdv}(?:being\\s+${optCopulaAdv})?(?:${passiveBoundExpr}|${boundMotionProg}))?|have\\s+${optCopulaAdv}(?:been(?:\\s+${optCopulaAdv}(?:${boundMotionProg}|${passiveBoundExpr}))?|${boundMotionPart})|${boundMotionBase})`;
+const beFiniteExpr = `${beAuxLead}(?:\\s+${optCopulaAdv}(?:${boundMotionProg}|(?:being\\s+${optCopulaAdv})?${passiveBoundExpr}))?`;
+const haveBeenExpr = `${haveBeenExprBase}(?:\\s+${optCopulaAdv}(?:${boundMotionProg}|${passiveBoundExpr}))?`;
+const stateFiniteExpr = `(?:${doAuxLead}${optNegAdv}${optCopulaAdv}${boundMotionFinite})`;
 const bareInfStateExpr = `(?:(?:not(?:\\s+ever)?|never)\\s+)?to\\s+${optNegAdv}${optCopulaAdv}${copulaStateExpr}`;
 const labelCopulaExpr = `(?:${modalLeadExpr}(?:\\s+${optNegAdv}${optCopulaAdv}${copulaStateExpr})?|${bareInfStateExpr}|${copulaStateExpr}|${beFiniteExpr}|${haveBeenExpr}|${stateFiniteExpr})`;
 const labelCopulaStickyRe = new RegExp(String.raw`${labelCopulaExpr}\s+`, 'iyu');
+const labelCopulaGlobalRe = new RegExp(String.raw`(?:^|\s)${labelCopulaExpr}\s+`, 'giu');
+const negTokenRe = /\b(?:not|never|cannot)\b|['’]t\b/iu;
 const labelPrefixStickyRe = /\s*(?:(?:[:—–=([-]|->|=>)\s*){0,4}/uy;
 const inlineLeadRe = new RegExp(
   String.raw`(?:[:—–=([]|(?<=\s)-)\s*|(?<![<>+*/%^&|~!?@#\\=:-])(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓])\s*|(?:^|\s)${labelCopulaExpr}\s+`,
@@ -285,6 +297,19 @@ function isMetricLabelVal(val: string): boolean {
     pos = labelCopulaStickyRe.lastIndex;
   }
   return peelCmpToNum(val, pos).matched;
+}
+
+/** Returns character spans where a negated copula/motion bound governs a numeric comparison. */
+export function negatedCopulaBoundSpans(clause: string): ReadonlyArray<readonly [number, number]> {
+  const spans: Array<readonly [number, number]> = [];
+  for (const m of clause.matchAll(labelCopulaGlobalRe)) {
+    const start = m.index + m[0].length;
+    const res = peelCmpToNum(clause, start);
+    if (res.matched && negTokenRe.test(clause.slice(m.index, res.end))) {
+      spans.push([m.index, res.end]);
+    }
+  }
+  return spans;
 }
 
 /** Whether `clause` contains an inline metric-label assignment like `latency — has to stay below 28 ms`. */

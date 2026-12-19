@@ -226,3 +226,163 @@ export function candMatchInfoOf(
     exactKey: `${cand.digits}\0${acc.size}\0${acc.h1}\0${acc.h2}`,
   };
 }
+
+export type BucketIndex<T> = {
+  readonly emptyByDigits: Map<string, Array<T>>;
+  readonly byDigitOwnStem: Map<string, Array<T>>;
+  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
+  readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
+  readonly exactByDigitHash: Map<string, Array<T>>;
+  readonly countCache: Map<string, number>;
+};
+
+export type BucketCandOcc = {
+  readonly digits: string;
+  readonly subjectStems: ReadonlySet<string>;
+  readonly tailStems: ReadonlySet<string>;
+  readonly extraTail?: ReadonlySet<string>;
+};
+
+/** Counts unique source entries matching `(digits, stem)` across own and `extraTail` buckets with caching. */
+function countBucket<T>(index: BucketIndex<T>, digits: string, stem: string): number {
+  const key = `${digits}\0${stem}`;
+  const hit = index.countCache.get(key);
+  if (hit !== undefined) {
+    return hit;
+  }
+  let count = index.byDigitOwnStem.get(key)?.length ?? 0;
+  for (const set of index.extraSetsByStem.get(stem) ?? []) {
+    count += index.extraBySetAndDigit.get(set)?.get(digits)?.length ?? 0;
+  }
+  index.countCache.set(key, count);
+  return count;
+}
+
+/** Picks and caches per digit the rarest known stem in `extra` across own and `extraTail` buckets. */
+function getExtraRepForDigit<T>(
+  extra: ReadonlySet<string>,
+  digits: string,
+  knownStems: ReadonlySet<string>,
+  index: BucketIndex<T>,
+  repCacheByDigit: Map<string, Map<ReadonlySet<string>, string | undefined>>,
+): string | undefined {
+  let perDigit = repCacheByDigit.get(digits);
+  if (!perDigit) {
+    perDigit = new Map();
+    repCacheByDigit.set(digits, perDigit);
+  }
+  if (perDigit.has(extra)) {
+    return perDigit.get(extra);
+  }
+  let best: string | undefined;
+  let bestCount = Number.POSITIVE_INFINITY;
+  for (const s of extra) {
+    if (!knownStems.has(s)) {
+      continue;
+    }
+    const count = countBucket(index, digits, s);
+    if (count < bestCount) {
+      best = s;
+      bestCount = count;
+      if (count <= 1) {
+        break;
+      }
+    }
+  }
+  perDigit.set(extra, best);
+  return best;
+}
+
+function materializeBucket<T>(index: BucketIndex<T>, digits: string, stem: string): Array<T> {
+  const arrays: Array<Array<T>> = [];
+  const own = index.byDigitOwnStem.get(`${digits}\0${stem}`);
+  if (own && own.length > 0) {
+    arrays.push(own);
+  }
+  for (const set of index.extraSetsByStem.get(stem) ?? []) {
+    const arr = index.extraBySetAndDigit.get(set)?.get(digits);
+    if (arr && arr.length > 0) {
+      arrays.push(arr);
+    }
+  }
+  if (arrays.length <= 1) {
+    return arrays[0] ?? [];
+  }
+  const seen = new Set<T>();
+  for (const arr of arrays) {
+    for (const u of arr) {
+      seen.add(u);
+    }
+  }
+  return [...seen];
+}
+
+/** Returns the smallest candidate-matching source bucket using cached own and `extraTail` counts. */
+export function bucketForCandidate<T>(
+  cand: BucketCandOcc,
+  candInfo: CandMatchInfo,
+  knownStems: ReadonlySet<string>,
+  index: BucketIndex<T>,
+  repCacheByDigit: Map<string, Map<ReadonlySet<string>, string | undefined>>,
+): ReadonlyArray<T> {
+  if (candInfo.hasUnbacked) {
+    return candInfo.knownSize === 0
+      ? (index.emptyByDigits.get(cand.digits) ?? [])
+      : (index.exactByDigitHash.get(candInfo.exactKey) ?? []);
+  }
+  let bestStem: string | undefined;
+  let bestCount = Number.POSITIVE_INFINITY;
+  const check = (s: string): boolean => {
+    const count = countBucket(index, cand.digits, s);
+    if (count === 0) {
+      return false;
+    }
+    if (count < bestCount) {
+      bestStem = s;
+      bestCount = count;
+    }
+    return true;
+  };
+  for (const s of new Set([...cand.subjectStems, ...cand.tailStems])) {
+    if (knownStems.has(s) && !check(s)) {
+      return [];
+    }
+  }
+  if (cand.extraTail && cand.extraTail.size > 0) {
+    const rep = getExtraRepForDigit(
+      cand.extraTail,
+      cand.digits,
+      knownStems,
+      index,
+      repCacheByDigit,
+    );
+    if (rep !== undefined && !check(rep)) {
+      return [];
+    }
+  }
+  return bestStem === undefined
+    ? (index.emptyByDigits.get(cand.digits) ?? [])
+    : materializeBucket(index, cand.digits, bestStem);
+}
+
+/** Probes exact hash bucket first before falling back to rarest-stem bucket for singleton claims. */
+export function hasSingletonMatch<T>(
+  cand: BucketCandOcc,
+  info: CandMatchInfo,
+  knownStems: ReadonlySet<string>,
+  index: BucketIndex<T>,
+  repCacheByDigit: Map<string, Map<ReadonlySet<string>, string | undefined>>,
+  matchesEntry: (entry: T) => boolean,
+): boolean {
+  const exactBucket =
+    info.knownSize === 0
+      ? (index.emptyByDigits.get(cand.digits) ?? [])
+      : (index.exactByDigitHash.get(info.exactKey) ?? []);
+  if (exactBucket.some(matchesEntry)) {
+    return true;
+  }
+  return (
+    !info.hasUnbacked &&
+    bucketForCandidate(cand, info, knownStems, index, repCacheByDigit).some(matchesEntry)
+  );
+}

@@ -1,5 +1,5 @@
 import { subjectStemsOf } from '@repo/chat/service/studio-metric-lex';
-import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
+import { isAllGenericChatAgentStems } from '@repo/chat/service/studio-metric-rel';
 import {
   chatActionVerbRe,
   chatCoordScopeSepRe,
@@ -56,11 +56,8 @@ export const createChatScopeState = (): ChatScopeState => ({
  * so separate employer or period scopes cannot be stitched into one chat claim.
  */
 
-const chatNounTagsOf = (occ: ChatOccurrence): Array<string> =>
-  occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean);
-
 const chatContrastSepRe =
-  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
+  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than|[.!?]+)$/iu;
 
 const isChatInlineModifierPart = (part: ChatParsedPart): boolean =>
   (part.inParen && !part.parenHasMetric) ||
@@ -89,6 +86,9 @@ const isChatFrontedScopeClause = (
       state.scopePending,
       state.frontedSepSeen,
       nextSep,
+      part.inParen,
+      part.parenHasMetric,
+      isAllGenericChatAgentStems(part.stems),
     )) &&
   nextFronted;
 
@@ -132,34 +132,36 @@ const isPreservedChatParenAside = (state: ChatScopeState, part: ChatParsedPart, 
   part.inParen &&
   !part.parenHasMetric &&
   (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
-  (chatParenBreakSepRe.test(part.sep) || hasVerb || !chatFrontedPrepClauseRe.test(part.clause));
+  (chatParenBreakSepRe.test(part.sep) ||
+    hasVerb ||
+    !chatFrontedPrepClauseRe.test(part.clause) ||
+    (state.scopePending && isAllGenericChatAgentStems(part.stems)));
 
 const chatClauseBreakSepRe =
   /^(?:;|but|however|though|although|while|whilst|whereas|yet|and|or|nor|because|since|when|whenever|after|before|until|once|so|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|instead\s+of|rather\s+than)$/iu;
 const chatTrailingScopePrepRe = /\b(?:at|in|for|across|during|within|on|from)\s+([^()[\]]+)$/iu;
 
+const isChatPpLink = (sep: string, nf: boolean) =>
+  chatFrontedBridgeSepRe.test(sep) || (/^[([]+$/u.test(sep) && nf);
+
 const tryChatTrailingScopePp = (
   state: ChatScopeState,
   part: ChatParsedPart,
   hasVerb: boolean,
-  nextSep: string,
+  allowPp: boolean,
 ): boolean => {
-  if (state.carryHasVerb || hasVerb || part.inParen || part.stems.size === 0) {
+  if (!allowPp || state.carryHasVerb || hasVerb || part.inParen || part.stems.size === 0) {
     return false;
   }
-  const tail = chatFrontedBridgeSepRe.test(nextSep)
-    ? chatTrailingScopePrepRe.exec(part.clause)?.[1]
-    : undefined;
+  const tail = chatTrailingScopePrepRe.exec(part.clause)?.[1];
   const ppStems = tail ? subjectStemsOf(tail) : undefined;
   if (!ppStems || ppStems.size === 0) {
     return false;
   }
-  Object.assign(state, {
-    activeScope: new Set(ppStems),
-    scopePending: true,
-    scopeOnce: true,
-    frontedSepSeen: true,
-  });
+  state.activeScope = new Set(ppStems);
+  state.scopePending = true;
+  state.scopeOnce = true;
+  state.frontedSepSeen = true;
   return true;
 };
 
@@ -167,11 +169,11 @@ const applyChatEmptyCarry = (
   state: ChatScopeState,
   part: ChatParsedPart,
   isFronted: boolean,
-  chainedFronted: boolean,
-  keepFronted: boolean,
+  chained: boolean,
+  keep: boolean,
   hasVerb: boolean,
   idx: number,
-  nextSep: string,
+  allowPp: boolean,
 ): void => {
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
@@ -181,13 +183,13 @@ const applyChatEmptyCarry = (
   }
   state.carryIsPrep ||= chatFrontedPrepClauseRe.test(part.clause) && !hasVerb;
   if (isFronted) {
-    state.activeScope = chainedFronted ? state.activeScope : new Set();
+    state.activeScope = chained ? state.activeScope : new Set();
     addChatStems(state.activeScope, part.stems);
     state.scopePending = true;
-    state.scopeOnce = chainedFronted ? state.scopeOnce : idx > 0 && part.inParen;
+    state.scopeOnce = chained ? state.scopeOnce : idx > 0 && part.inParen;
   } else if (
-    !keepFronted &&
-    !tryChatTrailingScopePp(state, part, hasVerb, nextSep) &&
+    !keep &&
+    !tryChatTrailingScopePp(state, part, hasVerb, allowPp) &&
     part.stems.size > 0
   ) {
     Object.assign(state, { activeScope: new Set(), scopePending: false, scopeOnce: false });
@@ -235,11 +237,11 @@ export function applyChatEmptyScopePart(
   resetChatSpanCache(state.span);
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
-  state.frontedSepSeen = keepFronted
-    ? state.frontedSepSeen || chatFrontedOpenSepRe.test(part.sep)
-    : false;
+  state.frontedSepSeen =
+    keepFronted && (state.frontedSepSeen || chatFrontedOpenSepRe.test(part.sep));
   state.chainUntil = [-1, -1];
-  applyChatEmptyCarry(state, part, isFronted, chainedFronted, keepFronted, hasVerb, idx, nextSep);
+  const ppOk = isChatPpLink(nextSep, nextFronted);
+  applyChatEmptyCarry(state, part, isFronted, chainedFronted, keepFronted, hasVerb, idx, ppOk);
 }
 
 const advanceChatEmptyFollow = (
@@ -314,7 +316,10 @@ const isFrontedChatOccScope = (
 /** Extracts scope stems from a fronted chat metric clause without leaking its unit-noun stems. */
 function frontedChatOccScopeStems(part: ChatParsedPart, carry: ChatStemSet): Set<string> {
   const unitStems = new Set(
-    part.occs.flatMap((occ) => [...chatNounTagsOf(occ), ...chatUnitTagsOf(occ)]),
+    part.occs.flatMap((occ) => [
+      ...occ.nounPairs.map((p) => p.split('|')[1] ?? '').filter(Boolean),
+      ...chatUnitTagsOf(occ),
+    ]),
   );
   const out = new Set<string>(carry);
   for (const s of part.stems) {

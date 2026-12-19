@@ -1,11 +1,13 @@
 import {
+  bucketForCandidate,
   candMatchInfoOf,
   createCandMatchCache,
   createExactHashState,
+  hasSingletonMatch,
   occSigOf,
   srcExactKeyOf,
 } from '@repo/jobs/contract/prep-grounding-hash';
-import type { CandMatchInfo, ExactHashState } from '@repo/jobs/contract/prep-grounding-hash';
+import type { BucketIndex, ExactHashState } from '@repo/jobs/contract/prep-grounding-hash';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   hasMandatoryListConflict,
@@ -14,7 +16,7 @@ import {
   sharesAny,
 } from '@repo/jobs/contract/prep-grounding-reduce';
 import type { GidList, GroupSummary } from '@repo/jobs/contract/prep-grounding-reduce';
-import { getExtraRep, occHasAnyStem } from '@repo/jobs/contract/prep-grounding-rel';
+import { occHasAnyStem } from '@repo/jobs/contract/prep-grounding-rel';
 import { qualKindOf, unitTagsOf } from '@repo/jobs/contract/prep-grounding-tails';
 import type { GroupedOccurrence, StemSet } from '@repo/jobs/contract/prep-grounding-tails';
 
@@ -123,13 +125,7 @@ const canAssign = (
       canAssign(lists, idx + 1, [...chosen, gid], conflicts),
   );
 
-type SrcIndex = {
-  readonly emptyByDigits: Map<string, Array<UniqueSrc>>;
-  readonly byDigitOwnStem: Map<string, Array<UniqueSrc>>;
-  readonly extraBySetAndDigit: Map<StemSet, Map<string, Array<UniqueSrc>>>;
-  readonly extraSetsByStem: Map<string, Array<StemSet>>;
-  readonly exactByDigitHash: Map<string, Array<UniqueSrc>>;
-};
+type SrcIndex = BucketIndex<UniqueSrc>;
 
 function indexUniqueSources(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
@@ -186,83 +182,14 @@ function indexUniqueSources(
       }
     }
   }
-  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem, exactByDigitHash };
-}
-
-const countBucket = (index: SrcIndex, digits: string, stem: string): number => {
-  let count = index.byDigitOwnStem.get(`${digits}\0${stem}`)?.length ?? 0;
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    count += index.extraBySetAndDigit.get(set)?.get(digits)?.length ?? 0;
-  }
-  return count;
-};
-
-function materializeBucket(index: SrcIndex, digits: string, stem: string): Array<UniqueSrc> {
-  const arrays: Array<Array<UniqueSrc>> = [];
-  const own = index.byDigitOwnStem.get(`${digits}\0${stem}`);
-  if (own && own.length > 0) {
-    arrays.push(own);
-  }
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    const arr = index.extraBySetAndDigit.get(set)?.get(digits);
-    if (arr && arr.length > 0) {
-      arrays.push(arr);
-    }
-  }
-  if (arrays.length === 0) {
-    return [];
-  }
-  if (arrays.length === 1) {
-    return arrays[0] ?? [];
-  }
-  const seen = new Set<UniqueSrc>();
-  for (const arr of arrays) {
-    for (const u of arr) {
-      seen.add(u);
-    }
-  }
-  return [...seen];
-}
-
-function bucketForCandidate(
-  cand: GroupedOccurrence,
-  candInfo: CandMatchInfo,
-  knownStems: ReadonlySet<string>,
-  index: SrcIndex,
-  repCache: Map<StemSet, string | undefined>,
-): ReadonlyArray<UniqueSrc> {
-  if (candInfo.hasUnbacked) {
-    return candInfo.knownSize === 0
-      ? (index.emptyByDigits.get(cand.digits) ?? [])
-      : (index.exactByDigitHash.get(candInfo.exactKey) ?? []);
-  }
-  let bestStem: string | undefined;
-  let bestCount = Number.POSITIVE_INFINITY;
-  const check = (s: string): boolean => {
-    const count = countBucket(index, cand.digits, s);
-    if (count === 0) {
-      return false;
-    }
-    if (count < bestCount) {
-      bestStem = s;
-      bestCount = count;
-    }
-    return true;
+  return {
+    emptyByDigits,
+    byDigitOwnStem,
+    extraBySetAndDigit,
+    extraSetsByStem,
+    exactByDigitHash,
+    countCache: new Map(),
   };
-  for (const s of [...cand.subjectStems, ...cand.tailStems]) {
-    if (knownStems.has(s) && !check(s)) {
-      return [];
-    }
-  }
-  if (cand.extraTail && cand.extraTail.size > 0) {
-    const rep = getExtraRep(cand.extraTail, knownStems, index.extraSetsByStem, repCache);
-    if (rep !== undefined && !check(rep)) {
-      return [];
-    }
-  }
-  return bestStem === undefined
-    ? (index.emptyByDigits.get(cand.digits) ?? [])
-    : materializeBucket(index, cand.digits, bestStem);
 }
 
 function buildGidLists(entries: ReadonlyArray<ReadonlyArray<UniqueSrc>>): Array<GidList> {
@@ -315,6 +242,16 @@ export function nextIntraStems(
   return occs[cur.i]?.subjectStems;
 }
 
+const countByGroup = (candOccs: ReadonlyArray<GroupedOccurrence>): Map<number, number> => {
+  const counts = new Map<number, number>();
+  for (const cand of candOccs) {
+    if (cand.qualifier === undefined) {
+      counts.set(cand.groupId, (counts.get(cand.groupId) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
 /** Whether any candidate claim group mixes numbers from incompatible source groups. */
 export function hasIncompatibleClaimGroup(
   candOccs: ReadonlyArray<GroupedOccurrence>,
@@ -330,24 +267,37 @@ export function hasIncompatibleClaimGroup(
     new Set(candOccs.map((c) => c.digits)),
     hashState,
   );
-  const repCache = new Map<StemSet, string | undefined>();
+  const repCacheByDigit = new Map<string, Map<ReadonlySet<string>, string | undefined>>();
   const matchCache = new Map<string, ReadonlyArray<UniqueSrc>>();
+  const singletonOk = new Map<string, boolean>();
+  const groupCounts = countByGroup(candOccs);
   const byClaim = new Map<number, Array<ReadonlyArray<UniqueSrc>>>();
   const seenByClaim = new Map<number, Set<string>>();
   for (const cand of candOccs) {
     const info = candMatchInfoOf(cand, knownStems, hashState, candCache);
+    if (cand.qualifier !== undefined || (groupCounts.get(cand.groupId) ?? 0) <= 1) {
+      const cachedList = matchCache.get(info.sig);
+      let ok = cachedList ? cachedList.length > 0 : singletonOk.get(info.sig);
+      if (ok === undefined) {
+        ok = hasSingletonMatch(cand, info, knownStems, index, repCacheByDigit, (u) =>
+          matches(cand, u.sample),
+        );
+        singletonOk.set(info.sig, ok);
+      }
+      if (!ok) {
+        return true;
+      }
+      continue;
+    }
     let matched = matchCache.get(info.sig);
     if (!matched) {
-      matched = bucketForCandidate(cand, info, knownStems, index, repCache).filter((u) =>
+      matched = bucketForCandidate(cand, info, knownStems, index, repCacheByDigit).filter((u) =>
         matches(cand, u.sample),
       );
       matchCache.set(info.sig, matched);
     }
     if (matched.length === 0) {
       return true;
-    }
-    if (cand.qualifier !== undefined) {
-      continue;
     }
     let seen = seenByClaim.get(cand.groupId);
     if (!seen) {

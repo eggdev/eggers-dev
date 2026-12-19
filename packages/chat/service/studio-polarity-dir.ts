@@ -2,6 +2,7 @@ import { stripListBullets } from '@repo/chat/service/studio-metric-rel';
 import {
   addClauseToIndex,
   bestOverlapOf,
+  chatNegatedCopulaBoundSpans,
   computeChatMetricLabelTails,
   hasChatInlineMetricLabel,
   isSmuggledFrom,
@@ -169,7 +170,13 @@ function dirClausesOf(
         lastDir = undefined;
         inNeutral = false;
       }
-      const cues = cuesInSegment(seg);
+      const rawCues = cuesInSegment(seg);
+      const negSpans =
+        rawCues.length > 0 && /\d/u.test(seg) ? chatNegatedCopulaBoundSpans(seg) : [];
+      const cues =
+        negSpans.length === 0
+          ? rawCues
+          : rawCues.filter((c) => !negSpans.some(([s, e]) => c.start >= s && c.start < e));
       if (cues.length === 0) {
         const isMetricLabel = hasChatInlineMetricLabel(seg) || labelTails[p] === 1;
         ({ lastDir, inNeutral } = recordNoCueSeg(

@@ -1,10 +1,12 @@
 import {
+  bucketForChatCandidate,
   chatCandMatchInfoOf,
   chatSrcExactKeyOf,
   createChatCandMatchCache,
   createChatExactHashState,
+  hasChatSingletonMatch,
 } from '@repo/chat/service/studio-metric-hash';
-import type { ChatCandMatchInfo, ChatExactHashState } from '@repo/chat/service/studio-metric-hash';
+import type { ChatBucketIndex, ChatExactHashState } from '@repo/chat/service/studio-metric-hash';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   chatSharesAny,
@@ -14,7 +16,7 @@ import {
   sortedUnique,
 } from '@repo/chat/service/studio-metric-reduce';
 import type { ChatGidList, ChatGroupSummary } from '@repo/chat/service/studio-metric-reduce';
-import { chatOccHasAnyStem, getChatExtraRep } from '@repo/chat/service/studio-metric-rel';
+import { chatOccHasAnyStem } from '@repo/chat/service/studio-metric-rel';
 import { chatQualKindOf, chatUnitTagsOf } from '@repo/chat/service/studio-metric-tails';
 import type { GroupedChatOccurrence } from '@repo/chat/service/studio-metric-tails';
 
@@ -139,13 +141,7 @@ const canAssignChat = (
       canAssignChat(lists, idx + 1, [...chosen, gid], conflicts),
   );
 
-type ChatSrcIndex = {
-  readonly emptyByDigits: Map<string, Array<UniqueChatSrc>>;
-  readonly byDigitOwnStem: Map<string, Array<UniqueChatSrc>>;
-  readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>;
-  readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
-  readonly exactByDigitHash: Map<string, Array<UniqueChatSrc>>;
-};
+type ChatSrcIndex = ChatBucketIndex<UniqueChatSrc>;
 
 function indexUniqueChatSources(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
@@ -202,87 +198,14 @@ function indexUniqueChatSources(
       }
     }
   }
-  return { emptyByDigits, byDigitOwnStem, extraBySetAndDigit, extraSetsByStem, exactByDigitHash };
-}
-
-const countChatBucket = (index: ChatSrcIndex, digits: string, stem: string): number => {
-  let count = index.byDigitOwnStem.get(`${digits}\0${stem}`)?.length ?? 0;
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    count += index.extraBySetAndDigit.get(set)?.get(digits)?.length ?? 0;
-  }
-  return count;
-};
-
-function materializeChatBucket(
-  index: ChatSrcIndex,
-  digits: string,
-  stem: string,
-): Array<UniqueChatSrc> {
-  const arrays: Array<Array<UniqueChatSrc>> = [];
-  const own = index.byDigitOwnStem.get(`${digits}\0${stem}`);
-  if (own && own.length > 0) {
-    arrays.push(own);
-  }
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    const arr = index.extraBySetAndDigit.get(set)?.get(digits);
-    if (arr && arr.length > 0) {
-      arrays.push(arr);
-    }
-  }
-  if (arrays.length === 0) {
-    return [];
-  }
-  if (arrays.length === 1) {
-    return arrays[0] ?? [];
-  }
-  const seen = new Set<UniqueChatSrc>();
-  for (const arr of arrays) {
-    for (const u of arr) {
-      seen.add(u);
-    }
-  }
-  return [...seen];
-}
-
-function bucketForChatCandidate(
-  cand: GroupedChatOccurrence,
-  candInfo: ChatCandMatchInfo,
-  knownStems: ReadonlySet<string>,
-  index: ChatSrcIndex,
-  repCache: Map<ReadonlySet<string>, string | undefined>,
-): ReadonlyArray<UniqueChatSrc> {
-  if (candInfo.hasUnbacked) {
-    return candInfo.knownSize === 0
-      ? (index.emptyByDigits.get(cand.digits) ?? [])
-      : (index.exactByDigitHash.get(candInfo.exactKey) ?? []);
-  }
-  let bestStem: string | undefined;
-  let bestCount = Number.POSITIVE_INFINITY;
-  const check = (s: string): boolean => {
-    const count = countChatBucket(index, cand.digits, s);
-    if (count === 0) {
-      return false;
-    }
-    if (count < bestCount) {
-      bestStem = s;
-      bestCount = count;
-    }
-    return true;
+  return {
+    emptyByDigits,
+    byDigitOwnStem,
+    extraBySetAndDigit,
+    extraSetsByStem,
+    exactByDigitHash,
+    countCache: new Map(),
   };
-  for (const s of [...cand.subjectStems, ...cand.tailStems]) {
-    if (knownStems.has(s) && !check(s)) {
-      return [];
-    }
-  }
-  if (cand.extraTail && cand.extraTail.size > 0) {
-    const rep = getChatExtraRep(cand.extraTail, knownStems, index.extraSetsByStem, repCache);
-    if (rep !== undefined && !check(rep)) {
-      return [];
-    }
-  }
-  return bestStem === undefined
-    ? (index.emptyByDigits.get(cand.digits) ?? [])
-    : materializeChatBucket(index, cand.digits, bestStem);
 }
 
 function buildChatGidLists(
@@ -311,6 +234,16 @@ function hasCommonChatGid(lists: ReadonlyArray<ChatGidList>): boolean {
   return minList ? minList.ids.some((gid) => lists.every((l) => l.set.has(gid))) : false;
 }
 
+const countChatByGroup = (candOccs: ReadonlyArray<GroupedChatOccurrence>): Map<number, number> => {
+  const counts = new Map<number, number>();
+  for (const cand of candOccs) {
+    if (cand.qualifier === undefined) {
+      counts.set(cand.groupId, (counts.get(cand.groupId) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
 /** Whether any candidate chat claim group mixes numbers from incompatible source groups. */
 export function hasIncompatibleChatClaimGroup(
   candOccs: ReadonlyArray<GroupedChatOccurrence>,
@@ -326,24 +259,37 @@ export function hasIncompatibleChatClaimGroup(
     new Set(candOccs.map((c) => c.digits)),
     hashState,
   );
-  const repCache = new Map<ReadonlySet<string>, string | undefined>();
+  const repCacheByDigit = new Map<string, Map<ReadonlySet<string>, string | undefined>>();
   const matchCache = new Map<string, ReadonlyArray<UniqueChatSrc>>();
+  const singletonOk = new Map<string, boolean>();
+  const groupCounts = countChatByGroup(candOccs);
   const byClaim = new Map<number, Array<ReadonlyArray<UniqueChatSrc>>>();
   const seenByClaim = new Map<number, Set<string>>();
   for (const cand of candOccs) {
     const info = chatCandMatchInfoOf(cand, knownStems, hashState, candCache);
+    if (cand.qualifier !== undefined || (groupCounts.get(cand.groupId) ?? 0) <= 1) {
+      const cachedList = matchCache.get(info.sig);
+      let ok = cachedList ? cachedList.length > 0 : singletonOk.get(info.sig);
+      if (ok === undefined) {
+        ok = hasChatSingletonMatch(cand, info, knownStems, index, repCacheByDigit, (u) =>
+          matches(cand, u.sample),
+        );
+        singletonOk.set(info.sig, ok);
+      }
+      if (!ok) {
+        return true;
+      }
+      continue;
+    }
     let matched = matchCache.get(info.sig);
     if (!matched) {
-      matched = bucketForChatCandidate(cand, info, knownStems, index, repCache).filter((u) =>
+      matched = bucketForChatCandidate(cand, info, knownStems, index, repCacheByDigit).filter((u) =>
         matches(cand, u.sample),
       );
       matchCache.set(info.sig, matched);
     }
     if (matched.length === 0) {
       return true;
-    }
-    if (cand.qualifier !== undefined) {
-      continue;
     }
     let seen = seenByClaim.get(cand.groupId);
     if (!seen) {
