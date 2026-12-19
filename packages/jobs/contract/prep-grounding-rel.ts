@@ -7,8 +7,8 @@ const approxWordExpr =
   '(?:approx(?:imately)?|about|around|roughly|nearly|almost|circa|(?:an\\s+)?estimated(?:\\s+(?:at|to\\s+be))?)';
 const numHeadExpr =
   '(?:(?:negative|minus)\\s+(?:[$€£¥]\\s*)?|[-+−~≈$€£¥]\\s*(?:[$€£¥+−-]\\s*)?)?\\d';
-const isBoundNum = String.raw`(?=\s*(?::\s*|\(\s*)?(?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,3})${numHeadExpr})`;
-const approxOptExpr = String.raw`(?:\s*(?:[~≈∼≃≅]|\b${approxWordExpr}\b)){0,3}`;
+const isBoundNum = String.raw`(?=\s*(?::\s*|\(\s*)?(?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,6})${numHeadExpr})`;
+const approxOptExpr = String.raw`(?:\s*(?:[~≈∼≃≅]|\b${approxWordExpr}\b)){0,6}`;
 const negExceedExpr =
   "(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might)\\s+)?(?:not(?:\\s+ever)?(?:\\s+to)?|never(?:\\s+to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?:\\s+ever)?)\\s+exceed(?:s|ed|ing)?";
 const cmpLeadExpr = String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢~≈∼≃≅≡≲≳±∓]|\b(?:(?:more|less|fewer|greater|higher|lower)\s+than|at\s+(?:least|most)|(?:up|down)\s+to|${negExceedExpr}|exceed(?:s|ed|ing)?|beyond|short\s+of|${approxWordExpr}(?:\s+equal\s+to)?|within|under|below|over|above))`;
@@ -32,7 +32,7 @@ const cmpOrEqRe = new RegExp(
 );
 const cmpColonRe = new RegExp(String.raw`(${cmpLeadExpr})\s*:\s*${isBoundNum}`, 'giu');
 const cmpParenRe = new RegExp(
-  String.raw`(${cmpLeadExpr})\s*\(\s*((?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,3}${numHeadExpr})[^()]{0,30})\s*\)`,
+  String.raw`(${cmpLeadExpr})\s*\(\s*((?:(?:${approxWordExpr}\s+|[~≈∼≃≅]\s*){0,6}${numHeadExpr})[^()]{0,30})\s*\)`,
   'giu',
 );
 

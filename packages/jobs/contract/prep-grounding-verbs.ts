@@ -28,8 +28,11 @@ const sepOpNonQmEx = '<>+*/%^&|~@#\\\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳�
 const sepOpRun = String.raw`[${sepOpNonQmEx}][${sepOpAll}]+|[?!]+[${sepOpNonQmEx}][${sepOpAll}]*|[=#@^\\_>≪≫<~*+≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+|[${sepAtomClass}]+`;
 const sepRun = String.raw`(?:${sepOpRun}|(?:${sepAtomOf()})+)`;
 export const npLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-export const frontedSepRe = new RegExp(String.raw`^[)\]]*${sepRun}[([]*$`, 'u');
-export const frontedOpenSepRe = new RegExp(String.raw`^[)\]]*${sepRun}[([]*$|^[)\]]+[([]*$`, 'u');
+export const frontedSepRe = new RegExp(String.raw`^[)\]]*${sepRun}[([]*$|^[([]+[)\]]+[([]*$`, 'u');
+export const frontedOpenSepRe = new RegExp(
+  String.raw`^[)\]]*${sepRun}[([]*$|^[)\]]+[([]*$|^[([]+[)\]]+[([]*$`,
+  'u',
+);
 export const trailSepRe = new RegExp(String.raw`^[)\]]*${sepRun}$|^[)\]]+$`, 'u');
 export const emptyDelimSepRe = new RegExp(String.raw`^[([)\]]*${sepRun}[([]*$|^[([)\]]+$`, 'u');
 export const contDelimSepRe = new RegExp(

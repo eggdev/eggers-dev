@@ -63,12 +63,19 @@ const addChatStems = (target: Set<string>, src: ChatStemSet): void => {
   }
 };
 
-const isSkippedEmptyChatDelim = (state: ChatScopeState, part: ChatParsedPart, absorbed: boolean) =>
+const isSkippedEmptyChatDelim = (
+  state: ChatScopeState,
+  part: ChatParsedPart,
+  absorbed: boolean,
+  nextSep: string,
+) =>
   !absorbed &&
   state.prevHadOccs &&
   part.stems.size === 0 &&
   part.clause.trim() === '' &&
-  (chatEmptyDelimSepRe.test(part.sep) || chatCoordScopeSepRe.test(part.sep));
+  (chatEmptyDelimSepRe.test(part.sep) ||
+    chatCoordScopeSepRe.test(part.sep) ||
+    (/^[;.]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
 
 const canKeepChatFrontedGroup = (
   state: ChatScopeState,
@@ -94,7 +101,7 @@ export function applyChatEmptyScopePart(
   absorbed: boolean,
   nextSep = '',
 ): void {
-  if (isSkippedEmptyChatDelim(state, part, absorbed)) {
+  if (isSkippedEmptyChatDelim(state, part, absorbed, nextSep)) {
     if (state.frontedGroupId >= 0 && chatFrontedSepRe.test(part.sep)) {
       state.frontedSepSeen = true;
     }
@@ -146,6 +153,7 @@ export function computeChatFrontedFollow(
   let nextNonEmpty: ChatParsedPart | undefined;
   let nextIdx = -1;
   let sawDelimToNext = false;
+  let closedParenBeforeNext = false;
   for (let i = parsed.length - 1; i >= 0; i -= 1) {
     const part = parsed[i];
     if (nextNonEmpty !== undefined) {
@@ -156,10 +164,20 @@ export function computeChatFrontedFollow(
       nextNonEmpty = part;
       nextIdx = i;
       sawDelimToNext = false;
+      closedParenBeforeNext = /^[)\]]+$/u.test(part.sep);
     } else if (part && chatFrontedSepRe.test(part.sep)) {
       sawDelimToNext = true;
-    } else if (part && chatContrastSepRe.test(part.sep)) {
-      sawDelimToNext = false;
+      closedParenBeforeNext = false;
+    } else if (part && closedParenBeforeNext && /^[([]+$/u.test(part.sep)) {
+      sawDelimToNext = true;
+      closedParenBeforeNext = false;
+    } else if (part && /^[)\]]+$/u.test(part.sep)) {
+      closedParenBeforeNext = true;
+    } else if (part && (chatContrastSepRe.test(part.sep) || !/^[;.\s]+$/u.test(part.sep))) {
+      if (chatContrastSepRe.test(part.sep)) {
+        sawDelimToNext = false;
+      }
+      closedParenBeforeNext = false;
     }
   }
   return out;

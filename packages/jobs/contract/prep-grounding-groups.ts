@@ -65,12 +65,19 @@ const addStems = (target: Set<string>, src: StemSet): void => {
   }
 };
 
-const isSkippedEmptyDelim = (state: SentenceScopeState, part: ParsedClause, absorbed: boolean) =>
+const isSkippedEmptyDelim = (
+  state: SentenceScopeState,
+  part: ParsedClause,
+  absorbed: boolean,
+  nextSep: string,
+) =>
   !absorbed &&
   state.prevHadOccs &&
   part.stems.size === 0 &&
   part.clause.trim() === '' &&
-  (emptyDelimSepRe.test(part.sep) || coordScopeSepRe.test(part.sep));
+  (emptyDelimSepRe.test(part.sep) ||
+    coordScopeSepRe.test(part.sep) ||
+    (/^[;.]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
 
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
@@ -98,7 +105,7 @@ export function applyEmptyScopePart(
   absorbed: boolean,
   nextSep = '',
 ): void {
-  if (isSkippedEmptyDelim(state, part, absorbed)) {
+  if (isSkippedEmptyDelim(state, part, absorbed, nextSep)) {
     if (state.frontedGroupId >= 0 && frontedSepRe.test(part.sep)) {
       state.frontedSepSeen = true;
     }
@@ -142,33 +149,52 @@ export function applyEmptyScopePart(
   }
 }
 
+const closeParenSepRe = /^[)\]]+$/u;
+const openParenSepRe = /^[([]+$/u;
+const emptyPunctSepRe = /^[;.\s]+$/u;
+
+const advanceEmptyFollowState = (
+  sep: string,
+  state: { sawDelim: boolean; closedParen: boolean },
+): void => {
+  if (frontedSepRe.test(sep) || (state.closedParen && openParenSepRe.test(sep))) {
+    state.sawDelim = true;
+    state.closedParen = false;
+  } else if (closeParenSepRe.test(sep)) {
+    state.closedParen = true;
+  } else if (contrastSepRe.test(sep)) {
+    state.sawDelim = false;
+    state.closedParen = false;
+  } else if (!emptyPunctSepRe.test(sep)) {
+    state.closedParen = false;
+  }
+};
+
 /** Precomputes whether a clause is followed by a fronted-scope delimiter in `O(N)`. */
 export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): ReadonlyArray<boolean> {
   const out = Array.from<boolean>({ length: parsed.length }).fill(false);
   let nextNonEmpty: ParsedClause | undefined;
   let nextIdx = -1;
-  let sawDelimToNext = false;
+  const follow = { sawDelim: false, closedParen: false };
   for (let i = parsed.length - 1; i >= 0; i -= 1) {
+    const part = parsed[i];
     if (nextNonEmpty !== undefined) {
       out[i] =
-        sawDelimToNext ||
+        follow.sawDelim ||
         frontedSepRe.test(nextNonEmpty.sep) ||
-        isEnclosedFrontedClose(
-          parsed[i]?.sep ?? '',
-          (parsed[i]?.occs.length ?? 0) > 0,
-          nextNonEmpty.sep,
-        ) ||
+        isEnclosedFrontedClose(part?.sep ?? '', (part?.occs.length ?? 0) > 0, nextNonEmpty.sep) ||
         (isInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
     }
-    const part = parsed[i];
-    if (part && (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '')) {
+    if (!part) {
+      continue;
+    }
+    if (part.occs.length > 0 || part.stems.size > 0 || part.clause.trim() !== '') {
       nextNonEmpty = part;
       nextIdx = i;
-      sawDelimToNext = false;
-    } else if (part && frontedSepRe.test(part.sep)) {
-      sawDelimToNext = true;
-    } else if (part && contrastSepRe.test(part.sep)) {
-      sawDelimToNext = false;
+      follow.sawDelim = false;
+      follow.closedParen = closeParenSepRe.test(part.sep);
+    } else {
+      advanceEmptyFollowState(part.sep, follow);
     }
   }
   return out;

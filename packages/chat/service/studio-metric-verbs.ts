@@ -28,9 +28,12 @@ const chatSepOpNonQmEx = '<>+*/%^&|~@#\\\\=:≤≥≠≢≦≧≈∼≃≅≡≲
 const chatSepOpRun = String.raw`[${chatSepOpNonQmEx}][${chatSepOpAll}]+|[?!]+[${chatSepOpNonQmEx}][${chatSepOpAll}]*|[=#@^\\_>≪≫<~*+≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬]+|[${chatSepAtomClass}]+`;
 const chatSepRun = String.raw`(?:${chatSepOpRun}|(?:${chatSepAtomOf()})+)`;
 const chatNpLeadDetRe = /^(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
-export const chatFrontedSepRe = new RegExp(String.raw`^[)\]]*${chatSepRun}[([]*$`, 'u');
+export const chatFrontedSepRe = new RegExp(
+  String.raw`^[)\]]*${chatSepRun}[([]*$|^[([]+[)\]]+[([]*$`,
+  'u',
+);
 export const chatFrontedOpenSepRe = new RegExp(
-  String.raw`^[)\]]*${chatSepRun}[([]*$|^[)\]]+[([]*$`,
+  String.raw`^[)\]]*${chatSepRun}[([]*$|^[)\]]+[([]*$|^[([]+[)\]]+[([]*$`,
   'u',
 );
 export const chatTrailSepRe = new RegExp(String.raw`^[)\]]*${chatSepRun}$|^[)\]]+$`, 'u');
