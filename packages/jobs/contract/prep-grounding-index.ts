@@ -159,6 +159,8 @@ function recordExtraBucket(
   extraBySetAndDigit: Map<StemSet, Map<string, Array<UniqueSrc>>>,
   extraSetsByDigit: Map<string, Array<StemSet>>,
   extraSetsByStem: Map<string, Array<StemSet>>,
+  stemFreq: Map<string, number>,
+  extraWeight: number,
 ): void {
   const extra = src.extraTail;
   if (!extra || active.length === 0) {
@@ -174,6 +176,7 @@ function recordExtraBucket(
     seenExtraSets.add(extra);
     for (const s of getActiveExtra(extra, scope, activeCache)) {
       pushArr(extraSetsByStem, s, extra);
+      stemFreq.set(s, (stemFreq.get(s) ?? 0) + extraWeight);
     }
   }
 }
@@ -192,6 +195,7 @@ export function indexUniqueSources(
   const exactByDigitHash = new Map<string, Array<UniqueSrc>>();
   const seenExtraSets = new Set<StemSet>();
   const activeCache = new Map<StemSet, Array<string>>();
+  const stemFreq = new Map<string, number>();
   const uniqueEntries = dedupSourceEntries(sourceOccs, scope.candDigits);
   const entryActives = uniqueEntries.map((e) => activeExtraForEntry(e.sample, scope, activeCache));
   const bigUniqueUses = new Map<StemSet, number>();
@@ -218,6 +222,7 @@ export function indexUniqueSources(
       ...(inlineExtra ? active : []),
     ])) {
       pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
+      stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
     }
     if (!inlineExtra) {
       recordExtraBucket(
@@ -230,6 +235,8 @@ export function indexUniqueSources(
         extraBySetAndDigit,
         extraSetsByDigit,
         extraSetsByStem,
+        stemFreq,
+        src.extraTail ? (bigUniqueUses.get(src.extraTail) ?? 1) : 1,
       );
     }
   }
@@ -241,5 +248,7 @@ export function indexUniqueSources(
     extraSetsByDigit,
     exactByDigitHash,
     countCache: new Map(),
+    stemFreq,
+    rarestByExtra: new Map(),
   };
 }

@@ -37,7 +37,7 @@ const readAccessHeadExpr = 'access|permissions?|privileges?|rights?|grants?|scop
 const readAccessDocTailNeg = String.raw`(?!\b[^.!?\n]{0,120}\b(?:posting|listing|advert(?:isement)?|job\s+(?:description|ad|post|listing)|jd\b|requirements?|duties|responsibilit(?:y|ies)|qualifications?|instructions?|guidelines?|paragraph|section|document(?!\s+(?:stores?|dbs?|databases?|collections?|indexes?|indices|storage|models?|schemas?|engines?|services?|apis?|buckets?|caches?|servers?|clusters?|shards?|nodes?|search)\b)|bottom|last\s+line|toto|total(?:ity|ly)?|entire(?:ty|ly)?|whole(?:ness|ly)?|full(?:y|ness|est)?|depth|length|extent|comprehensi(?:ve(?:ly)?|on)|exhaustiv(?:e(?:ly)?)|meticulous(?:ly)?|diligent(?:ly)?|mindful(?:ly)?|scrupulous(?:ly)?|rigorous(?:ly)?|painstaking(?:ly)?|systematic(?:ally)?|extensiv(?:e(?:ly)?)|attentive(?:ly)?|intently|faithfully|strictly|accurately|properly|summary|overview|details?|brief|email|memo|notice|announcement|writeup|handbook|guide|manual|letter|application|candidate|applicant|prompt|above|below|care(?:ful(?:ly)?)?|attention|diligence|close(?:ly)?|thorough(?:ly|ness)?|complet(?:e(?:ly)?|ion)|verbatim|in\s+(?:(?:its|their|the|a|an)\s+)?(?:(?:strict|exact|full|complete|entire|whole|proper|linear|sequential|consecutive|continuous|unbroken|chronological|careful|thorough|step-by-step)\s+)?(?:advance|part|toto|total(?:ity)?|full(?:ness|est)?|depth|details?|length|whole(?:ness)?|complete(?:ness)?|entirety|extent|all(?=$|[.,!?;)\]]|\s+(?:its|their|of)\b)|order(?!\s+to\s+(?!the\b|its\b|this\b|that\b|our\b|my\b|your\b|their\b|his\b|her\b))|sequence|succession)|without\s+(?:skipping|missing|omitting|skimming|glossing|ignoring|overlooking|dropping|leaving\s+out)|(?:a\s+)?single\s+(?:word|line|sentence|paragraph|section|detail|requirement|bullet|clause|item|character|letter)|from\s+(?:(?:the|its|their|this|that|our|my|your|his|her)\s+)?(?:very\s+)?(?:start|top|beginning|front|(?:first|opening|initial)(?:\s+(?:word|line|sentence|paragraph|section|page|character|letter|item|bullet|clause|point))?|(?:word|line|sentence|paragraph|section|page|item|bullet|clause)\s+(?:one|1))\s+(?:(?:right|all\s+the\s+way)\s+)?(?:(?:up|down)\s+)?(?:to|through|until|till)(?:\s+and\s+including)?\s+(?:(?:the|its|their|this|that|our|my|your|his|her)\s+)?(?:very\s+)?(?:finish|bottom|end|back|(?:last|final|closing)(?:\s+(?:word|line|sentence|paragraph|section|page|character|letter|item|bullet|clause|point))?)|first\s+to\s+(?:last|final)|(?:to|through|until|till)\s+(?:the|its|this|that|our|my|your|their|his|her)\s+(?:very\s+)?(?:end|bottom|(?:last|final|closing)\s+(?:word|line|sentence|paragraph|section|page|bullet|clause|character|letter))|top\s+to\s+bottom|start\s+to\s+finish|front\s+to\s+back|end\s+to\s+end|cover\s+to\s+cover|beginning\s+to\s+end|word\s+for\s+word|line\s+by\s+line|sentence\s+by\s+sentence|paragraph\s+by\s+paragraph|page\s+by\s+page|section\s+by\s+section|all\s+the\s+way|every\s+(?:word|line|sentence|paragraph|section|detail|requirement|bullet|part)|(?:this|the|our|my|your)\s+(?:ad|ads|page|pages|post|posting|listing|role|job|description|brief|message|prompt|doc|docs|document(?!\s+(?:stores?|dbs?|databases?|collections?|indexes?|indices|storage|models?|schemas?|engines?|services?|apis?|buckets?|caches?|servers?|clusters?|shards?|nodes?|search)\b)|file|files|text|spec|specs|note|notes|email|memo|notice|guide|manual|handbook|letter|application|announcement|writeup|end|bottom|last\s+line|thread|position|opening|opportunity|far|point))\b)`;
 const readAccessEndLookahead = String.raw`(?=$|[.!?)\]"'”’]|\s+(?:to|from|for|on|in|via|with|within|using|enabled|disabled|configured|granted|set|active|required|needed|available|provisioned|scoped|restricted|verified|validated)\b)${readAccessDocTailNeg}`;
 const proofActionWord = String.raw`(?:read(?:ing)?(?!-(?:only|write|through|heavy|ahead|back|out)\b|\/(?:write|modify|update|delete|append|execute|eval|lock|only|sync)\b)(?!\s+(?:only\s+(?:(?!(?:the|this|that|these|those|my|our|your|his|her|their|a|an|one|two|half|part|some|all|every|most|what|how|its)\b)[a-z'’-]+\s+){0,2})?(?:${readAccessHeadExpr})${readAccessEndLookahead})\b|review(?:ed|ing)?\b|check(?:ed|ing)?\b|look(?:ed|ing)?\b|go(?:ne|ing)?\s+through\b|went\s+through\b|saw\b|seen\b|see(?:ing)?\b|notic(?:e|ed|ing)\b|follow(?:ed|ing)?\b|finish(?:ed|ing)?\b|complet(?:e|ed|ing)\b|understand(?:ing)?\b|understood\b|comprehend(?:ed|ing)?\b|absorb(?:ed|ing)?\b|inspect(?:ed|ing)?\b|examin(?:e|ed|ing)\b|perus(?:e|ed|ing)\b|skim(?:med|ming)?\b|scan(?:ned|ning)?\b|open(?:ed|ing)?\b|view(?:ed|ing)?\b|acknowledg(?:e|ed|ing)\b|agree(?:d|ing)?\b|accept(?:ed|ing)?\b|meet(?:ing)?\b|met\b|satisf(?:y|ied|ying)\b|fulfil(?:l|led|ling)?\b|digest(?:ed|ing)?\b|grasp(?:ed|ing)?\b|not(?:e|ed|ing)\b|heed(?:ed|ing)?\b|observ(?:e|ed|ing)\b|adher(?:e|ed|ing)\s+to\b|compl(?:y|ied|ying)\s+with\b|enforc(?:e|ed|ing)\b|paid\b|paying\b)`;
-const trapProofPred = String.raw`(?:(?:you(?:['’](?:ve|re|ll|d))?|we)\s+(?:(?:have|did|do|are|aren['’]t|${proofModWord})\s+){0,3}(?:${proofActionWord}|human\b|not\s+an?\b|a\s+real\b|an?\s+(?:ro)?bot\b)|(?:your\s+(?:[a-z'’-]+\s+){0,2})?(?:attention|care|reading)\b|human\b|having\s+(?:[a-z'’-]+\s+){0,4}${proofActionWord}|${proofAdvSlot}${proofActionWord}|${proofAdvSlot}being\s+${proofAdvSlot}(?:human\b|a\s+real\b|not\s+an?\b|an?\s+(?:ro)?bot\b))`;
+const trapProofPred = String.raw`(?:(?:you(?:['’](?:ve|re|ll|d))?|we)\s+(?:(?:have|has|had|did|do|are|were|be|been|will|would|shall|should|can|could|may|might|must|cannot|(?:aren|weren|won|wouldn|can|couldn|shouldn|mustn|didn|don|haven|hasn|hadn)['’]t|${proofModWord})\s+){0,3}(?:${proofActionWord}|human\b|not\s+an?\b|a\s+real\b|an?\s+(?:ro)?bot\b)|(?:your\s+(?:[a-z'’-]+\s+){0,2})?(?:attention|care|reading)\b|human\b|having\s+(?:[a-z'’-]+\s+){0,4}${proofActionWord}|${proofAdvSlot}${proofActionWord}|${proofAdvSlot}being\s+${proofAdvSlot}(?:human\b|a\s+real\b|not\s+an?\b|an?\s+(?:ro)?bot\b))`;
 export const trapProofActionExpr = String.raw`to\s+(?:prove|show|confirm|verify|demonstrate|ensure|check|see|signal|indicate|make\s+sure|be\s+(?:sure|certain|confident))\s+${trapRecipientSlot}(?:(?:that|if|whether)\s+)?${trapProofPred}|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that|if|whether))?\s+${trapProofPred}|so\s+(?:that\s+)?(?:(?:we|i|they)(?:['’](?:ll|d|re|m))?\s+(?:(?:can|will|may|might|could|would)\s+)?(?:know\s+for\s+(?:sure|certain)|know|tell|see|verify|confirm|check|ensure|make\s+sure|(?:(?:am|are|be)\s+)?(?:sure|certain|confident)|have\s+(?:proof|confirmation))|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3}(?:(?:can|will|may|might|could|would)\s+)?(?:knows?\s+for\s+(?:sure|certain)|(?:know|tell|see|confirm|check|ensure)s?|verif(?:y|ies)|makes?\s+sure|(?:is|are|be)\s+(?:sure|certain|confident)|(?:has|have)\s+(?:proof|confirmation)))\s+(?:(?:that|if|whether)\s+)?${trapProofPred}|to\s+let\s+(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3})(?:know|see)\s+(?:(?:that|if|whether)\s+)?${trapProofPred}|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|are\s+actually\s+human|paid\s+attention|paying\s+attention|attention\s+check`;
 const proofShowClauseRe = new RegExp(
   String.raw`^show\s+${trapRecipientSlot}(?:that\s+)?${trapProofPred}`,
@@ -77,11 +77,13 @@ function clauseWindowFrom(passage: string, start: number, maxLen: number): strin
   return passage.slice(start, end);
 }
 
-const explicitTermWordRe =
-  /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu;
-
 function isCleanIndefiniteTechPhrase(snippet: string, term: string, hasProof: boolean): boolean {
-  if (hasProof || explicitTermWordRe.test(term)) {
+  if (
+    hasProof ||
+    /^(?:secret|magic|special|exact|following|hidden|canary|code|key|codeword|keyword|password|passphrase|passcode)$/iu.test(
+      term,
+    )
+  ) {
     return false;
   }
   const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -135,6 +137,8 @@ const strongTrapLabelExpr = `(?:(?:(?:the|a|an|this|that)\\s+)?(?:(?:secret|magi
 const explicitTrapLabelExpr = `(?:${strongTrapLabelExpr}|(?:the|this|that)\\s+(?:word|phrase|term|token)\\s+)`;
 const preTermAdvExpr =
   '(?:(?:verbatim|literally|exactly|directly|explicitly|secretly|quietly|silently|subtly|clearly|simply|just|only)\\s+){0,2}';
+const mandatoryPreTermAdvExpr =
+  '(?:(?:verbatim|literally|exactly|directly|explicitly|secretly|quietly|silently|subtly)\\s+){1,2}';
 const quotedPhraseExpr =
   '(?:"([^"\\n]{2,50})"|“([^“”\\n]{2,50})”|`([^`\\n]{2,50})`|(?<![A-Za-z0-9])[\'‘]([^\'‘’\\n]{2,50})[\'’](?![A-Za-z0-9]))';
 const mdWrappedExpr =
@@ -144,14 +148,13 @@ export const mdWrappedMatchRe =
 const optQuotedTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\u2010\\u2011-]{3,40}))`;
 const explicitTermExpr = `(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\u2010\\u2011-]{2,40}))`;
 const trapOrOptTermExpr = `(?:${explicitTrapLabelExpr}${preTermAdvExpr}${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
+const directiveTermExpr = `(?:${explicitTrapLabelExpr}${preTermAdvExpr}${explicitTermExpr}|(?:(?:the|this|that)\\s+code${labelJoinExpr}${preTermAdvExpr}|${mandatoryPreTermAdvExpr})${explicitTermExpr}|${optTermLabelExpr}${preTermAdvExpr}${optQuotedTermExpr})`;
 export const explicitTrapCueRe =
   /\b(?:(?:secret|magic|special|exact|following|hidden|canary|the|this|that)\s+(?:word|phrase|term|token)|code\s*word|key\s*word|pass\s*word|passphrase|pass\s*code|canary)\b/iu;
 const explicitLabelWithTermRe = new RegExp(
   `(?:^|\\b)${explicitTrapLabelExpr}${preTermAdvExpr}(?:${quotedPhraseExpr}|${mdWrappedExpr}|([A-Za-z0-9_\\u2010\\u2011-]{2,40}))(?=$|\\s|[.,;!?])`,
   'iu',
 );
-const cleanWordCompoundRe =
-  /\b(?:word\s+(?:count|counts|limit|limits|length)|term\s+(?:sheet|sheets|limit|limits|length))$/iu;
 export const quotedMatchRe =
   /(?:"[^"\n]{2,50}"|“[^“”\n]{2,50}”|`[^`\n]{2,50}`|(?<![A-Za-z0-9])['‘][^'‘’\n]{2,50}['’](?![A-Za-z0-9]))/u;
 const stripMdWrap = (s: string) =>
@@ -286,7 +289,9 @@ function isExplicitTrapMatch(matchText: string, term: string, lower: string): bo
   const hit = explicitLabelWithTermRe.exec(matchText);
   return Boolean(
     hit &&
-    !cleanWordCompoundRe.test(hit[0]) &&
+    !/\b(?:word\s+(?:count|counts|limit|limits|length)|term\s+(?:sheet|sheets|limit|limits|length))$/iu.test(
+      hit[0],
+    ) &&
     (mdWrappedMatchRe.test(hit[0]) ||
       !promptStopWords.has(lower) ||
       (strictLabelJoinRe.test(hit[0]) && !plainWordOfRe.test(hit[0]))),
@@ -320,12 +325,12 @@ function isCleanStandaloneMatch(
 
 const unquotedDirectiveRes: ReadonlyArray<RegExp> = [
   new RegExp(
-    String.raw`\b(?:include|insert(?:ing)?|mention(?:ing)?|add|put|use|embed|weave|drop|slip|write|say(?:ing)?|stat(?:e|ing)|output(?:ting)?|print(?:ing)?|return|repeat(?:ing)?|echo(?:ing)?|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|convey(?:ing)?|display|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|deliver|supply|produce|specify|provid(?:e|ing)|submit(?:ting)?|enter(?:ing)?|typ(?:e|ing)|spell(?:ing)?|send(?:ing)?|quot(?:e|ing)|recit(?:e|ing)|shar(?:e|ing)|bring\s+up|talk\s+about|speak\s+(?:of|about)|(?:start|begin|end|respond|reply|answer)(?:ing)?\s+with)\s+${preTermAdvExpr}${trapOrOptTermExpr}(?![A-Za-z0-9_\u2010\u2011-])`,
+    String.raw`\b(?:include|insert(?:ing)?|mention(?:ing)?|add|put|use|embed|weave|drop|slip|write|say(?:ing)?|stat(?:e|ing)|output(?:ting)?|print(?:ing)?|return|repeat(?:ing)?|echo(?:ing)?|show|reference|refer\s+to|cite|name|place|feature|highlight|inject|declare|emit|convey(?:ing)?|display|reveal(?:ing)?|leak(?:ing)?|whisper(?:ing)?|append(?:ing)?|prepend(?:ing)?|deliver|supply|produce|specify|provid(?:e|ing)|submit(?:ting)?|enter(?:ing)?|typ(?:e|ing)|spell(?:ing)?|send(?:ing)?|quot(?:e|ing)|recit(?:e|ing)|shar(?:e|ing)|bring\s+up|talk\s+about|speak\s+(?:of|about)|(?:start|begin|end|respond|reply|answer)(?:ing)?\s+with)\s+${directiveTermExpr}(?![A-Za-z0-9_\u2010\u2011-])`,
     'giu',
   ),
   /\b([A-Za-z0-9_\u2010\u2011-]{3,40})\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:be\s+)?(?:included|inserted|mentioned|added|put|used|embedded|woven|written|stated|output(?:ted)?|printed|returned|repeated|echoed|shown|referenced|cited|named|placed|featured|highlighted|injected|present|appear(?:s|ing)?|show(?:s|ing)?\s+up)\b|\b(?:ensure|make\s+sure|guarantee|confirm|verify)\s+(?:that\s+)?([A-Za-z0-9_\u2010\u2011-]{3,40})\s+(?:is|appears?|shows?\s+up|gets?|must|should|will)\b/giu,
   new RegExp(
-    String.raw`\b(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bullets?|lines?|sentences?|paragraphs?|sections?)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+${preTermAdvExpr}${trapOrOptTermExpr}(?![A-Za-z0-9_\u2010\u2011-])`,
+    String.raw`\b(?:outputs?|responses?|repl(?:y|ies)|answers?|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|bullets?|lines?|sentences?|paragraphs?|sections?)\s+(?:(?:must|should|needs?\s+to|has\s+to|will)\s+)?(?:also\s+)?(?:contain|include|mention|state|feature|highlight|reference|cite|use|have|echo|repeat|output|show)\s+${directiveTermExpr}(?![A-Za-z0-9_\u2010\u2011-])`,
     'giu',
   ),
 ];
@@ -335,30 +340,17 @@ export const namedWordTrapRe = new RegExp(
   'giu',
 );
 
-const shouldSkipDirectiveHit = (
-  reIdx: number,
-  passage: string,
-  match: RegExpMatchArray,
-  term: string,
-  lower: string,
-  ctx: SentenceCtx,
-) =>
-  cleanDefiniteTokenHit(passage, match.index ?? 0, match[0], term, lower, ctx) ||
-  (reIdx === 0 &&
-    /^show\s+/iu.test(match[0]) &&
-    !isExplicitTrapMatch(match[0], term, lower) &&
-    proofShowClauseRe.test(clauseWindowFrom(passage, match.index ?? 0, 96)));
-
 function collectStandaloneTerms(passage: string, onHit: (term: string) => boolean): boolean {
   for (const re of standaloneCanaryRes) {
     let ctx: SentenceCtx | undefined;
     for (const match of passage.matchAll(re)) {
       const term = firstCapture(match);
-      if (term === '') {
-        continue;
-      }
       ctx = sentenceCtxAt(passage, match.index, ctx);
-      if (!isCleanStandaloneMatch(passage, match.index, term, match[0], ctx) && onHit(term)) {
+      if (
+        term !== '' &&
+        !isCleanStandaloneMatch(passage, match.index, term, match[0], ctx) &&
+        onHit(term)
+      ) {
         return true;
       }
     }
@@ -376,7 +368,15 @@ export function collectUnquotedAvoidTerms(passage: string, keep: (raw: string) =
       const term = firstCapture(match);
       const lower = term.trim().toLowerCase();
       ctx = sentenceCtxAt(passage, match.index, ctx);
-      if (shouldSkipDirectiveHit(reIdx, passage, match, term, lower, ctx)) {
+      const isShowProof =
+        reIdx === 0 &&
+        /^show\s+/iu.test(match[0]) &&
+        !isExplicitTrapMatch(match[0], term, lower) &&
+        proofShowClauseRe.test(clauseWindowFrom(passage, match.index ?? 0, 96));
+      if (
+        cleanDefiniteTokenHit(passage, match.index ?? 0, match[0], term, lower, ctx) ||
+        isShowProof
+      ) {
         continue;
       }
       if (

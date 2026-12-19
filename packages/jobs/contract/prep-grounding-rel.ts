@@ -229,7 +229,7 @@ export type ExtraPairStats = {
   readonly sharedWithSrcExtra: boolean;
   readonly unbacked: boolean;
   readonly knownNotInSrcExtra: ReadonlyArray<string>;
-  readonly srcExtraNotInCandExtra: ReadonlyArray<string>;
+  srcExtraNotInCandExtra?: ReadonlyArray<string>;
 };
 
 export type ExtraPairCache = {
@@ -242,7 +242,7 @@ export const createExtraPairCache = (): ExtraPairCache => ({ map: new Map(), cou
 const emptyExtraSet: ReadonlySet<string> = new Set();
 const maxExtraPairCacheSize = 4096;
 
-/** Computes pairwise `extraTail` containment stats, bounding cache usage to large unique pairs. */
+/** Computes pairwise `extraTail` containment stats in O(|candExtra|), lazily diffing `srcExtra`. */
 export function getExtraPairStats(
   cache: ExtraPairCache,
   candExtra: ReadonlySet<string> | undefined,
@@ -251,7 +251,7 @@ export function getExtraPairStats(
 ): ExtraPairStats {
   const c = candExtra && candExtra.size > 0 ? candExtra : emptyExtraSet;
   const s = srcExtra && srcExtra.size > 0 ? srcExtra : emptyExtraSet;
-  const useCache = c.size + s.size > 16;
+  const useCache = c.size > 16;
   let inner = useCache ? cache.map.get(c) : undefined;
   const hit = inner?.get(s);
   if (hit) {
@@ -269,13 +269,7 @@ export function getExtraPairStats(
       unbacked = true;
     }
   }
-  const srcExtraNotInCandExtra: Array<string> = [];
-  for (const item of s) {
-    if (!c.has(item)) {
-      srcExtraNotInCandExtra.push(item);
-    }
-  }
-  const stats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra, srcExtraNotInCandExtra };
+  const stats: ExtraPairStats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra };
   if (useCache && cache.count < maxExtraPairCacheSize) {
     if (!inner) {
       inner = new Map();
@@ -290,16 +284,67 @@ export function getExtraPairStats(
 const ownHas = (occ: StemOcc, s: string): boolean =>
   occ.subjectStems.has(s) || occ.tailStems.has(s);
 
-/** Checks whether all source stems (including `extraTail`) are covered by `cand`. */
-export const allOwnIn = (
-  src: StemOcc,
-  cand: StemOcc,
-  missingExtra: ReadonlyArray<string>,
-): boolean =>
-  missingExtra.length <= cand.subjectStems.size + cand.tailStems.size &&
-  [...src.subjectStems].every((s) => occHasStem(cand, s)) &&
-  [...src.tailStems].every((s) => occHasStem(cand, s)) &&
-  missingExtra.every((s) => ownHas(cand, s));
+/** Checks whether all source stems (including `extraTail`) are covered by `cand` without eager full scans. */
+export function allOwnIn(src: StemOcc, cand: StemOcc, stats?: ExtraPairStats): boolean {
+  const ownSize = cand.subjectStems.size + cand.tailStems.size;
+  if (src.extraTail && src.extraTail.size > (cand.extraTail?.size ?? 0) + ownSize) {
+    return false;
+  }
+  const ownOk =
+    [...src.subjectStems].every((s) => occHasStem(cand, s)) &&
+    [...src.tailStems].every((s) => occHasStem(cand, s));
+  if (!ownOk || !src.extraTail || src.extraTail.size === 0) {
+    return ownOk;
+  }
+  if (!cand.extraTail || cand.extraTail.size <= 16) {
+    return [...src.extraTail].every((s) => occHasStem(cand, s));
+  }
+  const missing =
+    stats?.srcExtraNotInCandExtra ?? [...src.extraTail].filter((s) => !cand.extraTail?.has(s));
+  if (stats && !stats.srcExtraNotInCandExtra) {
+    stats.srcExtraNotInCandExtra = missing;
+  }
+  return missing.length <= ownSize && missing.every((s) => ownHas(cand, s));
+}
+
+type StemRank = { readonly s: string; readonly f: number };
+type RarestIdx = {
+  readonly stemFreq: Map<string, number>;
+  readonly rarestByExtra: Map<ReadonlySet<string>, ReadonlyArray<string>>;
+};
+
+/** Returns up to 8 rarest known stems in `extra` using global `stemFreq`, cached per set reference. */
+export function rarestExtraStems(
+  extra: ReadonlySet<string>,
+  knownStems: ReadonlySet<string>,
+  index: RarestIdx,
+): ReadonlyArray<string> {
+  const hit = index.rarestByExtra.get(extra);
+  if (hit) {
+    return hit;
+  }
+  const top: Array<StemRank> = [];
+  for (const s of extra) {
+    if (!knownStems.has(s)) {
+      continue;
+    }
+    const f = index.stemFreq.get(s) ?? 0;
+    if (f === 0) {
+      index.rarestByExtra.set(extra, [s]);
+      return [s];
+    }
+    if (top.length < 8 || f < (top[7]?.f ?? 0)) {
+      if (top.length === 8) {
+        top.pop();
+      }
+      top.push({ s, f });
+      top.sort((a, b) => a.f - b.f);
+    }
+  }
+  const out = top.map((x) => x.s);
+  index.rarestByExtra.set(extra, out);
+  return out;
+}
 
 /** Validates cached `extraTail` mismatches against `src`'s own `subjectStems`/`tailStems`. */
 export function scanExtra(src: StemOcc, stats: ExtraPairStats): StemScan {

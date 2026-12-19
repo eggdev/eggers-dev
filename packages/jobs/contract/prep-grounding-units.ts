@@ -364,11 +364,7 @@ function matchesSourceOccurrence(
   }
   const stats = getExtraPairStats(extraCache, cand.extraTail, src.extraTail, allSrc);
   res = mergeScan(res, scanExtra(src, stats));
-  return (
-    !res.failed &&
-    res.shared &&
-    (!res.unbacked || allOwnIn(src, cand, stats.srcExtraNotInCandExtra))
-  );
+  return !res.failed && res.shared && (!res.unbacked || allOwnIn(src, cand, stats));
 }
 
 /** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */

@@ -372,11 +372,7 @@ function matchesChatOccurrence(
   }
   const stats = getChatExtraPairStats(extraCache, cand.extraTail, src.extraTail, otherNumSubjects);
   res = mergeChatScan(res, scanChatExtra(src, stats));
-  return (
-    !res.failed &&
-    res.shared &&
-    (!res.unbacked || allChatOwnIn(src, cand, stats.srcExtraNotInCandExtra))
-  );
+  return !res.failed && res.shared && (!res.unbacked || allChatOwnIn(src, cand, stats));
 }
 
 /** Whether `candidate` binds any number to the wrong sign, unit, relation, or subject in `sources`. */

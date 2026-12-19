@@ -21,12 +21,14 @@ import type { FrameClauseChecks } from '@repo/chat/service/studio-polarity-frame
 import {
   chatCmpNegGuard,
   chatExceedNegGuard,
-  collectMatchHeadStems,
   genericEntityHeadRe,
   isQualifiedGenericHead,
   normalizeChatPrepCompounds,
-  recordChatPolarityMatches,
 } from '@repo/chat/service/studio-polarity-heads';
+import {
+  collectMatchHeadStems,
+  recordChatPolarityMatches,
+} from '@repo/chat/service/studio-polarity-tokens';
 
 /**
  * Clause-level polarity analysis and coordinated-list splitting for guided

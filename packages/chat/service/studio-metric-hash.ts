@@ -1,4 +1,7 @@
-import { forChatExtraBucketMatches } from '@repo/chat/service/studio-metric-rel';
+import {
+  forChatExtraBucketMatches,
+  rarestChatExtraStems,
+} from '@repo/chat/service/studio-metric-rel';
 
 /**
  * Order-independent 64-bit XOR set hashing and known-stem candidate projection
@@ -231,6 +234,8 @@ export type ChatBucketIndex<T> = {
   readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
   readonly exactByDigitHash: Map<string, Array<T>>;
   readonly countCache: Map<string, number>;
+  readonly stemFreq: Map<string, number>;
+  readonly rarestByExtra: Map<ReadonlySet<string>, ReadonlyArray<string>>;
 };
 
 export type ChatBucketCandOcc = {
@@ -273,15 +278,12 @@ function getChatExtraRepForDigit<T>(
   }
   let best: string | undefined;
   let bestCount = Number.POSITIVE_INFINITY;
-  for (const s of extra) {
-    if (!knownStems.has(s)) {
-      continue;
-    }
+  for (const s of rarestChatExtraStems(extra, knownStems, index)) {
     const count = countChatBucket(index, digits, s);
     if (count < bestCount) {
       best = s;
       bestCount = count;
-      if (count <= 1) {
+      if (count <= 4) {
         break;
       }
     }
@@ -346,7 +348,7 @@ export function bucketForChatCandidate<T>(
       return [];
     }
   }
-  if (cand.extraTail && cand.extraTail.size > 0) {
+  if (cand.extraTail && cand.extraTail.size > 0 && bestCount > 4) {
     const rep = getChatExtraRepForDigit(
       cand.extraTail,
       cand.digits,

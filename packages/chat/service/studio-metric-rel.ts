@@ -223,7 +223,7 @@ export type ChatExtraPairStats = {
   readonly sharedWithSrcExtra: boolean;
   readonly unbacked: boolean;
   readonly knownNotInSrcExtra: ReadonlyArray<string>;
-  readonly srcExtraNotInCandExtra: ReadonlyArray<string>;
+  srcExtraNotInCandExtra?: ReadonlyArray<string>;
 };
 export type ChatExtraPairCache = {
   readonly map: Map<ReadonlySet<string>, Map<ReadonlySet<string>, ChatExtraPairStats>>;
@@ -234,7 +234,7 @@ export const createChatExtraPairCache = (): ChatExtraPairCache => ({ map: new Ma
 const emptyChatExtraSet: ReadonlySet<string> = new Set();
 const maxChatExtraPairCacheSize = 4096;
 
-/** Computes pairwise chat `extraTail` containment stats, bounding cache usage to large unique pairs. */
+/** Computes pairwise chat `extraTail` containment stats in O(|candExtra|), lazily diffing `srcExtra`. */
 export function getChatExtraPairStats(
   cache: ChatExtraPairCache,
   candExtra: ReadonlySet<string> | undefined,
@@ -243,7 +243,7 @@ export function getChatExtraPairStats(
 ): ChatExtraPairStats {
   const c = candExtra && candExtra.size > 0 ? candExtra : emptyChatExtraSet;
   const s = srcExtra && srcExtra.size > 0 ? srcExtra : emptyChatExtraSet;
-  const useCache = c.size + s.size > 16;
+  const useCache = c.size > 16;
   let inner = useCache ? cache.map.get(c) : undefined;
   const hit = inner?.get(s);
   if (hit) {
@@ -261,13 +261,7 @@ export function getChatExtraPairStats(
       unbacked = true;
     }
   }
-  const srcExtraNotInCandExtra: Array<string> = [];
-  for (const item of s) {
-    if (!c.has(item)) {
-      srcExtraNotInCandExtra.push(item);
-    }
-  }
-  const stats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra, srcExtraNotInCandExtra };
+  const stats: ChatExtraPairStats = { sharedWithSrcExtra, unbacked, knownNotInSrcExtra };
   if (useCache && cache.count < maxChatExtraPairCacheSize) {
     if (!inner) {
       inner = new Map();
@@ -282,11 +276,71 @@ export function getChatExtraPairStats(
 const chatOwnHas = (occ: ChatStemOcc, s: string): boolean =>
   occ.subjectStems.has(s) || occ.tailStems.has(s);
 
-export const allChatOwnIn = (s: ChatStemOcc, c: ChatStemOcc, miss: ReadonlyArray<string>) =>
-  miss.length <= c.subjectStems.size + c.tailStems.size &&
-  [...s.subjectStems].every((x) => chatOccHasStem(c, x)) &&
-  [...s.tailStems].every((x) => chatOccHasStem(c, x)) &&
-  miss.every((x) => chatOwnHas(c, x));
+/** Checks whether all chat source stems (including `extraTail`) are covered by `cand` lazily. */
+export function allChatOwnIn(
+  src: ChatStemOcc,
+  cand: ChatStemOcc,
+  stats?: ChatExtraPairStats,
+): boolean {
+  const ownSize = cand.subjectStems.size + cand.tailStems.size;
+  if (src.extraTail && src.extraTail.size > (cand.extraTail?.size ?? 0) + ownSize) {
+    return false;
+  }
+  const ownOk =
+    [...src.subjectStems].every((x) => chatOccHasStem(cand, x)) &&
+    [...src.tailStems].every((x) => chatOccHasStem(cand, x));
+  if (!ownOk || !src.extraTail || src.extraTail.size === 0) {
+    return ownOk;
+  }
+  if (!cand.extraTail || cand.extraTail.size <= 16) {
+    return [...src.extraTail].every((x) => chatOccHasStem(cand, x));
+  }
+  const missing =
+    stats?.srcExtraNotInCandExtra ?? [...src.extraTail].filter((x) => !cand.extraTail?.has(x));
+  if (stats && !stats.srcExtraNotInCandExtra) {
+    stats.srcExtraNotInCandExtra = missing;
+  }
+  return missing.length <= ownSize && missing.every((x) => chatOwnHas(cand, x));
+}
+
+type ChatStemRank = { readonly s: string; readonly f: number };
+type ChatRarestIdx = {
+  readonly stemFreq: Map<string, number>;
+  readonly rarestByExtra: Map<ReadonlySet<string>, ReadonlyArray<string>>;
+};
+
+/** Returns up to 8 rarest known stems in `extra` using global `stemFreq`, cached per set reference. */
+export function rarestChatExtraStems(
+  extra: ReadonlySet<string>,
+  knownStems: ReadonlySet<string>,
+  index: ChatRarestIdx,
+): ReadonlyArray<string> {
+  const hit = index.rarestByExtra.get(extra);
+  if (hit) {
+    return hit;
+  }
+  const top: Array<ChatStemRank> = [];
+  for (const s of extra) {
+    if (!knownStems.has(s)) {
+      continue;
+    }
+    const f = index.stemFreq.get(s) ?? 0;
+    if (f === 0) {
+      index.rarestByExtra.set(extra, [s]);
+      return [s];
+    }
+    if (top.length < 8 || f < (top[7]?.f ?? 0)) {
+      if (top.length === 8) {
+        top.pop();
+      }
+      top.push({ s, f });
+      top.sort((a, b) => a.f - b.f);
+    }
+  }
+  const out = top.map((x) => x.s);
+  index.rarestByExtra.set(extra, out);
+  return out;
+}
 
 /** Validates cached chat `extraTail` mismatches against `src`'s own `subjectStems`/`tailStems`. */
 export function scanChatExtra(src: ChatStemOcc, stats: ChatExtraPairStats): ChatStemScan {

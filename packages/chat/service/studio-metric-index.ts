@@ -159,6 +159,8 @@ function recordChatExtraBucket(
   extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>,
   extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>,
   extraSetsByStem: Map<string, Array<ReadonlySet<string>>>,
+  stemFreq: Map<string, number>,
+  extraWeight: number,
 ): void {
   const extra = src.extraTail;
   if (!extra || active.length === 0) {
@@ -174,6 +176,7 @@ function recordChatExtraBucket(
     seenExtraSets.add(extra);
     for (const s of getActiveChatExtra(extra, scope, activeCache)) {
       pushArr(extraSetsByStem, s, extra);
+      stemFreq.set(s, (stemFreq.get(s) ?? 0) + extraWeight);
     }
   }
 }
@@ -192,6 +195,7 @@ export function indexUniqueChatSources(
   const exactByDigitHash = new Map<string, Array<UniqueChatSrc>>();
   const seenExtraSets = new Set<ReadonlySet<string>>();
   const activeCache = new Map<ReadonlySet<string>, Array<string>>();
+  const stemFreq = new Map<string, number>();
   const uniqueEntries = dedupChatSourceEntries(sourceOccs, scope.candDigits);
   const entryActives = uniqueEntries.map((e) =>
     activeChatExtraForEntry(e.sample, scope, activeCache),
@@ -220,6 +224,7 @@ export function indexUniqueChatSources(
       ...(inlineExtra ? active : []),
     ])) {
       pushArr(byDigitOwnStem, `${src.digits}\0${s}`, entry);
+      stemFreq.set(s, (stemFreq.get(s) ?? 0) + 1);
     }
     if (!inlineExtra) {
       recordChatExtraBucket(
@@ -232,6 +237,8 @@ export function indexUniqueChatSources(
         extraBySetAndDigit,
         extraSetsByDigit,
         extraSetsByStem,
+        stemFreq,
+        src.extraTail ? (bigUniqueUses.get(src.extraTail) ?? 1) : 1,
       );
     }
   }
@@ -243,5 +250,7 @@ export function indexUniqueChatSources(
     extraSetsByDigit,
     exactByDigitHash,
     countCache: new Map(),
+    stemFreq,
+    rarestByExtra: new Map(),
   };
 }

@@ -1,4 +1,4 @@
-import { forExtraBucketMatches } from '@repo/jobs/contract/prep-grounding-rel';
+import { forExtraBucketMatches, rarestExtraStems } from '@repo/jobs/contract/prep-grounding-rel';
 
 /**
  * Order-independent 64-bit XOR set hashing and known-stem candidate projection
@@ -224,6 +224,8 @@ export type BucketIndex<T> = {
   readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
   readonly exactByDigitHash: Map<string, Array<T>>;
   readonly countCache: Map<string, number>;
+  readonly stemFreq: Map<string, number>;
+  readonly rarestByExtra: Map<ReadonlySet<string>, ReadonlyArray<string>>;
 };
 
 export type BucketCandOcc = {
@@ -266,15 +268,12 @@ function getExtraRepForDigit<T>(
   }
   let best: string | undefined;
   let bestCount = Number.POSITIVE_INFINITY;
-  for (const s of extra) {
-    if (!knownStems.has(s)) {
-      continue;
-    }
+  for (const s of rarestExtraStems(extra, knownStems, index)) {
     const count = countBucket(index, digits, s);
     if (count < bestCount) {
       best = s;
       bestCount = count;
-      if (count <= 1) {
+      if (count <= 4) {
         break;
       }
     }
@@ -335,7 +334,7 @@ export function bucketForCandidate<T>(
       return [];
     }
   }
-  if (cand.extraTail && cand.extraTail.size > 0) {
+  if (cand.extraTail && cand.extraTail.size > 0 && bestCount > 4) {
     const rep = getExtraRepForDigit(
       cand.extraTail,
       cand.digits,
