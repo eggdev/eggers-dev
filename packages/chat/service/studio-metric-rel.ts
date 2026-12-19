@@ -129,3 +129,55 @@ export function signOf(text: string, at: number, floor = 0): readonly ['' | '-' 
     ? ['', before.replace(/[$€£¥]\s*$/u, '').trimEnd()]
     : [raw === '+' ? '+' : '-', head];
 }
+
+const baseSentenceSplitRe =
+  /(?<!\d)\.(?!\d)|\n|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])/gu;
+
+/** Splits `text` on sentence boundaries while ignoring `.`, `?`, and `!` inside balanced `(...)` or `[...]`. */
+export function splitChatSentencesKeepingParens(text: string): Array<string> {
+  const inParen = new Uint8Array(text.length);
+  const stack: Array<number> = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '\n') {
+      stack.length = 0;
+    } else if (ch === '(' || ch === '[') {
+      stack.push(i);
+    } else if ((ch === ')' || ch === ']') && stack.length > 0) {
+      const open = stack.pop();
+      if (open !== undefined && stack.length === 0) {
+        inParen.fill(1, open, i + 1);
+      }
+    }
+  }
+  const out: Array<string> = [];
+  let start = 0;
+  for (const m of text.matchAll(baseSentenceSplitRe)) {
+    if (m[0] === '\n' || inParen[m.index] === 0) {
+      out.push(text.slice(start, m.index));
+      start = m.index + m[0].length;
+    }
+  }
+  out.push(text.slice(start));
+  return out;
+}
+
+/** Precomputes which chat clause indices lie inside balanced `(...)` or `[...]` separators in `O(N)`. */
+export function computeChatClauseInParen(seps: ReadonlyArray<string>): ReadonlyArray<boolean> {
+  const out = Array.from<boolean>({ length: seps.length }).fill(false);
+  const stack: Array<number> = [];
+  for (let i = 0; i < seps.length; i += 1) {
+    const sep = seps[i] ?? '';
+    for (const ch of sep) {
+      if (ch === '(' || ch === '[') {
+        stack.push(i);
+      } else if ((ch === ')' || ch === ']') && stack.length > 0) {
+        const open = stack.pop();
+        if (open !== undefined && stack.length === 0) {
+          out.fill(true, open, i);
+        }
+      }
+    }
+  }
+  return out;
+}

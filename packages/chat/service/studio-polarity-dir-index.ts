@@ -214,3 +214,105 @@ export function isSmuggledFrom(
     (oppUnmatched.get(t) ?? []).some((u) => u.size <= proj.length && isSetSubsetOf(u, projSet)),
   );
 }
+
+const dirApproxExpr =
+  '(?:approx(?:imately)?\\.?|about|around|roughly|nearly|almost|circa|(?:an\\s+)?estimated(?:\\s+(?:at|to\\s+be))?)';
+const dirNegExceedExpr =
+  "(?:(?:(?:does|did|do|has|have|had|is|are|was|were|must|should|shall|will|would|can|could|may|might)\\s+)?(?:not(?:\\s+ever)?(?:\\s+to)?|never(?:\\s+to)?)|(?:cannot|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)(?:\\s+ever)?)\\s+exceed(?:s|ed|ing)?";
+const boundAdvWordExpr =
+  '(?:strictly|well|far|just|right|always|safely|reliably|consistently|comfortably|permanently|continuously|tightly|firmly|steadily|directly|exactly|precisely|slightly|significantly|substantially|considerably|marginally|barely|narrowly|closely|routinely|typically|normally|generally|usually|still|currently|presently|effectively|essentially|ideally)';
+const optCopulaAdv = `(?:${boundAdvWordExpr}\\s+){0,2}`;
+const singleCmpStickyRe = new RegExp(
+  String.raw`(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓]|(?:up|down)\s+to\b|(?:at|no)\s+(?:most|least)\b|at\s+or\s+(?:below|under|above|over)\b|(?:(?:no|not|never|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+)?(?:more|less|fewer|greater|higher|lower)\s+than\b|${dirNegExceedExpr}\b|exceed(?:s|ed|ing)?\b|beyond\b|short\s+of\b|under\b|below\b|over\b|above\b|within\b|${dirApproxExpr}(?:\s+equal\s+to)?\b|equal\s+to\b|plus(?:\s+or\s+|\s*[-/–—]\s*)minus\b|${boundAdvWordExpr}\b)\s*`,
+  'iyu',
+);
+const signedNumStickyRe =
+  /(?:(?:negative|minus)\s+(?:[$€£¥]\s*)?|[-+−]\s*(?:[$€£¥]\s*)?|[$€£¥]\s*(?:[-+−]\s*)?)?\d/iuy;
+const passiveBoundExpr =
+  '(?:kept|held|maintained|capped(?:\\s+at)?|limited(?:\\s+to)?|bounded(?:\\s+by)?|restricted(?:\\s+to)?|set(?:\\s+(?:to|at))?|fixed(?:\\s+at)?|pinned(?:\\s+(?:to|at))?|targeted(?:\\s+at)?|measured(?:\\s+at)?|recorded(?:\\s+at)?|reported(?:\\s+at)?|observed(?:\\s+at)?)';
+const pureModalExpr =
+  "(?:(?:must|should|shall|will|would|can|could|may|might)(?:\\s+(?:not|never))?|cannot|(?:mustn|shouldn|wouldn|couldn|won|can)['’]t)";
+const semiModalExpr = `(?:(?:has|have|had|needs?|needed|ought|aims?|aimed|tends?|tended|continues?|continued)\\s+${optCopulaAdv}to|(?:(?:is|are|was|were)(?:\\s+(?:not|never))?|(?:isn|aren|wasn|weren)['’]t)\\s+${optCopulaAdv}(?:expected|required|supposed|meant|designed|configured|intended|scheduled|set|guaranteed|bound|going|projected|slated|likely|unlikely|able|unable|allowed|permitted|forced|obligated)\\s+to)`;
+const modalLeadExpr = `(?:${pureModalExpr}\\s+${optCopulaAdv}(?:(?:have|need|continue)\\s+${optCopulaAdv}to\\s+${optCopulaAdv})?|${semiModalExpr}\\s+${optCopulaAdv})`;
+const beFiniteExpr = `(?:(?:is|are|was|were)(?:\\s+(?:not|never))?|(?:isn|aren|wasn|weren)['’]t)(?:\\s+${optCopulaAdv}(?:staying|remaining|going|(?:being\\s+${optCopulaAdv})?${passiveBoundExpr}))?`;
+const haveBeenExpr = `(?:(?:has|have|had)(?:\\s+(?:not|never))?|(?:hasn|haven|hadn)['’]t)\\s+${optCopulaAdv}been(?:\\s+${optCopulaAdv}(?:staying|remaining|going|${passiveBoundExpr}))?`;
+const labelCopulaExpr = `(?:${modalLeadExpr}?(?:be(?:\\s+${optCopulaAdv}(?:being\\s+${optCopulaAdv})?${passiveBoundExpr})?|stay|remain|go)|${beFiniteExpr}|${haveBeenExpr}|${optCopulaAdv}(?:stays|stayed|remains|remained|goes|went))`;
+const labelCopulaStickyRe = new RegExp(String.raw`${labelCopulaExpr}\s+`, 'iyu');
+const labelPrefixStickyRe = /\s*(?:(?:[:—–=([-]|->|=>)\s*){0,4}/uy;
+const inlineLeadRe = new RegExp(
+  String.raw`(?:[:—–=([]|(?<=\s)-)\s*|(?<![<>+*/%^&|~!?@#\\=:-])(?:<=|>=|!==|===|!=|==|<>|[<>≤≥≦≧≠≢=~≈∼≃≅≡≲≳±∓])\s*|(?:^|\s)${labelCopulaExpr}\s+`,
+  'giu',
+);
+const metricLabelSepRe = /^(?:[:—–=([-]+|->|=>|::|:=)$/u;
+const labelFillerRe = /^\s*(?:(?:[:—–=([-]|->|=>)\s*){0,4}$/u;
+
+function peelCmpToNum(text: string, start: number) {
+  let pos = start;
+  while (pos < text.length) {
+    signedNumStickyRe.lastIndex = pos;
+    if (signedNumStickyRe.test(text)) {
+      return { matched: true, end: pos };
+    }
+    singleCmpStickyRe.lastIndex = pos;
+    if (!singleCmpStickyRe.test(text)) {
+      return { matched: false, end: pos };
+    }
+    pos = singleCmpStickyRe.lastIndex;
+  }
+  return { matched: false, end: pos };
+}
+
+function isChatMetricLabelVal(val: string): boolean {
+  if (!/\d/u.test(val)) {
+    return false;
+  }
+  labelPrefixStickyRe.lastIndex = 0;
+  labelPrefixStickyRe.exec(val);
+  let pos = labelPrefixStickyRe.lastIndex;
+  labelCopulaStickyRe.lastIndex = pos;
+  if (labelCopulaStickyRe.test(val)) {
+    pos = labelCopulaStickyRe.lastIndex;
+  }
+  return peelCmpToNum(val, pos).matched;
+}
+
+/** Whether `clause` contains an inline chat metric-label assignment like `latency — has to stay below 28 ms`. */
+export function hasChatInlineMetricLabel(clause: string): boolean {
+  if (!/\d/u.test(clause)) {
+    return false;
+  }
+  let checkedUntil = -1;
+  for (const m of clause.matchAll(inlineLeadRe)) {
+    const start = m.index + m[0].length;
+    if (start <= checkedUntil) {
+      continue;
+    }
+    const res = peelCmpToNum(clause, start);
+    if (res.matched) {
+      return true;
+    }
+    checkedUntil = res.end;
+  }
+  return false;
+}
+
+/** Marks chat clause positions whose trailing separator chains into a metric-label numeric value. */
+export function computeChatMetricLabelTails(parts: ReadonlyArray<string>): Uint8Array {
+  const hits = new Uint8Array(parts.length);
+  let tailHit = false;
+  for (let p = parts.length - 1; p >= 0; p -= 2) {
+    if (p + 2 < parts.length) {
+      const sep = (parts[p + 1] ?? '').trim();
+      const val = parts[p + 2] ?? '';
+      tailHit =
+        metricLabelSepRe.test(sep) &&
+        (isChatMetricLabelVal(val) || (tailHit && labelFillerRe.test(val)));
+    } else {
+      tailHit = false;
+    }
+    if (tailHit) {
+      hits[p] = 1;
+    }
+  }
+  return hits;
+}

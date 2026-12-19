@@ -2,17 +2,29 @@ import {
   applyChatEmptyScopePart,
   assignChatGroupId,
   computeChatFrontedFollow,
+  createChatScopeState,
+  expandChatQualified,
+  mergeChatNonQualifiers,
   updateChatOccScope,
 } from '@repo/chat/service/studio-metric-groups';
 import {
   clauseOccurrencesOf,
   isQualifierStem,
-  isShortOrPeriodQualifier,
   subjectStemsOf,
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
-import { hasIncompatibleChatClaimGroup } from '@repo/chat/service/studio-metric-match';
-import { signOf, stripListBullets } from '@repo/chat/service/studio-metric-rel';
+import {
+  chatOccAllStemsIn,
+  chatOccHasAnyStem,
+  chatOccHasStem,
+  hasIncompatibleChatClaimGroup,
+} from '@repo/chat/service/studio-metric-match';
+import {
+  computeChatClauseInParen,
+  signOf,
+  splitChatSentencesKeepingParens,
+  stripListBullets,
+} from '@repo/chat/service/studio-metric-rel';
 import {
   applyChatTrailingTail,
   isChatMetricContinuation,
@@ -25,7 +37,12 @@ import type {
   GroupedChatOccurrence,
   MutableGroupedChatOccurrence,
 } from '@repo/chat/service/studio-metric-tails';
-import { chatFrontedSepRe } from '@repo/chat/service/studio-metric-verbs';
+import {
+  chatFrontedSepRe,
+  collectExtraChatTailStems,
+  resetChatSpanCache,
+  resolveChatTailNodes,
+} from '@repo/chat/service/studio-metric-verbs';
 import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-polarity-frame';
 
 /**
@@ -35,8 +52,6 @@ import { splitChatDelimKeepingAdverbialYet } from '@repo/chat/service/studio-pol
 
 const clauseSplitRe =
   /([•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎…\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?:={4,}|-{2,}>?|<-{2,}>?|<-+>|->|=>|>{2,}|<{2,}|≫{2,}|≪{2,}|&{2,})(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?!\++(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|<\/[a-z])(?:[<>+*/^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-]|(?<!\d)%)[<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?!\s*(?:(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])=(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?!\s*(?:(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|<(?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|>|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|[;–—\n]+|[()[\]]+|(?<!\d)[.,]+|(?<=\d)[.,]+(?!\d)|(?<![\d:]):+(?![:=])|(?<=\d):+(?![\d:=])|(?<!\|)\|+(?![|=])|(?:(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}){1,64}|(?:(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}){1,64}|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|(?:^|(?<=\s))-(?!\s*[\d$€£¥])\s*|(?<!\s)\s*-(?!\s*[\d$€£¥])(?=\s|$|[.,;:!?])|\b(?:and|or|nor|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|whenever|where|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|except|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b)/giu;
-const sentenceSplitRe =
-  /(?<!\d)(?:(?<![([] {0,3})\.(?!\d)|\.(?!\d)(?! {0,3}[)\]]))|\n|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?:(?<![([] {0,3})[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?! {0,3}[)\]]))/u;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
@@ -51,39 +66,6 @@ export const chatNumbersIn = (text: string): ReadonlyArray<string> => {
 };
 
 type StemSet = ReadonlySet<string>;
-const isStrictSubsetOf = (sub: StemSet, sup: StemSet): boolean =>
-  sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
-
-function expandChatQualified(res: StemSet, carry: StemSet, sent: StemSet, prev: StemSet): StemSet {
-  if (isStrictSubsetOf(res, carry)) {
-    return carry;
-  }
-  if (carry.size > 0 || sent.size > 0) {
-    return res;
-  }
-  if (isStrictSubsetOf(res, prev)) {
-    return prev;
-  }
-  if (
-    res.size > 0 &&
-    prev.size > 0 &&
-    [...prev].every(isQualifierStem) &&
-    ![...res].some(isQualifierStem)
-  ) {
-    return new Set([...prev, ...res]);
-  }
-  return res;
-}
-
-function mergeChatNonQualifiers(resolved: StemSet, base: StemSet, fallback?: StemSet): StemSet {
-  if (resolved.size === 0 || ![...resolved].every(isShortOrPeriodQualifier)) {
-    return resolved;
-  }
-  const srcBase = [...base].some((s) => !isShortOrPeriodQualifier(s)) ? base : (fallback ?? base);
-  const nouns = [...srcBase].filter((s) => !isShortOrPeriodQualifier(s));
-  return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
-}
-
 function nextChatIntraStems(
   occs: ReadonlyArray<ChatOccurrence>,
   cur: { i: number },
@@ -185,14 +167,16 @@ function pushResolvedChatOcc(
 
 function parseChatSentence(sentence: string): Array<ChatParsedPart> {
   const rawParts = splitChatDelimKeepingAdverbialYet(sentence, clauseSplitRe);
-  return rawParts
-    .filter((_, idx) => idx % 2 === 0)
-    .map((clause, p) => ({
-      clause,
-      sep: p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : '',
-      occs: clauseOccurrencesOf(clause),
-      stems: subjectStemsOf(clause),
-    }));
+  const clauses = rawParts.filter((_, idx) => idx % 2 === 0);
+  const seps = clauses.map((_, p) => (p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : ''));
+  const inParens = computeChatClauseInParen(seps);
+  return clauses.map((clause, p) => ({
+    clause,
+    sep: seps[p] ?? '',
+    inParen: inParens[p] ?? false,
+    occs: clauseOccurrencesOf(clause),
+    stems: subjectStemsOf(clause),
+  }));
 }
 
 function finishChatPart(
@@ -208,6 +192,7 @@ function finishChatPart(
   if (!absorbed && !qualOnly) {
     if (cont && state.prevClauseStart >= 0) {
       propagateChatContinuationTail(
+        state,
         out,
         state.prevClauseStart,
         clauseStart,
@@ -215,6 +200,7 @@ function finishChatPart(
       );
     } else {
       state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
+      resetChatSpanCache(state.span);
     }
   }
   if (!qualOnly) {
@@ -231,23 +217,7 @@ function chatSentenceOccurrencesOf(
   groupSeq: { next: number },
 ) {
   const parsed = parseChatSentence(sentence);
-  const state: ChatScopeState = {
-    carry: new Set(),
-    carrySealed: false,
-    carryIsPrep: false,
-    yearCarry: new Set(),
-    activeScope: new Set(),
-    scopePending: false,
-    sentenceSubjects: new Set(),
-    prevHadOccs: false,
-    prevClauseStart: -1,
-    curGroupId: -1,
-    frontedGroupId: -1,
-    frontedSepSeen: false,
-    chainClauseStart: -1,
-    chainUntil: [-1, -1],
-    chainVal: [false, false],
-  };
+  const state: ChatScopeState = createChatScopeState();
   const frontedFollow = computeChatFrontedFollow(parsed);
   const out: Array<MutableGroupedChatOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
@@ -264,9 +234,7 @@ function chatSentenceOccurrencesOf(
         ? nextPart.stems
         : new Set<string>();
     const cont =
-      !absorbed &&
-      !qualOnly &&
-      isChatMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
+      !absorbed && !qualOnly && isChatMetricContinuation(part, state, out, state.prevHadOccs);
     const groupId = assignChatGroupId(
       state,
       part.sep,
@@ -299,6 +267,7 @@ function chatSentenceOccurrencesOf(
     }
     finishChatPart(state, out, part, clauseStart, qualOnly, absorbed, cont);
   }
+  resolveChatTailNodes(out);
   const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
@@ -308,14 +277,13 @@ function numberOccurrencesOf(
   groupSeq: { next: number },
 ): ReadonlyArray<GroupedChatOccurrence> {
   let prev: StemSet = new Set();
-  return stripListBullets(text)
-    .replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…')
-    .split(sentenceSplitRe)
-    .flatMap((sentence) => {
-      const result = chatSentenceOccurrencesOf(sentence, prev, groupSeq);
-      prev = result.nextPrev;
-      return result.occs;
-    });
+  return splitChatSentencesKeepingParens(
+    stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
+  ).flatMap((sentence) => {
+    const result = chatSentenceOccurrencesOf(sentence, prev, groupSeq);
+    prev = result.nextPrev;
+    return result.occs;
+  });
 }
 
 type StemScan = {
@@ -324,11 +292,15 @@ type StemScan = {
   readonly unbacked: boolean;
 };
 
-function scanCandStems(stems: StemSet, srcAll: StemSet, otherNumSubjects: StemSet): StemScan {
+function scanCandStems(
+  stems: StemSet,
+  src: GroupedChatOccurrence,
+  otherNumSubjects: StemSet,
+): StemScan {
   let shared = false;
   let unbacked = false;
   for (const item of stems) {
-    if (srcAll.has(item)) {
+    if (chatOccHasStem(src, item)) {
       shared = true;
     } else if (otherNumSubjects.has(item)) {
       return { failed: true, shared: false, unbacked: false };
@@ -338,6 +310,12 @@ function scanCandStems(stems: StemSet, srcAll: StemSet, otherNumSubjects: StemSe
   }
   return { failed: false, shared, unbacked };
 }
+
+const mergeChatScan = (a: StemScan, b: StemScan): StemScan => ({
+  failed: a.failed || b.failed,
+  shared: a.shared || b.shared,
+  unbacked: a.unbacked || b.unbacked,
+});
 
 const boundRels = new Set(
   'under over at-most at-least approx-under approx-over approx-at-most approx-at-least not-equal approx plus-minus within'.split(
@@ -351,8 +329,8 @@ const relMatches = (c: string, s: string): boolean =>
   (c === 'equal' && s === '');
 
 function matchesChatOccurrence(
-  cand: ChatOccurrence,
-  src: ChatOccurrence,
+  cand: GroupedChatOccurrence,
+  src: GroupedChatOccurrence,
   otherNumSubjects: StemSet,
 ): boolean {
   if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
@@ -365,22 +343,24 @@ function matchesChatOccurrence(
   ) {
     return false;
   }
-  const candAll = unionChatStems(cand.subjectStems, cand.tailStems);
-  const srcAll = unionChatStems(src.subjectStems, src.tailStems);
-  if (candAll.size === 0) {
-    return srcAll.size === 0;
+  if (!chatOccHasAnyStem(cand)) {
+    return !chatOccHasAnyStem(src);
   }
-  if (srcAll.size === 0) {
-    return cand.tailStems.size === 0 && ![...candAll].some((item) => otherNumSubjects.has(item));
+  if (!chatOccHasAnyStem(src)) {
+    return (
+      cand.tailStems.size === 0 &&
+      (cand.extraTail?.size ?? 0) === 0 &&
+      ![...cand.subjectStems].some((item) => otherNumSubjects.has(item))
+    );
   }
-  const core = scanCandStems(cand.subjectStems, srcAll, otherNumSubjects);
-  const tail = core.failed ? core : scanCandStems(cand.tailStems, srcAll, otherNumSubjects);
-  if (tail.failed) {
-    return false;
+  let res = scanCandStems(cand.subjectStems, src, otherNumSubjects);
+  if (!res.failed) {
+    res = mergeChatScan(res, scanCandStems(cand.tailStems, src, otherNumSubjects));
   }
-  const shared = core.shared || tail.shared;
-  const unbacked = core.unbacked || tail.unbacked;
-  return shared && (!unbacked || [...srcAll].every((s) => candAll.has(s)));
+  if (!res.failed && cand.extraTail) {
+    res = mergeChatScan(res, scanCandStems(cand.extraTail, src, otherNumSubjects));
+  }
+  return !res.failed && res.shared && (!res.unbacked || chatOccAllStemsIn(src, cand));
 }
 
 /** Whether `candidate` binds any number to the wrong sign, unit, relation, or subject in `sources`. */
@@ -394,6 +374,7 @@ export function hasChatMetricMismatch(candidate: string, sources: ReadonlyArray<
   const otherNumSubjects = new Set(
     sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   );
+  collectExtraChatTailStems(sourceOccs, otherNumSubjects);
   return hasIncompatibleChatClaimGroup(candOccs, sourceOccs, otherNumSubjects, (cand, src) =>
     matchesChatOccurrence(cand, src, otherNumSubjects),
   );

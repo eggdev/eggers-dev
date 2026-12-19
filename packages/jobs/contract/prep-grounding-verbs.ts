@@ -53,7 +53,255 @@ export const isEnclosedFrontedClose = (
   partSep: string,
   partHasOccs: boolean,
   nextSep: string,
-): boolean => !partHasOccs && /^[([]/u.test(partSep) && /^[)\]]+$/u.test(nextSep);
+  partInParen = false,
+): boolean => !partHasOccs && (partInParen || /^[([]/u.test(partSep)) && /^[)\]]+$/u.test(nextSep);
+
+export const parenBreakSepRe =
+  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than|but|however|though|although|while|whilst|yet|except)$/iu;
+
+export type TailNode = {
+  readonly stems: Set<string>;
+  next?: TailNode;
+};
+
+export type ClauseSpanCache = {
+  start: number;
+  scannedTo: number;
+  hasUnqual: boolean;
+  hasTail: boolean;
+  hasFrom: boolean;
+  hasTo: boolean;
+  allowsFrom: boolean;
+  readonly subjs: Set<string>;
+  readonly quals: Set<string>;
+  readonly units: Set<string>;
+  tailNode: TailNode | undefined;
+  attachedTo: number;
+};
+
+type SpanOcc = {
+  readonly qualifier?: string;
+  readonly rel: string;
+  readonly subjectStems: ReadonlySet<string>;
+  readonly tailStems: ReadonlySet<string>;
+  readonly aliasPairs: ReadonlyArray<string>;
+  readonly nounPairs: ReadonlyArray<string>;
+  extraTail?: ReadonlySet<string>;
+  tailNode?: TailNode;
+};
+
+export const createSpanCache = (): ClauseSpanCache => ({
+  start: -1,
+  scannedTo: 0,
+  hasUnqual: false,
+  hasTail: false,
+  hasFrom: false,
+  hasTo: false,
+  allowsFrom: false,
+  subjs: new Set(),
+  quals: new Set(),
+  units: new Set(),
+  tailNode: undefined,
+  attachedTo: 0,
+});
+
+export function resetSpanCache(span: ClauseSpanCache): void {
+  span.start = -1;
+  span.scannedTo = 0;
+  span.hasUnqual = false;
+  span.hasTail = false;
+  span.hasFrom = false;
+  span.hasTo = false;
+  span.allowsFrom = false;
+  span.subjs.clear();
+  span.quals.clear();
+  span.units.clear();
+  span.tailNode = undefined;
+  span.attachedTo = 0;
+}
+
+/** Incrementally scans only unseen occurrences in `[start .. out.length)` into `span`. */
+export function syncClauseSpan<T extends SpanOcc>(
+  span: ClauseSpanCache,
+  out: ReadonlyArray<T>,
+  start: number,
+  qualKindOf: (tok: string) => '' | 'period' | 'region',
+  unitTagsOf: (occ: T) => ReadonlyArray<string>,
+): void {
+  if (span.start !== start || span.scannedTo > out.length) {
+    resetSpanCache(span);
+    span.start = start;
+    span.scannedTo = start;
+    span.attachedTo = start;
+  }
+  for (let k = span.scannedTo; k < out.length; k += 1) {
+    const occ = out[k];
+    if (!occ || occ.qualifier !== undefined) {
+      continue;
+    }
+    span.hasUnqual = true;
+    span.hasTail ||= occ.tailStems.size > 0;
+    span.hasFrom ||= occ.rel === 'from';
+    span.hasTo ||= occ.rel === 'to';
+    span.allowsFrom ||= occ.rel === 'to' || occ.rel === 'at' || occ.rel === '';
+    for (const s of occ.subjectStems) {
+      span.subjs.add(s);
+      if (qualKindOf(s) !== '') {
+        span.quals.add(s);
+      }
+    }
+    for (const s of occ.tailStems) {
+      if (qualKindOf(s) !== '') {
+        span.quals.add(s);
+      }
+    }
+    for (const u of unitTagsOf(occ)) {
+      span.units.add(u);
+    }
+  }
+  span.scannedTo = out.length;
+}
+
+const addMissingStems = (acc: ReadonlySet<string>, src: ReadonlySet<string>) => {
+  for (const s of src) {
+    if (!acc.has(s)) {
+      const next = new Set(acc);
+      for (const t of src) {
+        next.add(t);
+      }
+      return next;
+    }
+  }
+  return acc;
+};
+const addExtraQuals = (
+  span: ClauseSpanCache,
+  extra: ReadonlySet<string>,
+  qualKindOf: (tok: string) => '' | 'period' | 'region',
+  dst?: Set<string>,
+): boolean => {
+  let changed = false;
+  for (const s of extra) {
+    if (dst) {
+      if (dst.has(s)) {
+        continue;
+      }
+      dst.add(s);
+    }
+    if (qualKindOf(s) !== '' && !span.quals.has(s)) {
+      span.quals.add(s);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+/** Attaches `extra` stems to `[start .. end)` in amortized `O(1)` using a shared `TailNode` chain. */
+export function appendSpanTail(
+  span: ClauseSpanCache,
+  out: ReadonlyArray<SpanOcc>,
+  start: number,
+  end: number,
+  extra: ReadonlySet<string>,
+  qualKindOf: (tok: string) => '' | 'period' | 'region',
+): { readonly attached: boolean; readonly qualsChanged: boolean } {
+  if (end <= start) {
+    return { attached: false, qualsChanged: false };
+  }
+  if (span.attachedTo > end) {
+    const node: TailNode = { stems: new Set(extra) };
+    let attached = false;
+    for (let k = start; k < end; k += 1) {
+      const occ = out[k];
+      if (!occ || occ.qualifier !== undefined) {
+        continue;
+      }
+      attached = true;
+      occ.tailNode = occ.tailNode ? { stems: new Set(extra), next: occ.tailNode } : node;
+    }
+    const qualsChanged = attached && addExtraQuals(span, extra, qualKindOf);
+    span.hasTail ||= attached;
+    return { attached, qualsChanged };
+  }
+  if (span.attachedTo < end) {
+    const nextNode: TailNode = { stems: new Set() };
+    let found = false;
+    for (let k = span.attachedTo; k < end; k += 1) {
+      const occ = out[k];
+      if (occ && occ.qualifier === undefined) {
+        occ.tailNode = nextNode;
+        found = true;
+      }
+    }
+    if (found) {
+      if (span.tailNode) {
+        span.tailNode.next = nextNode;
+      }
+      span.tailNode = nextNode;
+    }
+    span.attachedTo = end;
+  }
+  if (!span.tailNode) {
+    return { attached: false, qualsChanged: false };
+  }
+  const qualsChanged = addExtraQuals(span, extra, qualKindOf, span.tailNode.stems);
+  span.hasTail = true;
+  return { attached: true, qualsChanged };
+}
+
+function resolveNodeSet(start: TailNode, cache: Map<TailNode, ReadonlySet<string>>) {
+  const hit = cache.get(start);
+  if (hit) {
+    return hit;
+  }
+  if (!start.next) {
+    cache.set(start, start.stems);
+    return start.stems;
+  }
+  const chain: Array<TailNode> = [];
+  let cur: TailNode | undefined = start;
+  while (cur && !cache.has(cur)) {
+    chain.push(cur);
+    cur = cur.next;
+  }
+  let acc: ReadonlySet<string> = cur ? (cache.get(cur) ?? new Set()) : new Set();
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const node = chain[i];
+    if (node) {
+      acc = addMissingStems(acc, node.stems);
+      cache.set(node, acc);
+    }
+  }
+  return acc;
+}
+
+/** Materializes `TailNode` chains iteratively into shared read-only `extraTail` sets. */
+export function resolveTailNodes(out: ReadonlyArray<SpanOcc>): void {
+  const cache = new Map<TailNode, ReadonlySet<string>>();
+  for (const occ of out) {
+    if (occ.tailNode) {
+      occ.extraTail = resolveNodeSet(occ.tailNode, cache);
+    }
+  }
+}
+
+/** Inserts every stem from unique `extraTail` set references across `occs` into `target`. */
+export function collectExtraTailStems(
+  occs: ReadonlyArray<{ readonly extraTail?: ReadonlySet<string> }>,
+  target: Set<string>,
+): void {
+  const seen = new Set<ReadonlySet<string>>();
+  for (const occ of occs) {
+    const extra = occ.extraTail;
+    if (!extra || seen.has(extra)) {
+      continue;
+    }
+    seen.add(extra);
+    for (const s of extra) {
+      target.add(s);
+    }
+  }
+}
 
 const nonAuxFiniteRe =
   /\b(?:became|becomes|remain(?:s|ed)?|seem(?:s|ed)?|appear(?:s|ed)?|grew|rose|fell|dropped|jumped|climbed|stayed|kept|hit|reached|exceeded|surpassed)\b/iu;

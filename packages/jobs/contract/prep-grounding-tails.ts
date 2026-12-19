@@ -5,11 +5,15 @@ import {
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
+  appendSpanTail,
   contDelimSepRe,
   isFrontedSepLink,
   isSubjectNpLead,
+  parenBreakSepRe,
+  syncClauseSpan,
   trailSepRe,
 } from '@repo/jobs/contract/prep-grounding-verbs';
+import type { ClauseSpanCache, TailNode } from '@repo/jobs/contract/prep-grounding-verbs';
 
 /**
  * Trailing qualifier attachment and sentence-fronted scope carryover helpers
@@ -30,16 +34,20 @@ export type StemSet = ReadonlySet<string>;
 export type ParsedClause = {
   readonly clause: string;
   readonly sep: string;
+  readonly inParen: boolean;
   readonly occs: ReadonlyArray<NumberOccurrence>;
   readonly stems: StemSet;
 };
 
 export type GroupedOccurrence = NumberOccurrence & {
   readonly groupId: number;
+  readonly extraTail?: StemSet;
 };
 
-export type MutableGroupedOccurrence = Omit<GroupedOccurrence, 'tailStems'> & {
+export type MutableGroupedOccurrence = Omit<GroupedOccurrence, 'tailStems' | 'extraTail'> & {
   readonly tailStems: Set<string>;
+  extraTail?: StemSet;
+  tailNode?: TailNode;
 };
 
 export type SentenceScopeState = {
@@ -58,6 +66,8 @@ export type SentenceScopeState = {
   chainClauseStart: number;
   chainUntil: [number, number];
   chainVal: [boolean, boolean];
+  chainSawMetric: [boolean, boolean];
+  readonly span: ClauseSpanCache;
 };
 
 export function unionStems(a: StemSet, b: StemSet): StemSet {
@@ -94,48 +104,25 @@ const contNumLeadRe =
 export const unitTagsOf = (occ: NumberOccurrence): ReadonlyArray<string> =>
   [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
 
-function hasUnqualifiedTail(out: ReadonlyArray<NumberOccurrence>, start: number): boolean {
-  return out
-    .slice(Math.max(0, start))
-    .some((o) => o.qualifier === undefined && o.tailStems.size > 0);
-}
-
 function hasQualOrUnitConflict(
   part: ParsedClause,
-  out: ReadonlyArray<NumberOccurrence>,
-  prevClauseStart: number,
+  span: ClauseSpanCache,
   checkUnits: boolean,
 ): boolean {
-  const prevQuals = new Set<string>();
-  const prevUnits = new Set<string>();
-  for (let k = Math.max(0, prevClauseStart); k < out.length; k += 1) {
-    const occ = out[k];
-    if (!occ || occ.qualifier !== undefined) {
-      continue;
-    }
-    for (const s of [...occ.subjectStems, ...occ.tailStems]) {
-      if (qualKindOf(s) !== '') {
-        prevQuals.add(s);
-      }
-    }
-    for (const u of checkUnits ? unitTagsOf(occ) : []) {
-      prevUnits.add(u);
-    }
-  }
   if (
     checkUnits &&
     part.occs.some(
-      (occ) => occ.qualifier === undefined && unitTagsOf(occ).some((u) => prevUnits.has(u)),
+      (occ) => occ.qualifier === undefined && unitTagsOf(occ).some((u) => span.units.has(u)),
     )
   ) {
     return true;
   }
   return (
-    prevQuals.size > 0 &&
+    span.quals.size > 0 &&
     (['period', 'region'] as const).some(
       (kind) =>
-        [...prevQuals].some((s) => qualKindOf(s) === kind) &&
-        [...part.stems].some((s) => qualKindOf(s) === kind && !prevQuals.has(s)),
+        [...span.quals].some((s) => qualKindOf(s) === kind) &&
+        [...part.stems].some((s) => qualKindOf(s) === kind && !span.quals.has(s)),
     )
   );
 }
@@ -177,79 +164,57 @@ function matchesRangeLead(clause: string, prevSubjs: ReadonlySet<string>, relRe:
   return [...stems].every((s) => prevSubjs.has(s));
 }
 
-function isRangeContinuation(
-  part: ParsedClause,
-  out: ReadonlyArray<NumberOccurrence>,
-  prevClauseStart: number,
-): boolean {
-  let prevHasFrom = false;
-  let prevHasTo = false;
-  let prevAllowsFrom = false;
-  const prevSubjs = new Set<string>();
-  for (let k = Math.max(0, prevClauseStart); k < out.length; k += 1) {
-    const occ = out[k];
-    if (!occ || occ.qualifier !== undefined) {
-      continue;
-    }
-    for (const s of occ.subjectStems) {
-      prevSubjs.add(s);
-    }
-    prevHasFrom ||= occ.rel === 'from';
-    prevHasTo ||= occ.rel === 'to';
-    prevAllowsFrom ||= occ.rel === 'to' || occ.rel === 'at' || occ.rel === '';
-  }
+function isRangeContinuation(part: ParsedClause, span: ClauseSpanCache): boolean {
   const curHasFrom = part.occs.some((o) => o.qualifier === undefined && o.rel === 'from');
   const curHasTo = part.occs.some((o) => o.qualifier === undefined && o.rel === 'to');
   return (
-    (prevHasFrom &&
-      !prevHasTo &&
+    (span.hasFrom &&
+      !span.hasTo &&
       !curHasFrom &&
-      matchesRangeLead(part.clause, prevSubjs, rangeToRelRe)) ||
-    (!prevHasFrom &&
+      matchesRangeLead(part.clause, span.subjs, rangeToRelRe)) ||
+    (!span.hasFrom &&
       !curHasTo &&
-      prevAllowsFrom &&
-      matchesRangeLead(part.clause, prevSubjs, rangeFromRelRe))
+      span.allowsFrom &&
+      matchesRangeLead(part.clause, span.subjs, rangeFromRelRe))
   );
 }
 
 export function isMetricContinuation(
   part: ParsedClause,
+  state: SentenceScopeState,
+  out: ReadonlyArray<MutableGroupedOccurrence>,
   prevHadOccs: boolean,
-  out: ReadonlyArray<NumberOccurrence>,
-  prevClauseStart: number,
   forceCheckUnits = false,
 ): boolean {
   if (
     !prevHadOccs ||
-    prevClauseStart < 0 ||
+    state.prevClauseStart < 0 ||
     (!contDelimSepRe.test(part.sep) && !coordScopeSepRe.test(part.sep)) ||
     finiteClauseVerbRe.test(part.clause)
   ) {
     return false;
   }
-  const rangeCont = isRangeContinuation(part, out, prevClauseStart);
+  syncClauseSpan(state.span, out, Math.max(0, state.prevClauseStart), qualKindOf, unitTagsOf);
+  const rangeCont = isRangeContinuation(part, state.span);
   if (!rangeCont && metricActionVerbRe.test(part.clause)) {
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
   const scopePrepLead =
-    hasUnqualifiedTail(out, prevClauseStart) &&
-    scopePrepBeforeNumRe.test(prefixBeforeNum(part.clause));
+    state.span.hasTail && scopePrepBeforeNumRe.test(prefixBeforeNum(part.clause));
   const hasLead =
     parenSep ||
     rangeCont ||
     contPrepLeadRe.test(part.clause) ||
     contNumLeadRe.test(part.clause) ||
     scopePrepLead;
-  return (
-    hasLead && !hasQualOrUnitConflict(part, out, prevClauseStart, forceCheckUnits || !rangeCont)
-  );
+  return hasLead && !hasQualOrUnitConflict(part, state.span, forceCheckUnits || !rangeCont);
 }
 
 function commaChainFeedsNextMetric(
   parsed: ReadonlyArray<ParsedClause>,
   idx: number,
-  out: ReadonlyArray<NumberOccurrence>,
+  out: ReadonlyArray<MutableGroupedOccurrence>,
   state: SentenceScopeState,
 ): boolean {
   const slot = isSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
@@ -257,6 +222,7 @@ function commaChainFeedsNextMetric(
     return state.chainVal[slot];
   }
   let result = false;
+  let sawMetric = false;
   let k = idx + 1;
   for (; k < parsed.length; k += 1) {
     const next = parsed[k];
@@ -269,13 +235,16 @@ function commaChainFeedsNextMetric(
     const prevStart = state.prevClauseStart;
     const hasActionOrFinite =
       metricActionVerbRe.test(next.clause) || finiteClauseVerbRe.test(next.clause);
-    if (
-      hasActionOrFinite ||
-      (next.occs.some((o) => o.qualifier === undefined) &&
-        !isMetricContinuation(next, prevStart >= 0, out, prevStart, true))
-    ) {
+    if (hasActionOrFinite) {
       result = true;
       break;
+    }
+    if (next.occs.some((o) => o.qualifier === undefined)) {
+      sawMetric = true;
+      if (!isMetricContinuation(next, state, out, prevStart >= 0, true)) {
+        result = true;
+        break;
+      }
     }
   }
   if (state.chainClauseStart !== state.prevClauseStart) {
@@ -284,8 +253,12 @@ function commaChainFeedsNextMetric(
   }
   state.chainUntil[slot] = k;
   state.chainVal[slot] = result;
+  state.chainSawMetric[slot] = sawMetric;
   return result;
 }
+
+const isInlineParenSep = (part: ParsedClause): boolean =>
+  (part.inParen && !parenBreakSepRe.test(part.sep)) || /^[([]+$/u.test(part.sep);
 
 function trailingModifierStems(
   part: ParsedClause,
@@ -299,7 +272,7 @@ function trailingModifierStems(
   const noFinite = !finiteClauseVerbRe.test(part.clause);
   const hasContLead = contPrepLeadRe.test(part.clause);
   const smallBareTail = part.stems.size > 0 && part.stems.size <= 4 && noFinite;
-  const inlineParen = noFinite && /^[([]+$/u.test(part.sep);
+  const inlineParen = noFinite && isInlineParenSep(part);
   const nonFeedTail =
     !feedsNextMetric &&
     (/[([]/u.test(part.sep) ||
@@ -338,7 +311,8 @@ export function applyTrailingTail(
     return { qualOnly, absorbed: false };
   }
   const start = Math.max(0, state.prevClauseStart >= 0 ? state.prevClauseStart : out.length - 1);
-  const prevHasTail = hasUnqualifiedTail(out, start);
+  syncClauseSpan(state.span, out, start, qualKindOf, unitTagsOf);
+  const prevHasTail = state.span.hasTail;
   const extra = trailingModifierStems(
     part,
     commaChainFeedsNextMetric(parsed, idx, out, state),
@@ -348,22 +322,20 @@ export function applyTrailingTail(
   if (extra.size === 0) {
     return { qualOnly, absorbed: false };
   }
-  let attached = false;
-  let qualsChanged = false;
-  for (const occ of out.slice(start)) {
-    if (occ.qualifier !== undefined) {
-      continue;
-    }
-    attached = true;
-    for (const s of extra) {
-      if (!occ.tailStems.has(s)) {
-        occ.tailStems.add(s);
-        qualsChanged ||= qualKindOf(s) !== '';
+  const { attached, qualsChanged } = appendSpanTail(
+    state.span,
+    out,
+    start,
+    out.length,
+    extra,
+    qualKindOf,
+  );
+  if (!prevHasTail || qualsChanged) {
+    for (const s of [0, 1] as const) {
+      if (state.chainSawMetric[s]) {
+        state.chainUntil[s] = -1;
       }
     }
-  }
-  if (!prevHasTail || qualsChanged) {
-    state.chainUntil = [-1, -1];
   }
   if (attached && state.scopePending) {
     addTailStemSet(state.activeScope, extra);
@@ -372,23 +344,30 @@ export function applyTrailingTail(
 }
 
 export function propagateContinuationTail(
+  state: SentenceScopeState,
   out: ReadonlyArray<MutableGroupedOccurrence>,
   prevClauseStart: number,
   clauseStart: number,
   prefixStems: StemSet = new Set(),
 ): void {
   const tail = new Set<string>(prefixStems);
-  for (const occ of out.slice(clauseStart)) {
-    if (occ.qualifier === undefined) {
+  for (let k = clauseStart; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
       addTailStemSet(tail, occ.tailStems);
     }
   }
   if (tail.size === 0) {
     return;
   }
-  for (const occ of out.slice(Math.max(0, prevClauseStart), clauseStart)) {
-    if (occ.qualifier === undefined) {
-      addTailStemSet(occ.tailStems, tail);
+  const start = Math.max(0, prevClauseStart);
+  syncClauseSpan(state.span, out, start, qualKindOf, unitTagsOf);
+  const { qualsChanged } = appendSpanTail(state.span, out, start, clauseStart, tail, qualKindOf);
+  if (qualsChanged) {
+    for (const s of [0, 1] as const) {
+      if (state.chainSawMetric[s]) {
+        state.chainUntil[s] = -1;
+      }
     }
   }
 }

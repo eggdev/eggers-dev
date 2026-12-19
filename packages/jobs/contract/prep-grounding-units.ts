@@ -2,23 +2,32 @@ import {
   applyEmptyScopePart,
   assignGroupId,
   computeFrontedFollow,
+  createScopeState,
+  expandQualified,
+  mergeNonQualifiers,
   updateOccScope,
 } from '@repo/jobs/contract/prep-grounding-groups';
 import {
   clauseNumberOccurrencesOf,
   clauseSubjectStemsOf,
   isQualifierStem,
-  isShortOrPeriodQualifier,
   numberClauseSplitRe,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   hasIncompatibleClaimGroup,
   nextIntraStems,
+  occAllStemsIn,
+  occHasAnyStem,
+  occHasStem,
   relMatches,
 } from '@repo/jobs/contract/prep-grounding-match';
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
-import { stripListBullets } from '@repo/jobs/contract/prep-grounding-rel';
+import {
+  computeClauseInParen,
+  splitSentencesKeepingParens,
+  stripListBullets,
+} from '@repo/jobs/contract/prep-grounding-rel';
 import {
   applyTrailingTail,
   intraAdvSepRe,
@@ -34,7 +43,12 @@ import type {
   SentenceScopeState,
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
-import { frontedSepRe } from '@repo/jobs/contract/prep-grounding-verbs';
+import {
+  collectExtraTailStems,
+  frontedSepRe,
+  resetSpanCache,
+  resolveTailNodes,
+} from '@repo/jobs/contract/prep-grounding-verbs';
 
 const splitNumRe = new RegExp(numberClauseSplitRe.source, 'giu');
 
@@ -47,8 +61,6 @@ const bareCoordSepRe = /^(?:[&+/]|and|or|nor)$/iu;
 const prefixBeforeFirstNum = (clause: string): string =>
   clause.split(/\d{1,12}(?:[.,]\d{1,12}){0,4}/u, 1)[0] ?? '';
 
-const sentenceSplitRe =
-  /(?<!\d)(?:(?<![([] {0,3})\.(?!\d)|\.(?!\d)(?! {0,3}[)\]]))|\n|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?:(?<![([] {0,3})[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?! {0,3}[)\]]))/u;
 const delimFrontedSepRe = /^[,:([]+$/u;
 const frontedCloseSepRe = /^[,:()[\]–—-]+$/u;
 const clausePronounRe = /\b(?:it|them|this|that|these|those)\b/iu;
@@ -103,39 +115,6 @@ function delimModeFor(part: ParsedClause, parsed: ReadonlyArray<ParsedClause>, i
     ? new Set()
     : (findFrontedClause(parsed, idx + 1, isInitial || isStart)?.stems ?? new Set());
   return { preferPrev, nextStems };
-}
-
-const isStrictSub = (sub: StemSet, sup: StemSet): boolean =>
-  sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
-
-function expandQualified(res: StemSet, carry: StemSet, sent: StemSet, prev: StemSet): StemSet {
-  if (isStrictSub(res, carry)) {
-    return carry;
-  }
-  if (carry.size > 0 || sent.size > 0) {
-    return res;
-  }
-  if (isStrictSub(res, prev)) {
-    return prev;
-  }
-  if (
-    res.size > 0 &&
-    prev.size > 0 &&
-    [...prev].every(isQualifierStem) &&
-    ![...res].some(isQualifierStem)
-  ) {
-    return new Set([...prev, ...res]);
-  }
-  return res;
-}
-
-function mergeNonQualifiers(resolved: StemSet, base: StemSet, fallback?: StemSet): StemSet {
-  if (resolved.size === 0 || ![...resolved].every(isShortOrPeriodQualifier)) {
-    return resolved;
-  }
-  const srcBase = [...base].some((s) => !isShortOrPeriodQualifier(s)) ? base : (fallback ?? base);
-  const nouns = [...srcBase].filter((s) => !isShortOrPeriodQualifier(s));
-  return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
 }
 
 function resolveOccStems(
@@ -221,31 +200,17 @@ function sentenceNumberOccurrencesOf(
   groupSeq: { next: number },
 ) {
   const rawParts = splitDelimKeepingAdverbialYet(sentence, splitNumRe);
-  const parsed: Array<ParsedClause> = rawParts
-    .filter((_, idx) => idx % 2 === 0)
-    .map((clause, p) => ({
-      clause,
-      sep: p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : '',
-      occs: clauseNumberOccurrencesOf(clause),
-      stems: clauseSubjectStemsOf(clause),
-    }));
-  const state: SentenceScopeState = {
-    carry: new Set(),
-    carrySealed: false,
-    carryIsPrep: false,
-    yearCarry: new Set(),
-    activeScope: new Set(),
-    scopePending: false,
-    sentenceSubjects: new Set(),
-    prevHadOccs: false,
-    prevClauseStart: -1,
-    curGroupId: -1,
-    frontedGroupId: -1,
-    frontedSepSeen: false,
-    chainClauseStart: -1,
-    chainUntil: [-1, -1],
-    chainVal: [false, false],
-  };
+  const clauses = rawParts.filter((_, idx) => idx % 2 === 0);
+  const seps = clauses.map((_, p) => (p > 0 ? (rawParts[p * 2 - 1] ?? '').trim() : ''));
+  const inParens = computeClauseInParen(seps);
+  const parsed: Array<ParsedClause> = clauses.map((clause, p) => ({
+    clause,
+    sep: seps[p] ?? '',
+    inParen: inParens[p] ?? false,
+    occs: clauseNumberOccurrencesOf(clause),
+    stems: clauseSubjectStemsOf(clause),
+  }));
+  const state: SentenceScopeState = createScopeState();
   const frontedFollow = computeFrontedFollow(parsed);
   const out: Array<MutableGroupedOccurrence> = [];
   for (const [i, part] of parsed.entries()) {
@@ -258,9 +223,7 @@ function sentenceNumberOccurrencesOf(
     const frontedOcc = updateOccScope(state, part, i, nextFronted, absorbed, qualOnly);
     const { preferPrev, nextStems } = delimModeFor(part, parsed, i);
     const cont =
-      !absorbed &&
-      !qualOnly &&
-      isMetricContinuation(part, state.prevHadOccs, out, state.prevClauseStart);
+      !absorbed && !qualOnly && isMetricContinuation(part, state, out, state.prevHadOccs);
     const groupId = assignGroupId(state, part.sep, absorbed, qualOnly, cont, frontedOcc, groupSeq);
     const clauseStart = out.length;
     const intraCur = { i: 0 };
@@ -283,6 +246,7 @@ function sentenceNumberOccurrencesOf(
     if (!absorbed && !qualOnly) {
       if (cont && state.prevClauseStart >= 0) {
         propagateContinuationTail(
+          state,
           out,
           state.prevClauseStart,
           clauseStart,
@@ -290,6 +254,7 @@ function sentenceNumberOccurrencesOf(
         );
       } else {
         state.prevClauseStart = out.length > clauseStart ? clauseStart : -1;
+        resetSpanCache(state.span);
       }
     }
     if (!qualOnly) {
@@ -299,6 +264,7 @@ function sentenceNumberOccurrencesOf(
       state.yearCarry = new Set();
     }
   }
+  resolveTailNodes(out);
   const trailing = state.carry.size > 0 ? state.carry : state.sentenceSubjects;
   return { occs: out, nextPrev: trailing.size > 0 ? trailing : prevSentenceSubjects };
 }
@@ -308,14 +274,13 @@ function numberOccurrencesOf(
   groupSeq: { next: number },
 ): ReadonlyArray<GroupedOccurrence> {
   let prev: StemSet = new Set();
-  return stripListBullets(text)
-    .replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…')
-    .split(sentenceSplitRe)
-    .flatMap((sentence) => {
-      const result = sentenceNumberOccurrencesOf(sentence, prev, groupSeq);
-      prev = result.nextPrev;
-      return result.occs;
-    });
+  return splitSentencesKeepingParens(
+    stripListBullets(text).replaceAll(/(?<!\d)\.{2,}(?!\d)/gu, '…'),
+  ).flatMap((sentence) => {
+    const result = sentenceNumberOccurrencesOf(sentence, prev, groupSeq);
+    prev = result.nextPrev;
+    return result.occs;
+  });
 }
 
 type StemScan = {
@@ -326,14 +291,14 @@ type StemScan = {
 
 function scanCandStems(
   stems: StemSet,
-  srcAll: StemSet,
+  src: GroupedOccurrence,
   allSrc: StemSet,
   strict: boolean,
 ): StemScan {
   let shared = false;
   let unbacked = false;
   for (const item of stems) {
-    if (srcAll.has(item)) {
+    if (occHasStem(src, item)) {
       shared = true;
     } else if (strict || allSrc.has(item)) {
       return { failed: true, shared: false, unbacked: false };
@@ -344,37 +309,51 @@ function scanCandStems(
   return { failed: false, shared, unbacked };
 }
 
-function matchesSourceOccurrence(
-  cand: NumberOccurrence,
-  src: NumberOccurrence,
-  allSrc: StemSet,
-  strictSubjects: boolean,
-): boolean {
+const mergeScan = (a: StemScan, b: StemScan): StemScan => ({
+  failed: a.failed || b.failed,
+  shared: a.shared || b.shared,
+  unbacked: a.unbacked || b.unbacked,
+});
+
+const unitsAndRelMatch = (cand: GroupedOccurrence, src: GroupedOccurrence): boolean => {
   if (cand.digits !== src.digits || (cand.plus && !src.plus) || !relMatches(cand.rel, src.rel)) {
     return false;
   }
   const srcUnits = new Set([...src.aliasPairs, ...src.nounPairs]);
-  if (
-    cand.aliasPairs.some((pair) => !srcUnits.has(pair)) ||
-    (cand.nounPairs.length > 0 && !cand.nounPairs.some((pair) => srcUnits.has(pair)))
-  ) {
+  return (
+    !cand.aliasPairs.some((pair) => !srcUnits.has(pair)) &&
+    (cand.nounPairs.length === 0 || cand.nounPairs.some((pair) => srcUnits.has(pair)))
+  );
+};
+
+function matchesSourceOccurrence(
+  cand: GroupedOccurrence,
+  src: GroupedOccurrence,
+  allSrc: StemSet,
+  strictSubjects: boolean,
+): boolean {
+  if (!unitsAndRelMatch(cand, src)) {
     return false;
   }
-  const candAll = unionStems(cand.subjectStems, cand.tailStems);
-  const srcAll = unionStems(src.subjectStems, src.tailStems);
-  if (candAll.size === 0) {
-    return srcAll.size === 0;
+  if (!occHasAnyStem(cand)) {
+    return !occHasAnyStem(src);
   }
-  if (srcAll.size === 0) {
+  if (!occHasAnyStem(src)) {
     return (
-      !strictSubjects && cand.tailStems.size === 0 && ![...candAll].some((item) => allSrc.has(item))
+      !strictSubjects &&
+      cand.tailStems.size === 0 &&
+      (cand.extraTail?.size ?? 0) === 0 &&
+      ![...cand.subjectStems].some((item) => allSrc.has(item))
     );
   }
-  const core = scanCandStems(cand.subjectStems, srcAll, allSrc, strictSubjects);
-  const tail = core.failed ? core : scanCandStems(cand.tailStems, srcAll, allSrc, false);
-  const shared = core.shared || tail.shared;
-  const unbacked = core.unbacked || tail.unbacked;
-  return !tail.failed && shared && (!unbacked || [...srcAll].every((s) => candAll.has(s)));
+  let res = scanCandStems(cand.subjectStems, src, allSrc, strictSubjects);
+  if (!res.failed) {
+    res = mergeScan(res, scanCandStems(cand.tailStems, src, allSrc, false));
+  }
+  if (!res.failed && cand.extraTail) {
+    res = mergeScan(res, scanCandStems(cand.extraTail, src, allSrc, false));
+  }
+  return !res.failed && res.shared && (!res.unbacked || occAllStemsIn(src, cand));
 }
 
 /** Whether `text` pairs any number with a unit, noun, relation, or subject metric not matched jointly in `sources`. */
@@ -393,6 +372,7 @@ export function hasNumberUnitMismatch(
     ...sources.flatMap((src) => [...clauseSubjectStemsOf(src)]),
     ...sourceOccs.flatMap((src) => [...src.subjectStems, ...src.tailStems]),
   ]);
+  collectExtraTailStems(sourceOccs, allSrc);
   return hasIncompatibleClaimGroup(candOccs, sourceOccs, allSrc, (cand, src) =>
     matchesSourceOccurrence(cand, src, allSrc, strictSubjects),
   );

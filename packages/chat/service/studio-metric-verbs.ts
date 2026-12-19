@@ -56,15 +56,268 @@ export const isChatFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolea
 
 /** Whether `part` is followed by a fronted-scope delimiter, enclosed scope close, or inline modifier. */
 export const isChatFrontedFollow = (
-  part: { readonly sep: string; readonly occs: ReadonlyArray<unknown> } | undefined,
+  part:
+    | { readonly sep: string; readonly occs: ReadonlyArray<unknown>; readonly inParen?: boolean }
+    | undefined,
   nextSep: string,
   sawDelim: boolean,
   inlineNext: boolean,
 ): boolean =>
   sawDelim ||
   chatFrontedSepRe.test(nextSep) ||
-  ((part?.occs.length ?? 0) === 0 && /^[([]/u.test(part?.sep ?? '') && /^[)\]]+$/u.test(nextSep)) ||
+  ((part?.occs.length ?? 0) === 0 &&
+    (Boolean(part?.inParen) || /^[([]/u.test(part?.sep ?? '')) &&
+    /^[)\]]+$/u.test(nextSep)) ||
   inlineNext;
+
+export const chatParenBreakSepRe =
+  /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than|but|however|though|although|while|whilst|yet|except)$/iu;
+
+export type ChatTailNode = {
+  readonly stems: Set<string>;
+  next?: ChatTailNode;
+};
+
+export type ChatClauseSpanCache = {
+  start: number;
+  scannedTo: number;
+  hasUnqual: boolean;
+  hasTail: boolean;
+  hasFrom: boolean;
+  hasTo: boolean;
+  allowsFrom: boolean;
+  readonly subjs: Set<string>;
+  readonly quals: Set<string>;
+  readonly units: Set<string>;
+  tailNode: ChatTailNode | undefined;
+  attachedTo: number;
+};
+
+type ChatSpanOcc = {
+  readonly qualifier?: string;
+  readonly rel: string;
+  readonly subjectStems: ReadonlySet<string>;
+  readonly tailStems: ReadonlySet<string>;
+  readonly aliasPairs: ReadonlyArray<string>;
+  readonly nounPairs: ReadonlyArray<string>;
+  extraTail?: ReadonlySet<string>;
+  tailNode?: ChatTailNode;
+};
+
+export const createChatSpanCache = (): ChatClauseSpanCache => ({
+  start: -1,
+  scannedTo: 0,
+  hasUnqual: false,
+  hasTail: false,
+  hasFrom: false,
+  hasTo: false,
+  allowsFrom: false,
+  subjs: new Set(),
+  quals: new Set(),
+  units: new Set(),
+  tailNode: undefined,
+  attachedTo: 0,
+});
+
+export function resetChatSpanCache(span: ChatClauseSpanCache): void {
+  Object.assign(span, {
+    start: -1,
+    scannedTo: 0,
+    hasUnqual: false,
+    hasTail: false,
+    hasFrom: false,
+    hasTo: false,
+    allowsFrom: false,
+    tailNode: undefined,
+    attachedTo: 0,
+  });
+  span.subjs.clear();
+  span.quals.clear();
+  span.units.clear();
+}
+
+/** Incrementally scans only unseen chat occurrences in `[start .. out.length)` into `span`. */
+export function syncChatClauseSpan<T extends ChatSpanOcc>(
+  span: ChatClauseSpanCache,
+  out: ReadonlyArray<T>,
+  start: number,
+  qualKindOf: (tok: string) => '' | 'period' | 'region',
+  unitTagsOf: (occ: T) => ReadonlyArray<string>,
+): void {
+  if (span.start !== start || span.scannedTo > out.length) {
+    resetChatSpanCache(span);
+    span.start = start;
+    span.scannedTo = start;
+    span.attachedTo = start;
+  }
+  for (let k = span.scannedTo; k < out.length; k += 1) {
+    const occ = out[k];
+    if (!occ || occ.qualifier !== undefined) {
+      continue;
+    }
+    span.hasUnqual = true;
+    span.hasTail ||= occ.tailStems.size > 0;
+    span.hasFrom ||= occ.rel === 'from';
+    span.hasTo ||= occ.rel === 'to';
+    span.allowsFrom ||= occ.rel === 'to' || occ.rel === 'at' || occ.rel === '';
+    for (const s of occ.subjectStems) {
+      span.subjs.add(s);
+      if (qualKindOf(s) !== '') {
+        span.quals.add(s);
+      }
+    }
+    for (const s of occ.tailStems) {
+      if (qualKindOf(s) !== '') {
+        span.quals.add(s);
+      }
+    }
+    for (const u of unitTagsOf(occ)) {
+      span.units.add(u);
+    }
+  }
+  span.scannedTo = out.length;
+}
+
+const addMissingStems = (acc: ReadonlySet<string>, src: ReadonlySet<string>) => {
+  for (const s of src) {
+    if (!acc.has(s)) {
+      const next = new Set(acc);
+      for (const t of src) {
+        next.add(t);
+      }
+      return next;
+    }
+  }
+  return acc;
+};
+const addExtraQuals = (
+  span: ChatClauseSpanCache,
+  extra: ReadonlySet<string>,
+  qualKindOf: (tok: string) => '' | 'period' | 'region',
+  dst?: Set<string>,
+): boolean => {
+  let changed = false;
+  for (const s of extra) {
+    if (dst) {
+      if (dst.has(s)) {
+        continue;
+      }
+      dst.add(s);
+    }
+    if (qualKindOf(s) !== '' && !span.quals.has(s)) {
+      span.quals.add(s);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+/** Attaches `extra` stems to `[start .. end)` in amortized `O(1)` using a shared `ChatTailNode` chain. */
+export function appendChatSpanTail(
+  span: ChatClauseSpanCache,
+  out: ReadonlyArray<ChatSpanOcc>,
+  start: number,
+  end: number,
+  extra: ReadonlySet<string>,
+  qualKindOf: (tok: string) => '' | 'period' | 'region',
+): { readonly attached: boolean; readonly qualsChanged: boolean } {
+  if (end <= start) {
+    return { attached: false, qualsChanged: false };
+  }
+  if (span.attachedTo > end) {
+    const node: ChatTailNode = { stems: new Set(extra) };
+    let attached = false;
+    for (let k = start; k < end; k += 1) {
+      const occ = out[k];
+      if (occ && occ.qualifier === undefined) {
+        attached = true;
+        occ.tailNode = occ.tailNode ? { stems: new Set(extra), next: occ.tailNode } : node;
+      }
+    }
+    span.hasTail ||= attached;
+    return { attached, qualsChanged: attached && addExtraQuals(span, extra, qualKindOf) };
+  }
+  if (span.attachedTo < end) {
+    const nextNode: ChatTailNode = { stems: new Set() };
+    let found = false;
+    for (let k = span.attachedTo; k < end; k += 1) {
+      const occ = out[k];
+      if (occ && occ.qualifier === undefined) {
+        occ.tailNode = nextNode;
+        found = true;
+      }
+    }
+    if (found) {
+      if (span.tailNode) {
+        span.tailNode.next = nextNode;
+      }
+      span.tailNode = nextNode;
+    }
+    span.attachedTo = end;
+  }
+  if (!span.tailNode) {
+    return { attached: false, qualsChanged: false };
+  }
+  span.hasTail = true;
+  return {
+    attached: true,
+    qualsChanged: addExtraQuals(span, extra, qualKindOf, span.tailNode.stems),
+  };
+}
+
+function resolveChatNodeSet(start: ChatTailNode, cache: Map<ChatTailNode, ReadonlySet<string>>) {
+  const hit = cache.get(start);
+  if (hit) {
+    return hit;
+  }
+  if (!start.next) {
+    cache.set(start, start.stems);
+    return start.stems;
+  }
+  const chain: Array<ChatTailNode> = [];
+  let cur: ChatTailNode | undefined = start;
+  while (cur && !cache.has(cur)) {
+    chain.push(cur);
+    cur = cur.next;
+  }
+  let acc: ReadonlySet<string> = cur ? (cache.get(cur) ?? new Set()) : new Set();
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const node = chain[i];
+    if (node) {
+      acc = addMissingStems(acc, node.stems);
+      cache.set(node, acc);
+    }
+  }
+  return acc;
+}
+
+/** Materializes `ChatTailNode` chains iteratively into shared read-only `extraTail` sets. */
+export function resolveChatTailNodes(out: ReadonlyArray<ChatSpanOcc>): void {
+  const cache = new Map<ChatTailNode, ReadonlySet<string>>();
+  for (const occ of out) {
+    if (occ.tailNode) {
+      occ.extraTail = resolveChatNodeSet(occ.tailNode, cache);
+    }
+  }
+}
+
+/** Inserts every stem from unique `extraTail` set references across `occs` into `target`. */
+export function collectExtraChatTailStems(
+  occs: ReadonlyArray<{ readonly extraTail?: ReadonlySet<string> }>,
+  target: Set<string>,
+): void {
+  const seen = new Set<ReadonlySet<string>>();
+  for (const occ of occs) {
+    const extra = occ.extraTail;
+    if (!extra || seen.has(extra)) {
+      continue;
+    }
+    seen.add(extra);
+    for (const s of extra) {
+      target.add(s);
+    }
+  }
+}
 
 function isPreNominalModifier(before: string, trimmedClause: string, end: number): boolean {
   if (

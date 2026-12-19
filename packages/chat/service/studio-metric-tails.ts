@@ -5,11 +5,15 @@ import {
 } from '@repo/chat/service/studio-metric-lex';
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
+  appendChatSpanTail,
   chatContSepRe,
+  chatParenBreakSepRe,
   chatTrailSepRe,
   isChatFrontedSepLink,
   isChatSubjectNpLead,
+  syncChatClauseSpan,
 } from '@repo/chat/service/studio-metric-verbs';
+import type { ChatClauseSpanCache, ChatTailNode } from '@repo/chat/service/studio-metric-verbs';
 
 /**
  * Trailing qualifier attachment and sentence-fronted scope carryover helpers
@@ -21,16 +25,23 @@ export type ChatStemSet = ReadonlySet<string>;
 export type ChatParsedPart = {
   readonly clause: string;
   readonly sep: string;
+  readonly inParen: boolean;
   readonly occs: ReadonlyArray<ChatOccurrence>;
   readonly stems: ChatStemSet;
 };
 
 export type GroupedChatOccurrence = ChatOccurrence & {
   readonly groupId: number;
+  readonly extraTail?: ChatStemSet;
 };
 
-export type MutableGroupedChatOccurrence = Omit<GroupedChatOccurrence, 'tailStems'> & {
+export type MutableGroupedChatOccurrence = Omit<
+  GroupedChatOccurrence,
+  'tailStems' | 'extraTail'
+> & {
   readonly tailStems: Set<string>;
+  extraTail?: ChatStemSet;
+  tailNode?: ChatTailNode;
 };
 
 export type ChatScopeState = {
@@ -49,6 +60,8 @@ export type ChatScopeState = {
   chainClauseStart: number;
   chainUntil: [number, number];
   chainVal: [boolean, boolean];
+  chainSawMetric: [boolean, boolean];
+  readonly span: ChatClauseSpanCache;
 };
 
 export const chatFrontedPrepClauseRe =
@@ -99,46 +112,25 @@ const chatContNumLeadRe =
 export const chatUnitTagsOf = (occ: ChatOccurrence): ReadonlyArray<string> =>
   [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
 
-const hasUnqualifiedChatTail = (out: ReadonlyArray<ChatOccurrence>, start: number): boolean =>
-  out
-    .slice(Math.max(0, start))
-    .some((occ) => occ.qualifier === undefined && occ.tailStems.size > 0);
-
 function hasChatQualOrUnitConflict(
   part: ChatParsedPart,
-  out: ReadonlyArray<ChatOccurrence>,
-  prevClauseStart: number,
+  span: ChatClauseSpanCache,
   checkUnits: boolean,
 ): boolean {
-  const prevQuals = new Set<string>();
-  const prevUnits = new Set<string>();
-  for (const occ of out.slice(Math.max(0, prevClauseStart))) {
-    if (occ.qualifier !== undefined) {
-      continue;
-    }
-    for (const s of [...occ.subjectStems, ...occ.tailStems]) {
-      if (chatQualKindOf(s) !== '') {
-        prevQuals.add(s);
-      }
-    }
-    for (const u of checkUnits ? chatUnitTagsOf(occ) : []) {
-      prevUnits.add(u);
-    }
-  }
   if (
     checkUnits &&
     part.occs.some(
-      (occ) => occ.qualifier === undefined && chatUnitTagsOf(occ).some((u) => prevUnits.has(u)),
+      (occ) => occ.qualifier === undefined && chatUnitTagsOf(occ).some((u) => span.units.has(u)),
     )
   ) {
     return true;
   }
   return (
-    prevQuals.size > 0 &&
+    span.quals.size > 0 &&
     (['period', 'region'] as const).some(
       (kind) =>
-        [...prevQuals].some((s) => chatQualKindOf(s) === kind) &&
-        [...part.stems].some((s) => chatQualKindOf(s) === kind && !prevQuals.has(s)),
+        [...span.quals].some((s) => chatQualKindOf(s) === kind) &&
+        [...part.stems].some((s) => chatQualKindOf(s) === kind && !span.quals.has(s)),
     )
   );
 }
@@ -185,78 +177,63 @@ function matchesChatRangeLead(
   return [...stems].every((s) => prevSubjs.has(s));
 }
 
-function isChatRangeContinuation(
-  part: ChatParsedPart,
-  out: ReadonlyArray<ChatOccurrence>,
-  prevClauseStart: number,
-): boolean {
-  let prevHasFrom = false;
-  let prevHasTo = false;
-  let prevAllowsFrom = false;
-  const prevSubjs = new Set<string>();
-  for (const occ of out.slice(Math.max(0, prevClauseStart))) {
-    if (occ.qualifier !== undefined) {
-      continue;
-    }
-    for (const s of occ.subjectStems) {
-      prevSubjs.add(s);
-    }
-    prevHasFrom ||= occ.rel === 'from';
-    prevHasTo ||= occ.rel === 'to';
-    prevAllowsFrom ||= occ.rel === 'to' || occ.rel === 'at' || occ.rel === '';
-  }
+function isChatRangeContinuation(part: ChatParsedPart, span: ChatClauseSpanCache): boolean {
   const curHasFrom = part.occs.some((o) => o.qualifier === undefined && o.rel === 'from');
   const curHasTo = part.occs.some((o) => o.qualifier === undefined && o.rel === 'to');
   return (
-    (prevHasFrom &&
-      !prevHasTo &&
+    (span.hasFrom &&
+      !span.hasTo &&
       !curHasFrom &&
-      matchesChatRangeLead(part.clause, prevSubjs, chatRangeToRelRe)) ||
-    (!prevHasFrom &&
+      matchesChatRangeLead(part.clause, span.subjs, chatRangeToRelRe)) ||
+    (!span.hasFrom &&
       !curHasTo &&
-      prevAllowsFrom &&
-      matchesChatRangeLead(part.clause, prevSubjs, chatRangeFromRelRe))
+      span.allowsFrom &&
+      matchesChatRangeLead(part.clause, span.subjs, chatRangeFromRelRe))
   );
 }
 
 export function isChatMetricContinuation(
   part: ChatParsedPart,
+  state: ChatScopeState,
+  out: ReadonlyArray<MutableGroupedChatOccurrence>,
   prevHadOccs: boolean,
-  out: ReadonlyArray<ChatOccurrence>,
-  prevClauseStart: number,
   forceCheckUnits = false,
 ): boolean {
   if (
     !prevHadOccs ||
-    prevClauseStart < 0 ||
+    state.prevClauseStart < 0 ||
     (!chatContSepRe.test(part.sep) && !chatCoordScopeSepRe.test(part.sep)) ||
     chatFiniteVerbRe.test(part.clause)
   ) {
     return false;
   }
-  const rangeCont = isChatRangeContinuation(part, out, prevClauseStart);
+  syncChatClauseSpan(
+    state.span,
+    out,
+    Math.max(0, state.prevClauseStart),
+    chatQualKindOf,
+    chatUnitTagsOf,
+  );
+  const rangeCont = isChatRangeContinuation(part, state.span);
   if (!rangeCont && chatActionVerbRe.test(part.clause)) {
     return false;
   }
   const parenSep = /[([]/u.test(part.sep);
   const scopePrepLead =
-    hasUnqualifiedChatTail(out, prevClauseStart) &&
-    chatScopePrepBeforeNumRe.test(chatPrefixBeforeNum(part.clause));
+    state.span.hasTail && chatScopePrepBeforeNumRe.test(chatPrefixBeforeNum(part.clause));
   const hasLead =
     rangeCont ||
     chatContPrepLeadRe.test(part.clause) ||
     chatContNumLeadRe.test(part.clause) ||
     scopePrepLead ||
     parenSep;
-  return (
-    hasLead && !hasChatQualOrUnitConflict(part, out, prevClauseStart, forceCheckUnits || !rangeCont)
-  );
+  return hasLead && !hasChatQualOrUnitConflict(part, state.span, forceCheckUnits || !rangeCont);
 }
 
 function chatCommaChainFeedsNextMetric(
   parsed: ReadonlyArray<ChatParsedPart>,
   idx: number,
-  out: ReadonlyArray<ChatOccurrence>,
+  out: ReadonlyArray<MutableGroupedChatOccurrence>,
   state: ChatScopeState,
 ): boolean {
   const slot = isChatSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
@@ -264,6 +241,7 @@ function chatCommaChainFeedsNextMetric(
     return state.chainVal[slot];
   }
   let result = false;
+  let sawMetric = false;
   let k = idx + 1;
   for (; k < parsed.length; k += 1) {
     const next = parsed[k];
@@ -276,13 +254,16 @@ function chatCommaChainFeedsNextMetric(
     const prevStart = state.prevClauseStart;
     const hasActionOrFinite =
       chatActionVerbRe.test(next.clause) || chatFiniteVerbRe.test(next.clause);
-    if (
-      hasActionOrFinite ||
-      (next.occs.some((o) => o.qualifier === undefined) &&
-        !isChatMetricContinuation(next, prevStart >= 0, out, prevStart, true))
-    ) {
+    if (hasActionOrFinite) {
       result = true;
       break;
+    }
+    if (next.occs.some((o) => o.qualifier === undefined)) {
+      sawMetric = true;
+      if (!isChatMetricContinuation(next, state, out, prevStart >= 0, true)) {
+        result = true;
+        break;
+      }
     }
   }
   if (state.chainClauseStart !== state.prevClauseStart) {
@@ -291,8 +272,12 @@ function chatCommaChainFeedsNextMetric(
   }
   state.chainUntil[slot] = k;
   state.chainVal[slot] = result;
+  state.chainSawMetric[slot] = sawMetric;
   return result;
 }
+
+const isChatInlineParenSep = (part: ChatParsedPart): boolean =>
+  (part.inParen && !chatParenBreakSepRe.test(part.sep)) || /^[([]+$/u.test(part.sep);
 
 function chatTrailingModifierStems(
   part: ChatParsedPart,
@@ -306,7 +291,7 @@ function chatTrailingModifierStems(
   const noFinite = !chatFiniteVerbRe.test(part.clause);
   const hasContLead = chatContPrepLeadRe.test(part.clause);
   const smallBareTail = part.stems.size > 0 && part.stems.size <= 4 && noFinite;
-  const inlineParen = noFinite && /^[([]+$/u.test(part.sep);
+  const inlineParen = noFinite && isChatInlineParenSep(part);
   const nonFeedTail =
     !feedsNextMetric &&
     (/[([]/u.test(part.sep) ||
@@ -343,7 +328,8 @@ export function applyChatTrailingTail(
     return { qualOnly, absorbed: false };
   }
   const start = Math.max(0, state.prevClauseStart >= 0 ? state.prevClauseStart : out.length - 1);
-  const prevHasTail = hasUnqualifiedChatTail(out, start);
+  syncChatClauseSpan(state.span, out, start, chatQualKindOf, chatUnitTagsOf);
+  const prevHasTail = state.span.hasTail;
   const extra = chatTrailingModifierStems(
     part,
     chatCommaChainFeedsNextMetric(parsed, idx, out, state),
@@ -353,22 +339,20 @@ export function applyChatTrailingTail(
   if (extra.size === 0) {
     return { qualOnly, absorbed: false };
   }
-  let attached = false;
-  let qualsChanged = false;
-  for (const occ of out.slice(start)) {
-    if (occ.qualifier !== undefined) {
-      continue;
-    }
-    attached = true;
-    for (const s of extra) {
-      if (!occ.tailStems.has(s)) {
-        occ.tailStems.add(s);
-        qualsChanged ||= chatQualKindOf(s) !== '';
+  const { attached, qualsChanged } = appendChatSpanTail(
+    state.span,
+    out,
+    start,
+    out.length,
+    extra,
+    chatQualKindOf,
+  );
+  if (!prevHasTail || qualsChanged) {
+    for (const s of [0, 1] as const) {
+      if (state.chainSawMetric[s]) {
+        state.chainUntil[s] = -1;
       }
     }
-  }
-  if (!prevHasTail || qualsChanged) {
-    state.chainUntil = [-1, -1];
   }
   if (attached && state.scopePending) {
     addTailStemSet(state.activeScope, extra);
@@ -377,23 +361,37 @@ export function applyChatTrailingTail(
 }
 
 export function propagateChatContinuationTail(
+  state: ChatScopeState,
   out: ReadonlyArray<MutableGroupedChatOccurrence>,
   prevClauseStart: number,
   clauseStart: number,
   prefixStems: ChatStemSet = new Set(),
 ): void {
   const tail = new Set<string>(prefixStems);
-  for (const occ of out.slice(clauseStart)) {
-    if (occ.qualifier === undefined) {
+  for (let k = clauseStart; k < out.length; k += 1) {
+    const occ = out[k];
+    if (occ && occ.qualifier === undefined) {
       addTailStemSet(tail, occ.tailStems);
     }
   }
   if (tail.size === 0) {
     return;
   }
-  for (const occ of out.slice(Math.max(0, prevClauseStart), clauseStart)) {
-    if (occ.qualifier === undefined) {
-      addTailStemSet(occ.tailStems, tail);
+  const start = Math.max(0, prevClauseStart);
+  syncChatClauseSpan(state.span, out, start, chatQualKindOf, chatUnitTagsOf);
+  const { qualsChanged } = appendChatSpanTail(
+    state.span,
+    out,
+    start,
+    clauseStart,
+    tail,
+    chatQualKindOf,
+  );
+  if (qualsChanged) {
+    for (const s of [0, 1] as const) {
+      if (state.chainSawMetric[s]) {
+        state.chainUntil[s] = -1;
+      }
     }
   }
 }

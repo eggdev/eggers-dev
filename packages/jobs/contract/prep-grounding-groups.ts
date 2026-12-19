@@ -1,3 +1,4 @@
+import { isQualifierStem, isShortOrPeriodQualifier } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
 import {
   coordScopeSepRe,
@@ -14,6 +15,7 @@ import type {
   StemSet,
 } from '@repo/jobs/contract/prep-grounding-tails';
 import {
+  createSpanCache,
   emptyDelimSepRe,
   frontedOpenSepRe,
   frontedSepRe,
@@ -22,8 +24,31 @@ import {
   isEnclosedFrontedClose,
   isFrontedSepLink,
   npLeadDetRe,
+  parenBreakSepRe,
   parenSepRe,
+  resetSpanCache,
 } from '@repo/jobs/contract/prep-grounding-verbs';
+
+/** Creates an empty sentence scope state with a fresh `ClauseSpanCache`. */
+export const createScopeState = (): SentenceScopeState => ({
+  carry: new Set(),
+  carrySealed: false,
+  carryIsPrep: false,
+  yearCarry: new Set(),
+  activeScope: new Set(),
+  scopePending: false,
+  sentenceSubjects: new Set(),
+  prevHadOccs: false,
+  prevClauseStart: -1,
+  curGroupId: -1,
+  frontedGroupId: -1,
+  frontedSepSeen: false,
+  chainClauseStart: -1,
+  chainUntil: [-1, -1],
+  chainVal: [false, false],
+  chainSawMetric: [false, false],
+  span: createSpanCache(),
+});
 
 /**
  * Source-group conflict detection and claim-group compatibility checking
@@ -37,7 +62,7 @@ const contrastSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
 
 const isInlineModifierPart = (part: ParsedClause): boolean =>
-  /^[([]/u.test(part.sep) &&
+  ((part.inParen && !parenBreakSepRe.test(part.sep)) || /^[([]/u.test(part.sep)) &&
   !metricActionVerbRe.test(part.clause) &&
   !finiteClauseVerbRe.test(part.clause);
 
@@ -77,6 +102,7 @@ const isSkippedEmptyDelim = (
   part.clause.trim() === '' &&
   (emptyDelimSepRe.test(part.sep) ||
     coordScopeSepRe.test(part.sep) ||
+    (part.inParen && !parenBreakSepRe.test(part.sep)) ||
     (/^[;.!?]+$/u.test(part.sep) && /^[;.!?)\]]+$/u.test(nextSep)));
 
 const canKeepFrontedGroup = (
@@ -125,6 +151,7 @@ export function applyEmptyScopePart(
   const chainedFronted = isFronted && state.scopePending && frontedSepRe.test(part.sep);
   const keepFronted = canKeepFrontedGroup(state, part, isFronted, nextSep);
   state.prevClauseStart = -1;
+  resetSpanCache(state.span);
   state.curGroupId = -1;
   state.frontedGroupId = chainedFronted || keepFronted ? state.frontedGroupId : -1;
   state.frontedSepSeen = keepFronted
@@ -156,6 +183,7 @@ const emptyPunctSepRe = /^[;.!?\s]+$/u;
 const advanceEmptyFollowState = (
   sep: string,
   state: { sawDelim: boolean; closedParen: boolean },
+  inParen: boolean,
 ): void => {
   if (frontedSepRe.test(sep) || (state.closedParen && openParenSepRe.test(sep))) {
     state.sawDelim = true;
@@ -165,7 +193,7 @@ const advanceEmptyFollowState = (
   } else if (contrastSepRe.test(sep)) {
     state.sawDelim = false;
     state.closedParen = false;
-  } else if (!emptyPunctSepRe.test(sep)) {
+  } else if (!emptyPunctSepRe.test(sep) && !inParen) {
     state.closedParen = false;
   }
 };
@@ -182,7 +210,12 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
       out[i] =
         follow.sawDelim ||
         frontedSepRe.test(nextNonEmpty.sep) ||
-        isEnclosedFrontedClose(part?.sep ?? '', (part?.occs.length ?? 0) > 0, nextNonEmpty.sep) ||
+        isEnclosedFrontedClose(
+          part?.sep ?? '',
+          (part?.occs.length ?? 0) > 0,
+          nextNonEmpty.sep,
+          part?.inParen ?? false,
+        ) ||
         (isInlineModifierPart(nextNonEmpty) && (out[nextIdx] ?? false));
     }
     if (!part) {
@@ -194,7 +227,7 @@ export function computeFrontedFollow(parsed: ReadonlyArray<ParsedClause>): Reado
       follow.sawDelim = false;
       follow.closedParen = closeParenSepRe.test(part.sep);
     } else {
-      advanceEmptyFollowState(part.sep, follow);
+      advanceEmptyFollowState(part.sep, follow, part.inParen);
     }
   }
   return out;
@@ -250,6 +283,46 @@ export function updateOccScope(
       : scopeForNonQualPart(state.activeScope, part.stems);
   }
   return frontedOcc;
+}
+
+const isStrictSub = (sub: StemSet, sup: StemSet): boolean =>
+  sub.size > 0 && sup.size > sub.size && [...sub].every((s) => sup.has(s));
+
+/** Expands qualified resolved stems with matching carry or previous-sentence qualifiers. */
+export function expandQualified(
+  res: StemSet,
+  carry: StemSet,
+  sent: StemSet,
+  prev: StemSet,
+): StemSet {
+  if (isStrictSub(res, carry)) {
+    return carry;
+  }
+  if (carry.size > 0 || sent.size > 0) {
+    return res;
+  }
+  if (isStrictSub(res, prev)) {
+    return prev;
+  }
+  if (
+    res.size > 0 &&
+    prev.size > 0 &&
+    [...prev].every(isQualifierStem) &&
+    ![...res].some(isQualifierStem)
+  ) {
+    return new Set([...prev, ...res]);
+  }
+  return res;
+}
+
+/** Merges non-qualifier head nouns from `base` or `fallback` when `resolved` holds only qualifiers. */
+export function mergeNonQualifiers(resolved: StemSet, base: StemSet, fallback?: StemSet): StemSet {
+  if (resolved.size === 0 || ![...resolved].every(isShortOrPeriodQualifier)) {
+    return resolved;
+  }
+  const srcBase = [...base].some((s) => !isShortOrPeriodQualifier(s)) ? base : (fallback ?? base);
+  const nouns = [...srcBase].filter((s) => !isShortOrPeriodQualifier(s));
+  return nouns.length > 0 ? new Set([...nouns, ...resolved]) : resolved;
 }
 
 /** Assigns a claim/source group id while keeping fronted scope clauses linked to the following metric. */
