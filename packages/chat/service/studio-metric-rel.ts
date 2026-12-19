@@ -294,6 +294,40 @@ const genericChatAgentStemRe =
 export const isAllGenericChatAgentStems = (stems: ReadonlySet<string>): boolean =>
   stems.size > 0 && [...stems].every((s) => genericChatAgentStemRe.test(s));
 
+const chatParenRoleAsideRe =
+  /^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining|[Ww]ithin)\s+)?(?:[Tt]he|[Mm]y|[Oo]ur|[Aa]n?|[Tt]his|[Tt]hat|[Tt]heir|[Hh]is|[Hh]er)\s+(?:[a-z0-9'’-]+\s+){0,5}(?:teams?|squads?|groups?|orgs?|organizations?|units?|divisions?|depts?|departments?|crews?|pods?|guild|staff|engineers?|developers?|architects?|leads?|managers?|directors?|founders?|partners?|colleagues?|peers?|coworkers?|members?|analysts?|scientists?|researchers?|designers?|sres?|ops|devops)\s*$/u;
+const chatParenLeadDetRe = /^\s*(?:my|our|the|a|an|this|that|these|those|his|her|their)\s+/iu;
+
+/** Whether a chat parenthetical clause is a non-scope role/agent aside rather than an employer/region scope. */
+export const isChatParenAsideClause = (
+  part: {
+    readonly clause: string;
+    readonly stems: ReadonlySet<string>;
+    readonly inParen: boolean;
+    readonly parenHasMetric: boolean;
+  },
+  state: {
+    readonly scopePending: boolean;
+    readonly prevHadOccs: boolean;
+    readonly frontedGroupId: number;
+  },
+  isPrep: boolean,
+  hasVerb: boolean,
+  isBreakSep: boolean,
+): boolean =>
+  part.inParen &&
+  !part.parenHasMetric &&
+  (chatParenRoleAsideRe.test(part.clause) ||
+    (state.scopePending && isAllGenericChatAgentStems(part.stems)) ||
+    (!isPrep &&
+      (state.prevHadOccs ||
+        part.stems.size === 0 ||
+        part.stems.size > 3 ||
+        isAllGenericChatAgentStems(part.stems) ||
+        chatParenLeadDetRe.test(part.clause))) ||
+    ((state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
+      (isBreakSep || hasVerb)));
+
 const chatOwnHas = (occ: ChatStemOcc, s: string): boolean =>
   occ.subjectStems.has(s) || occ.tailStems.has(s);
 
@@ -321,4 +355,30 @@ export function scanChatExtra(src: ChatStemOcc, stats: ChatExtraPairStats): Chat
     shared = true;
   }
   return { failed: false, shared, unbacked: stats.unbacked };
+}
+
+/** Visits non-empty chat extraTail buckets matching `(digits, stem)` using the smaller index list. */
+export function forChatExtraBucketMatches<T>(
+  index: {
+    readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
+    readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
+    readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
+  },
+  digits: string,
+  stem: string,
+  visit: (arr: Array<T>) => void,
+): void {
+  const byStem = index.extraSetsByStem.get(stem);
+  const byDigit = index.extraSetsByDigit.get(digits);
+  if (!byStem || !byDigit) {
+    return;
+  }
+  const scanDigit = byDigit.length < byStem.length;
+  for (const set of scanDigit ? byDigit : byStem) {
+    const arr =
+      !scanDigit || set.has(stem) ? index.extraBySetAndDigit.get(set)?.get(digits) : undefined;
+    if (arr && arr.length > 0) {
+      visit(arr);
+    }
+  }
 }

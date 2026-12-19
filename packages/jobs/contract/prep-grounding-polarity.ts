@@ -148,25 +148,104 @@ export function createClauseNegMatcher(
   };
 }
 
+const prepHyphenRe = /[-\u2010\u2011]/u;
+const prepCompoundTokenRe = /[\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6}/gu;
+const prepWsOnlyRe = /^\s+$/u;
+
+const stemPrepPolarityToken = (
+  token: string,
+  tokenize: (text: string) => ReadonlyArray<string>,
+): { readonly main: string; readonly parts: ReadonlyArray<string> } | undefined => {
+  if (!prepHyphenRe.test(token)) {
+    const [single] = tokenize(token);
+    return single ? { main: single, parts: [] } : undefined;
+  }
+  const rawParts = token.split(prepHyphenRe);
+  const parts: Array<string> = [];
+  const joined = rawParts.map((part) => {
+    const [s] = tokenize(part);
+    if (s) {
+      parts.push(s);
+    }
+    return s ?? part.toLowerCase();
+  });
+  return parts.length === 0 ? undefined : { main: joined.join('-'), parts };
+};
+
+function recordPairAdjacency(
+  seg: string,
+  matchIdx: number,
+  main: string,
+  hasParts: boolean,
+  topicHit: boolean,
+  neg: boolean,
+  expandCompounds: boolean,
+  st: { prevNegStem: string; prevNegEnd: number; prevPosStem: string; prevPosEnd: number },
+  end: number,
+  positive: Set<string>,
+  negated: Set<string>,
+  clausePos: Array<string>,
+): void {
+  if (neg) {
+    if (!hasParts && st.prevNegStem && prepWsOnlyRe.test(seg.slice(st.prevNegEnd, matchIdx))) {
+      const pair = `${st.prevNegStem}-${main}`;
+      if (positive.has(pair) || negated.has(pair)) {
+        negated.add(pair);
+        positive.delete(pair);
+      }
+    }
+    st.prevNegStem = hasParts ? '' : main;
+    st.prevNegEnd = end;
+    st.prevPosStem = '';
+    return;
+  }
+  if (
+    expandCompounds &&
+    !hasParts &&
+    st.prevPosStem &&
+    prepWsOnlyRe.test(seg.slice(st.prevPosEnd, matchIdx))
+  ) {
+    const pair = `${st.prevPosStem}-${main}`;
+    positive.add(pair);
+    if (topicHit) {
+      clausePos.push(pair);
+    }
+  }
+  st.prevPosStem = hasParts ? '' : main;
+  st.prevPosEnd = end;
+  st.prevNegStem = '';
+}
+
 function recordPrepClauseTokens(
   seg: string,
   spec: NegMatcherSpec,
   tokenize: (text: string) => ReadonlyArray<string>,
   positive: Set<string>,
   negated: Set<string>,
+  expandCompounds: boolean,
 ): { readonly clausePos: Array<string>; readonly hasNegTopic: boolean } {
   const clausePos: Array<string> = [];
   let hasNegTopic = false;
   let isNegated: ((start: number, end: number) => boolean) | undefined;
-  for (const match of seg.matchAll(/[\p{L}\p{N}]+/gu)) {
+  const st = { prevNegStem: '', prevNegEnd: -1, prevPosStem: '', prevPosEnd: -1 };
+  const apply = (s: string, neg: boolean, keep: boolean): void => {
+    const dst = neg ? negated : positive;
+    const opp = neg ? positive : negated;
+    dst.add(s);
+    if (!keep) {
+      opp.delete(s);
+    }
+  };
+  for (const match of seg.matchAll(prepCompoundTokenRe)) {
     const token = match[0];
     if (token.length < 2 || prepPronounStopRe.test(token) || negationWordRe.test(token)) {
       continue;
     }
-    const [stemmed] = tokenize(token);
+    const stemmed = stemPrepPolarityToken(token, tokenize);
     if (!stemmed) {
       continue;
     }
+    const { main, parts } = stemmed;
     const end = match.index + token.length;
     const keep =
       genericEntityHeadRe.test(token) &&
@@ -174,21 +253,33 @@ function recordPrepClauseTokens(
         negationWordRe.test(tok),
       );
     isNegated ??= createClauseNegMatcher(maskPrepCancelledNeg(seg), spec);
-    if (isNegated(match.index, end)) {
-      negated.add(stemmed);
-      if (!keep) {
-        positive.delete(stemmed);
-      }
-      hasNegTopic ||= isPrepTopicToken(token);
-    } else {
-      positive.add(stemmed);
-      if (!keep) {
-        negated.delete(stemmed);
-      }
-      if (isPrepTopicToken(token)) {
-        clausePos.push(stemmed);
-      }
+    const neg = isNegated(match.index, end);
+    const topicHit =
+      isPrepTopicToken(token) ||
+      (parts.length > 0 && token.split(prepHyphenRe).some(isPrepTopicToken));
+    const stems = expandCompounds && parts.length > 0 ? [main, ...parts] : [main];
+    for (const s of stems) {
+      apply(s, neg, keep);
     }
+    if (neg) {
+      hasNegTopic ||= topicHit;
+    } else if (topicHit) {
+      clausePos.push(...stems);
+    }
+    recordPairAdjacency(
+      seg,
+      match.index,
+      main,
+      parts.length > 0,
+      topicHit,
+      neg,
+      expandCompounds,
+      st,
+      end,
+      positive,
+      negated,
+      clausePos,
+    );
   }
   return { clausePos, hasNegTopic };
 }
@@ -196,6 +287,7 @@ function recordPrepClauseTokens(
 function polarityStemsOf(
   texts: ReadonlyArray<string>,
   tokenize: (text: string) => ReadonlyArray<string>,
+  expandCompounds = true,
 ): {
   readonly positive: ReadonlySet<string>;
   readonly negated: ReadonlySet<string>;
@@ -236,6 +328,7 @@ function polarityStemsOf(
         tokenize,
         positive,
         negated,
+        expandCompounds,
       );
       const frameOnly = isPrepFrameClause(seg);
       if (clausePos.length > 0 && !frameOnly) {
@@ -261,8 +354,8 @@ export function hasPolarityOrDirectionConflict(
   if (hasDirectionConflict(candidate, sources, tokenize)) {
     return true;
   }
-  const candPol = polarityStemsOf([candidate], tokenize);
-  const srcPol = polarityStemsOf(sources, tokenize);
+  const candPol = polarityStemsOf([candidate], tokenize, false);
+  const srcPol = polarityStemsOf(sources, tokenize, true);
   for (const token of candPol.positive) {
     if (srcPol.negated.has(token) && !srcPol.positive.has(token)) {
       return true;

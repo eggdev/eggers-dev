@@ -154,6 +154,7 @@ function indexUniqueChatSources(
   const byDigitOwnStem = new Map<string, Array<UniqueChatSrc>>();
   const extraBySetAndDigit = new Map<ReadonlySet<string>, Map<string, Array<UniqueChatSrc>>>();
   const extraSetsByStem = new Map<string, Array<ReadonlySet<string>>>();
+  const extraSetsByDigit = new Map<string, Array<ReadonlySet<string>>>();
   const exactByDigitHash = new Map<string, Array<UniqueChatSrc>>();
   const seenExtraSets = new Set<ReadonlySet<string>>();
   for (const src of sourceOccs) {
@@ -189,6 +190,9 @@ function indexUniqueChatSources(
         byDigit = new Map();
         extraBySetAndDigit.set(src.extraTail, byDigit);
       }
+      if (!byDigit.has(src.digits)) {
+        pushArr(extraSetsByDigit, src.digits, src.extraTail);
+      }
       pushArr(byDigit, src.digits, entry);
       if (!seenExtraSets.has(src.extraTail)) {
         seenExtraSets.add(src.extraTail);
@@ -203,6 +207,7 @@ function indexUniqueChatSources(
     byDigitOwnStem,
     extraBySetAndDigit,
     extraSetsByStem,
+    extraSetsByDigit,
     exactByDigitHash,
     countCache: new Map(),
   };

@@ -138,6 +138,7 @@ function indexUniqueSources(
   const byDigitOwnStem = new Map<string, Array<UniqueSrc>>();
   const extraBySetAndDigit = new Map<StemSet, Map<string, Array<UniqueSrc>>>();
   const extraSetsByStem = new Map<string, Array<StemSet>>();
+  const extraSetsByDigit = new Map<string, Array<StemSet>>();
   const exactByDigitHash = new Map<string, Array<UniqueSrc>>();
   const seenExtraSets = new Set<StemSet>();
   for (const src of sourceOccs) {
@@ -173,6 +174,9 @@ function indexUniqueSources(
         byDigit = new Map();
         extraBySetAndDigit.set(src.extraTail, byDigit);
       }
+      if (!byDigit.has(src.digits)) {
+        pushArr(extraSetsByDigit, src.digits, src.extraTail);
+      }
       pushArr(byDigit, src.digits, entry);
       if (!seenExtraSets.has(src.extraTail)) {
         seenExtraSets.add(src.extraTail);
@@ -187,6 +191,7 @@ function indexUniqueSources(
     byDigitOwnStem,
     extraBySetAndDigit,
     extraSetsByStem,
+    extraSetsByDigit,
     exactByDigitHash,
     countCache: new Map(),
   };

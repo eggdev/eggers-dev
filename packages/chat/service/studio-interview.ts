@@ -161,7 +161,7 @@ export function groundedInOwner(
     return false;
   }
   const srcPol = polarityStemsOf(ownerSaid);
-  const candPol = polarityStemsOf([value]);
+  const candPol = polarityStemsOf([value], false);
   return (
     [...candPol.positive].every((token) => srcPol.positive.has(token)) &&
     [...candPol.negated].every((token) => srcPol.negated.has(token))

@@ -1,3 +1,5 @@
+import { forChatExtraBucketMatches } from '@repo/chat/service/studio-metric-rel';
+
 /**
  * Order-independent 64-bit XOR set hashing and known-stem candidate projection
  * for O(1) exact-bucket matching in Studio chat metric grounding.
@@ -226,6 +228,7 @@ export type ChatBucketIndex<T> = {
   readonly byDigitOwnStem: Map<string, Array<T>>;
   readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
   readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
+  readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
   readonly exactByDigitHash: Map<string, Array<T>>;
   readonly countCache: Map<string, number>;
 };
@@ -245,9 +248,9 @@ function countChatBucket<T>(index: ChatBucketIndex<T>, digits: string, stem: str
     return hit;
   }
   let count = index.byDigitOwnStem.get(key)?.length ?? 0;
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    count += index.extraBySetAndDigit.get(set)?.get(digits)?.length ?? 0;
-  }
+  forChatExtraBucketMatches(index, digits, stem, (arr) => {
+    count += arr.length;
+  });
   index.countCache.set(key, count);
   return count;
 }
@@ -297,12 +300,9 @@ function materializeChatBucket<T>(
   if (own && own.length > 0) {
     arrays.push(own);
   }
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    const arr = index.extraBySetAndDigit.get(set)?.get(digits);
-    if (arr && arr.length > 0) {
-      arrays.push(arr);
-    }
-  }
+  forChatExtraBucketMatches(index, digits, stem, (arr) => {
+    arrays.push(arr);
+  });
   if (arrays.length <= 1) {
     return arrays[0] ?? [];
   }

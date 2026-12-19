@@ -24,6 +24,7 @@ import {
   collectMatchHeadStems,
   genericEntityHeadRe,
   isQualifiedGenericHead,
+  recordChatPolarityMatches,
 } from '@repo/chat/service/studio-polarity-heads';
 
 /**
@@ -33,7 +34,7 @@ import {
 
 const wordSet = (words: string) => new Set(words.split(' '));
 export const chatStopwords = wordSet(
-  'a across actually although an and are as at basically be been but by can compared contrast could did do does during for frankly from had has have he her his honestly how however in into is it its like looking may me might my of ok okay on onto or our per prefer relative she should sure that the their them these they this those though through throughout to versus via vs want was we were well whereas while whilst will with within would yes you your',
+  'a across actually although an and are as at basically be been both but by can compared contrast could did do does during for frankly from had has have he her his honestly how however in into is it its like looking may me might my of ok okay on onto or our per prefer relative she should sure that the their them these they this those though through throughout to versus via vs want was we were well whereas while whilst will with within would yes you your',
 );
 
 const chatStemRules: ReadonlyArray<readonly [number, string, string]> =
@@ -44,7 +45,8 @@ const chatStemRules: ReadonlyArray<readonly [number, string, string]> =
 export function stemChatWord(word: string): string {
   const lower = word.toLowerCase();
   const hit = chatStemRules.find(([min, suf]) => lower.length >= min && lower.endsWith(suf));
-  return hit ? `${lower.slice(0, -hit[1].length)}${hit[2]}` : lower;
+  const base = hit ? `${lower.slice(0, -hit[1].length)}${hit[2]}` : lower;
+  return base.length >= 5 && base.endsWith('e') ? base.slice(0, -1) : base;
 }
 
 const chatAnaphorExpr = '(?:them|those|these|that|it)(?!\\s+to\\b)';
@@ -210,42 +212,22 @@ const isAnaphoricReversal = (seg: string) =>
       clauseTopicStemsOf(seg).length === 0));
 const isNegToken = (tok: string): boolean => negationWordRe.test(tok);
 
-function recordClauseTokens(seg: string, positive: Set<string>, negated: Set<string>) {
-  const clausePos: Array<string> = [];
-  const norm = normalizeChatRelativePeriods(seg);
-  let isNegated: ((start: number, end: number) => boolean) | undefined;
-  for (const match of norm.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
-    const token = match[0];
-    if (chatStopwords.has(token) || negationWordRe.test(token)) {
-      continue;
-    }
-    const stemmed = stemChatWord(token);
-    const end = match.index + token.length;
-    const keep =
-      genericEntityHeadRe.test(token) &&
-      isQualifiedGenericHead(norm, match.index, end, isPolarityTopicToken, isNegToken);
-    isNegated ??= createSegmentNegChecker(norm);
-    const neg = isNegated(match.index, end);
-    const dst = neg ? negated : positive;
-    const opp = neg ? positive : negated;
-    dst.add(stemmed);
-    if (!keep) {
-      opp.delete(stemmed);
-    }
-    if (!neg && isPolarityTopicToken(token)) {
-      clausePos.push(stemmed);
-    }
-  }
-  return clausePos;
-}
-
 /** Tracks final positive vs negated stem polarity across chronologically ordered owner turns. */
-export function polarityStemsOf(texts: ReadonlyArray<string>): {
+export function polarityStemsOf(
+  texts: ReadonlyArray<string>,
+  expandCompounds = true,
+): {
   readonly positive: ReadonlySet<string>;
   readonly negated: ReadonlySet<string>;
 } {
   const positive = new Set<string>();
   const negated = new Set<string>();
+  const optsBase = {
+    isStop: (tok: string) => chatStopwords.has(tok),
+    isNegToken,
+    isTopic: isPolarityTopicToken,
+    stem: stemChatWord,
+  };
   let lastPositiveStems: Array<string> = [];
   let lastPositivePlural = false;
   let lastPluralPositiveStems: Array<string> = [];
@@ -265,7 +247,12 @@ export function polarityStemsOf(texts: ReadonlyArray<string>): {
           usePlural || isPluralTargetClause(seg) ? [] : lastPluralPositiveStems;
         continue;
       }
-      const clausePos = recordClauseTokens(seg, positive, negated);
+      const norm = normalizeChatRelativePeriods(seg);
+      let checker: ((start: number, end: number) => boolean) | undefined;
+      const clausePos = recordChatPolarityMatches(norm, positive, negated, expandCompounds, {
+        ...optsBase,
+        isNegated: (s, e) => (checker ??= createSegmentNegChecker(norm))(s, e),
+      });
       const frameOnly = isFrameClause(seg, frameChecksOf(seg));
       if (clausePos.length > 0 && !frameOnly) {
         lastPositiveStems = clausePos;

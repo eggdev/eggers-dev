@@ -1,3 +1,5 @@
+import { forExtraBucketMatches } from '@repo/jobs/contract/prep-grounding-rel';
+
 /**
  * Order-independent 64-bit XOR set hashing and known-stem candidate projection
  * for O(1) exact-bucket matching in interview prep grounding.
@@ -232,6 +234,7 @@ export type BucketIndex<T> = {
   readonly byDigitOwnStem: Map<string, Array<T>>;
   readonly extraBySetAndDigit: Map<ReadonlySet<string>, Map<string, Array<T>>>;
   readonly extraSetsByStem: Map<string, Array<ReadonlySet<string>>>;
+  readonly extraSetsByDigit: Map<string, Array<ReadonlySet<string>>>;
   readonly exactByDigitHash: Map<string, Array<T>>;
   readonly countCache: Map<string, number>;
 };
@@ -251,9 +254,9 @@ function countBucket<T>(index: BucketIndex<T>, digits: string, stem: string): nu
     return hit;
   }
   let count = index.byDigitOwnStem.get(key)?.length ?? 0;
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    count += index.extraBySetAndDigit.get(set)?.get(digits)?.length ?? 0;
-  }
+  forExtraBucketMatches(index, digits, stem, (arr) => {
+    count += arr.length;
+  });
   index.countCache.set(key, count);
   return count;
 }
@@ -299,12 +302,9 @@ function materializeBucket<T>(index: BucketIndex<T>, digits: string, stem: strin
   if (own && own.length > 0) {
     arrays.push(own);
   }
-  for (const set of index.extraSetsByStem.get(stem) ?? []) {
-    const arr = index.extraBySetAndDigit.get(set)?.get(digits);
-    if (arr && arr.length > 0) {
-      arrays.push(arr);
-    }
-  }
+  forExtraBucketMatches(index, digits, stem, (arr) => {
+    arrays.push(arr);
+  });
   if (arrays.length <= 1) {
     return arrays[0] ?? [];
   }

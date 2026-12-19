@@ -1,6 +1,6 @@
 import { clauseSubjectStemsOf } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import { isAllGenericAgentStems } from '@repo/jobs/contract/prep-grounding-rel';
+import { isAllGenericAgentStems, isParenAsideClause } from '@repo/jobs/contract/prep-grounding-rel';
 import {
   coordScopeSepRe,
   finiteClauseVerbRe,
@@ -138,11 +138,15 @@ const canKeepFrontedGroup = (
 const isPreservedParenAside = (state: SentenceScopeState, part: ParsedClause, hasVerb: boolean) =>
   part.inParen &&
   !part.parenHasMetric &&
-  (state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
-  (parenBreakSepRe.test(part.sep) ||
-    hasVerb ||
-    !frontedPrepClauseRe.test(part.clause) ||
-    (state.scopePending && isAllGenericAgentStems(part.stems)));
+  (isParenAsideClause(
+    part.clause,
+    part.stems,
+    frontedPrepClauseRe.test(part.clause),
+    state.scopePending,
+    state.prevHadOccs,
+  ) ||
+    ((state.prevHadOccs || state.frontedGroupId >= 0 || state.scopePending) &&
+      (parenBreakSepRe.test(part.sep) || hasVerb)));
 
 const closeParenSepRe = /^[)\]]+$/u;
 const openParenSepRe = /^[([]+$/u;
