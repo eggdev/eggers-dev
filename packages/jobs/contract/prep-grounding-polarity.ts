@@ -23,7 +23,7 @@ import {
  */
 
 const metricNegationSplitRe =
-  /[.!?;,\n–—]+|\b(?:but|yet)\b|(?<!\blive(?:\s{1,8}[a-z'’\u2010\u2011-]{1,20}){0,4}\s{1,8})\bhowever(?![-\u2010\u2011])\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
+  /[.!?;–—\n]+|,(?!\s+(?:or|nor)\s+(?!(?:i|we|you|they|he|she|it|there|my|our|their|your|not|no|never)\b))|\b(?:but|yet)\b|(?<!\blive(?:\s{1,8}[a-z'’\u2010\u2011-]{1,20}){0,4}\s{1,8})\bhowever(?![-\u2010\u2011])\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|also|still|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
 const prepPronounStopRe =
   /^(?:i|we|you|they|he|she|me|us|my|our|your|their|it|its|them|this|that|these|those|and|or|but|the|an|to|of|in|on|at|for|by|with|from|as)$/iu;
 const phrasalGap = (stop: string) =>
@@ -181,18 +181,20 @@ const prepActionPartObjRe =
   /\b(?:starting|launching|founding|building|running|creating|bootstrapping|growing|scaling|leading|advising|mentoring|backing)\s+(?:(?!(?:and|or|but|not|never|no|without|avoid\w*|skip\w*|reject\w*|refuse\w*|oppose\w*|hate\w*|dislike\w*|for|to|from|in|on|at|with|by|of|as|that|which|who|where|when|while|if|unless|because|since|so)\b)[a-z0-9'’\u2010\u2011-]+\s+){0,4}$/iu;
 const prepDirectNegBeforePartRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up|without|not|never|no|against|averse\s+to|tired\s+of|done\s+with|sick\s+of|fed\s+up\s+with)\s+(?:[a-z'’-]+\s+){0,2}$/iu;
-const prepNegCoordBeforePartRe =
-  /(?:\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|not|never|no|without|neither|nor|cannot)|n['’]t)\b[\s\S]*\band\b/iu;
+const prepCoordPosVpBeforePartRe =
+  /\band\s+(?:live|stay|work|move|travel|relocate|settle|consult|freelance|operate|remain|continue|focus|plan|build|run)\b(?:\s+(?!(?:and|or|but|not|never|no|without|avoid\w*|skip\w*|hate\w*|dislike\w*|refuse\w*|reject\w*|oppose\w*)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+$/iu;
 const prepPrevWordBeforePartRe = /([\p{L}\p{N}]+)\s+$/u;
 const isPrepUnnegatedActionPartObj = (seg: string, index: number): boolean => {
-  const m = prepActionPartObjRe.exec(seg.slice(0, index));
+  const tailStart = Math.max(0, index - 96);
+  const m = prepActionPartObjRe.exec(seg.slice(tailStart, index));
   if (!m) {
     return false;
   }
-  const before = seg.slice(0, m.index);
+  const partIdx = tailStart + m.index;
+  const before = seg.slice(Math.max(0, partIdx - 80), partIdx);
   const prev = prepPrevWordBeforePartRe.exec(before)?.[1] ?? '';
   return (
-    prepNegCoordBeforePartRe.test(before) &&
+    prepCoordPosVpBeforePartRe.test(before) &&
     !prepDirectNegBeforePartRe.test(before) &&
     !(prev !== '' && genericEntityHeadRe.test(prev))
   );

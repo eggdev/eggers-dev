@@ -132,9 +132,6 @@ export function isGroundedPrepText(params: {
   if (!isCleanFitText(params.text, params.avoidTerms)) {
     return false;
   }
-  if (namesUnconfirmed(params.text, params.bank.technologyKeys, params.missingTechs)) {
-    return false;
-  }
   const citedTexts = params.factIds.map((id) => params.bank.factTextOf.get(id) ?? '');
   if (citedTexts.some((item) => item === '')) {
     return false;
@@ -148,7 +145,6 @@ export function isGroundedPrepText(params: {
   }
   const citedSources = params.factIds.flatMap((id) => params.bank.factSourcesOf.get(id) ?? []);
   if (
-    claimProblem(params.text, citedSources) !== null ||
     hasUnbackedInflation(params.text, citedSources) ||
     hasPolarityOrDirectionConflict(params.text, citedTexts, topicStemsOf)
   ) {
@@ -160,7 +156,13 @@ export function isGroundedPrepText(params: {
     return false;
   }
   const minDirect = Math.min(2, direct.sourceCount, direct.total);
-  return direct.shared >= minDirect && full.shared === full.total;
+  if (direct.shared < minDirect || full.shared !== full.total) {
+    return false;
+  }
+  if (namesUnconfirmed(params.text, params.bank.technologyKeys, params.missingTechs)) {
+    return false;
+  }
+  return claimProblem(params.text, citedSources) === null;
 }
 
 /** Checks whether a standalone role-problem sentence is strictly grounded in its posting sources. */
@@ -180,14 +182,14 @@ export function isGroundedProblemStatement(params: {
   ) {
     return false;
   }
-  if (claimProblem(problem, postingSources) !== null) {
-    return false;
-  }
   if (hasPolarityOrDirectionConflict(problem, postingSources, topicStemsOf)) {
     return false;
   }
   const pr = sharedStemStats(problem, postingSources);
-  return pr.total > 0 && pr.shared >= Math.min(2, pr.total) && pr.shared / pr.total >= 0.45;
+  if (pr.total === 0 || pr.shared < Math.min(2, pr.total) || pr.shared / pr.total < 0.45) {
+    return false;
+  }
+  return claimProblem(problem, postingSources) === null;
 }
 
 /** Checks whether an extracted role problem and its evidence are strictly grounded in the posting. */
@@ -201,6 +203,9 @@ export function isGroundedRoleProblem(params: {
   if (!problem || !evidence) {
     return false;
   }
+  if (problem === evidence) {
+    return isGroundedProblemStatement({ problem, postingSources, avoidTerms });
+  }
   if (!isCleanFitText(evidence, avoidTerms)) {
     return false;
   }
@@ -208,13 +213,15 @@ export function isGroundedRoleProblem(params: {
   if (
     !numbersIn(evidence).every((n) => postingNumbers.has(n)) ||
     hasNumberUnitMismatch(evidence, postingSources) ||
-    claimProblem(evidence, postingSources) !== null ||
     hasPolarityOrDirectionConflict(evidence, postingSources, topicStemsOf)
   ) {
     return false;
   }
   const ev = sharedStemStats(evidence, postingSources);
   if (ev.total === 0 || ev.shared < Math.min(2, ev.total) || ev.shared / ev.total < 0.4) {
+    return false;
+  }
+  if (claimProblem(evidence, postingSources) !== null) {
     return false;
   }
   return isGroundedProblemStatement({ problem, postingSources, avoidTerms });

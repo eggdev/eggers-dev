@@ -208,6 +208,23 @@ export function checkedInterviewPrep(
 ): CheckedInterviewPrep {
   const postingSources = [context.title, context.company, context.posting, context.hiringContext];
   const problemNumbers = new Set(postingSources.flatMap(numbersIn));
+  const prepCache = new Map<string, boolean>();
+  const isGroundedText = (text: string, factIds: ReadonlyArray<string>): boolean => {
+    const key = `${text}\0${factIds.join('\0')}`;
+    const cached = prepCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const ok = isGroundedPrepText({
+      text,
+      factIds,
+      bank,
+      avoidTerms: context.avoidTerms,
+      missingTechs: context.missingTechs,
+    });
+    prepCache.set(key, ok);
+    return ok;
+  };
   const roleProblems: Array<InterviewPrepProblem> = [];
   for (const item of answer.roleProblems) {
     const problem = fittedText(item.problem, interviewPrepLimits.problem);
@@ -234,13 +251,7 @@ export function checkedInterviewPrep(
     }
     const factIds = resolveFactIds(bank.factIdOf, entry.facts);
     const text = fittedText(entry.answer, interviewPrepLimits.answer);
-    const grounded = isGroundedPrepText({
-      text,
-      factIds,
-      bank,
-      avoidTerms: context.avoidTerms,
-      missingTechs: context.missingTechs,
-    });
+    const grounded = isGroundedText(text, factIds);
     if (grounded) {
       questions.push({
         question,
@@ -266,13 +277,7 @@ export function checkedInterviewPrep(
 
   const noteText = fittedText(answer.hiringManagerNote, interviewPrepLimits.note);
   const noteFactIds = resolveFactIds(bank.factIdOf, answer.hiringManagerFacts);
-  const noteValid = isGroundedPrepText({
-    text: noteText,
-    factIds: noteFactIds,
-    bank,
-    avoidTerms: context.avoidTerms,
-    missingTechs: context.missingTechs,
-  });
+  const noteValid = isGroundedText(noteText, noteFactIds);
 
   return {
     roleProblems,

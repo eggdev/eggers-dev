@@ -85,20 +85,22 @@ const actionPartObjRe =
   /\b(?:starting|launching|founding|building|running|creating|bootstrapping|growing|scaling|leading|advising|mentoring|backing)\s+(?:(?!(?:and|or|but|not|never|no|without|avoid\w*|skip\w*|reject\w*|refuse\w*|oppose\w*|hate\w*|dislike\w*|for|to|from|in|on|at|with|by|of|as|that|which|who|where|when|while|if|unless|because|since|so)\b)[a-z0-9'’\u2010\u2011-]+\s+){0,4}$/iu;
 const directNegBeforePartRe =
   /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up|without|not|never|no|against|averse\s+to|tired\s+of|done\s+with|sick\s+of|fed\s+up\s+with)\s+(?:[a-z'’-]+\s+){0,2}$/iu;
-const negCoordBeforePartRe =
-  /(?:\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|not|never|no|without|neither|nor|cannot)|n['’]t)\b[\s\S]*\band\b/iu;
+const coordPosVpBeforePartRe =
+  /\band\s+(?:live|stay|work|move|travel|relocate|settle|consult|freelance|operate|remain|continue|focus|plan|build|run)\b(?:\s+(?!(?:and|or|but|not|never|no|without|avoid\w*|skip\w*|hate\w*|dislike\w*|refuse\w*|reject\w*|oppose\w*)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+$/iu;
 const prevWordBeforePartRe = /([\p{L}\p{N}]+)\s+$/u;
 
 /** Whether a token at `index` is the object of a positive action participle in a coordinated tail. */
 export const isUnnegatedActionPartObj = (seg: string, index: number): boolean => {
-  const m = actionPartObjRe.exec(seg.slice(0, index));
+  const tailStart = Math.max(0, index - 96);
+  const m = actionPartObjRe.exec(seg.slice(tailStart, index));
   if (!m) {
     return false;
   }
-  const beforePart = seg.slice(0, m.index);
+  const partIdx = tailStart + m.index;
+  const beforePart = seg.slice(Math.max(0, partIdx - 80), partIdx);
   const prevWord = prevWordBeforePartRe.exec(beforePart)?.[1] ?? '';
   return (
-    negCoordBeforePartRe.test(beforePart) &&
+    coordPosVpBeforePartRe.test(beforePart) &&
     !directNegBeforePartRe.test(beforePart) &&
     !(prevWord !== '' && genericEntityHeadRe.test(prevWord))
   );
