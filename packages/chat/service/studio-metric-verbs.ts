@@ -47,6 +47,9 @@ export const chatContSepRe = new RegExp(
 );
 const chatParenSepRe = /^[()[\]]+$/u;
 
+export const isChatSubjectNpLead = (clause: string): boolean =>
+  chatNpLeadDetRe.test(clause.trim()) || /^(?:i|we|they|he|she)\b/iu.test(clause.trim());
+
 /** Whether `sep` opens or continues a fronted-scope subject chain in chat text. */
 export const isChatFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
   chatFrontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || chatParenSepRe.test(sep)));

@@ -4,7 +4,12 @@ import {
   isShortOrPeriodQualifier,
 } from '@repo/jobs/contract/prep-grounding-lex';
 import type { NumberOccurrence } from '@repo/jobs/contract/prep-grounding-lex';
-import { contDelimSepRe, frontedSepRe, trailSepRe } from '@repo/jobs/contract/prep-grounding-verbs';
+import {
+  contDelimSepRe,
+  isFrontedSepLink,
+  isSubjectNpLead,
+  trailSepRe,
+} from '@repo/jobs/contract/prep-grounding-verbs';
 
 /**
  * Trailing qualifier attachment and sentence-fronted scope carryover helpers
@@ -254,7 +259,8 @@ function commaChainFeedsNextMetric(
   out: ReadonlyArray<NumberOccurrence>,
   state: SentenceScopeState,
 ): boolean {
-  if (idx < state.chainUntil && state.chainClauseStart === state.prevClauseStart) {
+  const allowBridge = isSubjectNpLead(parsed[idx]?.clause ?? '');
+  if (!allowBridge && idx < state.chainUntil && state.chainClauseStart === state.prevClauseStart) {
     return state.chainVal;
   }
   let result = false;
@@ -264,7 +270,7 @@ function commaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!frontedSepRe.test(next.sep)) {
+    if (!isFrontedSepLink(next.sep, frontedBridgeSepRe, allowBridge)) {
       break;
     }
     const hasActionOrFinite =
@@ -278,9 +284,11 @@ function commaChainFeedsNextMetric(
       break;
     }
   }
-  state.chainClauseStart = state.prevClauseStart;
-  state.chainUntil = k;
-  state.chainVal = result;
+  if (!allowBridge) {
+    state.chainClauseStart = state.prevClauseStart;
+    state.chainUntil = k;
+    state.chainVal = result;
+  }
   return result;
 }
 

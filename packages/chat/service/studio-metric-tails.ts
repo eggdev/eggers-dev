@@ -6,8 +6,9 @@ import {
 import type { ChatOccurrence } from '@repo/chat/service/studio-metric-lex';
 import {
   chatContSepRe,
-  chatFrontedSepRe,
   chatTrailSepRe,
+  isChatFrontedSepLink,
+  isChatSubjectNpLead,
 } from '@repo/chat/service/studio-metric-verbs';
 
 /**
@@ -258,7 +259,8 @@ function chatCommaChainFeedsNextMetric(
   out: ReadonlyArray<ChatOccurrence>,
   state: ChatScopeState,
 ): boolean {
-  if (idx < state.chainUntil && state.chainClauseStart === state.prevClauseStart) {
+  const bridge = isChatSubjectNpLead(parsed[idx]?.clause ?? '');
+  if (!bridge && idx < state.chainUntil && state.chainClauseStart === state.prevClauseStart) {
     return state.chainVal;
   }
   let result = false;
@@ -268,29 +270,26 @@ function chatCommaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!chatFrontedSepRe.test(next.sep)) {
+    if (!isChatFrontedSepLink(next.sep, chatFrontedBridgeSepRe, bridge)) {
       break;
     }
+    const prevStart = state.prevClauseStart;
     const hasActionOrFinite =
       chatActionVerbRe.test(next.clause) || chatFiniteVerbRe.test(next.clause);
     if (
       hasActionOrFinite ||
       (next.occs.some((o) => o.qualifier === undefined) &&
-        !isChatMetricContinuation(
-          next,
-          state.prevClauseStart >= 0,
-          out,
-          state.prevClauseStart,
-          true,
-        ))
+        !isChatMetricContinuation(next, prevStart >= 0, out, prevStart, true))
     ) {
       result = true;
       break;
     }
   }
-  state.chainClauseStart = state.prevClauseStart;
-  state.chainUntil = k;
-  state.chainVal = result;
+  if (!bridge) {
+    state.chainClauseStart = state.prevClauseStart;
+    state.chainUntil = k;
+    state.chainVal = result;
+  }
   return result;
 }
 

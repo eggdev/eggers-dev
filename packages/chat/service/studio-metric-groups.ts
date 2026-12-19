@@ -75,7 +75,7 @@ const isSkippedEmptyChatDelim = (
   part.clause.trim() === '' &&
   (chatEmptyDelimSepRe.test(part.sep) ||
     chatCoordScopeSepRe.test(part.sep) ||
-    (/^[;.]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
+    (/^[;.!?]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
 
 const canKeepChatFrontedGroup = (
   state: ChatScopeState,
@@ -173,7 +173,7 @@ export function computeChatFrontedFollow(
       closedParenBeforeNext = false;
     } else if (part && /^[)\]]+$/u.test(part.sep)) {
       closedParenBeforeNext = true;
-    } else if (part && (chatContrastSepRe.test(part.sep) || !/^[;.\s]+$/u.test(part.sep))) {
+    } else if (part && (chatContrastSepRe.test(part.sep) || !/^[;.!?\s]+$/u.test(part.sep))) {
       if (chatContrastSepRe.test(part.sep)) {
         sawDelimToNext = false;
       }

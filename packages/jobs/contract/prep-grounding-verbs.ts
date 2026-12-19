@@ -41,6 +41,9 @@ export const contDelimSepRe = new RegExp(
 );
 export const parenSepRe = /^[()[\]]+$/u;
 
+export const isSubjectNpLead = (clause: string): boolean =>
+  npLeadDetRe.test(clause.trim()) || /^(?:i|we|they|he|she)\b/iu.test(clause.trim());
+
 /** Whether `sep` opens or continues a fronted-scope subject chain. */
 export const isFrontedSepLink = (sep: string, bridgeRe: RegExp, seen: boolean): boolean =>
   frontedOpenSepRe.test(sep) || (seen && (bridgeRe.test(sep) || parenSepRe.test(sep)));

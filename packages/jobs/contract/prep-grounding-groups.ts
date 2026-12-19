@@ -77,7 +77,7 @@ const isSkippedEmptyDelim = (
   part.clause.trim() === '' &&
   (emptyDelimSepRe.test(part.sep) ||
     coordScopeSepRe.test(part.sep) ||
-    (/^[;.]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
+    (/^[;.!?]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
 
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
@@ -151,7 +151,7 @@ export function applyEmptyScopePart(
 
 const closeParenSepRe = /^[)\]]+$/u;
 const openParenSepRe = /^[([]+$/u;
-const emptyPunctSepRe = /^[;.\s]+$/u;
+const emptyPunctSepRe = /^[;.!?\s]+$/u;
 
 const advanceEmptyFollowState = (
   sep: string,
