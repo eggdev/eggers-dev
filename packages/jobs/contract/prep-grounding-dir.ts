@@ -69,7 +69,6 @@ const dirCoordDelimRe =
   /^(?:,|&|\+|and|or|plus|as\s+well\s+as|along\s+with|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|alongside|besides|also|additionally|furthermore|moreover|simultaneously|concurrently|then)$/iu;
 const dirCoordBreakRe =
   /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
-
 const advLeadExpr =
   '(?:(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\\b)[a-z]{3,}ly\\s+)?';
 const unambiguousActionVerbRe = new RegExp(
@@ -84,17 +83,21 @@ const lowerLeadRe = /^\s*[a-z]/u;
 const nonActionLeadRe =
   /^\s*(?:the|a|an|this|that|these|those|my|our|your|his|her|its|their|average|avg|mean|median|min|minimum|max|maximum|peak|tail|p\d+|total|overall|net|gross|raw|baseline|current|prior|previous|initial|final|typical|normal|daily|weekly|monthly|annual|quarterly)\b/iu;
 const subjPronLeadRe = /^\s*(?:i|we|you|they|he|she)\s+/iu;
-
 type TokFn = (text: string) => ReadonlyArray<string>;
-type DirCue = { readonly dir: Dir; readonly start: number; readonly end: number };
+type DirCue = {
+  readonly dir: Dir;
+  readonly start: number;
+  readonly end: number;
+  readonly neg?: boolean;
+};
 type DirClause = {
   readonly dir: Dir;
   readonly targets: ReadonlySet<string>;
+  readonly neg?: boolean;
   readonly inherited?: boolean;
   readonly firstTok?: string;
   readonly isNonAction?: boolean;
 };
-
 const nKeyOf = (first: string | undefined, s: ReadonlySet<string>): string =>
   first ? `${first}\0${keyOf(s)}` : '';
 const isNeutralExempt = (
@@ -131,7 +134,11 @@ function emitMixedCues(
       after.size === 0 || nextEmpty
         ? new Set(tokenize(seg.slice(i === 0 ? 0 : (cues[i - 1]?.end ?? 0), cue.start)))
         : new Set<string>();
-    out.push({ dir: cue.dir, targets: after.size === 0 || before.size > 0 ? before : after });
+    out.push({
+      dir: cue.dir,
+      ...(cue.neg ? { neg: true } : {}),
+      targets: after.size === 0 || before.size > 0 ? before : after,
+    });
   }
 }
 
@@ -161,71 +168,76 @@ function recordNoCueSeg(
   if (seg.trim() === '') {
     return { lastDir, inNeutral: coordNeutral };
   }
-  if (!isMetricLabel) {
-    const hasSubjPron = subjPronLeadRe.test(seg);
-    const normSeg = hasSubjPron ? seg.replace(subjPronLeadRe, '') : seg;
-    const isVerbLead =
-      !nonActionLeadRe.test(normSeg) &&
-      (hasSubjPron ||
-        unambiguousActionVerbRe.test(normSeg) ||
-        ((coordNeutral || lowerLeadRe.test(normSeg)) && nounVerbActionRe.test(normSeg)));
-    if (isVerbLead) {
-      const toks = tokenize(normSeg);
-      const targets = new Set(toks);
-      if (toks[0] && targets.size > 0) {
-        neutralKeys?.add(nKeyOf(toks[0], targets));
-      }
-      return { lastDir: undefined, inNeutral: true };
+  const hasSubjPron = subjPronLeadRe.test(seg);
+  const normSeg = hasSubjPron ? seg.replace(subjPronLeadRe, '') : seg;
+  if (
+    !isMetricLabel &&
+    !nonActionLeadRe.test(normSeg) &&
+    (hasSubjPron ||
+      unambiguousActionVerbRe.test(normSeg) ||
+      ((coordNeutral || lowerLeadRe.test(normSeg)) && nounVerbActionRe.test(normSeg)))
+  ) {
+    const toks = tokenize(normSeg);
+    const targets = new Set(toks);
+    if (toks[0] && targets.size > 0) {
+      neutralKeys?.add(nKeyOf(toks[0], targets));
     }
+    return { lastDir: undefined, inNeutral: true };
   }
   return { lastDir: undefined, inNeutral: false };
 }
 
-const negCueFastRe = /\b(?:not|never|cannot|no)\b|['’]t\b/iu;
+const negCueFastRe = /\b(?:not|never|cannot|no|nor|neither)\b|['’]t\b/iu;
 const cueNegPrefixRe =
-  /(?:\b(?:not|never|cannot|no(?:\s+longer)?)|['’]t)(?!\s+(?:only|just|merely|simply|solely)\b)\s+(?:(?:[a-z]{3,}ly|ever|even|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
-const cueNegOrBridgeRe = /^\s*(?:or|nor)\s+$/iu;
-function filterNegatedCues(
+  /(?:\b(?:not|never|cannot|nor|neither|no(?:\s+longer)?)|['’]t)(?!\s+(?:only|just|merely|simply|solely)\b)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
+const cueNegOrBridgeRe =
+  /^\s*(?:or|nor)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
+function classifyCues(
   seg: string,
   raw: ReadonlyArray<DirCue>,
   spans: ReadonlyArray<readonly [number, number]>,
-): { readonly cues: ReadonlyArray<DirCue>; readonly cleanSeg: string } {
+): ReadonlyArray<DirCue> {
   const hasNeg = negCueFastRe.test(seg);
   if (spans.length === 0 && !hasNeg) {
-    return { cues: raw, cleanSeg: seg };
+    return raw;
   }
-  const cues: Array<DirCue> = [];
-  const masked: Array<readonly [number, number, boolean]> = [];
-  let last = -1;
+  const out: Array<DirCue> = [];
+  let lastNegEnd = -1;
   for (const c of raw) {
-    const sp = spans.find(([s, e]) => c.start >= s && c.start < e);
-    const ws = Math.max(0, c.start - 48);
-    const dm = !sp && hasNeg ? cueNegPrefixRe.exec(seg.slice(ws, c.start)) : null;
-    if (sp) {
-      masked.push([sp[0], sp[1], false]);
-      last = c.end;
-    } else if (dm) {
-      masked.push([ws + dm.index, c.end, true]);
-      last = c.end;
-    } else if (hasNeg && last >= 0 && cueNegOrBridgeRe.test(seg.slice(last, c.start))) {
-      masked.push([last, c.end, true]);
-      last = c.end;
-    } else {
-      cues.push(c);
+    if (spans.some(([s, e]) => c.start >= s && c.start < e)) {
+      lastNegEnd = -1;
+      continue;
     }
+    const isNeg =
+      hasNeg &&
+      (cueNegPrefixRe.test(seg.slice(Math.max(0, c.start - 48), c.start)) ||
+        (lastNegEnd >= 0 && cueNegOrBridgeRe.test(seg.slice(lastNegEnd, c.start))));
+    out.push(isNeg ? { ...c, neg: true } : c);
+    lastNegEnd = isNeg ? c.end : -1;
   }
-  let cleanSeg = seg;
-  if (cues.length > 0) {
-    for (const [s, e, direct] of masked) {
-      const end = direct ? (cues.find((c) => c.start >= e)?.start ?? seg.length) : e;
-      if (end > s) {
-        cleanSeg = `${cleanSeg.slice(0, s)}${' '.repeat(end - s)}${cleanSeg.slice(end)}`;
-      }
-    }
-  }
-  return { cues, cleanSeg };
+  return out;
 }
 
+const emitSegCues = (
+  seg: string,
+  cues: ReadonlyArray<DirCue>,
+  tokenize: TokFn,
+  out: Array<DirClause>,
+): Dir | undefined => {
+  const hasInc = cues.some((c) => c.dir === 'increase');
+  const hasDec = cues.some((c) => c.dir === 'decrease');
+  const hasNeg = cues.some((c) => c.neg);
+  if (hasInc === hasDec || (hasNeg && cues.some((c) => !c.neg))) {
+    emitMixedCues(seg, cues, tokenize, out);
+  } else {
+    out.push({
+      dir: hasInc ? 'increase' : 'decrease',
+      ...(hasNeg ? { neg: true } : {}),
+      targets: new Set(tokenize(seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' '))),
+    });
+  }
+  return hasNeg ? undefined : cues.at(-1)?.dir;
+};
 function dirClausesOf(
   texts: ReadonlyArray<string>,
   tokenize: TokFn,
@@ -249,38 +261,25 @@ function dirClausesOf(
       }
       const rawCues = cuesInSegment(seg);
       const negSpans = rawCues.length > 0 && /\d/u.test(seg) ? negatedCopulaBoundSpans(seg) : [];
-      const { cues, cleanSeg } = filterNegatedCues(seg, rawCues, negSpans);
+      const cues = classifyCues(seg, rawCues, negSpans);
       if (cues.length === 0) {
         if (rawCues.length > 0) {
           lastDir = undefined;
           inNeutral = false;
-          continue;
+        } else {
+          ({ lastDir, inNeutral } = recordNoCueSeg(
+            seg,
+            lastDir,
+            inNeutral && coordCont,
+            tokenize,
+            out,
+            neutralKeys,
+            hasInlineMetricLabel(seg) || labelTails[p] === 1,
+          ));
         }
-        const isMetricLabel = hasInlineMetricLabel(seg) || labelTails[p] === 1;
-        ({ lastDir, inNeutral } = recordNoCueSeg(
-          seg,
-          lastDir,
-          inNeutral && coordCont,
-          tokenize,
-          out,
-          neutralKeys,
-          isMetricLabel,
-        ));
         continue;
       }
-      const hasInc = cues.some((cue) => cue.dir === 'increase');
-      const hasDec = cues.some((cue) => cue.dir === 'decrease');
-      if (hasInc === hasDec) {
-        emitMixedCues(cleanSeg, cues, tokenize, out);
-      } else {
-        out.push({
-          dir: hasInc ? 'increase' : 'decrease',
-          targets: new Set(
-            tokenize(cleanSeg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' ')),
-          ),
-        });
-      }
-      lastDir = cues.at(-1)?.dir;
+      lastDir = emitSegCues(seg, cues, tokenize, out);
       inNeutral = false;
     }
   }
@@ -311,12 +310,13 @@ function hasOppConflict(
 }
 
 function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
-  const inc = makeIndex();
-  const dec = makeIndex();
+  const [inc, dec, negInc, negDec] = [makeIndex(), makeIndex(), makeIndex(), makeIndex()];
   const neutralKeys = new Set<string>();
   const inheritedSrcs: Array<DirClause> = [];
   for (const src of dirClausesOf(sources, tokenize, neutralKeys)) {
-    if (src.inherited) {
+    if (src.neg) {
+      addClauseToIndex(src.dir === 'increase' ? negInc : negDec, src.targets);
+    } else if (src.inherited) {
       inheritedSrcs.push(src);
     } else {
       addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
@@ -343,7 +343,7 @@ function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
       addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
     }
   }
-  return { inc, dec, neutralKeys };
+  return { inc, dec, negInc, negDec, neutralKeys };
 }
 
 function isCandConflict(
@@ -366,7 +366,7 @@ function isCandConflict(
   ) {
     return false;
   }
-  const memoKey = `${cand.dir}\0${cand.inherited ? '1' : '0'}\0${proj.join('\0')}`;
+  const memoKey = `${cand.neg ? 'n' : 'p'}\0${cand.dir}\0${cand.inherited ? '1' : '0'}\0${proj.join('\0')}`;
   if (checked.has(memoKey)) {
     return false;
   }
@@ -387,8 +387,13 @@ export function hasDirectionConflict(
   if (candClauses.length === 0) {
     return false;
   }
-  const { inc, dec, neutralKeys } = indexSourceClauses(sources, tokenize);
-  const cache: UnmatchedMap = new Map();
+  const { inc, dec, negInc, negDec, neutralKeys } = indexSourceClauses(sources, tokenize);
+  const emptyKeys = new Set<string>();
+  const [posCache, negCache]: [UnmatchedMap, UnmatchedMap] = [new Map(), new Map()];
   const checked = new Set<string>();
-  return candClauses.some((cand) => isCandConflict(cand, inc, dec, neutralKeys, cache, checked));
+  return candClauses.some((cand) =>
+    cand.neg
+      ? isCandConflict(cand, negInc, negDec, emptyKeys, negCache, checked)
+      : isCandConflict(cand, inc, dec, neutralKeys, posCache, checked),
+  );
 }

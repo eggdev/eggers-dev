@@ -4,7 +4,6 @@
  */
 
 export type Dir = 'increase' | 'decrease';
-
 export type DirIndex = {
   hasAny: boolean;
   readonly unique: Array<ReadonlySet<string>>;
@@ -13,13 +12,9 @@ export type DirIndex = {
   readonly overlapCache: Map<string, number>;
   readonly freqCache: Map<string, number>;
 };
-
 export type UnmatchedMap = Map<Dir, Map<string, Array<ReadonlySet<string>>>>;
-
 const rareThreshold = 64;
-
 export const keyOf = (s: ReadonlySet<string>): string => [...s].toSorted().join('\0');
-
 export const projOf = (s: ReadonlySet<string>, inc: DirIndex, dec: DirIndex): Array<string> =>
   [...s].filter((t) => inc.byToken.has(t) || dec.byToken.has(t)).toSorted();
 
@@ -312,10 +307,15 @@ function isChatMetricLabelVal(val: string): boolean {
 }
 
 const postBoundClauseVerbRe =
-  /^(?:(?:negative|minus)\s+(?:[$€£¥]\s*)?|[-+−]\s*(?:[$€£¥]\s*)?|[$€£¥]\s*(?:[-+−]\s*)?)?\d+(?:[.,]\d+)?%?(?:(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))(?=$|[.,!?;)\]\n]|\s+(?:by|to|from|in|on|at|for|with|under|over|above|below|during|after|before|across|through|per|into|out|up|down|significantly|dramatically|sharply|rapidly|quickly|steadily|slightly|greatly|markedly|notably|substantially|considerably|fast|further|more|less)\b)|(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){0,4}\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|always|across|perhaps|sometimes|nowadays|series|species|status|plus|minus|thus|excess|access|ingress|egress|process|success|progress|address|business|class|loss|pass|cross|mass|gas|bias|alias|focus|nexus|campus|consensus|redis|postgres|kubernetes|kinesis|databricks|jenkins|travis|windows|macos|ios|aws|gcs|dns|tls|https?|sqs|sns|rds|ecs|eks|ebs|ses|kms|nats|chaos|bios|chassis|debris|basis|crisis|axis|analysis|thesis|synthesis|diagnosis|hypothesis|[a-z]+(?:less|ness|ous))\b)((?:[a-z]{2,}[^su\s]s|[a-z]+(?:ses|xes|zes|ches|shes|ies)|people|men|women|children|staff|personnel))\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))\b)/iu;
+  /^(?:(?:negative|minus)\s+(?:[$€£¥]\s*)?|[-+−]\s*(?:[$€£¥]\s*)?|[$€£¥]\s*(?:[-+−]\s*)?)?\d+(?:[.,]\d+)?%?(?:(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){1,5}\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))(?=$|[.,!?;)\]\n]|\s+(?:by|to|from|in|on|at|for|with|under|over|above|below|during|after|before|across|through|per|into|out|up|down|significantly|dramatically|sharply|rapidly|quickly|steadily|slightly|greatly|markedly|notably|substantially|considerably|fast|further|more|less)\b)|(?:\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|under|over|above|below|in|on|at|for|from|with|without|by|of|to|into|onto|during|after|before|across|through|per|via|against|given|despite|near|around|within|between|among|throughout|beyond|past|until|till)\b)[a-z0-9'’\u2010\u2011-]+){0,4}\s+(?!(?:ms|µs|us|ns|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|kb|mb|gb|tb|bytes?|bps|kbps|mbps|gbps|rps|qps|tps|hz|khz|mhz|ghz|px|em|rem|pt|%|percent|pct|ops|pts|pcs|tens?|hundreds?|thousands?|millions?|billions?|trillions?|dozens?|scores?|always|across|perhaps|sometimes|nowadays|series|species|status|plus|minus|thus|excess|access|ingress|egress|process|success|progress|address|business|class|loss|pass|cross|mass|gas|bias|alias|focus|nexus|campus|consensus|redis|postgres|kubernetes|kinesis|databricks|jenkins|travis|windows|macos|ios|aws|gcs|dns|tls|https?|sqs|sns|rds|ecs|eks|ebs|ses|kms|nats|chaos|bios|chassis|debris|basis|crisis|axis|analysis|thesis|synthesis|diagnosis|hypothesis|centos|nixos|rtos|efs|cors|ddos|dos|prometheus|atlas|canvas|axios|devops|mlops|gitops|secops|finops|sysops|netops|aiops|dataops|iops|mips|flops|saas|paas|iaas|faas|baas|daas|pos|qos|sos|fips|ldaps|smtps|imaps|ftps|solaris|workos|faiss|keras|polars|[a-z]+(?:less|ness|ous))\b)((?:[a-z]{2,}[^su\s]s|[a-z]+(?:ses|xes|zes|ches|shes|ies)|people|men|women|children|staff|personnel))\s+(?:increas(?:es?|ed)|decreas(?:es?|ed)|declin(?:es?|ed)|reduc(?:es?|ed)|lower(?:s|ed)?|rais(?:es?|ed)|grew|grow(?:s|n)?|fell|drop(?:s|ped)?|cut|cuts|rose|risen|rises?|spik(?:es?|ed)|doubl(?:es?|ed)|tripl(?:es?|ed)|improv(?:es?|ed)|degrad(?:es?|ed)|worsen(?:s|ed)?|shrinks?|shrank|shrunk|expand(?:s|ed)?|boost(?:s|ed)?|slash(?:es|ed)?|halv(?:es?|ed)|minimi[sz](?:es?|ed)|maximi[sz](?:es?|ed)|eliminat(?:es?|ed))\b)/iu;
+const nonPluralTechRe = /^(?:[^aeiouy]+|[a-z0-9]+js|[a-z]*[^aeioulf]fs|[a-z]*[^aeioulr]ms)$/iu;
 const isPostBoundClause = (slice: string): boolean => {
   const m = postBoundClauseVerbRe.exec(slice);
-  return m !== null && (m[1] === undefined || !/[A-Z]/u.test(m[1]) || /[A-Z]s$/u.test(m[1]));
+  const w = m?.[1];
+  return (
+    m !== null &&
+    (w === undefined || (!nonPluralTechRe.test(w) && (!/[A-Z]/u.test(w) || /[A-Z]s$/u.test(w))))
+  );
 };
 
 /** Returns character spans where a negated chat copula/motion bound governs a numeric comparison. */

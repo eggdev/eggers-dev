@@ -85,7 +85,7 @@ const andOrGlobalRe = /\b(?:and|or)\b/giu;
 const andOrRe = /\b(?:and|or)\b/iu;
 
 const negatedNegVerbRe = new RegExp(
-  String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${chatOptGap2}(?:${chatDirectRejectExpr}|${chatCessativeVerbExpr}|${chatPhrasalAnyExpr}|${chatPhrasalPostExpr}))\b`,
+  String.raw`\b(?:(?:haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|(?:have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should)\s+not|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\s+(?:not|never)|not|never|hardly|rarely|seldom)\s+${chatOptGap2}(?:${chatDirectRejectExpr}|${chatCessativeVerbExpr}|${chatPhrasalAnyExpr}|${chatPhrasalPostExpr}))\b|\bnot\s+(?:just|only|merely|simply|solely)\b`,
   'iu',
 );
 const negatedNegVerbGlobalRe = new RegExp(negatedNegVerbRe.source, 'giu');
@@ -168,9 +168,8 @@ function clauseTopicStemsOf(seg: string): ReadonlyArray<string> {
   return stems;
 }
 
-const nonReversalNegRe = /\bnot\s+(?:just|only|merely|simply)\b/iu;
+const nonReversalNegRe = /\bnot\s+(?:just|only|merely|simply|solely)\b/iu;
 const pluralAnaphorRe = /\b(?:them|those|these)\b/iu;
-
 const chatNegAuxLeadExpr =
   "(?:don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t|cannot|couldn['’]t|shouldn['’]t|haven['’]t|hasn['’]t|hadn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|(?:(?:do|does|did|am|is|are|was|were|have|has|had|will|would|can|could|should|may|might)\\s+|(?:i|we|you|they|he|she)['’](?:m|re|s|ve|d)\\s+)?(?:not|rather\\s+not|never|no\\s+longer|hardly|barely|rarely|seldom))";
 const chatNegPrefBridgeExpr =
@@ -309,25 +308,42 @@ const clearMatchState = (state: MatchTrackState, clearPlural: boolean): void => 
     state.lastPluralActive = false;
   }
 };
-
+const actionPartObjRe =
+  /\b(?:starting|launching|founding|building|running|creating|bootstrapping|growing|scaling|leading|advising|mentoring|backing)\s+(?:(?:my|our|the|a|an|this|that|next|new|very|first|second|third|fourth|fifth|own|solo|independent|small|early[-\s]?stage)\s+){0,3}$/iu;
+const directNegBeforePartRe =
+  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up|without|not|never|no|against|averse\s+to|tired\s+of|done\s+with|sick\s+of|fed\s+up\s+with)\s+(?:[a-z'’-]+\s+){0,2}$/iu;
+const isUnnegatedActionPartObj = (seg: string, index: number): boolean => {
+  const m = actionPartObjRe.exec(seg.slice(0, index));
+  return m !== null && !directNegBeforePartRe.test(seg.slice(0, m.index));
+};
+const applyMatchHits = (seg: string, pattern: RegExp, state: MatchTrackState): boolean => {
+  const rawHits = [...seg.matchAll(new RegExp(pattern.source, 'giu'))];
+  if (rawHits.length === 0) {
+    return false;
+  }
+  const isNegated = createSegmentNegChecker(seg);
+  const hits = rawHits.filter(
+    (m) => !(isNegated(m.index, m.index + m[0].length) && isUnnegatedActionPartObj(seg, m.index)),
+  );
+  if (hits.length === 0) {
+    return false;
+  }
+  for (const match of hits) {
+    const end = match.index + match[0].length;
+    state.active = !isNegated(match.index, end);
+    state.activeHeadStems = state.active
+      ? new Set(collectMatchHeadStems(seg, match[0], end, stemChatWord))
+      : new Set();
+  }
+  state.lastClausePositive = state.active;
+  state.lastClausePlural = state.active && isPluralTargetClause(seg);
+  if (state.lastClausePlural || (!state.active && isPluralTargetClause(seg))) {
+    state.lastPluralActive = state.lastClausePlural;
+  }
+  return true;
+};
 function stepMatchSegment(seg: string, pattern: RegExp, state: MatchTrackState): void {
-  const hits = [...seg.matchAll(new RegExp(pattern.source, 'giu'))];
-  if (hits.length > 0) {
-    const isNegated = createSegmentNegChecker(seg);
-    for (const match of hits) {
-      const end = match.index + match[0].length;
-      state.active = !isNegated(match.index, end);
-      state.activeHeadStems = state.active
-        ? new Set(collectMatchHeadStems(seg, match[0], end, stemChatWord))
-        : new Set();
-    }
-    state.lastClausePositive = state.active;
-    state.lastClausePlural = state.active && isPluralTargetClause(seg);
-    if (state.lastClausePlural) {
-      state.lastPluralActive = true;
-    } else if (!state.active && isPluralTargetClause(seg)) {
-      state.lastPluralActive = false;
-    }
+  if (applyMatchHits(seg, pattern, state)) {
     return;
   }
   const hasPluralTarget = state.lastPluralActive && pluralAnaphorRe.test(seg);

@@ -38,13 +38,15 @@ const strictPenultComponentRe =
 const strictComponentChildRe =
   /^(?:callbacks?|closures?|lambdas?|delegates?|traits?|promises?|futures?|extensions?|mixins?|shims?|polyfills?|impls?|iterators?|generators?|coroutines?|observables?|addons?|interpreters?|constructors?|destructors?|regex(?:es|ps?)?|grammars?|asts?|bytecode|macros?|directives?|annotations?|overrides?|presets?|nodes?)$/iu;
 const codeSourcePreRe =
-  /^(?:source|backend|frontend|client|server|service|handler|parser|validator|middleware|router|controller|worker|queue|pipeline|module|component|library|sdk|cli|api|endpoint|webhook|plugin|adapter|wrapper|driver|engine|runtime|template|renderer|serializer|formatter|encoder|decoder|compiler|lexer|tokenizer|linter|test|spec|fixture|mock|migration|build|deploy|infra|helper|util|utility|script|tool|glue|boilerplate|legacy|production|prod|app|application|business|domain|core|shared|common|validation|parsing|routing|formatting|serialization|rendering|logging|tracing|monitoring|caching|queuing|indexing|hashing|signing|encryption|compression|encoding|decoding|networking|storage|database|db|sql|ui|ux|dom|css|html|async|sync|init|startup|boot|shutdown|cleanup|retry|backoff|state|event|stream|batch|cron|job|task|daemon|agent|proxy|gateway|bridge|connector|transformer|normalizer|sanitizer|scanner|verifier|monitor|logger|tracer|profiler|scheduler|interceptor|decorator|resolver|mapper|builder|factory|provider|browser|ide)$/iu;
+  /^(?:source|backend|frontend|client|server|service|handler|parser|validator|middleware|router|controller|worker|queue|pipeline|module|component|library|sdk|cli|api|endpoint|webhook|plugin|adapter|wrapper|driver|engine|runtime|template|renderer|serializer|formatter|encoder|decoder|compiler|lexer|tokenizer|linter|test|spec|fixture|mock|migration|build|deploy|infra|helper|util|utility|script|tool|glue|boilerplate|legacy|production|prod|core|shared|common|processing|handling|validation|parsing|routing|formatting|serialization|rendering|logging|tracing|monitoring|caching|queuing|indexing|hashing|signing|encryption|compression|encoding|decoding|sanitization|normalization|verification|deserialization|decryption|linting|testing|debugging|profiling|auditing|scheduling|compiling|transpiling|bundling|fetching|loading|streaming|syncing|polling|scanning|checking|matching|filtering|sorting|mapping|reducing|dispatching|publishing|subscribing|emitting|importing|exporting|ingesting|transforming|networking|storage|database|db|sql|ui|ux|dom|css|html|async|sync|init|startup|boot|shutdown|cleanup|retry|backoff|stream|cron|daemon|proxy|gateway|bridge|connector|transformer|normalizer|sanitizer|scanner|verifier|monitor|logger|tracer|profiler|scheduler|interceptor|decorator|resolver|mapper|builder|factory|browser|ide)$/iu;
+const codeSourcePairPreRe =
+  /^(?:(?:back|front)-end|(?:server|client)-side|full-stack|open-source|command-line|(?:run|compile|build|real)-time|error-handling)$/iu;
 const submissionPartRe = new RegExp(String.raw`^(?:${submissionPartExpr})$`, 'iu');
 const backendComponentSuffixRe = new RegExp(String.raw`^(?:${backendComponentSuffixExpr})$`, 'iu');
 const codeComponentSuffixRe = new RegExp(String.raw`^(?:${codeComponentSuffixExpr})$`, 'iu');
-const tailSepStickyRe = /^([ \t]+|[-\u2010\u2011]+)/u;
+const tailSepStickyRe = /^([\p{Zs}\t]+|[-\u2010\u2011]+)/u;
 const tailWordStickyRe =
-  /^(sign[\s\u2010\u2011-]?offs?|[a-z]+[-\u2010\u2011](?:in|out|up|off)s?|[a-z0-9]+)/iu;
+  /^(sign[\p{Zs}\t\u2010\u2011-]?offs?|(?:check|sign|log|opt|follow|back|look|pick|set|warm|pop|roll|scale|stand|write|drop|walk|lock|built)[\p{Zs}\t\u2010\u2011-](?:in|out|up|off)s?|[a-z]+[-\u2010\u2011](?:in|out|up|off)s?|[a-z0-9]+)/iu;
 const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:the\\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\\s\\u2010\\u2011-]?off|subject(?:\\s+line)?|intro(?:duction)?|outro|postscript|first\\s+(?:line|sentence|paragraph)|last\\s+(?:line|sentence|paragraph))\\s+of\\s+)?(?:your|the)\\s+(?:[a-z0-9'’]{1,20}[\\s\\u2010\\u2011-]+){0,6}${targetNounTailExpr}\\s+(?:(?:above|below|here|there|herein|today|now|immediately|promptly|soon|first|last|next|instead)\\s+)?)?(?:verbatim\\s+)?`;
 const applicantSurfaceHeadRe =
   /\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\s\u2010\u2011-]?off|subject(?:\s+line)?|intro(?:duction)?|outro|postscript|first\s+(?:line|sentence|paragraph)|last\s+(?:line|sentence|paragraph))\s+of\s+)?the\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))/giu;
@@ -74,18 +76,22 @@ function collectTailTokens(tail: string): { tokens: Array<string>; endPos: numbe
   }
   return { tokens, endPos: pos };
 }
-const isComponentChildOrVersion = (tokens: ReadonlyArray<string>, last: string): boolean => {
+const isCodeComponent = (tokens: ReadonlyArray<string>): boolean => {
+  if (tokens.length === 1) {
+    return true;
+  }
   const penult = tokens.at(-2) ?? '';
+  const pair = tokens.length >= 3 ? `${tokens.at(-3) ?? ''}-${penult}` : '';
   return (
-    tokens.length >= 2 &&
-    ((strictPenultComponentRe.test(penult) && strictComponentChildRe.test(last)) ||
-      (versionTagRe.test(last) &&
-        (backendComponentSuffixRe.test(penult) ||
-          (tokens.length >= 3 &&
-            strictPenultComponentRe.test(tokens.at(-3) ?? '') &&
-            strictComponentChildRe.test(penult)))))
+    codeSourcePairPreRe.test(pair) ||
+    (codeSourcePreRe.test(penult) &&
+      !(/^forms?$/iu.test(tokens[0] ?? '') && /^client$/iu.test(penult)))
   );
 };
+const isComponentChild = (tokens: ReadonlyArray<string>, last: string): boolean =>
+  tokens.length >= 2 &&
+  strictPenultComponentRe.test(tokens.at(-2) ?? '') &&
+  strictComponentChildRe.test(last);
 function isSurfaceComponentTailFrom(
   tail: string,
   tokens: ReadonlyArray<string>,
@@ -99,20 +105,19 @@ function isSurfaceComponentTailFrom(
   if ((isApplicantSurface && firstIsHyphen) || tokens.length === 0) {
     return firstIsHyphen;
   }
-  const last = tokens.at(-1) ?? '';
+  const base =
+    tokens.length >= 2 && versionTagRe.test(tokens.at(-1) ?? '') ? tokens.slice(0, -1) : tokens;
+  const last = base.at(-1) ?? '';
   if (isApplicantSurface) {
     return codeComponentSuffixRe.test(last);
   }
   if (/^code$/iu.test(last)) {
-    return tokens.length === 1 || codeSourcePreRe.test(tokens.at(-2) ?? '');
-  }
-  if (backendComponentSuffixRe.test(last)) {
-    return true;
+    return isCodeComponent(base);
   }
   return (
-    !submissionPartRe.test(last) &&
-    (isComponentChildOrVersion(tokens, last) ||
-      (firstIsHyphen && !submissionPartRe.test(tokens[0] ?? '')))
+    backendComponentSuffixRe.test(last) ||
+    (!submissionPartRe.test(last) &&
+      (isComponentChild(base, last) || (firstIsHyphen && !submissionPartRe.test(base[0] ?? ''))))
   );
 }
 const trailingSurfacePrepRe = /^(?:in|into|onto|at|within|inside|across)\b/iu;
