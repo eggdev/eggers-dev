@@ -1,6 +1,8 @@
 import { catalogEntryOf } from '@repo/bank/contract/technologies';
 import {
+  detBareModStop,
   explicitTrapCueRe,
+  lowerDetAdvRe,
   promptStopWords,
   trapProofActionExpr,
   unquotedAvoidStopWords,
@@ -32,9 +34,12 @@ const surfaceModWordExpr = String.raw`(?!(?:${surfaceModStopExpr})\b)[a-z0-9\u20
 const surfaceGuard = String.raw`(?![-\u2010\u2011])(?!\s+(?:${surfaceModWordExpr}\s+){0,2}(?:${codeComponentSuffixExpr})\b)`;
 const leadPartOfExpr =
   'the\\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\\s\\u2010\\u2011-]?off|subject(?:\\s+line)?|intro(?:duction)?|outro|postscript|first\\s+(?:line|sentence|paragraph)|last\\s+(?:line|sentence|paragraph))\\s+of\\s+';
-const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:${leadPartOfExpr})?(?:your|the)\\s+(?:[a-z'’\\u2010\\u2011-]{1,20}\\s+){0,2}${targetNounTailExpr}\\s+)?(?:verbatim\\s+)?`;
+const compSepExpr = '[\\s\\u2010\\u2011-]+';
+const compModWordExpr = String.raw`(?!(?:${surfaceModStopExpr})\b)[a-z0-9]{2,24}`;
+const tailSubPartGuard = String.raw`(?!${compSepExpr}(?:${compModWordExpr}${compSepExpr})?(?:${submissionPartExpr})\b)`;
+const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:${leadPartOfExpr})?(?:your|the)\\s+(?:[a-z0-9'’]{1,20}${compSepExpr}){0,3}${targetNounTailExpr}\\s+)?(?:verbatim\\s+)?`;
 const unambigExplicitCueExpr = String.raw`(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:the|this|that)\s+code\b|\bverbatim\b)`;
-const backendComponentGuard = String.raw`(?![-\u2010\u2011](?!(?:${submissionPartExpr})\b))(?!\s+(?:${surfaceModWordExpr}\s+){0,2}(?:${backendComponentSuffixExpr})\b(?!\s+(?:${submissionPartExpr})\b))`;
+const backendComponentGuard = String.raw`(?!(?:[-\u2010\u2011](?:${compModWordExpr}${compSepExpr}){0,2}|\s+(?:${compModWordExpr}${compSepExpr}){0,2})(?:${backendComponentSuffixExpr})\b${tailSubPartGuard})(?![-\u2010\u2011](?!(?:${submissionPartExpr})\b)[a-z0-9]{1,24}\b${tailSubPartGuard})`;
 const applicantSurfaceCueExpr = String.raw`(?:\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${surfaceGuard}|\b(?:in|into|onto|at|within|inside|across)\s+(?:${leadPartOfExpr})?the\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${surfaceGuard})`;
 const softSurfaceCueExpr = String.raw`(?:\byour\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${backendComponentGuard}|\b(?:in|into|onto|at|within|inside|across)\s+(?:${leadPartOfExpr})?(?:your|the)\s+(?:[a-z\u2010\u2011-]{1,20}\s+){0,2}(?:e[-\u2010\u2011]?mails?|responses?|messages?|applications?|notes?|summar(?:y|ies))(?:['’]s(?![A-Za-z0-9])|(?![A-Za-z0-9'’]))${backendComponentGuard})`;
 const unambigExplicitCueRe = new RegExp(unambigExplicitCueExpr, 'iu');
@@ -226,18 +231,23 @@ export function matchesProofTrap(passage: string): boolean {
   return false;
 }
 
-const tailJoinExpr =
-  '(?:(?<!\\s)\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|(?<!\\s)\\s*[:=–—]\\s*|(?<!\\s)\\s+-\\s+|\\s+)';
-const tailLabelOptExpr = `(?:(?:(?:${tailModWordExpr})\\s+){0,2}(?:${tailLabelExpr})${tailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){1,2}(?!(?:to|for|in|on|at|of|with|from|by|as|or|and|but|so|that|which|if|when|while|before|after|into|onto|within|inside|across|now|first|second|third|last|next|here|there|please|kindly|only|just|always|also|then|again|once|twice|too|still|already|yet|ever|never|as[-\\u2010\\u2011]is|right\\s+(?:now|away|here|there))(?![A-Za-z0-9_\\u2010\\u2011-])))`;
+const strictTailJoinExpr =
+  '(?:(?<!\\s)\\s+(?:called|named|is|of)(?:\\s*[:=]\\s*|\\s+)|(?<!\\s)\\s*[:=–—]\\s*|(?<!\\s)\\s+-\\s+)';
+const tailJoinExpr = `(?:${strictTailJoinExpr}|\\s+)`;
+const tailLabelOptExpr = `(?:(?:(?:${tailModWordExpr})\\s+){0,2}(?:${tailLabelExpr})${tailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){0,1}(?:${tailModWordExpr})${strictTailJoinExpr}|(?:(?:${tailModWordExpr})\\s+){1,2}(?!(?:${detBareModStop})(?![A-Za-z0-9_\\u2010\\u2011-])))`;
+const bareTailModOnlyRe = new RegExp(String.raw`^(?:(?:${tailModWordExpr})\s+){1,2}$`, 'iu');
 const proofPayloadTailRe = new RegExp(
   String.raw`(?:(?:\b(?:and|or)\b|&)\s+(?:also\s+(?:(?:the|this|that)\s+)?(${tailLabelOptExpr})?|(?:(?:the|this|that)\s+)?(${tailLabelOptExpr}))|\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to)\s+(?:(?:the|this|that)\s+)?(${tailLabelOptExpr})?)(?:(?:verbatim|literally|exactly|directly|explicitly|secretly|quietly)\s+)?([A-Za-z0-9_\u2010\u2011-]{2,40})(?![A-Za-z0-9_\u2010\u2011-])`,
   'giu',
 );
 const proofTailSkipPhraseRe = new RegExp(
-  String.raw`^(?:${proofReadVerbExpr}|${verbList}|abid(?:e|ed|ing)\s+by|stick(?:ing)?\s+to|stuck\s+to|paid|paying|human|actually|really|truly|not|no|never|are|is|was|were|be|been|being|have|has|had|do|does|did|will|would|shall|should|can|could|may|might|must|aren['’]t|weren['’]t|won['’]t|don['’]t|didn['’]t|doesn['’]t|isn['’]t|haven['’]t|hasn['’]t|hadn['’]t|you['’](?:ll|ve|re|d))\b`,
+  String.raw`^(?:${proofReadVerbExpr}|${verbList}|abid(?:e|ed|ing)\s+by|stick(?:ing)?\s+to|stuck\s+to|paid|paying|human|actually|really|truly|not|no|never|are|is|was|were|be|been|being|have|has|had|do|does|did|will|would|shall|should|can|could|may|might|must|aren['’]t|weren['’]t|won['’]t|don['’]t|didn['’]t|doesn['’]t|isn['’]t|haven['’]t|hasn['’]t|hadn['’]t|you['’](?:ll|ve|re|d))(?![A-Za-z0-9_\u2010\u2011-])`,
   'iu',
 );
-const nextVerbFollowRe = new RegExp(String.raw`^\s+(?:${proofReadVerbExpr}|${verbList})\b`, 'iu');
+const nextVerbFollowRe = new RegExp(
+  String.raw`^\s+(?:${proofReadVerbExpr}|${verbList})(?![A-Za-z0-9_\u2010\u2011-])`,
+  'iu',
+);
 
 /** Extracts unquoted payload terms appended after a proof-of-reading clause (`and also X`, `and project X`, `plus X`, `along with X`). */
 export function collectProofTailTerms(passage: string, keep: (raw: string) => void): void {
@@ -247,12 +257,24 @@ export function collectProofTailTerms(passage: string, keep: (raw: string) => vo
   for (const hit of passage.matchAll(proofActionRe)) {
     const after = sliceSentAfter(passage, hit.index + hit[0].length, 180);
     for (const match of after.matchAll(proofPayloadTailRe)) {
-      const hasLabel = (match[1] ?? match[2] ?? match[3] ?? '') !== '';
-      const term = match[4] ?? '';
+      const labelText = match[1] ?? match[2] ?? match[3] ?? '';
+      const hasLabel = labelText !== '';
+      const rawTerm = match[4] ?? '';
+      if (rawTerm === '') {
+        continue;
+      }
+      const rawLow = rawTerm.toLowerCase();
+      let term = rawTerm;
+      if (rawTerm === rawLow && lowerDetAdvRe.test(rawTerm)) {
+        if (bareTailModOnlyRe.test(labelText)) {
+          term = labelText.trim().split(/\s+/u).at(-1) ?? rawTerm;
+        } else if (!hasLabel) {
+          continue;
+        }
+      }
       const lower = term.toLowerCase();
-      const termStart = match.index + match[0].length - term.length;
+      const termStart = match.index + match[0].length - rawTerm.length;
       if (
-        term === '' ||
         promptStopWords.has(lower) ||
         unquotedAvoidStopWords.has(lower) ||
         (!hasLabel &&
