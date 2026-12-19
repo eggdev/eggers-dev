@@ -4,6 +4,28 @@
  * a message are in `contract/chat.ts`, beside the route.
  */
 
+export const chatCompanyStages = ['seed', 'early', 'growth', 'public'] as const;
+export type ChatCompanyStage = (typeof chatCompanyStages)[number];
+
+export const chatCareerPriorities = ['work', 'money', 'growth', 'balance'] as const;
+export type ChatCareerPriority = (typeof chatCareerPriorities)[number];
+
+export const studioUpdateLimits = {
+  howIWork: 220,
+  targetProblems: 600,
+  careerDirection: 400,
+  workPace: 300,
+} as const;
+
+export type StudioProfileUpdates = {
+  readonly howIWork?: string;
+  readonly targetProblems?: string;
+  readonly careerDirection?: string;
+  readonly workPace?: string;
+  readonly targetStages?: ReadonlyArray<ChatCompanyStage>;
+  readonly priorities?: ReadonlyArray<ChatCareerPriority>;
+};
+
 /** A fact that the reply adds to a project. `projectId` names a project the bank holds. */
 type NewFact = {
   readonly projectId: string;
@@ -31,4 +53,6 @@ export type StudioAnswer = {
   readonly correct: ReadonlyArray<CorrectedFact>;
   /** The job of a pasted posting, by the title and the company that it states, or null. */
   readonly job: { readonly title: string; readonly company: string } | null;
+  /** Profile or career-direction updates extracted strictly from the owner's words. */
+  readonly updates?: StudioProfileUpdates;
 };

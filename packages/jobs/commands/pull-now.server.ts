@@ -1,4 +1,4 @@
-import { pullId, pullNow } from '@repo/jobs/contract/jobs';
+import { pullId, pullNow } from '@repo/jobs/contract/board-openings';
 import { pullBoards } from '@repo/jobs/jobs/pull-boards';
 import { companiesOf, findPull, pullChange, savePull } from '@repo/jobs/repo/jobs';
 import { serverChange } from '@repo/sync/commands/server-change.server';

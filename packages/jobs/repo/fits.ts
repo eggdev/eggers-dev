@@ -12,15 +12,11 @@ import type {
   FitPoint,
   FitQualification,
 } from '@repo/jobs/contract/fit-checks';
+import { fitStatusId, fitStatusRecord } from '@repo/jobs/contract/fit-jobs';
+import type { FitStatus } from '@repo/jobs/contract/fit-jobs';
 import { stopKinds } from '@repo/jobs/contract/hard-stops';
-import {
-  fitRecord,
-  fitStates,
-  fitStatusId,
-  fitStatusRecord,
-  recommendations,
-} from '@repo/jobs/contract/jobs';
-import type { Fit, FitStatus } from '@repo/jobs/contract/jobs';
+import { fitRecord, fitStates, recommendations } from '@repo/jobs/contract/jobs';
+import type { Fit } from '@repo/jobs/contract/jobs';
 import { holdsPhrase } from '@repo/jobs/contract/preferences';
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { sourceIds } from '@repo/jobs/contract/sources';
@@ -130,6 +126,8 @@ function fitToRecord(row: FitRow): Fit {
     })),
     level: oneOf(['', ...levelVerdicts] as const, row.level),
     gapTypes: row.gapTypes.map((type) => oneOf(gapTypes, type)),
+    roleProblem: row.roleProblem,
+    hiringContext: row.hiringContext,
     depth: oneOf(fitDepths, row.depth),
     confidence: row.confidence,
     bankVersion: row.bankVersion,
@@ -159,11 +157,16 @@ export function findFit(db: DrizzleDatabase, organizationId: string, jobId: stri
 }
 
 /** Writes a whole fit rating: it inserts the row, or replaces each field. */
-export function saveFit(db: DrizzleDatabase, row: FitRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
+export function saveFit(
+  db: DrizzleDatabase,
+  row: Omit<FitRow, 'roleProblem' | 'hiringContext'> &
+    Partial<Pick<FitRow, 'roleProblem' | 'hiringContext'>>,
+) {
+  const normalized: FitRow = { roleProblem: '', hiringContext: '', ...row };
+  const { id: _id, organizationId: _organizationId, ...fields } = normalized;
   return db
     .insert(jobsFits)
-    .values(row)
+    .values(normalized)
     .onConflictDoUpdate({ target: [jobsFits.organizationId, jobsFits.id], set: fields })
     .returning()
     .pipe(Effect.flatMap(storedRow(getTableName(jobsFits))));

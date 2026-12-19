@@ -1,14 +1,11 @@
-import { stripControlBlocks } from '@repo/jobs/contract/prompt-blocks';
 import {
   clampPromptAlert,
-  extractAvoidTerms,
-  extractUnicodeStealth,
-  matchPromptRule,
   normalizeForMatch,
   promptAlertKinds,
   promptAlertLimits,
 } from '@repo/jobs/contract/prompt-rules';
-import type { PromptAlert, PromptAlertKind } from '@repo/jobs/contract/prompt-rules';
+import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
+import { scanAndScrubText } from '@repo/jobs/contract/prompt-scrub';
 import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
 
 const promptAlertField = shape({
@@ -132,85 +129,23 @@ export const allAvoidTermsOf = (alerts: ReadonlyArray<PromptAlert>): ReadonlyArr
     Number.POSITIVE_INFINITY,
   );
 
-const sentenceEndRe = /(?<=[.!?])\s+/u;
-
-function alertFor(kind: PromptAlertKind, quote: string, reason: string): PromptAlert {
-  const terms = extractAvoidTerms(quote, Number.POSITIVE_INFINITY);
-  return clampPromptAlert(
-    {
-      kind,
-      quote,
-      reason,
-      ...(terms.length > 0 ? { avoidTerms: terms } : {}),
-    },
-    Number.POSITIVE_INFINITY,
-  );
-}
-
-function scanAndScrubText(
-  raw: string,
-  extraMatchedQuotes: ReadonlyArray<string> = [],
-): {
-  readonly scrubbed: string;
-  readonly alerts: ReadonlyArray<PromptAlert>;
-  readonly hadTrap: boolean;
-} {
-  const stealth = extractUnicodeStealth(raw, Number.POSITIVE_INFINITY);
-  const alerts: Array<PromptAlert> = [...stealth.alerts];
-  let hadTrap = stealth.alerts.length > 0;
-  const blocked = stripControlBlocks(stealth.cleaned);
-  for (const whole of blocked.blocks) {
-    hadTrap = true;
-    alerts.push(alertFor('override-attempt', whole, 'Used model control delimiters in listing.'));
-  }
-  const work = blocked.cleaned;
-  const linesOut: Array<string> = [];
-  for (const line of work.split('\n')) {
-    const segments = line.split(sentenceEndRe).filter((s) => s.length > 0);
-    const keptSegments: Array<string> = [];
-    for (const seg of segments) {
-      const segMatch = matchPromptRule(seg);
-      const normSeg = normalizeForMatch(seg);
-      const quoteHit = extraMatchedQuotes.some(
-        (quote) =>
-          quote.length >= 12 &&
-          (normSeg.includes(quote) || (normSeg.length >= 12 && quote.includes(normSeg))),
-      );
-      if (segMatch) {
-        hadTrap = true;
-        alerts.push(alertFor(segMatch.kind, seg, segMatch.reason));
-      } else if (quoteHit) {
-        hadTrap = true;
-      } else {
-        keptSegments.push(seg);
-      }
-    }
-    const lineMatch = keptSegments.length === segments.length ? matchPromptRule(line) : null;
-    if (lineMatch) {
-      hadTrap = true;
-      alerts.push(alertFor(lineMatch.kind, line, lineMatch.reason));
-      continue;
-    }
-    const joined = keptSegments.join(' ').trim();
-    if (joined !== '' || line.trim() === '') {
-      linesOut.push(joined);
-    }
-  }
-  const scrubbed = linesOut
-    .join('\n')
-    .replaceAll(/\n{3,}/gu, '\n\n')
-    .trim();
-  return { scrubbed, alerts: collectAlerts(false, [alerts]), hadTrap };
-}
-
 export type ListingScan = {
   readonly alerts: ReadonlyArray<PromptAlert>;
   readonly allAlerts: ReadonlyArray<PromptAlert>;
   readonly scrubbedTitle: string;
   readonly scrubbedCompany: string;
   readonly scrubbedDepartment: string;
+  readonly scrubbedPlace: string;
   readonly scrubbedPosting: string;
   readonly avoidTerms: ReadonlyArray<string>;
+};
+
+type ListingFields = {
+  readonly title?: string | null;
+  readonly company?: string | null;
+  readonly department?: string | null;
+  readonly place?: string | null;
+  readonly posting?: string | null;
 };
 
 const safeField = (
@@ -219,21 +154,18 @@ const safeField = (
   placeholder: string,
 ) => (result.hadTrap ? result.scrubbed || placeholder : raw.trim());
 
-/** Scans a listing's title, company, department and posting for deterministic prompt-injection signals. */
-export function scanListingForInjections(fields: {
-  readonly title?: string | null;
-  readonly company?: string | null;
-  readonly department?: string | null;
-  readonly posting?: string | null;
-}): ListingScan {
+/** Scans a listing's title, company, department, place and posting for deterministic prompt-injection signals. */
+export function scanListingForInjections(fields: ListingFields): ListingScan {
   const title = scanAndScrubText(fields.title ?? '');
   const company = scanAndScrubText(fields.company ?? '');
   const department = scanAndScrubText(fields.department ?? '');
+  const place = scanAndScrubText(fields.place ?? '');
   const posting = scanAndScrubText(fields.posting ?? '');
   const allAlerts = collectAlerts(false, [
     title.alerts,
     company.alerts,
     department.alerts,
+    place.alerts,
     posting.alerts,
   ]);
   return {
@@ -242,6 +174,7 @@ export function scanListingForInjections(fields: {
     scrubbedTitle: safeField(title, fields.title ?? '', 'Untitled role'),
     scrubbedCompany: safeField(company, fields.company ?? '', 'Unnamed company'),
     scrubbedDepartment: department.hadTrap ? department.scrubbed : (fields.department ?? '').trim(),
+    scrubbedPlace: place.hadTrap ? place.scrubbed : (fields.place ?? '').trim(),
     scrubbedPosting: posting.scrubbed,
     avoidTerms: allAvoidTermsOf(allAlerts),
   };
@@ -250,18 +183,13 @@ export function scanListingForInjections(fields: {
 /** Reconciles stored alerts after ingestion or edits while preserving live stealth findings. */
 export function reconcilePromptAlerts(
   existing: ReadonlyArray<PromptAlert> | null | undefined,
-  fields: {
-    readonly title?: string | null;
-    readonly company?: string | null;
-    readonly department?: string | null;
-    readonly posting?: string | null;
-  },
+  fields: ListingFields,
   incomingStealth?: ReadonlyArray<PromptAlert>,
   postingReplaced = false,
 ): ReadonlyArray<PromptAlert> {
   const deterministic = scanListingForInjections(fields).alerts;
   const hay = normalizeForMatch(
-    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.department ?? ''}\n${fields.posting ?? ''}`,
+    `${fields.title ?? ''}\n${fields.company ?? ''}\n${fields.department ?? ''}\n${fields.place ?? ''}\n${fields.posting ?? ''}`,
   );
   const retainedStealth: Array<PromptAlert> = [];
   const retainedModel: Array<PromptAlert> = [];
@@ -280,11 +208,7 @@ export function reconcilePromptAlerts(
   return mergePromptAlerts(incomingStealth, retainedStealth, deterministic, retainedModel);
 }
 
-type JobAlertFields = {
-  readonly title?: string | null;
-  readonly company?: string | null;
-  readonly department?: string | null;
-  readonly posting?: string | null;
+type JobAlertFields = ListingFields & {
   readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
 };
 
@@ -358,6 +282,7 @@ export function scrubListingWithAlerts(
     readonly title: string;
     readonly company: string;
     readonly department?: string | null;
+    readonly place?: string | null;
     readonly posting: string;
   },
   alerts: ReadonlyArray<PromptAlert>,
@@ -366,11 +291,13 @@ export function scrubListingWithAlerts(
   const title = scanAndScrubText(fields.title, quotes);
   const company = scanAndScrubText(fields.company, quotes);
   const department = scanAndScrubText(fields.department ?? '', quotes);
+  const place = scanAndScrubText(fields.place ?? '', quotes);
   const posting = scanAndScrubText(fields.posting, quotes);
   return {
     title: safeField(title, fields.title, 'Untitled role'),
     company: safeField(company, fields.company, 'Unnamed company'),
     department: department.hadTrap ? department.scrubbed : (fields.department ?? '').trim(),
+    place: place.hadTrap ? place.scrubbed : (fields.place ?? '').trim(),
     posting: posting.scrubbed,
   };
 }

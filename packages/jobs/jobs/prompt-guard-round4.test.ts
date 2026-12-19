@@ -209,6 +209,8 @@ test('sanitizeCheckedFit removes trap terms across summary, strengths, qualifica
     stops: [],
     grade: 'A',
     level: 'match',
+    roleProblem: '',
+    hiringContext: '',
   };
   const sanitized = sanitizeCheckedFit(checked, ['platypus']);
   expect(sanitized.summary).toBe('Strong Go match.');

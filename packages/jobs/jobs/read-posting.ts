@@ -29,11 +29,12 @@ function resolvedPostingRow(params: {
   const company = current.company || watched?.name || board.name;
   const title = current.title || posting.title;
   const department = fields.department || current.department;
+  const place = current.place || posting.place;
   const postingText = current.posting || posting.posting;
   const hasPosting = current.posting === '';
   const promptAlerts = reconcilePromptAlerts(
     current.promptAlerts,
-    { company, title, department, posting: postingText },
+    { company, title, department, place, posting: postingText },
     hasPosting ? (posting.stealthAlerts ?? []) : undefined,
     hasPosting,
   );
@@ -42,7 +43,7 @@ function resolvedPostingRow(params: {
     ...fields,
     company,
     title,
-    place: current.place || posting.place,
+    place,
     posting: postingText,
     url: readUrl ? current.url : fields.url,
     // Another job may hold the posting already; then this one stays a job of its own.

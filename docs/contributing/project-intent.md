@@ -27,7 +27,7 @@ say what is built.
 | MCP server                      | Off. [Decision 0012](./decisions/0012-no-notes-package-and-no-mcp-endpoint.md) removed the template's endpoint. |
 | Third-party API and API tokens  | Off                                                                                                             |
 | Billing and usage metering      | Off                                                                                                             |
-| AI features                     | On: the Home chat, the public chat, the fit rating and the resume                                               |
+| AI features                     | On: the Home chat, the public chat, the fit rating, the resume and interview prep                               |
 | File uploads and object storage | Off                                                                                                             |
 | Email, push or SMS              | Off                                                                                                             |
 | Background jobs and schedules   | On: the hourly pull of job boards, the reads of the job sources, and the model work                             |
@@ -71,13 +71,16 @@ screen is in English.
 
 Optimize for:
 
-- The owner adds their work by talking. The Home chat takes plain words and
-  turns them into facts.
-- The owner trusts every output. A resume and a fit rating say only what the
-  bank holds, and each claim names its facts.
+- The owner adds their work by talking or in a guided interview. The Home chat
+  takes plain words and turns them into facts and career-direction updates.
+- The owner trusts every output. A resume, a fit rating and interview prep say
+  only what the bank holds, and each claim names its facts.
 - A visitor gets a direct answer in the owner's voice, and a plain "I don't
   know" when the bank has none.
-- The owner sees the best jobs first, with the reason for each rating.
+- The owner sees the best jobs first, with the reason and the problem each role
+  exists to solve.
+- The owner prepares for interviews with likely questions grounded in their own
+  projects and learning facts.
 - The owner finds a fitting job early, also at companies they do not know yet.
   See [0013](./decisions/0013-raise-the-job-search-baseline.md).
 - A resume reads well to a recruiter and to an applicant tracking system, and
@@ -94,7 +97,6 @@ Do not optimize for:
 Later, not now:
 
 - Outreach: finding a person at a company and drafting a message to them.
-- Interview prep: stories to say aloud, and practice.
 - A native app for iOS and Android.
 - Sources: files and links that the studio reads for facts.
 - A spoken voice for the public chat.

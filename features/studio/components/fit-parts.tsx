@@ -5,6 +5,7 @@ import {
   StoppedFit,
   TypedGaps,
 } from '@features/studio/components/fit-checks-parts';
+import { FitContext } from '@features/studio/components/fit-context-parts';
 import { timeLabel } from '@features/studio/components/job-parts';
 import { isStrongFresh, stopped } from '@features/studio/components/jobs-list';
 import { SectionTitle } from '@features/studio/components/parts';
@@ -18,7 +19,7 @@ import { useBankVersion } from '@repo/bank/ui/use-bank';
 import { Button } from '@repo/design-system/ui/button';
 import { Text } from '@repo/design-system/ui/text';
 import { companyNotesOf } from '@repo/jobs/contract/company-rules';
-import { rateJob } from '@repo/jobs/contract/jobs';
+import { rateJob } from '@repo/jobs/contract/fit-jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
@@ -379,6 +380,7 @@ export function FitPanel({ job }: { readonly job: Job }) {
       {rated && !stopped(fit) ? (
         <>
           <FitSummary fit={fit} strong={isStrongFresh(job, fit, now)} action={summaryAction} />
+          <FitContext fit={fit} />
           <Qualifications fit={fit} />
           <SkillEvidence fit={fit} />
           <Technologies fit={fit} />

@@ -9,13 +9,8 @@ import { JobScreen } from '@features/studio/screens/job-screen';
 import { JobsScreen } from '@features/studio/screens/jobs-screen';
 import { ResumeScreen } from '@features/studio/screens/resume-screen';
 import { bankContract } from '@repo/bank/contract/bank';
-import {
-  fitRecord,
-  fitStatusId,
-  fitStatusRecord,
-  jobRecord,
-  jobsContract,
-} from '@repo/jobs/contract/jobs';
+import { fitStatusId, fitStatusRecord } from '@repo/jobs/contract/fit-jobs';
+import { fitRecord, jobRecord, jobsContract } from '@repo/jobs/contract/jobs';
 import type { Fit, Job } from '@repo/jobs/contract/jobs';
 import { writeResume } from '@repo/jobs/contract/resume';
 import { profileContract } from '@repo/profile/contract/profile';

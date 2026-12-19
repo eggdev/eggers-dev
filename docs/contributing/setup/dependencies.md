@@ -14,7 +14,7 @@ upgrade is a reviewed change. These are the template's core pins:
 | `wrangler`                                                                          | 4.156.1    |
 | `drizzle-orm`, `drizzle-kit`                                                        | 1.0.0-rc.5 |
 | `react`, `react-dom`                                                                | 19.3.1     |
-| `vite`                                                                              | 8.3.5      |
+| `vite`                                                                              | 8.3.7      |
 | `@tanstack/react-router`                                                            | 1.170.46   |
 | `tailwindcss`, `@tailwindcss/vite`                                                  | 4.3.3      |
 

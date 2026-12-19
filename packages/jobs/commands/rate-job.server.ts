@@ -1,4 +1,4 @@
-import { rateJob } from '@repo/jobs/contract/jobs';
+import { rateJob } from '@repo/jobs/contract/fit-jobs';
 import { ratingStoppedAfter } from '@repo/jobs/jobs/job-alerts';
 import { blankFit, rateJobs } from '@repo/jobs/jobs/rate-job';
 import { preserveLegacyDeepAttempt } from '@repo/jobs/repo/deep-attempts';

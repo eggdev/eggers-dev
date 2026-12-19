@@ -6,9 +6,11 @@ import { useBank } from '@repo/bank/ui/use-bank';
 import { studioChatLimits } from '@repo/chat/contract/chat';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
-import { addJob, jobsLimits } from '@repo/jobs/contract/jobs';
+import { addJob, editPreferences } from '@repo/jobs/contract/jobs';
 import { resumeRecord } from '@repo/jobs/contract/resume';
-import { useFits, useJobs } from '@repo/jobs/ui/use-jobs';
+import { useFits, useJobs, usePreferences, useTriageDigest } from '@repo/jobs/ui/use-jobs';
+import { editProfile } from '@repo/profile/contract/profile';
+import { useProfile } from '@repo/profile/ui/use-profile';
 import { useRecords, useStampedCommand } from '@repo/sync/ui/sync-provider';
 import { useState, useSyncExternalStore } from 'react';
 
@@ -21,13 +23,20 @@ import {
   subscribeModelSpendAt,
 } from '@/lib/studio/ask-studio-chat';
 import {
+  buildInterviewContext,
+  interviewOpeningPrompt,
+  saveAnswerOutcome,
+} from '@/lib/studio/home-interview';
+import {
   blockedChatPaste,
+  cannotAddJob,
   detailsOf,
   jobsOf,
   linkOf,
   newJobsReply,
   postingJob,
   promptAlertJobsOf,
+  resolveLinkStep,
 } from '@/lib/studio/home-jobs';
 import { modelRunsOf, spendViewOf } from '@/lib/studio/model-spend';
 import { resolveProjectRole, whereOf } from '@/lib/studio/role-named';
@@ -60,6 +69,7 @@ const questionOf: Record<Part, string> = {
 /** What the next message of the owner answers. */
 type Flow =
   | { readonly kind: 'talk' }
+  | { readonly kind: 'interview' }
   | { readonly kind: 'project-role' }
   | { readonly kind: 'job'; readonly link: string }
   | {
@@ -155,17 +165,22 @@ export function applyAnswer(answer: StudioAnswer, write: FactWriters): ReadonlyA
 }
 
 /** The canned actions that run in the chat. The others open their screens. */
-const acts: ReadonlyArray<CannedAction> = ['project', 'job', 'new-jobs'];
+const acts: ReadonlyArray<CannedAction> = ['interview', 'project', 'job', 'new-jobs'];
 
 /** The Home chat as the source of the studio. Its talk lasts as long as the studio stays open. */
 export function useHomeChat(): Studio {
   const bank = useBank();
+  const profile = useProfile();
+  const preferences = usePreferences();
   const jobs = useJobs();
   const fits = useFits();
+  const digest = useTriageDigest();
   const addOneFact = useStampedCommand(addFact);
   const fixFact = useStampedCommand(editFact);
   const saveProject = useStampedCommand(addProject);
   const saveJob = useStampedCommand(addJob);
+  const saveProfile = useStampedCommand(editProfile);
+  const savePreferences = useStampedCommand(editPreferences);
   const [messages, setMessages] = useState<ReadonlyArray<ChatMessage>>([]);
   const [draft, setDraft] = useState('');
   const [flow, setFlow] = useState<Flow>(talk);
@@ -217,42 +232,14 @@ export function useHomeChat(): Studio {
     );
   };
 
-  const cannotAddJob = {
-    text: 'The studio could not add this job. Use the form in Jobs.',
-    state: 'failed',
-  } as const;
-
   /** Adds the job of a pasted link, and says what happened. True when the text was a link. */
   const linkJob = (text: string): boolean => {
-    const link = linkOf(text, jobs);
-    if (!link) {
+    const resolved = resolveLinkStep(text, jobs, saveJob);
+    if (!resolved) {
       return false;
     }
-    setFlow(talk);
-    if (link.kind === 'held') {
-      reply({ text: 'This job is in your list already.' });
-    } else if (link.kind === 'web') {
-      setFlow({ kind: 'job', link: link.link });
-      reply({
-        text: 'The studio cannot read that link. Paste the text of the posting, and I add it with the link.',
-      });
-    } else {
-      const added = saveJob({
-        url: link.url,
-        read: true,
-        company: '',
-        title: '',
-        place: '',
-        posting: '',
-      });
-      reply(
-        added
-          ? {
-              text: `Added the job. The studio reads the posting from ${link.provider} now, and it shows in Jobs at Found.`,
-            }
-          : cannotAddJob,
-      );
-    }
+    setFlow(resolved.nextLink === undefined ? talk : { kind: 'job', link: resolved.nextLink });
+    reply(resolved.reply);
     return true;
   };
 
@@ -273,13 +260,20 @@ export function useHomeChat(): Studio {
     );
   };
 
-  const ask = async (text: string, earlier: ReadonlyArray<ChatMessage>) => {
+  const ask = async (
+    text: string,
+    earlier: ReadonlyArray<ChatMessage>,
+    mode: 'default' | 'interview' = 'default',
+  ) => {
     post({ from: 'app', text: '', state: 'waiting' });
+    const interview =
+      mode === 'interview' ? buildInterviewContext(bank, profile, preferences) : undefined;
     const answer = await askStudioChat({
       message: text,
       turns: turnsOf(earlier),
       jobs: jobsOf(jobs, fits),
       details: detailsOf(text, jobs, fits),
+      ...(interview ? { mode: 'interview' as const, ...interview } : {}),
     });
     // Each reply cost something, or found the budget spent, so the spend line follows.
     void refreshModelSpend();
@@ -290,23 +284,17 @@ export function useHomeChat(): Studio {
       ]);
       return;
     }
-    const posted =
-      answer.job &&
-      saveJob({
-        url: '',
-        read: false,
-        company: answer.job.company,
-        title: answer.job.title,
-        place: '',
-        posting: text.slice(0, jobsLimits.posting),
-      });
-    const points = answer.job
-      ? [
-          posted
-            ? `Added the job ${answer.job.title || 'with no title'} at ${answer.job.company || 'an unnamed company'} to Jobs, at Found.`
-            : `Could not add the job ${answer.job.title}. Use the form in Jobs.`,
-        ]
-      : applyAnswer(answer, { add: addOneFact, fix: fixFact });
+    if (answer.job) {
+      setFlow(talk);
+    }
+    const points = saveAnswerOutcome({
+      answer,
+      text,
+      saveJob,
+      factPoints: answer.job ? [] : applyAnswer(answer, { add: addOneFact, fix: fixFact }),
+      editProfile: saveProfile,
+      editPreferences: savePreferences,
+    });
     setMessages((list) => {
       const prev = list.at(-2);
       const tagged =
@@ -332,7 +320,10 @@ export function useHomeChat(): Studio {
     setDraft('');
     const earlier = messages;
     const linked = linkOf(text, jobs);
-    const blockedPaste = flow.kind === 'talk' && linked === null ? blockedChatPaste(text) : null;
+    const blockedPaste =
+      (flow.kind === 'talk' || flow.kind === 'interview') && linked === null
+        ? blockedChatPaste(text)
+        : null;
     const isJobEntry = flow.kind === 'job' || linked !== null || blockedPaste !== null;
     post({ from: 'you', text, ...(isJobEntry ? { isJobEntry: true } : {}) });
     if (flow.kind !== 'talk' && stopWords.has(text.toLowerCase())) {
@@ -359,27 +350,33 @@ export function useHomeChat(): Studio {
       return;
     }
     if (blockedPaste) {
+      setFlow(talk);
       reply(blockedPaste);
       return;
     }
     if (linkJob(text)) {
       return;
     }
-    void ask(text, earlier);
+    void ask(text, earlier, flow.kind === 'interview' ? 'interview' : 'default');
   };
 
   const act = (action: CannedAction) => {
     if (busy) {
       return;
     }
-    if (action === 'project') {
+    if (action === 'interview') {
+      const earlier = messages;
+      setFlow({ kind: 'interview' });
+      post({ from: 'you', text: interviewOpeningPrompt });
+      void ask(interviewOpeningPrompt, earlier, 'interview');
+    } else if (action === 'project') {
       startProject();
     } else if (action === 'job') {
       setFlow({ kind: 'job', link: '' });
       reply({ text: 'Paste the link to the posting, or the text of the posting.' });
     } else {
       setFlow(talk);
-      reply(newJobsReply(jobs, fits));
+      reply(newJobsReply(jobs, fits, digest));
     }
   };
 

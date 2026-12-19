@@ -15,9 +15,11 @@ import { Text } from '@repo/design-system/ui/text';
 import { applied, followUpDue } from '@repo/jobs/contract/application-summary';
 import { stages } from '@repo/jobs/contract/applications';
 import type { Stage } from '@repo/jobs/contract/applications';
+import type { Pull } from '@repo/jobs/contract/board-openings';
 import { problemSentences } from '@repo/jobs/contract/boards';
+import { ghostSignalOf } from '@repo/jobs/contract/job-signals';
 import { setStage } from '@repo/jobs/contract/jobs';
-import type { Fit, Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { Fit, Job, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { sourceLabels } from '@repo/jobs/contract/sources';
 import { useCommand } from '@repo/sync/ui/sync-provider';
@@ -166,10 +168,12 @@ function fitWords(fit: Fit): string {
   return `${prefix} ${fit.score} of 10, ${fit.recommendation}`;
 }
 
-/** The quiet marks at the end of a row: a deadline ahead, a posting gone, a read that failed. */
+/** The quiet marks at the end of a row: a deadline ahead, a ghost signal, a posting gone, a read that failed. */
 function marksOf(job: Job, now: number): ReadonlyArray<string> {
+  const ghost = ghostSignalOf(job, now);
   return [
     ...(closesAhead(job, now) && !applied(job) ? [`Closes ${dayLabel(job.closesAt ?? '')}`] : []),
+    ...(ghost ? [ghost.label] : []),
     ...(job.listed ? [] : ['No longer listed']),
     ...(job.readState === 'failed' ? ['Could not read the posting'] : []),
   ];

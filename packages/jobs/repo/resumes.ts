@@ -13,6 +13,10 @@ const recordOf = (row: ResumeRow) => ({
   problem: row.problem,
   bankVersion: row.bankVersion,
   lines: row.lines.map((line) => ({ ...line, factIds: [...line.factIds] })),
+  snapshots: row.snapshots.map((snap) => ({
+    ...snap,
+    lines: snap.lines.map((line) => ({ ...line, factIds: [...line.factIds] })),
+  })),
   updatedAt: row.updatedAt.toISOString(),
 });
 export const resumeChange = (row: ResumeRow) =>
@@ -26,11 +30,15 @@ export function findResume(db: DrizzleDatabase, organizationId: string, id: stri
     .where(and(eq(jobsResumes.organizationId, organizationId), eq(jobsResumes.id, id)))
     .pipe(Effect.map((rows) => rows[0]));
 }
-export function saveResume(db: DrizzleDatabase, row: ResumeRow) {
-  const { id: _id, organizationId: _organizationId, ...fields } = row;
+export function saveResume(
+  db: DrizzleDatabase,
+  row: Omit<ResumeRow, 'snapshots'> & { readonly snapshots?: ResumeRow['snapshots'] },
+) {
+  const normalized: ResumeRow = { ...row, snapshots: row.snapshots ?? [] };
+  const { id: _id, organizationId: _organizationId, ...fields } = normalized;
   return db
     .insert(jobsResumes)
-    .values(row)
+    .values(normalized)
     .onConflictDoUpdate({ target: [jobsResumes.organizationId, jobsResumes.id], set: fields })
     .returning()
     .pipe(Effect.flatMap(storedRow(getTableName(jobsResumes))));

@@ -11,11 +11,13 @@ function cleanedEdit(
   input: {
     readonly company?: string | null;
     readonly title?: string | null;
+    readonly place?: string | null;
     readonly posting?: string | null;
   },
   current: {
     readonly company: string;
     readonly title: string;
+    readonly place: string;
     readonly posting: string;
     readonly promptAlerts?: ReadonlyArray<PromptAlert> | null;
   },
@@ -24,14 +26,18 @@ function cleanedEdit(
     typeof input.company === 'string' ? extractPastedHtml(input.company, jobsLimits.company) : null;
   const parsedTitle =
     typeof input.title === 'string' ? extractPastedHtml(input.title, jobsLimits.title) : null;
+  const parsedPlace =
+    typeof input.place === 'string' ? extractPastedHtml(input.place, jobsLimits.place) : null;
   const parsedPosting =
     typeof input.posting === 'string' ? extractPastedHtml(input.posting, jobsLimits.posting) : null;
   const company = parsedCompany ? parsedCompany.text.replaceAll('\n', ' ').trim() : current.company;
   const title = parsedTitle ? parsedTitle.text.replaceAll('\n', ' ').trim() : current.title;
+  const place = parsedPlace ? parsedPlace.text.replaceAll('\n', ' ').trim() : current.place;
   const posting = parsedPosting ? parsedPosting.text : current.posting;
   const stealthAlerts = mergePromptAlerts(
     parsedCompany?.alerts,
     parsedTitle?.alerts,
+    parsedPlace?.alerts,
     parsedPosting?.alerts,
   );
   const postingChanged = parsedPosting !== null && input.posting !== current.posting;
@@ -47,6 +53,7 @@ function cleanedEdit(
   return {
     company,
     title,
+    place,
     posting,
     postingChanged,
     incomingStealth,
@@ -76,6 +83,7 @@ export const editJobServer = serverChange(editJob, {
           company: next.company,
           title: next.title,
           department: current.department,
+          place: next.place,
           posting: next.posting,
         },
         next.incomingStealth,
@@ -85,7 +93,7 @@ export const editJobServer = serverChange(editJob, {
         ...current,
         company: next.company,
         title: next.title,
-        place: input.place ?? current.place,
+        place: next.place,
         posting: next.posting,
         url,
         promptAlerts: [...promptAlerts],

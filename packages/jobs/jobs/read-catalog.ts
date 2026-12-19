@@ -1,11 +1,9 @@
 import { boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { readCatalogJob, sourceLimits } from '@repo/jobs/contract/sources';
-import { partKeyOf, partsOf, sizeOfFit, sizeOfJob } from '@repo/jobs/jobs/commit-parts';
+import { catalogToggleParts } from '@repo/jobs/jobs/catalog-toggle';
 import {
-  addFound,
   commitSource,
-  countAddedJobs,
   foundOfPosting,
   now,
   rateFound,
@@ -26,10 +24,10 @@ import {
   nextBoardReadMillis,
   pacedBoardReadIfBudget,
 } from '@repo/jobs/repo/board-summaries';
-import { companiesOf as watchedCompaniesOf, jobChange, saveJob } from '@repo/jobs/repo/jobs';
+import { companiesOf as watchedCompaniesOf } from '@repo/jobs/repo/jobs';
 import type { SourceRow } from '@repo/jobs/repo/schema';
-import { saveScreenedBatch } from '@repo/jobs/repo/screened';
-import { jobsWithKeyPrefix, organizationsWithTitleWords } from '@repo/jobs/repo/sources';
+import { organizationsWithTitleWords } from '@repo/jobs/repo/sources';
+import { saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
 import { Catalog } from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
 import { bundledDirectoryBoards } from '@repo/jobs/service/directory-boards';
@@ -40,7 +38,6 @@ import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox, defineJob, defineSchedule } from '@repo/sync/service/jobs';
 import type { Job } from '@repo/sync/service/jobs';
 import { commitAsSystem } from '@repo/sync/service/system-write';
-import type { Change } from '@repo/sync/types/protocol';
 import { Cause, Clock, Effect } from 'effect';
 
 /**
@@ -74,11 +71,6 @@ type BoardReadResult = {
   readonly screened: number;
   readonly incomplete: boolean;
   readonly deferred: boolean;
-};
-
-type CatalogPart = {
-  readonly key: string;
-  readonly write: (tx: DrizzleDatabase) => Effect.Effect<ReadonlyArray<Change>, unknown>;
 };
 
 const directoryBoardUrls = new Set(
@@ -178,62 +170,29 @@ function readBoard(
         !screening.rejectedKeys.has(entry.postingKey) &&
         !screening.deferredKeys.has(entry.postingKey),
     );
-    const gone = (yield* jobsWithKeyPrefix(db, organizationId, 'catalog', prefix)).filter(
-      (job) => job.listed && !onBoard.has(job.postingKey),
-    );
-    const writes: Array<CatalogPart> = [
-      ...partsOf(
-        kept,
-        (entry) => sizeOfJob(entry) + sizeOfFit(screening.quickFits.get(entry.postingKey)),
-      ).map((part) => ({
-        key: partKeyOf(
-          key,
-          'add',
-          part.map((entry) => entry.postingKey),
-        ),
-        write: (tx: DrizzleDatabase) => addFound(tx, organizationId, part, at, screening),
-      })),
-      ...partsOf(gone, sizeOfJob).map((part) => ({
-        key: partKeyOf(
-          key,
-          'gone',
-          part.map((job) => job.id),
-        ),
-        write: (tx: DrizzleDatabase) =>
-          Effect.gen(function* () {
-            const ids = new Set(part.map((job) => job.id));
-            const changes: Array<Change> = [];
-            for (const job of yield* jobsWithKeyPrefix(tx, organizationId, 'catalog', prefix)) {
-              if (ids.has(job.id) && job.listed && !onBoard.has(job.postingKey)) {
-                changes.push(
-                  jobChange(yield* saveJob(tx, { ...job, listed: false, updatedAt: at })),
-                );
-              }
-            }
-            return changes;
-          }),
-      })),
-    ];
-    let added = 0;
-    for (const part of writes) {
-      let partAdded = 0;
-      yield* commitAsSystem(organizationId, part.key, (tx) =>
-        Effect.gen(function* () {
-          const written = yield* part.write(tx);
-          partAdded = countAddedJobs(written);
-          return written;
-        }),
-      );
-      added += partAdded;
-    }
+    const added = yield* catalogToggleParts({
+      db,
+      organizationId,
+      prefix,
+      key,
+      kept,
+      onBoard,
+      screening,
+      at,
+    });
     if (screening.screenedRows.length > 0 || recordSummary) {
       yield* commitAsSystem(organizationId, `${key}:done`, (tx) =>
         Effect.gen(function* () {
-          yield* saveScreenedBatch(tx, screening.screenedRows);
+          const digestChanges = yield* saveScreenedAndRefreshDigest(
+            tx,
+            organizationId,
+            screening.screenedRows,
+            at,
+          );
           if (!recordSummary) {
-            return [];
+            return digestChanges;
           }
-          return yield* saveBoardSnapshot(tx, {
+          const summary = yield* saveBoardSnapshot(tx, {
             organizationId,
             board: item.board,
             boardUrl: url,
@@ -241,6 +200,7 @@ function readBoard(
             openings: dedupeActiveOpenings(heads, at.getTime()),
             at,
           });
+          return [...digestChanges, ...summary];
         }),
       );
     }

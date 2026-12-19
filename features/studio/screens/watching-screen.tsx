@@ -1,6 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
+import { CareerDirectionSection } from '@features/studio/components/career-direction-parts';
 import { HardStops } from '@features/studio/components/hard-stops-parts';
 import { BrowseCompanies, readStatus } from '@features/studio/components/job-parts';
 import { detailColumn } from '@features/studio/components/parts';
@@ -11,6 +12,7 @@ import { Button } from '@repo/design-system/ui/button';
 import { InlineConfirm } from '@repo/design-system/ui/inline-confirm';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
+import type { Pull } from '@repo/jobs/contract/board-openings';
 import {
   boardLinkProblem,
   boardOf,
@@ -19,7 +21,7 @@ import {
   supportedBoards,
 } from '@repo/jobs/contract/boards';
 import { addCompany, editCompany, jobsLimits, removeCompany } from '@repo/jobs/contract/jobs';
-import type { Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { WatchedCompany } from '@repo/jobs/contract/jobs';
 import { useCompanies, useJobs, usePull } from '@repo/jobs/ui/use-jobs';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useState } from 'react';
@@ -258,6 +260,7 @@ export function WatchingScreen() {
       </FormSection>
       <SourcesPanel jobs={jobs} track={saving.track} />
       <Preferences track={saving.track} />
+      <CareerDirectionSection track={saving.track} />
       <HardStops track={saving.track} />
     </PlaceScreen>
   );

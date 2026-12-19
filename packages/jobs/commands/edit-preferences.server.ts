@@ -1,4 +1,5 @@
 import { workplaces } from '@repo/jobs/contract/applications';
+import { cleanPriorities, cleanStages } from '@repo/jobs/contract/career-direction';
 import { hardStopLimits } from '@repo/jobs/contract/hard-stops';
 import { editPreferences, jobsLimits, preferencesId } from '@repo/jobs/contract/jobs';
 import { cleanList, editedPreferences, preferenceListsOf } from '@repo/jobs/contract/preferences';
@@ -48,6 +49,11 @@ export const editPreferencesServer = serverChange(editPreferences, {
         ...lists,
         authorizedIn,
         workplaces: workplaces.filter((workplace) => edited.workplaces.includes(workplace)),
+        targetProblems: edited.targetProblems.trim(),
+        careerDirection: edited.careerDirection.trim(),
+        workPace: edited.workPace.trim(),
+        targetStages: cleanStages(edited.targetStages),
+        priorities: cleanPriorities(edited.priorities),
         updatedAt: new Date(yield* Clock.currentTimeMillis),
       });
       return [preferencesChange(row)];

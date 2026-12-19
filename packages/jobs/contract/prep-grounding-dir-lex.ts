@@ -1,0 +1,144 @@
+import { boundSpanCrossingEnd } from '@repo/jobs/contract/prep-grounding-dir-index';
+
+/** Lexical patterns and clause-rejoining helpers for prep directional metric grounding. */
+
+export const metricClauseSplitGlobalRe =
+  /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?:={4,}|-{2,}>?|<-{2,}>?|<-+>|->|=>|>{2,}|<{2,}|≫{2,}|≪{2,}|&{2,})(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?!\++(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|<\/[a-z])(?:[<>+*/^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-]|(?<!\d)%)[<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?!\s*(?:(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])=(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?!\s*(?:(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|<(?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|>|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|[;,\n–—]+|(?<!\|)\|+(?![|=])|(?:(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}){1,64}|(?:(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}){1,64}|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
+const boundBridgeSepRe = /^(?:so|as)$/iu;
+
+/** Rejoins bound clauses split on `so` or `as` when a negated numeric bound crosses the separator. */
+export function rejoinBoundSoParts(parts: ReadonlyArray<string>): Array<string> {
+  if (parts.length < 3) {
+    return [...parts];
+  }
+  const out: Array<string> = [];
+  let curChunks: Array<string> = [parts[0] ?? ''];
+  let tail = parts[0] ?? '';
+  for (let p = 1; p + 1 < parts.length; p += 2) {
+    const [sep, next] = [parts[p] ?? '', parts[p + 1] ?? ''];
+    if (boundBridgeSepRe.test(sep.trim())) {
+      const cand1 = `${tail}${sep}${next}`;
+      const end1 = boundSpanCrossingEnd(cand1, tail.length);
+      if (end1 >= 0) {
+        curChunks.push(sep, next);
+        tail = cand1.slice(end1 + 1);
+        continue;
+      }
+      const [sep2, next2] = [parts[p + 2] ?? '', parts[p + 3] ?? ''];
+      const cand2 =
+        p + 3 < parts.length && boundBridgeSepRe.test(sep2.trim()) ? `${cand1}${sep2}${next2}` : '';
+      const end2 = cand2 ? boundSpanCrossingEnd(cand2, tail.length) : -1;
+      if (end2 >= 0) {
+        curChunks.push(sep, next, sep2, next2);
+        tail = cand2.slice(end2 + 1);
+        p += 2;
+        continue;
+      }
+    }
+    out.push(curChunks.length === 1 ? (curChunks[0] ?? '') : curChunks.join(''), sep);
+    curChunks = [next];
+    tail = next;
+  }
+  out.push(curChunks.length === 1 ? (curChunks[0] ?? '') : curChunks.join(''));
+  return out;
+}
+
+export const decreaseDirRe =
+  /\b(?:cut|cuts|cutting|reduce|reduced|reduces|reducing|reduction|lower|lowered|lowers|lowering|drop(?!-in\b)|dropped|drops|dropping|decrease|decreased|decreases|decreasing|shrink|shrank|shrunk|minimize|minimized|minimizing|eliminate|eliminated|eliminating|slash|slashed|slashing|halve|halved|fell|fall|faster|shorter|smaller)\b/giu;
+export const increaseDirRe =
+  /\b(?:increase|increased|increases|increasing|raise|raised|raises|raising|grow|grew|grown|growing|growth(?!-stage\b)|boost|boosted|boosting|expand|expanded|expanding|maximize|maximized|maximizing|rise|rose|risen|spike|spiked|spiking|double|doubled|triple|tripled|higher|slower|longer|larger)\b/giu;
+export const dirCoordDelimRe =
+  /^(?:,|&|\+|and|or|plus|as\s+well\s+as|along\s+with|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|alongside|besides|also|additionally|furthermore|moreover|simultaneously|concurrently|then)$/iu;
+export const dirCoordBreakRe =
+  /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
+const advLeadExpr =
+  '(?:(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\\b)[a-z]{3,}ly\\s+)?';
+export const unambiguousActionVerbRe = new RegExp(
+  String.raw`^\s*${advLeadExpr}(?:(?!(?:[a-z]*(?:size|prize|aize|seize))\b)[a-z]{3,}ize|analy[sz]e|cataly[sz]e|(?!(?:[a-z]*(?:wise|noise|poise|praise|chaise|malaise|valise|sunrise|demise|premise|promise|surprise|exercise|enterprise|franchise|merchandise|expertise|paradise|treatise|tortoise|porpoise|turquoise|precise|concise|cruise|guise|size|prize))\b)[a-z]{3,}ise|(?!(?:spotify|shopify|netlify|passify)\b)[a-z]{2,}ify|track|observe|verify|inspect|evaluate|assess|validate|ensure|keep|maintain|preserve|sustain|protect|collect|manage|operate|explain|describe|mention|diagnose|troubleshoot|explore|examine|predict|recheck|retest|rerun|confirm|compare|correlate|calculate|calibrate|compute|tabulate|investigate|simulate|annotate|isolate|derive|reconcile|oversee|supervise)\b`,
+  'iu',
+);
+export const nounVerbActionRe = new RegExp(
+  String.raw`^\s*${advLeadExpr}(?:monitor|test|record|display|report|trace|log|profile|graph|map|chart|plot|study|probe|model|sample|measure|benchmark|audit|review|watch|check|balance|show|surface|render|document|forecast|replay|triage|debug|aggregate|estimate|guard|hold|highlight|contrast|gauge|instrument|capture|cache|query|index|scan|ping|poll|stream|filter|sort|rank|score|tag|label|flag|mark|note|print|dump|export|import|fetch|store|save|archive|mirror|sync|diff|lint|parse|alert|project|group|list|schedule|trigger|route|proxy|relay|publish|emit|ingest|count)\b`,
+  'iu',
+);
+const coordPastActionRe =
+  /^\s*(?:(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\b)[a-z]{3,}ly\s+)?(?:built|shipped|wrote|created|designed|developed|implemented|deployed|launched|led|managed|owned|ran|delivered|migrated|refactored|configured|provisioned|automated|integrated|fixed|resolved|helped|mentored|trained|supported|collaborated|partnered|worked|served)\b/iu;
+export const lowerLeadRe = /^\s*[a-z]/u;
+export const nonActionLeadRe =
+  /^\s*(?:the|a|an|this|that|these|those|my|our|your|his|her|its|their|average|avg|mean|median|min|minimum|max|maximum|peak|tail|p\d+|total|overall|net|gross|raw|baseline|current|prior|previous|initial|final|typical|normal|daily|weekly|monthly|annual|quarterly)\b/iu;
+export const subjPronLeadRe = /^\s*(?:i|we|you|they|he|she)\s+/iu;
+export const negStripRe =
+  /\b(?:not|never|cannot|no|nor|neither|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)\b/giu;
+const negCueFastRe = /\b(?:not|never|cannot|no|nor|neither)\b|['’]t\b/iu;
+const cueNegPrefixRe =
+  /(?:\b(?:not|never|cannot|nor|neither|no(?:\s+longer)?)|['’]t)(?!\s+(?:only|just|merely|simply|solely)\b)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
+const cueNegOrBridgeRe =
+  /^\s*(?:(?:(?!(?:but|however|yet|though|although|while|whereas|because|since|so|if|unless|that|which|who|when|where|i|we|you|they|he|she|it|there|is|are|was|were|has|have|had|do|does|did|will|would|can|could|may|might|must|shall)\b)[a-z0-9'’$€£¥%.\u2010\u2011-]+\s+){0,5})?(?:or|nor)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
+const leadNegOrBridgeRe =
+  /^\s*(?:or|nor)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
+export const isCoordActionLead = (seg: string): boolean =>
+  !nonActionLeadRe.test(seg) &&
+  (unambiguousActionVerbRe.test(seg) || nounVerbActionRe.test(seg) || coordPastActionRe.test(seg));
+
+export type DirCue = { dir: 'increase' | 'decrease'; start: number; end: number; neg?: boolean };
+export const orNorSplitRe = /\b(?:or|nor)\b/giu;
+export const orNorTestRe = /\b(?:or|nor)\b/iu;
+const cueHits = (seg: string, re: RegExp, dir: 'increase' | 'decrease'): Array<DirCue> =>
+  [...seg.matchAll(re)].map((m) => ({ dir, start: m.index, end: m.index + m[0].length }));
+export const cuesInSegment = (seg: string): ReadonlyArray<DirCue> =>
+  [...cueHits(seg, increaseDirRe, 'increase'), ...cueHits(seg, decreaseDirRe, 'decrease')].toSorted(
+    (a, b) => a.start - b.start,
+  );
+const isCueNeg = (
+  seg: string,
+  start: number,
+  hasNeg: boolean,
+  prevNeg: boolean,
+  lastNegEnd: number,
+  isFirst: boolean,
+): boolean => {
+  if (isFirst && prevNeg && start <= 80 && leadNegOrBridgeRe.test(seg.slice(0, start))) {
+    return true;
+  }
+  if (hasNeg && cueNegPrefixRe.test(seg.slice(Math.max(0, start - 48), start))) {
+    return true;
+  }
+  return (
+    (hasNeg || prevNeg) &&
+    lastNegEnd >= 0 &&
+    start - lastNegEnd <= 80 &&
+    cueNegOrBridgeRe.test(seg.slice(lastNegEnd, start))
+  );
+};
+export function classifyCues(
+  seg: string,
+  raw: ReadonlyArray<DirCue>,
+  spans: ReadonlyArray<readonly [number, number]>,
+  prevNeg = false,
+): ReadonlyArray<DirCue> {
+  const hasNeg = negCueFastRe.test(seg);
+  if (spans.length === 0 && !hasNeg && !prevNeg) {
+    return raw;
+  }
+  const out: Array<DirCue> = [];
+  let lastNegEnd = -1;
+  let spIdx = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const c = raw[i];
+    if (!c) {
+      continue;
+    }
+    while (spIdx < spans.length && (spans[spIdx]?.[1] ?? 0) <= c.start) {
+      spIdx += 1;
+    }
+    const sp = spans[spIdx];
+    if (sp && c.start >= sp[0] && c.start < sp[1]) {
+      lastNegEnd = -1;
+      continue;
+    }
+    const neg = isCueNeg(seg, c.start, hasNeg, prevNeg, lastNegEnd, i === 0);
+    out.push(neg ? { ...c, neg: true } : c);
+    lastNegEnd = neg ? c.end : -1;
+  }
+  return out;
+}

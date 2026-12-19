@@ -1,10 +1,14 @@
 import { withStage } from '@repo/jobs/contract/applications';
 import { setStage } from '@repo/jobs/contract/jobs';
-import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { hasJobAlerts, reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
+import { queueInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
 import { findFit } from '@repo/jobs/repo/fits';
 import { findJob, jobChange, jobToRecord, jobToRow, saveJob } from '@repo/jobs/repo/jobs';
+import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
+import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import { Outbox } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
@@ -58,11 +62,51 @@ export const setStageServer = serverChange(setStage, {
         actor.organizationId,
       );
       const promptAlerts = reconcilePromptAlerts(staged.promptAlerts, staged);
-      return [
-        ...resume,
-        jobChange(
-          yield* saveJob(db, { ...staged, promptAlerts: [...promptAlerts], updatedAt: now }),
-        ),
-      ];
+      const stagedJob = { ...staged, promptAlerts: [...promptAlerts], updatedAt: now };
+
+      const appliedSnapshot =
+        input.stage === 'Applied' && current.stage !== 'Applied'
+          ? yield* Effect.gen(function* () {
+              const currentResume = yield* findResume(db, actor.organizationId, input.id);
+              if (!currentResume || currentResume.lines.length === 0) {
+                return [];
+              }
+              const document = yield* snapshotDocumentFromDb(
+                db,
+                actor.organizationId,
+                input.id,
+                currentResume.lines,
+              );
+              const snapshots = appendResumeSnapshot(currentResume.snapshots, {
+                lines: currentResume.lines,
+                bankVersion: currentResume.bankVersion,
+                reason: 'applied',
+                savedAt: now.toISOString(),
+                document,
+              });
+              if (JSON.stringify(snapshots) === JSON.stringify(currentResume.snapshots)) {
+                return [];
+              }
+              return [
+                resumeChange(
+                  yield* saveResume(db, {
+                    ...currentResume,
+                    snapshots,
+                    updatedAt: currentResume.state === 'writing' ? currentResume.updatedAt : now,
+                  }),
+                ),
+              ];
+            })
+          : [];
+
+      const prep =
+        input.stage === 'Interviewing' &&
+        current.stage !== 'Interviewing' &&
+        !hasJobAlerts(stagedJob, currentFit) &&
+        (stagedJob.posting.trim() !== '' || currentFit?.state === 'rated')
+          ? yield* queueInterviewPrep(db, actor.organizationId, input.id, false, true)
+          : [];
+
+      return [...resume, ...appliedSnapshot, ...prep, jobChange(yield* saveJob(db, stagedJob))];
     }),
 });

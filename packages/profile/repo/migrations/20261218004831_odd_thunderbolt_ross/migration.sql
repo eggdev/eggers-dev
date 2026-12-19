@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `how_i_work` text DEFAULT '' NOT NULL;

@@ -5,9 +5,12 @@ import type { FitProblem } from '@repo/jobs/contract/problems';
 import { promptAlertLimits } from '@repo/jobs/contract/prompt-rules';
 import { generalResumeId } from '@repo/jobs/contract/resume';
 import type { ResumeLine } from '@repo/jobs/contract/resume';
+import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
 import { syncJobAlerts } from '@repo/jobs/jobs/job-alerts';
+import type { ListingSnapshot } from '@repo/jobs/jobs/job-alerts';
 import { findFit } from '@repo/jobs/repo/fits';
 import { findJob } from '@repo/jobs/repo/jobs';
+import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import { resumeGuardMismatch, resumeGuardSnapshotOf } from '@repo/jobs/service/prompt-guard';
@@ -25,7 +28,11 @@ export const resumeSourcesOf = (db: DrizzleDatabase, organizationId: string, id:
     const bank = id === generalResumeId ? publicBankRecordsOf(records) : records;
     const row = yield* profileRecordOf(db, organizationId);
     const source = row && id === generalResumeId ? publicProfileOf(row) : row;
-    const profile = { headline: source?.headline ?? '', pitch: source?.pitch ?? '' };
+    const profile = {
+      headline: source?.headline ?? '',
+      pitch: source?.pitch ?? '',
+      howIWork: source?.howIWork ?? '',
+    };
     return { bank, profile };
   });
 
@@ -42,11 +49,7 @@ function verifyGuardAndSync(
   currentFit: FitRow | null,
   draft: {
     readonly startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null;
-    readonly expectedListing?: {
-      readonly title: string;
-      readonly company: string;
-      readonly posting: string;
-    };
+    readonly expectedListing?: ListingSnapshot;
     readonly allowFlagged: boolean;
   },
 ) {
@@ -82,11 +85,7 @@ export function commitWriteResult(
     readonly bank: BankRecords;
     readonly version: string;
     readonly startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null;
-    readonly expectedListing?: {
-      readonly title: string;
-      readonly company: string;
-      readonly posting: string;
-    };
+    readonly expectedListing?: ListingSnapshot;
     readonly allowFlagged: boolean;
   },
 ) {
@@ -104,6 +103,19 @@ export function commitWriteResult(
       const changed = draft.version !== versionOf(latest.bank, latest.profile);
       const failed = draft.problem !== '' || changed || guardFailed;
       const failureProblem: FitProblem = guardFailed ? 'refused' : draft.problem || 'unreadable';
+      const now = new Date(yield* Clock.currentTimeMillis);
+      const changedLines =
+        current.lines.length > 0 && JSON.stringify(current.lines) !== JSON.stringify(draft.lines);
+      const snapshots =
+        !failed && changedLines
+          ? appendResumeSnapshot(current.snapshots, {
+              lines: current.lines,
+              bankVersion: current.bankVersion,
+              reason: 'rewrite',
+              savedAt: now.toISOString(),
+              document: yield* snapshotDocumentFromDb(tx, organizationId, jobId, current.lines),
+            })
+          : current.snapshots;
       return [
         ...changes,
         resumeChange(
@@ -112,6 +124,7 @@ export function commitWriteResult(
             state: failed ? 'failed' : 'ready',
             problem: failed ? failureProblem : '',
             lines: failed ? current.lines : draft.lines,
+            snapshots,
             bankVersion: failed
               ? current.bankVersion
               : bankVersionOf(
@@ -120,7 +133,7 @@ export function commitWriteResult(
                   draft.bank.facts,
                   draft.bank.technologies,
                 ),
-            updatedAt: new Date(yield* Clock.currentTimeMillis),
+            updatedAt: now,
           }),
         ),
       ];

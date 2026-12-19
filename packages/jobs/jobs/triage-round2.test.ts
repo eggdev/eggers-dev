@@ -1,0 +1,384 @@
+import { expect, test } from 'bun:test';
+
+import { testActor } from '@repo/identity/testing/actor';
+import { addJobServer } from '@repo/jobs/commands/add-job.server';
+import { noPreferences } from '@repo/jobs/contract/preferences';
+import { readScreened, saveScreenedBatch, screenedRowOf } from '@repo/jobs/repo/screened';
+import { findTriageDigest, saveScreenedAndRefreshDigest } from '@repo/jobs/repo/triage-digest';
+import type { BankRecords } from '@repo/jobs/service/fit';
+import { evaluateTriage, targetFamiliesOf } from '@repo/jobs/service/triage';
+import { JobsTest, fakeBoards } from '@repo/jobs/testing/jobs';
+import type { DecisionResult } from '@repo/model/service/decision-model';
+import { fakeModel } from '@repo/model/testing/model';
+import type { ServerChange } from '@repo/sync/commands/server-change.server';
+import { Database } from '@repo/sync/service/database';
+import { EventLog } from '@repo/sync/service/event-log';
+import { Effect } from 'effect';
+
+const org = testActor.organizationId;
+let stamp = 0;
+const nextAt = () => new Date(Date.UTC(2026, 11, 18, 12, 0, stamp++)).toISOString();
+
+function act<R>(change: ServerChange<R>, input: object) {
+  return Effect.gen(function* () {
+    const log = yield* EventLog;
+    return yield* log.commit(org, `triage-r2:${stamp++}`, (tx) =>
+      change.run(input, { db: tx, actor: testActor }),
+    );
+  });
+}
+
+test('addJobServer uses screenedKey without collateral URL deletes, empty 25h sweeps expire stale counts, and late rejects never overwrite newer keeps', async () => {
+  const t0 = new Date(Date.UTC(2026, 11, 18, 12, 0, 0));
+  const earlier = new Date(t0.getTime() - 5000);
+  const later25h = new Date(t0.getTime() + 25 * 60 * 60 * 1000);
+  const sharedUrl = 'https://news.ycombinator.com/item?id=555';
+
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      // Seed: newer keep vs older late reject on 'hn:kept-1', empty-URL 'hn:no-url', and two shared-URL rows
+      yield* saveScreenedAndRefreshDigest(
+        db,
+        org,
+        [
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:kept-1',
+            contentHash: 'h1',
+            profileVersion: 'v1',
+            decision: 'keep',
+            score: 8,
+            confidence: 90,
+            company: 'Fresh Co',
+            title: 'Staff Engineer',
+            url: 'https://news.ycombinator.com/item?id=1',
+            screenedAt: t0,
+          }),
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:no-url',
+            contentHash: 'h2',
+            profileVersion: 'v1',
+            decision: 'reject',
+            score: 6,
+            confidence: 80,
+            company: 'UnsafeUrl Co',
+            title: 'Backend Engineer',
+            url: '',
+            screenedAt: t0,
+          }),
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:shared-a',
+            contentHash: 'h3',
+            profileVersion: 'v1',
+            decision: 'reject',
+            score: 6,
+            confidence: 78,
+            company: 'Shared One',
+            title: 'Systems Engineer',
+            url: sharedUrl,
+            screenedAt: t0,
+          }),
+          screenedRowOf({
+            organizationId: org,
+            postingKey: 'hn:shared-b',
+            contentHash: 'h4',
+            profileVersion: 'v1',
+            decision: 'reject',
+            score: 5,
+            confidence: 72,
+            company: 'Shared Two',
+            title: 'Platform Engineer',
+            url: sharedUrl,
+            screenedAt: t0,
+          }),
+        ],
+        t0,
+      );
+
+      // P2-5: late older reject must NOT overwrite newer keep on hn:kept-1
+      yield* saveScreenedBatch(db, [
+        screenedRowOf({
+          organizationId: org,
+          postingKey: 'hn:kept-1',
+          contentHash: 'h1',
+          profileVersion: 'v1',
+          decision: 'reject',
+          score: 3,
+          confidence: 60,
+          company: 'Fresh Co',
+          title: 'Staff Engineer',
+          url: 'https://news.ycombinator.com/item?id=1',
+          screenedAt: earlier,
+        }),
+      ]);
+      const keptAfterLateReject = (yield* readScreened(db, org)).find(
+        (r) => r.postingKey === 'hn:kept-1',
+      );
+
+      // P2-4: promote empty-URL item by exact screenedKey, then promote only one shared-URL item by screenedKey
+      yield* act(addJobServer, {
+        id: 'j-no-url',
+        url: '',
+        read: false,
+        screenedKey: 'hn:no-url',
+        company: 'UnsafeUrl Co',
+        title: 'Backend Engineer',
+        place: '',
+        posting: '',
+        at: nextAt(),
+      });
+      yield* act(addJobServer, {
+        id: 'j-shared-a',
+        url: sharedUrl,
+        read: false,
+        screenedKey: 'hn:shared-a',
+        company: 'Shared One',
+        title: 'Systems Engineer',
+        place: '',
+        posting: '',
+        at: nextAt(),
+      });
+      const afterPromotions = yield* findTriageDigest(db, org);
+      const remainingKeys = (yield* readScreened(db, org)).map((r) => r.postingKey).toSorted();
+
+      // P2-5: empty sweep 25 hours later clears expired counts and closestRejected
+      const expiryChanges = yield* saveScreenedAndRefreshDigest(db, org, [], later25h);
+      const expiredDigest = yield* findTriageDigest(db, org);
+      return { keptAfterLateReject, afterPromotions, remainingKeys, expiryChanges, expiredDigest };
+    }).pipe(Effect.provide(JobsTest(fakeBoards(), fakeModel().layer))),
+  );
+
+  expect(result.keptAfterLateReject?.decision).toBe('keep');
+  expect(result.remainingKeys).toEqual(['hn:kept-1', 'hn:shared-b']);
+  expect(result.afterPromotions?.keptCount).toBe(1);
+  expect(result.afterPromotions?.closestRejected.map((c) => c.postingKey)).toEqual(['hn:shared-b']);
+  expect(result.expiryChanges).toHaveLength(1);
+  expect(result.expiredDigest?.screenedCount).toBe(0);
+  expect(result.expiredDigest?.keptCount).toBe(0);
+  expect(result.expiredDigest?.rejectedCount).toBe(0);
+  expect(result.expiredDigest?.closestRejected).toEqual([]);
+});
+
+test('evaluateTriage differentiates opposite company stage and work pace preferences on identical occupational signals', () => {
+  const sweChoice: DecisionResult = {
+    model: 'multilingual',
+    usage: { inputTokens: 20, outputTokens: 0 },
+    answers: {
+      job_family: {
+        type: 'choice',
+        choice: 'software_engineering',
+        confidence: 0.92,
+        answerConfidence: 0.92,
+        probabilities: { software_engineering: 0.92, other: 0.08 },
+      },
+    },
+  };
+  const targets = targetFamiliesOf(sweChoice);
+  if (!targets) {
+    throw new Error('Expected targets.');
+  }
+  const emptyBank: BankRecords = { roles: [], projects: [], facts: [], technologies: [] };
+  const at = new Date('2026-12-18T12:00:00.000Z');
+  const prefs = {
+    ...noPreferences,
+    targetStages: ['early'] as const,
+    workPace: 'Sustainable 40 hours per week, no crunch',
+  };
+
+  const aligned = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Senior Software Engineer',
+      posting:
+        'Join our early-stage Series A startup with a sustainable 40-hour workweek and no crunch.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  const oppositeBoth = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Senior Software Engineer',
+      posting:
+        'Join our publicly traded Fortune 500 enterprise expecting 60+ hours per week and weekends required.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  const oppositeStageOnly = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Senior Software Engineer',
+      posting: 'Join our publicly traded Fortune 500 enterprise team building backend APIs.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+
+  expect(aligned.score).toBe(9);
+  expect(aligned.recommendation).toBe('Apply');
+  expect(aligned.gaps).toEqual([]);
+
+  expect(oppositeBoth.score).toBeLessThanOrEqual(5);
+  expect(oppositeBoth.recommendation).toBe('Maybe');
+  expect(oppositeBoth.gaps).toHaveLength(2);
+  expect(oppositeBoth.summary).toContain('outside preferred company stage');
+
+  expect(oppositeStageOnly.score).toBeLessThan(aligned.score);
+  expect(oppositeStageOnly.recommendation).toBe('Maybe');
+});
+
+test('evaluateTriage reads negated intense pace as sustainable and handles hyphenated 40-hour vs 60-hour workweeks', () => {
+  const sweChoice: DecisionResult = {
+    model: 'multilingual',
+    usage: { inputTokens: 20, outputTokens: 0 },
+    answers: {
+      job_family: {
+        type: 'choice',
+        choice: 'software_engineering',
+        confidence: 0.75,
+        answerConfidence: 0.75,
+        probabilities: { software_engineering: 0.75, other: 0.25 },
+      },
+    },
+  };
+  const targets = targetFamiliesOf(sweChoice);
+  if (!targets) {
+    throw new Error('Expected targets.');
+  }
+  const emptyBank: BankRecords = { roles: [], projects: [], facts: [], technologies: [] };
+  const at = new Date('2026-12-18T12:00:00.000Z');
+  const prefs = { ...noPreferences, workPace: 'Sustainable 40-hour workweek' };
+
+  const noWeekends = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Steady engineering team with a 40-hour workweek. No weekends required.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  expect(noWeekends.gaps).toEqual([]);
+  expect(noWeekends.recommendation).toBe('Apply');
+  expect(noWeekends.score).toBe(9);
+
+  const negatedCalm = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Fast-moving org; not a 40-hour workweek.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  expect(negatedCalm.score).toBe(8);
+
+  const intense = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'High-growth team expecting a 60-hour workweek.',
+    },
+    emptyBank,
+    at,
+    prefs,
+  );
+  expect(intense.gaps).toContain('Work pace signals conflict with your preferred work pace.');
+  expect(intense.recommendation).toBe('Maybe');
+  expect(intense.score).toBe(6);
+
+  for (const phrase of [
+    'Small startup; not a 4-day workweek.',
+    'Growing team; we do not offer a 40-hour workweek.',
+    'Small startup; a 4-day workweek is not offered.',
+    'Growing team; a 40-hour workweek is not available.',
+    'Growing team; a 40-hour workweek will not be offered.',
+    'Small startup; a 4-day workweek is currently not offered.',
+  ]) {
+    const res = evaluateTriage(
+      sweChoice,
+      targets,
+      { title: 'Backend Engineer', posting: phrase },
+      emptyBank,
+      at,
+      prefs,
+    );
+    expect(res.score).toBe(8);
+    expect(res.gaps).toEqual([]);
+  }
+
+  for (const targetStages of [['seed', 'early'], ['early'], ['growth'], ['public']] as const) {
+    const localPrefs = { ...noPreferences, targetStages: [...targetStages] };
+    for (const phrase of [
+      'We are not a public company.',
+      'Not a publicly traded Fortune 500 enterprise.',
+      'Not a seed, Series A, or public company.',
+      'Not a seed, Series A or public company.',
+      'Not a seed, Series A or public company as some have reported.',
+      'Not a seed, Series A or public company (as some have reported).',
+      'Not a seed, Series A or public company that has gone public.',
+      'Not a seed, Series A or public company whose founders have gone public.',
+      'Not a seed, Series A or public company you have heard of.',
+      'Not a seed, Series A or public company our customers have heard of.',
+      'Not a seed, Series A, public company our customers have heard of.',
+      'Not a seed, Series A, public company customers have heard of.',
+      'Not a seed, Series A, public company family members have heard of.',
+      'Not a seed, Series A, public company Emily has heard of.',
+      'Not a seed, Series A, public company Emily or I have heard of.',
+      'Not seed, Series A, public.',
+      'Early-stage startup is not what we are.',
+    ]) {
+      const res = evaluateTriage(
+        sweChoice,
+        targets,
+        { title: 'Backend Engineer', posting: phrase },
+        emptyBank,
+        at,
+        localPrefs,
+      );
+      expect(res.score).toBe(8);
+      expect(res.gaps).toEqual([]);
+    }
+  }
+  const mixedSeriesC = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Not a seed, Series A or public company, we are Series C.',
+    },
+    emptyBank,
+    at,
+    { ...noPreferences, targetStages: ['growth'] },
+  );
+  expect(mixedSeriesC.score).toBe(9);
+  expect(mixedSeriesC.gaps).toEqual([]);
+  const commaSpliceSeriesC = evaluateTriage(
+    sweChoice,
+    targets,
+    {
+      title: 'Backend Engineer',
+      posting: 'Not a seed, Series C is our stage.',
+    },
+    emptyBank,
+    at,
+    { ...noPreferences, targetStages: ['growth'] },
+  );
+  expect(commaSpliceSeriesC.score).toBe(9);
+  expect(commaSpliceSeriesC.gaps).toEqual([]);
+});

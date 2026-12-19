@@ -23,6 +23,10 @@ export type ResumePart = (typeof resumeParts)[number];
 /** The parts that the writer may give an experience bullet. */
 export const bulletParts = ['Context', 'Action', 'Result'] as const;
 
+/** Why an immutable resume snapshot was saved. */
+export const resumeSnapshotReasons = ['applied', 'rewrite', 'manual'] as const;
+export type ResumeSnapshotReason = (typeof resumeSnapshotReasons)[number];
+
 /**
  * The longest resume line, the most bullets and summary lines one resume
  * holds, and how long a run may stay `writing` before it counts as stopped
@@ -34,6 +38,7 @@ export const resumeLimits = {
   summary: 3,
   reason: 300,
   basis: 16,
+  snapshots: 8,
   stoppedAfterMs: 5 * 60 * 1000,
 } as const;
 
@@ -62,6 +67,70 @@ export const resumeLineField = shape({
   basis: optional(text({ max: resumeLimits.basis })),
 });
 
+const resumeDocumentField = shape({
+  name: 'string',
+  contact: list('string'),
+  contactItems: optional(
+    list(
+      shape({
+        kind: oneOf('email', 'phone', 'place', 'link'),
+        label: 'string',
+        href: 'string?',
+      }),
+    ),
+  ),
+  summary: list(text({ max: resumeLimits.line })),
+  experience: list(
+    shape({
+      title: 'string',
+      employer: 'string?',
+      location: 'string?',
+      dates: 'string?',
+      detail: 'string',
+      bullets: list(text({ max: resumeLimits.line })),
+    }),
+  ),
+  projects: list(
+    shape({
+      name: 'string',
+      part: 'string?',
+      url: 'string?',
+      href: 'string?',
+      dates: 'string?',
+      detail: 'string',
+      bullets: list(text({ max: resumeLimits.line })),
+    }),
+  ),
+  education: list(
+    shape({
+      school: 'string',
+      degree: 'string?',
+      dates: 'string?',
+      detail: 'string',
+    }),
+  ),
+  certifications: list('string'),
+  certificationItems: optional(
+    list(
+      shape({
+        name: 'string',
+        issuer: 'string',
+        year: 'string',
+      }),
+    ),
+  ),
+  skills: list(shape({ label: 'string', names: list('string') })),
+});
+
+export const resumeSnapshotField = shape({
+  version: 'integer',
+  reason: oneOf(...resumeSnapshotReasons),
+  savedAt: 'string',
+  bankVersion: 'string',
+  lines: list(resumeLineField),
+  document: optional(resumeDocumentField),
+});
+
 /**
  * A resume, with the job ID or the reserved general resume ID. Only the server writes it:
  * the outbox from the posting, the fit rating, the profile and the bank, and
@@ -77,11 +146,13 @@ export const resumeRecord = record('Resume', {
     problem: oneOf(...fitProblems),
     lines: list(resumeLineField),
     bankVersion: 'string',
+    snapshots: optional(list(resumeSnapshotField)),
     updatedAt: 'string',
   },
   groups: [organizationGroup.ofScope],
 });
 export type Resume = RowOf<typeof resumeRecord>;
+export type ResumeSnapshot = NonNullable<Resume['snapshots']>[number];
 
 /** One line as the server stores it. */
 export type ResumeLine = {
@@ -122,6 +193,14 @@ export const editResume = command('jobs/edit-resume', {
     factIds: optional(list('string')),
     at: 'now',
   },
+  waits: 'server',
+  access: 'organization',
+  refuses: ['invalid-value'],
+});
+
+/** Saves an immutable snapshot of the job's current resume lines immediately. */
+export const saveResumeSnapshot = command('jobs/save-resume-snapshot', {
+  input: { id: 'string', at: 'now' },
   waits: 'server',
   access: 'organization',
   refuses: ['invalid-value'],

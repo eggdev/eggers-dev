@@ -18,6 +18,7 @@ export const editProfileLocal = localChange(editProfile, (draft, input) => {
     name: input.name ?? current.name,
     headline: input.headline ?? current.headline,
     pitch: input.pitch ?? current.pitch,
+    howIWork: input.howIWork ?? current.howIWork ?? '',
     voice: input.voice ?? current.voice,
     email: input.email ?? current.email,
     phone: input.phone ?? current.phone,

@@ -26,10 +26,16 @@ test('the local change shows each edited field at once, and keeps the others', (
     searchTitle: '',
     showInSearch: true,
   });
-  pool.run(editProfile, { showInSearch: false, searchTitle: 'Robin Vale, engineer', at });
+  pool.run(editProfile, {
+    showInSearch: false,
+    searchTitle: 'Robin Vale, engineer',
+    howIWork: 'Test edge cases before writing UI.',
+    at,
+  });
   expect(pool.get(profileRecord, profileId)).toMatchObject({
     name: 'Robin Vale',
     searchTitle: 'Robin Vale, engineer',
+    howIWork: 'Test edge cases before writing UI.',
     showInSearch: false,
   });
 });
@@ -45,15 +51,28 @@ test('the server makes the profile at the first edit, and two edits of two field
       const actor = testActor;
       yield* editProfileServer.run({ name: 'Robin Vale', at }, { db, actor });
       const second = yield* editProfileServer.run(
-        { pitch: 'I make payments boring.', links: [{ label: 'Site', url: 'example.com' }], at },
+        {
+          pitch: 'I make payments boring.',
+          howIWork: 'Keep systems observable and small.',
+          links: [{ label: 'Site', url: 'example.com' }],
+          at,
+        },
         { db, actor },
       );
       return [second, yield* findProfile(db, actor.organizationId)];
     }),
   );
   expect(changes[0]?.groups).toEqual([`org:${testActor.organizationId}`]);
-  expect(changes[0]?.data).toMatchObject({ name: 'Robin Vale', pitch: 'I make payments boring.' });
-  expect(stored).toMatchObject({ name: 'Robin Vale', pitch: 'I make payments boring.' });
+  expect(changes[0]?.data).toMatchObject({
+    name: 'Robin Vale',
+    pitch: 'I make payments boring.',
+    howIWork: 'Keep systems observable and small.',
+  });
+  expect(stored).toMatchObject({
+    name: 'Robin Vale',
+    pitch: 'I make payments boring.',
+    howIWork: 'Keep systems observable and small.',
+  });
 });
 
 test('the server keeps the search fields, and turning the switch off stands', async () => {
@@ -93,6 +112,21 @@ test('the server refuses a value that the profile does not take, and writes noth
     reason: 'Enter an email address such as name@example.com.',
   });
   expect(stored).toBeUndefined();
+});
+
+test('the server refuses a howIWork string past 220 characters', async () => {
+  const refused = await server(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      return yield* editProfileServer
+        .run({ howIWork: 'x'.repeat(221), at }, { db, actor: testActor })
+        .pipe(Effect.flip);
+    }),
+  );
+  expect(refused).toMatchObject({
+    code: 'invalid-input',
+    reason: 'The input of profile/edit is not valid.',
+  });
 });
 
 test('the server refuses a preview image that is not an https address', async () => {

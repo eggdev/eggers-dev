@@ -20,3 +20,27 @@ export const jobsDeepAttempts = sqliteTable(
   ],
 );
 export type DeepAttemptRow = typeof jobsDeepAttempts.$inferSelect;
+
+/**
+ * Rapid-triage cache keyed by posting and profile version so unchanged
+ * off-target postings rejected during automated scraping are skipped on repeat pulls
+ * while surfacing recent near-miss summaries in `TriageDigest`.
+ */
+export const jobsScreened = sqliteTable(
+  'jobs_screened',
+  {
+    organizationId: text('organization_id').notNull(),
+    postingKey: text('posting_key').notNull(),
+    contentHash: text('content_hash').notNull(),
+    profileVersion: text('profile_version').notNull(),
+    decision: text('decision').$type<'reject' | 'keep'>().notNull(),
+    score: integer('score').notNull().default(0),
+    confidence: integer('confidence').notNull().default(0),
+    company: text('company').notNull().default(''),
+    title: text('title').notNull().default(''),
+    url: text('url').notNull().default(''),
+    screenedAt: at('screened_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.postingKey] })],
+);
+export type ScreenedRow = typeof jobsScreened.$inferSelect;

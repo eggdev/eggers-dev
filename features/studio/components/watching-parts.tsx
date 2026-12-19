@@ -4,9 +4,11 @@ import { boardsLabel, timeLabel, waitsForPull } from '@features/studio/component
 import { Button } from '@repo/design-system/ui/button';
 import { Switch } from '@repo/design-system/ui/switch';
 import { Text } from '@repo/design-system/ui/text';
+import { pullNow } from '@repo/jobs/contract/board-openings';
+import type { Pull } from '@repo/jobs/contract/board-openings';
 import { boardUrlOf, providerNames } from '@repo/jobs/contract/boards';
-import { addCompany, editPreferences, jobsLimits, pullNow } from '@repo/jobs/contract/jobs';
-import type { Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import { addCompany, editPreferences, jobsLimits } from '@repo/jobs/contract/jobs';
+import type { Job, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { cleanList } from '@repo/jobs/contract/preferences';
 import {
   boardOfJob,
