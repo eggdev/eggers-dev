@@ -28,6 +28,7 @@ import {
 import {
   collectMatchHeadStems,
   isUnnegatedActionPartObj,
+  normalizeChatClauseEnDashes,
   recordChatPolarityMatches,
 } from '@repo/chat/service/studio-polarity-tokens';
 
@@ -235,7 +236,9 @@ export function polarityStemsOf(
   let lastPositivePlural = false;
   let lastPluralPositiveStems: Array<string> = [];
   for (const text of texts) {
-    for (const seg of splitClauses(normalizeChatPrepCompounds(text.toLowerCase()))) {
+    for (const seg of splitClauses(
+      normalizeChatPrepCompounds(normalizeChatClauseEnDashes(text).toLowerCase()),
+    )) {
       if (isAnaphoricReversal(seg)) {
         const usePlural =
           pluralAnaphorRe.test(seg) && !lastPositivePlural && lastPluralPositiveStems.length > 0;

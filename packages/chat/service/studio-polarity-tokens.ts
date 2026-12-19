@@ -23,8 +23,28 @@ export const collectMatchHeadStems = (
     .filter((w) => genericEntityHeadRe.test(w))
     .map(stem);
 
-const hyphenRe = /[-\u2010\u2011]/u;
-const compoundTokenRe = /[\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6}/gu;
+const hyphenRe = /[-\u2010\u2011\u2013]/u;
+const compoundTokenRe = /[\p{L}\p{N}]+(?:[-\u2010\u2011\u2013][\p{L}\p{N}]+){0,6}/gu;
+
+const enDashUpperClauseRe =
+  /(?<!\b(?:non|pro|anti|ex|mid|pre|post|sub|co|re|un|self|cross|multi|trans|pan|neo|pseudo|semi|quasi|proto))(?<=\p{Ll})\u2013(?=\p{Lu})/gu;
+const enDashStarterClauseRe =
+  /(?<!\b(?:do|must|to))(?<=\p{L})\u2013(?=(?:i|we|you|they|he|she|it|there|my|our|your|their|his|her|now|then|today|currently|recently|lately|actually|instead|however|but|yet|still|though|although|while|whilst|whereas|because|since|so|if|unless|when|whenever|where|wherever|not|no|never|neither|nor|without|don['’]t|do\s+not|did|didn['’]t|haven['’]t|has|hasn['’]t|had|hadn['’]t|will|won['’]t|would|wouldn['’]t|can|can['’]t|cannot|could|couldn['’]t|should|shouldn['’]t|must|prefer\w*|want\w*|lov(?:e[sd]?|ing)|enjoy\w*|seek\w*|avoid\w*|skip\w*|hat(?:e[sd]?|ing)|dislik(?:e[sd]?|ing)|refus(?:e[sd]?|ing)|reject\w*)\b)/giu;
+const enDashEntityClauseRe =
+  /(?<=\b(?:companies|startups|firms|orgs|organizations|employers|agencies))\u2013(?=\p{L})/giu;
+const enDashRepeatClauseRe = /\b(\p{L}{2,}(?:\s+\p{L}{2,})?)\u2013(?=\1\b)/giu;
+
+/** Splits clause-boundary en dashes while keeping compound-word en dashes intact. */
+export function normalizeChatClauseEnDashes(text: string): string {
+  if (!text.includes('\u2013')) {
+    return text;
+  }
+  return text
+    .replaceAll(enDashUpperClauseRe, ' \u2014 ')
+    .replaceAll(enDashStarterClauseRe, ' \u2014 ')
+    .replaceAll(enDashEntityClauseRe, ' \u2014 ')
+    .replaceAll(enDashRepeatClauseRe, '$1 \u2014 ');
+}
 const wsOnlyRe = /^\s+$/u;
 
 type StemParts = { readonly main: string; readonly parts: ReadonlyArray<string> };

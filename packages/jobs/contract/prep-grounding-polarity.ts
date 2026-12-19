@@ -1,4 +1,5 @@
 import { hasDirectionConflict } from '@repo/jobs/contract/prep-grounding-dir';
+import { normalizeClauseEnDashes } from '@repo/jobs/contract/prep-grounding-dir-lex';
 import {
   genericEntityHeadRe,
   isPrepQualifiedGenericHead,
@@ -18,12 +19,10 @@ import {
   splitKeepingAdverbialYet,
 } from '@repo/jobs/contract/prep-grounding-paren';
 
-/**
- * Pure clause-scoped negation-polarity guards for interview prep and role-problem validation.
- */
+/** Pure clause-scoped negation-polarity guards for interview prep and role-problem validation. */
 
 const metricNegationSplitRe =
-  /[.!?;—\n]+|(?<!\b(?:pay|work|billing|fiscal|calendar|school|academic|tax|business|trading|market|sprint|release|budget|shift|rotation|grace|trial|probation|notice|lockup|vesting|cooling|waiting|holding|quiet|blackout|early|late|mid|pre|post|seed|growth|full|part|long|short|half|quarter|self|co|non|cross|multi|inter|intra|in|on|off|sub|re|un|de|over|under|out|up|back|front|end|real|run|build|compile|client|server|user|rent|debt|risk|error|bug|zero|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|day|week|month|year|hour|bi|tri|semi))–|–(?!(?:periods?|weeks?|months?|years?|days?|hours?|cycles?|terms?|sprints?|quarters?|halves?|stages?|time|times|term|size|sized|profit|profits|employed|founder|founders|founded|founding|worker|workers|functional|house|site|office|call|facing|free|stack|end|source|line|scale|based|led|first|only|wide|long|round|day|week|month|year)\b)|,(?!\s+(?:or|nor)\s+(?!(?:i|we|you|they|he|she|it|there|my|our|their|your|not|no|never)\b))|\b(?:but|yet)\b|(?<!\blive(?:\s{1,8}[a-z'’\u2010-\u2013-]{1,20}){0,4}\s{1,8})\bhowever(?![-\u2010-\u2013])\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does|(?:also|still)(?!\s+(?:[a-z]{3,}ly\s+)?(?!(?:during|including|excluding|regarding|concerning|following|pending|according|barring|something|anything|everything|nothing|morning|evening|spring|string|bring|cling|fling|sling|sting|swing|wring|thing|bling)\b)(?:[a-z]{2,}[-\u2010-\u2013])?[a-z]{2,}ing\b))\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
+  /[.!?;—\n]+|–{2,}|(?<!\p{L})–|–(?!\p{L})|,(?!\s+(?:or|nor)\s+(?!(?:i|we|you|they|he|she|it|there|my|our|their|your|not|no|never)\b))|\b(?:but|yet)\b|(?<!\blive(?:\s{1,8}[a-z'’\u2010-\u2013-]{1,20}){0,4}\s{1,8})\bhowever(?![-\u2010-\u2013])\b|(?=\b(?:while|whilst|whereas|though|although|even\s+(?:though|if|when|while)|because|since|unless)\b)|\band\s+(?=(?:i|we|my|our|instead|only|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does|(?:also|still)(?!\s+(?:[a-z]{3,}ly\s+)?(?!(?:during|including|excluding|regarding|concerning|following|pending|according|barring|something|anything|everything|nothing|morning|evening|spring|string|bring|cling|fling|sling|sting|swing|wring|thing|bling)\b)(?:[a-z]{2,}[-\u2010-\u2013])?[a-z]{2,}ing\b))\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))|\bor\s+(?=(?:i|we|my|our|not|no|never|have|has|had|am|is|are|was|were|will|would|can|could|should|did|does)\b|(?:want|prefer|like|love|enjoy|prioriti[sz]\w*|focus\w*|care|need|seek\w*|valu\w*|avoid\w*|skip\w*|hate|dislike|refuse|reject|ruled|filtered|screened|weeded|counted|phased|closed|passed|turned|crossed|written|wrote|struck|scratched|cast|set|put|left|steered|opted|stopped|quit|ceased|ditched|abandoned|excluded|dismissed|eschewed|shunned|boycotted|opposed|don['’]t|do\s+not|never)\b(?![-\u2010\u2011]))/giu;
 const prepPronounStopRe =
   /^(?:i|we|you|they|he|she|me|us|my|our|your|their|it|its|them|this|that|these|those|and|or|but|the|an|to|of|in|on|at|for|by|with|from|as)$/iu;
 const phrasalGap = (stop: string) =>
@@ -151,8 +150,8 @@ export function createClauseNegMatcher(
   };
 }
 
-const prepHyphenRe = /[-\u2010\u2011]/u;
-const prepCompoundTokenRe = /[\p{L}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{N}]+){0,6}/gu;
+const prepHyphenRe = /[-\u2010\u2011\u2013]/u;
+const prepCompoundTokenRe = /[\p{L}\p{N}]+(?:[-\u2010\u2011\u2013][\p{L}\p{N}]+){0,6}/gu;
 const prepWsOnlyRe = /^\s+$/u;
 
 const stemPrepPolarityToken = (token: string, tokenize: (t: string) => ReadonlyArray<string>) => {
@@ -322,7 +321,7 @@ function polarityStemsOf(
   let lastPluralPositiveStems: Array<string> = [];
   for (const text of texts) {
     for (const seg of splitKeepingAdverbialYet(
-      normalizePrepCompounds(text.toLowerCase()),
+      normalizePrepCompounds(normalizeClauseEnDashes(text).toLowerCase()),
       metricNegationSplitRe,
     ).flatMap(splitPrepCausalSo)) {
       if (seg.trim() === '') {

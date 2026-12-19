@@ -24,7 +24,7 @@ const backendComponentSuffixRe = new RegExp(String.raw`^(?:${backendComponentSuf
 const codeComponentSuffixRe = new RegExp(String.raw`^(?:${codeComponentSuffixExpr})$`, 'iu');
 const tailSepStickyRe = /^([\p{Zs}\t]+|[-\u2010-\u2013]+)/u;
 const tailWordStickyRe =
-  /^(sign[\p{Zs}\t\u2010-\u2013-]*offs?|(?:check|sign|log|opt|follow|back|look|pick|set|warm|pop|roll|scale|stand|write|drop|walk|lock|built)[\p{Zs}\t\u2010-\u2013-]+(?:in|out|up|off)s?|[a-z]+[-\u2010-\u2013]+(?:in|out|up|off)s?|v\d+(?:\.\d+)*|[a-z0-9]+)/iu;
+  /^(sign[\p{Zs}\t\u2010-\u2013-]*offs?|(?:check|sign|log|opt|follow|back|look|pick|set|warm|pop|roll|scale|stand|write|drop|walk|lock|built)[\p{Zs}\t\u2010-\u2013-]+(?:in|out|up|off)s?|(?:one|single|two|multi)[\p{Zs}\t\u2010-\u2013-]+(?:time|use|factor|step)|[a-z]+[-\u2010-\u2013]+(?:in|out|up|off)s?|v\d+(?:\.\d+)*|[a-z0-9]+)/iu;
 export const optTargetTailExpr = `(?:verbatim\\s+)?(?:(?:in|into|onto|at|within|inside|across)\\s+(?:the\\s+(?:start|beginning|top|end|bottom|opening|closing|header|footer|body|signature|greeting|salutation|sign[\\s\\u2010\\u2011-]?off|subject(?:\\s+line)?|intro(?:duction)?|outro|postscript|first\\s+(?:line|sentence|paragraph)|last\\s+(?:line|sentence|paragraph))\\s+of\\s+)?(?:your|the)\\s+(?:[a-z0-9'’]{1,20}[\\s\\u2010\\u2011-]+){0,6}${targetNounTailExpr}\\s+(?:(?:above|below|here|there|herein|today|now|immediately|promptly|soon|first|last|next|instead)\\s+)?)?(?:verbatim\\s+)?`;
 
 export function collectTailTokens(tail: string): { tokens: Array<string>; endPos: number } {
@@ -51,7 +51,11 @@ export function collectTailTokens(tail: string): { tokens: Array<string>; endPos
 const formClientAppRe = /^(?:client|app)$/iu;
 const gerundCodeRe = /^(?:checking|sorting|matching|scanning|routing)$/iu;
 const appTrapPreRe =
-  /^(?:auth|authenticat(?:ion|or|ing)|totp|otp|2fa|mfa|sms|phone|security|verification|confirmation|access|referral|promo|invite|invitation|discount|coupon|voucher|recovery|backup|unlock|reset|factor|time|one[-\u2010-\u2013]?time|single[-\u2010-\u2013]?use|two[-\u2010-\u2013]?factor|multi[-\u2010-\u2013]?factor|login|signin|sign[\p{Zs}\t\u2010-\u2013-]*in|log[\p{Zs}\t\u2010-\u2013-]*in|sign[\p{Zs}\t\u2010-\u2013-]*up|log[\p{Zs}\t\u2010-\u2013-]*out|sign[\p{Zs}\t\u2010-\u2013-]*out|opt[\p{Zs}\t\u2010-\u2013-]*in|passkey|passcode|passphrase|password|codeword|token|pin|identity|account|bank(?:ing)?|secret|canary|challenge|captcha|session|checkin|check[\p{Zs}\t\u2010-\u2013-]*in|onboarding|activation|enroll(?:ment)?|registration|claim|redeem|redemption|gift|reward|bonus|entry|ticket|pass|badge|key)$/iu;
+  /^(?:auth|authenticat(?:ion|or|ing)|totp|otp|2fa|mfa|sms|phone|security|verification|confirmation|access|referral|promo|invite|invitation|discount|coupon|voucher|recovery|backup|unlock|reset|factor|time|one[\p{Zs}\t\u2010-\u2013-]*time|single[\p{Zs}\t\u2010-\u2013-]*use|two[\p{Zs}\t\u2010-\u2013-]*factor|multi[\p{Zs}\t\u2010-\u2013-]*factor|two[\p{Zs}\t\u2010-\u2013-]*step|login|signin|sign[\p{Zs}\t\u2010-\u2013-]*in|log[\p{Zs}\t\u2010-\u2013-]*in|sign[\p{Zs}\t\u2010-\u2013-]*up|log[\p{Zs}\t\u2010-\u2013-]*out|sign[\p{Zs}\t\u2010-\u2013-]*out|opt[\p{Zs}\t\u2010-\u2013-]*in|passkey|passcode|passphrase|password|codeword|token|pin|identity|account|bank(?:ing)?|secret|canary|challenge|captcha|session|checkin|check[\p{Zs}\t\u2010-\u2013-]*in|onboarding|activation|enroll(?:ment)?|registration|claim|redeem|redemption|gift|reward|bonus|entry|ticket|pass|badge|key)$/iu;
+const gerundTrapPreRe =
+  /^(?:auth|authenticat(?:ion|or|ing)|totp|otp|2fa|mfa|sms|phone|verification|confirmation|access|referral|promo|invite|invitation|discount|coupon|voucher|recovery|backup|unlock|reset|factor|one[\p{Zs}\t\u2010-\u2013-]*time|single[\p{Zs}\t\u2010-\u2013-]*use|two[\p{Zs}\t\u2010-\u2013-]*factor|multi[\p{Zs}\t\u2010-\u2013-]*factor|two[\p{Zs}\t\u2010-\u2013-]*step|login|signin|sign[\p{Zs}\t\u2010-\u2013-]*in|log[\p{Zs}\t\u2010-\u2013-]*in|sign[\p{Zs}\t\u2010-\u2013-]*up|opt[\p{Zs}\t\u2010-\u2013-]*in|passkey|passcode|passphrase|password|codeword|token|pin|identity|account|bank(?:ing)?|secret|canary|challenge|captcha|session|checkin|check[\p{Zs}\t\u2010-\u2013-]*in|onboarding|activation|enroll(?:ment)?|registration|claim|redeem|redemption|gift|reward|bonus|entry|ticket|pass|badge|key)$/iu;
+const secretScanCtxRe =
+  /^(?:source|code|codebase|repo|repository|git|commit|pr|ci|cd|pipeline|build|diff|branch|file|package|container|image|artifact|config|env|static|automated|pre[-\u2010-\u2013]?commit)$/iu;
 const codeGerundOperandRe =
   /^(?:types?|syntax|schema|bounds|null|nil|static|runtime|lint|style|spell|grammar|health|status|readiness|liveness|integrity|checksum|hash|signature|permission|role|scope|policy|constraint|invariant|array|list|slice|map|set|tree|graph|heap|queue|stack|table|row|column|record|node|edge|value|pair|tuple|index|bucket|chunk|batch|stream|packet|frame|buffer|event|message|log|metric|span|trace|file|dir|directory|path|route|url|uri|host|domain|port|ip|dns|http|https|api|endpoint|request|response|header|body|payload|json|xml|yaml|html|css|dom|ast|regex|regexp|pattern|glob|wildcard|prefix|suffix|substring|string|text|word|char|character|byte|bit|utf8|unicode|ascii|binary|image|audio|video|media|attachment|document|pdf|csv|sql|query|cache|db|database|memory|disk|network|socket|tls|ssl|cert|certificate|virus|malware|threat|vulnerability|vuln|spam|phishing|dependency|dep|package|container|docker|barcode|qr|ocr|fingerprint|arg|param|config|env|flag|feature|version|semver|diff|patch|merge|quick|radix|topological|topo|lexicographical|lex|numeric|numerical|alpha|alphabetical|errors?|exceptions?|faults?|failures?|bugs?|leaks?|races?|deadlocks?|overflows?|underflows?|collisions?|conflicts?|cycles?|loops?|duplicates?|dups?|anomal(?:y|ies)|outliers?|drift|regressions?|compliance|compat(?:ibility)?|availability|reachability|connectivity|consistency|correctness|completeness|freshness|staleness|validity|formats?|encoding|mime|content|outputs?|data|state|props|cors|csrf|xss|sqli|injection|rates?|quotas?|limits?|thresholds?|budgets?|capacity|loads?|traffic|cidr|subnet|geo|region|zone|shard|partition|tenant|tier|priority|weight|costs?|prices?|dates?|times?|timestamps?|ranges?|intervals?|windows?|lengths?|sizes?|counts?|depth|width|height|level|grade|rank|score|fuzzy|exact|partial|semantic|vector|embedding|keyword|intent|entity|language|locale|case|templates?|rules?|filters?|expr(?:ession)?|ir|bytecode|source|modules?|licenses?|sbom|cves?|fraud|abuse|pii|mem|cpu|gpu|gc|io|blobs?|objects?|blocks?|cols?|cells?|items?|elements?|vertices|alerts?|jobs?|tasks?|queues?|topics?|emails?|mails?|toml|graphql|grpc|rpc|rest|ws|websocket|crc|hmac|digest|mac|etag|delta|snapshots?|dynamic|compile|build|unit|integration|e2e|smoke|sanity|startup|preflight|precheck|postcheck|acl|rbac|abac|assertions?|contracts?|specs?|none|empty|zero|insertion|selection|bubble|tim|counting|results?)$/iu;
 
@@ -71,13 +75,22 @@ const isCodeComponent = (tokens: ReadonlyArray<string>): boolean => {
     return false;
   }
   if (
-    (/^(?:app|validation)$/iu.test(penult) || gerundCodeRe.test(penult)) &&
+    /^(?:app|validation)$/iu.test(penult) &&
     tokens.slice(0, -2).some((t) => appTrapPreRe.test(t))
   ) {
     return false;
   }
   if (gerundCodeRe.test(penult)) {
-    return codeGerundOperandRe.test(pre);
+    if (
+      /^scanning$/iu.test(penult) &&
+      /^secrets?$/iu.test(pre) &&
+      tokens.slice(0, -3).some((t) => secretScanCtxRe.test(t))
+    ) {
+      return true;
+    }
+    return (
+      codeGerundOperandRe.test(pre) && !tokens.slice(0, -3).some((t) => gerundTrapPreRe.test(t))
+    );
   }
   return true;
 };
