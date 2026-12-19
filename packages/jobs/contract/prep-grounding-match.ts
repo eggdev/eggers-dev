@@ -186,12 +186,7 @@ export function hasIncompatibleClaimGroup(
 ): boolean {
   const hashState = createExactHashState();
   const candCache = createCandMatchCache();
-  const index = indexUniqueSources(
-    sourceOccs,
-    new Map<StemSet, string>(),
-    collectCandStemScope(candOccs),
-    hashState,
-  );
+  const index = indexUniqueSources(sourceOccs, collectCandStemScope(candOccs), hashState);
   const repCacheByDigit = new Map<string, Map<ReadonlySet<string>, string | undefined>>();
   const matchCache = new Map<string, ReadonlyArray<UniqueSrc>>();
   const singletonOk = new Map<string, boolean>();

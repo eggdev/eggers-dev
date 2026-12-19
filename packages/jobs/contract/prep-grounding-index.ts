@@ -1,4 +1,4 @@
-import { occSigOf, srcExactKeyOf } from '@repo/jobs/contract/prep-grounding-hash';
+import { srcExactKeyOf } from '@repo/jobs/contract/prep-grounding-hash';
 import type { BucketIndex, ExactHashState } from '@repo/jobs/contract/prep-grounding-hash';
 import { pushArr } from '@repo/jobs/contract/prep-grounding-reduce';
 import { occHasAnyStem } from '@repo/jobs/contract/prep-grounding-rel';
@@ -55,18 +55,48 @@ export function collectCandStemScope(candOccs: ReadonlyArray<GroupedOccurrence>)
   return { candDigits, candAllStems, candOwnByDigit, hasCandExtra };
 }
 
+type ExtraIdCache = {
+  readonly bySet: Map<StemSet, number>;
+  readonly byKey: Map<string, number>;
+  nextId: number;
+};
+
+const sortedKey = (xs: Iterable<string>): string => [...new Set(xs)].toSorted().join('\u0001');
+
+const extraIdOf = (extra: StemSet | undefined, cache: ExtraIdCache): number => {
+  if (!extra || extra.size === 0) {
+    return 0;
+  }
+  const hit = cache.bySet.get(extra);
+  if (hit !== undefined) {
+    return hit;
+  }
+  const key = sortedKey(extra);
+  let id = cache.byKey.get(key);
+  if (id === undefined) {
+    id = cache.nextId;
+    cache.nextId += 1;
+    cache.byKey.set(key, id);
+  }
+  cache.bySet.set(extra, id);
+  return id;
+};
+
+const occSigOf = (occ: GroupedOccurrence, extraIds: ExtraIdCache): string =>
+  `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedKey(occ.aliasPairs)}\0${sortedKey(occ.nounPairs)}\0${sortedKey(occ.subjectStems)}\0${sortedKey(occ.tailStems)}\0${extraIdOf(occ.extraTail, extraIds)}`;
+
 function dedupSourceEntries(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
-  extraSigCache: Map<StemSet, string>,
   candDigits: ReadonlySet<string>,
 ): Array<UniqueSrc> {
+  const extraIds: ExtraIdCache = { bySet: new Map(), byKey: new Map(), nextId: 1 };
   const bySig = new Map<string, UniqueSrc>();
   const out: Array<UniqueSrc> = [];
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
       continue;
     }
-    const sig = occSigOf(src, extraSigCache);
+    const sig = occSigOf(src, extraIds);
     const existing = bySig.get(sig);
     if (existing) {
       if (!existing.groupIdSet.has(src.groupId)) {
@@ -151,7 +181,6 @@ function recordExtraBucket(
 /** Deduplicates sources first, filters `extraTail` to queried stems, then indexes buckets linearly. */
 export function indexUniqueSources(
   sourceOccs: ReadonlyArray<GroupedOccurrence>,
-  extraSigCache: Map<StemSet, string>,
   scope: CandStemScope,
   hashState: ExactHashState,
 ): SrcIndex {
@@ -163,7 +192,7 @@ export function indexUniqueSources(
   const exactByDigitHash = new Map<string, Array<UniqueSrc>>();
   const seenExtraSets = new Set<StemSet>();
   const activeCache = new Map<StemSet, Array<string>>();
-  const uniqueEntries = dedupSourceEntries(sourceOccs, extraSigCache, scope.candDigits);
+  const uniqueEntries = dedupSourceEntries(sourceOccs, scope.candDigits);
   const entryActives = uniqueEntries.map((e) => activeExtraForEntry(e.sample, scope, activeCache));
   const bigUniqueUses = new Map<StemSet, number>();
   for (const [idx, entry] of uniqueEntries.entries()) {

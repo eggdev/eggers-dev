@@ -167,12 +167,7 @@ export function hasIncompatibleChatClaimGroup(
 ): boolean {
   const hashState = createChatExactHashState();
   const candCache = createChatCandMatchCache();
-  const index = indexUniqueChatSources(
-    sourceOccs,
-    new Map<ReadonlySet<string>, string>(),
-    collectChatCandStemScope(candOccs),
-    hashState,
-  );
+  const index = indexUniqueChatSources(sourceOccs, collectChatCandStemScope(candOccs), hashState);
   const repCacheByDigit = new Map<string, Map<ReadonlySet<string>, string | undefined>>();
   const matchCache = new Map<string, ReadonlyArray<UniqueChatSrc>>();
   const singletonOk = new Map<string, boolean>();

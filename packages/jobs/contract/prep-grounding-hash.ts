@@ -52,19 +52,6 @@ type HashOcc = {
 
 const sortedKey = (xs: Iterable<string>): string => [...new Set(xs)].toSorted().join('\u0001');
 
-/** Builds a canonical deduplication signature for a source metric occurrence. */
-export const occSigOf = (occ: HashOcc, extraSigCache: Map<ReadonlySet<string>, string>): string => {
-  let extraSig = '';
-  if (occ.extraTail && occ.extraTail.size > 0) {
-    const hit = extraSigCache.get(occ.extraTail);
-    extraSig = hit ?? sortedKey(occ.extraTail);
-    if (hit === undefined) {
-      extraSigCache.set(occ.extraTail, extraSig);
-    }
-  }
-  return `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedKey(occ.aliasPairs)}\0${sortedKey(occ.nounPairs)}\0${sortedKey(occ.subjectStems)}\0${sortedKey(occ.tailStems)}\0${extraSig}`;
-};
-
 const extraSetHashOf = (extra: ReadonlySet<string>, state: ExactHashState): SetHash => {
   const hit = state.extraHashes.get(extra);
   if (hit) {

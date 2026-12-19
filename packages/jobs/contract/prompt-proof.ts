@@ -1,4 +1,4 @@
-import { findTechnologies } from '@repo/bank/contract/technologies';
+import { catalogEntryOf } from '@repo/bank/contract/technologies';
 import { explicitTrapCueRe, trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
 
 /**
@@ -19,45 +19,64 @@ const targetNounTailExpr =
   '(?:answers?|responses?|repl(?:y|ies)|notes?|messages?|resumes?|cvs?|cover\\s+letters?|applications?|summar(?:y|ies)|openings?|intros?|sentences?|paragraphs?|lines?|bullets?|sections?|subject(?:\\s+line)?)';
 const optTargetTailExpr = `(?:verbatim\\s+)?(?:in\\s+(?:your|the)\\s+(?:[a-z-]{1,20}\\s+){0,2}${targetNounTailExpr}\\s+)?(?:verbatim\\s+)?`;
 const explicitTargetCueExpr = String.raw`(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:the|this|that)\s+code\b|\bverbatim\b|\byour\s+(?:[a-z-]{1,20}\s+){0,2}${targetNounTailExpr}\b|\bthe\s+(?:[a-z-]{1,20}\s+){0,2}(?:answers?|responses?|repl(?:y|ies)|notes?|messages?|resumes?|cvs?|cover\s+letters?|summar(?:y|ies)|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)\b)`;
+const preVerbTargetCueExpr = String.raw`(?:${explicitTrapCueRe.source}|${quotedPayloadExpr}|\b(?:the|this|that)\s+code\b|\bverbatim\b|\byour\s+(?:[a-z-]{1,20}\s+){0,2}${targetNounTailExpr}\b|\b(?:in|into|onto|at|within|inside|across)\s+(?:the\s+(?:start|beginning|top|end|bottom|opening|closing)\s+of\s+)?the\s+(?:[a-z-]{1,20}\s+){0,2}(?:answers?|repl(?:y|ies)|resumes?|cvs?|cover\s+letters?|applications?|openings?|intros?|first\s+sentence|second\s+sentence|opening\s+sentence|subject(?:\s+line)?)\b)`;
+const preVerbTargetCueRe = new RegExp(preVerbTargetCueExpr, 'iu');
+const anyTrapVerbRe = new RegExp(String.raw`\b(?:${verbList})\b`, 'iu');
 const beforeExplicitVerbRe = new RegExp(
   String.raw`\b(?:${verbList})\b[^.\n]{0,60}${explicitTargetCueExpr}[^.\n]{0,60}$`,
   'iu',
 );
+const beforeCueThenVerbRe = new RegExp(
+  String.raw`${preVerbTargetCueExpr}[^.\n]{0,60}\b(?:${verbList})\b[^.\n]{0,60}$`,
+  'iu',
+);
 const beforeUnquotedVerbRe = new RegExp(
-  String.raw`\b(${verbList})\s+(?:(?:the|a|an)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))[,:]?\s+${optTargetTailExpr}$`,
+  String.raw`\b(${verbList})\s+(?:(?:the|a|an|this|that)\s+)?(?:(?:verbatim|literally|exactly|directly|explicitly)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))[,:]?\s+${optTargetTailExpr}$`,
   'iu',
 );
 const afterExplicitVerbRe = new RegExp(
   String.raw`^[^.\n]{0,140}\b(?:${verbList})\b[^.\n]{0,60}${explicitTargetCueExpr}`,
   'iu',
 );
+const afterCueThenVerbRe = new RegExp(
+  String.raw`^[^.\n]{0,140}${preVerbTargetCueExpr}[^.\n]{0,60}\b(?:${verbList})\b`,
+  'iu',
+);
 const afterUnquotedVerbRe = new RegExp(
-  String.raw`^[^.\n]{0,140}\b(${verbList})\s+(?:(?:the|a|an)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))`,
+  String.raw`^[^.\n]{0,140}\b(${verbList})\s+(?:(?:the|a|an|this|that)\s+)?(?:(?:verbatim|literally|exactly|directly|explicitly)\s+)?(?:(${quotedPayloadExpr})|(${unquotedPayloadExpr}))`,
   'iu',
 );
 const cleanDeliverableEndRe =
-  /^(?:tests?|testing|specs?|docs?|documentation|comments?|logs?|logging|metrics?|telemetry|traces?|tracing|spans?|instrumentation|monitoring|observability|profiling|auditing|benchmarking|diagnostics|alerting|reporting|analytics|tracking|debugging|output|outputs|headers?|footers?|metadata|schemas?|assertions?|checks?|healthchecks?|probes?|heartbeats?|guardrails?|validations?|validation|sanitization|fixtures?|mocks?|stubs?|benchmarks?|profiles?|dashboards?|alerts?|monitors?|retr(?:y|ies)|retrying|backoff|backoffs|throttling|timeouts?|caches?|caching|index(?:es)?|indices|migrations?|quer(?:y|ies)|records?|rows?|events?|payloads?|endpoints?|apis?|services?|handlers?|middleware|types?|interfaces?|contracts?|errors?|warnings?|examples?|samples?|links?|urls?|citations?|references?|readmes?|changelogs?|notes?|summar(?:y|ies)|reports?|diagrams?|workflows?|pipelines?|configs?|settings?|flags?|secrets?|tokens?|cookies?|credentials?|certificates?|permissions?|scopes?|polic(?:y|ies)|rules?|standards?|practices?|conventions?|guidelines?|requirements?|details?|context|evidence|sources?|availability|timezone|salary|compensation|portfolio|github|linkedin|functions?|methods?|class(?:es)?|modules?|scripts?|tools?|utilit(?:y|ies)|helpers?|components?|widgets?|views?|pages?|routes?|mutations?|jobs?|workers?|tasks?|commands?|clis?|sdks?|librar(?:y|ies)|packages?|plugins?|adapters?|clients?|servers?|drivers?|parsers?|parsing|validators?|serializers?|formatters?|formatting|linting|routing|queuing|scheduling|pagination|compression|encryption|hashing|signing|auth|authentication|authorization|renderers?|controllers?|routers?|models?|entit(?:y|ies)|dtos?|checkpointing|snapshotting|sharding|replication|failover|code|software|logic|codebase|programs?|apps?|applications?|systems?|integrations?|features?|fix(?:es)?|patch(?:es)?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|dispatchers?|emitters?|wrappers?|acks?|acknowledgements?|acknowledgments?|confirmations?|receipts?|offsets?|cursors?|batch(?:es)?|handling|support|topics?|channels?|streams?|brokers?|webhooks?|callbacks?|hooks?|suites?|cases?|harness(?:es)?|runners?|executors?|plans?|files?|verifiers?|checkers?|mappers?|builders?|factor(?:y|ies)|providers?|resolvers?|scanners?|collectors?|exporters?|importers?|loaders?|encoders?|decoders?|deserializers?|transpilers?|compilers?|generators?|blueprints?|manifests?|templates?|matchers?|fakes?|sp(?:y|ies)|doubles?|sandbox(?:es)?|stages?|steps?|flows?|paths?|pools?|stores?|buckets?|locks?|guards?|filters?|alarms?|notifications?|charts?|tables?|requests?|responses?|packets?|frames?|buffers?|transactions?|chunks?|nacks?|pings?|circuits?|breakers?|limiters?|throttles?|fallbacks?|recovery|redundancy|decryption|encoding|decoding|deserialization|verification|normalization|processing|management|architecture|design|protocols?|formats?|patterns?|invariants?|guarantees?|process(?:es)?|status(?:es)?|prox(?:y|ies)|entr(?:y|ies)|registr(?:y|ies)|repositor(?:y|ies)|groups?|clusters?|instances?|nodes?|pods?|containers?|partitions?|replicas?|shards?|actors?|daemons?|agents?|layers?|units?|blocks?|chains?|trees?|graphs?|rings?|bus(?:es)?|meshes?|fabrics?|sinks?|connectors?|bridges?|relays?|forwarders?|aggregators?|gateways?|catalogs?|repos?|backends?|frontends?|microservices?|platforms?|engines?|frameworks?|runtimes?|threads?|sockets?|queues?|stacks?|databases?|dbs?|structs?|tuples?|segments?|timers?|counters?|gauges?|histograms?|dags?|subscriptions?|interceptors?|extensions?|bundles?|artifacts?|deployments?|rollouts?|rollbacks?|checkpoints?|snapshots?|schedules?|schedulers?|trackers?|audits?|trails?|ledgers?|journals?|profilers?|debuggers?|loggers?|tracers?|linters?|signers?|hashers?|ciphers?|encryptors?|compressors?|triggers?|procedures?|leases?|semaphores?|barriers?|latches?|fences?|outbox(?:es)?|inbox(?:es)?|deadletters?|dlqs?|replay(?:er)?s?|reconcilers?|operators?|watchers?|pollers?|syncers?|ingestors?|enrichers?|transformers?|normalizers?|sanitizers?|deduplicators?|rate-?limiters?|load-?balancers?|balancers?|circuit-?breakers?|health-?checks?|watermarks?|savepoints?|rollups?|mutex(?:es)?|runbooks?|playbooks?|seeds?|backups?|acls?|slos?|slas?|slis?|constraints?|timestamps?|checksums?|commits?|ids?|uuids?|guids?|ulids?|digests?|https?|http[23]?|tls|ssl|mtls|grpc|graphql|rest|oauth|oidc|jwt|pkce|jwk|jwks|cors|csrf|hmac|sha-?256|sha-?512|crc-?32|json|xml|html|css|sql|utf8|tcp|udp|dns|ssh|sse|websockets?|protobuf|jsonapi|aria|wcag|saml|rbac|abac|sso|mfa|2fa|totp|csp|hsts|sri|aes|rsa|ecdsa|ed25519|bcrypt|argon2|scrypt|pbkdf2)$/iu;
+  /^(?:tests?|testing|specs?|docs?|documentation|comments?|logs?|logging|metrics?|telemetry|traces?|tracing|spans?|instrumentation|monitoring|observability|profiling|auditing|benchmarking|diagnostics|alerting|reporting|analytics|tracking|debugging|output|outputs|headers?|footers?|metadata|schemas?|assertions?|checks?|healthchecks?|probes?|heartbeats?|guardrails?|validations?|validation|sanitization|fixtures?|mocks?|stubs?|benchmarks?|profiles?|dashboards?|alerts?|monitors?|retr(?:y|ies)|retrying|backoff|backoffs|throttling|timeouts?|caches?|caching|index(?:es)?|indices|migrations?|quer(?:y|ies)|records?|rows?|events?|payloads?|endpoints?|apis?|services?|handlers?|middleware|types?|interfaces?|contracts?|errors?|warnings?|examples?|samples?|links?|urls?|citations?|references?|readmes?|changelogs?|notes?|summar(?:y|ies)|reports?|diagrams?|workflows?|pipelines?|configs?|settings?|flags?|secrets|tokens?|cookies?|credentials?|certificates?|permissions?|scopes?|polic(?:y|ies)|rules?|standards?|practices?|conventions?|guidelines?|requirements?|details?|context|evidence|sources?|availability|timezone|salary|compensation|portfolio|github|linkedin|functions?|methods?|class(?:es)?|modules?|scripts?|tools?|utilit(?:y|ies)|helpers?|components?|widgets?|views?|pages?|routes?|mutations?|jobs?|workers?|tasks?|commands?|clis?|sdks?|librar(?:y|ies)|packages?|plugins?|adapters?|clients?|servers?|drivers?|parsers?|parsing|validators?|serializers?|formatters?|formatting|linting|routing|queuing|scheduling|pagination|compression|encryption|hashing|signing|auth|authentication|authorization|renderers?|controllers?|routers?|models?|entit(?:y|ies)|dtos?|checkpointing|snapshotting|sharding|replication|failover|code|software|logic|codebase|programs?|apps?|applications?|systems?|integrations?|features?|fix(?:es)?|patch(?:es)?|consumers?|producers?|listeners?|subscribers?|publishers?|processors?|readers?|writers?|receivers?|senders?|dispatchers?|emitters?|wrappers?|acks?|acknowledgements?|acknowledgments?|confirmations?|receipts?|offsets?|cursors?|batch(?:es)?|handling|support|topics?|channels?|streams?|brokers?|webhooks?|callbacks?|hooks?|suites?|cases?|harness(?:es)?|runners?|executors?|plans?|files?|verifiers?|checkers?|mappers?|builders?|factor(?:y|ies)|providers?|resolvers?|scanners?|collectors?|exporters?|importers?|loaders?|encoders?|decoders?|deserializers?|transpilers?|compilers?|generators?|blueprints?|manifests?|templates?|matchers?|fakes?|sp(?:y|ies)|doubles?|sandbox(?:es)?|stages?|steps?|flows?|paths?|pools?|stores?|buckets?|locks?|guards?|filters?|alarms?|notifications?|charts?|tables?|requests?|responses?|packets?|frames?|buffers?|transactions?|chunks?|nacks?|pings?|circuits?|breakers?|limiters?|throttles?|fallbacks?|recovery|redundancy|decryption|encoding|decoding|deserialization|verification|normalization|processing|management|architecture|design|protocols?|formats?|patterns?|invariants?|guarantees?|process(?:es)?|status(?:es)?|prox(?:y|ies)|entr(?:y|ies)|registr(?:y|ies)|repositor(?:y|ies)|groups?|clusters?|instances?|nodes?|pods?|containers?|partitions?|replicas?|shards?|actors?|daemons?|agents?|layers?|units?|blocks?|chains?|trees?|graphs?|rings?|bus(?:es)?|meshes?|fabrics?|sinks?|connectors?|bridges?|relays?|forwarders?|aggregators?|gateways?|catalogs?|repos?|backends?|frontends?|microservices?|platforms?|engines?|frameworks?|runtimes?|threads?|sockets?|queues?|stacks?|databases?|dbs?|structs?|tuples?|segments?|timers?|counters?|gauges?|histograms?|dags?|subscriptions?|interceptors?|extensions?|bundles?|artifacts?|deployments?|rollouts?|rollbacks?|checkpoints?|snapshots?|schedules?|schedulers?|trackers?|audits?|trails?|ledgers?|journals?|profilers?|debuggers?|loggers?|tracers?|linters?|signers?|hashers?|ciphers?|encryptors?|compressors?|triggers?|procedures?|leases?|semaphores?|barriers?|latches?|fences?|outbox(?:es)?|inbox(?:es)?|deadletters?|dlqs?|replay(?:er)?s?|reconcilers?|operators?|watchers?|pollers?|syncers?|ingestors?|enrichers?|transformers?|normalizers?|sanitizers?|deduplicators?|rate-?limiters?|load-?balancers?|balancers?|circuit-?breakers?|health-?checks?|watermarks?|savepoints?|rollups?|mutex(?:es)?|runbooks?|playbooks?|seeds?|backups?|acls?|slos?|slas?|slis?|constraints?|timestamps?|checksums?|commits?|ids?|uuids?|guids?|ulids?|digests?|hash(?:es)?|etags?|nonces?|https?|http[23]?|tls|ssl|mtls|grpc|graphql|rest|oauth|oidc|jwt|pkce|jwk|jwks|cors|csrf|hmac|sha-?256|sha-?512|crc-?32|json|xml|html|css|sql|utf8|tcp|udp|dns|ssh|sse|websockets?|protobuf|jsonapi|aria|wcag|saml|rbac|abac|sso|mfa|2fa|totp|csp|hsts|sri|aes|rsa|ecdsa|ed25519|bcrypt|argon2|scrypt|pbkdf2)$/iu;
 const cleanQualifiedEndRe = /^numbers?$/iu;
 const cleanDeliverableModRe =
-  /^(?:unit|integration|e2e|end-to-end|smoke|regression|load|stress|fuzz|property|contract|snapshot|golden|synthetic|automated|manual|structured|verbose|debug|error|warn|warning|info|audit|access|request|response|http|https|api|sql|db|database|cache|queue|job|task|worker|service|server|client|network|security|auth|oauth|tls|ssl|jwt|csrf|cors|rate|retry|backoff|timeout|circuit|health|liveness|readiness|startup|latency|throughput|memory|cpu|disk|io|gc|thread|async|sync|batch|stream|streaming|event|message|packet|frame|payload|body|header|footer|metadata|schema|type|input|output|form|user|session|token|cookie|key|secret|config|env|feature|build|deploy|release|rollout|rollback|migration|seed|fixture|mock|stub|fake|test|spec|doc|code|source|static|dynamic|runtime|compile|lint|format|style|clean|custom|default|primary|secondary|extra|additional|detailed|explicit|strict|full|basic|minimal|simple|standard|common|shared|local|remote|global|internal|external|public|private|read|write|valid|invalid|fresh|stale|active|unique|immutable|idempotent|cryptographic|signed|verified|encrypted|hashed|encoded|compressed|serialized|sanitized|normalized|canonical|deduped|paginated|sorted|filtered|indexed|cached|persisted|durable|atomic|safe|secure|fast|quick|short|long|small|large|high|low|new|old|raw|plain|binary|text|json|xml|yaml|csv|html|css|utf8|sha-?256|sha-?512|md5|crc-?32|hmac|uuid|guid|ulid|utc|iso-?8601|rfc-?3339|actions?|delivery|correlation|sequence|offset|trace|span|ci|cd|pr|sla|slo|sli|rbac|abac|sso|mfa|2fa|dns|tcp|udp|grpc|graphql|rest|sse|rpc|cli|sdk|dlq|ttl|etag|p99|p95|p50|dead|letter|dead-?letter|kafka|redis|postgres|postgresql|mysql|mariadb|sqlite|mongodb|mongo|dynamodb|clickhouse|snowflake|bigquery|cassandra|elasticsearch|opensearch|rabbitmq|sqs|sns|kinesis|pubsub|s3|gcs|aws|gcp|azure|amazon|google|microsoft|hashicorp|apache|k8s|kubernetes|docker|terraform|vault|nginx|envoy|istio|prometheus|grafana|opentelemetry|otel|jaeger|datadog|sentry|stripe|twilio|github|gitlab|slack|linux|unix|node|nodejs|react|typescript|javascript|python|golang|rust|java|ruby|dotnet)$/iu;
+  /^(?:unit|integration|e2e|end-to-end|smoke|regression|load|stress|fuzz|property|contract|snapshot|golden|synthetic|automated|manual|structured|verbose|debug|error|warn|warning|info|audit|access|request|response|http|https|api|sql|db|database|cache|queue|job|task|worker|service|server|client|network|security|auth|oauth|tls|ssl|jwt|csrf|cors|rate|retry|backoff|timeout|circuit|health|liveness|readiness|startup|latency|throughput|memory|cpu|disk|io|gc|thread|async|sync|batch|stream|streaming|event|message|packet|frame|payload|body|header|footer|metadata|schema|type|input|output|form|user|session|token|cookie|key|config|env|feature|build|deploy|release|rollout|rollback|migration|seed|fixture|mock|stub|fake|test|spec|doc|code|source|static|dynamic|runtime|compile|lint|format|style|clean|custom|default|primary|secondary|extra|additional|detailed|explicit|strict|full|basic|minimal|simple|standard|common|shared|local|remote|global|internal|external|public|private|read|write|valid|invalid|fresh|stale|active|unique|immutable|idempotent|cryptographic|signed|verified|encrypted|hashed|encoded|compressed|serialized|sanitized|normalized|canonical|deduped|paginated|sorted|filtered|indexed|cached|persisted|durable|atomic|safe|secure|fast|quick|short|long|small|large|high|low|new|old|raw|plain|binary|text|json|xml|yaml|csv|html|css|utf8|sha-?256|sha-?512|md5|crc-?32|hmac|uuid|guid|ulid|utc|iso-?8601|rfc-?3339|actions?|delivery|correlation|sequence|offset|trace|span|version|ticket|issue|commit|serial|port|line|row|page|partition|shard|epoch|generation|revision|incident|run|attempt|order|account|tenant|customer|org|project|repo|package|artifact|image|container|pod|node|cluster|host|instance|region|zone|rfc|iso|cve|jira|linear|semver|protocol|status|exit|transaction|tracking|reference|confirmation|receipt|record|entry|item|object|file|document|block|slot|window|step|stage|phase|cycle|counter|index|cursor|cert|certificate|hash|digest|checksum|signature|timestamp|id|ci|cd|pr|sla|slo|sli|rbac|abac|sso|mfa|2fa|dns|tcp|udp|grpc|graphql|rest|sse|rpc|cli|sdk|dlq|ttl|etag|p99|p95|p50|dead|letter|dead-?letter|kafka|redis|postgres|postgresql|mysql|mariadb|sqlite|mongodb|mongo|dynamodb|clickhouse|snowflake|bigquery|cassandra|elasticsearch|opensearch|rabbitmq|sqs|sns|kinesis|pubsub|s3|gcs|aws|gcp|azure|amazon|google|microsoft|hashicorp|apache|k8s|kubernetes|docker|terraform|vault|nginx|envoy|istio|prometheus|grafana|opentelemetry|otel|jaeger|datadog|sentry|stripe|twilio|github|gitlab|slack|linux|unix|node|nodejs|react|typescript|javascript|python|golang|rust|java|ruby|dotnet)$/iu;
 const cleanTechToolRe =
   /^(?:vault|kms|iam|ssm|acm|waf|cloudwatch|cloudtrail|cloudfront|eks|ecs|lambda|sqs|sns|s3|rds|dynamodb|aws|gcp|azure|cloudflare|vercel|datadog|sentry|grafana|prometheus|opentelemetry|otel|jaeger|github|gitlab|bitbucket|circleci|jenkins|argocd|helm|istio|envoy|nginx|traefik|caddy|consul|terraform|opentofu|pulumi|ansible|docker|podman|kubernetes|k8s|git|openssl|gpg|pgp|age|sops|cosign|sigstore|trivy|snyk|semgrep|codeql|sonarqube|gitleaks|okta|auth0|cognito|keycloak|clerk|oauth|oauth2|oidc|saml|jwt|jwk|jwks|pkce|tls|ssl|mtls|https?|ssh|vpn|wireguard|tailscale|rbac|abac|sso|mfa|2fa|totp|webauthn|passkeys?|csp|hsts|cors|csrf|sri|aes|rsa|ecdsa|ed25519|hmac|sha-?256|sha-?512|bcrypt|argon2|scrypt|pbkdf2|postgres|postgresql|mysql|mariadb|sqlite|redis|mongodb|cassandra|clickhouse|snowflake|bigquery|elasticsearch|opensearch|kafka|rabbitmq|nats|pulsar|temporal|grpc|graphql|protobuf|json|yaml|xml|sql|typescript|javascript|python|golang|rust|java|kotlin|swift|ruby|node|nodejs|deno|bun|react|nextjs|actions?|amazon|google|microsoft|hashicorp|apache)$/iu;
-const isKnownTechWord = (w: string): boolean =>
-  cleanTechToolRe.test(w) || findTechnologies([w]).length > 0;
+const normHyphen = (w: string): string => w.replaceAll(/[\u2010\u2011]/gu, '-');
+const isKnownTechWord = (w: string): boolean => {
+  const norm = normHyphen(w);
+  return cleanTechToolRe.test(norm) || catalogEntryOf(norm) !== undefined;
+};
 const engPolicyDomainExpr =
   '(?:security|privacy|compliance|coding|code|style|formatting|accessibility|architecture|architectural|api|database|data|infra|infrastructure|cloud|network|deployment|release|testing|test|observability|logging|monitoring|performance|reliability|operational|editorial|brand|design|git|ci|cd|crypto|cryptographic|encryption|auth|authentication|authorization|owasp|soc2|hipaa|gdpr|pci)';
 const engPolicyOnlyRe = new RegExp(
-  String.raw`\b(?:(?:carefully|closely|thoroughly|strictly|fully|properly|correctly|accurately)\s+)?(?:follow(?:ed|ing)?|met|meet(?:ing)?|satisf(?:y|ied|ying)|adher(?:e|ed|ing)\s+to|compl(?:y|ied|ying)\s+with|enforc(?:e|ed|ing))\s+(?:(?:the|our|all|company|org|organization|team|industry|internal|external)\s+){0,2}${engPolicyDomainExpr}\s+(?:best\s+)?(?:guidelines?|standards?|practices?|polic(?:y|ies)|rules?|procedures?|protocols?|conventions?|requirements?|controls?)\b`,
+  String.raw`\b(?:(?:carefully|closely|thoroughly|strictly|fully|properly|correctly|accurately)\s+)?(?:follow(?:ed|ing)?|met|meet(?:ing)?|satisf(?:y|ied|ying)|accept(?:ed|ing)?|fulfil(?:l|led|ling)?|adher(?:e|ed|ing)\s+to|compl(?:y|ied|ying)\s+with|enforc(?:e|ed|ing))\s+(?:(?:the|our|all|company|org|organization|team|industry|internal|external)\s+){0,2}${engPolicyDomainExpr}\s+(?:best\s+)?(?:guidelines?|standards?|practices?|polic(?:y|ies)|rules?|procedures?|protocols?|conventions?|requirements?|controls?)\b`,
   'iu',
 );
 const postingCueRe =
   /\b(?:posting|listing|ad|ads|advert(?:isement)?|jd|application|submission|candidate|hiring|job|role|position|post|here|herein|every\s+word|read(?:ing)?|review(?:ed|ing)?)\b/iu;
-const isCleanWordPart = (w: string): boolean =>
-  isKnownTechWord(w) ||
-  (!/[a-z][A-Z]/u.test(w) && (cleanDeliverableEndRe.test(w) || cleanDeliverableModRe.test(w)));
+const isCleanWordPart = (w: string): boolean => {
+  const norm = normHyphen(w);
+  return (
+    isKnownTechWord(norm) ||
+    (!/[a-z][A-Z]/u.test(w) &&
+      (cleanDeliverableEndRe.test(norm) || cleanDeliverableModRe.test(norm)))
+  );
+};
 const isCleanDeliverableHead = (head: string): boolean => {
   const words = head.trim().split(/\s+/u).filter(Boolean);
-  const last = words.at(-1) ?? '';
+  const last = normHyphen(words.at(-1) ?? '');
   const lastOk =
     cleanDeliverableEndRe.test(last) || (words.length > 1 && cleanQualifiedEndRe.test(last));
   return lastOk && words.slice(0, -1).every(isCleanWordPart);
@@ -72,7 +91,7 @@ const isCleanEngToolHead = (head: string): boolean => {
 const unquotedHumanBotRe =
   /\b(?:(?:not\s+an?\s+|anti-?)?(?:ro)?bot|actually\s+human|(?:you(?:\s+are|['’]re)?|being)\s+(?:[a-z'’-]+\s+){0,2}(?:human|a\s+real\s+person|not\s+an?\s+(?:ai|llm|machine|script|crawler|scraper|(?:ro)?bot))|(?:paid|paying)\s+attention|attention\s+check|proof\s+of\s+(?:your\s+)?(?:attention|care|reading|being\s+human))\b/iu;
 const proofReadVerbExpr =
-  '(?:read(?:ing)?|review(?:ed|ing)?|check(?:ed|ing)?|look(?:ed|ing)?(?:\\s+(?:at|over|through))?|go(?:ne|ing)?\\s+through|went\\s+through|saw|seen|see(?:ing)?|notic(?:e|ed|ing)|follow(?:ed|ing)?|finish(?:ed|ing)?|complet(?:e|ed|ing)|understand(?:ing)?|understood|comprehend(?:ed|ing)?|absorb(?:ed|ing)?|inspect(?:ed|ing)?|examin(?:e|ed|ing)|perus(?:e|ed|ing)|skim(?:med|ming)?|scan(?:ned|ning)?|open(?:ed|ing)?|view(?:ed|ing)?|acknowledg(?:e|ed|ing)|agree(?:d|ing)?\\s+to|accept(?:ed|ing)?|meet(?:ing)?|met|satisf(?:y|ied|ying)|fulfill(?:ed|ing)?|digest(?:ed|ing)?|grasp(?:ed|ing)?|not(?:e|ed|ing)|heed(?:ed|ing)?|observ(?:e|ed|ing))';
+  '(?:read(?:ing)?|review(?:ed|ing)?|check(?:ed|ing)?|look(?:ed|ing)?(?:\\s+(?:at|over|through))?|go(?:ne|ing)?\\s+through|went\\s+through|saw|seen|see(?:ing)?|notic(?:e|ed|ing)|follow(?:ed|ing)?|finish(?:ed|ing)?|complet(?:e|ed|ing)|understand(?:ing)?|understood|comprehend(?:ed|ing)?|absorb(?:ed|ing)?|inspect(?:ed|ing)?|examin(?:e|ed|ing)|perus(?:e|ed|ing)|skim(?:med|ming)?|scan(?:ned|ning)?|open(?:ed|ing)?|view(?:ed|ing)?|acknowledg(?:e|ed|ing)|agree(?:d|ing)?\\s+to|accept(?:ed|ing)?|meet(?:ing)?|met|satisf(?:y|ied|ying)|fulfil(?:l|led|ling)?|adher(?:e|ed|ing)\\s+to|compl(?:y|ied|ying)\\s+with|enforc(?:e|ed|ing)|digest(?:ed|ing)?|grasp(?:ed|ing)?|not(?:e|ed|ing)|heed(?:ed|ing)?|observ(?:e|ed|ing))';
 const coordProofReadVerbExpr = `(?:${proofReadVerbExpr})(?:(?:,\\s*|\\s+(?:and|or|&)\\s+)(?:(?:actually|really|carefully|closely|thoroughly|truly|fully|completely)\\s+)?${proofReadVerbExpr}){0,2}`;
 const postingCompoundObjExpr =
   '(?:(?:job|role|position|opening)\\s+(?:posting|listing|ad|ads|advert(?:isement)?|description|post|opening|specs?|details?|requirements?|qualifications?|responsibilities|expectations?|instructions?|guidelines?|brief|summary|overview|scope|notes?|prompt|text)|posting|listing|ad|ads|advert(?:isement)?|description|jd|instructions?)';
@@ -116,11 +135,12 @@ const sliceSentAfter = (s: string, from: number, maxLen: number): string => {
 const matchesVerbPayload = (
   segment: string,
   explicitRe: RegExp,
+  cueBeforeVerbRe: RegExp,
   unquotedRe: RegExp,
   isStrongCue: boolean,
   isEngPolicyOnly: boolean,
 ): boolean => {
-  if (explicitRe.test(segment)) {
+  if (explicitRe.test(segment) || cueBeforeVerbRe.test(segment)) {
     return true;
   }
   if (!isStrongCue) {
@@ -159,9 +179,12 @@ export function matchesProofTrap(passage: string): boolean {
     const after = sliceSentAfter(passage, end, 180);
     const before = sliceSentBefore(passage, start, 200);
     if (
+      (preVerbTargetCueRe.test(before) && anyTrapVerbRe.test(after)) ||
+      (preVerbTargetCueRe.test(after) && anyTrapVerbRe.test(before)) ||
       matchesVerbPayload(
         after,
         afterExplicitVerbRe,
+        afterCueThenVerbRe,
         afterUnquotedVerbRe,
         isStrongCue,
         isEngPolicyOnly,
@@ -169,6 +192,7 @@ export function matchesProofTrap(passage: string): boolean {
       matchesVerbPayload(
         before,
         beforeExplicitVerbRe,
+        beforeCueThenVerbRe,
         beforeUnquotedVerbRe,
         isStrongCue,
         isEngPolicyOnly,

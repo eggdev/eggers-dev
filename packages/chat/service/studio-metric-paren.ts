@@ -27,11 +27,11 @@ const chatParenRoleHead =
   '(?:[Tt]eams?|[Ss]quads?|[Gg]roups?|[Oo]rgs?|[Oo]rganizations?|[Uu]nits?|[Dd]ivisions?|[Dd]epts?|[Dd]epartments?|[Cc]rews?|[Pp]ods?|[Gg]uild|[Ss]taff|[Ee]ngineers?|[Dd]evelopers?|[Aa]rchitects?|[Ll]eads?|[Mm]anagers?|[Dd]irectors?|[Ff]ounders?|[Pp]artners?|[Cc]olleagues?|[Pp]eers?|[Cc]oworkers?|[Mm]embers?|[Aa]nalysts?|[Ss]cientists?|[Rr]esearchers?|[Dd]esigners?|SREs?|sres?|[Oo]ps|[Dd]ev[Oo]ps)';
 const chatParenRoleModCap =
   'Release|Build|Automation|Engineering|Platform|Infra(?:structure)?|DevOps|SRE|QA|R&D|API|Backend|Frontend|Full[Ss]tack|Full[-\\u2010\\u2011]?[Ss]tack|Mobile|Core|Product|Design|Growth|Support|Reliability|Security|Privacy|Data|Analytics|Search|Storage|Network(?:ing)?|Compute|Systems?|Runtime|Tools?|Tooling|Test(?:ing)?|Quality|Research|Operations|Ops|Development|Dev|On[-\\u2010\\u2011]?[Cc]all|Team|Group|ML|AI|IT';
-const chatParenBlockedCap = `The|My|Our|An?|This|That|These|Those|Their|His|Her|On|In|For|With|At|Within|As|Leading|Managing|Joining|And|Or|Nor|But|Yet|So|We|You|They|He|She|It|Who|Which|Where|When|While|Also|Still|Not|Never|Teams?|Squads?|Groups?|Orgs?|Organizations?|Units?|Divisions?|Depts?|Departments?|Crews?|Pods?|Guild|Staff|Engineers?|Developers?|Architects?|Leads?|Managers?|Directors?|Founders?|Partners?|Colleagues?|Peers?|Coworkers?|Members?|Analysts?|Scientists?|Researchers?|Designers?|SREs?|Ops|DevOps|${chatParenRoleModCap}`;
+const chatParenBlockedCap = `The|My|Our|An?|This|That|These|Those|Their|His|Her|On|In|For|From|Inside|Under|Across|Of|To|By|Via|Through|Formerly|Previously|Currently|Now|Originally|Specifically|Namely|With|At|Within|As|Leading|Managing|Joining|And|Or|Nor|But|Yet|So|We|You|They|He|She|It|Who|Which|Where|When|While|Also|Still|Not|Never|Teams?|Squads?|Groups?|Orgs?|Organizations?|Units?|Divisions?|Depts?|Departments?|Crews?|Pods?|Guild|Staff|Engineers?|Developers?|Architects?|Leads?|Managers?|Directors?|Founders?|Partners?|Colleagues?|Peers?|Coworkers?|Members?|Analysts?|Scientists?|Researchers?|Designers?|SREs?|Ops|DevOps|${chatParenRoleModCap}`;
 const chatParenCapTok = String.raw`(?:(?!(?:${chatParenBlockedCap})\b)[A-Z][\p{L}\p{N}'’.-]{1,30})`;
 const chatParenRoleModTok = String.raw`(?:[a-z0-9'’\u2010\u2011-]+|&|${chatParenRoleModCap})`;
 const chatParenLeadPrep =
-  '(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]t|[Ww]ithin|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining)';
+  '(?:[Oo]n|[Ii]n|[Ff]or|[Ff]rom|[Ww]ith|[Aa]t|[Ww]ithin|[Ii]nside|[Uu]nder|[Aa]cross|[Aa]s|[Ll]eading|[Mm]anaging|[Jj]oining|[Ff]ormerly|[Pp]reviously|[Cc]urrently|[Nn]ow|[Oo]riginally|[Ss]pecifically|[Nn]amely)';
 const chatParenDet = '(?:[Tt]he|[Mm]y|[Oo]ur|[Aa]n?|[Tt]his|[Tt]hat|[Tt]heir|[Hh]is|[Hh]er)';
 const chatParenLocTail = String.raw`(?:\s+(?:[Ii]n|[Aa]t|[Aa]cross|[Ff]or)\s+(?:[Tt]he\s+)?(${chatParenCapTok}(?:\s+${chatParenCapTok}){0,2}))?`;
 const chatParenEmpRoleRe = new RegExp(
@@ -39,11 +39,11 @@ const chatParenEmpRoleRe = new RegExp(
   'u',
 );
 const chatParenRoleAtEmpRe = new RegExp(
-  String.raw`^\s*(?:${chatParenLeadPrep}\s+)?(?:${chatParenDet}\s+)?(?:${chatParenRoleModTok}\s+){0,5}${chatParenRoleHead}\s+(?:[Aa]t|[Ff]or|[Ii]n|[Oo]f|[Ww]ith)\s+(?:[Tt]he\s+)?(${chatParenCapTok}(?:\s+(?:${chatParenCapTok}|&)){0,4})${chatParenLocTail}\s*$`,
+  String.raw`^\s*(?:${chatParenLeadPrep}\s+)?(?:${chatParenDet}\s+)?(?:${chatParenRoleModTok}\s+){0,5}${chatParenRoleHead}\s+(?:[Aa]t|[Ff]or|[Ff]rom|[Ii]n|[Oo]f|[Ww]ith|[Ww]ithin|[Ii]nside|[Uu]nder|[Aa]cross)\s+(?:[Tt]he\s+)?(${chatParenCapTok}(?:\s+(?:${chatParenCapTok}|&)){0,4})${chatParenLocTail}\s*$`,
   'u',
 );
 const chatParenCapDetEmpRe = new RegExp(
-  String.raw`^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ww]ith|[Aa]t|[Ww]ithin)\s+)?[Tt]he\s+(${chatParenCapTok}(?:\s+(?:${chatParenCapTok}|&)){0,4})\s*$`,
+  String.raw`^\s*(?:(?:[Oo]n|[Ii]n|[Ff]or|[Ff]rom|[Ww]ith|[Aa]t|[Ww]ithin|[Ii]nside|[Uu]nder|[Aa]cross)\s+)?[Tt]he\s+(${chatParenCapTok}(?:\s+(?:${chatParenCapTok}|&)){0,4})${chatParenLocTail}\s*$`,
   'u',
 );
 

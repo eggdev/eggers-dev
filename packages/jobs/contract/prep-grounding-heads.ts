@@ -29,9 +29,9 @@ const nonSpecificModRe =
 const univModExpr =
   '(?:given|single|other|possible|conceivable|imaginable|foreseeable|such|real|actual|plausible|thinkable|reasonable|potential|further|additional|known)';
 const exceptLeadWithRe =
-  /^\s*with(?:\s+[a-z'’-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b/iu;
+  /^\s*with(?:\s+[a-z'’\u2010\u2011-]+,?){0,3}\s+(?:no|zero|0|not\s+(?:a(?:\s+single)?|one|even\s+(?:a(?:\s+single)?|one)|any))\s+(?:[a-z'’\u2010\u2011-]+\s+){0,2}(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve[-\u2010\u2011]?outs?|ifs?(?:\s+(?:ands?\s+)?or\s+buts?)?)\b/iu;
 const exceptLeadWithoutRe =
-  /^\s*without(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b/iu;
+  /^\s*without(?:\s+[a-z'’\u2010\u2011-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve[-\u2010\u2011]?outs?|hesitation|fail|doubt|question)\b/iu;
 const exceptPartExpr =
   '(?:allowed|granted|made|offered|given|permitted|available|tolerated|considered|accepted|entertained|honou?red|extended|approved|recogni[sz]ed|acknowledged|applicable|applied|possible)';
 const quantAnyAll = '(?:any(?:\\s+(?:and|or)\\s+all)?|all(?:\\s+(?:and|or)\\s+any)?)';
@@ -42,9 +42,9 @@ const vpLeadAdvRe =
   /^(?:always|never|only|just|still|also|now|instead|actively|mainly|mostly|primarily|strictly|exclusively|explicitly|generally|typically|usually|often|regularly|consistently|steadily|immediately|directly|simply|frankly|honestly|personally|strongly|firmly|fully|completely|entirely|totally|independently|remotely|privately|happily|gladly|quietly|freely|permanently|indefinitely)\s+/iu;
 const npEndLookahead = String.raw`(?=$|[.,!?;)\]\n]|\s+(?:in|on|at|for|from|with|without|by|of|to|about|over|under|into|during|before|after|across|through|that|which|who|where|when|while|and|or|but|as|per|via|etc)\b)`;
 const policyModPrefix =
-  "(?:(?!(?:to|and|or|but|for|with|without|from|in|on|at|by|of|into|my|our|the|a|an|this|that|these|those|your|his|her|their|some|any|no|every|each)\\b)[a-z'’-]+\\s+){0,2}";
+  "(?:(?!(?:to|and|or|but|for|with|without|from|in|on|at|by|of|into|my|our|the|a|an|this|that|these|those|your|his|her|their|some|any|no|every|each)\\b)[a-z'’\\u2010\\u2011-]+\\s+){0,2}";
 const policyObjNounRe = new RegExp(
-  String.raw`^(?:(?:and|or)\s+)?${policyModPrefix}(?:hours?|polic(?:y|ies)|rules?|regulations?|restrictions?|constraints?|limitations?|limits?|requirements?|mandates?|expectations?|conditions?|arrangements?|agreements?|contracts?|clauses?|terms?|guidelines?|standards?|practices?|conventions?|norms?|processes?|procedures?|protocols?|checklists?|templates?|critiques?|approvals?|sign-?offs?|gates?|freezes?|committees?|boards?|councils?|panels?|tiers?|levels?|bands?|caps?|quotas?|targets?|audits?|reviews?|inspections?|checks?|reports?|rotations?|shifts?|schedules?|days?|nights?|weekends?|holidays?|vacations?|leaves?|breaks?|periods?|blocks?|slots?|windows?|queues?|escalations?|on-?calls?|pagers?|duties|obligations?|responsibilities|specs?|specifications?|docs?|documents?|documentation|manuals?|handbooks?|playbooks?|runbooks?|logs?|books?|guides?|letters?|deadlines?|timelines?|milestones?|deliverables?|budgets?|allowances?|stipends?|subsidies|rates?|fees?|fines?|penalties|deductions?|cuts?|layoffs?|benefits?|perks?|compensation|pay|salary|salaries|wages?|equity|bonuses?|pto|rto|office|commutes?|travel|attendance|presence|visibility|monitoring|surveillance|tracking|metrics?|kpis?|bureaucracy|politics|meetings?|stand-?ups?|calls?|emails?|work|culture|environments?|loads?|places?|flexibility|autonomy|accommodations?|support|care|rights?|permissions?|access|ownership|controls?|oversight|governance|compliance|security|privacy|secrets?|bans?|blocks?|locks?|overtime|coding|interviews?|interviewing|screens?|screening|exercises?|challenges?|assessments?|exams?|rounds?|loops?|sessions?|assignments?|whiteboarding|evaluations?|rubrics?|scores?|scoring|ratings?|rankings?|calibration|pips?|syncs?|check-?ins?|sprints?|pair(?:ing)?|debugging|troubleshooting|workshops?|retros?|retrospectives?|ceremonies|off-?sites?|bootcamps?|hackathons?|clinics?|seminars?|webinars?|tutorials?|demos?|demonstrations?|presentations?|pitches?|walkthroughs?|showcases?|town-?halls?|all-?hands|brown-?bags?|lunch-?and-?learns?|trainings?|courses?|orientations?|onboardings?|failures?|outages?|incidents?|breakages?|regressions?|bottlenecks?|delays?|slowdowns?|downtime|flakes?|flakiness|errors?|bugs?|defects?|issues?|warnings?|crashes?|panics?|hangs?|stalls?|timeouts?|backlogs?|debt|bloat|churn|overhead|friction|toil|latenc(?:y|ies)|wait-?times?|times?)${npEndLookahead}`,
+  String.raw`^(?:(?:and|or)\s+)?${policyModPrefix}(?:hours?|polic(?:y|ies)|rules?|regulations?|restrictions?|constraints?|limitations?|limits?|requirements?|mandates?|expectations?|conditions?|arrangements?|agreements?|contracts?|clauses?|terms?|guidelines?|standards?|practices?|conventions?|norms?|processes?|procedures?|protocols?|checklists?|templates?|critiques?|approvals?|sign[-\u2010\u2011]?offs?|gates?|freezes?|committees?|boards?|councils?|panels?|tiers?|levels?|bands?|caps?|quotas?|targets?|audits?|reviews?|inspections?|checks?|reports?|rotations?|shifts?|schedules?|days?|nights?|weekends?|holidays?|vacations?|leaves?|breaks?|periods?|blocks?|slots?|windows?|queues?|escalations?|on[-\u2010\u2011]?calls?|pagers?|duties|obligations?|responsibilities|specs?|specifications?|docs?|documents?|documentation|manuals?|handbooks?|playbooks?|runbooks?|logs?|books?|guides?|letters?|deadlines?|timelines?|milestones?|deliverables?|budgets?|allowances?|stipends?|subsidies|rates?|fees?|fines?|penalties|deductions?|cuts?|layoffs?|benefits?|perks?|compensation|pay|salary|salaries|wages?|equity|bonuses?|pto|rto|office|commutes?|travel|attendance|presence|visibility|monitoring|surveillance|tracking|metrics?|kpis?|bureaucracy|politics|meetings?|stand[-\u2010\u2011]?ups?|calls?|emails?|work|culture|environments?|loads?|places?|flexibility|autonomy|accommodations?|support|care|rights?|permissions?|access|ownership|controls?|oversight|governance|compliance|security|privacy|secrets?|bans?|blocks?|locks?|overtime|coding|interviews?|interviewing|screens?|screening|exercises?|challenges?|assessments?|exams?|rounds?|loops?|sessions?|assignments?|whiteboarding|evaluations?|rubrics?|scores?|scoring|ratings?|rankings?|calibration|pips?|syncs?|check[-\u2010\u2011]?ins?|sprints?|pair(?:ing)?|debugging|troubleshooting|workshops?|retros?|retrospectives?|ceremonies|off[-\u2010\u2011]?sites?|bootcamps?|hackathons?|clinics?|seminars?|webinars?|tutorials?|demos?|demonstrations?|presentations?|pitches?|walkthroughs?|showcases?|town[-\u2010\u2011]?halls?|all[-\u2010\u2011]?hands|brown[-\u2010\u2011]?bags?|lunch[-\u2010\u2011]?and[-\u2010\u2011]?learns?|trainings?|courses?|orientations?|onboardings?|failures?|outages?|incidents?|breakages?|regressions?|bottlenecks?|delays?|slowdowns?|downtime|flakes?|flakiness|errors?|bugs?|defects?|issues?|warnings?|crashes?|panics?|hangs?|stalls?|timeouts?|backlogs?|debt|bloat|churn|overhead|friction|toil|latenc(?:y|ies)|wait[-\u2010\u2011]?times?|times?)${npEndLookahead}`,
   'iu',
 );
 const coordPolicyObjNounRe = new RegExp(
@@ -60,12 +60,16 @@ const vpUnambiguousVerbRe =
 const vpNounVerbRe =
   /^(?:work|design|architect|plan|build|code|start|launch|found|scale|research|study|support|partner|travel|focus|target|lead|volunteer|contract|tutor|coach|blog|podcast|stream|trade|practice|offer|host|play|farm|rest|charge|bill|film|record|edit|hack|leave|commute|care|value|move|step|walk|stop|aim|help|rent|craft|deploy|direct|patent|test|monitor|review|audit|benchmark|profile|document|measure|instrument)$/iu;
 const liveLeadModRe =
-  /^(?:(?:just|right|well|very|quite|pretty|fairly|rather|so|too|almost|nearly|mostly|mainly|largely|partly|halfway|partway|way|far|strictly|solely|exclusively|entirely|completely|totally|even|still|now|already|back|(?:full|part)[-\u2010\u2011\s]?time|solo|freelance|independently|remotely|privately|permanently|temporarily|seasonally|locally|globally|happily|quietly|simply|freely|comfortably|frugally|modestly|peacefully|lightly|cheaply)\s+){1,3}/iu;
+  /^(?:just|right|well|very|quite|pretty|fairly|rather|so|too|almost|nearly|mostly|mainly|largely|partly|halfway|partway|way|far|strictly|solely|exclusively|entirely|completely|totally|even|still|now|already|back)\s+/iu;
+const liveMannerAtomRe =
+  /^(?:(?:on|off)[\s\u2010\u2011-]+(?:site|campus|grid)|(?:in|out(?:[\s\u2010\u2011-]+of)?)[\s\u2010\u2011-]+(?:town|state|country)|alone|apart|together|solo|(?:full|part)[\s\u2010\u2011-]?time|freelance|independently|remotely|privately|permanently|temporarily|seasonally|locally|globally|happily|quietly|simply|freely|comfortably|frugally|modestly|peacefully|lightly|cheaply|year[-\u2010\u2011]round|abroad|overseas|indoors|outdoors|offshore|onshore|stateside|downtown|uptown|here|there|somewhere|anywhere|elsewhere|nowhere|[a-z]{2,}[-\u2010\u2011]+free|(?:rent|debt|tax|care|stress|trouble|worry|hassle|commute|car|sugar|gluten|alcohol|smoke|drug|meat|dairy|guilt|pain|risk|error|bug|drama|clutter|expense|fee|cost|mortgage)\s+free)(?=$|[.,!?;)\]\n\s])/iu;
+const liveMannerStopRe =
+  /^(?:$|[.,!?;)\]\n]|(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|now|today|forever|indefinitely|where(?:ver)?(?![-\u2010\u2011])|whenever(?![-\u2010\u2011])|however(?![-\u2010\u2011])|and|or|but|so|yet|if|unless|because|though|although)\b)/iu;
 const distApproxPrefix =
   '(?:(?:about|around|approx\\.?|approximately|roughly|nearly|almost|over|under|at\\s+least|at\\s+most|more\\s+than|less\\s+than)\\s+)?';
 const distSmallExpr =
-  '(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\\s]+(?:one|two|three|four|five|six|seven|eight|nine))?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine)';
-const distNumExpr = `${distApproxPrefix}(?:\\d+|(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a(?:\\s+few)?|few|several|many)\\s+)?(?:hundreds?|thousands?|dozens?)(?:\\s+of|(?:\\s+and)?\\s+${distSmallExpr})?|${distSmallExpr}|a\\s+(?:few|couple(?:\\s+of)?|dozen|hundred)|few|several|many|half\\s+an?|an?)`;
+  '(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\\u2010\\u2011\\s]+(?:one|two|three|four|five|six|seven|eight|nine))?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine)';
+const distNumExpr = `${distApproxPrefix}(?:\\d+(?:[.,]\\d+)?|(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a(?:\\s+few)?|few|several|many)\\s+)?(?:hundreds?|thousands?|dozens?)(?:\\s+of|(?:\\s+and)?\\s+${distSmallExpr})?|${distSmallExpr}|a\\s+(?:few|couple(?:\\s+of)?|dozen|hundred)|few|several|many|half\\s+an?|an?)`;
 const liveMannerEnd =
   '(?=$|[.,!?;)\\]\\n]|\\s+(?:in|on|at|for|from|with|without|as|while|until|since|near|by|off|outside|inside|abroad|overseas|here|there|downtown|now|today|forever|indefinitely|where(?:ver)?(?![-\\u2010\\u2011])|whenever(?![-\\u2010\\u2011])|however(?![-\\u2010\\u2011])|and|or)\\b)';
 const liveIntransFollowRe = new RegExp(
@@ -84,17 +88,49 @@ const pluralEndRe = /(?:[^su]s|ses|xes|zes|ches|shes)$/iu;
 const vpInfVerbRe =
   /^to\s+(?:be|stay|remain|keep|work|build|run|live|go|do|make|take|get|have|find|start|launch|grow|scale|create|develop|design|write|code|ship|focus|pursue|explore|learn|study|teach|mentor|advise|consult|freelance|invest|travel|retire|volunteer|bootstrap|contribute|collaborate|partner|own|lead|manage|operate|support|serve|help|solve|move|relocate|continue|enjoy|earn|trade|practice|offer|host|play|bake|paint|farm|sail|homestead|tinker|moonlight|coast|rest|decompress)\b/iu;
 const vpCompFollowRe =
-  /^(?:(?:my|our|myself|ourselves|your|his|her|their|a|an|the)\b|(?:early|solo|freelance|(?:full|part)[-\u2010\u2011]?time)(?=$|[.,!?;)\]\n]|\s+(?:in|on|at|for|from|with|without|as|near|by|off|outside|inside|and|or)\b)|(?:independently|remotely|directly|privately|abroad|overseas|locally|globally|exclusively|purely|strictly|forever|indefinitely|back|away|out|around|through|along|ahead|forward|onward|together|instead|now|today|here|there|from)(?![-\u2010\u2011])\b|(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|annually|nightly|biweekly|bimonthly|friendly|costly|timely|orderly|likely|unlikely|lively|deadly|lovely|lonely|ugly|silly|only|supply|assembly|apply|reply|rely|july|ally|rally|bully|jelly|belly|folly|tally|holy|poly|monopoly)\b)[a-z]{3,}ly(?![-\u2010\u2011])\b|(?:on|in|into|with|for|at|about|over|across|through)\s+(?:my|our|the|a|an|open|side|solo|independent|personal|client|private|nonprofit|local|remote|freelance|advisory|consulting|engineering|software|hardware|creative|research|teaching|community|volunteer|startup|agency|agencies|founders?|clients?|peers?|friends?|family|fun|myself|ourselves)\b)/iu;
+  /^(?:(?:my|our|myself|ourselves|your|his|her|their|a|an|the)\b|(?:early|solo|freelance|(?:full|part)[\s\u2010\u2011-]?time)(?=$|[.,!?;)\]\n]|\s+(?:in|on|at|for|from|with|without|as|near|by|off|outside|inside|and|or)\b)|(?:independently|remotely|directly|privately|abroad|overseas|locally|globally|exclusively|purely|strictly|forever|indefinitely|back|away|out|around|through|along|ahead|forward|onward|together|instead|now|today|here|there|from)(?![-\u2010\u2011])\b|(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|annually|nightly|biweekly|bimonthly|friendly|costly|timely|orderly|likely|unlikely|lively|deadly|lovely|lonely|ugly|silly|only|supply|assembly|apply|reply|rely|july|ally|rally|bully|jelly|belly|folly|tally|holy|poly|monopoly)\b)[a-z]{3,}ly(?![-\u2010\u2011])\b|(?:on|in|into|with|for|at|about|over|across|through)\s+(?:my|our|the|a|an|open|side|solo|independent|personal|client|private|nonprofit|local|remote|freelance|advisory|consulting|engineering|software|hardware|creative|research|teaching|community|volunteer|startup|agency|agencies|founders?|clients?|peers?|friends?|family|fun|myself|ourselves)\b)/iu;
 
 const isNonVpWord = (w1: string): boolean =>
-  /[\d'-]/u.test(w1) || nonVpLeadRe.test(w1) || nonVpSuffixRe.test(w1) || pluralEndRe.test(w1);
+  /[\d'\u2010\u2011-]/u.test(w1) ||
+  nonVpLeadRe.test(w1) ||
+  nonVpSuffixRe.test(w1) ||
+  pluralEndRe.test(w1);
+
+const liveBareLeadRe =
+  /^(?:strictly|solely|exclusively|entirely|completely|totally|mostly|mainly|largely|partly|halfway|partway|very|quite|pretty|fairly|rather|so|too|almost|nearly|just|right|way|far|even|still|now|already|back)[.,!?;)\]\n]*$/iu;
+
+function isLiveVerbRest(rest: string): boolean {
+  let cur = rest;
+  let sawManner = false;
+  for (let i = 0; i < 4 && cur !== ''; i += 1) {
+    const atom = liveMannerAtomRe.exec(cur);
+    if (atom) {
+      sawManner = true;
+      cur = cur.slice(atom[0].length).trimStart();
+      continue;
+    }
+    const lead = liveLeadModRe.exec(cur);
+    if (!lead) {
+      break;
+    }
+    cur = cur.slice(lead[0].length);
+  }
+  if (sawManner && liveMannerStopRe.test(cur)) {
+    return true;
+  }
+  return (
+    cur !== '' &&
+    !liveBareLeadRe.test(cur) &&
+    (vpInfVerbRe.test(cur) || vpCompFollowRe.test(cur) || liveIntransFollowRe.test(cur))
+  );
+}
 
 function isCoordinatedVp(afterCoord: string): boolean {
   const s = afterCoord.replace(vpLeadAdvRe, '');
   if (vpCompoundNounRe.test(s)) {
     return false;
   }
-  const m = /^([a-z'’-]+)(?:(?:\s+(.*))|[.,!?;)\]\n]*)$/iu.exec(s);
+  const m = /^([a-z'’\u2010\u2011-]+)(?:(?:\s+(.*))|[.,!?;)\]\n]*)$/iu.exec(s);
   const w1 = m?.[1];
   if (!w1) {
     return false;
@@ -104,15 +140,7 @@ function isCoordinatedVp(afterCoord: string): boolean {
     return true;
   }
   if (/^live$/iu.test(w1)) {
-    if (rest === '') {
-      return false;
-    }
-    const liveRest = rest.replace(liveLeadModRe, '');
-    return (
-      vpInfVerbRe.test(liveRest) ||
-      vpCompFollowRe.test(liveRest) ||
-      liveIntransFollowRe.test(liveRest)
-    );
+    return isLiveVerbRest(rest);
   }
   if (vpNounVerbRe.test(w1)) {
     return (

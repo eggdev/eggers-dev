@@ -24,20 +24,33 @@ export type ChatCandStemScope = {
   readonly hasCandExtra: boolean;
 };
 
-const chatOccSig = (
-  occ: GroupedChatOccurrence,
-  extraSigCache: Map<ReadonlySet<string>, string>,
-): string => {
-  let extraSig = '';
-  if (occ.extraTail && occ.extraTail.size > 0) {
-    const hit = extraSigCache.get(occ.extraTail);
-    extraSig = hit ?? sortedUnique(occ.extraTail);
-    if (hit === undefined) {
-      extraSigCache.set(occ.extraTail, extraSig);
-    }
-  }
-  return `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedUnique(occ.aliasPairs)}\0${sortedUnique(occ.nounPairs)}\0${sortedUnique(occ.subjectStems)}\0${sortedUnique(occ.tailStems)}\0${extraSig}`;
+type ChatExtraIdCache = {
+  readonly bySet: Map<ReadonlySet<string>, number>;
+  readonly byKey: Map<string, number>;
+  nextId: number;
 };
+
+const chatExtraIdOf = (extra: ReadonlySet<string> | undefined, cache: ChatExtraIdCache): number => {
+  if (!extra || extra.size === 0) {
+    return 0;
+  }
+  const hit = cache.bySet.get(extra);
+  if (hit !== undefined) {
+    return hit;
+  }
+  const key = sortedUnique(extra);
+  let id = cache.byKey.get(key);
+  if (id === undefined) {
+    id = cache.nextId;
+    cache.nextId += 1;
+    cache.byKey.set(key, id);
+  }
+  cache.bySet.set(extra, id);
+  return id;
+};
+
+const chatOccSig = (occ: GroupedChatOccurrence, extraIds: ChatExtraIdCache): string =>
+  `${occ.digits}\0${occ.plus ? '1' : '0'}\0${occ.rel}\0${sortedUnique(occ.aliasPairs)}\0${sortedUnique(occ.nounPairs)}\0${sortedUnique(occ.subjectStems)}\0${sortedUnique(occ.tailStems)}\0${chatExtraIdOf(occ.extraTail, extraIds)}`;
 
 const addToChatSet = (dst: Set<string>, xs: Iterable<string>, also?: Set<string>): void => {
   for (const s of xs) {
@@ -74,16 +87,16 @@ export function collectChatCandStemScope(
 
 function dedupChatSourceEntries(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
-  extraSigCache: Map<ReadonlySet<string>, string>,
   candDigits: ReadonlySet<string>,
 ): Array<UniqueChatSrc> {
+  const extraIds: ChatExtraIdCache = { bySet: new Map(), byKey: new Map(), nextId: 1 };
   const bySig = new Map<string, UniqueChatSrc>();
   const out: Array<UniqueChatSrc> = [];
   for (const src of sourceOccs) {
     if (!candDigits.has(src.digits)) {
       continue;
     }
-    const sig = chatOccSig(src, extraSigCache);
+    const sig = chatOccSig(src, extraIds);
     const existing = bySig.get(sig);
     if (existing) {
       if (!existing.groupIdSet.has(src.groupId)) {
@@ -168,7 +181,6 @@ function recordChatExtraBucket(
 /** Deduplicates chat sources first, filters `extraTail` to queried stems, then indexes buckets linearly. */
 export function indexUniqueChatSources(
   sourceOccs: ReadonlyArray<GroupedChatOccurrence>,
-  extraSigCache: Map<ReadonlySet<string>, string>,
   scope: ChatCandStemScope,
   hashState: ChatExactHashState,
 ): ChatSrcIndex {
@@ -180,7 +192,7 @@ export function indexUniqueChatSources(
   const exactByDigitHash = new Map<string, Array<UniqueChatSrc>>();
   const seenExtraSets = new Set<ReadonlySet<string>>();
   const activeCache = new Map<ReadonlySet<string>, Array<string>>();
-  const uniqueEntries = dedupChatSourceEntries(sourceOccs, extraSigCache, scope.candDigits);
+  const uniqueEntries = dedupChatSourceEntries(sourceOccs, scope.candDigits);
   const entryActives = uniqueEntries.map((e) =>
     activeChatExtraForEntry(e.sample, scope, activeCache),
   );
