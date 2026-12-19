@@ -14,10 +14,7 @@ import type { Dir, DirIndex, UnmatchedMap } from '@repo/jobs/contract/prep-groun
 import { splitDelimKeepingAdverbialYet } from '@repo/jobs/contract/prep-grounding-paren';
 import { stripListBullets } from '@repo/jobs/contract/prep-grounding-rel';
 
-/**
- * Linear-time clause-scoped directional metric extraction and conflict checking
- * with coordinated-object direction inheritance for interview prep validation.
- */
+/** Linear-time clause-scoped directional metric grounding with coordinated-object inheritance. */
 
 const metricClauseSplitGlobalRe =
   /[•·‣⁃⁌⁍‧∙⋅∘∗⋆⋄・･¦‖∣∥»›«‹※†‡§¶⁑⁂⁕⁎….\u2012\u2015\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF]+|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?:={4,}|-{2,}>?|<-{2,}>?|<-+>|->|=>|>{2,}|<{2,}|≫{2,}|≪{2,}|&{2,})(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?:(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|(?<=\d%))(?!\++(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|[?!]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])|<\/[a-z])(?:[<>+*/^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-]|(?<!\d)%)[<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-]+(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?!\s*(?:(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|(?<![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])=(?![<>+*/%^&|~!?@#\\=:≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬≫≪-])(?!\s*(?:(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|(?<!\s)\s+(?:=|\/{2,}|[#@^\\_]+|\++|\*+)\s+(?!\s|[\d$€£¥]|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)|[>≫≪~≤≥≠≢≦≧≈∼≃≅≡≲≳±×÷−∓¬](?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d)))|<(?!\s*(?:=|(?:(?:about|around|approx\.?|approximately|roughly|nearly|almost|circa|(?:an\s+)?estimated(?:\s+(?:at|to\s+be))?)\s+|[~≈∼≃≅]\s*){0,6}(?:(?:negative|minus)\s+)?(?:\d|[-+−~≈$€£¥]\s*(?:[$€£¥+−-]\s*)?\d))|>|\/?[a-z])|(?<!\?)\?+(?![?=])|(?<!!)!+(?![!=])|[;,\n–—]+|(?<!\|)\|+(?![|=])|(?:(?![°©®™¦\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{So}){1,64}|(?:(?![+=<>|~¬±×÷−∓⁄∕∼≃≅≈≠≢≡≤≥≦≧≪≫≲≳∞√∑∏∂∆∙⋅∘∗⋆⋄∣∥\u2190-\u21FF\u2280-\u22FF\u25A0-\u27FF\u2900-\u297F\u2B00-\u2BFF])\p{Sm}){1,64}|(?<!\s)\s+&(?!&|=)\s+|(?<!\s)(?:\s+\/(?!=)\s*|\/(?:\s+|(?=[([])))|(?<=[)\]])\/\s*|\b(?:and|but|however|though|although|while|whilst|whereas|yet|then|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|coupled\s+with|combined\s+with|instead\s+of|rather\s+than|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|as|because|since|when|after|before|until|once|so|despite|alongside|plus|versus|vs|besides|also|furthermore|moreover|additionally|meanwhile|simultaneously|concurrently)\b/giu;
@@ -31,8 +28,7 @@ function rejoinBoundSoParts(parts: ReadonlyArray<string>): Array<string> {
   let curChunks: Array<string> = [parts[0] ?? ''];
   let tail = parts[0] ?? '';
   for (let p = 1; p + 1 < parts.length; p += 2) {
-    const sep = parts[p] ?? '';
-    const next = parts[p + 1] ?? '';
+    const [sep, next] = [parts[p] ?? '', parts[p + 1] ?? ''];
     if (boundBridgeSepRe.test(sep.trim())) {
       const cand1 = `${tail}${sep}${next}`;
       const end1 = boundSpanCrossingEnd(cand1, tail.length);
@@ -41,17 +37,15 @@ function rejoinBoundSoParts(parts: ReadonlyArray<string>): Array<string> {
         tail = cand1.slice(end1 + 1);
         continue;
       }
-      if (p + 3 < parts.length && boundBridgeSepRe.test((parts[p + 2] ?? '').trim())) {
-        const sep2 = parts[p + 2] ?? '';
-        const next2 = parts[p + 3] ?? '';
-        const cand2 = `${cand1}${sep2}${next2}`;
-        const end2 = boundSpanCrossingEnd(cand2, tail.length);
-        if (end2 >= 0) {
-          curChunks.push(sep, next, sep2, next2);
-          tail = cand2.slice(end2 + 1);
-          p += 2;
-          continue;
-        }
+      const [sep2, next2] = [parts[p + 2] ?? '', parts[p + 3] ?? ''];
+      const cand2 =
+        p + 3 < parts.length && boundBridgeSepRe.test(sep2.trim()) ? `${cand1}${sep2}${next2}` : '';
+      const end2 = cand2 ? boundSpanCrossingEnd(cand2, tail.length) : -1;
+      if (end2 >= 0) {
+        curChunks.push(sep, next, sep2, next2);
+        tail = cand2.slice(end2 + 1);
+        p += 2;
+        continue;
       }
     }
     out.push(curChunks.length === 1 ? (curChunks[0] ?? '') : curChunks.join(''), sep);
@@ -83,84 +77,70 @@ const lowerLeadRe = /^\s*[a-z]/u;
 const nonActionLeadRe =
   /^\s*(?:the|a|an|this|that|these|those|my|our|your|his|her|its|their|average|avg|mean|median|min|minimum|max|maximum|peak|tail|p\d+|total|overall|net|gross|raw|baseline|current|prior|previous|initial|final|typical|normal|daily|weekly|monthly|annual|quarterly)\b/iu;
 const subjPronLeadRe = /^\s*(?:i|we|you|they|he|she)\s+/iu;
+const negStripRe =
+  /\b(?:not|never|cannot|no|nor|neither|(?:isn|aren|wasn|weren|doesn|didn|don|won|can|shouldn|wouldn|couldn|mustn|hasn|haven|hadn)['’]t)\b/giu;
 type TokFn = (text: string) => ReadonlyArray<string>;
-type DirCue = {
-  readonly dir: Dir;
-  readonly start: number;
-  readonly end: number;
-  readonly neg?: boolean;
-};
+type DirState = { dir: Dir; neg: boolean };
+type DirCue = { dir: Dir; start: number; end: number; neg?: boolean };
 type DirClause = {
-  readonly dir: Dir;
-  readonly targets: ReadonlySet<string>;
-  readonly neg?: boolean;
-  readonly inherited?: boolean;
-  readonly firstTok?: string;
-  readonly isNonAction?: boolean;
+  dir: Dir;
+  targets: ReadonlySet<string>;
+  neg?: boolean;
+  inherited?: boolean;
+  firstTok?: string;
+  isNonAction?: boolean;
 };
-const nKeyOf = (first: string | undefined, s: ReadonlySet<string>): string =>
-  first ? `${first}\0${keyOf(s)}` : '';
-const isNeutralExempt = (
-  c: DirClause,
-  proj: ReadonlyArray<string>,
-  inc: DirIndex,
-  dec: DirIndex,
-): boolean =>
+type ClauseCtx = { tokenize: TokFn; out: Array<DirClause>; neutralKeys?: Set<string> };
+const nKeyOf = (f: string | undefined, s: ReadonlySet<string>) => (f ? `${f}\0${keyOf(s)}` : '');
+const isNeutralExempt = (c: DirClause, p: ReadonlyArray<string>, i: DirIndex, d: DirIndex) =>
   Boolean(c.firstTok) &&
   !c.isNonAction &&
-  proj.length < c.targets.size &&
-  !inc.byToken.has(c.firstTok ?? '') &&
-  !dec.byToken.has(c.firstTok ?? '');
+  p.length < c.targets.size &&
+  !i.byToken.has(c.firstTok ?? '') &&
+  !d.byToken.has(c.firstTok ?? '');
 const cueHits = (seg: string, re: RegExp, dir: Dir): Array<DirCue> =>
   [...seg.matchAll(re)].map((m) => ({ dir, start: m.index, end: m.index + m[0].length }));
 const cuesInSegment = (seg: string): ReadonlyArray<DirCue> =>
   [...cueHits(seg, increaseDirRe, 'increase'), ...cueHits(seg, decreaseDirRe, 'decrease')].toSorted(
     (a, b) => a.start - b.start,
   );
-
-function emitMixedCues(
-  seg: string,
-  cues: ReadonlyArray<DirCue>,
-  tokenize: TokFn,
-  out: Array<DirClause>,
-): void {
-  const afterList = cues.map(
-    (cue, i) => new Set(tokenize(seg.slice(cue.end, cues[i + 1]?.start ?? seg.length))),
+function emitMixedCues(seg: string, cues: ReadonlyArray<DirCue>, ctx: ClauseCtx): void {
+  const toks = (s: string, neg?: boolean) => ctx.tokenize(neg ? s.replaceAll(negStripRe, ' ') : s);
+  const afterList = cues.map((c, i) =>
+    toks(seg.slice(c.end, cues[i + 1]?.start ?? seg.length), c.neg),
   );
   for (const [i, cue] of cues.entries()) {
-    const after = afterList[i] ?? new Set<string>();
-    const nextEmpty = i + 1 < cues.length && (afterList[i + 1]?.size ?? 0) === 0;
+    const after = new Set(afterList[i]);
+    const nextEmpty = i + 1 < cues.length && (afterList[i + 1]?.length ?? 0) === 0;
+    const prevEnd = i === 0 ? 0 : (cues[i - 1]?.end ?? 0);
     const before =
       after.size === 0 || nextEmpty
-        ? new Set(tokenize(seg.slice(i === 0 ? 0 : (cues[i - 1]?.end ?? 0), cue.start)))
+        ? new Set(toks(seg.slice(prevEnd, cue.start), cue.neg))
         : new Set<string>();
-    out.push({
-      dir: cue.dir,
-      ...(cue.neg ? { neg: true } : {}),
-      targets: after.size === 0 || before.size > 0 ? before : after,
-    });
+    const targets = after.size === 0 || before.size > 0 ? before : after;
+    ctx.out.push({ dir: cue.dir, ...(cue.neg ? { neg: true } : {}), targets });
   }
 }
-
 function recordNoCueSeg(
   seg: string,
-  lastDir: Dir | undefined,
+  lastDir: DirState | undefined,
   coordNeutral: boolean,
-  tokenize: TokFn,
-  out: Array<DirClause>,
-  neutralKeys: Set<string> | undefined,
-  isMetricLabel: boolean,
-): { readonly lastDir: Dir | undefined; readonly inNeutral: boolean } {
+  ctx: ClauseCtx,
+  isLabel: boolean,
+): { lastDir: DirState | undefined; inNeutral: boolean } {
   if (lastDir !== undefined && !dirCoordBreakRe.test(seg)) {
-    const toks = tokenize(seg);
+    const toks = ctx.tokenize(seg);
     const targets = new Set(toks);
     if (targets.size > 0) {
-      out.push({
-        dir: lastDir,
+      const neg = lastDir.neg ? { neg: true } : {};
+      const isNonAction = isLabel || nonActionLeadRe.test(seg);
+      ctx.out.push({
+        dir: lastDir.dir,
+        ...neg,
         targets,
         inherited: true,
         firstTok: toks[0],
-        isNonAction: isMetricLabel || nonActionLeadRe.test(seg),
+        isNonAction,
       });
     }
     return { lastDir, inNeutral: false };
@@ -170,17 +150,17 @@ function recordNoCueSeg(
   }
   const hasSubjPron = subjPronLeadRe.test(seg);
   const normSeg = hasSubjPron ? seg.replace(subjPronLeadRe, '') : seg;
-  if (
-    !isMetricLabel &&
+  const isNeutral =
+    !isLabel &&
     !nonActionLeadRe.test(normSeg) &&
     (hasSubjPron ||
       unambiguousActionVerbRe.test(normSeg) ||
-      ((coordNeutral || lowerLeadRe.test(normSeg)) && nounVerbActionRe.test(normSeg)))
-  ) {
-    const toks = tokenize(normSeg);
+      ((coordNeutral || lowerLeadRe.test(normSeg)) && nounVerbActionRe.test(normSeg)));
+  if (isNeutral) {
+    const toks = ctx.tokenize(normSeg);
     const targets = new Set(toks);
     if (toks[0] && targets.size > 0) {
-      neutralKeys?.add(nKeyOf(toks[0], targets));
+      ctx.neutralKeys?.add(nKeyOf(toks[0], targets));
     }
     return { lastDir: undefined, inNeutral: true };
   }
@@ -191,7 +171,7 @@ const negCueFastRe = /\b(?:not|never|cannot|no|nor|neither)\b|['’]t\b/iu;
 const cueNegPrefixRe =
   /(?:\b(?:not|never|cannot|nor|neither|no(?:\s+longer)?)|['’]t)(?!\s+(?:only|just|merely|simply|solely)\b)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
 const cueNegOrBridgeRe =
-  /^\s*(?:or|nor)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
+  /^\s*(?:(?:(?!(?:but|however|yet|though|although|while|whereas|because|since|so|if|unless|that|which|who|when|where|i|we|you|they|he|she|it|there|is|are|was|were|has|have|had|do|does|did|will|would|can|could|may|might|must|shall)\b)[a-z0-9'’$€£¥%.\u2010\u2011-]+\s+){0,5})?(?:or|nor)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
 function classifyCues(
   seg: string,
   raw: ReadonlyArray<DirCue>,
@@ -203,15 +183,22 @@ function classifyCues(
   }
   const out: Array<DirCue> = [];
   let lastNegEnd = -1;
+  let spIdx = 0;
   for (const c of raw) {
-    if (spans.some(([s, e]) => c.start >= s && c.start < e)) {
+    while (spIdx < spans.length && (spans[spIdx]?.[1] ?? 0) <= c.start) {
+      spIdx += 1;
+    }
+    const sp = spans[spIdx];
+    if (sp && c.start >= sp[0] && c.start < sp[1]) {
       lastNegEnd = -1;
       continue;
     }
     const isNeg =
       hasNeg &&
       (cueNegPrefixRe.test(seg.slice(Math.max(0, c.start - 48), c.start)) ||
-        (lastNegEnd >= 0 && cueNegOrBridgeRe.test(seg.slice(lastNegEnd, c.start))));
+        (lastNegEnd >= 0 &&
+          c.start - lastNegEnd <= 80 &&
+          cueNegOrBridgeRe.test(seg.slice(lastNegEnd, c.start))));
     out.push(isNeg ? { ...c, neg: true } : c);
     lastNegEnd = isNeg ? c.end : -1;
   }
@@ -221,22 +208,25 @@ function classifyCues(
 const emitSegCues = (
   seg: string,
   cues: ReadonlyArray<DirCue>,
-  tokenize: TokFn,
-  out: Array<DirClause>,
-): Dir | undefined => {
+  ctx: ClauseCtx,
+): DirState | undefined => {
   const hasInc = cues.some((c) => c.dir === 'increase');
   const hasDec = cues.some((c) => c.dir === 'decrease');
   const hasNeg = cues.some((c) => c.neg);
   if (hasInc === hasDec || (hasNeg && cues.some((c) => !c.neg))) {
-    emitMixedCues(seg, cues, tokenize, out);
+    emitMixedCues(seg, cues, ctx);
   } else {
-    out.push({
+    const stripped = (hasNeg ? seg.replaceAll(negStripRe, ' ') : seg)
+      .replaceAll(increaseDirRe, ' ')
+      .replaceAll(decreaseDirRe, ' ');
+    ctx.out.push({
       dir: hasInc ? 'increase' : 'decrease',
       ...(hasNeg ? { neg: true } : {}),
-      targets: new Set(tokenize(seg.replaceAll(increaseDirRe, ' ').replaceAll(decreaseDirRe, ' '))),
+      targets: new Set(ctx.tokenize(stripped)),
     });
   }
-  return hasNeg ? undefined : cues.at(-1)?.dir;
+  const last = cues.at(-1);
+  return last ? { dir: last.dir, neg: Boolean(last.neg) } : undefined;
 };
 function dirClausesOf(
   texts: ReadonlyArray<string>,
@@ -244,12 +234,13 @@ function dirClausesOf(
   neutralKeys?: Set<string>,
 ): ReadonlyArray<DirClause> {
   const out: Array<DirClause> = [];
+  const ctx: ClauseCtx = { tokenize, out, neutralKeys };
   for (const text of texts) {
     const parts = rejoinBoundSoParts(
       splitDelimKeepingAdverbialYet(stripListBullets(text), metricClauseSplitGlobalRe),
     );
     const labelTails = computeMetricLabelTails(parts);
-    let lastDir: Dir | undefined;
+    let lastDir: DirState | undefined;
     let inNeutral = false;
     for (let p = 0; p < parts.length; p += 2) {
       const seg = parts[p] ?? '';
@@ -271,32 +262,30 @@ function dirClausesOf(
             seg,
             lastDir,
             inNeutral && coordCont,
-            tokenize,
-            out,
-            neutralKeys,
+            ctx,
             hasInlineMetricLabel(seg) || labelTails[p] === 1,
           ));
         }
         continue;
       }
-      lastDir = emitSegCues(seg, cues, tokenize, out);
+      lastDir = emitSegCues(seg, cues, ctx);
       inNeutral = false;
     }
   }
   return out;
 }
 
+type IndexPair = readonly [DirIndex, DirIndex];
 function hasOppConflict(
   dir: Dir,
-  inherited: boolean | undefined,
+  inh: boolean | undefined,
   proj: ReadonlyArray<string>,
-  inc: DirIndex,
-  dec: DirIndex,
+  pair: IndexPair,
   cache: UnmatchedMap,
 ): boolean {
-  const [same, opp] = dir === 'increase' ? [inc, dec] : [dec, inc];
+  const [same, opp] = dir === 'increase' ? pair : [pair[1], pair[0]];
   const bestSame = bestOverlapOf(proj, same);
-  if (!inherited && bestSame === 0) {
+  if (!inh && bestSame === 0) {
     return true;
   }
   if (!opp.hasAny) {
@@ -304,29 +293,24 @@ function hasOppConflict(
   }
   const bestOpp = bestOverlapOf(proj, opp);
   return (
-    (inherited ? bestOpp > bestSame : bestOpp >= bestSame) ||
+    (inh ? bestOpp > bestSame : bestOpp >= bestSame) ||
     isSmuggledFrom(proj, same, opp, dir === 'increase' ? 'decrease' : 'increase', cache)
   );
 }
-
-function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
-  const [inc, dec, negInc, negDec] = [makeIndex(), makeIndex(), makeIndex(), makeIndex()];
-  const neutralKeys = new Set<string>();
-  const inheritedSrcs: Array<DirClause> = [];
-  for (const src of dirClausesOf(sources, tokenize, neutralKeys)) {
-    if (src.neg) {
-      addClauseToIndex(src.dir === 'increase' ? negInc : negDec, src.targets);
-    } else if (src.inherited) {
-      inheritedSrcs.push(src);
-    } else {
-      addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
-    }
+function applyInherited(
+  srcs: ReadonlyArray<DirClause>,
+  pair: IndexPair,
+  neutralKeys: Set<string>,
+): void {
+  if (srcs.length === 0) {
+    return;
   }
+  const [inc, dec] = pair;
   const preCache: UnmatchedMap = new Map();
   const accepted: Array<DirClause> = [];
-  for (const src of inheritedSrcs) {
+  for (const src of srcs) {
     const proj = projOf(src.targets, inc, dec);
-    if (proj.length > 0 && hasOppConflict(src.dir, true, proj, inc, dec, preCache)) {
+    if (proj.length > 0 && hasOppConflict(src.dir, true, proj, pair, preCache)) {
       if (isNeutralExempt(src, proj, inc, dec)) {
         neutralKeys.add(nKeyOf(src.firstTok, src.targets));
       }
@@ -335,7 +319,7 @@ function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
     }
   }
   if (accepted.length > 0) {
-    for (const idx of [inc, dec]) {
+    for (const idx of pair) {
       idx.overlapCache.clear();
       idx.freqCache.clear();
     }
@@ -343,17 +327,32 @@ function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
       addClauseToIndex(src.dir === 'increase' ? inc : dec, src.targets);
     }
   }
-  return { inc, dec, negInc, negDec, neutralKeys };
 }
-
+function indexSourceClauses(sources: ReadonlyArray<string>, tokenize: TokFn) {
+  const pos: IndexPair = [makeIndex(), makeIndex()];
+  const neg: IndexPair = [makeIndex(), makeIndex()];
+  const [neutralKeys, negNeutralKeys] = [new Set<string>(), new Set<string>()];
+  const [posInh, negInh]: [Array<DirClause>, Array<DirClause>] = [[], []];
+  for (const src of dirClausesOf(sources, tokenize, neutralKeys)) {
+    if (src.inherited) {
+      (src.neg ? negInh : posInh).push(src);
+    } else {
+      const pair = src.neg ? neg : pos;
+      addClauseToIndex(src.dir === 'increase' ? pair[0] : pair[1], src.targets);
+    }
+  }
+  applyInherited(posInh, pos, neutralKeys);
+  applyInherited(negInh, neg, negNeutralKeys);
+  return { pos, neg, neutralKeys, negNeutralKeys };
+}
 function isCandConflict(
   cand: DirClause,
-  inc: DirIndex,
-  dec: DirIndex,
-  neutralKeys: ReadonlySet<string>,
+  pair: IndexPair,
+  keys: ReadonlySet<string>,
   cache: UnmatchedMap,
   checked: Set<string>,
 ): boolean {
+  const [inc, dec] = pair;
   const same = cand.dir === 'increase' ? inc : dec;
   const proj = cand.targets.size === 0 ? [] : projOf(cand.targets, inc, dec);
   if (proj.length === 0) {
@@ -362,7 +361,7 @@ function isCandConflict(
   if (
     cand.inherited &&
     isNeutralExempt(cand, proj, inc, dec) &&
-    neutralKeys.has(nKeyOf(cand.firstTok, cand.targets))
+    keys.has(nKeyOf(cand.firstTok, cand.targets))
   ) {
     return false;
   }
@@ -370,13 +369,12 @@ function isCandConflict(
   if (checked.has(memoKey)) {
     return false;
   }
-  const conflict = hasOppConflict(cand.dir, cand.inherited, proj, inc, dec, cache);
+  const conflict = hasOppConflict(cand.dir, cand.inherited, proj, pair, cache);
   if (!conflict) {
     checked.add(memoKey);
   }
   return conflict;
 }
-
 /** Whether `candidate` binds a direction to an unsupported, swapped, or smuggled target. */
 export function hasDirectionConflict(
   candidate: string,
@@ -387,13 +385,15 @@ export function hasDirectionConflict(
   if (candClauses.length === 0) {
     return false;
   }
-  const { inc, dec, negInc, negDec, neutralKeys } = indexSourceClauses(sources, tokenize);
-  const emptyKeys = new Set<string>();
-  const [posCache, negCache]: [UnmatchedMap, UnmatchedMap] = [new Map(), new Map()];
-  const checked = new Set<string>();
-  return candClauses.some((cand) =>
-    cand.neg
-      ? isCandConflict(cand, negInc, negDec, emptyKeys, negCache, checked)
-      : isCandConflict(cand, inc, dec, neutralKeys, posCache, checked),
+  const { pos, neg, neutralKeys, negNeutralKeys } = indexSourceClauses(sources, tokenize);
+  const [posCache, negCache, checked] = [new Map(), new Map(), new Set<string>()];
+  return candClauses.some((c) =>
+    isCandConflict(
+      c,
+      c.neg ? neg : pos,
+      c.neg ? negNeutralKeys : neutralKeys,
+      c.neg ? negCache : posCache,
+      checked,
+    ),
   );
 }

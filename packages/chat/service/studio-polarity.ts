@@ -27,6 +27,7 @@ import {
 } from '@repo/chat/service/studio-polarity-heads';
 import {
   collectMatchHeadStems,
+  isUnnegatedActionPartObj,
   recordChatPolarityMatches,
 } from '@repo/chat/service/studio-polarity-tokens';
 
@@ -307,14 +308,6 @@ const clearMatchState = (state: MatchTrackState, clearPlural: boolean): void => 
   if (clearPlural) {
     state.lastPluralActive = false;
   }
-};
-const actionPartObjRe =
-  /\b(?:starting|launching|founding|building|running|creating|bootstrapping|growing|scaling|leading|advising|mentoring|backing)\s+(?:(?:my|our|the|a|an|this|that|next|new|very|first|second|third|fourth|fifth|own|solo|independent|small|early[-\s]?stage)\s+){0,3}$/iu;
-const directNegBeforePartRe =
-  /\b(?:avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|hate(?:s|d|ing)?|dislike(?:s|d|ing)?|refuse(?:s|d|ing)?|reject(?:s|ed|ing)?|oppose(?:s|d|ing)?|stop(?:s|ped|ping)?|quit(?:s|ting)?|ceas(?:e|es|ed|ing)|(?:giv(?:e|es|en|ing)|gave)\s+up|without|not|never|no|against|averse\s+to|tired\s+of|done\s+with|sick\s+of|fed\s+up\s+with)\s+(?:[a-z'’-]+\s+){0,2}$/iu;
-const isUnnegatedActionPartObj = (seg: string, index: number): boolean => {
-  const m = actionPartObjRe.exec(seg.slice(0, index));
-  return m !== null && !directNegBeforePartRe.test(seg.slice(0, m.index));
 };
 const applyMatchHits = (seg: string, pattern: RegExp, state: MatchTrackState): boolean => {
   const rawHits = [...seg.matchAll(new RegExp(pattern.source, 'giu'))];
