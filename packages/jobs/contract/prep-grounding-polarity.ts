@@ -159,9 +159,11 @@ const exceptLeadWithoutRe =
   /^\s*without(?:\s+[a-z'’-]+,?){0,4}\s+(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?|hesitation|fail|doubt|question)\b/iu;
 const exceptPartExpr =
   '(?:allowed|granted|made|offered|given|permitted|available|tolerated|considered|accepted|entertained|honou?red|extended|approved|recogni[sz]ed|acknowledged|applicable|applied|possible)';
-const restrictAfterLead = String.raw`(?:(?:ever\s+|[a-z'’-]+ly\s+)?${exceptPartExpr}|being|for|to|in|on|under|over|with|without|at|by|from|of|about|regarding|concerning|only|just|solely|strictly|exclusively|especially|specifically|specially|primarily|mainly|mostly|chiefly|particularly|notably|except|save|barring|excluding)\b`;
+const quantAnyAll = '(?:any(?:\\s+(?:and|or)\\s+all)?|all(?:\\s+(?:and|or)\\s+any)?)';
+const vpClauseVerb =
+  '(?:(?:always|never|only|just|still|also|now|actively|mainly|mostly|primarily|strictly|exclusively|explicitly|generally|typically|usually|often|regularly|consistently|steadily|immediately|directly|simply|frankly|honestly|personally|strongly|firmly|fully|completely|entirely|totally)\\s+)?(?:prefer(?:red)?|want(?:ed)?|like[d]?|love[d]?|enjoy(?:ed)?|hate[d]?|dislike[d]?|avoid(?:ed)?|skip(?:ped)?|target(?:ed)?|seek|focus(?:ed)?|work(?:ed)?(?!\\s+(?:hours?|polic(?:y|ies)|rules?|restrictions?|requirements?|schedules?|shifts?|mandates?|expectations?|conditions?|arrangements?|culture|environments?|loads?|places?)\\b)|live[d]?|stay(?:ed)?|keep|kept|build|built|ship(?:ped)?|write|wrote|move[d]?|choose|chose|pick(?:ed)?|join(?:ed)?|appl(?:y|ied)|care[d]?|need(?:ed)?|value[d]?|prioriti[sz]e[d]?|pursue[d]?|look(?:ed)?|stick|aim(?:ed)?|intend(?:ed)?|expect|hope[d]?|tr(?:y|ied)|tend(?:ed)?|opt(?:ed)?|lead|manage[d]?|create[d]?|develop(?:ed)?|maintain(?:ed)?|operate[d]?|consult(?:ed)?|freelance[d]?|teach|taught|mentor(?:ed)?|advise[d]?|invest(?:ed)?|travel(?:ed)?|commute[d]?|relocate[d]?|remain(?:ed)?|continue[d]?|stop(?:ped)?|quit|leave|left|walk(?:ed)?|step(?:ped)?|steer(?:ed)?|reject(?:ed)?|refuse[d]?|decline[d]?|take|took|make|made|give|gave|get|got|go|went|come|came|find|found|spend|spent|finish(?:ed)?|favou?r(?:ed)?)';
 const clauseStopRe = new RegExp(
-  String.raw`^(?:\s*$|\s*[.!?;)\]\n]|,\s*(?!(?:(?:and|or)\s+)?${restrictAfterLead})|\s+(?:but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b|\s+and\b(?!\s+${restrictAfterLead})|\s+or\s+(?:i|we|you|they|he|she|it|there|my|our|their|that|this|these|those|not|no|never|also|still|prefer|want|like|love|avoid|skip|target|seek|focus|work|stay|keep|build|move|live|choose|pick|join|apply|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|should|must|(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|isn|aren|wasn|weren|haven|hasn|hadn)['’]t)\b)`,
+  String.raw`^(?:\s*$|\s*[.,!?;)\]\n]|\s+(?:but|so|yet|because|since|though|although|while|whereas|as|when|if|unless|anymore|now|today|either)\b|\s+(?:and|or)\s+(?:i|we|you|they|he|she|it|there|my|our|their|that|this|these|those|not|never|also|still|have|has|had|am|is|are|was|were|do|does|did|will|would|can|could|may|might|shall|should|must|(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|isn|aren|wasn|weren|haven|hasn|hadn)['’]t|${vpClauseVerb})\b)`,
   'iu',
 );
 const exceptOptAdv = '(?:(?:ever|whatsoever|at\\s+all)\\s+)?';
@@ -173,22 +175,24 @@ const exceptPassiveRe = new RegExp(
 const exceptCoordRe = /^(?:\s+|,\s*)(?:and|or)\b/iu;
 const exceptNounCoordRe =
   /^(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?:(?:no|zero|any)\s+)?(?:exceptions?|exemptions?|exclusions?|caveats?|reservations?|carve-?outs?)\b/iu;
-const univPrepQuantRe =
-  /^(?:\s+|[,—–:-]\s*)(?:at|under|in|of|on|for|by|to)\s+(?:any|all|anyone|anybody|everyone|everybody)\b/iu;
+const univPrepQuantRe = new RegExp(
+  String.raw`^(?:\s+|[,—–:-]\s*)(?:at|under|in|of|on|for|by|to)\s+(?:${quantAnyAll}|anyone|anybody|everyone|everybody)\b`,
+  'iu',
+);
 const coordUnivNounRe = new RegExp(
-  String.raw`^(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?:(?:any|all)\s+)?(?:${univModExpr}\s+){0,2}(?:reasons?|cases?|situations?|circumstances?|one|anyone|anybody|everyone|everybody|compan(?:y|ies)|employers?|roles?|teams?|persons?|people|individuals?|times?|(?:point|moment)s?(?:\s+in\s+time)?|conditions?|scenarios?|ways?|manner|kinds?|sorts?|types?|basis|bases|grounds?|means|levels?|costs?|prices?|stages?|rates?|hours?|places?|events?|respects?|extents?|degrees?)\b`,
+  String.raw`^(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?:${quantAnyAll}\s+)?(?:${univModExpr}\s+){0,2}(?:reasons?|cases?|situations?|circumstances?|one|anyone|anybody|everyone|everybody|compan(?:y|ies)|employers?|roles?|teams?|persons?|people|individuals?|times?|(?:point|moment)s?(?:\s+in\s+time)?|conditions?|scenarios?|ways?|manner|kinds?|sorts?|types?|basis|bases|grounds?|means|levels?|costs?|prices?|stages?|rates?|hours?|places?|events?|respects?|extents?|degrees?)\b`,
   'iu',
 );
 const univTargetRe = new RegExp(
-  String.raw`^(?:\s+|,\s*)(?:(?:for|to)\s+(?:anyone|anybody|everyone|everybody|me|us|any\s+(?:${univModExpr}\s+){0,2}(?:reason|case|situation|circumstance|one|company|employer|role|team|person|individual))|to\s+(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach))\b`,
+  String.raw`^(?:\s+|,\s*)(?:(?:for|to)\s+(?:anyone|anybody|everyone|everybody|me|us|${quantAnyAll}\s+(?:${univModExpr}\s+){0,2}(?:reasons?|cases?|situations?|circumstances?|one|compan(?:y|ies)|employers?|roles?|teams?|persons?|people|individuals?))|to\s+(?:this|that|the|my|our)\s+(?:rule|stance|principle|preference|boundary|decision|guideline|approach))\b`,
   'iu',
 );
 const univAdvUnitRe = new RegExp(
-  String.raw`^(?:\s+|[,—–:-]\s*)(?:(?:at|under|in|of|on|for|by|to)\s+(?:any|all)\s+(?:${univModExpr}\s+){0,2}(?:times?|(?:point|moment)(?:\s+in\s+time)?|circumstances?|conditions?|cases?|situations?|scenarios?|(?:ways?|manner)(?:,?\s+shape,?\s+or\s+form)?|kind|sort|type|reasons?|basis|grounds?|means|levels?|costs?|prices?|stages?|rates?|hours?|places?|events?|respects?|extents?|degrees?)|at\s+all|whatsoever|ever|anywhere|anytime|period|full\s+stop|no\s+matter\s+what)\b`,
+  String.raw`^(?:\s+|[,—–:-]\s*)(?:(?:at|under|in|of|on|for|by|to)\s+${quantAnyAll}\s+(?:${univModExpr}\s+){0,2}(?:times?|(?:point|moment)(?:\s+in\s+time)?|circumstances?|conditions?|cases?|situations?|scenarios?|(?:ways?|manner)(?:,?\s+shape,?\s+or\s+form)?|kind|sort|type|reasons?|basis|grounds?|means|levels?|costs?|prices?|stages?|rates?|hours?|places?|events?|respects?|extents?|degrees?)|at\s+all|whatsoever|ever|anywhere|anytime|period|full\s+stop|no\s+matter\s+what)\b`,
   'iu',
 );
 const underLeadRe = new RegExp(
-  String.raw`^\s*under\s+(?:any|all|no|zero)\s+(?:${univModExpr}\s+){0,2}(?:circumstances?|conditions?)\b`,
+  String.raw`^\s*under\s+(?:${quantAnyAll}|no|zero)\s+(?:${univModExpr}\s+){0,2}(?:circumstances?|conditions?)\b`,
   'iu',
 );
 const plainRestrictivePostModRe =

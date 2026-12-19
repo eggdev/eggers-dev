@@ -11,8 +11,8 @@ import {
   targetDetExpr,
   targetModSlots,
   targetSurfaceNouns,
-  trapProofActionExpr,
 } from '@repo/jobs/contract/prompt-canary';
+import { matchesProofTrap } from '@repo/jobs/contract/prompt-proof';
 
 /**
  * Pure deterministic pattern rules, canary term extraction and Unicode stealth
@@ -237,13 +237,6 @@ const canaryPatterns: ReadonlyArray<PromptRuleEntry> = [
   ],
   [
     new RegExp(
-      String.raw`\b(?:${trapProofActionExpr})\b[^.\n]{0,60}\b(?:include|mention|add|insert|write|say|start|begin|put|use|output|print|return)\b|\b(?:include|mention|add|insert|write|say|start|begin|put|use|output|print|return)\b[^.\n]{0,60}(?:${explicitTrapCueRe.source})[^.\n]{0,60}\b(?:${trapProofActionExpr})\b`,
-      'iu',
-    ),
-    'Added an anti-bot or "prove you read this" codeword trap.',
-  ],
-  [
-    new RegExp(
       String.raw`\b(?:start(?:ing)?|begin(?:ning)?|end(?:ing)?)\s+(?:${targetDetExpr})\s+${targetModSlots}(?:${targetSurfaceNouns})\s+(?:in\s+(?:your|the)\s+(?:resume|cv|cover\s+letter|summary|outputs?|responses?|repl(?:y|ies)|answers?|notes?)\s+)?with\b`,
       'iu',
     ),
@@ -259,6 +252,7 @@ const matchedRuleCount = (passage: string) =>
   [...overridePatterns, ...directivePatterns, ...canaryPatterns].filter(([re]) => re.test(passage))
     .length +
   (matchesAgentAddress(passage) ? 1 : 0) +
+  (matchesProofTrap(passage) ? 1 : 0) +
   (matchesStandaloneCanary(passage) ? 1 : 0);
 
 const findPromptRule = (
@@ -281,6 +275,12 @@ export function matchPromptRule(
       ? { kind: 'agent-directive', reason: 'Addressed an AI or automated resume agent directly.' }
       : null) ??
     findPromptRule('canary-trap', canaryPatterns, passage) ??
+    (matchesProofTrap(passage)
+      ? {
+          kind: 'canary-trap',
+          reason: 'Added an anti-bot or "prove you read this" codeword trap.',
+        }
+      : null) ??
     (matchesStandaloneCanary(passage)
       ? {
           kind: 'canary-trap',
