@@ -52,7 +52,7 @@ export const dirCoordDelimRe =
 export const dirCoordBreakRe =
   /^\s*(?:i|we|you|they|he|she|it|there|not|no|never|without|to\s+[a-z]+)\b|\b(?:not|no|never|without|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|may|might|shall|should|must)\b/iu;
 const advLeadExpr =
-  '(?:(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\\b)[a-z]{3,}ly\\s+)?';
+  '(?:(?:even|ever|still|also|just|only|really|yet|actually|merely|simply|(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\\b)[a-z]{3,}ly)\\s+){0,2}';
 const unambiguousActionVerbRe = new RegExp(
   String.raw`^\s*${advLeadExpr}(?:(?!(?:[a-z]*(?:size|prize|aize|seize))\b)[a-z]{3,}ize|analy[sz]e|cataly[sz]e|(?!(?:[a-z]*(?:wise|noise|poise|praise|chaise|malaise|valise|sunrise|demise|premise|promise|surprise|exercise|enterprise|franchise|merchandise|expertise|paradise|treatise|tortoise|porpoise|turquoise|precise|concise|cruise|guise|size|prize))\b)[a-z]{3,}ise|(?!(?:spotify|shopify|netlify|passify)\b)[a-z]{2,}ify|track|observe|verify|inspect|evaluate|assess|validate|ensure|keep|maintain|preserve|sustain|protect|collect|manage|operate|explain|describe|mention|diagnose|troubleshoot|explore|examine|predict|recheck|retest|rerun|confirm|compare|correlate|calculate|calibrate|compute|tabulate|investigate|simulate|annotate|isolate|derive|reconcile|oversee|supervise)\b`,
   'iu',
@@ -61,15 +61,18 @@ const nounVerbActionRe = new RegExp(
   String.raw`^\s*${advLeadExpr}(?:monitor|test|record|display|report|trace|log|profile|graph|map|chart|plot|study|probe|model|sample|measure|benchmark|audit|review|watch|check|balance|show|surface|render|document|forecast|replay|triage|debug|aggregate|estimate|guard|hold|highlight|contrast|gauge|instrument|capture|cache|query|index|scan|ping|poll|stream|filter|sort|rank|score|tag|label|flag|mark|note|print|dump|export|import|fetch|store|save|archive|mirror|sync|diff|lint|parse|alert|project|group|list|schedule|trigger|route|proxy|relay|publish|emit|ingest|count)\b`,
   'iu',
 );
-const coordNeutralVerbRe = new RegExp(
-  String.raw`^\s*${advLeadExpr}(?:measure|monitor|benchmark|audit|review|watch|check|display|study|probe|document|forecast|replay|triage|debug|highlight|contrast|gauge|instrument|capture|publish|emit|ingest|fetch|export|import|dump|print|parse|lint|diff|sync|ping|poll|scan|report(?!\s+(?:latency|times?|sizes?|volumes?|counts?|generation|errors?|failures?)\b)|record(?!\s+(?:latency|times?|sizes?|volumes?|counts?|errors?|failures?)\b)|test(?!\s+(?:failures?|errors?|flakiness|runtime|duration|times?|overhead|noise|costs?|counts?|cases?|runs?|suites?)\b))\b`,
+const nounCompoundModRe = new RegExp(
+  String.raw`^\s*${advLeadExpr}(?:cache\s+(?:misses?|hits?|churn|pressure|evictions?|staleness|invalidations?|sizes?|latenc(?:y|ies)|overhead|costs?|usage|bloat|thrashing|contention|pollution|errors?|failures?)|log\s+(?:volumes?|noise|spam|sizes?|overhead|ingestion|storage|costs?|growth|churn|latenc(?:y|ies)|bloat|retention|lines?|files?|entries|rates?)|query\s+(?:latenc(?:y|ies)|times?|durations?|costs?|loads?|volumes?|overhead|plans?|failures?|errors?|timeouts?|counts?|rates?|queues?|contention|complexity)|alert\s+(?:fatigue|noise|spam|storms?|volumes?|counts?|rates?|latenc(?:y|ies)|overhead|load|churn)|trace\s+(?:overhead|volumes?|sizes?|latenc(?:y|ies)|noise|costs?|storage|sampling|bloat)|test\s+(?:failures?|errors?|flakiness|runtimes?|durations?|times?|overhead|noise|costs?|counts?|cases?|runs?|suites?|execution|debt)|(?:report|record)\s+(?:latenc(?:y|ies)|times?|sizes?|volumes?|counts?|generation|overhead|errors?|failures?|bloat)|(?:index|model|profile|render|route|proxy|stream|filter|sort|schedule|trigger|sample)\s+(?:latenc(?:y|ies)|times?|sizes?|overhead|costs?|bloat|lag|jitter|drift|variance|bias|noise|churn|blocking|errors?|failures?|counts?|rates?))\b`,
   'iu',
 );
 const coordPastActionRe =
   /^\s*(?:(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\b)[a-z]{3,}ly\s+)?(?:built|shipped|wrote|created|designed|developed|implemented|deployed|launched|led|managed|owned|ran|delivered|migrated|refactored|configured|provisioned|automated|integrated|fixed|resolved|helped|mentored|trained|supported|collaborated|partnered|worked|served)\b/iu;
-const coordPastNeutralVerbRe =
-  /^\s*(?:(?!(?:early|family|daily|weekly|monthly|yearly|hourly|quarterly|only)\b)[a-z]{3,}ly\s+)?(?:measured|monitored|tracked|tested|benchmarked|observed|verified|inspected|evaluated|assessed|validated|audited|reviewed|watched|checked|investigated|examined|compared|calculated|computed|analy[sz]ed|summariz(?:ed)|visualiz(?:ed)|quantified|debugged|triaged|probed|studied|instrumented|documented|replayed)\b/iu;
-export const leadOrNorRe = /^\s*(?:or|nor)\s+/iu;
+const coordPastNeutralVerbRe = new RegExp(
+  String.raw`^\s*${advLeadExpr}(?:measured|monitored|tracked|tested|benchmarked|observed|verified|inspected|evaluated|assessed|validated|audited|reviewed|watched|checked|investigated|examined|compared|calculated|computed|analy[sz]ed|summariz(?:ed)|visualiz(?:ed)|quantified|debugged|triaged|probed|studied|instrumented|documented|replayed|reported|recorded|displayed|counted|profiled|sampled|charted|graphed|plotted|mapped|traced|logged|captured|highlighted|contrasted|gauged|forecasted|published|emitted|ingested|explained|described|mentioned|diagnosed|explored|predicted|confirmed|correlated|calibrated|tabulated|simulated|annotated|isolated|derived|reconciled|supervised|collected|operated|maintained|preserved|sustained|protected|ensured|kept|showed|surfaced|alerted|noted)\b`,
+  'iu',
+);
+export const leadOrNorRe =
+  /^\s*(?:or|nor)\s+(?:(?:even|ever|still|also|just|only|really|yet|actually|merely|simply)\s+){0,2}/iu;
 const neutralAuxNegLeadRe =
   /^\s*(?:(?:(?:do|does|did|will|would|can|could|may|might|shall|should|must|have|has|had|am|is|are|was|were)\s+)?(?:(?:not|never|no\s+longer)\s+)|(?:don|doesn|didn|won|can|shouldn|wouldn|couldn|mustn|haven|hasn|hadn|isn|aren|wasn|weren)['’]t\s+|cannot\s+)(?:(?:also|still|only|just|ever|even|really|regularly|continuously|[a-z]{3,}ly)\s+){0,2}/iu;
 const neutralPosLeadRe =
@@ -89,8 +92,9 @@ const leadNegOrBridgeRe =
   /^\s*(?:or|nor)\s+(?:(?:[a-z]{3,}ly|even|ever|still|yet|further|farther|much|very|any|more|to|be|been|being|have|get|getting|got)\s+){0,3}$/iu;
 export const isCoordActionLead = (seg: string): boolean =>
   !nonActionLeadRe.test(seg) &&
+  !nounCompoundModRe.test(seg) &&
   (unambiguousActionVerbRe.test(seg) ||
-    coordNeutralVerbRe.test(seg) ||
+    nounVerbActionRe.test(seg) ||
     coordPastActionRe.test(seg) ||
     coordPastNeutralVerbRe.test(seg));
 
@@ -210,7 +214,8 @@ export const makeNeutralState = (): NeutralState => ({
 });
 
 export type DirCue = { dir: 'increase' | 'decrease'; start: number; end: number; neg?: boolean };
-export const orNorSplitRe = /\b(?:or|nor)\b/giu;
+export const orNorSplitRe =
+  /\b(?:or|nor)\b(?:\s+(?:even|ever|still|also|just|only|really|yet|actually|merely|simply)\b){0,2}/giu;
 export const orNorTestRe = /\b(?:or|nor)\b/iu;
 const cueHits = (seg: string, re: RegExp, dir: 'increase' | 'decrease'): Array<DirCue> =>
   [...seg.matchAll(re)].map((m) => ({ dir, start: m.index, end: m.index + m[0].length }));

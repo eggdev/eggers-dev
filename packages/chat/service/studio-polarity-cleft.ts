@@ -17,7 +17,7 @@ const relOrPronSpanRe = /\b(?:(that|which)|(?:i|we))\b/giu;
 const cleftBreakInLeftRe =
   /\b(?:and|but|however|because|since|when|where|if|unless|until|before|after|so|while|whilst|though|although)\b/iu;
 const cleftBreakGlobalRe =
-  /[.!?;,\n—]+|–{2,}|(?<!\p{L})–|–(?!\p{L})|\b(?:but|however|though|although|whereas)\b/giu;
+  /[.!?;,\n—]+|(?<!\b(?:pay|work|billing|fiscal|calendar|school|academic|tax|business|trading|market|sprint|release|budget|shift|rotation|grace|trial|probation|notice|lockup|vesting|cooling|waiting|holding|quiet|blackout|early|late|mid|pre|post|seed|growth|full|part|long|short|half|quarter|self|co|non|cross|multi|inter|intra|in|on|off|sub|re|un|de|over|under|out|up|back|front|end|real|run|build|compile|client|server|user|rent|debt|risk|error|bug|zero|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|day|week|month|year|hour|bi|tri|semi))–|–(?!(?:periods?|weeks?|months?|years?|days?|hours?|cycles?|terms?|sprints?|quarters?|halves?|stages?|time|times|term|size|sized|profit|profits|employed|founder|founders|founded|founding|worker|workers|functional|house|site|office|call|facing|free|stack|end|source|line|scale|based|led|first|only|wide|long|round|day|week|month|year)\b)|\b(?:but|however|though|although|whereas)\b/giu;
 const cleftOwnerRefRe = /\b(?:i|we|me|us|my|our)\b/iu;
 const cleftOwnerRefGlobalRe = /\b(?:i|we|me|us|my|our)\b/giu;
 export const cleftDoubleNegRe = /\b(?:don['’]t|do\s+not)\s+mind\b|\b(?:can['’]t|cannot)\s+wait\b/iu;
