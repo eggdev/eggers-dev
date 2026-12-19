@@ -37,7 +37,7 @@ const contrastSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
 
 const isInlineModifierPart = (part: ParsedClause): boolean =>
-  /^[([\]]/u.test(part.sep) &&
+  /^[([]/u.test(part.sep) &&
   !metricActionVerbRe.test(part.clause) &&
   !finiteClauseVerbRe.test(part.clause);
 
@@ -77,7 +77,7 @@ const isSkippedEmptyDelim = (
   part.clause.trim() === '' &&
   (emptyDelimSepRe.test(part.sep) ||
     coordScopeSepRe.test(part.sep) ||
-    (/^[;.!?]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
+    (/^[;.!?]+$/u.test(part.sep) && /^[;.!?)\]]+$/u.test(nextSep)));
 
 const canKeepFrontedGroup = (
   state: SentenceScopeState,
@@ -130,7 +130,7 @@ export function applyEmptyScopePart(
   state.frontedSepSeen = keepFronted
     ? state.frontedSepSeen || frontedOpenSepRe.test(part.sep)
     : false;
-  state.chainUntil = -1;
+  state.chainUntil = [-1, -1];
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
     state.carrySealed = false;

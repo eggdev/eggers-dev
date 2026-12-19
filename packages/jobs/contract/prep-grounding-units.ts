@@ -243,8 +243,8 @@ function sentenceNumberOccurrencesOf(
     frontedGroupId: -1,
     frontedSepSeen: false,
     chainClauseStart: -1,
-    chainUntil: -1,
-    chainVal: false,
+    chainUntil: [-1, -1],
+    chainVal: [false, false],
   };
   const frontedFollow = computeFrontedFollow(parsed);
   const out: Array<MutableGroupedOccurrence> = [];

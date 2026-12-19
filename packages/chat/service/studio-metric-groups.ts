@@ -36,7 +36,7 @@ const chatContrastSepRe =
   /^(?:compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|as\s+opposed\s+to|relative\s+to|versus|vs|whereas|instead\s+of|rather\s+than)$/iu;
 
 const isChatInlineModifierPart = (part: ChatParsedPart): boolean =>
-  /^[([\]]/u.test(part.sep) &&
+  /^[([]/u.test(part.sep) &&
   !chatActionVerbRe.test(part.clause) &&
   !chatFiniteVerbRe.test(part.clause);
 
@@ -75,7 +75,7 @@ const isSkippedEmptyChatDelim = (
   part.clause.trim() === '' &&
   (chatEmptyDelimSepRe.test(part.sep) ||
     chatCoordScopeSepRe.test(part.sep) ||
-    (/^[;.!?]+$/u.test(part.sep) && /^[)\]]+$/u.test(nextSep)));
+    (/^[;.!?]+$/u.test(part.sep) && /^[;.!?)\]]+$/u.test(nextSep)));
 
 const canKeepChatFrontedGroup = (
   state: ChatScopeState,
@@ -126,7 +126,7 @@ export function applyChatEmptyScopePart(
   state.frontedSepSeen = keepFronted
     ? state.frontedSepSeen || chatFrontedOpenSepRe.test(part.sep)
     : false;
-  state.chainUntil = -1;
+  state.chainUntil = [-1, -1];
   if (part.stems.size > 0) {
     state.carry = state.carrySealed ? new Set(state.carry) : state.carry;
     state.carrySealed = false;

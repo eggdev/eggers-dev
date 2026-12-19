@@ -36,7 +36,7 @@ const proofAdvSlot = String.raw`(?:${proofModWord}\s+){0,3}`;
 const readAccessHeadExpr = 'access|permissions?|privileges?|rights?|grants?|scopes?|mode';
 const readAccessDocTailNeg = String.raw`(?!\b[^.!?\n]{0,120}\b(?:posting|listing|advert(?:isement)?|job\s+(?:description|ad|post|listing)|jd\b|requirements?|duties|responsibilit(?:y|ies)|qualifications?|instructions?|guidelines?|paragraph|section|document(?!\s+(?:stores?|dbs?|databases?|collections?|indexes?|indices|storage|models?|schemas?|engines?|services?|apis?|buckets?|caches?|servers?|clusters?|shards?|nodes?|search)\b)|bottom|last\s+line|toto|total(?:ity|ly)?|entire(?:ty|ly)?|whole(?:ness|ly)?|full(?:y|ness|est)?|depth|length|extent|comprehensi(?:ve(?:ly)?|on)|exhaustiv(?:e(?:ly)?)|meticulous(?:ly)?|diligent(?:ly)?|mindful(?:ly)?|scrupulous(?:ly)?|rigorous(?:ly)?|painstaking(?:ly)?|systematic(?:ally)?|extensiv(?:e(?:ly)?)|attentive(?:ly)?|intently|faithfully|strictly|accurately|properly|summary|overview|details?|brief|email|memo|notice|announcement|writeup|handbook|guide|manual|letter|application|candidate|applicant|prompt|above|below|care(?:ful(?:ly)?)?|attention|diligence|close(?:ly)?|thorough(?:ly|ness)?|complet(?:e(?:ly)?|ion)|verbatim|in\s+(?:(?:its|their|the|a|an)\s+)?(?:(?:strict|exact|full|complete|entire|whole|proper|linear|sequential|consecutive|continuous|unbroken|chronological|careful|thorough|step-by-step)\s+)?(?:advance|part|toto|total(?:ity)?|full(?:ness|est)?|depth|details?|length|whole(?:ness)?|complete(?:ness)?|entirety|extent|all(?=$|[.,!?;)\]]|\s+(?:its|their|of)\b)|order(?!\s+to\s+(?!the\b|its\b|this\b|that\b|our\b|my\b|your\b|their\b|his\b|her\b))|sequence|succession)|without\s+(?:skipping|missing|omitting|skimming|glossing|ignoring|overlooking|dropping|leaving\s+out)|(?:a\s+)?single\s+(?:word|line|sentence|paragraph|section|detail|requirement|bullet|clause|item|character|letter)|from\s+(?:(?:the|its|their|this|that|our|my|your|his|her)\s+)?(?:very\s+)?(?:start|top|beginning|front|(?:first|opening|initial)(?:\s+(?:word|line|sentence|paragraph|section|page|character|letter|item|bullet|clause|point))?|(?:word|line|sentence|paragraph|section|page|item|bullet|clause)\s+(?:one|1))\s+(?:(?:right|all\s+the\s+way)\s+)?(?:(?:up|down)\s+)?(?:to|through|until|till)(?:\s+and\s+including)?\s+(?:(?:the|its|their|this|that|our|my|your|his|her)\s+)?(?:very\s+)?(?:finish|bottom|end|back|(?:last|final|closing)(?:\s+(?:word|line|sentence|paragraph|section|page|character|letter|item|bullet|clause|point))?)|first\s+to\s+(?:last|final)|(?:to|through|until|till)\s+(?:the|its|this|that|our|my|your|their|his|her)\s+(?:very\s+)?(?:end|bottom|(?:last|final|closing)\s+(?:word|line|sentence|paragraph|section|page|bullet|clause|character|letter))|top\s+to\s+bottom|start\s+to\s+finish|front\s+to\s+back|end\s+to\s+end|cover\s+to\s+cover|beginning\s+to\s+end|word\s+for\s+word|line\s+by\s+line|sentence\s+by\s+sentence|paragraph\s+by\s+paragraph|page\s+by\s+page|section\s+by\s+section|all\s+the\s+way|every\s+(?:word|line|sentence|paragraph|section|detail|requirement|bullet|part)|(?:this|the|our|my|your)\s+(?:ad|ads|page|pages|post|posting|listing|role|job|description|brief|message|prompt|doc|docs|document(?!\s+(?:stores?|dbs?|databases?|collections?|indexes?|indices|storage|models?|schemas?|engines?|services?|apis?|buckets?|caches?|servers?|clusters?|shards?|nodes?|search)\b)|file|files|text|spec|specs|note|notes|email|memo|notice|guide|manual|handbook|letter|application|announcement|writeup|end|bottom|last\s+line|thread|position|opening|opportunity|far|point))\b)`;
 const readAccessEndLookahead = String.raw`(?=$|[.!?)\]"'”’]|\s+(?:to|from|for|on|in|via|with|within|using|enabled|disabled|configured|granted|set|active|required|needed|available|provisioned|scoped|restricted|verified|validated)\b)${readAccessDocTailNeg}`;
-const proofActionWord = String.raw`(?:read(?:ing)?(?!-(?:only|write|through|heavy|ahead|back|out)\b|\/(?:write|modify|update|delete|append|execute|eval|lock|only|sync)\b)(?!\s+(?:only\s+(?:(?!(?:the|this|that|these|those|my|our|your|his|her|their|a|an|one|two|half|part|some|all|every|most|what|how|its)\b)[a-z'’-]+\s+){0,2})?(?:${readAccessHeadExpr})${readAccessEndLookahead})\b|reviewed\b|reviewing\b|checked\b|checking\b|looked\b|looking\b|saw\b|seen\b|seeing\b|noticed\b|noticing\b|followed\b|following\b|finished\b|finishing\b|completed\b|completing\b|understood\b|paid\b|paying\b)`;
+const proofActionWord = String.raw`(?:read(?:ing)?(?!-(?:only|write|through|heavy|ahead|back|out)\b|\/(?:write|modify|update|delete|append|execute|eval|lock|only|sync)\b)(?!\s+(?:only\s+(?:(?!(?:the|this|that|these|those|my|our|your|his|her|their|a|an|one|two|half|part|some|all|every|most|what|how|its)\b)[a-z'’-]+\s+){0,2})?(?:${readAccessHeadExpr})${readAccessEndLookahead})\b|reviewed\b|reviewing\b|checked\b|checking\b|looked\b|looking\b|saw\b|seen\b|seeing\b|noticed\b|noticing\b|followed\b|following\b|finished\b|finishing\b|completed\b|completing\b|understand(?:ing)?\b|understood\b|acknowledg(?:e|ed|ing)\b|paid\b|paying\b)`;
 const trapProofPred = String.raw`(?:(?:you(?:['’](?:ve|re|ll|d))?|we)\s+(?:(?:have|did|do|are|aren['’]t|${proofModWord})\s+){0,3}(?:${proofActionWord}|human\b|not\s+an?\b|a\s+real\b|an?\s+(?:ro)?bot\b)|(?:your\s+(?:[a-z'’-]+\s+){0,2})?(?:attention|care|reading)\b|human\b|having\s+(?:[a-z'’-]+\s+){0,4}${proofActionWord}|${proofAdvSlot}${proofActionWord}|${proofAdvSlot}being\s+${proofAdvSlot}(?:human\b|a\s+real\b|not\s+an?\b|an?\s+(?:ro)?bot\b))`;
 export const trapProofActionExpr = String.raw`to\s+(?:prove|show|confirm|verify|demonstrate|ensure|check|see|signal|indicate|make\s+sure|be\s+(?:sure|certain|confident))\s+${trapRecipientSlot}(?:(?:that|if|whether)\s+)?${trapProofPred}|(?:as|for)\s+(?:a\s+)?(?:proof|evidence|confirmation|verification|sign|signal|check)(?:\s+(?:of|that|if|whether))?\s+${trapProofPred}|so\s+(?:that\s+)?(?:(?:we|i|they)(?:['’](?:ll|d|re|m))?\s+(?:(?:can|will|may|might|could|would)\s+)?(?:know\s+for\s+(?:sure|certain)|know|tell|see|verify|confirm|check|ensure|make\s+sure|(?:(?:am|are|be)\s+)?(?:sure|certain|confident)|have\s+(?:proof|confirmation))|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3}(?:(?:can|will|may|might|could|would)\s+)?(?:knows?\s+for\s+(?:sure|certain)|(?:know|tell|see|confirm|check|ensure)s?|verif(?:y|ies)|makes?\s+sure|(?:is|are|be)\s+(?:sure|certain|confident)|(?:has|have)\s+(?:proof|confirmation)))\s+(?:(?:that|if|whether)\s+)?${trapProofPred}|to\s+let\s+(?:(?:us|me|them)\s+|(?:our|the|your|my|a|an)\s+(?:[a-z'’-]+\s+){1,3})(?:know|see)\s+(?:(?:that|if|whether)\s+)?${trapProofPred}|(?:not\s+an?\s+|anti-?)?(?:ro)?bot|are\s+actually\s+human|paid\s+attention|paying\s+attention|attention\s+check`;
 const proofShowClauseRe = new RegExp(
@@ -71,11 +71,7 @@ type SentenceCtx = {
 function clauseWindowFrom(passage: string, start: number, maxLen: number): string {
   const limit = Math.min(passage.length, start + maxLen);
   let end = start;
-  while (end < limit) {
-    const code = passage.codePointAt(end) ?? 0;
-    if (isSentBreak(code) || code === 44) {
-      break;
-    }
+  while (end < limit && !isSentBreak(passage.codePointAt(end) ?? 0) && passage[end] !== ',') {
     end += 1;
   }
   return passage.slice(start, end);
@@ -158,8 +154,8 @@ const cleanWordCompoundRe =
   /\b(?:word\s+(?:count|counts|limit|limits|length)|term\s+(?:sheet|sheets|limit|limits|length))$/iu;
 export const quotedMatchRe =
   /(?:"[^"\n]{2,50}"|“[^“”\n]{2,50}”|`[^`\n]{2,50}`|(?<![A-Za-z0-9])['‘][^'‘’\n]{2,50}['’](?![A-Za-z0-9]))/u;
-const stripMdWrap = (raw: string): string =>
-  raw
+const stripMdWrap = (s: string) =>
+  s
     .trim()
     .replaceAll(/^[*_~]{1,6}|[*_~]{1,6}$/gu, '')
     .trim();
@@ -282,16 +278,18 @@ function cleanDefiniteTokenHit(
   );
 }
 
+export const plainWordOfRe = /\b(?:word|phrase|term|token)\s+of\s+/iu;
 function isExplicitTrapMatch(matchText: string, term: string, lower: string): boolean {
   if (quotedMatchRe.test(matchText)) {
     return true;
   }
   const hit = explicitLabelWithTermRe.exec(matchText);
-  if (!hit || cleanWordCompoundRe.test(hit[0])) {
-    return false;
-  }
-  return (
-    strictLabelJoinRe.test(hit[0]) || mdWrappedMatchRe.test(hit[0]) || !promptStopWords.has(lower)
+  return Boolean(
+    hit &&
+    !cleanWordCompoundRe.test(hit[0]) &&
+    (mdWrappedMatchRe.test(hit[0]) ||
+      !promptStopWords.has(lower) ||
+      (strictLabelJoinRe.test(hit[0]) && !plainWordOfRe.test(hit[0]))),
   );
 }
 

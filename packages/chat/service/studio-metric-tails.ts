@@ -47,8 +47,8 @@ export type ChatScopeState = {
   frontedGroupId: number;
   frontedSepSeen: boolean;
   chainClauseStart: number;
-  chainUntil: number;
-  chainVal: boolean;
+  chainUntil: [number, number];
+  chainVal: [boolean, boolean];
 };
 
 export const chatFrontedPrepClauseRe =
@@ -259,9 +259,9 @@ function chatCommaChainFeedsNextMetric(
   out: ReadonlyArray<ChatOccurrence>,
   state: ChatScopeState,
 ): boolean {
-  const bridge = isChatSubjectNpLead(parsed[idx]?.clause ?? '');
-  if (!bridge && idx < state.chainUntil && state.chainClauseStart === state.prevClauseStart) {
-    return state.chainVal;
+  const slot = isChatSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
+  if (idx < state.chainUntil[slot] && state.chainClauseStart === state.prevClauseStart) {
+    return state.chainVal[slot];
   }
   let result = false;
   let k = idx + 1;
@@ -270,7 +270,7 @@ function chatCommaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!isChatFrontedSepLink(next.sep, chatFrontedBridgeSepRe, bridge)) {
+    if (!isChatFrontedSepLink(next.sep, chatFrontedBridgeSepRe, slot === 1)) {
       break;
     }
     const prevStart = state.prevClauseStart;
@@ -285,11 +285,12 @@ function chatCommaChainFeedsNextMetric(
       break;
     }
   }
-  if (!bridge) {
+  if (state.chainClauseStart !== state.prevClauseStart) {
     state.chainClauseStart = state.prevClauseStart;
-    state.chainUntil = k;
-    state.chainVal = result;
+    state.chainUntil = [-1, -1];
   }
+  state.chainUntil[slot] = k;
+  state.chainVal[slot] = result;
   return result;
 }
 
@@ -305,7 +306,7 @@ function chatTrailingModifierStems(
   const noFinite = !chatFiniteVerbRe.test(part.clause);
   const hasContLead = chatContPrepLeadRe.test(part.clause);
   const smallBareTail = part.stems.size > 0 && part.stems.size <= 4 && noFinite;
-  const inlineParen = noFinite && /^[([\]]+$/u.test(part.sep);
+  const inlineParen = noFinite && /^[([]+$/u.test(part.sep);
   const nonFeedTail =
     !feedsNextMetric &&
     (/[([]/u.test(part.sep) ||
@@ -367,7 +368,7 @@ export function applyChatTrailingTail(
     }
   }
   if (!prevHasTail || qualsChanged) {
-    state.chainUntil = -1;
+    state.chainUntil = [-1, -1];
   }
   if (attached && state.scopePending) {
     addTailStemSet(state.activeScope, extra);

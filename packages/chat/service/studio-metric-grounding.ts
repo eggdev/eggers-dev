@@ -245,8 +245,8 @@ function chatSentenceOccurrencesOf(
     frontedGroupId: -1,
     frontedSepSeen: false,
     chainClauseStart: -1,
-    chainUntil: -1,
-    chainVal: false,
+    chainUntil: [-1, -1],
+    chainVal: [false, false],
   };
   const frontedFollow = computeChatFrontedFollow(parsed);
   const out: Array<MutableGroupedChatOccurrence> = [];

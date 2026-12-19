@@ -4,6 +4,7 @@ import {
   matchesStandaloneCanary,
   mdWrappedMatchRe,
   namedWordTrapRe,
+  plainWordOfRe,
   promptStopWords as stopWords,
   quotedMatchRe,
   quotedTargetExpr,
@@ -123,8 +124,8 @@ export function extractAvoidTerms(
     const term = match.slice(1).find((part) => part !== undefined && part !== '') ?? '';
     const keepStop =
       quotedMatchRe.test(match[0]) ||
-      strictLabelJoinRe.test(match[0]) ||
-      mdWrappedMatchRe.test(match[0]);
+      mdWrappedMatchRe.test(match[0]) ||
+      (strictLabelJoinRe.test(match[0]) && !plainWordOfRe.test(match[0]));
     if (term !== '' && (keepStop || !stopWords.has(term.toLowerCase()))) {
       keep(term);
     }

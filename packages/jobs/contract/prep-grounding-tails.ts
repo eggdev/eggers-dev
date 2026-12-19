@@ -56,8 +56,8 @@ export type SentenceScopeState = {
   frontedGroupId: number;
   frontedSepSeen: boolean;
   chainClauseStart: number;
-  chainUntil: number;
-  chainVal: boolean;
+  chainUntil: [number, number];
+  chainVal: [boolean, boolean];
 };
 
 export function unionStems(a: StemSet, b: StemSet): StemSet {
@@ -94,18 +94,11 @@ const contNumLeadRe =
 export const unitTagsOf = (occ: NumberOccurrence): ReadonlyArray<string> =>
   [...occ.aliasPairs, ...occ.nounPairs].map((pair) => pair.split('|')[1] ?? '').filter(Boolean);
 
-const hasUnqualifiedTail = (
-  out: ReadonlyArray<NumberOccurrence>,
-  prevClauseStart: number,
-): boolean => {
-  for (let k = Math.max(0, prevClauseStart); k < out.length; k += 1) {
-    const occ = out[k];
-    if (occ && occ.qualifier === undefined && occ.tailStems.size > 0) {
-      return true;
-    }
-  }
-  return false;
-};
+function hasUnqualifiedTail(out: ReadonlyArray<NumberOccurrence>, start: number): boolean {
+  return out
+    .slice(Math.max(0, start))
+    .some((o) => o.qualifier === undefined && o.tailStems.size > 0);
+}
 
 function hasQualOrUnitConflict(
   part: ParsedClause,
@@ -259,9 +252,9 @@ function commaChainFeedsNextMetric(
   out: ReadonlyArray<NumberOccurrence>,
   state: SentenceScopeState,
 ): boolean {
-  const allowBridge = isSubjectNpLead(parsed[idx]?.clause ?? '');
-  if (!allowBridge && idx < state.chainUntil && state.chainClauseStart === state.prevClauseStart) {
-    return state.chainVal;
+  const slot = isSubjectNpLead(parsed[idx]?.clause ?? '') ? 1 : 0;
+  if (idx < state.chainUntil[slot] && state.chainClauseStart === state.prevClauseStart) {
+    return state.chainVal[slot];
   }
   let result = false;
   let k = idx + 1;
@@ -270,25 +263,27 @@ function commaChainFeedsNextMetric(
     if (!next || (next.occs.length === 0 && next.stems.size === 0 && next.clause.trim() === '')) {
       continue;
     }
-    if (!isFrontedSepLink(next.sep, frontedBridgeSepRe, allowBridge)) {
+    if (!isFrontedSepLink(next.sep, frontedBridgeSepRe, slot === 1)) {
       break;
     }
+    const prevStart = state.prevClauseStart;
     const hasActionOrFinite =
       metricActionVerbRe.test(next.clause) || finiteClauseVerbRe.test(next.clause);
     if (
       hasActionOrFinite ||
       (next.occs.some((o) => o.qualifier === undefined) &&
-        !isMetricContinuation(next, state.prevClauseStart >= 0, out, state.prevClauseStart, true))
+        !isMetricContinuation(next, prevStart >= 0, out, prevStart, true))
     ) {
       result = true;
       break;
     }
   }
-  if (!allowBridge) {
+  if (state.chainClauseStart !== state.prevClauseStart) {
     state.chainClauseStart = state.prevClauseStart;
-    state.chainUntil = k;
-    state.chainVal = result;
+    state.chainUntil = [-1, -1];
   }
+  state.chainUntil[slot] = k;
+  state.chainVal[slot] = result;
   return result;
 }
 
@@ -304,7 +299,7 @@ function trailingModifierStems(
   const noFinite = !finiteClauseVerbRe.test(part.clause);
   const hasContLead = contPrepLeadRe.test(part.clause);
   const smallBareTail = part.stems.size > 0 && part.stems.size <= 4 && noFinite;
-  const inlineParen = noFinite && /^[([\]]+$/u.test(part.sep);
+  const inlineParen = noFinite && /^[([]+$/u.test(part.sep);
   const nonFeedTail =
     !feedsNextMetric &&
     (/[([]/u.test(part.sep) ||
@@ -368,7 +363,7 @@ export function applyTrailingTail(
     }
   }
   if (!prevHasTail || qualsChanged) {
-    state.chainUntil = -1;
+    state.chainUntil = [-1, -1];
   }
   if (attached && state.scopePending) {
     addTailStemSet(state.activeScope, extra);
