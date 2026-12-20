@@ -1,6 +1,6 @@
 import { profileLimits, searchSettingsOf } from '@repo/profile/contract/profile';
 import type { Profile, ProfileLink, ProfileTextField } from '@repo/profile/contract/profile';
-import { list, shape } from '@repo/sync/contract/fields';
+import { list, optional, shape } from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 
 /**
@@ -93,6 +93,7 @@ export function editProblem(edit: Partial<Omit<Profile, 'id' | 'updatedAt'>>): s
     'name',
     'headline',
     'pitch',
+    'howIWork',
     'voice',
     'email',
     'phone',
@@ -127,6 +128,7 @@ export const publicProfileFields = {
   name: 'string',
   headline: 'string',
   pitch: 'string',
+  howIWork: optional('string'),
   email: 'string',
   phone: 'string',
   place: 'string',
@@ -158,6 +160,7 @@ export function publicProfileOf(profile: Profile): PublicProfile {
     name: profile.name.trim(),
     headline: profile.headline.trim(),
     pitch: profile.pitch.trim(),
+    howIWork: (profile.howIWork ?? '').trim(),
     email: fieldProblem('email', profile.email) ? '' : profile.email.trim(),
     phone: fieldProblem('phone', profile.phone) ? '' : profile.phone.trim(),
     place: profile.place.trim(),

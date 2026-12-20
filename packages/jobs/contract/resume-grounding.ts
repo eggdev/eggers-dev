@@ -84,7 +84,11 @@ export type GroundingBank = {
   readonly projects: ReadonlyArray<Project>;
   readonly facts: ReadonlyArray<Fact>;
   readonly technologies: ReadonlyArray<ProjectTechnology>;
-  readonly profile: { readonly headline: string; readonly pitch: string };
+  readonly profile: {
+    readonly headline: string;
+    readonly pitch: string;
+    readonly howIWork?: string;
+  };
   /** The schools and certifications, which a Summary line may name. A bank without them passes none. */
   readonly education?: ReadonlyArray<Education>;
   readonly certifications?: ReadonlyArray<Certification>;
@@ -208,9 +212,16 @@ export function groundingOf(bank: GroundingBank) {
       careerSources =
         places.has('side') || (places.has('none') && !places.has('job')) ? sideCareer : jobCareer;
     }
+    const howIWork = bank.profile.howIWork?.trim() ?? '';
     const profile =
       line.part === 'Summary'
-        ? [bank.profile.headline, bank.profile.pitch, ...credentials, ...careerSources]
+        ? [
+            bank.profile.headline,
+            bank.profile.pitch,
+            ...(howIWork ? [howIWork] : []),
+            ...credentials,
+            ...careerSources,
+          ]
         : [];
     return [...new Set([...texts, ...profile].map(normalized).filter(Boolean))];
   };

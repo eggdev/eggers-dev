@@ -45,6 +45,7 @@ test('the public read answers null before the first edit, then only the public f
       name: 'Robin Vale',
       headline: 'Engineer',
       pitch: '',
+      howIWork: '',
       email: '',
       phone: '',
       place: '',

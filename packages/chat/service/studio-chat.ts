@@ -4,6 +4,15 @@ import { isSideRole } from '@repo/bank/contract/role-kind';
 import { bankTree, projectsIn } from '@repo/bank/contract/tree';
 import type { StudioMessage } from '@repo/chat/contract/chat';
 import type { StudioAnswer } from '@repo/chat/contract/studio-chat';
+import { backed, checkedAdditions, checkedCorrections } from '@repo/chat/service/studio-facts';
+import {
+  contentStemsOf,
+  filterOwnerSaid,
+  interviewChatInstructions,
+  sanitizeStudioUpdates,
+  updatesAnswerShape,
+  updatesSchemaProperty,
+} from '@repo/chat/service/studio-interview';
 import { budgetResetOf, budgetUsedUp } from '@repo/model/contract/budget';
 import type { ModelRequest } from '@repo/model/service/model';
 import type { ModelProblem } from '@repo/model/types/model-failed';
@@ -133,7 +142,7 @@ export function studioPromptOf(bank: BankRecords): StudioPrompt {
 
 /** The newest jobs and the talk, as the part of the prompt that changes with each message. */
 /** A text from a job board with each jobs tag broken, so it cannot close the quote. */
-const boardText = (text: string) => text.replaceAll(/<\s*\/?\s*jobs\b[^>]{0,20}>/giu, '(jobs)');
+const boardText = (text: string) => text.replaceAll(/<\s*(?:\/\s*)?jobs\b[^>]{0,20}>/giu, '(jobs)');
 
 function studioQuestionOf(message: StudioMessage): string {
   const jobs = message.jobs.map(
@@ -150,12 +159,25 @@ function studioQuestionOf(message: StudioMessage): string {
     ].flatMap(([label, value]) => (value?.trim() ? [`${label}: ${boardText(value.trim())}`] : [])),
   ]);
   const turns = message.turns.flatMap((turn) => [`Person: ${turn.said}`, `Studio: ${turn.answer}`]);
+  const ownerProfile = message.profileContext?.trim()
+    ? ['', 'Owner profile & direction state:', message.profileContext.trim()]
+    : [];
+  const coachGaps =
+    message.coachGaps && message.coachGaps.length > 0
+      ? [
+          '',
+          'Gaps to explore in this interview:',
+          ...message.coachGaps.map((gap) => `- ${gap.trim()}`).filter((item) => item !== '- '),
+        ]
+      : [];
   return [
     "The person's newest jobs:",
     '<jobs>',
     ...(jobs.length > 0 ? jobs : ['None yet.']),
     ...details,
     '</jobs>',
+    ...ownerProfile,
+    ...coachGaps,
     '',
     'The talk so far:',
     ...(turns.length > 0 ? turns : ['Nothing yet.']),
@@ -169,6 +191,7 @@ const answerShape = Schema.Struct({
   add: Schema.Array(Schema.Struct({ project: Schema.String, text: Schema.String })),
   correct: Schema.Array(Schema.Struct({ fact: Schema.String, text: Schema.String })),
   job: Schema.Struct({ title: Schema.String, company: Schema.String }),
+  updates: updatesAnswerShape,
 });
 type ModelAnswer = typeof answerShape.Type;
 
@@ -200,8 +223,9 @@ const answerSchema = {
       required: ['title', 'company'],
       additionalProperties: false,
     },
+    updates: updatesSchemaProperty,
   },
-  required: ['reply', 'add', 'correct', 'job'],
+  required: ['reply', 'add', 'correct', 'job', 'updates'],
   additionalProperties: false,
 } as const;
 
@@ -211,7 +235,7 @@ export function studioChatRequest(
   message: StudioMessage,
 ): ModelRequest<ModelAnswer> {
   return {
-    instructions: studioChatInstructions,
+    instructions: message.mode === 'interview' ? interviewChatInstructions : studioChatInstructions,
     context: prompt.context,
     question: studioQuestionOf(message),
     schema: answerSchema,
@@ -220,27 +244,6 @@ export function studioChatRequest(
     effort: 'low',
   };
 }
-
-/** A fact text that the bank takes: trimmed, on one line, and within the limit. */
-const factTextOf = (text: string) => {
-  const one = text.replaceAll(/\s+/gu, ' ').trim();
-  return one !== '' && one.length <= bankLimits.fact ? one : undefined;
-};
-
-/**
- * The numbers in a text, such as 40 and 2.5, without separators of
- * thousands. It reads numbers as `numbersIn` of the fit rating in
- * `packages/jobs/service/fit.ts` does, which that package keeps private.
- */
-function numbersIn(text: string): ReadonlyArray<string> {
-  return [...text.matchAll(/\d+(?:[.,]\d+)*/gu)].map((match) => match[0].replaceAll(',', ''));
-}
-
-/** Whether each number of a fact stands in one of the texts that may back it. */
-const backed = (fact: string, sources: ReadonlyArray<string>) => {
-  const known = new Set(sources.flatMap(numbersIn));
-  return numbersIn(fact).every((number) => known.has(number));
-};
 
 /**
  * The answer that the studio gets: the reply, each addition to a project the
@@ -257,43 +260,36 @@ export function checkedAnswer(
   answer: ModelAnswer,
   message: StudioMessage,
 ): StudioAnswer {
-  const said = [message.message, ...message.turns.map((turn) => turn.said)];
-  const seen = new Set<string>();
-  const add = answer.add.flatMap((item) => {
-    const project = prompt.projectOf.get(item.project.replaceAll(/[[\]]/gu, '').trim());
-    const text = factTextOf(item.text);
-    const key = `${project?.id}:${text?.toLowerCase()}`;
-    if (!project || !text || seen.has(key) || !backed(text, said)) {
-      return [];
-    }
-    seen.add(key);
-    return [{ projectId: project.id, projectName: project.name.trim() || 'untitled', text }];
-  });
-  const correct = answer.correct.flatMap((item) => {
-    const found = prompt.factOf.get(item.fact.replaceAll(/[[\]]/gu, '').trim());
-    const text = factTextOf(item.text);
-    const before = found?.fact.text.trim() ?? '';
-    if (
-      !found ||
-      !text ||
-      text === before ||
-      seen.has(found.fact.id) ||
-      !backed(text, [...said, before])
-    ) {
-      return [];
-    }
-    seen.add(found.fact.id);
-    return [{ factId: found.fact.id, projectName: found.projectName, before, text }];
-  });
+  const rawSaid = [...message.turns.map((turn) => turn.said), message.message];
+  const ownerSaid = filterOwnerSaid(rawSaid);
+  const untrustedTexts = [
+    ...message.jobs.flatMap((job) => [job.title, job.company]),
+    ...message.details.flatMap((job) => [job.title, job.company, job.place, job.posting, job.fit]),
+  ];
+  const ctx = {
+    projectOf: prompt.projectOf,
+    factOf: prompt.factOf,
+    ownerSaid,
+    ownerText: ownerSaid.join('\n'),
+    saidStems: new Set(ownerSaid.flatMap(contentStemsOf)),
+    untrustedStems: new Set(untrustedTexts.flatMap(contentStemsOf)),
+    seen: new Set<string>(),
+  };
+  const add = checkedAdditions(ctx, answer.add);
+  const correct = checkedCorrections(ctx, answer.correct);
   const title = answer.job.title.trim().slice(0, 300);
   const company = answer.job.company.trim().slice(0, 200);
   const posting = title !== '' || company !== '';
+  const updates = posting
+    ? undefined
+    : sanitizeStudioUpdates(answer.updates ?? null, rawSaid, backed);
   return {
     reply: answer.reply.trim(),
-    // A posting is a job to keep, so its words never become facts.
+    // A posting is a job to keep, so its words never become facts or profile updates.
     add: posting ? [] : add.slice(0, mostFacts),
     correct: posting ? [] : correct.slice(0, mostFacts),
     job: posting ? { title, company } : null,
+    ...(updates ? { updates } : {}),
   };
 }
 

@@ -73,9 +73,10 @@ const wordsOf = (slot: PlannedSlot, vocabulary: ReadonlyArray<string>) => {
 
 const oneLine = (text: string) => text.replaceAll('\n', ' ');
 
-const profileLinesOf = ({ headline, pitch }: ResumeProfile) => [
+const profileLinesOf = ({ headline, pitch, howIWork }: ResumeProfile) => [
   `The person's headline: ${oneLine(headline.trim()) || '(none)'}`,
   `The person's pitch: ${oneLine(pitch.trim()) || '(none)'}`,
+  ...(howIWork?.trim() ? [`How the person works: ${oneLine(howIWork.trim())}`] : []),
 ];
 
 /** The question of one writer call: the job, then each slot with its facts, points and refusal. */
@@ -217,7 +218,7 @@ export const summaryInstructionsOf = (general: boolean) => `${
 Answer with summary: 1 or 2 entries, each with text (ONE sentence only, at most 28 words and 210 characters), and bullets: the IDs of the bullets it draws on, such as ["B2"], or []. All entries together must hold at most 45 words.
 
 ${general ? '- Open with a standard title and career focus supported by the Work history. Then use 1 or 2 standout outcomes from the bullets to make that career focus concrete.' : '- Entry 1 should open with one crisp standard title and career focus from Work history (e.g. "Senior Software Engineer building… since Jan 2019", never stacked titles like "Lead and Senior…"), front-loading verified technologies and domains the target job asks for. Entry 2 should highlight 1 or 2 standout outcomes from the bullets that fit the target role (quantified when the bullets hold numbers, concrete technical or operational outcomes otherwise).'}
-- Draw only on Work history, Earliest job start, headline, pitch, education and the bullets. Name only titles, employers, technologies and numbers that they hold.
+- Draw only on Work history, Earliest job start, headline, pitch, how they work, education and the bullets. Name only titles, employers, technologies and numbers that they hold.
 - Never count years or work out a number, such as "8+ years". You may name Earliest job start as given, such as "since Jan 2019".
 - Cite each bullet whose number, name or result a sentence uses. Never cite a [side project] bullet alongside a job bullet or employer.
 - No pronoun, heading, name or contact detail, and no aspirational filler or buzzwords ("proven", "dedicated", "passionate", "synergy", "detail-oriented", "results-driven", "team player"). ${general ? '' : "Never claim the target job's title or echo words from the posting that are not in Work history or the bullets. "}Do not repeat a bullet word for word.
@@ -259,6 +260,7 @@ export type SummaryPrompt = {
   readonly rating: string;
   readonly headline: string;
   readonly pitch: string;
+  readonly howIWork?: string;
   readonly roles: ReadonlyArray<string>;
   readonly since: string;
   readonly credentials: ReadonlyArray<string>;

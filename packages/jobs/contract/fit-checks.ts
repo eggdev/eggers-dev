@@ -69,6 +69,8 @@ export const fitCheckLimits = {
   duties: 12,
   skills: 24,
   skillName: 80,
+  roleProblem: 300,
+  hiringContext: 500,
 } as const;
 
 export type FitQualification = {
@@ -110,6 +112,8 @@ export type FitChecks = {
   readonly skills: ReadonlyArray<FitSkill>;
   readonly level: LevelVerdict | '';
   readonly gapTypes: ReadonlyArray<GapType>;
+  readonly roleProblem: string;
+  readonly hiringContext: string;
 };
 
 /** A rating with no checks: one from before them, or one still running. */
@@ -121,6 +125,8 @@ export const noChecks: FitChecks = {
   skills: [],
   level: '',
   gapTypes: [],
+  roleProblem: '',
+  hiringContext: '',
 };
 
 const status = oneOf(...evidenceStatuses);
@@ -153,6 +159,8 @@ export const fitCheckFields = {
   gapTypes: optional(list(oneOf(...gapTypes))),
   depth: optional(oneOf(...fitDepths)),
   confidence: optional('integer'),
+  roleProblem: optional(text({ max: fitCheckLimits.roleProblem })),
+  hiringContext: optional(text({ max: fitCheckLimits.hiringContext })),
 } as const;
 
 /** The skill evidence as a share from 0 to 1, or undefined with no skill. */

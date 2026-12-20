@@ -1,23 +1,26 @@
 import { contactRecord } from '@repo/jobs/contract/applications';
 import type { Contact } from '@repo/jobs/contract/applications';
+import { pullId, pullRecord } from '@repo/jobs/contract/board-openings';
+import type { Pull } from '@repo/jobs/contract/board-openings';
+import { fitStatusId, fitStatusRecord } from '@repo/jobs/contract/fit-jobs';
+import { interviewPrepRecord } from '@repo/jobs/contract/interview-prep';
+import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
 import {
   fitRecord,
-  fitStatusId,
-  fitStatusRecord,
   jobRecord,
   preferencesId,
   preferencesRecord,
-  pullId,
-  pullRecord,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
-import type { Fit, Job, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { Fit, Job, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import type { PreferenceLists } from '@repo/jobs/contract/preferences';
 import { resumeRecord } from '@repo/jobs/contract/resume';
 import type { Resume } from '@repo/jobs/contract/resume';
 import { blankSource, sourceIds, sourceRecord } from '@repo/jobs/contract/sources';
 import type { Source, SourceId } from '@repo/jobs/contract/sources';
+import { triageDigestId, triageDigestRecord } from '@repo/jobs/contract/triage-digest';
+import type { TriageDigest } from '@repo/jobs/contract/triage-digest';
 import { useRecord, useRecords } from '@repo/sync/ui/sync-provider';
 
 /**
@@ -79,6 +82,16 @@ export function useModelConnected(): boolean | undefined {
 /** The resume of one job, or undefined before the first is asked for. */
 export function useResume(jobId: string): Resume | undefined {
   return useRecord(resumeRecord, jobId);
+}
+
+/** Private grounded interview prep for one job, or undefined before first requested. */
+export function useInterviewPrep(jobId: string): InterviewPrep | undefined {
+  return useRecord(interviewPrepRecord, jobId);
+}
+
+/** Rolling 24-hour rapid-triage digest, or undefined before the first triage batch runs. */
+export function useTriageDigest(): TriageDigest | undefined {
+  return useRecord(triageDigestRecord, triageDigestId);
 }
 
 /** The contacts of one job, in the order the owner added them. */

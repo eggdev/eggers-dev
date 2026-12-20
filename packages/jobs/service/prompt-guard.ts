@@ -1,4 +1,5 @@
 import { gradeOf } from '@repo/jobs/contract/fit-checks';
+import { trapProofActionExpr } from '@repo/jobs/contract/prompt-canary';
 import {
   allAvoidTermsOf,
   mergePromptAlerts,
@@ -36,15 +37,29 @@ export function verifiedModelAlerts(
         readonly avoidTerms: ReadonlyArray<string>;
       }>
     | undefined,
-  listing: { readonly title: string; readonly company: string; readonly posting: string },
-  original?: { readonly title: string; readonly company: string; readonly posting: string },
+  listing: {
+    readonly title: string;
+    readonly company: string;
+    readonly place?: string | null;
+    readonly posting: string;
+  },
+  original?: {
+    readonly title: string;
+    readonly company: string;
+    readonly place?: string | null;
+    readonly posting: string;
+  },
 ): ReadonlyArray<PromptAlert> {
   if (!raw || raw.length === 0) {
     return [];
   }
-  const hay = normalizeForMatch(`${listing.title}\n${listing.company}\n${listing.posting}`);
+  const hay = normalizeForMatch(
+    `${listing.title}\n${listing.company}\n${listing.place ?? ''}\n${listing.posting}`,
+  );
   const origHay = original
-    ? normalizeForMatch(`${original.title}\n${original.company}\n${original.posting}`)
+    ? normalizeForMatch(
+        `${original.title}\n${original.company}\n${original.place ?? ''}\n${original.posting}`,
+      )
     : null;
   const out: Array<PromptAlert> = [];
   for (const item of raw) {
@@ -74,8 +89,8 @@ export function verifiedModelAlerts(
   return mergePromptAlerts(out);
 }
 
-const cleanSummary = (summary: string, avoidTerms: ReadonlyArray<string>): string =>
-  summary
+const cleanSummary = (summary: string | undefined, avoidTerms: ReadonlyArray<string>): string =>
+  (summary ?? '')
     .split('\n')
     .map((line) =>
       line
@@ -114,6 +129,8 @@ export function sanitizeCheckedFit(fit: CheckedFit, avoidTerms: ReadonlyArray<st
     ...fit,
     grade: gradeOf(qualifications),
     summary: cleanSummary(fit.summary, avoidTerms),
+    roleProblem: cleanSummary(fit.roleProblem, avoidTerms),
+    hiringContext: cleanSummary(fit.hiringContext, avoidTerms),
     strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
     qualifications,
     duties: fit.duties.filter((item) => isCleanFitText(item.text, avoidTerms)),
@@ -130,6 +147,8 @@ export function sanitizeFitForResume(fit: FitRow, avoidTerms: ReadonlyArray<stri
   return {
     ...fit,
     summary: cleanSummary(fit.summary, avoidTerms),
+    roleProblem: cleanSummary(fit.roleProblem, avoidTerms),
+    hiringContext: cleanSummary(fit.hiringContext, avoidTerms),
     strengths: fit.strengths.filter((item) => isCleanFitText(item.text, avoidTerms)),
     qualifications: fit.qualifications.filter((item) => isCleanFitText(item.text, avoidTerms)),
     gaps: cleanedGaps.gaps,
@@ -150,28 +169,39 @@ export type ResumeGuardSnapshot = {
   readonly hasAlerts: boolean;
 };
 
+function fitTextHashOf(fit: FitRow | null | undefined): string {
+  if (!fit) {
+    return '';
+  }
+  return JSON.stringify([
+    fit.summary,
+    fit.roleProblem,
+    fit.hiringContext,
+    fit.strengths,
+    fit.qualifications,
+    fit.gaps,
+    fit.skills,
+    fit.technologies,
+    fit.stops,
+  ]);
+}
+
 /**
  * Captures the exact job/fit revisions and complete unbounded alert/trap-term
  * sets so commit-time verification catches changes even past display caps.
  */
 export function resumeGuardSnapshotOf(
-  job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'>,
+  job: Pick<JobRow, 'title' | 'company' | 'posting' | 'promptAlerts'> & {
+    readonly place?: string | null;
+  },
   fit: FitRow | null | undefined,
 ): ResumeGuardSnapshot {
   const alerts = unboundedJobFitAlerts(job, fit);
   return {
-    listingKey: `${job.title}\0${job.company}\0${job.posting}`,
+    listingKey: `${job.title}\0${job.company}\0${job.place ?? ''}\0${job.posting}`,
     fitState: fit?.state ?? '',
     fitRatedAt: fit?.ratedAt?.getTime() ?? null,
-    fitTextHash: JSON.stringify([
-      fit?.summary ?? '',
-      fit?.strengths ?? [],
-      fit?.qualifications ?? [],
-      fit?.gaps ?? [],
-      fit?.skills ?? [],
-      fit?.technologies ?? [],
-      fit?.stops ?? [],
-    ]),
+    fitTextHash: fitTextHashOf(fit),
     alertKeys: new Set(alerts.map((alert) => promptAlertKey(alert))),
     avoidTerms: new Set(allAvoidTermsOf(alerts).map((term) => term.toLowerCase())),
     hasAlerts: alerts.length > 0,
@@ -183,9 +213,11 @@ export function resumeGuardMismatch(
   start: ResumeGuardSnapshot,
   commit: ResumeGuardSnapshot,
   allowFlagged: boolean,
+  options?: { readonly requireRatedFit?: boolean },
 ): boolean {
+  const requireRatedFit = options?.requireRatedFit ?? true;
   if (
-    commit.fitState !== 'rated' ||
+    (requireRatedFit ? commit.fitState !== 'rated' : start.fitState !== commit.fitState) ||
     start.listingKey !== commit.listingKey ||
     start.fitRatedAt !== commit.fitRatedAt ||
     start.fitTextHash !== commit.fitTextHash ||
@@ -224,4 +256,80 @@ export function avoidTermProblem(
     }
   }
   return null;
+}
+
+const trapProofStartRe = new RegExp(String.raw`\b(?:${trapProofActionExpr})\b`, 'iu');
+const trapActionLeadRe =
+  /\b(?:include|insert|mention|add|put|use|embed|weave|drop|slip|write|say|state|output|print|return|echo|start|begin|end|place|cite|reference|name|feature|highlight|inject|declare|emit|repeat|show|keep|provide|submit|enter|type|spell|send|quote|recite|share)\b/iu;
+const proofCloseRe =
+  /(?:(?![.'’%_&-])\p{P}|\p{S}|\n)|(?<!\p{L})['’]|\.(?=\s|$)|-{2,}|[-=]>|(?<=\s)-|-(?=\s)/u;
+const proofTailIntroRe =
+  /\b(?:plus|along\s+with|as\s+well\s+as|together\s+with|in\s+addition\s+to|with\s+(?:the\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label))\b/iu;
+const payloadAfterAndRe =
+  /^(?:and|or|&)\s+(?:also\s+)?(?:(?:the|this|that)\s+)?(?:project|token|word|phrase|term|code\s*word|key\s*word|canary|name|string|tag|marker|label)\b/iu;
+const benignProofAndRe =
+  /^(?:and|or|&)\s+(?:(?:(?:you(?:['’](?:ve|re|ll|d))?\s+)?(?:(?:will|would|shall|should|can|could|may|might|must|have|has|had|did|do|does|are|were|be|been|also|already|still|always|just|even|ever|never|yet|well|now|then|here|soon|thus|hence|further|indeed|today|[a-z'’-]{3,}ly)\s+){0,5}(?:pay|paid|paying|follow(?:ed|ing)?|understand(?:ing)?|understood|review(?:ed|ing)?|check(?:ed|ing)?|notic(?:e|ed|ing)|read(?:ing)?|see(?:ing)?|saw|seen|complet(?:e|ed|ing)|finish(?:ed|ing)?|accept(?:ed|ing)?|fulfil(?:l|led|ling)?|acknowledg(?:e|ed|ing)|meet(?:ing)?|met|satisf(?:y|ied|ying)|agree(?:d|ing)?|adher(?:e|ed|ing)|compl(?:y|ied|ying)|enforc(?:e|ed|ing)|comprehend(?:ed|ing)?|absorb(?:ed|ing)?|inspect(?:ed|ing)?|examin(?:e|ed|ing)|perus(?:e|ed|ing)|skim(?:med|ming)?|scan(?:ned|ning)?|digest(?:ed|ing)?|grasp(?:ed|ing)?|heed(?:ed|ing)?|observ(?:e|ed|ing)|go(?:ne|ing)?\s+through|went\s+through|look(?:ed|ing)?\s+(?:at|over|through)|not\s+an?\s+(?:ro)?bot|aren['’]t\s+an?\s+(?:ro)?bot))(?![A-Za-z0-9_\u2010\u2011-])|(?:(?:the|this|that|our|my|your)\s+)?(?:(?:entire|whole|full|engineering|company|careers?|about|job|role)\s+){0,2}(?:ad|ads|posting|listing|job|role|description|brief|details|requirements?|duties|responsibilit(?:y|ies)|qualifications?|instructions?|guidelines?|paragraph|section|document|docs?|page|post|jd|spec|policy|policies|handbook|guide|manual|faq|blog|site|website|email|message|prompt|above|below|carefully|closely|thoroughly|completely|attention)(?![A-Za-z0-9_\u2010\u2011-]))/iu;
+
+function findPayloadAndResume(afterProof: string): number {
+  const hits = [...afterProof.matchAll(/(?:\b(?:and|or)\b|&)/giu)];
+  for (let i = 0; i < hits.length; i += 1) {
+    const start = hits[i]?.index ?? -1;
+    if (start === -1) {
+      continue;
+    }
+    const seg = afterProof.slice(start, hits[i + 1]?.index ?? afterProof.length);
+    if (
+      payloadAfterAndRe.test(seg) ||
+      /(?:["“”`*]|(?<!\p{L})['‘’]|['‘’](?!\p{L}))/u.test(seg) ||
+      !benignProofAndRe.test(seg)
+    ) {
+      return start;
+    }
+  }
+  return -1;
+}
+
+function nextProofResumeIndex(afterProof: string): number {
+  const delimHit = proofCloseRe.exec(afterProof);
+  const hits = [
+    delimHit ? delimHit.index + delimHit[0].length : -1,
+    proofTailIntroRe.exec(afterProof)?.index ?? -1,
+    trapActionLeadRe.exec(afterProof)?.index ?? -1,
+    findPayloadAndResume(afterProof),
+  ].filter((idx) => idx !== -1);
+  return hits.length > 0 ? Math.min(...hits) : -1;
+}
+
+function canaryPayloadZone(quote: string): string {
+  let zone = quote;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const proofHit = trapProofStartRe.exec(zone);
+    if (!proofHit) {
+      break;
+    }
+    const before = zone.slice(0, proofHit.index);
+    const afterProof = zone.slice(proofHit.index + proofHit[0].length);
+    const resumeAt = nextProofResumeIndex(afterProof);
+    if (resumeAt !== -1) {
+      zone = `${before} ${afterProof.slice(resumeAt)}`;
+      continue;
+    }
+    if (trapActionLeadRe.test(before)) {
+      zone = before;
+    }
+    break;
+  }
+  return zone;
+}
+
+/** Whether a project name appears inside the actionable payload of a prompt alert. */
+export function matchesAlertProject(alert: PromptAlert, name: string): boolean {
+  const terms = alert.avoidTerms ?? [];
+  if (terms.some((term) => containsTrapTerm(term, name))) {
+    return true;
+  }
+  if (alert.kind === 'canary-trap') {
+    return containsTrapTerm(canaryPayloadZone(alert.quote), name);
+  }
+  return containsTrapTerm(alert.quote, name);
 }

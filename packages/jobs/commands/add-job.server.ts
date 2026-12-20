@@ -9,8 +9,9 @@ import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { readPosting } from '@repo/jobs/jobs/read-posting';
 import { undismissPosting } from '@repo/jobs/repo/dismissed';
 import { findJobByPosting, jobChange, saveJob, unappliedJob } from '@repo/jobs/repo/jobs';
-import { unscreenPosting } from '@repo/jobs/repo/screened';
+import { unscreenByUrl, unscreenPosting } from '@repo/jobs/repo/screened';
 import { jobKeysOf } from '@repo/jobs/repo/sources';
+import { refreshTriageDigest } from '@repo/jobs/repo/triage-digest';
 import { extractPastedHtml } from '@repo/jobs/service/html-stealth';
 import { serverChange } from '@repo/sync/commands/server-change.server';
 import type { DrizzleDatabase } from '@repo/sync/service/database';
@@ -65,14 +66,15 @@ function cleanedAddedFields(raw: {
 }) {
   const company = extractPastedHtml(raw.company, jobsLimits.company);
   const title = extractPastedHtml(raw.title, jobsLimits.title);
+  const place = extractPastedHtml(raw.place, jobsLimits.place);
   const posting = extractPastedHtml(raw.posting, jobsLimits.posting);
   const typed = {
     company: company.text.replaceAll('\n', ' ').trim(),
     title: title.text.replaceAll('\n', ' ').trim(),
-    place: raw.place,
+    place: place.text.replaceAll('\n', ' ').trim(),
     posting: posting.text,
   };
-  const stealth = mergePromptAlerts(company.alerts, title.alerts, posting.alerts);
+  const stealth = mergePromptAlerts(company.alerts, title.alerts, place.alerts, posting.alerts);
   const promptAlerts = [
     ...reconcilePromptAlerts([], typed, stealth.length > 0 ? stealth : undefined),
   ];
@@ -80,6 +82,61 @@ function cleanedAddedFields(raw: {
     typed.posting !== '' ||
     promptAlerts.some((alert) => alert.kind === 'hidden-html' || alert.kind === 'hidden-unicode');
   return { typed, promptAlerts, shouldRate };
+}
+
+function clearScreenedAndRefreshDigest(
+  db: DrizzleDatabase,
+  organizationId: string,
+  postingKey: string,
+  screenedKey: string,
+  url: string,
+  meta: { readonly company: string; readonly title: string },
+  now: Date,
+) {
+  return Effect.gen(function* () {
+    const exactKey = screenedKey || postingKey;
+    let unscreened = false;
+    if (postingKey !== '' && postingKey !== exactKey) {
+      yield* undismissPosting(db, organizationId, postingKey);
+    }
+    if (exactKey !== '') {
+      yield* undismissPosting(db, organizationId, exactKey);
+      unscreened = yield* unscreenPosting(db, organizationId, exactKey);
+    } else if (url !== '') {
+      unscreened = yield* unscreenByUrl(db, organizationId, url, meta);
+    }
+    return unscreened ? yield* refreshTriageDigest(db, organizationId, now) : [];
+  });
+}
+
+function enqueueAddedFollowUp(
+  outbox: Outbox['Service'],
+  db: DrizzleDatabase,
+  organizationId: string,
+  jobId: string,
+  read: boolean,
+  readUrl: string | undefined,
+  shouldRate: boolean,
+) {
+  return Effect.gen(function* () {
+    if (!read && shouldRate) {
+      // A job the owner types is rated by itself, when the model and the bank allow it.
+      yield* outbox.enqueue(
+        db,
+        rateJobs,
+        { jobId, asked: false },
+        { id: `jobs/rate:${organizationId}:${jobId}:added`, organizationId },
+      );
+    }
+    if (read) {
+      yield* outbox.enqueue(
+        db,
+        readPosting,
+        { jobId, readUrl },
+        { id: `jobs/read-posting:${organizationId}:${jobId}`, organizationId },
+      );
+    }
+  });
 }
 
 /**
@@ -109,21 +166,27 @@ export const addJobServer = serverChange(addJob, {
         return yield* refuse('invalid-value', 'Type the title or the company of the job.');
       }
       const postingKey = read ? postingKeyOf(board, board.postingId) : '';
-      if (postingKey !== '') {
-        if (
-          yield* holdsPosting(
-            db,
-            organizationId,
-            { ...typed, postingKey },
-            Boolean(readUrl && input.matchByName),
-          )
-        ) {
-          return yield* refuse('invalid-value', 'This job is in your list already.');
-        }
-        yield* undismissPosting(db, organizationId, postingKey);
-        yield* unscreenPosting(db, organizationId, postingKey);
+      if (
+        postingKey !== '' &&
+        (yield* holdsPosting(
+          db,
+          organizationId,
+          { ...typed, postingKey },
+          Boolean(readUrl && input.matchByName),
+        ))
+      ) {
+        return yield* refuse('invalid-value', 'This job is in your list already.');
       }
       const now = new Date(yield* Clock.currentTimeMillis);
+      const digestChanges = yield* clearScreenedAndRefreshDigest(
+        db,
+        organizationId,
+        postingKey,
+        input.screenedKey?.trim() ?? '',
+        url,
+        { company: typed.company, title: typed.title },
+        now,
+      );
       const row = yield* saveJob(db, {
         ...unappliedJob,
         id: input.id,
@@ -141,27 +204,15 @@ export const addJobServer = serverChange(addJob, {
         foundAt: now,
         updatedAt: now,
       });
-      const outbox = yield* Outbox;
-      if (!read && shouldRate) {
-        // A job the owner types is rated by itself, when the model and the bank allow it.
-        yield* outbox.enqueue(
-          db,
-          rateJobs,
-          { jobId: input.id, asked: false },
-          { id: `jobs/rate:${organizationId}:${input.id}:added`, organizationId },
-        );
-      }
-      if (read) {
-        yield* outbox.enqueue(
-          db,
-          readPosting,
-          { jobId: input.id, readUrl },
-          {
-            id: `jobs/read-posting:${organizationId}:${input.id}`,
-            organizationId,
-          },
-        );
-      }
-      return [jobChange(row)];
+      yield* enqueueAddedFollowUp(
+        yield* Outbox,
+        db,
+        organizationId,
+        input.id,
+        read,
+        readUrl,
+        shouldRate,
+      );
+      return [jobChange(row), ...digestChanges];
     }),
 });

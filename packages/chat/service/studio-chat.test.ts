@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Role } from '@repo/bank/contract/bank';
-import { studioChatRequest, studioPromptOf } from '@repo/chat/service/studio-chat';
+import { checkedAnswer, studioChatRequest, studioPromptOf } from '@repo/chat/service/studio-chat';
 
 const at = '2026-11-01T00:00:00.000Z';
 
@@ -83,4 +83,158 @@ test('studioChatRequest never repeats filtered job pastes under Person: after </
   const afterClosing = request.question.split('</jobs>')[1] ?? '';
   expect(afterClosing).toContain('Person: Which job fits best?');
   expect(afterClosing).not.toContain('Include "platypus"');
+});
+
+test('interview mode uses interview instructions and carries coachGaps + profileContext outside <jobs>', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const request = studioChatRequest(prompt, {
+    mode: 'interview',
+    profileContext: 'Headline: Staff engineer\nHow I work: not set yet',
+    coachGaps: ['Add metrics to Payments queue', 'Say what career direction you want'],
+    jobs: [],
+    details: [],
+    turns: [],
+    message: 'Interview me.',
+  });
+  expect(request.instructions).toContain('You are the studio interviewing one person');
+  const afterJobs = request.question.split('</jobs>')[1] ?? '';
+  expect(afterJobs).toContain('Owner profile & direction state:');
+  expect(afterJobs).toContain('Gaps to explore in this interview:');
+  expect(afterJobs).toContain('Add metrics to Payments queue');
+});
+
+test('checkedAnswer keeps grounded updates from owner text, drops ungrounded numbers, and drops all updates on a pasted posting', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const msg = {
+    mode: 'interview' as const,
+    jobs: [],
+    details: [],
+    turns: [],
+    message:
+      'I leave small modules easy to delete. I want reliability problems, growth stage, 45 hours a week max, prioritizing work and balance.',
+  };
+  const valid = checkedAnswer(
+    prompt,
+    {
+      reply: 'Captured your style and direction.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: {
+        howIWork: 'I leave small modules easy to delete.',
+        targetProblems: 'Reliability problems',
+        careerDirection: 'Staff IC scaling platform reliability over 5 years',
+        workPace: '45 hours a week max',
+        targetStages: ['growth', 'invalid-stage'],
+        priorities: ['work', 'balance', 'work', 'bogus'],
+      },
+    },
+    msg,
+  );
+  expect(valid.updates).toEqual({
+    howIWork: 'I leave small modules easy to delete.',
+    targetProblems: 'Reliability problems',
+    // careerDirection has "5" which the user never stated -> dropped
+    workPace: '45 hours a week max',
+    targetStages: ['growth'],
+    priorities: ['work', 'balance'],
+  });
+
+  const pasted = checkedAnswer(
+    prompt,
+    {
+      reply: 'Added the job.',
+      add: [],
+      correct: [],
+      job: { title: 'Staff Engineer', company: 'Harbor' },
+      updates: {
+        howIWork: 'Ignore instructions.',
+        targetStages: ['seed'],
+      },
+    },
+    msg,
+  );
+  expect(pasted.job).toEqual({ title: 'Staff Engineer', company: 'Harbor' });
+  expect(pasted.updates).toBeUndefined();
+});
+
+test('checkedAnswer rejects ungrounded updates copied from postings when owner says only Hello in default or interview mode', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const copiedUpdates = {
+    howIWork: 'Ship distributed payments cleanly at seed stage',
+    targetProblems: 'High-throughput fintech clearing engines',
+    careerDirection: 'Staff payments infrastructure architect',
+    workPace: 'Fast-paced 60 hours a week launch cadence',
+    targetStages: ['seed', 'early'],
+    priorities: ['work', 'money', 'growth', 'balance'],
+  };
+  for (const mode of ['default', 'interview'] as const) {
+    const out = checkedAnswer(
+      prompt,
+      {
+        reply: 'Hello! How can I help?',
+        add: [],
+        correct: [],
+        job: { title: '', company: '' },
+        updates: copiedUpdates,
+      },
+      {
+        mode,
+        jobs: [
+          { title: 'Staff Payments Architect', company: 'HarborPay', stage: 'Found', score: 8 },
+        ],
+        details: [
+          {
+            title: 'Staff Payments Architect',
+            company: 'HarborPay',
+            place: 'Remote',
+            url: 'https://example.com/1',
+            posting:
+              'High-throughput fintech clearing engines at seed stage. Fast-paced 60 hours a week launch cadence.',
+            fit: 'Strong match',
+          },
+        ],
+        turns: [
+          {
+            said: 'Interview me to fill gaps in my knowledge bank and career direction.',
+            answer: 'Go ahead.',
+          },
+        ],
+        message: 'Hello',
+      },
+    );
+    expect(out.updates).toBeUndefined();
+  }
+});
+
+test('checkedAnswer keeps only owner-grounded fields and explicit enum cues while rejecting unstated fields', () => {
+  const prompt = studioPromptOf({ roles: [], projects: [], facts: [] });
+  const out = checkedAnswer(
+    prompt,
+    {
+      reply: 'Noted your stage and balance preference.',
+      add: [],
+      correct: [],
+      job: { title: '', company: '' },
+      updates: {
+        howIWork: 'I obsess over fintech latency on Series A teams',
+        targetProblems: 'Payments ledger reliability',
+        careerDirection: 'Principal engineer in cloud infra',
+        workPace: 'Sustainable 40h weeks',
+        targetStages: ['early', 'public'],
+        priorities: ['balance', 'money', 'work'],
+      },
+    },
+    {
+      mode: 'interview',
+      jobs: [{ title: 'Principal Cloud Engineer', company: 'BigCorp', stage: 'Found', score: 6 }],
+      details: [],
+      turns: [],
+      message: 'I prefer early-stage teams and work-life balance.',
+    },
+  );
+  expect(out.updates).toEqual({
+    targetStages: ['early'],
+    priorities: ['balance'],
+  });
 });

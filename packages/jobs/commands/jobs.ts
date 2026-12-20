@@ -87,13 +87,14 @@ export const addJobLocal = localChange(addJob, (draft, input) => {
   const board = input.read ? boardOf(input.readUrl || input.url) : undefined;
   const company = input.company ?? '';
   const title = input.title ?? '';
+  const place = input.place ?? '';
   const posting = input.posting ?? '';
-  const promptAlerts = scanListingForInjections({ company, title, posting }).alerts;
+  const promptAlerts = scanListingForInjections({ company, title, place, posting }).alerts;
   draft.put(jobRecord, {
     id: input.id,
     company,
     title,
-    place: input.place ?? '',
+    place,
     posting,
     url: input.url || input.readUrl || '',
     source: input.read ? 'link' : 'typed',
@@ -114,10 +115,11 @@ export const editJobLocal = localChange(editJob, (draft, input) => {
   if (current) {
     const company = input.company ?? current.company;
     const title = input.title ?? current.title;
+    const place = input.place ?? current.place;
     const posting = input.posting ?? current.posting;
     const promptAlerts = reconcilePromptAlerts(
       current.promptAlerts,
-      { company, title, department: current.department ?? '', posting },
+      { company, title, department: current.department ?? '', place, posting },
       undefined,
       input.posting !== undefined && input.posting !== current.posting,
     );

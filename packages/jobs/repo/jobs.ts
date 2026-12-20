@@ -1,15 +1,16 @@
 import { howApplied, stages, workplaces } from '@repo/jobs/contract/applications';
+import { pullId, pullRecord } from '@repo/jobs/contract/board-openings';
+import type { Pull } from '@repo/jobs/contract/board-openings';
+import { cleanPriorities, cleanStages } from '@repo/jobs/contract/career-direction';
 import { payCurrencies } from '@repo/jobs/contract/hard-stops';
 import {
   jobRecord,
   preferencesId,
   preferencesRecord,
-  pullId,
-  pullRecord,
   readProblems,
   watchedCompanyRecord,
 } from '@repo/jobs/contract/jobs';
-import type { Job, Preferences, Pull, WatchedCompany } from '@repo/jobs/contract/jobs';
+import type { Job, Preferences, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { preferenceListsOf } from '@repo/jobs/contract/preferences';
 import { clampPromptAlert, promptAlertKinds } from '@repo/jobs/contract/prompt-rules';
 import { sourceIds } from '@repo/jobs/contract/sources';
@@ -75,18 +76,21 @@ export function preferencesToRecord(row: PreferencesRow): Preferences {
     payFloor: row.payFloor,
     payCurrency: oneOf(payCurrencies, row.payCurrency),
     workplaces: row.workplaces.filter((value) => workplaces.includes(value)),
+    targetProblems: row.targetProblems,
+    careerDirection: row.careerDirection,
+    workPace: row.workPace,
+    targetStages: cleanStages(row.targetStages),
+    priorities: cleanPriorities(row.priorities),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-export function preferencesToRow(record: Preferences, organizationId: string): PreferencesRow {
-  return {
-    id: record.id,
-    organizationId,
-    ...preferenceListsOf(record),
-    updatedAt: new Date(record.updatedAt),
-  };
-}
+export const preferencesToRow = (record: Preferences, organizationId: string): PreferencesRow => ({
+  id: record.id,
+  organizationId,
+  ...preferenceListsOf(record),
+  updatedAt: new Date(record.updatedAt),
+});
 
 /** The source of a job's record: a catalog job reads as pulled, one of Hacker News or X as linked. */
 function recordSourceOf(source: string): Job['source'] {
@@ -115,6 +119,7 @@ export function jobToRecord(row: JobRow): Job {
     companyId: row.companyId,
     stage: oneOf(stages, row.stage),
     listed: row.listed,
+    repostCount: row.repostCount,
     readState: oneOf(['done', 'reading', 'failed'] as const, row.readState),
     readProblem: oneOf(readProblems, row.readProblem),
     foundAt: row.foundAt.toISOString(),
@@ -151,6 +156,7 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
     companyId: record.companyId,
     stage: record.stage,
     listed: record.listed,
+    repostCount: record.repostCount ?? 0,
     readState: record.readState,
     readProblem: record.readProblem,
     foundAt: new Date(record.foundAt),
@@ -174,6 +180,7 @@ export function jobToRow(record: Job, organizationId: string): JobRow {
 
 /** The fields of a new job that its posting or the owner has not set: no details, not applied. */
 export const unappliedJob = {
+  repostCount: 0,
   postedAt: null,
   closesAt: null,
   workplace: '',
@@ -327,12 +334,11 @@ export function jobsByPosting(
   if (postingKeys.length === 0) {
     return Effect.succeed<Array<JobRow>>([]);
   }
-  return db
-    .select()
-    .from(jobsJobs)
-    .where(
-      and(eq(jobsJobs.organizationId, organizationId), inJson(jobsJobs.postingKey, postingKeys)),
-    );
+  const where = and(
+    eq(jobsJobs.organizationId, organizationId),
+    inJson(jobsJobs.postingKey, postingKeys),
+  );
+  return db.select().from(jobsJobs).where(where);
 }
 
 /** Writes a whole job: it inserts the row, or replaces each field. */
@@ -347,20 +353,18 @@ export function saveJob(db: DrizzleDatabase, row: JobRow) {
 }
 
 /** Deletes one job, and returns the row it deleted, if there was one. */
-export function deleteJobRow(db: DrizzleDatabase, organizationId: string, id: string) {
-  return db
+export const deleteJobRow = (db: DrizzleDatabase, organizationId: string, id: string) =>
+  db
     .delete(jobsJobs)
     .where(and(eq(jobsJobs.organizationId, organizationId), eq(jobsJobs.id, id)))
     .returning();
-}
 
-export function findPull(db: DrizzleDatabase, organizationId: string) {
-  return db
+export const findPull = (db: DrizzleDatabase, organizationId: string) =>
+  db
     .select()
     .from(jobsPulls)
     .where(and(eq(jobsPulls.organizationId, organizationId), eq(jobsPulls.id, pullId)))
     .pipe(Effect.map(first));
-}
 
 /** Writes the pull state: it inserts the row, or replaces each field. */
 export function savePull(db: DrizzleDatabase, row: PullRow) {

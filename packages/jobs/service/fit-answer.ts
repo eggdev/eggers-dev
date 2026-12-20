@@ -23,6 +23,7 @@ export const fitAnswerSchema = {
     'score',
     'recommendation',
     'summary',
+    'roleProblem',
     'strengths',
     'gaps',
     'qualifications',
@@ -35,6 +36,7 @@ export const fitAnswerSchema = {
     score: { type: 'integer', enum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
     recommendation: { type: 'string', enum: [...recommendations] },
     summary: { type: 'string' },
+    roleProblem: { type: 'string' },
     strengths: {
       type: 'array',
       items: {
@@ -128,6 +130,7 @@ const FitAnswer = Schema.Struct({
   score: Schema.Number,
   recommendation: Schema.Literals(recommendations),
   summary: Schema.String,
+  roleProblem: Schema.optionalKey(Schema.String),
   strengths: Schema.Array(
     Schema.Struct({ text: Schema.String, facts: Schema.Array(Schema.String) }),
   ),

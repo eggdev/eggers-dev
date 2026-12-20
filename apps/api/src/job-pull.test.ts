@@ -1,16 +1,9 @@
 import { expect, test } from 'bun:test';
 
 import { ActorsTest } from '@repo/identity/testing/actor';
+import { pullId, pullNow, pullRecord } from '@repo/jobs/contract/board-openings';
 import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
-import {
-  addCompany,
-  jobRecord,
-  pullId,
-  pullNow,
-  pullRecord,
-  setStage,
-  watchedCompanyRecord,
-} from '@repo/jobs/contract/jobs';
+import { addCompany, jobRecord, setStage, watchedCompanyRecord } from '@repo/jobs/contract/jobs';
 import { jobsClient } from '@repo/jobs/runtime/client';
 import { greenhouseJson } from '@repo/jobs/testing/fixtures';
 import { JobBoardsTest, fakeBoards } from '@repo/jobs/testing/jobs';

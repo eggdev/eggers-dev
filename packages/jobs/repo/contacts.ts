@@ -62,6 +62,15 @@ export function deleteContactRow(db: DrizzleDatabase, organizationId: string, id
     .returning();
 }
 
+/** Contacts attached to one job, ordered deterministically. */
+export function contactsOfJob(db: DrizzleDatabase, organizationId: string, jobId: string) {
+  return db
+    .select()
+    .from(jobsContacts)
+    .where(and(eq(jobsContacts.organizationId, organizationId), eq(jobsContacts.jobId, jobId)))
+    .orderBy(jobsContacts.createdAt, jobsContacts.id);
+}
+
 /** Deletes every contact of one job, and returns the rows it deleted. */
 export function deleteContactsOfJob(db: DrizzleDatabase, organizationId: string, jobId: string) {
   return db

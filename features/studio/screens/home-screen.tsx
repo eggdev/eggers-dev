@@ -26,10 +26,11 @@ import { ScrollView, View } from 'react-native';
  */
 const cannedActions: ReadonlyArray<{
   readonly label: string;
-  readonly icon: 'plus' | 'jobs';
+  readonly icon: 'plus' | 'jobs' | 'bank';
   readonly action: CannedAction;
   readonly href: StudioHref;
 }> = [
+  { label: 'Interview me', icon: 'bank', action: 'interview', href: studioPaths.bank },
   { label: 'Add a project', icon: 'plus', action: 'project', href: studioPaths.bank },
   { label: 'Add a job', icon: 'plus', action: 'job', href: studioPaths.addJob },
   { label: 'Show new jobs', icon: 'jobs', action: 'new-jobs', href: studioPaths.jobsAt('found') },
@@ -225,7 +226,7 @@ export function HomeScreen() {
           title="Your talk with the studio shows here"
           body={
             chat
-              ? 'Tell the studio about your work, and it adds the facts to your knowledge bank. Or ask about your bank and your jobs. The actions above the input add a project part by part, add a job, and show your new jobs.'
+              ? 'Tell the studio about your work, or pick “Interview me” to fill gaps in your bank and career direction. The actions above add a project, add a job, and show your new jobs.'
               : 'Tell the studio about your work here once the chat is connected. Until then, the actions above the input open the knowledge bank, the form that adds a job, and your new jobs.'
           }
         />

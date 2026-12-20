@@ -13,6 +13,7 @@ const record = {
   name: 'Robin Vale',
   headline: 'Backend engineer',
   pitch: 'I make payments boring.',
+  howIWork: 'Write small tests before touching state.',
   voice: 'Short sentences.',
   email: 'robin.vale@example.com',
   phone: '',
@@ -41,6 +42,7 @@ test('a row written with only its required fields reads with the switch on and e
   );
   expect(stored).toMatchObject({
     name: 'Robin Vale',
+    howIWork: '',
     searchTitle: '',
     searchDescription: '',
     previewImage: '',

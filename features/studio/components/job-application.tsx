@@ -15,6 +15,7 @@ import {
   howAppliedLabels,
 } from '@repo/jobs/contract/applications';
 import type { HowApplied } from '@repo/jobs/contract/applications';
+import { ghostSignalOf } from '@repo/jobs/contract/job-signals';
 import type { Job } from '@repo/jobs/contract/jobs';
 import { useCommand } from '@repo/sync/ui/sync-provider';
 import { useId } from 'react';
@@ -63,28 +64,38 @@ export function dateProblem(text: string): string | undefined {
 export function PostingDetails({ job, now }: { readonly job: Job; readonly now: number }) {
   const posted = postedLabel(job.postedAt, now);
   const closes = closesAhead(job, now) ? `Closes ${dayLabel(job.closesAt ?? '')}` : '';
+  const ghost = ghostSignalOf(job, now);
   const details = [posted, closes, job.workplace, job.employment, job.department]
     .map((part) => part?.trim() ?? '')
     .filter(Boolean);
   const pay = job.pay?.trim() ?? '';
-  if (details.length === 0 && pay === '') {
+  if (details.length === 0 && pay === '' && !ghost) {
     return null;
   }
   return (
     <View className="gap-1">
-      <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-        {isFresh(job, now) ? (
-          <Text variant="caption" className="font-medium">
-            Fresh
-          </Text>
-        ) : null}
-        <Text variant="caption" tone="muted" className="text-pretty">
-          {details.join(' · ')}
-        </Text>
-      </View>
+      {details.length > 0 || isFresh(job, now) ? (
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+          {isFresh(job, now) ? (
+            <Text variant="caption" className="font-medium">
+              Fresh
+            </Text>
+          ) : null}
+          {details.length > 0 ? (
+            <Text variant="caption" tone="muted" className="text-pretty">
+              {details.join(' · ')}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {pay ? (
         <Text variant="caption" tone="muted" className="text-pretty">
           {`Pay: ${pay}`}
+        </Text>
+      ) : null}
+      {ghost ? (
+        <Text variant="caption" tone="muted" className="text-pretty">
+          {`${ghost.label}: ${ghost.detail}`}
         </Text>
       ) : null}
     </View>

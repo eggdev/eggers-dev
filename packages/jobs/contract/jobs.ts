@@ -13,12 +13,29 @@ import {
   indexDirectory,
   indexDirectoryBoardsJob,
 } from '@repo/jobs/contract/board-index';
-import { pullBoardsJob, readBoardOpenings } from '@repo/jobs/contract/board-openings';
+import {
+  pullBoardsJob,
+  pullNow,
+  pullRecord,
+  readBoardOpenings,
+} from '@repo/jobs/contract/board-openings';
 import { searchBoardOpenings } from '@repo/jobs/contract/board-search';
 import { boardSummaryRecord } from '@repo/jobs/contract/board-summaries';
+import { careerDirectionFields } from '@repo/jobs/contract/career-direction';
 import { fitCheckFields } from '@repo/jobs/contract/fit-checks';
-import { checkModelJob, rateJobJob, rateNewJobsJob } from '@repo/jobs/contract/fit-jobs';
+import {
+  checkModelJob,
+  fitStatusRecord,
+  rateJob,
+  rateJobJob,
+  rateNewJobsJob,
+} from '@repo/jobs/contract/fit-jobs';
 import { hardStopFields } from '@repo/jobs/contract/hard-stops';
+import {
+  interviewPrepRecord,
+  writeInterviewPrep,
+  writeInterviewPrepJob,
+} from '@repo/jobs/contract/interview-prep';
 import {
   editLinkedIn,
   linkedinRecord,
@@ -28,7 +45,13 @@ import {
 import { fitProblems } from '@repo/jobs/contract/problems';
 import { promptAlertsField } from '@repo/jobs/contract/prompt-guard';
 import { readPublicResume } from '@repo/jobs/contract/public-resume';
-import { editResume, resumeRecord, writeResume, writeResumeJob } from '@repo/jobs/contract/resume';
+import {
+  editResume,
+  resumeRecord,
+  saveResumeSnapshot,
+  writeResume,
+  writeResumeJob,
+} from '@repo/jobs/contract/resume';
 import {
   readCatalogJob,
   readHackerNewsJob,
@@ -37,6 +60,7 @@ import {
   sourceIds,
   sourceRecord,
 } from '@repo/jobs/contract/sources';
+import { triageDigestRecord } from '@repo/jobs/contract/triage-digest';
 import { command } from '@repo/sync/contract/command';
 import { defineContract } from '@repo/sync/contract/define';
 import { organizationGroup } from '@repo/sync/contract/engine-groups';
@@ -126,6 +150,7 @@ export const preferencesRecord = record('JobPreferences', {
     remote: 'boolean',
     leftOut: words,
     ...hardStopFields,
+    ...careerDirectionFields,
     updatedAt: 'string',
   },
   groups: [organizationGroup.ofScope],
@@ -163,6 +188,7 @@ export const jobRecord = record('Job', {
     companyId: 'string',
     stage,
     listed: 'boolean',
+    repostCount: optional('integer'),
     readState: oneOf('done', 'reading', 'failed'),
     readProblem: problem,
     foundAt: 'string',
@@ -174,26 +200,6 @@ export const jobRecord = record('Job', {
   groups: [organizationGroup.ofScope],
 });
 export type Job = RowOf<typeof jobRecord>;
-
-/** The ID of the one pull record of an organization. */
-export const pullId = 'pull';
-
-/**
- * The state of the pull of job boards. `running` is true from the moment a
- * pull is asked for until it has read each board. `startedAt` and
- * `finishedAt` are '' before the first pull. A company whose `lastReadAt`
- * is before `startedAt` is still waiting while a pull runs.
- */
-export const pullRecord = record('JobPull', {
-  fields: {
-    id: 'string',
-    running: 'boolean',
-    startedAt: 'string',
-    finishedAt: 'string',
-  },
-  groups: [organizationGroup.ofScope],
-});
-export type Pull = RowOf<typeof pullRecord>;
 
 /** The states of a fit rating. A job with no fit record has no rating. */
 export const fitStates = ['rating', 'rated', 'failed'] as const;
@@ -226,19 +232,6 @@ export const fitRecord = record('Fit', {
   groups: [organizationGroup.ofScope],
 });
 export type Fit = RowOf<typeof fitRecord>;
-
-/** The ID of the one model status record of an organization. */
-export const fitStatusId = 'fit';
-
-/**
- * Whether the studio's model is connected, so a screen offers a rating only
- * when one can run. The server checks it every minute and at each rating.
- */
-export const fitStatusRecord = record('FitStatus', {
-  fields: { id: 'string', connected: 'boolean', checkedAt: 'string' },
-  groups: [organizationGroup.ofScope],
-});
-export type FitStatus = RowOf<typeof fitStatusRecord>;
 
 /**
  * Watches a company. The screen passes the board link as `boardOf` in
@@ -280,23 +273,12 @@ export const editPreferences = command('jobs/edit-preferences', {
     remote: 'boolean?',
     leftOut: optional(words),
     ...hardStopFields,
+    ...careerDirectionFields,
     at: 'now',
   },
   waits: 'local',
   access: 'organization',
   refuses: ['invalid-value'],
-});
-
-/**
- * Asks the server to read the board of each watched company now. It waits
- * for the server, so the screen shows the pull as running only once it is.
- * A pull that runs already is not started twice.
- */
-export const pullNow = command('jobs/pull-now', {
-  input: { at: 'now' },
-  waits: 'server',
-  access: 'organization',
-  refuses: [],
 });
 
 /** Adds a job at Found. Jobs reads supported postings and otherwise keeps the typed fields.
@@ -307,6 +289,7 @@ export const addJob = command('jobs/add-job', {
     url: link,
     readUrl: optional(link),
     matchByName: optional('boolean'),
+    screenedKey: optional(text({ max: 300 })),
     read: 'boolean',
     company: optional(companyName),
     title: optional(text({ max: jobsLimits.title })),
@@ -351,18 +334,6 @@ export const deleteJob = command('jobs/delete-job', {
   refuses: [],
 });
 
-/**
- * Asks the server to rate a job against the bank, or to rate it again. It
- * waits for the server, which marks the rating as running and rates the job
- * after the commit. The model call never runs inside the command.
- */
-export const rateJob = command('jobs/rate-job', {
-  input: { id: 'string', at: 'now' },
-  waits: 'server',
-  access: 'organization',
-  refuses: [],
-});
-
 /** Reads the one posting of a job that the owner added from a link. */
 export const readPostingJob = job('jobs/read-posting', {
   payload: { jobId: 'string', readUrl: optional(link) },
@@ -378,8 +349,10 @@ export const jobsContract = defineContract('jobs', {
     fitStatusRecord,
     resumeRecord,
     linkedinRecord,
+    interviewPrepRecord,
     contactRecord,
     sourceRecord,
+    triageDigestRecord,
     boardSummaryRecord,
     boardIndexRecord,
   ],
@@ -397,8 +370,10 @@ export const jobsContract = defineContract('jobs', {
     rateJob,
     writeResume,
     editResume,
+    saveResumeSnapshot,
     writeLinkedIn,
     editLinkedIn,
+    writeInterviewPrep,
     editApplication,
     addContact,
     editContact,
@@ -415,6 +390,7 @@ export const jobsContract = defineContract('jobs', {
     checkModelJob,
     writeResumeJob,
     writeLinkedInJob,
+    writeInterviewPrepJob,
     readCatalogJob,
     readHackerNewsJob,
     readXJob,

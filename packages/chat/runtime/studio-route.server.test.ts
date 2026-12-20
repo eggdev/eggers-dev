@@ -99,7 +99,7 @@ test('the owner gets a reply and the facts to add, by real IDs of their own bank
       yield* fill;
       return yield* say({
         message:
-          'On the payments queue I cut latency to 40 ms, and it fell from 4%, not just to 0.6%.',
+          'On the payments queue I ran the migration in two weeks, cut latency to 40 ms, and failed payments fell from 4%, not just to 0.6%.',
         turns: [{ said: 'Hi', answer: 'Hello.' }],
         jobs: [{ title: 'Staff engineer', company: 'Harbor Labs', stage: 'Found', score: 8 }],
         details: [],
@@ -163,7 +163,7 @@ test('an ID the bank does not hold, an empty or too long fact, a repeat and an u
     model.layer,
     Effect.gen(function* () {
       yield* fill;
-      return yield* say(message('More about payments.'));
+      return yield* say(message('More about payments, once.'));
     }),
   );
   expect(answer.body).toEqual({

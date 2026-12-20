@@ -1,6 +1,6 @@
 import { publicChatLimits } from '@repo/chat/contract/public-chat';
 import { defineContract } from '@repo/sync/contract/define';
-import { list, shape, text } from '@repo/sync/contract/fields';
+import { list, oneOf, optional, shape, text } from '@repo/sync/contract/fields';
 import type { TypeOf } from '@repo/sync/contract/fields';
 import { route } from '@repo/sync/contract/route';
 
@@ -57,6 +57,10 @@ export const studioChatLimits = {
   details: 3,
   /** The most characters of the posting of one job in detail. */
   posting: 8000,
+  /** The most open bank/profile gaps passed in interview mode. */
+  coachGaps: 15,
+  /** The most characters of the owner's current profile/direction summary in interview mode. */
+  profileContext: 1200,
 } as const;
 
 const message = text({ max: studioChatLimits.message, min: 1 });
@@ -88,6 +92,9 @@ export const studioMessageFields = {
       fit: text({ max: 4000 }),
     }),
   ),
+  mode: optional(oneOf('default', 'interview')),
+  coachGaps: optional(list(text({ max: 240 }))),
+  profileContext: optional(text({ max: studioChatLimits.profileContext })),
 } as const;
 export type StudioMessage = TypeOf<typeof studioMessageFields>;
 

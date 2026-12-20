@@ -1,6 +1,7 @@
 import { isSideRole } from '@repo/bank/contract/role-kind';
 import { findTechnologies } from '@repo/bank/contract/technologies';
 import { technologiesOf } from '@repo/bank/contract/technology-rollup';
+import { careerPriorityLabels, companyStageLabels } from '@repo/jobs/contract/career-direction';
 import type { GapType, LevelVerdict } from '@repo/jobs/contract/fit-checks';
 import { jobsLimits } from '@repo/jobs/contract/jobs';
 import type { Recommendation } from '@repo/jobs/contract/jobs';
@@ -14,10 +15,13 @@ import {
   clamp,
   clampInt,
   clipText,
+  directionAdjustmentsOf,
+  fnv1aHex,
   recommendationOf,
   scoreOf,
   triageSummaryOf,
 } from '@repo/jobs/service/triage-scoring';
+import type { TriagePreferences } from '@repo/jobs/service/triage-scoring';
 import type { DecisionQuestion, DecisionResult } from '@repo/model/service/decision-model';
 import type { Profile } from '@repo/profile/contract/profile';
 
@@ -105,19 +109,6 @@ export type TriageVerdict = {
   readonly gapTypes: ReadonlyArray<GapType>;
 };
 
-const encoder = new TextEncoder();
-
-function fnv1aHex(input: string): string {
-  let hash = 14_695_981_039_346_656_037n;
-  const prime = 1_099_511_628_211n;
-  const mask = (1n << 64n) - 1n;
-  for (const byte of encoder.encode(input)) {
-    hash ^= BigInt(byte);
-    hash = (hash * prime) & mask;
-  }
-  return hash.toString(16).padStart(16, '0');
-}
-
 const clip = clipText;
 
 function uniqueNonEmpty(values: ReadonlyArray<string>): Array<string> {
@@ -138,6 +129,36 @@ function validFamily(value: string): JobFamily | null {
   return familySet.has(value) ? (jobFamilies.find((item) => item === value) ?? null) : null;
 }
 
+function careerStateOf(params: {
+  readonly targetTitles: ReadonlyArray<string>;
+  readonly roleTitles: ReadonlyArray<string>;
+  readonly headline: string;
+  readonly pitch: string;
+  readonly targetProblems: string;
+  readonly direction: string;
+  readonly pace: string;
+  readonly stages: ReadonlyArray<keyof typeof companyStageLabels>;
+  readonly priorities: ReadonlyArray<keyof typeof careerPriorityLabels>;
+  readonly techNames: ReadonlyArray<string>;
+}): Readonly<Record<string, string>> {
+  return {
+    ...(params.targetTitles.length > 0 ? { target_titles: params.targetTitles.join(', ') } : {}),
+    ...(params.roleTitles.length > 0 ? { roles: params.roleTitles.join(', ') } : {}),
+    ...(params.headline ? { headline: params.headline } : {}),
+    ...(params.pitch && params.pitch !== params.headline ? { pitch: params.pitch } : {}),
+    ...(params.targetProblems ? { target_problems: params.targetProblems } : {}),
+    ...(params.direction ? { direction: params.direction } : {}),
+    ...(params.pace ? { pace: params.pace } : {}),
+    ...(params.stages.length > 0
+      ? { stages: params.stages.map((s) => companyStageLabels[s]).join(', ') }
+      : {}),
+    ...(params.priorities.length > 0
+      ? { priorities: params.priorities.map((p) => careerPriorityLabels[p]).join(', ') }
+      : {}),
+    ...(params.techNames.length > 0 ? { technologies: params.techNames.join(', ') } : {}),
+  };
+}
+
 /**
  * Extracts the owner's concise structured career profile for Laya triage.
  * Returns `null` when neither preferences nor bank/profile express any direction,
@@ -148,34 +169,27 @@ export function careerProfileOf(
   preferences: PreferenceLists,
   profile: Pick<Profile, 'headline' | 'pitch'> | null | undefined,
 ): CareerProfile | null {
-  const targetTitles = uniqueNonEmpty(preferences.titleWords).slice(0, maxTargetTitles);
   const careerRoles = bank.roles.filter((role) => !isSideRole(role));
   const roleSource = careerRoles.length > 0 ? careerRoles : bank.roles;
-  const roleTitles = uniqueNonEmpty(roleSource.map((role) => role.title)).slice(0, maxProfileRoles);
   const headline = clip(profile?.headline ?? '', 160);
   const pitch = clip(profile?.pitch ?? '', 300);
-  const techNames = technologiesOf(bank.projects, bank.roles, bank.technologies)
-    .slice(0, maxProfileTechnologies)
-    .map((tech) => tech.name);
-
-  if (
-    targetTitles.length === 0 &&
-    roleTitles.length === 0 &&
-    headline === '' &&
-    pitch === '' &&
-    techNames.length === 0
-  ) {
+  const state = careerStateOf({
+    targetTitles: uniqueNonEmpty(preferences.titleWords).slice(0, maxTargetTitles),
+    roleTitles: uniqueNonEmpty(roleSource.map((role) => role.title)).slice(0, maxProfileRoles),
+    headline,
+    pitch,
+    targetProblems: clip(preferences.targetProblems, 200),
+    direction: clip(preferences.careerDirection, 160),
+    pace: clip(preferences.workPace, 160),
+    stages: preferences.targetStages,
+    priorities: preferences.priorities,
+    techNames: technologiesOf(bank.projects, bank.roles, bank.technologies)
+      .slice(0, maxProfileTechnologies)
+      .map((tech) => tech.name),
+  });
+  if (Object.keys(state).length === 0) {
     return null;
   }
-
-  const state: Readonly<Record<string, string>> = {
-    ...(targetTitles.length > 0 ? { target_titles: targetTitles.join(', ') } : {}),
-    ...(roleTitles.length > 0 ? { roles: roleTitles.join(', ') } : {}),
-    ...(headline === '' ? {} : { headline }),
-    ...(pitch !== '' && pitch !== headline ? { pitch } : {}),
-    ...(techNames.length > 0 ? { technologies: techNames.join(', ') } : {}),
-  };
-
   const version = fnv1aHex(
     JSON.stringify({
       schema: triageSchemaVersion,
@@ -185,7 +199,6 @@ export function careerProfileOf(
       preferences: preferenceListsOf(preferences),
     }),
   );
-
   return { state, version };
 }
 
@@ -269,19 +282,23 @@ function offTargetFamilyOf(
   return highestFamily(probabilities, nonTarget, fallback, 0);
 }
 
-/** Evaluates one scrubbed posting's Laya result against target families and the bank. */
+/** Evaluates one scrubbed posting's Laya result against target families, career direction, and the bank. */
 export function evaluateTriage(
   result: DecisionResult,
   targetFamilies: ReadonlySet<JobFamily>,
   scrubbedPosting: Pick<JobRow, 'title' | 'posting'>,
   bank: BankRecords,
   at: Date,
+  preferences?: TriagePreferences,
 ): TriageVerdict {
   const answer = result.answers.job_family;
   const technologies = technologyMatchOf(findTechnologies(postingTextsOf(scrubbedPosting)), bank);
   const studio = studioGapsOf(scrubbedPosting, bank.roles, at);
-  const gaps = studio.gaps.map((gap) => clip(gap.text, jobsLimits.fitLine));
-  const gapTypes = studio.gaps.map((gap) => gap.type);
+  const direction = directionAdjustmentsOf(scrubbedPosting, preferences);
+  const gaps = [...studio.gaps.map((gap) => gap.text), ...direction.gaps].map((gap) =>
+    clip(gap, jobsLimits.fitLine),
+  );
+  const gapTypes = [...studio.gaps.map((gap) => gap.type), ...direction.gapTypes];
   const totalMass =
     answer?.type === 'choice'
       ? jobFamilies.reduce((sum, family) => sum + Math.max(0, answer.probabilities[family] ?? 0), 0)
@@ -314,25 +331,23 @@ export function evaluateTriage(
   const family = keep
     ? highestFamily(answer.probabilities, targetFamilies, answer.choice, -1)
     : offTargetFamilyOf(answer.probabilities, targetFamilies, answer.choice);
-  const rawScore = scoreOf(alignment, technologies, studio.level);
-  const score = clampInt(rawScore, 1, 9);
-  const recommendation = recommendationOf(score, alignment, studio.level);
-  const summary = triageSummaryOf(
-    keep,
-    confidence,
-    alignment,
-    familyLabels[family],
-    answer.probabilities[family] ?? 0,
-    technologies,
-  );
+  const score = clampInt(scoreOf(alignment, technologies, studio.level, direction.delta), 1, 9);
   return {
     keep,
     score,
     confidence,
-    recommendation,
+    recommendation: recommendationOf(score, alignment, studio.level, direction.conflict),
     family,
     alignment,
-    summary,
+    summary: triageSummaryOf(
+      keep,
+      confidence,
+      alignment,
+      familyLabels[family],
+      answer.probabilities[family] ?? 0,
+      technologies,
+      direction.note,
+    ),
     technologies,
     level: studio.level,
     gaps,
@@ -365,6 +380,8 @@ export function quickFitRowOf(
     skills: [],
     level: verdict.level,
     gapTypes: verdict.gapTypes,
+    roleProblem: '',
+    hiringContext: '',
     depth: 'quick',
     confidence: verdict.confidence,
     bankVersion,

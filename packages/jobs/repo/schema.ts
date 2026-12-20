@@ -1,4 +1,5 @@
 import type { Stage, Workplace } from '@repo/jobs/contract/applications';
+import type { CareerPriority, CompanyStage } from '@repo/jobs/contract/career-direction';
 import type {
   FitDepth,
   FitGrade,
@@ -11,7 +12,7 @@ import type { FitStop, PayCurrency } from '@repo/jobs/contract/hard-stops';
 import type { LinkedInEntry } from '@repo/jobs/contract/linkedin';
 import type { FitProblem } from '@repo/jobs/contract/problems';
 import type { PromptAlert } from '@repo/jobs/contract/prompt-rules';
-import type { ResumeLine } from '@repo/jobs/contract/resume';
+import type { ResumeLine, ResumeSnapshot } from '@repo/jobs/contract/resume';
 import { sql } from 'drizzle-orm';
 import {
   index,
@@ -80,6 +81,17 @@ export const jobsPreferences = sqliteTable(
       .$type<ReadonlyArray<Workplace>>()
       .notNull()
       .default([]),
+    targetProblems: text('target_problems').notNull().default(''),
+    careerDirection: text('career_direction').notNull().default(''),
+    workPace: text('work_pace').notNull().default(''),
+    targetStages: text('target_stages', { mode: 'json' })
+      .$type<ReadonlyArray<CompanyStage>>()
+      .notNull()
+      .default([]),
+    priorities: text('priorities', { mode: 'json' })
+      .$type<ReadonlyArray<CareerPriority>>()
+      .notNull()
+      .default([]),
     updatedAt: at('updated_at').notNull(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
@@ -112,6 +124,7 @@ export const jobsJobs = sqliteTable(
     companyId: text('company_id').notNull().default(''),
     stage: text('stage').notNull().default('Found'),
     listed: flag('listed').notNull().default(true),
+    repostCount: integer('repost_count').notNull().default(0),
     readState: text('read_state').notNull().default('done'),
     readProblem: text('read_problem').notNull().default(''),
     foundAt: at('found_at').notNull(),
@@ -260,6 +273,8 @@ export const jobsFits = sqliteTable(
       .$type<ReadonlyArray<GapType>>()
       .notNull()
       .default([]),
+    roleProblem: text('role_problem').notNull().default(''),
+    hiringContext: text('hiring_context').notNull().default(''),
     depth: text('depth').$type<FitDepth>().notNull().default('deep'),
     confidence: integer('confidence').notNull().default(0),
     bankVersion: text('bank_version').notNull().default(''),
@@ -293,6 +308,10 @@ export const jobsResumes = sqliteTable(
     problem: text('problem').$type<FitProblem>().notNull().default(''),
     lines: text('lines', { mode: 'json' }).$type<ReadonlyArray<ResumeLine>>().notNull().default([]),
     bankVersion: text('bank_version').notNull().default(''),
+    snapshots: text('snapshots', { mode: 'json' })
+      .$type<ReadonlyArray<ResumeSnapshot>>()
+      .notNull()
+      .default([]),
     updatedAt: at('updated_at').notNull(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
@@ -369,23 +388,3 @@ export const jobsBoardSummaries = sqliteTable(
   (table) => [primaryKey({ columns: [table.organizationId, table.id] })],
 );
 export type BoardSummaryRow = typeof jobsBoardSummaries.$inferSelect;
-
-/**
- * Rapid-triage cache keyed by posting and profile version so unchanged
- * off-target postings rejected during automated scraping are skipped on repeat pulls.
- */
-export const jobsScreened = sqliteTable(
-  'jobs_screened',
-  {
-    organizationId: text('organization_id').notNull(),
-    postingKey: text('posting_key').notNull(),
-    contentHash: text('content_hash').notNull(),
-    profileVersion: text('profile_version').notNull(),
-    decision: text('decision').$type<'reject' | 'keep'>().notNull(),
-    score: integer('score').notNull().default(0),
-    confidence: integer('confidence').notNull().default(0),
-    screenedAt: at('screened_at').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.organizationId, table.postingKey] })],
-);
-export type ScreenedRow = typeof jobsScreened.$inferSelect;

@@ -22,6 +22,7 @@ export const editProfileServer = serverChange(editProfile, {
         ...(given(input.name) ? { name: input.name } : {}),
         ...(given(input.headline) ? { headline: input.headline } : {}),
         ...(given(input.pitch) ? { pitch: input.pitch } : {}),
+        ...(given(input.howIWork) ? { howIWork: input.howIWork } : {}),
         ...(given(input.voice) ? { voice: input.voice } : {}),
         ...(given(input.email) ? { email: input.email } : {}),
         ...(given(input.phone) ? { phone: input.phone } : {}),

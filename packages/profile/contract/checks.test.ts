@@ -76,6 +76,7 @@ test('the public form holds only what a visitor may see: no voice, no ID, no tim
     name: '  Robin Vale ',
     headline: 'Backend engineer',
     pitch: 'I make payments boring.',
+    howIWork: '  Write tests first so edge cases stay boring.  ',
     voice: 'Short sentences, no jargon.',
     email: 'robin.vale@example.com',
     phone: 'not a number',
@@ -94,6 +95,7 @@ test('the public form holds only what a visitor may see: no voice, no ID, no tim
     name: 'Robin Vale',
     headline: 'Backend engineer',
     pitch: 'I make payments boring.',
+    howIWork: 'Write tests first so edge cases stay boring.',
     email: 'robin.vale@example.com',
     phone: '',
     place: '',
@@ -117,8 +119,9 @@ test('the public form leaves out a preview image that is not an https address', 
   expect(publicProfileOf(emptyProfile(at)).showInSearch).toBe(true);
 });
 
-test('a profile saved before the search fields still fits, and reads with the switch on', () => {
+test('a profile saved before the search and howIWork fields still fits, and reads with defaults', () => {
   const {
+    howIWork: _how,
     searchTitle: _title,
     searchDescription: _description,
     previewImage: _image,
@@ -132,5 +135,13 @@ test('a profile saved before the search fields still fits, and reads with the sw
     previewImage: '',
     showInSearch: true,
   });
-  expect(publicProfileOf({ ...older, name: 'Robin Vale' }).showInSearch).toBe(true);
+  expect(publicProfileOf({ ...older, name: 'Robin Vale' })).toMatchObject({
+    showInSearch: true,
+    howIWork: '',
+  });
+});
+
+test('howIWork enforces the profile limit', () => {
+  expect(editProblem({ howIWork: 'x'.repeat(220) })).toBeUndefined();
+  expect(editProblem({ howIWork: 'x'.repeat(221) })).toBe('Use at most 220 characters.');
 });

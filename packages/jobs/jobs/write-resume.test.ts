@@ -351,7 +351,10 @@ test('a failed rewrite keeps the last lines, and saves or new ratings never repl
   );
   expect(result.failed).toMatchObject({ state: 'failed', problem: 'busy' });
   expect(result.failed?.lines).toEqual(result.ready?.lines ?? []);
-  expect(result.after).toEqual(result.failed);
+  const { snapshots, updatedAt: _u, ...rest } = result.after ?? { snapshots: [] };
+  const empty = result.ready?.snapshots ?? [];
+  expect({ ...rest, updatedAt: result.failed?.updatedAt, snapshots: empty }).toEqual(result.failed);
+  expect(snapshots).toMatchObject([{ reason: 'applied', lines: result.failed?.lines ?? [] }]);
   expect(model.requests).toHaveLength(5);
 });
 
@@ -368,8 +371,8 @@ test('a run that stays writing past five minutes counts as stopped, and may star
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
       const repeated = yield* readResume;
       if (first) {
-        const db = yield* Database;
-        yield* saveResume(db, { ...first, updatedAt: new Date(Date.now() - 6 * 60 * 1000) });
+        const stale = new Date(Date.now() - 6 * 60 * 1000);
+        yield* saveResume(yield* Database, { ...first, updatedAt: stale });
       }
       yield* act(writeResumeServer, { id: 'j1', at: nextAt() });
       return { first, repeated, restarted: yield* readResume };
@@ -383,7 +386,7 @@ test('a run that stays writing past five minutes counts as stopped, and may star
 test('an existing rated job with no model key gets a disconnected resume state', async () => {
   const model = fakeModel();
   model.answer(rating);
-  const result = await Effect.runPromise(
+  const res = await Effect.runPromise(
     Effect.gen(function* () {
       yield* seedBank;
       yield* addTypedJob('j1');
@@ -393,5 +396,5 @@ test('an existing rated job with no model key gets a disconnected resume state',
       return yield* readResume;
     }).pipe(Effect.provide(JobsTest(fakeBoards(), model.layer))),
   );
-  expect(result).toMatchObject({ state: 'failed', problem: 'not-connected', lines: [] });
+  expect(res).toMatchObject({ state: 'failed', problem: 'not-connected', lines: [] });
 });

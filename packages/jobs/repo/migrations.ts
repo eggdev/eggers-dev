@@ -10,6 +10,7 @@ import promptAlerts from '@repo/jobs/repo/migrations/20261213012551_prompt_alert
 import layaTriage from '@repo/jobs/repo/migrations/20261213164437_fixed_post/migration.sql';
 import deepRequestedAt from '@repo/jobs/repo/migrations/20261213175144_glossy_the_santerians/migration.sql';
 import deepAttempts from '@repo/jobs/repo/migrations/20261213181343_unusual_the_santerians/migration.sql';
+import careerFitPrep from '@repo/jobs/repo/migrations/20261218005242_huge_lilith/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
@@ -29,4 +30,5 @@ export const migrations = {
   '20261213164437_fixed_post': layaTriage,
   '20261213175144_glossy_the_santerians': deepRequestedAt,
   '20261213181343_unusual_the_santerians': deepAttempts,
+  '20261218005242_huge_lilith': careerFitPrep,
 };

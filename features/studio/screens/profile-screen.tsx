@@ -110,6 +110,15 @@ export function ProfileScreen() {
           multiline
         />
         <ProfileField
+          field="howIWork"
+          label="How I work"
+          hint="One crisp statement of how you work (up to 220 characters). Shown word-for-word in generated resume summaries."
+          value={profile.howIWork ?? ''}
+          save={save}
+          autoComplete="off"
+          multiline
+        />
+        <ProfileField
           field="voice"
           label="Voice"
           hint="How the public chat should sound: your words, your tone, a few examples. Visitors do not see it on your page, but the public chat reads it, so write nothing here that you would not say in public."

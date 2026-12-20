@@ -65,7 +65,10 @@ export type ResumeSources = {
   readonly tree: BankTree;
   readonly technologies: ReadonlyArray<ProjectTechnology>;
   readonly profile:
-    | Pick<Profile, 'name' | 'email' | 'phone' | 'place' | 'links' | 'headline' | 'pitch'>
+    | Pick<
+        Profile,
+        'name' | 'email' | 'phone' | 'place' | 'links' | 'headline' | 'pitch' | 'howIWork'
+      >
     | undefined;
   /** The schools and certifications appropriate to this resume. */
   readonly credentials: Credentials;
@@ -79,7 +82,11 @@ export function groundingFrom({ tree, technologies, profile, credentials }: Resu
     projects: nodes.map((node) => node.project),
     facts: nodes.flatMap((node) => node.facts),
     technologies,
-    profile: { headline: profile?.headline ?? '', pitch: profile?.pitch ?? '' },
+    profile: {
+      headline: profile?.headline ?? '',
+      pitch: profile?.pitch ?? '',
+      ...(profile?.howIWork?.trim() ? { howIWork: profile.howIWork.trim() } : {}),
+    },
     education: credentials.education,
     certifications: credentials.certifications,
   });

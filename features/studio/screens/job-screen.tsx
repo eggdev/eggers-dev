@@ -2,6 +2,7 @@ import { AgentFooter } from '@features/studio/components/agent-footer';
 import { SavedField, SaveStatus, useSaving } from '@features/studio/components/autosave';
 import { FormSection } from '@features/studio/components/bank-parts';
 import { FitPanel } from '@features/studio/components/fit-parts';
+import { InterviewPrepPanel } from '@features/studio/components/interview-prep-panel';
 import {
   ApplicationPanel,
   NotesField,
@@ -232,6 +233,7 @@ export function JobScreen({ id }: { readonly id: string }) {
         <FitPanel job={job} />
       </View>
       <ResumeScreen id={job.id} />
+      <InterviewPrepPanel job={job} />
       <ApplicationPanel job={job} now={now} track={saving.track} />
       <ContactsPanel jobId={job.id} track={saving.track} />
       <FormSection title="Notes">

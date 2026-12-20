@@ -65,6 +65,7 @@ export function sizeOfJob(fields: {
       company: fields.company,
       title: fields.title,
       department: fields.department,
+      place: fields.place,
       posting: fields.posting,
     },
     fields.stealthAlerts,
