@@ -88,6 +88,27 @@ function sanitizeMessage(text: string, config: McpBridgeConfig): string {
     .replaceAll(config.clientId, '[REDACTED]');
 }
 
+function parseJsonRpcError(body: string): string | null {
+  if (body === '') {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      Reflect.get(parsed, 'jsonrpc') === '2.0' &&
+      Object.hasOwn(parsed, 'error')
+    ) {
+      return JSON.stringify(parsed);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /** Forwards one JSON-RPC line to the remote MCP endpoint and returns the stdout line or null. */
 export async function forwardMcpLine(
   line: string,
@@ -134,6 +155,12 @@ export async function forwardMcpLine(
   }
 
   if (!response.ok) {
+    if (response.status === 400) {
+      const rpcError = parseJsonRpcError(body);
+      if (rpcError !== null) {
+        return rpcError;
+      }
+    }
     const detail = sanitizeMessage(body.slice(0, 300), config);
     const message = detail
       ? `Remote MCP returned HTTP ${response.status}: ${detail}`

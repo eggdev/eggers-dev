@@ -137,6 +137,11 @@ test('MCP protocol handshake and error codes match JSON-RPC 2.0', async () => {
           method: 'tools/call',
           params: { name: 'does_not_exist', arguments: {} },
         }),
+        notificationWithId: yield* send({
+          jsonrpc: '2.0',
+          id: 7,
+          method: 'notifications/initialized',
+        }),
       };
     }).pipe(Effect.provide(team.fullApi(true))),
   );
@@ -163,4 +168,6 @@ test('MCP protocol handshake and error codes match JSON-RPC 2.0', async () => {
     message: 'Method not found: tools/nope',
   });
   expect(out.badTool.body?.error).toMatchObject({ code: -32_602 });
+  expect(out.notificationWithId.status).toBe(200);
+  expect(out.notificationWithId.body?.error).toMatchObject({ code: -32_601 });
 });

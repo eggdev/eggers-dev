@@ -15,6 +15,9 @@ test('profile, bank, suggestions, privacy, and idempotent bank import work via s
       const send = mcpCaller(base, assertion(yield* Effect.promise(team.mcpToken)));
 
       const badEmail = yield* callTool(send, 10, 'update_profile', { email: 'not-an-email' });
+      const badLinks = yield* callTool(send, 101, 'update_profile', {
+        links: [{ label: 'Site' }],
+      });
       const profileUp = yield* callTool(send, 11, 'update_profile', {
         name: 'Morgan Rivera',
         headline: 'Principal Systems Engineer',
@@ -133,6 +136,7 @@ test('profile, bank, suggestions, privacy, and idempotent bank import work via s
       const bankAfterDelete = yield* callTool(send, 36, 'get_bank');
       return {
         badEmail,
+        badLinks,
         profileUp,
         profileRead,
         roleAdd,
@@ -162,6 +166,8 @@ test('profile, bank, suggestions, privacy, and idempotent bank import work via s
   );
 
   expect(out.badEmail.isError).toBe(true);
+  expect(out.badLinks.isError).toBe(true);
+  expect(out.badLinks.data.code).toBe('invalid-input');
   expect(out.profileUp.isError).toBe(false);
   expect((out.profileRead.data.profile as { name: string }).name).toBe('Morgan Rivera');
   expect(Array.isArray(out.roleAdd.data.coachWarnings)).toBe(true);
@@ -207,6 +213,9 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
   const out = await Effect.runPromise(
     Effect.gen(function* () {
       const send = mcpCaller(yield* baseUrl, assertion(yield* Effect.promise(team.mcpToken)));
+      const badPrefs = yield* callTool(send, 39, 'update_preferences', {
+        titleWords: [123],
+      });
       const prefs = yield* callTool(send, 40, 'update_preferences', {
         titleWords: ['Staff Engineer'],
         remote: true,
@@ -303,6 +312,7 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
       });
       const jobDel = yield* callTool(send, 65, 'manage_job', { operation: 'delete', id: jobId });
       return {
+        badPrefs,
         prefs,
         prefsRead,
         companies,
@@ -331,6 +341,8 @@ test('jobs, preferences, contacts, sources, resume, linkedin, and prep alert gua
     }).pipe(Effect.provide(team.fullApi(true))),
   );
 
+  expect(out.badPrefs.isError).toBe(true);
+  expect(out.badPrefs.data.code).toBe('invalid-input');
   expect(out.prefs.isError).toBe(false);
   expect(
     (out.prefsRead.data.preferences as { targetStages: ReadonlyArray<string> }).targetStages,

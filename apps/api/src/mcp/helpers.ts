@@ -1,5 +1,4 @@
 import type { Actor } from '@repo/identity/types/actor';
-import type { ProfileLink } from '@repo/profile/contract/profile';
 import type { ServerChange } from '@repo/sync/commands/server-change.server';
 import type { EventLog } from '@repo/sync/service/event-log';
 import { settle } from '@repo/sync/service/settle';
@@ -126,45 +125,9 @@ export function optInt(args: Record<string, unknown>, key: string): number | und
   return typeof value === 'number' && Number.isInteger(value) ? value : undefined;
 }
 
-export function optStringList(
-  args: Record<string, unknown>,
-  key: string,
-): Array<string> | undefined {
-  const value = args[key];
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  const items: Array<string> = [];
-  for (const item of value) {
-    if (typeof item !== 'string') {
-      return undefined;
-    }
-    items.push(item);
-  }
-  return items;
-}
-
-export function optLinks(
-  args: Record<string, unknown>,
-  key: string,
-): Array<ProfileLink> | undefined {
-  const value = args[key];
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  const links: Array<ProfileLink> = [];
-  for (const item of value) {
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-      return undefined;
-    }
-    const label = Reflect.get(item, 'label');
-    const url = Reflect.get(item, 'url');
-    if (typeof label !== 'string' || typeof url !== 'string') {
-      return undefined;
-    }
-    links.push({ label, url });
-  }
-  return links;
+/** Returns the caller's own property value when present, preserving invalid values for contract validation. */
+export function rawField(args: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(args, key) ? args[key] : undefined;
 }
 
 /** Copies only defined properties from `entries` into a new object. */

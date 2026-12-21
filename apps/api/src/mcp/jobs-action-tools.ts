@@ -12,7 +12,7 @@ import {
   optBool,
   optInt,
   optString,
-  optStringList,
+  rawField,
   recordOf,
   reqString,
   runCommand,
@@ -269,7 +269,7 @@ export function runJobsActionTool<R>(
           id,
           index,
           text,
-          factIds: optStringList(args, 'factIds'),
+          factIds: rawField(args, 'factIds'),
           at: yield* nowIso,
         });
         const res = yield* runCommand(commands, 'jobs/edit-resume', input, actor);

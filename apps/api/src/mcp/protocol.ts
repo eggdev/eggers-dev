@@ -98,7 +98,7 @@ function parseEnvelope(rawText: string): ParsedRequest | McpHttpResult {
   return {
     method: parsed.method,
     id,
-    isNotification: !hasId || parsed.method.startsWith('notifications/'),
+    isNotification: !hasId,
     params: rawParams,
   };
 }

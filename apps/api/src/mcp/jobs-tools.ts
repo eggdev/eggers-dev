@@ -18,7 +18,7 @@ import {
   optBool,
   optInt,
   optString,
-  optStringList,
+  rawField,
   recordOf,
   reqString,
   runCommand,
@@ -47,21 +47,21 @@ export function runJobsTool<R>(
         const db = yield* Database;
         const before = yield* readStudioPreferences(db, organizationId);
         const input = definedFields({
-          titleWords: optStringList(args, 'titleWords'),
-          excludedWords: optStringList(args, 'excludedWords'),
-          places: optStringList(args, 'places'),
+          titleWords: rawField(args, 'titleWords'),
+          excludedWords: rawField(args, 'excludedWords'),
+          places: rawField(args, 'places'),
           remote: optBool(args, 'remote'),
-          leftOut: optStringList(args, 'leftOut'),
-          authorizedIn: optStringList(args, 'authorizedIn'),
+          leftOut: rawField(args, 'leftOut'),
+          authorizedIn: rawField(args, 'authorizedIn'),
           needsSponsorship: optBool(args, 'needsSponsorship'),
           payFloor: optInt(args, 'payFloor'),
           payCurrency: optString(args, 'payCurrency'),
-          workplaces: optStringList(args, 'workplaces'),
+          workplaces: rawField(args, 'workplaces'),
           targetProblems: optString(args, 'targetProblems'),
           careerDirection: optString(args, 'careerDirection'),
           workPace: optString(args, 'workPace'),
-          targetStages: optStringList(args, 'targetStages'),
-          priorities: optStringList(args, 'priorities'),
+          targetStages: rawField(args, 'targetStages'),
+          priorities: rawField(args, 'priorities'),
           at: yield* nowIso,
         });
         const res = yield* runCommand(commands, 'jobs/edit-preferences', input, actor);

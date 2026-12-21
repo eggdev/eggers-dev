@@ -45,7 +45,16 @@ test('runStdioBridge forwards Access headers, suppresses 202 notifications, and 
         id: request.headers.get('cf-access-client-id') ?? '',
         secret: request.headers.get('cf-access-client-secret') ?? '',
       });
-      const payload = (await request.json()) as { id?: number; method: string };
+      const rawBody = await request.text();
+      let payload: { id?: number; method?: string };
+      try {
+        payload = JSON.parse(rawBody) as { id?: number; method?: string };
+      } catch {
+        return Response.json(
+          { jsonrpc: '2.0', id: null, error: { code: -32_700, message: 'Invalid JSON body.' } },
+          { status: 400 },
+        );
+      }
       if (payload.method === 'notifications/initialized') {
         return new Response(null, { status: 202 });
       }
@@ -71,6 +80,7 @@ test('runStdioBridge forwards Access headers, suppresses 202 notifications, and 
     const input = [
       JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
       JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+      '{bad',
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'trigger/redirect' }),
       JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'trigger/echo-error' }),
     ].join('\n');
@@ -86,11 +96,16 @@ test('runStdioBridge forwards Access headers, suppresses 202 notifications, and 
     );
 
     expect(seenHeaders.every((h) => h.id === sampleId && h.secret === sampleSecret)).toBe(true);
-    expect(stdout).toHaveLength(3);
+    expect(stdout).toHaveLength(4);
     expect(JSON.parse(stdout[0])).toEqual({ jsonrpc: '2.0', id: 1, result: { ok: true } });
-    expect(JSON.parse(stdout[1]).error.message).toContain('HTTP 302');
-    expect(stdout[2]).not.toContain(sampleSecret);
-    expect(stdout[2]).toContain('[REDACTED]');
+    expect(JSON.parse(stdout[1])).toEqual({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32_700, message: 'Invalid JSON body.' },
+    });
+    expect(JSON.parse(stdout[2]).error.message).toContain('HTTP 302');
+    expect(stdout[3]).not.toContain(sampleSecret);
+    expect(stdout[3]).toContain('[REDACTED]');
     expect(stderr).toHaveLength(0);
 
     const networkErr = await forwardMcpLine(
