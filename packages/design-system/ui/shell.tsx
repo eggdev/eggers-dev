@@ -3,7 +3,7 @@ import type { LinkableProps } from '@repo/design-system/ui/cn';
 import { Icon } from '@repo/design-system/ui/icon';
 import type { IconName } from '@repo/design-system/ui/icon';
 import { Text } from '@repo/design-system/ui/text';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 
 /*
@@ -215,7 +215,10 @@ export function BackLink({
 }
 
 /** The part of the panel that scrolls. It does not pass its scroll to the page. */
-export function PanelBody({ className, ...props }: ComponentProps<typeof ScrollView>) {
+export function PanelBody({
+  className,
+  ...props
+}: ComponentProps<typeof ScrollView> & { readonly ref?: Ref<ScrollView> }) {
   return (
     <ScrollView
       className={cn('flex-1', Platform.select({ web: 'overscroll-contain' }), className)}

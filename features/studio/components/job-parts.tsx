@@ -23,6 +23,7 @@ import type { Fit, Job, WatchedCompany } from '@repo/jobs/contract/jobs';
 import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { sourceLabels } from '@repo/jobs/contract/sources';
 import { useCommand } from '@repo/sync/ui/sync-provider';
+import { memo } from 'react';
 import { View } from 'react-native';
 
 /** The stages as the choices of a select. */
@@ -203,102 +204,97 @@ export function StrongFreshMark() {
  * still reads, say so. A strong, fresh match says "Strong & fresh", and a
  * job a hard stop ruled out says "Skip · hard stop".
  */
-export function JobListRow({
-  job,
-  fit,
-  now,
-}: {
-  readonly job: Job;
-  readonly fit?: Fit;
-  readonly now: number;
-}) {
-  const { Link } = useStudioRouter();
-  const title = job.title.trim();
-  const reading = job.readState === 'reading';
-  const rating = fitLabel(fit);
-  const due = followUpDue(job, now);
-  // A fresh posting matters until the owner applies; a strong, fresh match says so instead.
-  const strong = isStrongFresh(job, fit, now);
-  const fresh = !strong && isFresh(job, now) && (job.stage === 'Found' || job.stage === 'Saved');
-  const when = ageLabel(job, now);
-  const label = sourceLabelOf(job);
-  const marks = marksOf(job, now);
-  const flagged = hasJobAlerts(job, fit);
-  return (
-    <Link href={studioPaths.job(job.id)}>
-      <ListLink
-        className="items-start desktop:items-center"
-        trailing={<StageSelect job={job} compact />}
-      >
-        <View className="min-w-0 flex-1 gap-0.5 desktop:flex-row desktop:items-center desktop:gap-6">
+export const JobListRow = memo(
+  ({ job, fit, now }: { readonly job: Job; readonly fit?: Fit; readonly now: number }) => {
+    const { Link } = useStudioRouter();
+    const title = job.title.trim();
+    const reading = job.readState === 'reading';
+    const rating = fitLabel(fit);
+    const due = followUpDue(job, now);
+    // A fresh posting matters until the owner applies; a strong, fresh match says so instead.
+    const strong = isStrongFresh(job, fit, now);
+    const fresh = !strong && isFresh(job, now) && (job.stage === 'Found' || job.stage === 'Saved');
+    const when = ageLabel(job, now);
+    const label = sourceLabelOf(job);
+    const marks = marksOf(job, now);
+    const flagged = hasJobAlerts(job, fit);
+    return (
+      <Link href={studioPaths.job(job.id)}>
+        <ListLink
+          className="items-start desktop:items-center"
+          trailing={<StageSelect job={job} compact />}
+        >
+          <View className="min-w-0 flex-1 gap-0.5 desktop:flex-row desktop:items-center desktop:gap-6">
+            <Text
+              variant="caption"
+              tone={title ? 'default' : 'muted'}
+              numberOfLines={2}
+              className="font-medium desktop:flex-1"
+            >
+              {title || (reading ? 'Reading the posting…' : 'Untitled job')}
+            </Text>
+            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5 desktop:w-96 desktop:flex-nowrap desktop:justify-end">
+              {flagged ? (
+                <Text variant="caption" tone="danger" className="shrink-0 font-medium">
+                  Prompt alert
+                </Text>
+              ) : null}
+              {due ? (
+                <Text variant="caption" tone="danger" className="shrink-0 font-medium">
+                  Follow-up due
+                </Text>
+              ) : null}
+              {strong ? <StrongFreshMark /> : null}
+              {fresh ? (
+                <Text variant="caption" className="shrink-0 font-medium">
+                  Fresh
+                </Text>
+              ) : null}
+              {rating && fit ? (
+                <Text
+                  variant="caption"
+                  tone={stopped(fit) ? 'muted' : 'default'}
+                  aria-label={fitWords(fit)}
+                  className="shrink-0 font-medium tabular-nums"
+                >
+                  {rating}
+                </Text>
+              ) : null}
+              {label ? (
+                <Text
+                  variant="caption"
+                  tone="muted"
+                  aria-label={`Found by ${label}`}
+                  className="shrink-0 rounded-pill border border-line px-2"
+                >
+                  {label}
+                </Text>
+              ) : null}
+              <Text variant="caption" tone="muted" numberOfLines={1} className="min-w-0 shrink">
+                {jobLine(job) || job.url}
+              </Text>
+              {when ? (
+                <Text variant="caption" tone="subtle" className="shrink-0 desktop:hidden">
+                  {when}
+                </Text>
+              ) : null}
+              {marks.length > 0 ? (
+                <Text variant="caption" tone="subtle" className="shrink-0">
+                  {marks.join(', ')}
+                </Text>
+              ) : null}
+            </View>
+          </View>
           <Text
             variant="caption"
-            tone={title ? 'default' : 'muted'}
-            numberOfLines={2}
-            className="font-medium desktop:flex-1"
+            tone="subtle"
+            className="hidden w-32 shrink-0 justify-end text-right tabular-nums desktop:flex"
           >
-            {title || (reading ? 'Reading the posting…' : 'Untitled job')}
+            {when}
           </Text>
-          <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5 desktop:w-96 desktop:flex-nowrap desktop:justify-end">
-            {flagged ? (
-              <Text variant="caption" tone="danger" className="shrink-0 font-medium">
-                Prompt alert
-              </Text>
-            ) : null}
-            {due ? (
-              <Text variant="caption" tone="danger" className="shrink-0 font-medium">
-                Follow-up due
-              </Text>
-            ) : null}
-            {strong ? <StrongFreshMark /> : null}
-            {fresh ? (
-              <Text variant="caption" className="shrink-0 font-medium">
-                Fresh
-              </Text>
-            ) : null}
-            {rating && fit ? (
-              <Text
-                variant="caption"
-                tone={stopped(fit) ? 'muted' : 'default'}
-                aria-label={fitWords(fit)}
-                className="shrink-0 font-medium tabular-nums"
-              >
-                {rating}
-              </Text>
-            ) : null}
-            {label ? (
-              <Text
-                variant="caption"
-                tone="muted"
-                aria-label={`Found by ${label}`}
-                className="shrink-0 rounded-pill border border-line px-2"
-              >
-                {label}
-              </Text>
-            ) : null}
-            <Text variant="caption" tone="muted" numberOfLines={1} className="min-w-0 shrink">
-              {jobLine(job) || job.url}
-            </Text>
-            {when ? (
-              <Text variant="caption" tone="subtle" className="shrink-0 desktop:hidden">
-                {when}
-              </Text>
-            ) : null}
-            {marks.length > 0 ? (
-              <Text variant="caption" tone="subtle" className="shrink-0">
-                {marks.join(', ')}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-        <Text
-          variant="caption"
-          tone="subtle"
-          className="hidden w-32 shrink-0 justify-end text-right tabular-nums desktop:flex"
-        >
-          {when}
-        </Text>
-      </ListLink>
-    </Link>
-  );
-}
+        </ListLink>
+      </Link>
+    );
+  },
+);
+JobListRow.displayName = 'JobListRow';

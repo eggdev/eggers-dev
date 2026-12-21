@@ -1,6 +1,7 @@
 import { AgentFooter } from '@features/studio/components/agent-footer';
-import { BrowseCompanies, JobListRow, boardsLabel } from '@features/studio/components/job-parts';
+import { BrowseCompanies, boardsLabel } from '@features/studio/components/job-parts';
 import {
+  buildSearchIndex,
   countsOf,
   filterOf,
   isStrongFresh,
@@ -15,10 +16,10 @@ import type { JobOrder } from '@features/studio/components/jobs-list';
 import { EmptyState } from '@features/studio/components/parts';
 import { useStudioRouter } from '@features/studio/components/studio-router';
 import { TriageDigestBar } from '@features/studio/components/triage-digest-bar';
+import { VirtualJobsList } from '@features/studio/components/virtual-jobs-list';
 import { studioPaths } from '@features/studio/gate';
 import { Button } from '@repo/design-system/ui/button';
 import { Icon } from '@repo/design-system/ui/icon';
-import { List } from '@repo/design-system/ui/list';
 import { Nav, NavItem } from '@repo/design-system/ui/nav';
 import { Text } from '@repo/design-system/ui/text';
 import { TextField } from '@repo/design-system/ui/text-field';
@@ -26,7 +27,7 @@ import { followUpDue } from '@repo/jobs/contract/application-summary';
 import { hasJobAlerts } from '@repo/jobs/contract/prompt-guard';
 import { useCompanies, useFits, useJobs } from '@repo/jobs/ui/use-jobs';
 import { useDisplayClock } from '@repo/sync/ui/clock';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { TextInput } from 'react-native';
 
@@ -167,23 +168,29 @@ export function JobsScreen({
   readonly stage?: string;
   readonly order?: string;
 }) {
+  const rawJobs = useJobs();
   const fits = useFits();
   const now = useDisplayClock();
   const order = orderOf(orderId);
-  const jobs = orderedJobs(useJobs(), fits, order, now);
+  const jobs = useMemo(() => orderedJobs(rawJobs, fits, order, now), [rawJobs, fits, order, now]);
+  const searchIndex = useMemo(() => buildSearchIndex(rawJobs), [rawJobs]);
   const companies = useCompanies();
-  const { Link, PlaceScreen } = useStudioRouter();
+  const { Link, OnLeave, PlaceScreen } = useStudioRouter();
   const filter = filterOf(stageId);
-  const counts = countsOf(jobs, fits);
+  const counts = useMemo(() => countsOf(jobs, fits), [jobs, fits]);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const field = useRef<TextInput>(null);
-  const search = (text: string) => {
-    setQuery(text);
+  const cancelTimer = () => {
     if (timer.current !== null) {
       clearTimeout(timer.current);
+      timer.current = null;
     }
+  };
+  const search = (text: string) => {
+    setQuery(text);
+    cancelTimer();
     timer.current = setTimeout(() => setApplied(text), searchPause);
   };
   // The button goes with the empty state, so the focus returns to the search.
@@ -191,21 +198,95 @@ export function JobsScreen({
     search('');
     field.current?.focus();
   };
-  const words = searchWords(applied);
-  const shown = shownJobs(jobs, filter, words, fits);
-  const failed = companies.filter((company) => company.lastProblem !== '').length;
-  const due = jobs.filter((job) => followUpDue(job, now)).length;
-  const flaggedOpen = jobs.filter(
-    (job) => job.stage !== 'Closed' && hasJobAlerts(job, fits.get(job.id)),
-  ).length;
+  const words = useMemo(() => searchWords(applied), [applied]);
+  const shown = useMemo(
+    () => shownJobs(jobs, filter, words, fits, searchIndex),
+    [jobs, filter, words, fits, searchIndex],
+  );
+  const failed = useMemo(
+    () => companies.filter((company) => company.lastProblem !== '').length,
+    [companies],
+  );
+  const due = useMemo(() => jobs.filter((job) => followUpDue(job, now)).length, [jobs, now]);
+  const flaggedOpen = useMemo(
+    () =>
+      jobs.filter((job) => job.stage !== 'Closed' && hasJobAlerts(job, fits.get(job.id))).length,
+    [jobs, fits],
+  );
   const visibleFilters = jobFilters.filter(
     (item) => !item.flagged || (counts[item.id] ?? 0) > 0 || filter.id === item.id,
   );
-  const strong = shown.filter((job) => isStrongFresh(job, fits.get(job.id), now)).length;
+  const strong = useMemo(
+    () => shown.filter((job) => isStrongFresh(job, fits.get(job.id), now)).length,
+    [shown, fits, now],
+  );
+  const emptyList =
+    words.length > 0 ? (
+      <EmptyState
+        title={`No job in ${filter.label} matches “${applied.trim()}”`}
+        body="Search looks at the company, the title and the place. Try another word."
+        action={
+          <Button size="small" onPress={clear}>
+            Clear search
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        title={emptyFilter[filter.id]?.title ?? 'No jobs here'}
+        body={emptyFilter[filter.id]?.body ?? ''}
+        action={
+          filter.id === 'all' ? undefined : (
+            <Link href={studioPaths.jobsAt('all', order)} replace>
+              <Button size="small">Show all jobs</Button>
+            </Link>
+          )
+        }
+      />
+    );
+  const controls = (
+    <>
+      <TriageDigestBar />
+      <View className="gap-2 px-4 pt-4 pb-3 desktop:px-5">
+        <TextField
+          ref={field}
+          label="Search your jobs"
+          placeholder="Company, title or place"
+          value={query}
+          onChangeText={search}
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect={false}
+          className="desktop:max-w-md"
+        />
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <Text variant="caption" tone="muted" role="status" className="tabular-nums">
+            {countLine(shown.length, strong, order, words.length > 0 ? applied : '', filter.label)}
+          </Text>
+          <Nav variant="top" aria-label="Order of the jobs">
+            {jobOrders.map((item) => (
+              <Link key={item.id} href={studioPaths.jobsAt(filter.id, item.id)} replace>
+                <NavItem label={item.label} selected={item.id === order} />
+              </Link>
+            ))}
+          </Nav>
+        </View>
+        <JobsStatusRow
+          flaggedOpen={flaggedOpen}
+          filterId={filter.id}
+          order={order}
+          due={due}
+          failed={failed}
+        />
+      </View>
+    </>
+  );
   return (
     <PlaceScreen
       title="Jobs"
       scrollKey={`jobs-${filter.id}`}
+      scrollable={jobs.length === 0}
       action={
         <View className="flex-row items-center gap-2">
           <Link href={studioPaths.watching}>
@@ -243,102 +324,42 @@ export function JobsScreen({
       footer={<AgentFooter placeholder="Ask about these jobs…" />}
       contentClassName="pb-8"
     >
-      <TriageDigestBar />
+      <OnLeave run={cancelTimer} />
       {jobs.length === 0 ? (
-        <EmptyState
-          title="No jobs yet"
-          body={
-            companies.length === 0
-              ? 'Watch the job board of a company, and the studio pulls its jobs each hour. You can also add a job by hand.'
-              : 'None of the jobs on your watched boards suit your preferences yet. The studio pulls the boards each hour. You can also add a job by hand.'
-          }
-          action={
-            <View className="flex-row flex-wrap justify-center gap-2">
-              <BrowseCompanies />
-              <Link href={studioPaths.watching}>
-                <Button size="small">
-                  {companies.length === 0 ? 'Watch a company' : 'Open watching'}
-                </Button>
-              </Link>
-              <Link href={studioPaths.addJob}>
-                <Button size="small">Add a job</Button>
-              </Link>
-            </View>
-          }
-        />
-      ) : (
         <>
-          <View className="gap-2 px-4 pt-4 pb-3 desktop:px-5">
-            <TextField
-              ref={field}
-              label="Search your jobs"
-              placeholder="Company, title or place"
-              value={query}
-              onChangeText={search}
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              autoCorrect={false}
-              className="desktop:max-w-md"
-            />
-            <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <Text variant="caption" tone="muted" role="status" className="tabular-nums">
-                {countLine(
-                  shown.length,
-                  strong,
-                  order,
-                  words.length > 0 ? applied : '',
-                  filter.label,
-                )}
-              </Text>
-              <Nav variant="top" aria-label="Order of the jobs">
-                {jobOrders.map((item) => (
-                  <Link key={item.id} href={studioPaths.jobsAt(filter.id, item.id)} replace>
-                    <NavItem label={item.label} selected={item.id === order} />
-                  </Link>
-                ))}
-              </Nav>
-            </View>
-            <JobsStatusRow
-              flaggedOpen={flaggedOpen}
-              filterId={filter.id}
-              order={order}
-              due={due}
-              failed={failed}
-            />
-          </View>
-          {shown.length === 0 && words.length > 0 ? (
-            <EmptyState
-              title={`No job in ${filter.label} matches “${applied.trim()}”`}
-              body="Search looks at the company, the title and the place. Try another word."
-              action={
-                <Button size="small" onPress={clear}>
-                  Clear search
-                </Button>
-              }
-            />
-          ) : null}
-          {shown.length === 0 && words.length === 0 ? (
-            <EmptyState
-              title={emptyFilter[filter.id]?.title ?? 'No jobs here'}
-              body={emptyFilter[filter.id]?.body ?? ''}
-              action={
-                filter.id === 'all' ? undefined : (
-                  <Link href={studioPaths.jobsAt('all', order)} replace>
-                    <Button size="small">Show all jobs</Button>
-                  </Link>
-                )
-              }
-            />
-          ) : null}
-          {shown.length > 0 ? (
-            <List variant="flush" aria-label={`${filter.label} jobs, ${orderWords[order]}`}>
-              {shown.map((job) => (
-                <JobListRow key={job.id} job={job} fit={fits.get(job.id)} now={now} />
-              ))}
-            </List>
-          ) : null}
+          <TriageDigestBar />
+          <EmptyState
+            title="No jobs yet"
+            body={
+              companies.length === 0
+                ? 'Watch the job board of a company, and the studio pulls its jobs each hour. You can also add a job by hand.'
+                : 'None of the jobs on your watched boards suit your preferences yet. The studio pulls the boards each hour. You can also add a job by hand.'
+            }
+            action={
+              <View className="flex-row flex-wrap justify-center gap-2">
+                <BrowseCompanies />
+                <Link href={studioPaths.watching}>
+                  <Button size="small">
+                    {companies.length === 0 ? 'Watch a company' : 'Open watching'}
+                  </Button>
+                </Link>
+                <Link href={studioPaths.addJob}>
+                  <Button size="small">Add a job</Button>
+                </Link>
+              </View>
+            }
+          />
         </>
+      ) : (
+        <VirtualJobsList
+          scrollKey={`jobs-${filter.id}`}
+          header={controls}
+          empty={emptyList}
+          ariaLabel={`${filter.label} jobs, ${orderWords[order]}`}
+          jobs={shown}
+          fits={fits}
+          now={now}
+        />
       )}
     </PlaceScreen>
   );

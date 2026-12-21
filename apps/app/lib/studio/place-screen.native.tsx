@@ -15,6 +15,7 @@ export function PlaceScreen({
   footer,
   contentClassName,
   stickToEnd = false,
+  scrollable = true,
   children,
 }: PlaceScreenProps) {
   const scroll = useRef<ScrollView>(null);
@@ -22,20 +23,24 @@ export function PlaceScreen({
     <KeyboardAvoidingView behavior="padding" className="flex-1 bg-surface">
       <Stack.Screen options={{ title, headerRight: action ? () => action : undefined }} />
       {bar}
-      <ScrollView
-        className="flex-1"
-        contentContainerClassName={contentClassName}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        ref={scroll}
-        onContentSizeChange={() => {
-          if (stickToEnd) {
-            scroll.current?.scrollToEnd({ animated: false });
-          }
-        }}
-      >
-        {children}
-      </ScrollView>
+      {scrollable ? (
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName={contentClassName}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          ref={scroll}
+          onContentSizeChange={() => {
+            if (stickToEnd) {
+              scroll.current?.scrollToEnd({ animated: false });
+            }
+          }}
+        >
+          {children}
+        </ScrollView>
+      ) : (
+        <View className="flex-1">{children}</View>
+      )}
       <View>{footer}</View>
     </KeyboardAvoidingView>
   );

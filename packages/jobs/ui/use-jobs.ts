@@ -25,6 +25,7 @@ import type { Source, SourceId } from '@repo/jobs/contract/sources';
 import { triageDigestId, triageDigestRecord } from '@repo/jobs/contract/triage-digest';
 import type { TriageDigest } from '@repo/jobs/contract/triage-digest';
 import { useRecord, useRecords } from '@repo/sync/ui/sync-provider';
+import { useMemo } from 'react';
 
 /**
  * Jobs from the object pool. They load with the organization group, so a
@@ -39,18 +40,23 @@ function newestFirst(a: Job, b: Job): number {
 
 /** Every job, newest found first. */
 export function useJobs(): ReadonlyArray<Job> {
-  return useRecords(jobRecord).toSorted(newestFirst);
+  const rows = useRecords(jobRecord);
+  return useMemo(() => rows.toSorted(newestFirst), [rows]);
 }
 
 /** The number of jobs at Found, as the sidebar shows it. */
 export function useFoundCount(): number {
-  return useRecords(jobRecord).filter((job) => job.stage === 'Found').length;
+  const rows = useRecords(jobRecord);
+  return useMemo(() => rows.filter((job) => job.stage === 'Found').length, [rows]);
 }
 
 /** The watched companies, in the order the owner added them. */
 export function useCompanies(): ReadonlyArray<WatchedCompany> {
-  return useRecords(watchedCompanyRecord).toSorted(
-    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  const rows = useRecords(watchedCompanyRecord);
+  return useMemo(
+    () =>
+      rows.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+    [rows],
   );
 }
 
@@ -71,7 +77,8 @@ export function useFit(jobId: string): Fit | undefined {
 
 /** The fit rating of each job, by the ID of the job, as the list rows read them. */
 export function useFits(): ReadonlyMap<string, Fit> {
-  return new Map(useRecords(fitRecord).map((fit) => [fit.id, fit]));
+  const rows = useRecords(fitRecord);
+  return useMemo(() => new Map(rows.map((fit) => [fit.id, fit])), [rows]);
 }
 
 /**
@@ -99,9 +106,14 @@ export function useTriageDigest(): TriageDigest | undefined {
 
 /** The contacts of one job, in the order the owner added them. */
 export function useContacts(jobId: string): ReadonlyArray<Contact> {
-  return useRecords(contactRecord)
-    .filter((contact) => contact.jobId === jobId)
-    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const rows = useRecords(contactRecord);
+  return useMemo(
+    () =>
+      rows
+        .filter((contact) => contact.jobId === jobId)
+        .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+    [rows, jobId],
+  );
 }
 
 /** Per-company careers-page apply guide, or undefined before that company has been checked. */
@@ -112,6 +124,9 @@ export function useCompanyApplyGuide(company: string): CompanyApplyGuide | undef
 
 /** Each source past the watched companies, in its order, as on and unread before its first read. */
 export function useSources(): ReadonlyArray<Source & { readonly id: SourceId }> {
-  const stored = new Map(useRecords(sourceRecord).map((source) => [source.id, source]));
-  return sourceIds.map((id) => ({ ...(stored.get(id) ?? blankSource(id)), id }));
+  const rows = useRecords(sourceRecord);
+  return useMemo(() => {
+    const stored = new Map(rows.map((source) => [source.id, source]));
+    return sourceIds.map((id) => ({ ...(stored.get(id) ?? blankSource(id)), id }));
+  }, [rows]);
 }
