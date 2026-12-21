@@ -8,6 +8,7 @@ export default defineConfig({
     './repo/board-openings-schema.ts',
     './repo/triage-schema.ts',
     './repo/career-schema.ts',
+    './repo/apply-guide-schema.ts',
   ],
   out: './repo/migrations',
 });

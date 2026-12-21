@@ -2,6 +2,7 @@ import { withStage } from '@repo/jobs/contract/applications';
 import { setStage } from '@repo/jobs/contract/jobs';
 import { hasJobAlerts, reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
 import { appendResumeSnapshot } from '@repo/jobs/contract/resume-snapshots';
+import { queueCompanyApplyCheck } from '@repo/jobs/jobs/check-apply-guide';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { queueInterviewPrep } from '@repo/jobs/jobs/write-interview-prep';
 import { queueResume } from '@repo/jobs/jobs/write-resume';
@@ -10,8 +11,42 @@ import { findJob, jobChange, jobToRecord, jobToRow, saveJob } from '@repo/jobs/r
 import { snapshotDocumentFromDb } from '@repo/jobs/repo/resume-snapshot-doc';
 import { findResume, resumeChange, saveResume } from '@repo/jobs/repo/resumes';
 import { serverChange } from '@repo/sync/commands/server-change.server';
+import type { DrizzleDatabase } from '@repo/sync/service/database';
 import { Outbox } from '@repo/sync/service/jobs';
 import { Clock, Effect } from 'effect';
+
+function queueSavedFollowups(
+  db: DrizzleDatabase,
+  organizationId: string,
+  jobId: string,
+  company: string,
+  url: string,
+  at: string,
+  needsDeepUpgrade: boolean,
+) {
+  return Effect.gen(function* () {
+    const resume = needsDeepUpgrade
+      ? []
+      : yield* queueResume(
+          db,
+          organizationId,
+          jobId,
+          `resume:saved:${organizationId}:${jobId}:${at}`,
+          true,
+        );
+    const outbox = yield* Outbox;
+    if (needsDeepUpgrade) {
+      yield* outbox.enqueue(
+        db,
+        rateJobs,
+        { jobId, asked: false, mode: 'deep' },
+        { id: `jobs/rate:saved:${organizationId}:${jobId}:${at}`, organizationId },
+      );
+    }
+    yield* queueCompanyApplyCheck(db, organizationId, { company, jobUrl: url }, outbox);
+    return resume;
+  });
+}
 
 /**
  * Writes the stage of a job, and keeps it in the history with the time the
@@ -35,28 +70,18 @@ export const setStageServer = serverChange(setStage, {
         currentFit?.state === 'rated' &&
         currentFit.depth === 'quick' &&
         (currentFit.stops ?? []).length === 0;
-      const resume =
-        input.stage === 'Saved' && current.stage !== 'Saved' && !needsDeepUpgrade
-          ? yield* queueResume(
-              db,
-              actor.organizationId,
-              input.id,
-              `resume:saved:${actor.organizationId}:${input.id}:${input.at}`,
-              true,
-            )
-          : [];
-      if (needsDeepUpgrade) {
-        const outbox = yield* Outbox;
-        yield* outbox.enqueue(
-          db,
-          rateJobs,
-          { jobId: input.id, asked: false, mode: 'deep' },
-          {
-            id: `jobs/rate:saved:${actor.organizationId}:${input.id}:${input.at}`,
-            organizationId: actor.organizationId,
-          },
-        );
-      }
+      const saving = input.stage === 'Saved' && current.stage !== 'Saved';
+      const resume = saving
+        ? yield* queueSavedFollowups(
+            db,
+            actor.organizationId,
+            input.id,
+            current.company,
+            current.url,
+            input.at,
+            needsDeepUpgrade,
+          )
+        : [];
       const staged = jobToRow(
         withStage(jobToRecord(current), input.stage, input.at),
         actor.organizationId,

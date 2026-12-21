@@ -11,6 +11,7 @@ import layaTriage from '@repo/jobs/repo/migrations/20261213164437_fixed_post/mig
 import deepRequestedAt from '@repo/jobs/repo/migrations/20261213175144_glossy_the_santerians/migration.sql';
 import deepAttempts from '@repo/jobs/repo/migrations/20261213181343_unusual_the_santerians/migration.sql';
 import careerFitPrep from '@repo/jobs/repo/migrations/20261218005242_huge_lilith/migration.sql';
+import companyApplyGuides from '@repo/jobs/repo/migrations/20261221200155_nervous_shooting_star/migration.sql';
 
 /**
  * Each migration of the package as text, by the name of its folder. A Worker
@@ -31,4 +32,5 @@ export const migrations = {
   '20261213175144_glossy_the_santerians': deepRequestedAt,
   '20261213181343_unusual_the_santerians': deepAttempts,
   '20261218005242_huge_lilith': careerFitPrep,
+  '20261221200155_nervous_shooting_star': companyApplyGuides,
 };

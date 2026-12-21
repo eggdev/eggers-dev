@@ -7,6 +7,8 @@ import { boardOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { jobsContract } from '@repo/jobs/contract/jobs';
 import { migrateJobs } from '@repo/jobs/runtime/server.server';
+import { CareersPages } from '@repo/jobs/service/apply-guide';
+import type { CareersPageFetchError } from '@repo/jobs/service/apply-guide';
 import { Catalog } from '@repo/jobs/service/catalog';
 import type { CatalogBoard } from '@repo/jobs/service/catalog';
 import { DirectoryBoards } from '@repo/jobs/service/directory-boards';
@@ -251,12 +253,37 @@ const sourcesLayer = (sources: FakeSources) =>
     ...(sources.directory ? [Layer.succeed(DirectoryBoards)(sources.directory)] : []),
   );
 
+/** Fake company careers pages returning HTML by URL, or failing when absent. */
+export function fakeCareersPages() {
+  const pages = new Map<string, string>();
+  const reads = new Map<string, number>();
+  return {
+    pages,
+    reads,
+    answer: (url: string, html: string) => {
+      pages.set(url, html);
+    },
+    layer: Layer.succeed(CareersPages)({
+      readHtml: (url) => {
+        reads.set(url, (reads.get(url) ?? 0) + 1);
+        const html = pages.get(url);
+        return html === undefined
+          ? Effect.fail<CareersPageFetchError>({ problem: 'Careers page answered 404.' })
+          : Effect.succeed(html);
+      },
+    }),
+  };
+}
+
 /**
  * Job boards that hold nothing, each one gone, with no Hacker News thread,
  * no X token and an empty catalog. The API test server uses it by default.
  */
-export const JobBoardsTest = (boards = fakeBoards(), sources = noSources()) =>
-  Layer.merge(boards.layer, sourcesLayer(sources));
+export const JobBoardsTest = (
+  boards = fakeBoards(),
+  sources = noSources(),
+  careers = fakeCareersPages(),
+) => Layer.mergeAll(boards.layer, sourcesLayer(sources), careers.layer);
 
 /**
  * A fresh in-memory database with the jobs, bank and profile tables, the `SyncGroups`
@@ -270,11 +297,12 @@ export const JobsTest = (
   model: Layer.Layer<Model> = ModelNotConnected,
   sources = noSources(),
   decision: Layer.Layer<DecisionModel> = DecisionModelNotConnected,
+  careers = fakeCareersPages(),
 ) =>
   Layer.provideMerge(
     Layer.mergeAll(
       eventLog([jobsContract, bankContract, profileContract]),
-      JobBoardsTest(boards, sources),
+      JobBoardsTest(boards, sources, careers),
       OwnerTest(),
       ...(sources.directory ? [] : [Layer.succeed(DirectoryBoards)([])]),
       model,

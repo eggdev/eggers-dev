@@ -9,6 +9,11 @@ import {
   stages,
 } from '@repo/jobs/contract/applications';
 import {
+  checkApplyGuideJob,
+  checkCompanyApply,
+  companyApplyGuideRecord,
+} from '@repo/jobs/contract/apply-guide';
+import {
   boardIndexRecord,
   indexDirectory,
   indexDirectoryBoardsJob,
@@ -108,13 +113,7 @@ const words = list(text({ max: jobsLimits.word }));
 const stage = oneOf(...stages);
 const problem = oneOf(...readProblems);
 
-/**
- * A watched company: its name and the link to its job board. `boardUrl` is
- * the link as `boards.ts` writes it, on Greenhouse, Lever or Ashby. The pull
- * writes the last read: when (`lastReadAt`, '' before the first), how many
- * postings the board held, how many suit the preferences, and the problem of
- * a read that failed. A failed read keeps the counts of the last good one.
- */
+/** A watched company: its board link (`boards.ts`) and last pull health/counts. */
 export const watchedCompanyRecord = record('WatchedCompany', {
   fields: {
     id: 'string',
@@ -134,13 +133,7 @@ export type WatchedCompany = RowOf<typeof watchedCompanyRecord>;
 /** The ID of the one preferences record of an organization. */
 export const preferencesId = 'preferences';
 
-/**
- * What the owner looks for: words that a title must hold (any of them), words
- * that rule a title out, the places to accept, whether a remote job counts,
- * and the companies to leave out. Empty lists keep every job. The hard stops
- * of a fit rating are in `hard-stops.ts`. The record exists once the owner
- * first edits it; until then each list is empty.
- */
+/** What the owner looks for: title filters, places, remote, excluded companies, and hard stops. */
 export const preferencesRecord = record('JobPreferences', {
   fields: {
     id: 'string',
@@ -354,12 +347,14 @@ export const jobsContract = defineContract('jobs', {
     sourceRecord,
     triageDigestRecord,
     boardSummaryRecord,
+    companyApplyGuideRecord,
     boardIndexRecord,
   ],
   commands: [
     addCompany,
     editCompany,
     removeCompany,
+    checkCompanyApply,
     editPreferences,
     pullNow,
     indexDirectory,
@@ -385,6 +380,7 @@ export const jobsContract = defineContract('jobs', {
     pullBoardsJob,
     indexDirectoryBoardsJob,
     readPostingJob,
+    checkApplyGuideJob,
     rateJobJob,
     rateNewJobsJob,
     checkModelJob,
