@@ -1,0 +1,106 @@
+import { expect, test } from 'bun:test';
+
+import { bridgeConfigOf, defaultMcpUrl, forwardMcpLine, runStdioBridge } from '@tools/mcp-bridge';
+
+const sampleId = 'client-id-123.access';
+const sampleSecret = 'super-secret-value-xyz';
+
+async function* splitChunks(input: string) {
+  yield input.slice(0, 20);
+  yield `${input.slice(20)}\n`;
+}
+
+test('bridgeConfigOf validates required credentials and HTTPS URL rule without leaking secrets', () => {
+  expect(() => bridgeConfigOf({})).toThrow('EGGERS_MCP_CLIENT_ID');
+  expect(() =>
+    bridgeConfigOf({ EGGERS_MCP_CLIENT_ID: sampleId, EGGERS_MCP_CLIENT_SECRET: '' }),
+  ).toThrow('EGGERS_MCP_CLIENT_SECRET');
+  expect(() =>
+    bridgeConfigOf({
+      EGGERS_MCP_CLIENT_ID: sampleId,
+      EGGERS_MCP_CLIENT_SECRET: sampleSecret,
+      EGGERS_MCP_URL: 'http://eggers.dev/studio/mcp',
+    }),
+  ).toThrow('https://');
+
+  expect(
+    bridgeConfigOf({ EGGERS_MCP_CLIENT_ID: sampleId, EGGERS_MCP_CLIENT_SECRET: sampleSecret }),
+  ).toEqual({ url: defaultMcpUrl, clientId: sampleId, clientSecret: sampleSecret });
+
+  expect(
+    bridgeConfigOf({
+      EGGERS_MCP_CLIENT_ID: sampleId,
+      EGGERS_MCP_CLIENT_SECRET: sampleSecret,
+      EGGERS_MCP_URL: 'http://localhost:8787/studio/mcp',
+    }).url,
+  ).toBe('http://localhost:8787/studio/mcp');
+});
+
+test('runStdioBridge forwards Access headers, suppresses 202 notifications, and sanitizes errors', async () => {
+  const seenHeaders: Array<Record<string, string>> = [];
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      seenHeaders.push({
+        id: request.headers.get('cf-access-client-id') ?? '',
+        secret: request.headers.get('cf-access-client-secret') ?? '',
+      });
+      const payload = (await request.json()) as { id?: number; method: string };
+      if (payload.method === 'notifications/initialized') {
+        return new Response(null, { status: 202 });
+      }
+      if (payload.method === 'trigger/redirect') {
+        return new Response('', {
+          status: 302,
+          headers: { location: 'https://login.example.test' },
+        });
+      }
+      if (payload.method === 'trigger/echo-error') {
+        return new Response(`forbidden ${sampleSecret}`, { status: 403 });
+      }
+      return Response.json({ jsonrpc: '2.0', id: payload.id, result: { ok: true } });
+    },
+  });
+
+  try {
+    const config = {
+      url: new URL('/studio/mcp', server.url).toString(),
+      clientId: sampleId,
+      clientSecret: sampleSecret,
+    };
+    const input = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'trigger/redirect' }),
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'trigger/echo-error' }),
+    ].join('\n');
+
+    const stdout: Array<string> = [];
+    const stderr: Array<string> = [];
+    await runStdioBridge(
+      splitChunks(input),
+      { write: (chunk) => stdout.push(chunk) },
+      { write: (chunk) => stderr.push(chunk) },
+      config,
+      fetch,
+    );
+
+    expect(seenHeaders.every((h) => h.id === sampleId && h.secret === sampleSecret)).toBe(true);
+    expect(stdout).toHaveLength(3);
+    expect(JSON.parse(stdout[0])).toEqual({ jsonrpc: '2.0', id: 1, result: { ok: true } });
+    expect(JSON.parse(stdout[1]).error.message).toContain('HTTP 302');
+    expect(stdout[2]).not.toContain(sampleSecret);
+    expect(stdout[2]).toContain('[REDACTED]');
+    expect(stderr).toHaveLength(0);
+
+    const networkErr = await forwardMcpLine(
+      JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'ping' }),
+      config,
+      () => Promise.reject(new Error(`boom ${sampleSecret}`)),
+    );
+    expect(networkErr).not.toContain(sampleSecret);
+    expect(networkErr).toContain('[REDACTED]');
+  } finally {
+    server.stop(true);
+  }
+});

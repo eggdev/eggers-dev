@@ -18,6 +18,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerResponse } from 'effect/http';
 import { RpcSerialization } from 'effect/rpc';
 
+import { McpRoute } from '@/mcp/route';
 import { packages } from '@/packages';
 
 const { contracts, serverChanges, jobs, schedules, routes, migrations } = serverOf(packages);
@@ -48,12 +49,13 @@ const health = Layer.effectDiscard(
   }),
 );
 
-/** The HTTP routes of the API: the sync socket, the routes of the packages and `/health`. */
+/** The HTTP routes of the API: the sync socket, the routes of the packages, MCP and `/health`. */
 const httpRoutes = Layer.mergeAll(
   // The services of every server change, so a change of any package fits
   // without a common supertype among them.
   SyncServer<ServicesOf<typeof serverChanges>>(serverChanges, contracts),
   HttpRoutes<RouteServicesOf<typeof routes>>(routes, contracts),
+  McpRoute<ServicesOf<typeof serverChanges>>(serverChanges),
   health,
 );
 

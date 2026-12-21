@@ -16,7 +16,7 @@ function oneOf<const Values extends ReadonlyArray<string>>(
   return values.find((item) => item === value) ?? values[0];
 }
 
-function recordOf(row: InterviewPrepRow): InterviewPrep {
+export function interviewPrepToRecord(row: InterviewPrepRow): InterviewPrep {
   return {
     id: row.id,
     state: oneOf(['writing', 'ready', 'failed'] as const, row.state),
@@ -40,10 +40,14 @@ function recordOf(row: InterviewPrepRow): InterviewPrep {
 }
 
 export const interviewPrepChange = (row: InterviewPrepRow) =>
-  upsertChange(interviewPrepRecord, recordOf(row), { organizationId: row.organizationId });
+  upsertChange(interviewPrepRecord, interviewPrepToRecord(row), {
+    organizationId: row.organizationId,
+  });
 
 export const interviewPrepRemoval = (row: InterviewPrepRow) =>
-  deleteChange(interviewPrepRecord, recordOf(row), { organizationId: row.organizationId });
+  deleteChange(interviewPrepRecord, interviewPrepToRecord(row), {
+    organizationId: row.organizationId,
+  });
 
 export function findInterviewPrep(db: DrizzleDatabase, organizationId: string, id: string) {
   return db
@@ -51,6 +55,14 @@ export function findInterviewPrep(db: DrizzleDatabase, organizationId: string, i
     .from(jobsInterviewPrep)
     .where(and(eq(jobsInterviewPrep.organizationId, organizationId), eq(jobsInterviewPrep.id, id)))
     .pipe(Effect.map((rows) => rows[0]));
+}
+
+export function readInterviewPreps(db: DrizzleDatabase, organizationId: string) {
+  return db
+    .select()
+    .from(jobsInterviewPrep)
+    .where(eq(jobsInterviewPrep.organizationId, organizationId))
+    .pipe(Effect.map((rows) => rows.map(interviewPrepToRecord)));
 }
 
 export function saveInterviewPrep(db: DrizzleDatabase, row: InterviewPrepRow) {

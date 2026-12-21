@@ -70,6 +70,15 @@ export function findSource(db: DrizzleDatabase, organizationId: string, id: Sour
     .pipe(Effect.map((rows) => rows[0] ?? blankSourceRow(organizationId, id, at)));
 }
 
+/** Every stored source row of an organization, as records. */
+export function readSources(db: DrizzleDatabase, organizationId: string) {
+  return db
+    .select()
+    .from(jobsSources)
+    .where(eq(jobsSources.organizationId, organizationId))
+    .pipe(Effect.map((rows) => rows.map(sourceToRecord)));
+}
+
 /** Writes a whole source: it inserts the row, or replaces each field. */
 export function saveSource(db: DrizzleDatabase, row: SourceRow) {
   const { id: _id, organizationId: _organizationId, ...fields } = row;

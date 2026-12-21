@@ -22,6 +22,8 @@
         "tools/company-list.ts",
         // A person runs it by hand to refresh packages/jobs/contract/company-metadata.txt.
         "tools/company-metadata.ts",
+        // T3 Code and local MCP clients run this stdio bridge over op-env-run.
+        "tools/mcp-bridge.ts",
       ],
       "project": ["tools/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       // tools/dev.ts runs node_modules/.bin/portless as a child process, which

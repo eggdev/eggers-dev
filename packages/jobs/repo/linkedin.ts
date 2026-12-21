@@ -7,12 +7,15 @@ import { storedRow } from '@repo/sync/service/stored-row';
 import { and, eq, getTableName } from 'drizzle-orm';
 import { Effect } from 'effect';
 
-export const linkedinChange = ({ organizationId, updatedAt, ...row }: LinkedInRow) =>
-  upsertChange(
-    linkedin.linkedinRecord,
-    { ...row, updatedAt: updatedAt.toISOString() },
-    { organizationId },
-  );
+export function copyToRecord(row: LinkedInRow): linkedin.LinkedIn {
+  const { organizationId: _organizationId, updatedAt, ...rest } = row;
+  return { ...rest, updatedAt: updatedAt.toISOString() };
+}
+
+export const linkedinChange = (row: LinkedInRow) =>
+  upsertChange(linkedin.linkedinRecord, copyToRecord(row), {
+    organizationId: row.organizationId,
+  });
 
 export function findLinkedIn(db: DrizzleDatabase, organizationId: string) {
   return db

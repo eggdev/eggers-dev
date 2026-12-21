@@ -36,7 +36,7 @@ export const linkedinRecord = record('LinkedIn', {
   groups: [organizationGroup.ofScope],
 });
 
-type LinkedIn = RowOf<typeof linkedinRecord>;
+export type LinkedIn = RowOf<typeof linkedinRecord>;
 export type LinkedInEntry = LinkedIn['entries'][number];
 export type LinkedInCopy = Pick<LinkedIn, 'headline' | 'about' | 'entries'>;
 

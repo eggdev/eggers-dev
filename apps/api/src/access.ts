@@ -120,8 +120,9 @@ export const OwnerAccess = Layer.succeed(Owner)({
  * The service token of each machine scope: the Access application that
  * guards its one route, and the client ID of the one token its policy lets
  * through. Each is optional, so an API with none set up keeps the route
- * closed. See docs/contributing/setup/deploy.md#the-agent-stats-token and
- * docs/contributing/setup/deploy.md#the-bank-import-token.
+ * closed. See docs/contributing/setup/deploy.md#the-agent-stats-token,
+ * docs/contributing/setup/deploy.md#the-bank-import-token and
+ * docs/contributing/setup/deploy.md#the-mcp-token.
  */
 const serviceTokenSettings = Config.all({
   'agent-stats': Config.all({
@@ -135,6 +136,12 @@ const serviceTokenSettings = Config.all({
     audience: Config.option(Config.String('ACCESS_BANK_IMPORT_AUD')),
     /** The client ID of the service token of the import, such as `abc123.access`. */
     clientId: Config.option(Config.String('ACCESS_BANK_IMPORT_CLIENT_ID')),
+  }),
+  mcp: Config.all({
+    /** The Application Audience (AUD) tag of the Access application on `/studio/mcp`. */
+    audience: Config.option(Config.String('ACCESS_MCP_AUD')),
+    /** The client ID of the service token of the MCP bridge, such as `abc123.access`. */
+    clientId: Config.option(Config.String('ACCESS_MCP_CLIENT_ID')),
   }),
 } satisfies Record<ServiceTokenScope, unknown>);
 
@@ -225,11 +232,13 @@ export const ServiceTokensAccess = Layer.effect(ServiceTokens)(
       const team = teamOrigin(teamDomain);
       const agentStats = scopeOf(tokens['agent-stats']);
       const bankImport = scopeOf(tokens['bank-import']);
+      const mcp = scopeOf(tokens.mcp);
       const settings: ServiceTokenSettings = {
         teamDomain: team,
         scopes: {
           ...(agentStats ? { 'agent-stats': agentStats } : {}),
           ...(bankImport ? { 'bank-import': bankImport } : {}),
+          ...(mcp ? { mcp } : {}),
         },
       };
       const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', team));

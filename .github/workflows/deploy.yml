@@ -31,6 +31,10 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
       - run: bun install --frozen-lockfile
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
       - name: Deploy
         # tools/cloudflare-deploy.ts builds both Workers, and
         # Wrangler deploys them. The Workers' own secrets live in Cloudflare.

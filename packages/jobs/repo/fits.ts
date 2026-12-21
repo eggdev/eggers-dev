@@ -96,7 +96,7 @@ export function storedChecks<Checks extends FitChecks>(
   };
 }
 
-function fitToRecord(row: FitRow): Fit {
+export function fitToRecord(row: FitRow): Fit {
   return {
     id: row.id,
     state: oneOf(fitStates, row.state),
