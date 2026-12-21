@@ -116,15 +116,18 @@ function ApplyGuideActions({
 
 /**
  * Per-company + per-posting application instructions card shown right under the
- * job's Stage/Apply controls. Highlights when a company's own careers page asks
- * for email, a cover letter, a portfolio, or a custom form instead of the ATS link.
+ * job's Stage/Apply controls when alternate instructions exist, or as a quiet
+ * check row inside the Application section otherwise (avoiding noise and layout
+ * shift above Fit/Resume on standard ATS listings).
  */
 export function JobApplyGuideCard({
   job,
   track,
+  mode = 'instructions',
 }: {
   readonly job: Job;
   readonly track: (transactionId: string) => void;
+  readonly mode?: 'instructions' | 'check';
 }) {
   const cached = useCompanyApplyGuide(job.company);
   const check = useCommand(checkCompanyApply);
@@ -146,7 +149,10 @@ export function JobApplyGuideCard({
       }),
     );
   };
-  if (!hasInstructions) {
+  if (mode === 'check') {
+    if (hasInstructions) {
+      return null;
+    }
     const checkLabel = guide.lastCheckedAt ? 'Recheck careers page' : 'Check careers page';
     return (
       <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
@@ -158,6 +164,9 @@ export function JobApplyGuideCard({
         </Button>
       </View>
     );
+  }
+  if (!hasInstructions) {
+    return null;
   }
   const mailtoHref = buildMailtoHref(guide, job.title);
   const subjectText = guide.subjectHint ? ` · Subject: ${guide.subjectHint}` : '';

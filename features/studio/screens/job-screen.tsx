@@ -237,6 +237,7 @@ export function JobScreen({ id }: { readonly id: string }) {
       <ResumeScreen id={job.id} />
       <InterviewPrepPanel job={job} />
       <ApplicationPanel job={job} now={now} track={saving.track} />
+      <JobApplyGuideCard job={job} track={saving.track} mode="check" />
       <ContactsPanel jobId={job.id} track={saving.track} />
       <FormSection title="Notes">
         <NotesField job={job} track={saving.track} />
