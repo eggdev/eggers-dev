@@ -77,6 +77,16 @@ export function deleteSuggestionsOfFact(
     .returning();
 }
 
+/** Every suggestion of an organization, ordered by ID. */
+export function readSuggestions(db: DrizzleDatabase, organizationId: string) {
+  return db
+    .select()
+    .from(table)
+    .where(eq(table.organizationId, organizationId))
+    .orderBy(table.id)
+    .pipe(Effect.map((rows) => rows.map(suggestionToRecord)));
+}
+
 /** Deletes each suggestion of these projects and their facts, and returns the rows it deleted. */
 export function deleteSuggestionsOf(
   db: DrizzleDatabase,

@@ -56,13 +56,15 @@ const refusalsOf = (subject: string, may: string) =>
     unavailable: [503, 'The keys of Cloudflare Access could not be read. Try again later.'],
   }) as const;
 
-const refusals: Record<ServiceTokenScope, ReturnType<typeof refusalsOf>> = {
+type BankTokenScope = Extract<ServiceTokenScope, 'agent-stats' | 'bank-import'>;
+
+const refusals: Record<BankTokenScope, ReturnType<typeof refusalsOf>> = {
   'agent-stats': refusalsOf('agent stats', 'send agent stats'),
   'bank-import': refusalsOf('the bank import', 'import into the bank'),
 };
 
 /** The actor of a machine request for a scope, or the answer that refuses it. */
-function machineCaller(request: HttpServerRequest.HttpServerRequest, scope: ServiceTokenScope) {
+function machineCaller(request: HttpServerRequest.HttpServerRequest, scope: BankTokenScope) {
   return Effect.gen(function* () {
     const caller = yield* (yield* ServiceTokens)
       .actorFor(request.headers, scope)

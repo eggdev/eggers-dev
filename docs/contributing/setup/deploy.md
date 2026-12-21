@@ -104,6 +104,7 @@ Access is the gate of the studio. The app has no sign-in screen. See
 | `Eggers.dev studio`      | `eggers.dev/studio`, `eggers.dev/sync` | Allow: the owner's email, and no one else                                  |
 | `Eggers.dev agent stats` | `eggers.dev/studio/agent-stats`        | Service Auth: the service token `eggers.dev agent stats`, and nothing else |
 | `Eggers.dev bank import` | `eggers.dev/studio/bank-import`        | Service Auth: the service token `eggers.dev bank import`, and nothing else |
+| `Eggers.dev mcp`         | `eggers.dev/studio/mcp`                | Service Auth: the service token `eggers.dev mcp`, and nothing else         |
 
 - No application covers `eggers.dev/`, so the public page needs no sign-in.
   Its reads of the API go through the service binding, inside Cloudflare, so
@@ -154,6 +155,34 @@ the route answers 503. To set it up:
 
 See [the machine import](../architecture/owner-imports-work.md#the-machine-import).
 
+### The MCP token
+
+`tools/mcp-bridge.ts` forwards stdio MCP requests to `POST /studio/mcp` with
+its own Cloudflare Access service token, giving local MCP clients full studio
+read/write access without a browser session. It uses the same credential
+narrowing as the agent stats and bank import tokens: its own application on
+that one path, a Service Auth policy for that one token, and the API checks the
+audience, the client ID in `common_name` and no email (`apps/api/src/mcp.test.ts`).
+Every other route refuses it, and browser tokens or other service tokens are
+refused on `POST /studio/mcp`. Until the two `ACCESS_MCP_` secrets are set, the
+route answers 503. To set it up:
+
+1. Zero Trust > Access > Service Auth > Service Tokens: create the token
+   `eggers.dev mcp`. Store its client ID and client secret in 1Password, in the
+   environment `eggers-mcp`, as `EGGERS_MCP_CLIENT_ID` and
+   `EGGERS_MCP_CLIENT_SECRET`.
+2. Zero Trust > Access > Applications: add the self-hosted application
+   `Eggers.dev mcp` on `eggers.dev/studio/mcp`, with one policy: action
+   Service Auth, include the service token `eggers.dev mcp`. Copy its
+   Application Audience (AUD) tag.
+3. Set the two secrets of the API Worker:
+   `bunx wrangler secret put ACCESS_MCP_AUD --config apps/api/wrangler.jsonc`
+   with the AUD tag, and
+   `bunx wrangler secret put ACCESS_MCP_CLIENT_ID --config apps/api/wrangler.jsonc`
+   with the client ID. Then register the bridge in T3 Code via
+   `t3_mcp_server_update` running
+   `op-env-run eggers-mcp -- mise exec -- bun /home/clydeedgar/dev/eggers-dev/tools/mcp-bridge.ts`.
+
 ## Secrets
 
 Each value lives in 1Password, in the vault of the project. The repository
@@ -173,6 +202,9 @@ holds only the names.
 | `ACCESS_BANK_IMPORT_AUD`                             | Secret of the Worker `eggers-dev-api`, optional | The Application Audience (AUD) tag of `Eggers.dev bank import`                       |
 | `ACCESS_BANK_IMPORT_CLIENT_ID`                       | Secret of the Worker `eggers-dev-api`, optional | The client ID of the service token `eggers.dev bank import`, such as `abc123.access` |
 | `BANK_IMPORT_CLIENT_ID`, `BANK_IMPORT_CLIENT_SECRET` | 1Password environment `bank-import`             | The service token, which `tools/bank-import.ts` sends. Never a Worker secret         |
+| `ACCESS_MCP_AUD`                                     | Secret of the Worker `eggers-dev-api`, optional | The Application Audience (AUD) tag of `Eggers.dev mcp`                               |
+| `ACCESS_MCP_CLIENT_ID`                               | Secret of the Worker `eggers-dev-api`, optional | The client ID of the service token `eggers.dev mcp`, such as `abc123.access`         |
+| `EGGERS_MCP_CLIENT_ID`, `EGGERS_MCP_CLIENT_SECRET`   | 1Password environment `eggers-mcp`              | The service token, which `tools/mcp-bridge.ts` sends. Never a Worker secret          |
 
 The Durable Object reads the secrets and the variables of the API Worker
 with Effect `Config`. The deploy token never reaches a runtime. See

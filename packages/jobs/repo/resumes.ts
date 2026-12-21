@@ -7,7 +7,7 @@ import { storedRow } from '@repo/sync/service/stored-row';
 import { and, eq, getTableName } from 'drizzle-orm';
 import { Effect } from 'effect';
 
-const recordOf = (row: ResumeRow) => ({
+export const resumeToRecord = (row: ResumeRow) => ({
   id: row.id,
   state: row.state,
   problem: row.problem,
@@ -20,15 +20,22 @@ const recordOf = (row: ResumeRow) => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 export const resumeChange = (row: ResumeRow) =>
-  upsertChange(resumeRecord, recordOf(row), { organizationId: row.organizationId });
+  upsertChange(resumeRecord, resumeToRecord(row), { organizationId: row.organizationId });
 export const resumeRemoval = (row: ResumeRow) =>
-  deleteChange(resumeRecord, recordOf(row), { organizationId: row.organizationId });
+  deleteChange(resumeRecord, resumeToRecord(row), { organizationId: row.organizationId });
 export function findResume(db: DrizzleDatabase, organizationId: string, id: string) {
   return db
     .select()
     .from(jobsResumes)
     .where(and(eq(jobsResumes.organizationId, organizationId), eq(jobsResumes.id, id)))
     .pipe(Effect.map((rows) => rows[0]));
+}
+export function readResumes(db: DrizzleDatabase, organizationId: string) {
+  return db
+    .select()
+    .from(jobsResumes)
+    .where(eq(jobsResumes.organizationId, organizationId))
+    .pipe(Effect.map((rows) => rows.map(resumeToRecord)));
 }
 export function saveResume(
   db: DrizzleDatabase,

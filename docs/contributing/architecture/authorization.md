@@ -98,13 +98,22 @@ A command with a `permission` is refused until a project supplies `allows`.
 - `GET /public/bank` in `packages/bank` is open to anyone too. It only reads,
   and it answers only what `publicBankOf` leaves public. Each write of the
   bank goes through a `bank/` command on the sync socket, except one.
-- `POST /studio/agent-stats` in `packages/bank` is the one write of the bank
-  outside the sync socket. It narrows the credential: only the Cloudflare
-  Access service token of the scope `agent-stats` passes, through
-  `ServiceTokens`, and the owner's own token is refused. `Actors` refuses that
-  service token on every other socket and route, since it names no email.
-  The route writes with `commitAsSystem`. See
-  [the agent stats](./agent-stats.md#credential-narrowing).
+- `POST /studio/agent-stats` in `packages/bank` is a write of the bank outside
+  the sync socket. It narrows the credential: only the Cloudflare Access
+  service token of the scope `agent-stats` passes, through `ServiceTokens`, and
+  the owner's own token is refused. `Actors` refuses that service token on
+  every other socket and route, since it names no email. The route writes with
+  `commitAsSystem`. See [the agent stats](./agent-stats.md#credential-narrowing).
+- `POST /studio/bank-import` in `packages/bank` uses the same narrowing with
+  the scope `bank-import` (`apps/api/src/bank-import.test.ts`).
+- `POST /studio/mcp` in `apps/api/src/mcp/route.ts` uses the same narrowing
+  with the scope `mcp` (`ACCESS_MCP_AUD` and `ACCESS_MCP_CLIENT_ID`), so only
+  the `eggers.dev mcp` service token reaches it, browser tokens and other
+  service tokens are refused there, and the `mcp` token is refused on every
+  other socket and route (`apps/api/src/mcp.test.ts`). Until both secrets are
+  set, the route answers 503. Every write tool runs the validated server half
+  of its contract command through `settle`, so contract checks, event-log
+  commits, and live studio wakeups stay identical to a browser sync push.
 
 Handlers that touch a concrete resource also call the check with that
 resource, so a later grant model narrows them with no new code.
