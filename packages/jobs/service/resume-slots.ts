@@ -65,8 +65,37 @@ export type SlotPrompt = {
 /** The job a resume is for. */
 export type TargetJob = { readonly title: string; readonly company: string };
 
+/** The words of the posting that the bank holds: the technologies of the rating with projects behind them. */
+export const vocabularyOf = (fit: {
+  readonly technologies: ReadonlyArray<{ readonly count: number; readonly name: string }>;
+}) => fit.technologies.filter((t) => t.count > 0).map((t) => t.name);
+
+/** The schools and certifications as lines of the summary's question. */
+export const credentialsOf = (bank: {
+  readonly education?: ReadonlyArray<{
+    readonly school: string;
+    readonly degree: string;
+    readonly field: string;
+    readonly honors: string;
+  }>;
+  readonly certifications?: ReadonlyArray<{
+    readonly name: string;
+    readonly issuer: string;
+    readonly year: string;
+  }>;
+}) => [
+  ...(bank.education ?? []).map(
+    (school) =>
+      `Education: ${[school.school, school.degree, school.field, school.honors].filter((part) => part.trim()).join(', ')}`,
+  ),
+  ...(bank.certifications ?? []).map(
+    (item) =>
+      `Certification: ${[item.name, item.issuer, item.year].filter((part) => part.trim()).join(', ')}`,
+  ),
+];
+
 /** The words of the posting that a slot's technologies or facts hold. */
-const wordsOf = (slot: PlannedSlot, vocabulary: ReadonlyArray<string>) => {
+export const wordsOf = (slot: PlannedSlot, vocabulary: ReadonlyArray<string>) => {
   const held = [...slot.technologies, ...slot.facts].join('\n').toLowerCase();
   return vocabulary.filter((word) => held.includes(word.toLowerCase()));
 };

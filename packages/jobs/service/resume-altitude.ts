@@ -51,6 +51,8 @@ const businessScale =
   /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+(?:of\b|dau\b|mau\b|wau\b)|\b\d+(?:\.\d+)?%\s*(?:adoption|monthly|weekly|coverage)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+(?:\.\d+)?%|\b(?:revenue|profit)\b/iu;
 /** Percentage speedup/improvement outside local micro-benchmarks. */
 const perfPercent = /\b\d+(?:\.\d+)?%\s*(?:reduction|increase|faster|improvement)\b/iu;
+/** Quantified revenue or profit outcome lifted outside the tier clamp so flagship business results lead their tier. */
+const revenueOutcome = /\$\s?\d|\b(?:revenue|profit|recurring)\b/iu;
 
 /** The score of one fact: its tier when the owner marked one, else the bank's own signals. Trivia always demotes outside the tier clamp. */
 export function altitudeOf(fact: Fact, project?: Project): number {
@@ -69,7 +71,8 @@ export function altitudeOf(fact: Fact, project?: Project): number {
   if (tier === '') {
     return unmarkedBase + signals - triviaHits * 12;
   }
-  return tierScores[tier] + Math.max(-3, Math.min(3, signals)) / 2 - triviaHits * 4;
+  const revenueLift = tier === 'impact' && revenueOutcome.test(text) ? 2 : 0;
+  return tierScores[tier] + Math.max(-3, Math.min(3, signals)) / 2 + revenueLift - triviaHits * 4;
 }
 
 /** Domain words that name the same kind of work across roles, for the cross-role topic check. */

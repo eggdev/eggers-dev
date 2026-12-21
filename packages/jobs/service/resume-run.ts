@@ -14,6 +14,7 @@ import {
   verdictsOf,
 } from '@repo/jobs/service/resume';
 import type { Draft, Grounding, Judged, ResumeProfile } from '@repo/jobs/service/resume';
+import { factKeyOf, reusableBaseline } from '@repo/jobs/service/resume-baseline';
 import { capSummaryWords, judge, pastSummary, wordCount } from '@repo/jobs/service/resume-judge';
 import type { PlannedSlot, ResumePlan } from '@repo/jobs/service/resume-plan';
 import {
@@ -130,6 +131,7 @@ export type WriteContext = {
   readonly grounding: Grounding;
   readonly profile: ResumeProfile;
   readonly avoidTerms?: ReadonlyArray<string>;
+  readonly baselineLines?: ReadonlyMap<string, ResumeLine>;
 };
 
 /**
@@ -181,26 +183,11 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
           Effect.map((answer) => slotDraftsOf(answer.output, slots)),
           Effect.result,
         );
-    const groups = writerGroupsOf(plan.slots);
-    const answers = yield* Effect.all(
-      groups.map((group) => ask(group)),
-      { concurrency: 'unbounded' },
-    );
-    const failure = answers.find((answer) => answer._tag === 'Failure');
-    if (failure?._tag === 'Failure' && answers.every((answer) => answer._tag === 'Failure')) {
-      return { problem: fitProblemOf(failure.failure.problem), lines: [] } satisfies Written;
-    }
-    const written = new Map<string, Draft>();
-    const failed = new Set<string>();
-    for (const [at, group] of groups.entries()) {
-      const answer = answers[at];
-      for (const slot of group) {
-        const draft = answer?._tag === 'Success' ? answer.success.get(slot.slotId) : undefined;
-        if (draft) {
-          written.set(slot.slotId, draft);
-        } else if (answer?._tag !== 'Success') {
-          failed.add(slot.slotId);
-        }
+    const reused = new Map<string, ResumeLine>();
+    for (const slot of plan.slots) {
+      const baseline = reusableBaseline(slot, context.baselineLines, context.vocabulary);
+      if (baseline) {
+        reused.set(slot.slotId, baseline);
       }
     }
     /** The fact of a slot as written, highest first: a quote, so no check needs it. */
@@ -218,6 +205,35 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
         factIds: fact?.factIds ?? slot.factIds,
       };
     };
+    const groups = writerGroupsOf(plan.slots.filter((slot) => !reused.has(slot.slotId)));
+    const answers =
+      groups.length === 0
+        ? []
+        : yield* Effect.all(
+            groups.map((group) => ask(group)),
+            { concurrency: 'unbounded' },
+          );
+    const failure = answers.find((answer) => answer._tag === 'Failure');
+    if (
+      groups.length > 0 &&
+      failure?._tag === 'Failure' &&
+      answers.every((answer) => answer._tag === 'Failure')
+    ) {
+      return { problem: fitProblemOf(failure.failure.problem), lines: [] } satisfies Written;
+    }
+    const written = new Map<string, Draft>();
+    const failed = new Set<string>();
+    for (const [at, group] of groups.entries()) {
+      const answer = answers[at];
+      for (const slot of group) {
+        const draft = answer?._tag === 'Success' ? answer.success.get(slot.slotId) : undefined;
+        if (draft) {
+          written.set(slot.slotId, draft);
+        } else if (answer?._tag !== 'Success') {
+          failed.add(slot.slotId);
+        }
+      }
+    }
     const writable = plan.slots.filter((slot) => written.has(slot.slotId));
     const first = yield* checkAll(
       writable.flatMap((slot) => written.get(slot.slotId) ?? []),
@@ -228,7 +244,12 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
     const lines = new Map(writable.map((slot, at) => [slot.slotId, first[at]]));
     const retry = plan.slots.filter((slot) => {
       const line = lines.get(slot.slotId);
-      return !slot.isDailyMeasure && !failed.has(slot.slotId) && (!line || fixable(line));
+      return (
+        !slot.isDailyMeasure &&
+        !reused.has(slot.slotId) &&
+        !failed.has(slot.slotId) &&
+        (!line || fixable(line))
+      );
     });
     if (retry.length > 0) {
       const refusals = new Map(
@@ -256,24 +277,39 @@ export const writtenBullets = (plan: ResumePlan, context: WriteContext) =>
         }
       }
     }
-    const ordered = plan.slots.map((slot): Checked => {
+    const baselineFor = (slot: PlannedSlot) =>
+      reused.get(slot.slotId) ?? context.baselineLines?.get(factKeyOf(slot.factIds));
+    const toStore = plan.slots.filter((slot) => {
+      if (reused.has(slot.slotId)) {
+        return false;
+      }
       const line = lines.get(slot.slotId);
-      if (!line) {
-        return { verdict: judge(asWritten(slot), grounding), reason: null };
-      }
-      if (line.reason === null) {
-        return line;
-      }
-      // Restore the slot's full ranked fact order so fallbackOf always picks its highest-ranked fact.
-      return {
-        ...line,
-        verdict: {
-          ...line.verdict,
-          draft: { ...line.verdict.draft, factIds: slot.factIds },
-        },
-      };
+      return (line !== undefined && line.reason === null) || !baselineFor(slot);
     });
-    return { problem: '', lines: storedOf(ordered, grounding, context.profile) } satisfies Written;
+    const checkedOut = storedOf(
+      toStore.map((slot): Checked => {
+        const line = lines.get(slot.slotId);
+        if (!line) {
+          return { verdict: judge(asWritten(slot), grounding), reason: null };
+        }
+        if (line.reason === null) {
+          return line;
+        }
+        // Restore the slot's full ranked fact order so fallbackOf always picks its highest-ranked fact.
+        return {
+          ...line,
+          verdict: { ...line.verdict, draft: { ...line.verdict.draft, factIds: slot.factIds } },
+        };
+      }),
+      grounding,
+      context.profile,
+    );
+    const storedBySlot = new Map(toStore.map((slot, at) => [slot.slotId, checkedOut[at]]));
+    const finalLines = plan.slots.flatMap((slot) => {
+      const picked = storedBySlot.get(slot.slotId) ?? baselineFor(slot);
+      return picked ? [picked] : [];
+    });
+    return { problem: '', lines: finalLines } satisfies Written;
   });
 
 /** Checks decoded summary entries, turning unknown bullet citations into repairable refusals. */

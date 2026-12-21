@@ -6,6 +6,7 @@ import { resumeLimits } from '@repo/jobs/contract/resume';
 import type { BankRecords } from '@repo/jobs/service/fit';
 import { clustersOf, sameRolePenalty, topicPenalty } from '@repo/jobs/service/resume-altitude';
 import type { Cluster } from '@repo/jobs/service/resume-altitude';
+import { factKeyOf } from '@repo/jobs/service/resume-baseline';
 import { jobBudget, monthOf, scaleMinimums } from '@repo/jobs/service/resume-budget';
 
 /**
@@ -175,6 +176,7 @@ export function planResume(
   fit: PlanFit,
   points: ReadonlyArray<FitPoint>,
   asOf = '',
+  baselineFactKeys?: ReadonlySet<string>,
 ): ResumePlan {
   const units = unitsOf(bank, asOf);
   const unitOf = new Map<string, Unit>();
@@ -196,6 +198,9 @@ export function planResume(
   );
   const chosen = new Map<string, SlotReason>();
   const chosenFacts = new Set<string>();
+  const chosenProjects = new Set<string>();
+  const inBaseline = (cluster: Cluster) =>
+    baselineFactKeys?.has(factKeyOf(cluster.facts.map((fact) => fact.id))) ? 0.5 : 0;
   const live = points.flatMap((point, index) => {
     const ids = point.status === 'missing' ? [] : point.factIds.filter((id) => clusterOf.has(id));
     return ids.length > 0 ? [{ point, index, ids }] : [];
@@ -218,6 +223,7 @@ export function planResume(
       return;
     }
     chosen.set(cluster.id, reason);
+    chosenProjects.add(cluster.project.id);
     unit.used += 1;
     for (const fact of cluster.facts) {
       chosenFacts.add(fact.id);
@@ -250,7 +256,9 @@ export function planResume(
         .map((cluster) => ({
           cluster,
           score:
-            cluster.altitude - (picks.some((pick) => pick.project === cluster.project) ? 3 : 0),
+            cluster.altitude +
+            inBaseline(cluster) -
+            (picks.some((pick) => pick.project === cluster.project) ? 3 : 0),
         }))
         .toSorted((a, b) => b.score - a.score || overlap(b.cluster) - overlap(a.cluster))[0];
       if (!best) {
@@ -291,12 +299,13 @@ export function planResume(
               {
                 cluster,
                 role: -unit.rank - 1.5 * (unit.used / Math.max(1, unit.max)),
+                repeated: Number(chosenProjects.has(cluster.project.id)),
                 score: worth(cluster, unit) + 2 * overlap(cluster),
               },
             ]
           : [];
       })
-      .toSorted((a, b) => b.role - a.role || b.score - a.score)[0];
+      .toSorted((a, b) => b.role - a.role || a.repeated - b.repeated || b.score - a.score)[0];
     if (best) {
       choose(best.cluster, 'point');
     }

@@ -223,3 +223,29 @@ test('directed, primary technical owner, and millions MAU/DAU receive leadership
   expect(altitudeOf(mau, p)).toBeGreaterThan(altitudeOf(plain, p) + 4);
   expect(altitudeOf(dau, p)).toBe(altitudeOf(mau, p));
 });
+
+test('quantified revenue/profit impact facts outrank non-revenue three-fact impact clusters', () => {
+  const revProject = project('p-rev', 'r');
+  const infraProject = project('p-infra', 'r');
+  const revenue = fact(
+    'rev',
+    'p-rev',
+    'Launched credit platform generating $10K/mo recurring profit with 90% adoption across 2,000+ beds.',
+    { tier: 'impact' },
+  );
+  const infraFacts = [
+    fact('i1', 'p-infra', 'Built ingestion gateway endpoints for 2,000+ properties.', {
+      tier: 'impact',
+    }),
+    fact('i2', 'p-infra', 'Scaled ingestion gateway workers for 2,000+ properties.', {
+      tier: 'impact',
+    }),
+    fact('i3', 'p-infra', 'Monitored ingestion gateway retries for 2,000+ properties.', {
+      tier: 'impact',
+    }),
+  ];
+  const revCluster = firstCluster(revProject, [revenue]);
+  const infraCluster = firstCluster(infraProject, infraFacts);
+  expect(infraCluster.facts).toHaveLength(3);
+  expect(revCluster.altitude).toBeGreaterThan(infraCluster.altitude);
+});
