@@ -68,3 +68,21 @@ description: Write effective resume bullets and content. Use when writing, rewri
 - White space is not wasted space, it reduces cognitive load and keeps recruiters reading.
 
 **Gendered language:** Both extremes hurt. Low-power verbs (assisted, helped, supported, served) signal passivity, and overly aggressive masculine-coded language triggers callback penalties for female candidates (3.9% fewer callbacks per deviation, a penalty men don't face). Prefer neutral, results-oriented verbs (Developed, Implemented, Designed, Reduced, Increased, Created) that convey impact without landing on either side of the bias.
+
+**Two-lane targeting (Staff/Principal IC vs Director/Head):**
+
+- Keep every title, metric, and claim grounded in the bank, and shift which verified proof leads the summary and top bullets for the lane you are applying to.
+- **Staff / Principal IC lane:** foreground system architecture, production scale, verification and reliability harnesses, and cross-team technical leadership (for example, leading checkout services across 5 engineers and 7 teams at Acme).
+- **Director / Head lane:** foreground business and revenue outcomes, org-wide AI engineering/enablement/governance, cross-functional ownership, and team or contractor delivery (for example, shipping PayFlow to 90% adoption with minimal ongoing operations).
+
+**Concurrent roles & date-overlap hygiene:**
+
+- Explain incubated or self-sustaining ventures directly in context or facts (such as "incubated by Acme, now self-sustaining with low ongoing ops") so a six-second recruiter scan does not flag distraction or divided attention.
+- When two jobs overlap on a timeline, frame short advisory or contract engagements explicitly as Contract or Consulting in the title, mark concurrent ventures as `Concurrent`, or trim/omit peripheral overlapping roles on focused one-page IC resumes.
+
+**Honest framing (awards, maturity, AI enablement, plain wording):**
+
+- **Awards vs nominations:** Preserve nomination and contributor credits verbatim. Never turn "credited contributor on a nominated project" into "award-winning" or "winner".
+- **Product and harness maturity:** Keep live production systems distinct from prototypes and fuller internal tooling. If a live product runs part of a verification harness while an internal repo holds the more mature harness, state that scope honestly.
+- **AI enablement vs IT admin:** When your work included workflows, guardrails, and team training, frame org-wide AI rollouts around AI engineering, workflow enablement, and governance instead of seat administration.
+- **Plain, non-defensive wording:** Cut apologetic qualifiers such as "technically challenging MVP" or "just a prototype". Name what the system built and proved plainly (for example, "workflow prototype").

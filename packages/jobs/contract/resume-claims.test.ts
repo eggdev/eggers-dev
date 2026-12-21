@@ -57,3 +57,25 @@ test('lowercase architect and head may be verbs but titles still need a source',
     expect(claimProblem(line, sources)).toContain(`“${word}”`);
   }
 });
+
+test('nominated award credits never pass as won awards unless the sources state a win', () => {
+  const nominated = [
+    'Credited Software Engineer on the Sports Emmy–nominated Comet App (44th Annual Sports Emmys, Outstanding Digital Innovation).',
+  ];
+  for (const line of [
+    'Built a Sports Emmy-winning mobile app',
+    'Shipped an Emmy-winning Comet App',
+    'Won the Sports Emmy for Comet App',
+    'Winner of the Sports Emmy for Outstanding Digital Innovation',
+  ]) {
+    expect(claimProblem(line, nominated)).toBe(
+      'The facts behind this line do not say this award was won.',
+    );
+  }
+  expect(
+    claimProblem('Credited Software Engineer on the Sports Emmy–nominated Comet App', nominated),
+  ).toBeNull();
+  expect(
+    claimProblem('Emmy-winning broadcast engine', ['Built an Emmy-winning broadcast engine.']),
+  ).toBeNull();
+});

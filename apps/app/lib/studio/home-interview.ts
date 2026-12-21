@@ -56,9 +56,10 @@ export function buildInterviewContext(
   readonly profileContext: string;
 } {
   const gaps: Array<string> = [...directionGapLines(profile, preferences)];
+  const allRoles = bank.roles.map((item) => item.role);
   for (const node of bank.roles) {
     const label = [node.role.title, node.role.employer].filter(Boolean).join(' at ') || 'Role';
-    for (const check of roleChecks(node.role)) {
+    for (const check of roleChecks(node.role, allRoles)) {
       gaps.push(`${label}: ${check.problem}`.slice(0, 240));
     }
     for (const project of node.projects) {

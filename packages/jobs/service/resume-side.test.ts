@@ -191,3 +191,10 @@ test('a bullet keeps to the facts of one role or one project of no role; a summa
   };
   expect(judged(summary, grounding).kind).toBe('quote');
 });
+
+test('writer and verifier instructions enforce two-lane framing and honest award/maturity rules', () => {
+  expect(resumeInstructions).toContain('Staff/Principal IC targets');
+  expect(resumeInstructions).toContain('Director/Head targets');
+  expect(resumeInstructions).toContain('Preserve award nominations vs wins verbatim');
+  expect(checkInstructions).toContain('awards, credits and maturity');
+});

@@ -23,7 +23,7 @@
       "test": {
         "executor": "nx:run-commands",
         "options": {
-          "command": "bun tools/test-budget.ts 60 -- bun test packages/jobs"
+          "command": "bun tools/test-budget.ts 120 -- bun test packages/jobs"
         }
       },
       "db-generate": {

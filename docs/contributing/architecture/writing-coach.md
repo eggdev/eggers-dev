@@ -20,14 +20,17 @@ says. Nothing changes until the owner accepts. This page covers item 3 of
 `packages/bank/contract/coach.ts` holds plain functions. The studio runs them on
 each render and needs no model:
 
-| Check               | When it shows                                                            | Source                                                 |
-| ------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------ |
-| `result-measure`    | The Result holds no number and no word of measure, such as "doubled"     | Google's X-Y-Z formula                                 |
-| `action-we`         | The Action says "we" and never "I"                                       | Amazon: "'I' is better than 'we'"                      |
-| `vague-verb:<part>` | A part or a fact says "helped", "worked on", "responsible for" and so on | Amazon and Google, on owned outcomes                   |
-| `learning-personal` | The Learning does not speak as "I" or name a change                      | Amazon's "What did you learn?", Microsoft's Reflection |
-| `scope`             | No team size, no partner teams and no reach                              | Google: "How big was the team?"                        |
-| `standard-title`    | A role has no industry-standard title                                    | Microsoft's parser matches on titles                   |
+| Check                       | When it shows                                                                  | Source                                                 |
+| --------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| `result-measure`            | The Result holds no number and no word of measure, such as "doubled"           | Google's X-Y-Z formula                                 |
+| `action-we`                 | The Action says "we" and never "I"                                             | Amazon: "'I' is better than 'we'"                      |
+| `vague-verb:<part>`         | A part or a fact says "helped", "worked on", "responsible for" and so on       | Amazon and Google, on owned outcomes                   |
+| `defensive-phrasing:<part>` | A part or a fact uses defensive prototype wording such as "just a prototype"   | Plain, non-apologetic scope framing                    |
+| `admin-framing:<part>`      | An AI rollout reads like IT seat administration ("administered", "seat admin") | AI engineering, enablement, and governance framing     |
+| `learning-personal`         | The Learning does not speak as "I" or name a change                            | Amazon's "What did you learn?", Microsoft's Reflection |
+| `scope`                     | No team size, no partner teams and no reach                                    | Google: "How big was the team?"                        |
+| `standard-title`            | A role has no industry-standard title                                          | Microsoft's parser matches on titles                   |
+| `date-overlap`              | Distinct jobs overlap without concurrent, omit, or contract/consulting framing | Recruiter screen hygiene on concurrent dates           |
 
 The `big-org-recruiter` skill holds the sources. Each check has a plain fix in
 those terms. The role screen and the project screen show the list as "Writing

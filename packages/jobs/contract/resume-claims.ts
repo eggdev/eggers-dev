@@ -241,25 +241,19 @@ function technologyProblem(
   return null;
 }
 
-/**
- * Why the sources do not hold the line, or null when they do. Each number
- * and amount word, each catalog technology, and each name, acronym, month and
- * title must stand in the sources, or be another term of the same thing
- * (`sameThings`). The check cannot read meaning, such as a line that drops a
- * "not": the model's check does.
- */
-export function claimProblem(text: string, sources: ReadonlyArray<string>): string | null {
-  const line = normalized(text);
-  const source = sources.join('\n');
-  const amountIssue = amountProblem(line, source);
-  if (amountIssue) {
-    return amountIssue;
-  }
-  const said = findTechnologies([line]);
-  const unsaid = technologyProblem(line, source, said, findTechnologies(sources));
-  if (unsaid) {
-    return `“${unsaid}” is not in the facts behind this line.`;
-  }
+const awardWinClaim =
+  /\b(?:(?:sports\s+)?emmy|award|oscar|grammy|pulitzer|webby|peabody)[\s–—-]+(?:winning|winner)\b|\b(?:won|winner\s+of)\b[^.\n]{0,48}\b(?:emmy|award|prize|medal)\b/iu;
+
+const awardProblem = (line: string, source: string) =>
+  awardWinClaim.test(line) && !awardWinClaim.test(source)
+    ? 'The facts behind this line do not say this award was won.'
+    : null;
+
+const coveredWordsOf = (
+  line: string,
+  source: string,
+  said: ReturnType<typeof findTechnologies>,
+) => {
   const covered = new Set<string>();
   const cover = (term: string) => {
     for (const { word } of words(term)) {
@@ -282,6 +276,29 @@ export function claimProblem(text: string, sources: ReadonlyArray<string>): stri
       }
     }
   }
+  return covered;
+};
+
+/**
+ * Why the sources do not hold the line, or null when they do. Each number
+ * and amount word, each catalog technology, and each name, acronym, month and
+ * title must stand in the sources, or be another term of the same thing
+ * (`sameThings`). The check cannot read meaning, such as a line that drops a
+ * "not": the model's check does.
+ */
+export function claimProblem(text: string, sources: ReadonlyArray<string>): string | null {
+  const line = normalized(text);
+  const source = sources.join('\n');
+  const quickProblem = awardProblem(line, source) ?? amountProblem(line, source);
+  if (quickProblem) {
+    return quickProblem;
+  }
+  const said = findTechnologies([line]);
+  const unsaid = technologyProblem(line, source, said, findTechnologies(sources));
+  if (unsaid) {
+    return `“${unsaid}” is not in the facts behind this line.`;
+  }
+  const covered = coveredWordsOf(line, source, said);
   const held = (word: string) =>
     covered.has(word.toLowerCase()) ||
     monthNames

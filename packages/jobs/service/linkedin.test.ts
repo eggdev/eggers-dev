@@ -121,3 +121,61 @@ test('role calls are bounded, keep jobs before side projects, omit private sourc
     }
   }
 });
+
+test('LinkedIn generation rejects upgrading an award nomination into a win', async () => {
+  const appRole = role('alpha', '2022-03', { end: '2024-10', employer: 'Alpha Corp' });
+  const appProject = project(appRole);
+  const bank: BankRecords = {
+    roles: [appRole],
+    projects: [appProject],
+    technologies: [],
+    education: [],
+    certifications: [],
+    facts: [
+      {
+        ...stamp,
+        id: 'f-award',
+        projectId: appProject.id,
+        text: 'Credited Software Engineer on the Sports Emmy–nominated Comet App.',
+      },
+    ],
+  };
+  const requests: Array<string> = [];
+  const model = Layer.succeed(Model)({
+    connected: true,
+    chat: () => Stream.empty,
+    ask: (request) =>
+      Effect.sync(() => {
+        requests.push(request.question);
+        const isSummary = request.question.includes('first-person About');
+        const repaired = request.question.includes('Rewrite the answer');
+        const response = isSummary
+          ? {
+              headline: 'Senior Software Engineer',
+              about:
+                'I build consumer platforms.\nI care about reliable systems.\nI ship clear tools.',
+            }
+          : {
+              overview: 'Worked on consumer apps at Alpha Corp.',
+              bullets: [
+                repaired
+                  ? 'Credited Software Engineer on the Sports Emmy–nominated Comet App.'
+                  : 'Built an Emmy-winning Comet App.',
+              ],
+              factIds: ['f-award'],
+            };
+        return {
+          output: Option.getOrThrow(request.decode(response)),
+          usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        };
+      }),
+  });
+  const copy = await Effect.runPromise(
+    writeLinkedInCopy(bank, { headline: 'Engineer', pitch: 'I build consumer platforms.' }).pipe(
+      Effect.provide(model),
+    ),
+  );
+  expect(requests.some((prompt) => prompt.includes('do not say this award was won'))).toBe(true);
+  expect(copy.entries[0]?.text).not.toContain('Emmy-winning');
+  expect(copy.entries[0]?.text).toContain('Sports Emmy–nominated');
+});
