@@ -1,6 +1,7 @@
 import { addCompanyServer } from '@repo/jobs/commands/add-company.server';
 import { addContactServer } from '@repo/jobs/commands/add-contact.server';
 import { addJobServer } from '@repo/jobs/commands/add-job.server';
+import { checkCompanyApplyServer } from '@repo/jobs/commands/check-company-apply.server';
 import { deleteJobServer } from '@repo/jobs/commands/delete-job.server';
 import { editApplicationServer } from '@repo/jobs/commands/edit-application.server';
 import { editCompanyServer } from '@repo/jobs/commands/edit-company.server';
@@ -21,6 +22,7 @@ import { writeInterviewPrepServer } from '@repo/jobs/commands/write-interview-pr
 import { writeLinkedInServer } from '@repo/jobs/commands/write-linkedin.server';
 import { writeResumeServer } from '@repo/jobs/commands/write-resume.server';
 import { jobsContract } from '@repo/jobs/contract/jobs';
+import { checkApplyGuide } from '@repo/jobs/jobs/check-apply-guide';
 import { indexDirectoryBoards, indexDirectoryOften } from '@repo/jobs/jobs/index-directory';
 import { pullBoards, pullBoardsHourly } from '@repo/jobs/jobs/pull-boards';
 import { checkModel, checkModelOften, rateJobs, rateNewJobs } from '@repo/jobs/jobs/rate-job';
@@ -57,6 +59,7 @@ export const jobsServer = serverPackage(jobsContract, {
     addCompanyServer,
     editCompanyServer,
     removeCompanyServer,
+    checkCompanyApplyServer,
     editPreferencesServer,
     pullNowServer,
     indexDirectoryServer,
@@ -81,6 +84,7 @@ export const jobsServer = serverPackage(jobsContract, {
     pullBoards,
     indexDirectoryBoards,
     readPosting,
+    checkApplyGuide,
     writeResumes,
     writeInterviewPrep,
     writeLinkedIn,

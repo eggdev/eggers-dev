@@ -1,6 +1,7 @@
 import { getContainer } from '@cloudflare/containers';
 import type { Container } from '@cloudflare/containers';
 import { GithubSourceLive } from '@repo/bank/service/github-source';
+import { CareersPagesLive } from '@repo/jobs/service/apply-guide';
 import { HackerNewsLive } from '@repo/jobs/service/hacker-news';
 import { JobBoardsLive } from '@repo/jobs/service/job-boards';
 import { XPostsLive } from '@repo/jobs/service/x-posts';
@@ -120,7 +121,15 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
       }),
     ).pipe(
       Layer.provide(identity),
-      Layer.provide(Layer.mergeAll(GithubSourceLive, JobBoardsLive, HackerNewsLive, XPostsLive)),
+      Layer.provide(
+        Layer.mergeAll(
+          GithubSourceLive,
+          JobBoardsLive,
+          CareersPagesLive,
+          HackerNewsLive,
+          XPostsLive,
+        ),
+      ),
       Layer.provide(
         Layer.provideMerge(ModelLive, Layer.succeed(ModelSpend)(storageSpend(ctx.storage))),
       ),

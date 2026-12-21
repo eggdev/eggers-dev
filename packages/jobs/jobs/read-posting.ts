@@ -2,6 +2,7 @@ import { boardOf, boardUrlOf, postingKeyOf } from '@repo/jobs/contract/boards';
 import type { Board } from '@repo/jobs/contract/boards';
 import { readPostingJob } from '@repo/jobs/contract/jobs';
 import { reconcilePromptAlerts } from '@repo/jobs/contract/prompt-guard';
+import { queueCompanyApplyCheck } from '@repo/jobs/jobs/check-apply-guide';
 import { boardFields } from '@repo/jobs/jobs/pull-parts';
 import { rateJobs } from '@repo/jobs/jobs/rate-job';
 import { pacedBoardRead } from '@repo/jobs/repo/board-summaries';
@@ -129,6 +130,12 @@ export const readPosting = defineJob(readPostingJob, (payload, { organizationId,
             { id: `jobs/rate:${organizationId}:${jobId}:read`, organizationId },
           );
         }
+        yield* queueCompanyApplyCheck(
+          tx,
+          organizationId,
+          { company: row.company, jobUrl: readUrl || row.url },
+          outbox,
+        );
         return [jobChange(yield* saveJob(tx, row))];
       }),
     );

@@ -1,6 +1,9 @@
+import { buildMailtoHref, effectiveApplyGuide } from '@repo/jobs/contract/apply-guide';
+import { companyKeyOf } from '@repo/jobs/contract/company-rules';
 import { generalResumeId } from '@repo/jobs/contract/resume';
 import { blankSource, sourceIds } from '@repo/jobs/contract/sources';
 import type { Source } from '@repo/jobs/contract/sources';
+import { applyGuideToRecord, findApplyGuide, readApplyGuides } from '@repo/jobs/repo/apply-guides';
 import { readContacts } from '@repo/jobs/repo/contacts';
 import { findFit, fitToRecord, readFits } from '@repo/jobs/repo/fits';
 import {
@@ -42,7 +45,19 @@ export function readStudioLinkedIn(db: DrizzleDatabase, organizationId: string) 
 }
 
 export function readStudioCompanies(db: DrizzleDatabase, organizationId: string) {
-  return companiesOf(db, organizationId).pipe(Effect.map((rows) => rows.map(companyToRecord)));
+  return Effect.all({
+    rows: companiesOf(db, organizationId),
+    guides: readApplyGuides(db, organizationId),
+  }).pipe(
+    Effect.map(({ rows, guides }) => {
+      const byKey = new Map(guides.map((guide) => [guide.id, applyGuideToRecord(guide)]));
+      return rows.map((row) => {
+        const company = companyToRecord(row);
+        const applyGuide = byKey.get(companyKeyOf(company.name)) ?? null;
+        return { ...company, applyGuide };
+      });
+    }),
+  );
 }
 
 function readStudioSources(db: DrizzleDatabase, organizationId: string) {
@@ -79,11 +94,13 @@ export function readStudioJobs(
     resumes: readResumes(db, organizationId),
     preps: readInterviewPreps(db, organizationId),
     sources: readStudioSources(db, organizationId),
+    guides: readApplyGuides(db, organizationId),
   }).pipe(
-    Effect.map(({ data, fits, contacts, resumes, preps, sources }) => {
+    Effect.map(({ data, fits, contacts, resumes, preps, sources, guides }) => {
       const fitById = new Map(fits.map((fit) => [fit.id, fit]));
       const resumeById = new Map(resumes.map((resume) => [resume.id, resume]));
       const prepById = new Map(preps.map((prep) => [prep.id, prep]));
+      const guideByKey = new Map(guides.map((guide) => [guide.id, applyGuideToRecord(guide)]));
       const contactsByJob = new Map<string, number>();
       for (const contact of contacts) {
         contactsByJob.set(contact.jobId, (contactsByJob.get(contact.jobId) ?? 0) + 1);
@@ -110,6 +127,12 @@ export function readStudioJobs(
         const fit = fitById.get(job.id);
         const resume = resumeById.get(job.id);
         const prep = prepById.get(job.id);
+        const applyGuide = effectiveApplyGuide(
+          job.company,
+          job.posting,
+          job.url,
+          guideByKey.get(companyKeyOf(job.company)),
+        );
         return {
           id: job.id,
           company: job.company,
@@ -142,6 +165,8 @@ export function readStudioJobs(
             : null,
           resumeState: resume?.state ?? null,
           interviewPrepState: prep?.state ?? null,
+          applyChannel: applyGuide.channel,
+          applyEmail: applyGuide.email,
         };
       });
       const general = resumeById.get(generalResumeId);
@@ -173,16 +198,34 @@ export function readStudioJob(db: DrizzleDatabase, organizationId: string, jobId
     resume: findResume(db, organizationId, jobId),
     prep: findInterviewPrep(db, organizationId, jobId),
   }).pipe(
-    Effect.map(({ job, fit, contacts, resume, prep }) =>
-      job
-        ? {
+    Effect.flatMap(({ job, fit, contacts, resume, prep }) => {
+      if (!job) {
+        return Effect.succeed(null);
+      }
+      return findApplyGuide(db, organizationId, job.company).pipe(
+        Effect.map((guideRow) => {
+          const companyApplyGuide = guideRow ? applyGuideToRecord(guideRow) : null;
+          const applyGuide = effectiveApplyGuide(
+            job.company,
+            job.posting,
+            job.url,
+            companyApplyGuide,
+          );
+          const mailtoHref = buildMailtoHref(applyGuide, job.title);
+          return {
             job: jobToRecord(job),
             fit: fit ? fitToRecord(fit) : null,
             contacts: contacts.filter((contact) => contact.jobId === jobId),
             resume: resume ? resumeToRecord(resume) : null,
             interviewPrep: prep ? interviewPrepToRecord(prep) : null,
-          }
-        : null,
-    ),
+            applyGuide: {
+              ...applyGuide,
+              ...(mailtoHref ? { mailtoHref } : {}),
+            },
+            companyApplyGuide,
+          };
+        }),
+      );
+    }),
   );
 }

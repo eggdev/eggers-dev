@@ -8,6 +8,7 @@ import {
   NotesField,
   PostingDetails,
 } from '@features/studio/components/job-application';
+import { JobApplyGuideCard } from '@features/studio/components/job-apply-guide';
 import { ContactsPanel } from '@features/studio/components/job-contacts';
 import { StageSelect, dayLabel, jobLine } from '@features/studio/components/job-parts';
 import {
@@ -226,6 +227,7 @@ export function JobScreen({ id }: { readonly id: string }) {
         </View>
         <SaveStatus pending={saving.pending} refused={saving.refused} edited={saving.edited} />
       </View>
+      <JobApplyGuideCard job={job} track={saving.track} />
       {alerts.length > 0 ? <PromptAlertCard alerts={alerts} company={job.company} /> : null}
       {/* Jobs with posting text can get a hard stop after the first paint.
           On a phone, one reason and the two stacked actions need 260 px. */}
@@ -235,6 +237,7 @@ export function JobScreen({ id }: { readonly id: string }) {
       <ResumeScreen id={job.id} />
       <InterviewPrepPanel job={job} />
       <ApplicationPanel job={job} now={now} track={saving.track} />
+      <JobApplyGuideCard job={job} track={saving.track} mode="check" />
       <ContactsPanel jobId={job.id} track={saving.track} />
       <FormSection title="Notes">
         <NotesField job={job} track={saving.track} />

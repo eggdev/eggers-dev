@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "digest": "8fb1d191830859b5",
-  "since": "bf418be6a7a1cf6a",
+  "digest": "9f5c5cfc83995e08",
+  "since": "8fb1d191830859b5",
   "breaks": [],
   "records": [
     {
@@ -98,6 +98,72 @@
           "min": 0,
           "max": 4
         }
+      },
+      "groups": ["org:{organizationId}"]
+    },
+    {
+      "name": "CompanyApplyGuide",
+      "contract": "jobs",
+      "fields": {
+        "artifacts": {
+          "kind": "list",
+          "of": {
+            "kind": "enum",
+            "values": [
+              "cover-letter",
+              "essay",
+              "github",
+              "portfolio",
+              "resume",
+              "subject-line",
+              "video",
+              "work-sample"
+            ]
+          }
+        },
+        "careersUrl": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "channel": {
+          "kind": "enum",
+          "values": ["ats", "custom", "email", "form"]
+        },
+        "company": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "email": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "externalUrl": {
+          "kind": "string",
+          "min": 0,
+          "max": 500
+        },
+        "id": "string",
+        "lastCheckedAt": "string",
+        "lastProblem": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "overridesAts": "boolean",
+        "snippet": {
+          "kind": "string",
+          "min": 0,
+          "max": 420
+        },
+        "subjectHint": {
+          "kind": "string",
+          "min": 0,
+          "max": 200
+        },
+        "updatedAt": "string"
       },
       "groups": ["org:{organizationId}"]
     },
@@ -2576,6 +2642,42 @@
       "refuses": ["invalid-value"]
     },
     {
+      "name": "jobs/check-company-apply",
+      "contract": "jobs",
+      "input": {
+        "at": "now",
+        "careersUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "company": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "force": {
+          "kind": "optional",
+          "of": "boolean"
+        },
+        "jobUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        }
+      },
+      "waits": "server",
+      "access": "organization",
+      "permission": null,
+      "refuses": ["invalid-value"]
+    },
+    {
       "name": "jobs/delete-job",
       "contract": "jobs",
       "input": {
@@ -3237,6 +3339,37 @@
       "contract": "bank",
       "payload": {
         "id": "string"
+      }
+    },
+    {
+      "name": "jobs/check-apply-guide",
+      "contract": "jobs",
+      "payload": {
+        "careersUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        },
+        "company": {
+          "kind": "string",
+          "min": 0,
+          "max": 120
+        },
+        "force": {
+          "kind": "optional",
+          "of": "boolean"
+        },
+        "jobUrl": {
+          "kind": "optional",
+          "of": {
+            "kind": "string",
+            "min": 0,
+            "max": 500
+          }
+        }
       }
     },
     {

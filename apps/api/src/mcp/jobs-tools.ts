@@ -128,6 +128,25 @@ export function runJobsTool<R>(
         return toolOk({ companies });
       });
     }
+    case 'check_company_apply': {
+      return Effect.gen(function* () {
+        const company = reqString(args, 'company');
+        if (!company) {
+          return toolErr('`company` is required.');
+        }
+        const input = definedFields({
+          company,
+          careersUrl: optString(args, 'careersUrl'),
+          jobUrl: optString(args, 'jobUrl'),
+          force: optBool(args, 'force'),
+          at: yield* nowIso,
+        });
+        const res = yield* runCommand(commands, 'jobs/check-company-apply', input, actor);
+        return res.ok
+          ? toolOk({ queued: true, company, syncId: res.syncId })
+          : toolErr(res.reason, { code: res.code });
+      });
+    }
     case 'manage_company': {
       return Effect.gen(function* () {
         const db = yield* Database;

@@ -70,8 +70,25 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
   },
   {
     name: 'list_companies',
-    description: 'List all watched companies and their board pull health.',
+    description:
+      'List all watched companies, their board pull health, and any cached careers-page apply guide.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'check_company_apply',
+    description:
+      'Queue a check of one company careers page via jobs/check-company-apply to extract alternate apply instructions (email, subject line, external forms, required artifacts) shared across all listings for that company.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: stringSchema,
+        careersUrl: { type: 'string', description: 'Optional explicit https:// careers page URL.' },
+        jobUrl: { type: 'string', description: 'Optional ATS posting URL for board lookup.' },
+        force: { type: 'boolean', description: 'Bypass the 7-day freshness cache.' },
+      },
+      required: ['company'],
+      additionalProperties: false,
+    },
   },
   {
     name: 'manage_company',
@@ -107,7 +124,7 @@ export const jobsToolDefinitions: ReadonlyArray<ToolDefinition> = [
   {
     name: 'get_job',
     description:
-      'Read one job in full, including posting text, prompt alerts, fit rating, contacts, tailored resume, and interview prep.',
+      'Read one job in full, including posting text, merged applyGuide (email/form/artifacts/mailtoHref from posting + company careers page), prompt alerts, fit rating, contacts, tailored resume, and interview prep.',
     inputSchema: {
       type: 'object',
       properties: { jobId: stringSchema },

@@ -1,7 +1,10 @@
 import { contactRecord } from '@repo/jobs/contract/applications';
 import type { Contact } from '@repo/jobs/contract/applications';
+import { companyApplyGuideRecord } from '@repo/jobs/contract/apply-guide';
+import type { CompanyApplyGuide } from '@repo/jobs/contract/apply-guide';
 import { pullId, pullRecord } from '@repo/jobs/contract/board-openings';
 import type { Pull } from '@repo/jobs/contract/board-openings';
+import { companyKeyOf } from '@repo/jobs/contract/company-rules';
 import { fitStatusId, fitStatusRecord } from '@repo/jobs/contract/fit-jobs';
 import { interviewPrepRecord } from '@repo/jobs/contract/interview-prep';
 import type { InterviewPrep } from '@repo/jobs/contract/interview-prep';
@@ -99,6 +102,12 @@ export function useContacts(jobId: string): ReadonlyArray<Contact> {
   return useRecords(contactRecord)
     .filter((contact) => contact.jobId === jobId)
     .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+/** Per-company careers-page apply guide, or undefined before that company has been checked. */
+export function useCompanyApplyGuide(company: string): CompanyApplyGuide | undefined {
+  const key = companyKeyOf(company);
+  return useRecord(companyApplyGuideRecord, key || '_none');
 }
 
 /** Each source past the watched companies, in its order, as on and unread before its first read. */
