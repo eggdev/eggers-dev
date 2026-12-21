@@ -18,17 +18,17 @@ files and links them with the T3 issue tools (`create_issue`, `link_issue`,
 
 ## Org chart
 
-| Seat         | Model and effort                        | Takes                                                         |
-| ------------ | --------------------------------------- | ------------------------------------------------------------- |
-| Conductor    | Claude Opus 5.5, high                   | Plan, split by file ownership, briefs, review, merge requests |
-| Builder      | Claude Opus 5.5, high                   | Multi-file feature slices, deploy work                        |
-| Fast builder | GPT-6.1 Sol in Codex, high              | Slices with a clear spec and a pattern to copy                |
-| Deep work    | Claude Fable 5.2, high (never max)      | Problems near 20 minutes of thought. Hands execution back     |
-| Review       | GPT-6 Astra in Codex, ultra for reviews | Checks every PR that Sol ships, and the final check           |
-| Chores       | Claude Haiku 5.5 or GPT-6 Luna, medium  | Doc fixes, renames, issue upkeep, sweeps                      |
-| Third vendor | Gemini 4 Neon (Antigravity), high       | Council seat, cross-vendor review, alternate builder          |
+| Seat         | Model and effort                                                   | Takes                                                            |
+| ------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Conductor    | Gemini Pro Orchestrator or Gemini 4 Neon (`antigravity`)           | Plan, split by file ownership, briefs, synthesis, merge requests |
+| Builder      | Gemini 4 Neon (`antigravity`, high) or GPT-6.2 Sol (`codex`, high) | Multi-file feature slices, deploy work                           |
+| Fast builder | GPT-6.1 Terra (`codex`, high) or Muse Glimmer 1.5 (`qwen`)         | Slices with a clear spec and a pattern to copy                   |
+| Deep work    | GPT-6.2 Sol or GPT-6.3 Astra (`codex`, high/xhigh)                 | Hard bugs, concurrency, and architecture work                    |
+| Review       | GPT-6.3 Astra (`codex`, high/xhigh; ultra for final sign-off)      | Independent cross-vendor PR review and final sign-off            |
+| Chores       | Muse Glimmer 1.5 (`qwen`, Spark Local) or GPT-6 Luna (`codex`)     | Search, doc fixes, renames, issue upkeep, small bounded edits    |
+| Council      | Gemini 4 Neon + GPT-6.3 Astra + Muse Glimmer 1.5                   | Three-provider council review and cross-provider quota failover  |
 
-Use xhigh or max only for the hard bug or the final check.
+Use xhigh or ultra only for the hard bug or the final check. Do not use Claude (`claudeAgent` is retired).
 
 ## One brief per lane
 
@@ -87,13 +87,13 @@ merging until it is green.
 
 ## When things fail
 
-| Symptom                     | Action                                                   |
-| --------------------------- | -------------------------------------------------------- |
-| The preview times out       | Retry once. Then run the journeys and take a screenshot. |
-| A lane runs past 25 minutes | Interrupt it, write a smaller brief, launch it again.    |
-| Two lanes need one file     | The second waits for the first merge.                    |
-| A vendor hits a usage limit | Move the slice to another vendor's builder.              |
-| A worker fails twice        | Escalate one seat: Sol to Opus, then Opus to Fable.      |
+| Symptom                     | Action                                                       |
+| --------------------------- | ------------------------------------------------------------ |
+| The preview times out       | Retry once. Then run the journeys and take a screenshot.     |
+| A lane runs past 25 minutes | Interrupt it, write a smaller brief, launch it again.        |
+| Two lanes need one file     | The second waits for the first merge.                        |
+| A vendor hits a usage limit | Move the slice to another vendor's builder.                  |
+| A worker fails twice        | Escalate one tier: Glimmer to Neon/Terra, then to Sol/Astra. |
 
 ## Fleet
 
