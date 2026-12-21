@@ -22,10 +22,16 @@ import type { BankRecords } from '@repo/jobs/service/fit';
 import { resumeGuardSnapshotOf, sanitizeFitForResume } from '@repo/jobs/service/prompt-guard';
 import { judged, storedLines } from '@repo/jobs/service/resume';
 import type { ResumeProfile } from '@repo/jobs/service/resume';
+import { baselineLinesOf } from '@repo/jobs/service/resume-baseline';
 import { omittedFactIdsOf, planResume } from '@repo/jobs/service/resume-plan';
 import { coveredLines } from '@repo/jobs/service/resume-points';
 import { refusalsOf, writtenBullets, writtenSummary } from '@repo/jobs/service/resume-run';
-import { monthText, roleHeaderOf } from '@repo/jobs/service/resume-slots';
+import {
+  credentialsOf,
+  monthText,
+  roleHeaderOf,
+  vocabularyOf,
+} from '@repo/jobs/service/resume-slots';
 import type { TargetJob } from '@repo/jobs/service/resume-slots';
 import { Model } from '@repo/model/service/model';
 import { Database } from '@repo/sync/service/database';
@@ -44,12 +50,6 @@ export const resumeGroundingOf = (db: DrizzleDatabase, organizationId: string, i
     })),
   );
 
-/** The words of the posting that the bank holds: the technologies of the rating with projects behind them. */
-const vocabularyOf = (fit: Fit) =>
-  fit.technologies
-    .filter((technology) => technology.count > 0)
-    .map((technology) => technology.name);
-
 /** The jobs a summary may name, newest first, with the month the earliest one started. */
 function careerOf(bank: BankRecords) {
   const jobs = bankTree(bank.roles, bank.projects, bank.facts)
@@ -61,18 +61,6 @@ function careerOf(bank: BankRecords) {
     since: starts.length > 0 ? monthText(starts.toSorted()[0] ?? '') : '',
   };
 }
-
-/** The schools and certifications as lines of the summary's question. */
-const credentialsOf = (bank: BankRecords) => [
-  ...(bank.education ?? []).map(
-    (school) =>
-      `Education: ${[school.school, school.degree, school.field, school.honors].filter((part) => part.trim()).join(', ')}`,
-  ),
-  ...(bank.certifications ?? []).map(
-    (item) =>
-      `Certification: ${[item.name, item.issuer, item.year].filter((part) => part.trim()).join(', ')}`,
-  ),
-];
 
 /**
  * Writes the lines of a rated job or the general resume: the plan of `resume-plan.ts`, the
@@ -86,12 +74,20 @@ const writtenLines = (
   bank: BankRecords,
   profile: ResumeProfile,
   avoidTerms: ReadonlyArray<string> = [],
+  baseline: ResumeRow | null = null,
 ) =>
   Effect.gen(function* () {
     const points = fit ? pointsOf(pointsOfRow(fit)) : [];
     const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
-    const plan = planResume(bank, fit ?? { technologies: [] }, points, asOf);
     const grounding = groundingOf({ ...bank, profile });
+    const baselineLines = baselineLinesOf(baseline, grounding, avoidTerms);
+    const plan = planResume(
+      bank,
+      fit ?? { technologies: [] },
+      points,
+      asOf,
+      baselineLines.size > 0 ? new Set(baselineLines.keys()) : undefined,
+    );
     const written = yield* writtenBullets(plan, {
       bank,
       job,
@@ -99,6 +95,7 @@ const writtenLines = (
       grounding,
       profile,
       avoidTerms,
+      baselineLines,
     });
     if (written.problem !== '') {
       return written;
@@ -112,6 +109,7 @@ const writtenLines = (
       ),
       omitted: omittedFactIdsOf(bank),
       budgets: plan.budgets,
+      slotPeers: plan.slots.map((slot) => slot.factIds),
     });
     if (bullets.length === 0) {
       return { problem: 'unreadable' as const, lines: [] };
@@ -215,7 +213,7 @@ const checkEdits = (organizationId: string, jobId: string, current: ResumeRow, k
     );
   });
 
-const failedOutcome = (
+const empty = (
   problem: FitProblem,
 ): { readonly problem: FitProblem; readonly lines: ReadonlyArray<ResumeLine> } => ({
   problem,
@@ -232,16 +230,17 @@ function draftWriteOutcome(
   alerts: ReturnType<typeof unboundedJobFitAlerts>,
   startGuard: ReturnType<typeof resumeGuardSnapshotOf> | null,
   allowFlagged: boolean,
+  baseline: ResumeRow | null = null,
 ) {
   return Effect.gen(function* () {
     if (startGuard?.hasAlerts && !allowFlagged) {
-      return failedOutcome('refused');
+      return empty('refused');
     }
     if (!modelConnected) {
-      return failedOutcome('not-connected');
+      return empty('not-connected');
     }
     if (!bank.facts.some((fact) => fact.text.trim() !== '')) {
-      return failedOutcome('empty-bank');
+      return empty('empty-bank');
     }
     if (general) {
       return yield* writtenLines(null, null, bank, profile);
@@ -256,9 +255,10 @@ function draftWriteOutcome(
         bank,
         profile,
         avoidTerms,
+        baseline,
       );
     }
-    return failedOutcome('unreadable');
+    return empty('unreadable');
   });
 }
 
@@ -291,6 +291,7 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId, allowFlagged }, 
     const startGuard = job ? resumeGuardSnapshotOf(job, fit) : null;
     const expectedListing = job ? listingSnapshotOf(job) : undefined;
     const model = yield* Model;
+    const baseline = general ? null : yield* findResume(db, organizationId, generalResumeId);
     const { bank, profile } = yield* resumeSourcesOf(db, organizationId, jobId);
     const { problem, lines } = yield* draftWriteOutcome(
       model.connected,
@@ -302,6 +303,7 @@ export const writeResumes = defineJob(writeResumeJob, ({ jobId, allowFlagged }, 
       alerts,
       startGuard,
       allowFlagged === true,
+      baseline,
     );
     yield* commitWriteResult(organizationId, jobId, `resume:${context.jobId}:end`, {
       problem,

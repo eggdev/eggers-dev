@@ -23,7 +23,95 @@ export type CoverOptions = {
   readonly omitted?: ReadonlySet<string>;
   /** The per-role bullet floors and ceilings from the plan, so coverage repair never starves an older role or overflows a role's cap. */
   readonly budgets?: ReadonlyArray<RoleBudget>;
+  /** Each planned slot's fact IDs, so adding a missing fact from a refused slot replaces its fallback line in place. */
+  readonly slotPeers?: ReadonlyArray<ReadonlyArray<string>>;
 };
+
+/** Index of a refused fallback line from the same planned slot that may be replaced without dropping another backed point. */
+function sameSlotRefusedIndex(
+  out: ReadonlyArray<ResumeLine>,
+  candidateId: string,
+  slotPeers: ReadonlyArray<ReadonlyArray<string>>,
+  backed: ReadonlyArray<ReadonlyArray<string>>,
+  answered: (ids: ReadonlyArray<string>, without?: ResumeLine) => boolean,
+): number {
+  return out.findIndex(
+    (existing) =>
+      existing.part !== 'Summary' &&
+      existing.refused !== undefined &&
+      slotPeers.some(
+        (peerIds) =>
+          peerIds.includes(candidateId) &&
+          existing.factIds.length > 0 &&
+          existing.factIds.every((id) => peerIds.includes(id)),
+      ) &&
+      backed.every((pointIds) => !answered(pointIds) || answered(pointIds, existing)),
+  );
+}
+
+type Placement = {
+  readonly out: Array<ResumeLine>;
+  readonly candidateId: string;
+  readonly line: ResumeLine;
+  readonly parent: string;
+  readonly overRole: boolean;
+  readonly bulletCount: number;
+  readonly slotPeers: ReadonlyArray<ReadonlyArray<string>>;
+  readonly backed: ReadonlyArray<ReadonlyArray<string>>;
+  readonly answered: (ids: ReadonlyArray<string>, without?: ResumeLine) => boolean;
+  readonly spare: (replacingParent: string, onlyParent?: string) => number;
+};
+
+/** Places a coverage line in place of a refused same-slot peer, a spare backfill line, or at the end when room remains. */
+function placeCoveredLine(step: Placement): boolean {
+  const {
+    out,
+    candidateId,
+    line,
+    parent,
+    overRole,
+    bulletCount,
+    slotPeers,
+    backed,
+    answered,
+    spare,
+  } = step;
+  const replacePeer = () => {
+    const peerAt = sameSlotRefusedIndex(out, candidateId, slotPeers, backed, answered);
+    if (peerAt >= 0) {
+      out.splice(peerAt, 1, line);
+      return true;
+    }
+    return false;
+  };
+  if (overRole) {
+    if (replacePeer()) {
+      return true;
+    }
+    const sameRoleSpare = spare(parent, parent);
+    if (sameRoleSpare >= 0) {
+      out.splice(sameRoleSpare, 1);
+      out.push(line);
+      return true;
+    }
+    return false;
+  }
+  if (bulletCount < resumeLimits.lines) {
+    out.push(line);
+    return true;
+  }
+  if (replacePeer()) {
+    return true;
+  }
+  const sameRoleAtCap = parent ? spare(parent, parent) : -1;
+  const at = sameRoleAtCap >= 0 ? sameRoleAtCap : spare(parent);
+  if (at >= 0) {
+    out.splice(at, 1);
+    out.push(line);
+    return true;
+  }
+  return false;
+}
 
 /**
  * The stored lines, with a bullet for each backed point that no bullet
@@ -51,6 +139,7 @@ export function coveredLines(
   const omitted = options.omitted ?? new Set<string>();
   const backfill = options.backfill ?? new Set<string>();
   const budgets = new Map((options.budgets ?? []).map((budget) => [budget.parent, budget]));
+  const slotPeers = options.slotPeers ?? [];
   const backed = points.flatMap((point) => {
     const ids = point.factIds.filter((id) => !omitted.has(id) && grounding.factTexts.has(id));
     return point.status === 'found' && ids.length > 0 ? [ids] : [];
@@ -122,24 +211,20 @@ export function coveredLines(
       const line: ResumeLine = { ...fact, part, basis: basisOf(grounding.sourcesOf(fact) ?? []) };
       const parent = parentOf(fact.factIds);
       const overRole = budgets.size > 0 && parent !== '' && countOf(parent) >= ceilingOf(parent);
-      if (overRole) {
-        const sameRoleSpare = spare(parent, parent);
-        if (sameRoleSpare >= 0) {
-          out.splice(sameRoleSpare, 1);
-          out.push(line);
-          break;
-        }
-        continue;
-      }
-      if (bullets().length < resumeLimits.lines) {
-        out.push(line);
-        break;
-      }
-      const sameRoleAtCap = parent ? spare(parent, parent) : -1;
-      const at = sameRoleAtCap >= 0 ? sameRoleAtCap : spare(parent);
-      if (at >= 0) {
-        out.splice(at, 1);
-        out.push(line);
+      if (
+        placeCoveredLine({
+          out,
+          candidateId,
+          line,
+          parent,
+          overRole,
+          bulletCount: bullets().length,
+          slotPeers,
+          backed,
+          answered,
+          spare,
+        })
+      ) {
         break;
       }
     }

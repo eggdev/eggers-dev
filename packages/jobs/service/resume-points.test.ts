@@ -253,3 +253,65 @@ test('role budgets stop coveredLines from growing past a role ceiling or deletin
   expect(fallbackCandidate).toHaveLength(24);
   expect(fallbackCandidate.some((line) => line.factIds.includes('r0-second'))).toBe(true);
 });
+
+test('slotPeers replaces a refused fallback line from the same slot in place at a role ceiling or cap instead of duplicating the project', () => {
+  const peerGrounding = groundingOf({
+    roles: [role('r1', 'Quillfeather Systems')],
+    projects: [project('p-lake', 'r1')],
+    facts: [
+      fact('f-top', 'p-lake', 'Built the data lake ingestion pipeline for analytics.'),
+      fact('f-point', 'p-lake', 'Indexed data lake tables for low-latency reporting.'),
+      fact('f-other', 'p-lake', 'Maintained nightly schema snapshots.'),
+    ],
+    technologies: [],
+    profile,
+  });
+  const refusedLine = {
+    part: 'Action' as const,
+    text: 'Built the data lake ingestion pipeline for analytics.',
+    factIds: ['f-top'],
+    refused: { text: 'Bad draft', reason: 'Unsupported claim.' },
+  };
+  const otherLine = {
+    part: 'Action' as const,
+    text: 'Maintained nightly schema snapshots.',
+    factIds: ['f-other'],
+  };
+  const ceiling = [{ parent: 'role:r1', min: 2, max: 2, ceiling: 2 }];
+  const replaced = coveredLines(
+    [refusedLine, otherLine],
+    [point(['f-point'])],
+    peerGrounding,
+    profile,
+    { budgets: ceiling, slotPeers: [['f-top', 'f-point']] },
+  );
+  expect(replaced.map((line) => line.factIds)).toEqual([['f-point'], ['f-other']]);
+  expect(replaced[0]?.refused).toBeUndefined();
+
+  // At the 24-bullet cap with a spare backfill line, replace the refused same-slot line in place instead of duplicating.
+  const atCap = [
+    refusedLine,
+    ...Array.from({ length: 23 }, (_, i) => ({
+      part: 'Action' as const,
+      text: `Maintained nightly schema snapshots ${String(i)}.`,
+      factIds: ['f-other'],
+    })),
+  ];
+  const capReplaced = coveredLines(atCap, [point(['f-point'])], peerGrounding, profile, {
+    backfill: new Set(['f-other']),
+    slotPeers: [['f-top', 'f-point']],
+  });
+  expect(capReplaced).toHaveLength(24);
+  expect(capReplaced[0]?.factIds).toEqual(['f-point']);
+  expect(capReplaced.filter((line) => line.factIds.includes('f-other'))).toHaveLength(23);
+
+  // If the refused line is itself the sole answer to another backed point, leave it alone instead of dropping that point.
+  const soleAnswer = coveredLines(
+    [refusedLine, otherLine],
+    [point(['f-top']), point(['f-point'])],
+    peerGrounding,
+    profile,
+    { budgets: ceiling, slotPeers: [['f-top', 'f-point']] },
+  );
+  expect(soleAnswer.map((line) => line.factIds)).toEqual([['f-top'], ['f-other']]);
+});
