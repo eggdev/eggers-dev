@@ -57,6 +57,12 @@ test('an on-site job outside the owner places stops, with the place in the reaso
   expect(
     hardStopsOf(job({ place: 'Oslo, Norway', workplace: 'On-site' }), prefs({ places: ['Oslo'] })),
   ).toEqual([]);
+  expect(
+    hardStopsOf(
+      job({ place: 'New York City (3 days on-site)', workplace: 'Hybrid' }),
+      prefs({ places: ['New York, NY'], workplaces: ['Remote', 'Hybrid'] }),
+    ),
+  ).toEqual([]);
   // A job with no place is silent about where it is.
   expect(hardStopsOf(job({ workplace: 'On-site' }), prefs({ places: ['Oslo'] }))).toEqual([]);
 });
