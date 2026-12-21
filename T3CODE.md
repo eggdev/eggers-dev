@@ -1,7 +1,7 @@
 # How the agent company runs in T3 Code
 
 The owner talks to one conductor thread on the desktop or the phone. The
-conductor plans, splits, delegates, checks and asks the owner to merge. It
+conductor plans, splits, delegates, checks and merges once CI is green. It
 writes code only when a piece is too small to hand off. Lanes do the work.
 
 The repository rules still come first: [AGENTS.md](./AGENTS.md) and the
@@ -18,15 +18,15 @@ files and links them with the T3 issue tools (`create_issue`, `link_issue`,
 
 ## Org chart
 
-| Seat         | Model and effort                                                   | Takes                                                            |
-| ------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Conductor    | Gemini Pro Orchestrator or Gemini 4 Neon (`antigravity`)           | Plan, split by file ownership, briefs, synthesis, merge requests |
-| Builder      | Gemini 4 Neon (`antigravity`, high) or GPT-6.2 Sol (`codex`, high) | Multi-file feature slices, deploy work                           |
-| Fast builder | GPT-6.1 Terra (`codex`, high) or Muse Glimmer 1.5 (`qwen`)         | Slices with a clear spec and a pattern to copy                   |
-| Deep work    | GPT-6.2 Sol or GPT-6.3 Astra (`codex`, high/xhigh)                 | Hard bugs, concurrency, and architecture work                    |
-| Review       | GPT-6.3 Astra (`codex`, high/xhigh; ultra for final sign-off)      | Independent cross-vendor PR review and final sign-off            |
-| Chores       | Muse Glimmer 1.5 (`qwen`, Spark Local) or GPT-6 Luna (`codex`)     | Search, doc fixes, renames, issue upkeep, small bounded edits    |
-| Council      | Gemini 4 Neon + GPT-6.3 Astra + Muse Glimmer 1.5                   | Three-provider council review and cross-provider quota failover  |
+| Seat         | Model and effort                                                   | Takes                                                           |
+| ------------ | ------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Conductor    | Gemini Pro Orchestrator or Gemini 4 Neon (`antigravity`)           | Plan, split by file ownership, briefs, synthesis, merges        |
+| Builder      | Gemini 4 Neon (`antigravity`, high) or GPT-6.2 Sol (`codex`, high) | Multi-file feature slices, deploy work                          |
+| Fast builder | GPT-6.1 Terra (`codex`, high) or Muse Glimmer 1.5 (`qwen`)         | Slices with a clear spec and a pattern to copy                  |
+| Deep work    | GPT-6.2 Sol or GPT-6.3 Astra (`codex`, high/xhigh)                 | Hard bugs, concurrency, and architecture work                   |
+| Review       | GPT-6.3 Astra (`codex`, high/xhigh; ultra for final sign-off)      | Independent cross-vendor PR review and final sign-off           |
+| Chores       | Muse Glimmer 1.5 (`qwen`, Spark Local) or GPT-6 Luna (`codex`)     | Search, doc fixes, renames, issue upkeep, small bounded edits   |
+| Council      | Gemini 4 Neon + GPT-6.3 Astra + Muse Glimmer 1.5                   | Three-provider council review and cross-provider quota failover |
 
 Use xhigh or ultra only for the hard bug or the final check. Do not use Claude (`claudeAgent` is retired).
 
@@ -70,8 +70,7 @@ merging until it is green.
 - Each lane runs in its own worktree, with its own portless host and
   Durable Object data in `.data/`. See [worktrees](./docs/contributing/setup/worktrees.md).
 - Nothing reaches `main` without a PR linked to its thread.
-- Lanes push and open PRs. **Only the owner says merge.**
-- The owner approves first: installs outside a package, merges, deletes,
+- The owner approves first: installs outside a package, deletes,
   migrations on a shared database, deploys, and money.
 - No agent reads or asks for a secret in chat. Secrets live in 1Password.
 
