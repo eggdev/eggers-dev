@@ -1,6 +1,6 @@
 import { cn, focusRingInset, pressable, pressOf } from '@repo/design-system/ui/cn';
 import type { LinkableProps } from '@repo/design-system/ui/cn';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 type ViewProps = ComponentProps<typeof View>;
@@ -29,7 +29,7 @@ export function List({
   className,
   children,
   ...props
-}: ViewProps & { readonly variant?: Variant }) {
+}: ViewProps & { readonly variant?: Variant; readonly ref?: Ref<View> }) {
   return (
     <View className={cn(frames[variant], className)}>
       {/* Each row has a line above it. This lifts the first line out of view. */}

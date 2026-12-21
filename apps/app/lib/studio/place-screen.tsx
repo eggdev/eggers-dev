@@ -20,6 +20,7 @@ export function PlaceScreen({
   scrollKey,
   contentClassName,
   stickToEnd = false,
+  scrollable = true,
   children,
 }: PlaceScreenProps) {
   const scroll = useScrollMemory(scrollKey);
@@ -37,19 +38,23 @@ export function PlaceScreen({
         }
       />
       {bar}
-      <PanelBody
-        {...scroll}
-        onContentSizeChange={() => {
-          if (stickToEnd) {
-            scroll.ref.current?.scrollToEnd({ animated: false });
-          } else {
-            scroll.onContentSizeChange();
-          }
-        }}
-        contentContainerClassName={contentClassName}
-      >
-        {children}
-      </PanelBody>
+      {scrollable ? (
+        <PanelBody
+          {...scroll}
+          onContentSizeChange={() => {
+            if (stickToEnd) {
+              scroll.ref.current?.scrollToEnd({ animated: false });
+            } else {
+              scroll.onContentSizeChange();
+            }
+          }}
+          contentContainerClassName={contentClassName}
+        >
+          {children}
+        </PanelBody>
+      ) : (
+        <View className="min-h-0 flex-1">{children}</View>
+      )}
       {footer}
     </View>
   );

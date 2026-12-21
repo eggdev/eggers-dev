@@ -29,6 +29,8 @@ export type PlaceScreenProps = {
   readonly contentClassName?: string;
   /** Keeps the end of the content in view as it grows, as a chat does. */
   readonly stickToEnd?: boolean;
+  /** Set false when the screen renders its own virtualized scroll container. */
+  readonly scrollable?: boolean;
   readonly children: ReactNode;
 };
 

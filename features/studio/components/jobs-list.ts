@@ -58,18 +58,30 @@ export function searchWords(query: string): ReadonlyArray<string> {
   return query.toLowerCase().split(/\s+/u).filter(Boolean);
 }
 
+/** Precomputed lowercase search text per job ID so typing avoids re-lowercasing every row. */
+export function buildSearchIndex(jobs: ReadonlyArray<Job>): ReadonlyMap<string, string> {
+  return new Map(
+    jobs.map((job) => [job.id, `${job.company} ${job.title} ${job.place}`.toLowerCase()]),
+  );
+}
+
 /** The jobs that a filter and the words of a search keep, in the order given. */
 export function shownJobs(
   jobs: ReadonlyArray<Job>,
   filter: JobFilter,
   words: ReadonlyArray<string>,
   fits?: ReadonlyMap<string, Fit>,
+  searchIndex?: ReadonlyMap<string, string>,
 ): ReadonlyArray<Job> {
   return jobs.filter((job) => {
     if (!keeps(filter, job, fits?.get(job.id))) {
       return false;
     }
-    const text = `${job.company} ${job.title} ${job.place}`.toLowerCase();
+    if (words.length === 0) {
+      return true;
+    }
+    const text =
+      searchIndex?.get(job.id) ?? `${job.company} ${job.title} ${job.place}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }
