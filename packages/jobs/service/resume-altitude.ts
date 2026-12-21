@@ -45,10 +45,10 @@ const localBenchmark = /benchmark|\blocal\b(?:\s+\S+){0,3}\s+(?:regression|timin
 
 /** Words of ownership and leadership, which lift an unmarked fact (never bare "users"). */
 const leading =
-  /\b(?:led|tech-led|owned|launched|founded|co-?founded|architected|mentored|hired|managed|grew|scaled|drove|coordinated|trained|primary technical resource|end to end|from the ground up)\b/iu;
+  /\b(?:led|tech-led|owned|launched|founded|co-?founded|architected|mentored|hired|managed|directed|grew|scaled|drove|coordinated|trained|primary technical resource|primary technical owner|end to end|from the ground up)\b/iu;
 /** Quantified business, user, org, or adoption scale: "$10K", "1M+ daily users", "116 seats", "90% adoption", "40% coverage". */
 const businessScale =
-  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+of\b|\b\d+(?:\.\d+)?%\s*(?:adoption|monthly|weekly|coverage)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+(?:\.\d+)?%|\b(?:revenue|profit)\b/iu;
+  /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|b|million|billion)\+?\b|\b\d+\+?\s*(?:daily|monthly|annual|registered|active|users?|customers?|subscribers?|subscriptions?|beds?|seats?|staff|engineers?|contractors?|developers?|teams?|properties|rows)\b|\b(?:hundreds|thousands|millions?)\s+(?:of\b|dau\b|mau\b|wau\b)|\b\d+(?:\.\d+)?%\s*(?:adoption|monthly|weekly|coverage)\b|\b(?:coverage|adoption)\s+(?:about\s+)?\d+(?:\.\d+)?%|\b(?:revenue|profit)\b/iu;
 /** Percentage speedup/improvement outside local micro-benchmarks. */
 const perfPercent = /\b\d+(?:\.\d+)?%\s*(?:reduction|increase|faster|improvement)\b/iu;
 

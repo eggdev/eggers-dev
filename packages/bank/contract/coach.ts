@@ -1,4 +1,5 @@
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
+import { overlaps } from '@repo/bank/contract/import-duplicates';
 import { isSideRole } from '@repo/bank/contract/role-kind';
 import type {
   SuggestionPart,
@@ -42,10 +43,76 @@ const vaguePhrases = [
   'participated in',
 ] as const;
 
+/** The first phrase from a list found on word boundaries in a text, in lower case, or undefined. */
+function firstPhraseOf(text: string, phrases: ReadonlyArray<string>): string | undefined {
+  const lower = ` ${text.toLowerCase().replaceAll(/\s+/gu, ' ')} `;
+  return phrases.find((phrase) => new RegExp(`\\b${phrase}\\b`, 'u').test(lower));
+}
+
 /** The first vague phrase of a text, in lower case, or undefined. */
 export function vaguePhraseOf(text: string): string | undefined {
-  const lower = ` ${text.toLowerCase().replaceAll(/\s+/gu, ' ')} `;
-  return vaguePhrases.find((phrase) => new RegExp(`\\b${phrase}\\b`, 'u').test(lower));
+  return firstPhraseOf(text, vaguePhrases);
+}
+
+/** Defensive prototype or MVP qualifiers that undersell the work instead of stating what it proved. */
+const defensivePhrases = [
+  'technically challenging mvp',
+  'just a prototype',
+  'only a prototype',
+  'just an mvp',
+  'only an mvp',
+  'small side experiment',
+  'unpolished mvp',
+  'humble attempt',
+] as const;
+
+/** The first defensive prototype qualifier in a text, in lower case, or undefined. */
+export function defensivePhraseOf(text: string): string | undefined {
+  return firstPhraseOf(text, defensivePhrases);
+}
+
+const aiRolloutCue =
+  /\b(?:ai|llm|llms|claude|copilot|chatgpt|openai|anthropic|gemini|mcp|agent|agents|agentic)\b/iu;
+const seatAdminPhrases = [
+  'administered',
+  'administering',
+  'managed seats for',
+  'provisioned seats for',
+  'seat administration',
+  'license administration',
+  'license management',
+] as const;
+
+/** The first IT seat-admin phrase in an AI rollout text, in lower case, or undefined. */
+export function adminFramingOf(text: string): string | undefined {
+  return aiRolloutCue.test(text) ? firstPhraseOf(text, seatAdminPhrases) : undefined;
+}
+
+const scopedOverlapTitle =
+  /\b(?:contract(?:or)?|consult(?:ant|ing)|advis(?:or|er|ory)|freelance|fractional|part[- ]time)\b/iu;
+
+const compareEmployer = (name: string) => name.toLowerCase().replaceAll(/\s+/gu, '');
+
+const isScopedOverlapRole = (role: Role) =>
+  isSideRole(role) ||
+  role.resumeRole === 'omit' ||
+  role.resumeRole === 'concurrent' ||
+  role.start === '' ||
+  scopedOverlapTitle.test(`${role.title} ${role.standardTitle ?? ''}`);
+
+/** Other distinct job roles whose dates overlap this role without concurrent, omit, or contract/consulting scope. */
+export function overlappingRolesOf(role: Role, others: ReadonlyArray<Role>): Array<Role> {
+  if (isScopedOverlapRole(role)) {
+    return [];
+  }
+  const employer = compareEmployer(role.employer);
+  return others.filter(
+    (other) =>
+      other.id !== role.id &&
+      !isScopedOverlapRole(other) &&
+      (role.employer.trim() === '' || compareEmployer(other.employer) !== employer) &&
+      overlaps(role, other),
+  );
 }
 
 const digits = /\p{N}/u;
@@ -92,6 +159,41 @@ export const partLabels: Record<SuggestionPart, string> = {
 const vagueFix = (phrase: string) =>
   `Replace "${phrase}" with the verb of what you did yourself, such as built, designed or wrote.`;
 
+const defensiveFix =
+  'Describe the system plainly by what it built and proved, such as "workflow prototype" or "production service", without apologizing for its scope.';
+
+const adminFramingFix =
+  'Frame org-wide AI rollouts around AI engineering, workflow enablement, and governance—such as enabling teams, setting guardrails, and building workflows—when your work included them.';
+
+function wordingChecks(text: string, label: string, keySuffix: string): Array<CoachCheck> {
+  const checks: Array<CoachCheck> = [];
+  const phrase = vaguePhraseOf(text);
+  if (phrase) {
+    checks.push({
+      key: `vague-verb:${keySuffix}`,
+      problem: `${label} says "${phrase}"`,
+      fix: vagueFix(phrase),
+    });
+  }
+  const defensive = defensivePhraseOf(text);
+  if (defensive) {
+    checks.push({
+      key: `defensive-phrasing:${keySuffix}`,
+      problem: `${label} uses defensive wording "${defensive}"`,
+      fix: defensiveFix,
+    });
+  }
+  const admin = adminFramingOf(text);
+  if (admin) {
+    checks.push({
+      key: `admin-framing:${keySuffix}`,
+      problem: `${label} reads like IT seat administration ("${admin}")`,
+      fix: adminFramingFix,
+    });
+  }
+  return checks;
+}
+
 /** The checks of one project and its facts, in the order of the parts. */
 export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): Array<CoachCheck> {
   const checks: Array<CoachCheck> = [];
@@ -110,14 +212,7 @@ export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): Arr
     });
   }
   for (const part of ['context', 'action', 'result', 'learning'] as const) {
-    const phrase = vaguePhraseOf(project[part]);
-    if (phrase) {
-      checks.push({
-        key: `vague-verb:${part}`,
-        problem: `The ${partLabels[part]} says "${phrase}"`,
-        fix: vagueFix(phrase),
-      });
-    }
+    checks.push(...wordingChecks(project[part], `The ${partLabels[part]}`, part));
   }
   if (!isPersonalChange(project.learning)) {
     checks.push({
@@ -134,14 +229,7 @@ export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): Arr
     });
   }
   for (const [index, fact] of facts.entries()) {
-    const phrase = vaguePhraseOf(fact.text);
-    if (phrase) {
-      checks.push({
-        key: `vague-verb:fact:${fact.id}`,
-        problem: `Fact ${index + 1} says "${phrase}"`,
-        fix: vagueFix(phrase),
-      });
-    }
+    checks.push(...wordingChecks(fact.text, `Fact ${index + 1}`, `fact:${fact.id}`));
   }
   return checks;
 }
@@ -150,16 +238,29 @@ export function projectChecks(project: Project, facts: ReadonlyArray<Fact>): Arr
  * The checks of one role. A side role has no standard title to match: its
  * title is the owner's part, and a resume lists it under Projects.
  */
-export function roleChecks(role: Role): Array<CoachCheck> {
-  return !isSideRole(role) && (role.standardTitle ?? '').trim() === ''
-    ? [
-        {
-          key: 'standard-title',
-          problem: 'No industry-standard title',
-          fix: 'Add the title other companies use for this work, such as Senior Software Engineer. Parsers match on it.',
-        },
-      ]
-    : [];
+export function roleChecks(role: Role, others: ReadonlyArray<Role> = []): Array<CoachCheck> {
+  const checks: Array<CoachCheck> = [];
+  if (!isSideRole(role) && (role.standardTitle ?? '').trim() === '') {
+    checks.push({
+      key: 'standard-title',
+      problem: 'No industry-standard title',
+      fix: 'Add the title other companies use for this work, such as Senior Software Engineer. Parsers match on it.',
+    });
+  }
+  const overlapped = overlappingRolesOf(role, others);
+  if (overlapped.length > 0) {
+    const names = [...new Set(overlapped.map((other) => other.employer.trim() || 'another role'))];
+    const shown =
+      names.length <= 2
+        ? names.join(', ')
+        : `${names.slice(0, 2).join(', ')} and ${String(names.length - 2)} more`;
+    checks.push({
+      key: 'date-overlap',
+      problem: `Dates overlap with ${shown}`,
+      fix: 'Clarify overlapping dates so a quick recruiter scan does not flag divided attention: note incubated, contract, or consulting scope in your title or facts, set On resumes to Concurrent, or choose Leave off resumes for focused one-page applications.',
+    });
+  }
+  return checks;
 }
 
 /** Why the studio shows no suggestion, as a sentence for the owner. */

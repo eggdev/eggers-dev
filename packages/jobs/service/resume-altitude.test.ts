@@ -205,3 +205,21 @@ test('unmarked roles over eight years old or with zero tech decay to one bullet,
   expect(plan.slots.filter((slot) => slot.roleId === 'r-coach')).toHaveLength(1);
   expect(plan.slots.filter((slot) => slot.roleId === 'r-old')).toHaveLength(1);
 });
+
+test('directed, primary technical owner, and millions MAU/DAU receive leadership and scale lift', () => {
+  const p = project('p-scale', 'r');
+  const plain = fact('plain', 'p-scale', 'Maintained account services for internal tools.');
+  const directed = fact('dir', 'p-scale', 'Directed 3 contractors on platform migrations.');
+  const owner = fact(
+    'own',
+    'p-scale',
+    'Served as primary technical owner for partner account linking.',
+  );
+  const mau = fact('mau', 'p-scale', 'Supported account flows used by millions MAU.');
+  const dau = fact('dau', 'p-scale', 'Supported live scoreboards used by millions DAU.');
+
+  expect(altitudeOf(directed, p)).toBeGreaterThan(altitudeOf(plain, p));
+  expect(altitudeOf(owner, p)).toBeGreaterThan(altitudeOf(plain, p));
+  expect(altitudeOf(mau, p)).toBeGreaterThan(altitudeOf(plain, p) + 4);
+  expect(altitudeOf(dau, p)).toBe(altitudeOf(mau, p));
+});

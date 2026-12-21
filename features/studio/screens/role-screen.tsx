@@ -144,7 +144,10 @@ export function RoleScreen({ id }: { readonly id: string }) {
         </FormSection>
         {side ? null : (
           <CoachList
-            checks={roleChecks(role)}
+            checks={roleChecks(
+              role,
+              tree.roles.map((item) => item.role),
+            )}
             done="This role has a standard title, so a recruiter's parser can match it."
           />
         )}

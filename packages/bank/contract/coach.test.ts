@@ -2,10 +2,13 @@ import { expect, test } from 'bun:test';
 
 import type { Fact, Project, Role } from '@repo/bank/contract/bank';
 import {
+  adminFramingOf,
   currentSuggestion,
+  defensivePhraseOf,
   hasMeasure,
   hidesTheOwner,
   isPersonalChange,
+  overlappingRolesOf,
   projectChecks,
   roleChecks,
   vaguePhraseOf,
@@ -139,4 +142,89 @@ test('a suggestion shows only while the text is the one the owner asked about', 
   expect(currentSuggestion(suggestion, 'Tests got much faster.')).toBeUndefined();
   expect(currentSuggestion({ ...suggestion, state: 'writing' }, 'Other text.')).toBeUndefined();
   expect(currentSuggestion(undefined, '')).toBeUndefined();
+});
+
+test('defensive phrasing and AI seat-admin framing are flagged without touching neutral wording', () => {
+  expect(defensivePhraseOf('Built a technically challenging MVP for briefings.')).toBe(
+    'technically challenging mvp',
+  );
+  expect(defensivePhraseOf('Built an M365 AI workflow prototype for briefings.')).toBeUndefined();
+  expect(adminFramingOf('Administered Claude Teams for 50+ staff.')).toBe('administered');
+  expect(adminFramingOf('Administered payroll schedules for 50+ staff.')).toBeUndefined();
+  expect(
+    adminFramingOf('Rolled out Claude Teams to 50+ staff with access policies and governance.'),
+  ).toBeUndefined();
+
+  const proj = project({
+    context: 'Built a technically challenging MVP for daily briefings.',
+    action: 'I administered LLM workspaces for 50 staff.',
+    result: 'Adopted by 50 staff.',
+    learning: 'I now document guardrails before rollout.',
+    teamSize: '3 engineers',
+  });
+  expect(
+    keys(
+      projectChecks(proj, [
+        fact('f1', 'Just a prototype for internal teams.'),
+        fact('f2', 'Provisioned seats for AI assistants across 4 teams.'),
+      ]),
+    ),
+  ).toEqual([
+    'defensive-phrasing:context',
+    'admin-framing:action',
+    'defensive-phrasing:fact:f1',
+    'admin-framing:fact:f2',
+  ]);
+});
+
+const overlapJobFixture = (
+  id: string,
+  employer: string,
+  start: string,
+  end: string,
+  extra: Partial<Role> = {},
+): Role => ({
+  id,
+  employer,
+  title: 'Senior Software Engineer',
+  standardTitle: 'Senior Software Engineer',
+  start,
+  end,
+  private: false,
+  createdAt: at,
+  updatedAt: at,
+  ...extra,
+});
+
+test('distinct overlapping job dates flag until scoped, while promotions, adjacent months, and side roles pass', () => {
+  const base = overlapJobFixture('r1', 'Acme', '2022-03', '2024-10');
+  const overlapJob = overlapJobFixture('r2', 'Beta', '2021-09', '2022-05');
+  const adjacentJob = overlapJobFixture('r3', 'Gamma', '2021-03', '2022-03');
+  const sameEmployer = overlapJobFixture('r4', 'Acme', '2021-09', '2022-05');
+  const sideRole = overlapJobFixture('r5', 'Nimbus', '2023-01', '', { kind: 'side' });
+
+  expect(
+    overlappingRolesOf(base, [base, overlapJob, adjacentJob, sameEmployer, sideRole]).map(
+      (r) => r.id,
+    ),
+  ).toEqual(['r2']);
+  expect(keys(roleChecks(base, [base, overlapJob]))).toEqual(['date-overlap']);
+  expect(roleChecks(base, [base, overlapJob])[0]?.problem).toBe('Dates overlap with Beta');
+
+  const third = overlapJobFixture('r6', 'Delta', '2023-01', '2023-06');
+  const fourth = overlapJobFixture('r7', 'Epsilon', '2023-02', '2023-07');
+  expect(roleChecks(base, [base, overlapJob, third, fourth])[0]?.problem).toBe(
+    'Dates overlap with Beta, Delta and 1 more',
+  );
+
+  expect(roleChecks(base, [base, { ...overlapJob, resumeRole: 'concurrent' }])).toEqual([]);
+  expect(roleChecks(base, [base, { ...overlapJob, resumeRole: 'omit' }])).toEqual([]);
+  expect(roleChecks(base, [base, { ...overlapJob, title: 'Contract Frontend Engineer' }])).toEqual(
+    [],
+  );
+  expect(roleChecks(base, [base, { ...overlapJob, standardTitle: 'Consulting Engineer' }])).toEqual(
+    [],
+  );
+  expect(roleChecks({ ...base, resumeRole: 'concurrent' }, [base, overlapJob])).toEqual([]);
+  expect(roleChecks({ ...base, kind: 'side' }, [base, overlapJob])).toEqual([]);
 });
