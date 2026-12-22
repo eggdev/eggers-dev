@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 
 import * as Budget from '@repo/model/contract/budget';
-import { ModelLive } from '@repo/model/runtime/model.server';
+import * as ModelServer from '@repo/model/runtime/model.server';
 import * as WorkersAiServer from '@repo/model/runtime/workers-ai.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
@@ -388,7 +388,7 @@ const live = (
       return { connected: model.connected, asked: yield* Effect.result(model.ask(request)) };
     }).pipe(
       Effect.provide(
-        ModelLive.pipe(
+        ModelServer.ModelLive.pipe(
           Layer.provide(Layer.succeed(AiBinding)(ai)),
           Layer.provide(Layer.succeed(Spend.ModelSpend)(store)),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),

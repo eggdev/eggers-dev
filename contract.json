@@ -1,19 +1,8 @@
 {
   "version": 1,
   "digest": "6f50f851d27bc39d",
-  "since": "9f5c5cfc83995e08",
-  "breaks": [
-    "record-field-changed:Job.history",
-    "record-field-changed:Job.promptAlerts",
-    "record-field-changed:Job.stage",
-    "record-groups-changed:BoardSummary",
-    "record-groups-changed:CompanyApplyGuide",
-    "record-groups-changed:Fit",
-    "record-groups-changed:InterviewPrep",
-    "record-groups-changed:Job",
-    "record-groups-changed:JobContact",
-    "record-groups-changed:Resume"
-  ],
+  "since": "6f50f851d27bc39d",
+  "breaks": [],
   "records": [
     {
       "name": "AgentStats",
@@ -3555,7 +3544,7 @@
         "question": {
           "kind": "string",
           "min": 1,
-          "max": 500
+          "max": 6000
         },
         "turns": {
           "kind": "list",
@@ -3570,7 +3559,7 @@
               "question": {
                 "kind": "string",
                 "min": 1,
-                "max": 500
+                "max": 6000
               }
             }
           }

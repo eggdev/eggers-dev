@@ -6,7 +6,7 @@ import * as HackerNews from '@repo/jobs/service/hacker-news';
 import * as JobBoards from '@repo/jobs/service/job-boards';
 import * as XPosts from '@repo/jobs/service/x-posts';
 import * as LayaServer from '@repo/model/runtime/laya.server';
-import { ModelLive } from '@repo/model/runtime/model.server';
+import * as ModelServer from '@repo/model/runtime/model.server';
 import { AiBinding } from '@repo/model/service/ai-binding';
 import type { WorkersAi } from '@repo/model/service/ai-binding';
 import { LayaBinding } from '@repo/model/service/decision-binding';
@@ -132,7 +132,10 @@ export function openSpace(ctx: DurableObjectState, env: Env) {
         ),
       ),
       Layer.provide(
-        Layer.provideMerge(ModelLive, Layer.succeed(Spend.ModelSpend)(storageSpend(ctx.storage))),
+        Layer.provideMerge(
+          ModelServer.ModelLive,
+          Layer.succeed(Spend.ModelSpend)(storageSpend(ctx.storage)),
+        ),
       ),
       Layer.provide(Layer.succeed(AiBinding)(env.AI ?? null)),
       Layer.provide(LayaServer.DecisionModelLive),

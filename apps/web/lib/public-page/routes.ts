@@ -1,4 +1,5 @@
 import * as PublicPageHtml from '@features/public-page/model/public-page-html';
+import { publicLlmsTxtOf } from '@repo/chat/contract/llms-txt';
 import * as ResumeFormat from '@repo/jobs/contract/resume-format';
 import { resumePdf } from '@repo/jobs/contract/resume-pdf';
 
@@ -84,6 +85,27 @@ async function handleResumePdf(request: Request, env: ApiEnv): Promise<Response>
   });
 }
 
+async function handleLlmsTxt(request: Request, env: ApiEnv): Promise<Response> {
+  const [profile, bank] = await Promise.all([
+    ReadPublic.readProfile(env, request),
+    ReadPublic.readBank(env, request),
+  ]);
+  if (profile === 'unavailable' || bank === 'unavailable') {
+    return new Response(null, {
+      status: 503,
+      headers: { 'retry-after': '30', 'cache-control': 'no-store' },
+    });
+  }
+  if (profile === null) {
+    return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+  }
+  const body = publicLlmsTxtOf(profile, bank, siteOrigin(request, env.SITE_ORIGIN));
+  return maybeHead(request.method, body, {
+    'content-type': 'text/plain; charset=utf-8',
+    'cache-control': 'private, no-cache',
+  });
+}
+
 async function handlePublicChat(request: Request, env: ApiEnv): Promise<Response> {
   if (request.method === 'POST') {
     return ReadPublic.forwardQuestion(env, request);
@@ -118,7 +140,7 @@ async function handleHome(
   );
 }
 
-/** Handles the five public Worker/dev routes; returns null for Studio or static asset paths. */
+/** Handles the six public Worker/dev routes; returns null for Studio or static asset paths. */
 export function handlePublicRequest(
   request: Request,
   env: ApiEnv,
@@ -137,6 +159,9 @@ export function handlePublicRequest(
   }
   if (pathname === '/sitemap.xml' && readOnly) {
     return handleSitemap(request, env);
+  }
+  if (pathname === '/llms.txt' && readOnly) {
+    return handleLlmsTxt(request, env);
   }
   if (pathname === '/resume.pdf' && readOnly) {
     return handleResumePdf(request, env);

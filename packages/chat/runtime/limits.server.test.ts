@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import * as PublicChatContract from '@repo/chat/contract/public-chat';
 import * as RoutesServer from '@repo/chat/runtime/routes.server';
 import * as VisitorLimit from '@repo/chat/service/visitor-limit';
 import * as PublicChat from '@repo/chat/testing/public-chat';
@@ -19,7 +20,10 @@ test('a question that is too long, empty, or past the last turn of a talk is ref
   const answers = await run(
     model.layer,
     Effect.all([
-      PublicChat.ask(route, { question: 'x'.repeat(501), turns: [] }),
+      PublicChat.ask(route, {
+        question: 'x'.repeat(PublicChatContract.publicChatLimits.question + 1),
+        turns: [],
+      }),
       PublicChat.ask(route, { question: '', turns: [] }),
       PublicChat.ask(route, {
         question: 'Q?',

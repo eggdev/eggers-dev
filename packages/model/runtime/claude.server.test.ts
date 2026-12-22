@@ -10,7 +10,7 @@ import {
 } from '@anthropic-ai/sdk';
 import * as ClaudeServer from '@repo/model/runtime/claude.server';
 import type { StartStream } from '@repo/model/runtime/claude.server';
-import { ModelLive } from '@repo/model/runtime/model.server';
+import * as ModelServer from '@repo/model/runtime/model.server';
 import * as Model2 from '@repo/model/service/model';
 import type { ModelChatRequest, ModelRequest } from '@repo/model/service/model';
 import * as Spend from '@repo/model/service/spend';
@@ -165,7 +165,7 @@ test('with no key the live model is not connected, and a call fails without reac
       };
     }).pipe(
       Effect.provide(
-        ModelLive.pipe(
+        ModelServer.ModelLive.pipe(
           Layer.provide(
             ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MODEL_PROVIDER: 'anthropic' } })),
           ),
@@ -245,7 +245,7 @@ test('with no key a talk fails as not connected and streams nothing', async () =
       return yield* Effect.result(Stream.runCollect(model.chat(talk)));
     }).pipe(
       Effect.provide(
-        ModelLive.pipe(
+        ModelServer.ModelLive.pipe(
           Layer.provide(
             ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MODEL_PROVIDER: 'anthropic' } })),
           ),

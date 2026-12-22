@@ -7,8 +7,8 @@
 
 /** The limits of one question to the public chat, so one visitor cannot run up a long prompt. */
 export const publicChatLimits = {
-  /** The most characters of one question. */
-  question: 500,
+  /** The most characters of one question (large enough to paste a full job description). */
+  question: 6000,
   /** The most characters of one earlier answer that the browser sends back. */
   answer: 2000,
   /** The most questions of one talk, the newest included. */
