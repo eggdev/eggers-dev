@@ -178,6 +178,9 @@ jobs:
           else
             bunx playwright install --with-deps chromium webkit
           fi
+      # Build the web app before browser tests that inspect dist/client assets.
+      - name: Build the web app for browser tests
+        run: bun run --cwd apps/web build:web
       # Run browser unit tests (apps, packages, tools) before the journeys.
       - name: Run the browser tests
         run: git ls-files -- 'apps/**/*.browser.test.ts' 'packages/**/*.browser.test.ts' 'tools/**/*.browser.test.ts' | sed 's#^#./#' | xargs -r bun test

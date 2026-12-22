@@ -60,7 +60,7 @@ function nestedJobsTable(
   const boardUrl = company.board?.url ?? '';
   const board = Boards.boardOf(boardUrl);
   const boardId = board ? `${board.provider}:${board.name}` : company.id;
-  const rows = state.softwareOnly
+  const rows = state.expandedSoftwareOnly
     ? entry.openings.filter((item) => isSoftwareRole(item.title, item.department ?? ''))
     : entry.openings;
   if (Array.isReadonlyArrayEmpty(rows)) {
@@ -177,8 +177,9 @@ function expandedJobsRow(
           switchControl(h, {
             key: `sw-${company.id}`,
             label: 'Software only',
-            checked: state.softwareOnly,
-            onCheckedChange: (checked) => Message.Toggled({ field: 'softwareOnly', checked }),
+            checked: state.expandedSoftwareOnly,
+            onCheckedChange: (checked) =>
+              Message.Toggled({ field: 'expandedSoftwareOnly', checked }),
           }),
           nestedJobsTable(h, company, state.boards[boardUrl], state),
         ),
@@ -194,12 +195,13 @@ function companyWatchCell(
 ) {
   const canWatch = Boolean(company.watch || Boards.boardOf(boardUrl));
   const watchLabel = company.watch ? 'Stop watching' : 'Watch';
-  return h.td.class(tableCell).children(
+  return h.td.class(`${tableCell} w-36 whitespace-nowrap`).children(
     canWatch &&
       button(h, {
         variant: 'secondary',
         label: watchLabel,
         accessibleName: `${watchLabel} ${company.name}`,
+        className: 'min-w-32',
         disabled: pending,
         onPress: Message.WatchChanged({
           id: company.id,
@@ -225,6 +227,7 @@ function companyRow(h: Html.H<Msg>, company: Query.CompanySummary, state: State)
             size: 'sm',
             label: expandLabel,
             accessibleName: `${expandLabel} jobs for ${company.name}`,
+            className: 'min-w-20',
             onPress: Message.Expanded({ companyId: company.id, boardUrl, provider }),
           }).attr('aria-expanded', isExpanded ? 'true' : 'false'),
         h.div
@@ -268,7 +271,11 @@ export function directoryTable(
             sortableHeader(h, 'Size', 'size', sort, dir),
             h.th.key('Openings').attr('scope', 'col').class(tableCell).children('Openings'),
             h.th.key('Tracked jobs').attr('scope', 'col').class(tableCell).children('Tracked jobs'),
-            h.th.key('Actions').attr('scope', 'col').class(tableCell).children('Actions'),
+            h.th
+              .key('Actions')
+              .attr('scope', 'col')
+              .class(`${tableCell} w-36 whitespace-nowrap`)
+              .children('Actions'),
           ),
         ),
         h.tbody.children(

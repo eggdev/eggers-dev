@@ -180,6 +180,27 @@ function followUpsOnPage<M>(h: Html.H<M>, page: Query.JobsPage | null, now: numb
     : undefined;
 }
 
+function rowStageSelect<M>(
+  h: Html.H<M>,
+  label: string,
+  stage: Applications.Stage,
+  update: (stage: Applications.Stage) => M,
+  disabled: boolean,
+) {
+  return h.div.class('w-40 shrink-0').children(
+    nativeSelect(h, {
+      value: stage,
+      children: stageOptions,
+      disabled,
+      attrs: { 'aria-label': label },
+      onChange: (value) => {
+        const next = Applications.stages.find((candidate) => candidate === value);
+        return next && next !== stage ? update(next) : undefined;
+      },
+    }),
+  );
+}
+
 function jobsPage(
   h: Html.H<typeof Message.Type>,
   page: Query.JobsPage,
@@ -211,7 +232,7 @@ function jobsPage(
               .key(job.id)
               .attrs({ role: 'listitem' })
               .class(
-                'flex min-h-28 flex-wrap items-center justify-between gap-3 border-b border-line py-4',
+                'flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-line py-3',
               )
               .children(
                 h.div
@@ -243,7 +264,7 @@ function jobsPage(
                           : `Follow up on ${job.followUpAt.slice(0, 10)}`,
                       ),
                   ),
-                stagePicker(
+                rowStageSelect(
                   h,
                   `Stage of ${title}`,
                   job.stage,
@@ -371,20 +392,26 @@ export const JobsScreen = Html.component(ScreenModel.definition)
             liveStatus(h, state.saveStatus),
             followUpsOnPage(h, page, state.now),
           ),
-        problem &&
-          button(h, { variant: 'secondary', label: 'Try again', onPress: Message.Retried() }),
-        page &&
-          jobsPage(
-            h,
-            page,
-            stage === 'all' ? undefined : stage,
-            filter?.label ?? 'All',
-            state.pending,
-            state.now,
+        h.div
+          .class('workspace-paged')
+          .children(
+            problem &&
+              button(h, { variant: 'secondary', label: 'Try again', onPress: Message.Retried() }),
+            page &&
+              jobsPage(
+                h,
+                page,
+                stage === 'all' ? undefined : stage,
+                filter?.label ?? 'All',
+                state.pending,
+                state.now,
+              ),
+            !page && !problem && listSkeleton(h),
+            page &&
+              cursorControls(h, history, page.nextCursor, (forward) =>
+                Message.Navigated({ forward }),
+              ),
           ),
-        !page && !problem && listSkeleton(h),
-        page &&
-          cursorControls(h, history, page.nextCursor, (forward) => Message.Navigated({ forward })),
       );
     },
   })

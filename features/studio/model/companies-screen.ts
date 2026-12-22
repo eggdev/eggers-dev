@@ -54,7 +54,10 @@ export const Message = UiSchema.TaggedEnum({
     field: Schema.Literals(['workplace', 'posted', 'openingSort']),
     value: Schema.String,
   },
-  Toggled: { field: Schema.Literals(['softwareOnly', 'hasPay']), checked: Schema.Boolean },
+  Toggled: {
+    field: Schema.Literals(['softwareOnly', 'hasPay', 'expandedSoftwareOnly']),
+    checked: Schema.Boolean,
+  },
   Reset: { view: searchView },
   ChangedPage: { forward: Schema.Boolean },
   ChangedOpeningPage: { page: Schema.Int },
@@ -112,6 +115,7 @@ const model = Schema.Struct({
   matches: Schema.NullOr(Expand.boardCompaniesPayload),
   matchesKey: Schema.String,
   expanded: Schema.Array(Schema.String),
+  expandedSoftwareOnly: Schema.Boolean,
   boards: Schema.Record(Schema.String, Expand.boardEntrySchema),
   knownNames: Schema.Record(Schema.String, Schema.String),
   index: Schema.NullOr(boardIndex),
@@ -223,6 +227,7 @@ export const logic = {
     matches: null,
     matchesKey: '',
     expanded: [],
+    expandedSoftwareOnly: false,
     boards: {},
     knownNames: {},
     index: null,
@@ -257,12 +262,23 @@ export const logic = {
       $: Update<typeof component>,
       { field, value }: typeof Message.cases.OpeningFiltered.Type,
     ) => $.evolve({ [field]: value, openingPage: 0 }),
-    Toggled: ($: Update<typeof component>, { field, checked }: typeof Message.cases.Toggled.Type) =>
-      $.evolve({ [field]: checked, openingPage: 0 }),
+    Toggled: (
+      $: Update<typeof component>,
+      { field, checked }: typeof Message.cases.Toggled.Type,
+    ) =>
+      field === 'expandedSoftwareOnly'
+        ? $.evolve({ expandedSoftwareOnly: checked })
+        : $.evolve({ [field]: checked, openingPage: 0 }),
     Reset: ($: Update<typeof component>, { view }: typeof Message.cases.Reset.Type) =>
       view === 'jobs'
         ? $.evolve(defaultOpenings)
-        : $.evolve({ ...defaultDirectory, softwareOnly: false, matches: null, matchesKey: '' }),
+        : $.evolve({
+            ...defaultDirectory,
+            expandedSoftwareOnly: false,
+            softwareOnly: false,
+            matches: null,
+            matchesKey: '',
+          }),
     ChangedPage: (
       $: Update<typeof component>,
       { forward }: typeof Message.cases.ChangedPage.Type,

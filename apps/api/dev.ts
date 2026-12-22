@@ -47,7 +47,7 @@ export function devCommand(env: globalThis.Record<string, string | undefined>): 
     '--ip',
     env['HOST'] ?? '127.0.0.1',
     '--persist-to',
-    path.join(root, '.data/durable-object'),
+    env['DEV_PERSIST_TO'] || path.join(root, '.data/durable-object'),
     '--show-interactive-dev-session=false',
     ...DevModel.devModelFlags(env),
   ];
